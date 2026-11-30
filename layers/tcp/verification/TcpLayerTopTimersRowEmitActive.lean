@@ -5242,10 +5242,13 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         row'.congestion.cwnd = row.congestion.cwnd)
-    -- a FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged sends with its congestion state kept, a
-    -- SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by sending no SYN
+    -- a FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged was FIN-WAIT-1, CLOSING or
+    -- SYN-RECEIVED (CLOSE after the SYN,ACK: the FIN goes at SND.UNA = ISS), sends with its
+    -- congestion state kept, a SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by
+    -- sending no SYN
     (hfw1_keep : (row'.state = .FinWait1 ∨ row'.state = .Closing) → row'.send.una = row'.send.iss →
-      (row.state = .FinWait1 ∨ row.state = .Closing) ∧ row.send.una = row.send.iss ∧
+      (row.state = .FinWait1 ∨ row.state = .Closing ∨ row.state = .SynReceived) ∧
+        row.send.una = row.send.iss ∧
         row'.congestion = row.congestion ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         tx.seg.isInitialSyn = false ∧
@@ -5526,7 +5529,16 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       fw1_syn_cong := fun hfw hu => by
         -- RFC 5681 section 3.1: as `syn_recv_lost`, a second SYN,ACK goes only at SND.NXT = ISS
         obtain ⟨hfw0, hu0, hcg, hpl, hnis, hsyn, hnext⟩ := hfw1_keep hfw hu
-        obtain ⟨h0, hl0⟩ := hrr0.fw1_syn_cong hfw0 hu0
+        have hold : TcpLayerTopRowReads.SynUnackedCong row ∧
+            ((synLost inc.proto = true ∨
+              (row.send.next = row.send.iss ∧ (ourSyns inc.proto).any (·.isSynAck) = true)) →
+              row.congestion.cwnd.val ≤ row.congestion.mss.val) := by
+          rcases hfw0 with e | e | e
+          · exact hrr0.fw1_syn_cong (Or.inl e) hu0
+          · exact hrr0.fw1_syn_cong (Or.inr e) hu0
+          · have f := hrr0.syn_recv_fresh e
+            exact ⟨⟨f.mss_eq, f.not_fast, f.prev_loss_zero, f.iw_cap⟩, (hrr0.syn_recv_lost e).2⟩
+        obtain ⟨h0, hl0⟩ := hold
         refine ⟨⟨?_, ?_, ?_, ?_⟩, fun hl => ?_⟩
         · rw [hcg]
           change row.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
