@@ -272,7 +272,7 @@ theorem adv_cut_reaction_ok_any
       (Nat.lt_of_lt_of_le hiu env.una_le_max) env.una_le_max env.flight_le)
     hseg hc
   exact ⟨TcpLayerTopEceCutReaction.canReduce_of_row hmatch0 rfl
-    (fun h => absurd ((hlast hc).symm.trans h) Bool.false_ne_true), hece, hmay, hred⟩
+    (fun h => absurd (hlast.symm.trans h) Bool.false_ne_true), hece, hmay, hred⟩
 
 #print axioms adv_cut_reaction_ok_any
 
