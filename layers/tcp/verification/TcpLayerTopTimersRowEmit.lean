@@ -2013,8 +2013,8 @@ private theorem sent_close_arm {B E : Type}
               fh2, s7.incarnation.retrans.r1_advised, s7.incarnation.ecn)
           else do
             let (i52, i53, b16) ←
-              if ((s7.incarnation.timers.retransmit = seq.FAR) &&
-                  (c.incarnation.send.max = s7.incarnation.send.una)) || s7.incarnation.ecn.timer_hold then
+              if ((s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold) &&
+                  (c.incarnation.send.max = s7.incarnation.send.una) then
                 ok (now, 0#u8, false)
               else
                 ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
@@ -2061,13 +2061,13 @@ private theorem sent_close_arm {B E : Type}
   split
   · cases hfh : s7.incarnation.retrans.first_handoff <;>
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
-    · let arm_rst : Bool := ((s7.incarnation.timers.retransmit = seq.FAR) &&
-        (c.incarnation.send.max = s7.incarnation.send.una)) || s7.incarnation.ecn.timer_hold
+    · let arm_rst : Bool := ((s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold) &&
+        (c.incarnation.send.max = s7.incarnation.send.una)
       set i52_arm : U64 := if arm_rst then now else s7.incarnation.retrans.una_since
       set i53_arm : U8 := if arm_rst then 0#u8 else s7.incarnation.retrans.retransmissions
       set b16_arm : Bool := if arm_rst then false else s7.incarnation.retrans.r1_advised
-      have hp_arm : (if ((s7.incarnation.timers.retransmit = seq.FAR) &&
-            (c.incarnation.send.max = s7.incarnation.send.una)) || s7.incarnation.ecn.timer_hold
+      have hp_arm : (if ((s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold) &&
+            (c.incarnation.send.max = s7.incarnation.send.una)
           then ok (now, 0#u8, false)
           else ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
             s7.incarnation.retrans.r1_advised)) = ok (i52_arm, i53_arm, b16_arm) := by
