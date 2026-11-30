@@ -1037,7 +1037,7 @@ theorem est_quiet_cut_step_and_latch_tail
       simp
     dsimp only
     rw [hproj]
-    refine ⟨h1, h2, h3, h4, htw, (entries inc.log).length, by simp, ?_,
+    refine ⟨h1, h2, h3, h4, Or.inl htw, (entries inc.log).length, by simp, ?_,
       Or.inr (Or.inr (Or.inr ⟨xq, m, ?_, rfl, hece, ?_, ?_⟩))⟩
     · intro k hk hk2 t' heq
       obtain ⟨d, rfl⟩ : ∃ d, k = (entries inc.log).length + 1 + d :=
