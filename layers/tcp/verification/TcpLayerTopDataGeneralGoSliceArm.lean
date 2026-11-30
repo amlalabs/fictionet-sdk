@@ -412,7 +412,7 @@ theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (m : RecvMore) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-          (keptPeerFin c).toList) samp
+          (keptPeerFin c').toList) samp
     let inc' := procInc inc [Entry.received x m]
     let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]
     (∀ idx rx, inc'.proto[idx]? = some (.received rx) →
@@ -443,14 +443,15 @@ theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨-, hrcv6, -, -, -, -, -, -⟩ := hx
   have hc' := tail_any_frame hcl hncl
   have early : c'.early = c6.early := by rw [hc']
+  have keptEq : keptPeerFin c' = keptPeerFin c6 := by rw [hc']; rfl
   have hrecv' : c'.recv = c6.recv := by rw [hc']
   have hx6 : openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
-        (keptPeerFin c).toList) samp = x := by
+        (keptPeerFin c6).toList) samp = x := by
     show _ = openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-        (keptPeerFin c).toList) samp
-    rw [early]
+        (keptPeerFin c').toList) samp
+    rw [early, keptEq]
   rw [hx6] at hrcv6
   obtain ⟨rs', hrs', hrs'n, -⟩ := hrcv6
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
