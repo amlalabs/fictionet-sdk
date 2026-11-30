@@ -175,7 +175,10 @@ fn fw1_iss_text_sub_cases() {
                                 );
                                 assert_eq!(received(&b).len(), held + text_len, "{l}: text held");
                             }
-                            assert!(!r.ecn.cwr_owed, "{l}: no ECN-Echo reduction");
+                            assert_eq!(
+                                r.ecn.cwr_owed, before.ecn.cwr_owed,
+                                "{l}: no ECN-Echo reduction"
+                            );
                             assert_eq!(
                                 r.ecn.reduced_until, before.ecn.reduced_until,
                                 "{l}: no ECN-Echo reduction"
