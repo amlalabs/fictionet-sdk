@@ -1707,6 +1707,13 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
     out.outages = link.outages.iter().map(|(s, e, _)| (*s, *e)).collect();
     out.port_unreachables(scenario);
     let mut monitor = Monitor::default();
+    for (c, log) in scenario.conns.iter().zip(&out.edge) {
+        for (at, seq, _) in log.overlap4.iter().chain(&log.overlap6) {
+            monitor
+                .may_drop
+                .push((*at, c.peer_port, c.subject_port, *seq));
+        }
+    }
     monitor.check(&out.events);
     out.flat_backoff = monitor.flat_backoff(subject_ip(false));
     out.flat_backoff

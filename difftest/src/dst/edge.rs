@@ -53,6 +53,8 @@ pub struct EdgeLog {
     /// Round 13: segments delivered to the stack under test as IPv6
     /// fragments with an overlap: (when, first octet, end of the data).
     pub overlap6: Vec<(i64, u32, u32)>,
+    /// Round 13: the same for IPv4 (the receiver may take or drop them).
+    pub overlap4: Vec<(i64, u32, u32)>,
 }
 
 #[derive(Debug, Default)]
@@ -777,9 +779,11 @@ impl Edge {
                         more: end < tcp.len(),
                     },
                 );
-                if v6 && tcp.len() > doff {
-                    let data_end = seq.wrapping_add((tcp.len() - doff) as u32);
+                let data_end = seq.wrapping_add(tcp.len().saturating_sub(doff) as u32);
+                if v6 {
                     c.log.overlap6.push((now, seq, data_end));
+                } else {
+                    c.log.overlap4.push((now, seq, data_end));
                 }
                 frames::fragments(v.src, v.dst, 6, id, &pieces)
             }
@@ -1184,7 +1188,7 @@ mod tests {
             if src.is_ipv6() {
                 assert_eq!(log.overlap6, vec![(5, 7, 7 + 1200)]);
             } else {
-                assert_eq!(log.overlap6, Vec::new());
+                assert_eq!(log.overlap4, vec![(5, 7, 7 + 1200)]);
             }
         }
     }

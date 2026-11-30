@@ -261,6 +261,10 @@ pub struct Monitor {
     macs: [Option<[u8; 6]>; 2],
     /// What broke, in order.
     pub violations: Vec<Violation>,
+    /// Deliveries the receiver may drop whole, (time, source port,
+    /// destination port, sequence number): segments carried in
+    /// overlapping fragments (round 13). Their data is owed no ACK.
+    pub may_drop: Vec<(i64, u16, u16, u32)>,
 }
 
 const fn side_index(d: Direction) -> usize {
@@ -1273,6 +1277,7 @@ impl Monitor {
         // The receiver's view: the key of the receiver's own sends.
         let key = reverse(&key_of(ip, t));
         let sender_syn = self.sides.get(&key_of(ip, t)).and_then(|s| s.syn.clone());
+        let may_drop = self.may_drop.contains(&(now, t.sport, t.dport, t.seq));
         let side = self.sides.entry(key).or_default();
         side.heard_count += 1;
         side.last_heard_us = Some(now);
@@ -1350,6 +1355,7 @@ impl Monitor {
                 && sender_syn.as_ref().is_some_and(|o| o.timestamps.is_some())
                 && t.options.timestamps.is_none();
             let too_old = no_stamp
+                || may_drop
                 || t.has(flag::ACK)
                     && side.max_heard_window > 0
                     && side
@@ -2718,5 +2724,63 @@ mod tests {
             .map(|v| v.sender)
             .collect();
         assert_eq!(owed, vec![Direction::In]);
+    }
+
+    #[test]
+    fn data_carried_in_overlapping_fragments_is_owed_no_ack() {
+        // Round 13, 18999016 (ours>ours, every stack under test alike): the
+        // peer's 8122 octets reach the receiver as IPv4 fragments with an
+        // overlap; it may drop the datagram whole (Linux has since 2018,
+        // RFC 5722 4 says so for IPv6), and acknowledges the resend 3 s
+        // later. Only a delivery the receiver may drop is owed nothing.
+        let owed = |may_drop: bool| {
+            let (syn, ip) = syn_packet();
+            let back = wire::Ip {
+                src: ip.dst,
+                dst: ip.src,
+                ..ip.clone()
+            };
+            let syn_ack = Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: 500,
+                ack: syn.seq + 1,
+                flags: flag::SYN | flag::ACK,
+                ..syn.clone()
+            };
+            let ack = Tcp {
+                seq: syn.seq + 1,
+                ack: 501,
+                flags: flag::ACK,
+                ..syn.clone()
+            };
+            let data = Tcp {
+                payload: vec![7; 100],
+                flags: flag::ACK | flag::PSH,
+                ..ack.clone()
+            };
+            let mut monitor = Monitor::default();
+            if may_drop {
+                monitor
+                    .may_drop
+                    .push((300, data.sport, data.dport, data.seq));
+            }
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.delivered(100, &ip, &syn);
+            monitor.sent_tcp(100, Direction::In, &back, &syn_ack);
+            monitor.delivered(200, &back, &syn_ack);
+            monitor.sent_tcp(200, Direction::Out, &ip, &ack);
+            monitor.delivered(250, &ip, &ack);
+            monitor.sent_tcp(300, Direction::Out, &ip, &data);
+            monitor.delivered(300, &ip, &data);
+            monitor.owed_at_end(4_000_000);
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule == "ack-delay")
+                .count()
+        };
+        assert_eq!(owed(false), 1, "control");
+        assert_eq!(owed(true), 0);
     }
 }
