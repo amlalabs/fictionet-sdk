@@ -183,6 +183,40 @@ theorem takesText_after_ack {c c' : conn.Conn B E} {ack : U64} {step : arrive.St
     · obtain ⟨go, st, rest⟩ := (afterFin.2 hf).2.2.2 hs h.ne_closing h.ne_lastAck
       exact ⟨go, st.trans (ackedState_of_not_finWait1 hs).symm, rest⟩
 
+
+/-- **Outside ESTABLISHED, our SYN is acknowledged (ISS < SND.UNA), this
+segment's ACK does not advance SND.UNA, and on FIN-WAIT-1 it does not
+acknowledge our FIN**, so the ACK check leaves the state as it was (`after_ack`;
+RFC 9293 section 3.10.7.4, FIN-WAIT-1 STATE): the old and same ACKs of the quiet
+receive chain. ESTABLISHED satisfies it trivially. -/
+def TextAckKept (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
+  c.state ≠ .Established → c.send.iss.val < c.send.una.val ∧
+    ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
+      ¬ c.send.una.val < ack.val ∧ (c.state = .FinWait1 → finAckedBy c ack = false)
+
+theorem TextAckKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
+    (h : c.state = .Established) : TextAckKept c sg :=
+  fun e => absurd h e
+
+/-- The ACK check's FIN-acknowledged branch is not FIN-WAIT-1 under `TextAckKept`. -/
+theorem TextAckKept.not_finWait1 {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+    (k : TextAckKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hf : finAckedBy c ack = true) : c.state ≠ .FinWait1 := by
+  intro e
+  rw [((k (by rw [e]; intro h; cases h)).2 ack hl).2 e] at hf
+  cases hf
+
+/-- Outside ESTABLISHED the ACK does not advance SND.UNA under `TextAckKept`. -/
+theorem TextAckKept.not_advancing {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+    (k : TextAckKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
+    (h : c.state ≠ .Established) : ¬ c.send.una.val < ack.val :=
+  ((k h).2 ack hl).1
+
+/-- Outside ESTABLISHED our SYN is acknowledged under `TextAckKept`. -/
+theorem TextAckKept.iss_lt_una {c : conn.Conn B E} {sg : arrive.Seg}
+    (k : TextAckKept c sg) (h : c.state ≠ .Established) : c.send.iss.val < c.send.una.val :=
+  (k h).1
+
 end conn
 
 #print axioms takesText_after_ack
@@ -382,6 +416,129 @@ theorem ackedState_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
 
 #print axioms ackedState_not_advancing
 
+
+/-- **An ACK that does not advance SND.UNA** satisfies `TextAckKept`: on
+FIN-WAIT-1 it leaves our FIN unacknowledged (`ackedState_not_advancing`). -/
+theorem textAckKept_of_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {sg : arrive.Seg}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hiu : c.send.iss.val < c.send.una.val)
+    (hna : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack → ¬ c.send.una.val < ack.val) :
+    TextAckKept c sg := by
+  intro _
+  refine ⟨hiu, fun ack hl => ⟨hna ack hl, fun hs => ?_⟩⟩
+  have h := ackedState_not_advancing (ack := ack) hR hRows hslot hcs_nm hmatch0 (hna ack hl)
+  cases hf : finAckedBy c ack with
+  | false => rfl
+  | true => rw [ackedState_of_acked hs hf, hs] at h; cases h
+
+#print axioms textAckKept_of_not_advancing
+
 end rows
+
+
+/-! ## The ACK check's non-advancing frame on a row that takes text -/
+
+section stage
+open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
+open TcpLayerTopCloseArriveSyncSpec TcpLayerTopCloseArriveAckSpec
+open TcpLayerTopCloseArriveCcSpec TcpLayerTopCloseArriveUnaSpec
+open TcpLayerTopCloseArriveAckSyncSpec
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- **A non-advancing ACK on a row that takes text** keeps what
+`arrive_ack_with_sync_total_detail_spec`'s same-ACK clauses state outside
+FIN-WAIT-1, CLOSING and LAST-ACK: in ESTABLISHED and FIN-WAIT-2 by those
+clauses; in FIN-WAIT-1, where the ACK leaves our FIN unacknowledged
+(`TextAckKept`), `after_ack` leaves the ACK stage's row as it is
+(`arrive_ack_with_stage_detail_spec`). -/
+theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs) (hest : TakesText c.state)
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hkf1 : TextAckKept c sg) {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hna : ¬ c.send.una.val < ack.val) :
+    (c2.rtt = c.rtt ∧ c2.reopen = c.reopen ∧
+        (c2.send_cold.urgent = c.send_cold.urgent ∧
+          c2.send_cold.urgent_active = c.send_cold.urgent_active) ∧
+        ((c2.timers.retransmit = c.timers.retransmit ∨
+           c2.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+          (c.timers.retransmit ≠ seq.FAR →
+            c.timers.retransmit.val ≤ c2.timers.retransmit.val)) ∧
+        (c2.retrans.una_since = c.retrans.una_since ∨ c2.retrans.una_since = c.now) ∧
+        (c2.retrans.probe_since = c.retrans.probe_since ∨ c2.retrans.probe_since = seq.FAR) ∧
+        (c2.outstanding_since = c.outstanding_since ∨ c2.outstanding_since = c.now) ∧
+        (c.idle = .Off → c2.timers.idle = c.timers.idle ∧ c2.keep_alive_at = c.keep_alive_at ∧
+          c2.user_timeout_at = c.user_timeout_at) ∧
+        (c.idle = .On → c2.keep_alive_at = keepAliveVal c2 ∧ c2.user_timeout_at = userTimeoutVal c2 ∧
+          c2.timers.idle.val = min (keepAliveVal c2).val (userTimeoutVal c2).val)) ∧
+    (∃ (mw : U64) (before : conn.Conn B E),
+          mw.val = max c.send.max_window.val (sg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+          (do
+            let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
+            let (prepared, _) ← if (sack_len > 0#u8) &&
+                (match c.agreed.sack with | .Off => false | .On => true) then
+              do
+                let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initialRow sack sack_len
+                  ((ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64))
+                ok (next, found)
+              else ok (initialRow, false)
+            if (match c.agreed.ecn with | .Off => false | .On => true) &&
+                ((sg.flags &&& arrive.ECE) != 0#u8) then
+              arrive.Conn.handle_ece iR iM eR eM prepared
+              else ok prepared) = ok before ∧
+          before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
+          before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
+          before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
+          EceAckFrame c.congestion before.congestion ∧
+          AckDuplicateOutcome before c2 sg ack
+            ((match c.agreed.ecn with | .Off => false | .On => true) &&
+              ((sg.flags &&& arrive.ECE) != 0#u8))) := by
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  by_cases h1 : c.state = .FinWait1
+  · obtain ⟨step, c', r, hrun, -, -, -, -, -, -, -, -, -, -, same, dup, -, -, -, fa⟩ :=
+      arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift hir
+        env.state env.cold env.send_buf env.sacked env.iss_lo
+        (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+        env.cong env.rtt_valid env.rtt_bounded hflight
+    rw [hgo] at hrun
+    obtain ⟨-, hc'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun)
+    have hr : c' = r :=
+      (fa.1 (((hkf1 (by rw [h1]; intro h; cases h)).2 ack hlift).2 h1)).2
+    subst hc' hr
+    exact ⟨same hna, dup hna⟩
+  · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, same, dup, -⟩ :=
+      arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
+        c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+        (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+        env.cong env.rtt_valid env.rtt_bounded hflight
+    rw [hgo] at hrun
+    obtain ⟨-, hc'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun)
+    subst hc'
+    rw [hlift] at hlift'
+    obtain rfl := TcpLayerArrive.ok_inj hlift'
+    exact ⟨same h1 hest.ne_closing hest.ne_lastAck hir hna,
+      dup h1 hest.ne_closing hest.ne_lastAck hir hna⟩
+
+#print axioms takesText_ack_same
+
+end stage
 
 end TcpLayerTopDataGeneralGoTakesText

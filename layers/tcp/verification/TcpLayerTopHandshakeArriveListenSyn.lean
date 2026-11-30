@@ -290,6 +290,32 @@ def ListenSynMssUsable {B E : Type} (row : conn.Conn B E)
   decoded.options.mss.any (fun m => decide (m.val + 20 ≤
     synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome))) = false
 
+/-- `accept_syn` on a SYN whose MSS option is usable (above the Timestamps
+allowance when both sides stamp, RFC 9293 section 3.7.1) agrees a positive
+send MSS. -/
+theorem accept_syn_send_mss_ne_zero {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
+    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (sg : arrive.Seg) (ends : conn.Ends)
+    (now : U64)
+    (h : user.Conn.accept_syn iR iM eR eM row mss window_scale sack_permitted sg ends now = ok row')
+    (usable : mss.any (fun m => decide (m.val + 20 ≤
+      synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome))) = false) :
+    row'.agreed.send_mss ≠ 0#u64 := by
+  intro zero
+  obtain ⟨m, decodedMss, small⟩ :=
+    TcpLayerDispatch.accept_syn_zero iR iM eR eM row row' mss window_scale sack_permitted sg ends now h zero
+  rw [decodedMss] at usable
+  have rejected : m.val + 20 ≤ synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome) := by
+    rcases small with atZero | ⟨under, offer, stamp⟩
+    · rw [atZero]
+      cases stamps : row.settings.offer_timestamps && sg.stamps.isSome <;> decide
+    · change row.settings.offer_timestamps = true at offer
+      rw [offer, stamp]
+      simpa [synHdrSize, fixedHeaderLen] using under
+  simp [rejected] at usable
+
 theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -453,19 +479,9 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome))) = false := by
     rw [stampsPresent]
     exact usableMss
-  have nonzeroMss : row'.agreed.send_mss ≠ 0#u64 := by
-    intro zero
-    obtain ⟨m, decodedMss, small⟩ :=
-      TcpLayerDispatch.accept_syn_zero _ _ _ _ row1 row' _ _ _ sg ends eff hacc_syn zero
-    rw [decodedMss] at usableStampMss
-    have rejected : m.val + 20 ≤ synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome) := by
-      rcases small with atZero | ⟨under, offer, stamp⟩
-      · rw [atZero]
-        cases stamps : row.settings.offer_timestamps && sg.stamps.isSome <;> decide
-      · change row.settings.offer_timestamps = true at offer
-        rw [offer, stamp]
-        simpa [synHdrSize, fixedHeaderLen] using under
-    simp [rejected] at usableStampMss
+  have nonzeroMss : row'.agreed.send_mss ≠ 0#u64 :=
+    accept_syn_send_mss_ne_zero _ _ _ _ row1 row' _ _ _ sg ends eff hacc_syn
+      usableStampMss
   have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
@@ -852,6 +868,21 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     rfl
 
 /-! ## Part 3: Full `RowMatchesInc` for `Listen + SYN → SynReceived` -/
+
+/-- A listener's log (`ListenClean`: user calls and refusals only) records no
+congestion reduction (`lastReductionOffset = none`), so the incarnation a SYN
+creates from LISTEN starts with no reduction for its reduction marker to cover
+(RFC 3168 section 6.1.2). -/
+theorem lro_none_of_listenClean {M : Type} {bound : conn.Bound} (a : Agreed)
+    {tr : List (Entry M)} (clean : ∀ e ∈ tr, ListenEntryOk bound e) :
+    lastReductionOffset a tr = none := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton rest e ih =>
+    have allowed := clean e (by simp)
+    rw [TcpLayerTopInv.lro_snoc_other a rest e
+      (by cases e <;> trivial)]
+    exact ih (fun x hx => clean x (by simp [hx]))
 
 theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1419,7 +1450,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       cong_sync := fun _ hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
       cubic_sync := fun _ _ active => by rw [epoch] at active; cases active
       ecn_sync := fun _ => by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro h
           rw [hproto'] at h
           simp [ectEver, txs, Event.tx?] at h
@@ -1462,6 +1493,10 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           rw [h1_una, TcpLayerTier1.eceDataEnd_of_fin_none h1_fin, h1_max, h2_red] at h
           simp [seq.CYCLE] at h
         · simp [h2_red]
+        · -- the new incarnation's log records no reduction: the listener's held none
+          intro _ off hoff
+          rw [hlog', TcpLayerTopInv.lro_snoc_received, lro_none_of_listenClean _ hent_ok] at hoff
+          cases hoff
       owed_sync := fun _ reply member => by
         rw [hproto', replies] at member
         obtain rfl := List.mem_singleton.mp member
@@ -2420,7 +2455,8 @@ def ListenSynAcceptFacts {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
     (∀ e ∈ entries inc.log, ListenEntryOk row.bound e) ∧
     inc.proto = [] ∧ entries inc'.log = entries inc.log ++ [.received rx more] ∧
     inc'.proto = [.received rx] ∧
-    (row.now.val ≤ eff.val ∧ row'.now = eff)
+    (row.now.val ≤ eff.val ∧ row'.now = eff) ∧
+    row'.agreed.send_mss ≠ 0#u64
 
 /-- The taken listener arrival carries the exact post-step witness for the
 selected record update. -/
@@ -3075,7 +3111,9 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
     ⟨hreads', hrows', hnb', hdue'⟩, ?_⟩
   refine ⟨row', sg, ends, eff, ts_off, init, inc, inc', rx, more, hacc, finalCount, finalOther,
     finalSelected, hcs_nm, by simp [cs', nm], ?_, hent_ok, hls.2.2.1, ?_, hproto',
-    ⟨Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le, hr'_now⟩⟩
+    ⟨Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le, hr'_now⟩,
+    accept_syn_send_mss_ne_zero _ _ _ _ _ _ _ _ _ sg ends eff hacc
+      (by rw [hsg_stamps, Option.isSome_map]; exact usableMss)⟩
   · intro n different named
     simp [cs', nm, different, named]
   · show entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _

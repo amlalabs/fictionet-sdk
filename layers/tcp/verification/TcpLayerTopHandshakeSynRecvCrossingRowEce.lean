@@ -187,11 +187,6 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
         rs.queued) = true)
     (hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
     (hpass : passiveOpen inc.proto = false)
-    (hfresh : row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
-      row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
-      (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
-      row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
-      (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
     (hmay : ecnMayMark (inc.proto ++ [.received
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)]) = true → ecnMayMark inc.proto = true)
@@ -240,7 +235,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     harr hgen
   exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk F hRel hRows hNB hDue hslot hsr
     hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
-    (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hfresh hmay hquiet
+    (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hmay hquiet
 
 #print axioms synRecvCrossing_procRowOk_of_run
 

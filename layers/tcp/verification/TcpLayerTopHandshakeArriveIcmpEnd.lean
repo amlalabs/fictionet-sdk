@@ -3895,8 +3895,9 @@ theorem path_reduction_ecn_observers {M : Type}
   unfold reducedThisWindow
   rw [suffixOffset, suffixSent, suffixAcked]
 
-/-- The actual path suffix preserves the reduction bit and window offsets
-when the selected row keeps its send positions and ECN state. -/
+/-- The actual path suffix preserves the reduction bit, the window offsets
+and the marker's cover (`MarkerCovers`) when the selected row keeps its state,
+send positions, negotiated ECN and ECN state. -/
 theorem path_reduction_ecn_window {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -3908,7 +3909,8 @@ theorem path_reduction_ecn_window {B E : Type}
     (log : entries next.log = entries old.log ++ [.icmp t error, .wire (.pathMtuReduced t limit)] ++
       current.toList.map (Entry.congestion t))
     (agreement : next.agreed = old.agreed)
-    (send : after.send = row.send) (ecn : after.ecn = row.ecn) :
+    (send : after.send = row.send) (ecn : after.ecn = row.ecn)
+    (state : after.state = row.state) (negotiated : after.agreed.ecn = row.agreed.ecn) :
     ((after.send.una.val < after.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val) →
       reducedThisWindow next.agreed (entries next.log) = true) ∧
@@ -3921,12 +3923,15 @@ theorem path_reduction_ecn_window {B E : Type}
             (after.ecn.reduced_until.val - after.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd after.send).val ≤ after.ecn.reduced_until.val →
           sentNew next.agreed (entries next.log) ≤ off)) ∧
-    after.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling after.send := by
+    after.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling after.send ∧
+    TcpLayerTopInv.MarkerCovers (after.agreed.ecn = .On ∨ after.state = .SynSent) next.agreed
+      (entries next.log) (TcpLayerTier1.eceDataEnd after.send).val after.send.iss.val
+      after.ecn.reduced_until.val := by
   obtain ⟨_, _, _, _, _, _, reduced, _, offsets⟩ := matched.ecn_sync four
   obtain ⟨readOffset, readSends, readAcks, readReduced⟩ :=
     path_reduction_ecn_observers old.agreed (entries old.log) t limit error current
   refine ⟨?_, reductionWindow_keep offsets ?_ ?_ ?_ (by rw [send]) (by rw [send]) (by rw [ecn])
-    (by rw [send])⟩
+    (by rw [send]) (fun g => by rwa [state, negotiated] at g) (by rw [send])⟩
   · rw [send, ecn, agreement, log, readReduced]
     exact reduced
   · rwa [agreement, log]
@@ -3957,7 +3962,7 @@ theorem path_reduction_ecn_sync {B E : Type}
   have oldFour : HasFourTuple row.state := by rwa [state] at four
   obtain ⟨ect, mark, required, echo, cwr, pending, _, pacing, _, _⟩ := matched.ecn_sync oldFour
   obtain ⟨window, offsets, bound⟩ :=
-    path_reduction_ecn_window matched oldFour log agreement send ecn
+    path_reduction_ecn_window matched oldFour log agreement send ecn state negotiated
   let event : Event := .pathMtuReduced t limit
   let suffix : List (Entry Msg) :=
     [.icmp t error, .wire event] ++ current.toList.map (Entry.congestion t)
@@ -4725,6 +4730,29 @@ private theorem path_reduction_not_before_checks {M Bf Rn Rw Ow : Type}
   · rw [rowShape]; exact pathNotBefore.rtt_min_floor at_ row selectedPath
   · rw [rowShape]; exact pathNotBefore.timers_wake_eq at_ row selectedPath
 
+set_option warningAsError false in
+/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` across a path MTU cut. At
+SND.UNA = ISS the cut follows `PathMtuWindow` (at most one SMSS stays so; above one SMSS becomes
+`min cwnd (initialWindow cmss)`), the data end and marker are kept. NEEDS `0 < cmss` (icmp.rs
+`room > ip + 20 + options`): false as stated for `cmss = 0`.
+Witness: tests/falsify_rest.rs `iss_guard`. -/
+theorem issGuard_of_path_cut {Bf Rn : Type} {row after : conn.Conn Bf Rn}
+    {pmss smss cmss cwnd : U64} {owes : Bool}
+    (old : TcpLayerTopRowReads.IssGuard row)
+    (ha_shape : after = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := smss },
+      incarnation.send_cold := { row.send_cold with path_mss := pmss },
+      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+    (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
+    (hcmle : cmss.val ≤ row.congestion.mss.val)
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
+    TcpLayerTopRowReads.IssGuard after := by
+  subst ha_shape
+  intro st hu
+  obtain ⟨hold, guard⟩ := old st hu
+  exact ⟨hold, fun hle => guard ((hwin (Or.inr hu)).small_of_small hcmle (Or.inr hu) hcpos hle)⟩
+
 /-- The row records across the native path-MTU cut of a matched ICMP `TooBig`: the
 row's path MSS, send MSS, congestion window and congestion MSS change, `owes` may be
 set, and the log gains `.wire (.pathMtuReduced t n)`, given the learned path of the
@@ -4745,7 +4773,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hpath' : TcpLayerTopRowPath.RowPathCong after inc')
     (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
     (hcmle : cmss.val ≤ row.congestion.mss.val)
-    (hcwle : cwnd.val ≤ row.congestion.cwnd.val) :
+    (hcwle : cwnd.val ≤ row.congestion.cwnd.val)
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
+    (hsent : row.send.max ≠ row.send.iss) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
   set ev : Event := .pathMtuReduced t n
@@ -5067,6 +5097,32 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [ha_shape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcwle rfl
+    case iss_guard =>
+      exact issGuard_of_path_cut hrd0.iss_guard ha_shape hwin hcmle hcpos
+    case seat_reads =>
+      -- a path cut quotes a sent sequence number: the ISS is seated
+      exact TcpLayerTopRowReads.seatReads_of_sent (by rw [ha_shape]; exact hsent)
+    case mss_pos =>
+      -- the SMSS is kept or cut to a positive value
+      intro four
+      have four0 : HasFourTuple row.state := by rw [ha_shape] at four; exact four
+      have o := hrd0.mss_pos four0
+      subst ha_shape
+      show 0 < cmss.val
+      by_cases hlt : cmss.val < row.congestion.mss.val
+      · exact hcpos hlt
+      · omega
+    case syn_sent_timeout =>
+      -- at SND.UNA = ISS a window of one SMSS stays at one (lowered) SMSS (`PathMtuWindow`)
+      intro st hr hu
+      have st0 : row.state = .SynSent := by rw [ha_shape] at st; exact st
+      have hr0 : row.congestion.recovery = .Timeout := by rw [ha_shape] at hr; exact hr
+      have hu0 : row.send.una = row.send.iss := by rw [ha_shape] at hu; exact hu
+      have h0 := hrd0.syn_sent_timeout st0 hr0 hu0
+      have cap := (hwin (Or.inr hu0)).synRecv_cap hcmle (Or.inr hu0)
+        (Nat.le_trans h0 (TcpLayerTopRowReads.le_initialWindow _))
+      subst ha_shape
+      exact cap.2 h0
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
@@ -5075,6 +5131,32 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       (fun x hx _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
       (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
       (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])) (by rw [ha_shape])
+
+/-- A path-MTU cut that lowers the congestion MSS leaves it positive: the lowered
+value is the path room less the headers (`pmtu_cmss_pos`), and the written row
+(rescaled window or not) keeps the cut row's congestion MSS. -/
+private theorem cut_cmss_pos {Bf Rn : Type}
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {row reduced row1 : conn.Conn Bf Rn} {inc : Inc Msg} {cmss : U64}
+    (path : TcpLayerTopRowPath.RowPathCong row inc) (four : HasFourTuple row.state)
+    (liveRow : row.state ≠ .TimeWait) (mtu : U32) (total ihl : U16)
+    (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
+    (capped : if reduced.congestion.mss < row.congestion.mss ∧
+        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
+      ∃ cwnd : U64,
+        cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
+        row1 = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
+      else row1 = reduced)
+    (shape : row1.congestion.mss = cmss) :
+    cmss.val < row.congestion.mss.val → 0 < cmss.val := by
+  have same : row1.congestion.mss = reduced.congestion.mss := by
+    split at capped
+    · obtain ⟨_, _, rfl⟩ := capped
+      rfl
+    · rw [capped]
+  rw [← shape, same]
+  exact TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_cmss_pos bR bM eR eM path four liveRow mtu total ihl run
 
 /-- The ICMP Packet Too Big branch of `arrive_icmp_records` whose path MSS does not
 drop below the configured cap (no congestion reduction): the row's facts from
@@ -6918,6 +7000,9 @@ private theorem arrive_icmp_too_big_records
           (pathRowAfterReduction reported written (incAfterReduction reported) []
             (by rw [incAfterReductionEntries, List.append_nil]) (by simp))
           cutWindow cutMssLe cutCwndLe
+          (cut_cmss_pos _ _ _ _ pathCong hft livePath mtu qtl qihl path capped
+            (by rw [rowShape]))
+          (fun he => by rw [he] at sent; exact Nat.lt_irrefl _ sent)
       cases vars with
       | none =>
         have same : incAfterReductionTail reported none = incAfterReduction reported := by

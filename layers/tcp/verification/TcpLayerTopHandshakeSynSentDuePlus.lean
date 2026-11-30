@@ -535,9 +535,23 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.SynSent]
       (TcpLayerTopRowReads.state_mem_single hstSs) ?_
     states_rest
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
+        (keptParts .sendFin (by decide)) hiss hsmax
+    case iss_guard =>
+      -- the RTO clears the hold and puts the reduction marker at SND.MAX
+      exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case syn_sent_timeout =>
+      -- the SYN RTO sets cwnd := SMSS (no zero-window probe at SND.UNA = ISS)
+      exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_le
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
+    case mss_pos =>
+      -- the RTO keeps SMSS (`CongestionBackoff`)
+      exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
     case cwnd_le_largest =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
       obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=

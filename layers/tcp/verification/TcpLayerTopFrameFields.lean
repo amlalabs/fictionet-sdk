@@ -375,7 +375,9 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off)) ∧
-    row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send
+    row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send ∧
+    MarkerCovers (row.agreed.ecn = .On ∨ row.state = .SynSent) inc.agreed (entries inc.log)
+      (TcpLayerTier1.eceDataEnd row.send).val row.send.iss.val row.ecn.reduced_until.val
   | .owed_sync => HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧

@@ -798,6 +798,8 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (sendNext : row'.send.next = row.send.next)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (estFin : row.state = .Established → row.recv.fin = false)
+    (finNone : row.send.fin = conn.Fin.None)
+    (finQ : row'.send.fin = conn.Fin.Queued)
     (openedEq : row'.opened = row.opened) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
@@ -805,7 +807,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -923,8 +925,9 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [ecn, retrans]
     rw [smax, iss] at hmax
     rcases sync with h | h | h
-    · obtain ⟨s1, s2, s3, s4⟩ := old.seat_reads (Or.inr h) hmax (by rwa [isnEq] at due)
-      exact ⟨s1, s2, s3, by rw [agreed, log, lastReductionOffset_snoc_close]; exact s4⟩
+    · obtain ⟨s1, s2, s3, s4, s5⟩ := old.seat_reads (Or.inr h) hmax (by rwa [isnEq] at due)
+      exact ⟨s1, s2, s3, by rw [agreed, log, lastReductionOffset_snoc_close]; exact s4,
+        by rw [congestion]; exact s5⟩
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
@@ -974,6 +977,8 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       · exact estFin h
       · rw [h] at st
         simp [TcpLayerTopCloseSpec.finQueuedState] at st
+  · -- CLOSE queues the FIN: none is sent
+    exact TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => by rw [finQ] at h; cases h)
   · -- CLOSE keeps the congestion state and SND.UNA
     intro _ fast
     rw [congestion] at fast
@@ -983,12 +988,39 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     intro _
     rw [congestion]
     exact old.cwnd_le_largest four0
+  · -- CLOSE keeps SND.UNA, ISS, SND.MAX, the congestion and ECN state; the queued FIN keeps
+    -- the data end at SND.MAX, as the unsent FIN before it
+    intro st hu
+    rw [una, iss] at hu
+    have st0 : row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨
+        row.state = .Closing := by
+      rcases sync with h | h | h
+      · exact Or.inr (Or.inl h)
+      · exact absurd hu (estUna h)
+      · rw [state, h] at st
+        simp [TcpLayerTopCloseSpec.finQueuedState] at st
+    obtain ⟨h1, h2⟩ := old.iss_guard st0 hu
+    refine ⟨by rw [ecn]; exact h1, fun hc => ?_⟩
+    rw [congestion] at hc
+    have h3 := h2 hc
+    rw [TcpLayerTier1.eceDataEnd_of_fin_none finNone] at h3
+    rw [ecn, TcpLayerTier1.eceDataEnd_of_fin_queued finQ, smax]
+    exact h3
   · -- CLOSE keeps ISS, SND.MAX, the ISS choice and how the row was opened
     intro st hmax due
     rw [smax, iss] at hmax
     rw [isnEq] at due
     rw [openedEq, fromTw]
     exact old.isn_due_passive (sr' st) hmax due
+  · -- CLOSE queues the FIN in SYN-RECEIVED, ESTABLISHED or CLOSE-WAIT: never SYN-SENT
+    intro st
+    rw [state] at st
+    rcases sync with h | h | h <;> rw [h] at st <;>
+      simp [TcpLayerTopCloseSpec.finQueuedState] at st
+  · -- CLOSE keeps the state's four-tuple and the congestion state
+    intro four
+    rw [congestion]
+    exact old.mss_pos four0
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -1032,6 +1064,7 @@ private theorem rowRecords_snoc_close
     (sendNext : row'.send.next = row.send.next)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
     (estFin : row.state = .Established → row.recv.fin = false)
+    (finQ : row'.send.fin = conn.Fin.Queued)
     (openedEq : row'.opened = row.opened) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
@@ -1043,7 +1076,7 @@ private theorem rowRecords_snoc_close
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
-      estFin openedEq
+      estFin finNone finQ openedEq
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -1695,7 +1728,17 @@ private theorem call_close_sync
           by
             rw [hinc1_ent, hinc1_proto, lastReductionOffset_snoc_close, sentNew_snoc_close,
               ackedStreamOffset_snoc_closeRequested, hde1, hr1_eq']
-            exact e10⟩
+            obtain ⟨e10a, e10b, e10c⟩ := e10
+            -- CLOSE keeps the agreed ECN and moves the state to SYN-RECEIVED, FIN-WAIT-1 or
+            -- CLOSE-WAIT, never SYN-SENT: the old guard covers the new one.
+            refine ⟨e10a, e10b, fun g off hoff => ?_⟩
+            have hg : r.agreed.ecn = .On ∨ r.state = .SynSent := g.imp_right (fun h => by
+              exfalso
+              rcases hsync_st with hst | hst | hst <;>
+                simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h)
+            rw [lastReductionOffset_snoc_close] at hoff
+            rw [sentNew_snoc_close]
+            exact e10c hg off hoff⟩
         rw [hinc1_ent] at hi hmay hred hc hno_tim ⊢
         have hilt : i < (entries inc.log).length := by
           have hlt' := (List.getElem?_eq_some_iff.mp hi).1
@@ -2495,7 +2538,7 @@ private theorem call_close_sync
           rcases (hrows.syn_una_iss_sync nm.row r hslI (by rw [hest]; trivial)).2 hui with
             e | e | e | e <;> rw [hest] at e <;> cases e)
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto) hfin_none (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (hrows.est_recv_fin nm.row r hslI))
+        (hrows.est_recv_fin nm.row r hslI) (by rw [hr1_eq']))
   refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl

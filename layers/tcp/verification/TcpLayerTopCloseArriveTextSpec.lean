@@ -4018,7 +4018,7 @@ kept FIN. -/
 theorem arrive_text_inorder_urgent_keeps_pending_fin
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8} {position textPos : U64}
-    (state : c.state = .Established) (sound : ColdMaskSound c)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) (sound : ColdMaskSound c)
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
@@ -4032,7 +4032,7 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
     (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
-    (staysOpen : final.state = .Established ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
+    (staysOpen : final.state = c.state ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
     ∃ u : conn.Conn B E,
       (if ((seg.flags &&& arrive.URG) != 0#u8) = true then
         arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok u ∧
@@ -4043,7 +4043,7 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
       ((seg.flags &&& arrive.URG) = 0#u8 → u = c) ∧
       u.recv_cold.early_fin = c.recv_cold.early_fin ∧
       (u.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      final.state = .Established ∧ final.recv.fin = false ∧ final.recv_cold = u.recv_cold ∧
+      final.state = c.state ∧ final.recv.fin = false ∧ final.recv_cold = u.recv_cold ∧
       final.recv.urgent = u.recv.urgent ∧ final.reports = u.reports ∧
       TextHostFrame u final ∧ TextTimerFrame u final ∧
       ((∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
@@ -4102,7 +4102,7 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
     exact kept
   obtain ⟨whole, taken, takeRun, step, _, pending, stops⟩ :=
     take_text_inorder_kept_open_frame iR iM eR eM lwB lwE s seg bytes textPos
-      (Or.inl (sState.trans state)) sSound (by rw [sRing]; exact ring)
+      (by rw [sState]; exact state) sSound (by rw [sRing]; exact ring)
       (by rw [sEarly, sNext, sEdge, sRing]; exact runs) keptS (by rw [sEdge]; exact edge.le)
       (by rw [sNext]; exact inOrder) (by rw [sNext]; exact hasText) fit
   have finalMask := step.sound
@@ -4127,7 +4127,7 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
       | .FinWait2 => ok (conn.State.FinWait2, true) | .CloseWait => ok (conn.State.CloseWait, false)
       | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
       | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, true) := by
-    rw [state]
+    rcases state with e | e | e <;> rw [e]
   have urgentRun' : (if (((seg.flags &&& arrive.URG) != 0#u8) && true) && (¬ c.recv.fin) then
       arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok s := by
     simpa [fresh] using urgentRun
@@ -4146,10 +4146,10 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
     unfold CappedTextBeforeFinRun
     rw [sEarly, sFin, sNext, sEdge, sRing]
     exact id
-  have stillOpen : final.state = .Established :=
-    staysOpen.elim id (fun capped => ((stops (capS capped)).trans sState).trans state)
+  have stillOpen : final.state = c.state :=
+    staysOpen.elim id (fun capped => (stops (capS capped)).trans sState)
   obtain ⟨heldFin, cold, urgentKept, reports, host, timers, backing⟩ :=
-    pending (sRecvFin.trans fresh) (stillOpen.trans (sState.trans state).symm)
+    pending (sRecvFin.trans fresh) (stillOpen.trans sState.symm)
   refine ⟨s, urgentRun, sShape, sSame, sFin, sDeferred, stillOpen, heldFin, cold, urgentKept, reports,
     host, timers, fun held => ?_, finalMask⟩
   obtain ⟨short, kept6, bytesS, owed, unack⟩ := backing noFin (by rw [sEarly, sFin]; exact held)
@@ -4166,7 +4166,7 @@ native arrival retains its earlier FIN marker. -/
 theorem arrive_text_inorder_keeps_pending_fin
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8} {position textPos : U64}
-    (state : c.state = .Established) (sound : ColdMaskSound c)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) (sound : ColdMaskSound c)
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
@@ -4181,8 +4181,8 @@ theorem arrive_text_inorder_keeps_pending_fin
     (noUrg : (seg.flags &&& arrive.URG) = 0#u8)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
-    (staysOpen : final.state = .Established ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
-    final.state = .Established ∧ final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
+    (staysOpen : final.state = c.state ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
+    final.state = c.state ∧ final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
     final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports ∧
     TextHostFrame c final ∧ TextTimerFrame c final ∧
     ((∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
@@ -4193,12 +4193,37 @@ theorem arrive_text_inorder_keeps_pending_fin
       PendingFinReceiveBytes iR iM eR eM lwB lwE c final seg bytes textPos ∧ final.ack_owed = true ∧
       final.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
     ColdMaskSound final := by
-  obtain ⟨u, -, -, same, -, -, stillOpen, heldFin, cold, urgent, reports, host, timers, backing,
-    finalMask⟩ :=
-    arrive_text_inorder_urgent_keeps_pending_fin iR iM eR eM lwB lwE state sound ring runs fresh kept
-      edge lifted textLifted inOrder hasText noFin fit run staysOpen
-  obtain rfl := same noUrg
-  exact ⟨stillOpen, heldFin, cold, urgent, reports, host, timers, backing, finalMask⟩
+  obtain ⟨whole, taken, takeRun, step, _, pending, stops⟩ :=
+    take_text_inorder_kept_open_frame iR iM eR eM lwB lwE c seg bytes textPos
+      state sound ring runs kept edge.le inOrder hasText fit
+  have finalMask := step.sound
+  have next := step.next
+  obtain ⟨window, readWindow, width⟩ := receive_window_total iR iM eR eM c
+  change window.val = c.recv.edge.val - c.recv.next.val at width
+  have openWindow : window > 0#u64 := by
+    change 0 < window.val
+    rw [width]
+    exact Nat.sub_pos_of_lt (kept.1.trans_lt kept.2)
+  have nonempty : seg.text > 0#usize := by change 0 < seg.text.val; omega
+  have noReset : ¬ taken.recv.next ≥ seq.LIMIT := Nat.not_le_of_gt (next.trans_lt edge)
+  have noBit : ((0#u8) != 0#u8) = false := by decide
+  have executed : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok taken := by
+    unfold arrive.Conn.arrive_text
+    have same : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
+    rcases state with e | e | e <;>
+    · change c.incarnation.state = _ at e
+      rw [e] at same
+      rw [e]
+      simp only [bind_ok, uncurry_apply_pair, lifted, arrive_has_spec, lift, textLifted, same,
+        noUrg, noFin, noBit, Bool.false_and, Bool.false_eq_true, ↓reduceIte, nonempty, decide_true,
+        Bool.true_and, readWindow, openWindow, takeRun, noReset]
+  rw [run] at executed
+  obtain rfl := TcpLayerArrive.ok_inj executed
+  have stillOpen : final.state = c.state :=
+    staysOpen.elim id (fun capped => stops capped)
+  obtain ⟨heldFin, cold, urgent, reports, host, timers, backing⟩ :=
+    pending fresh stillOpen
+  exact ⟨stillOpen, heldFin, cold, urgent, reports, host, timers, backing noFin, finalMask⟩
 
 #print axioms arrive_text_inorder_keeps_pending_fin
 
@@ -5277,13 +5302,14 @@ theorem arrive_text_open_frame
 
 #print axioms arrive_text_open_frame
 
-/-- A successful receive on an ESTABLISHED row preserves the cold mask
-and its RTO (`arrive_text_open_frame`; from ESTABLISHED the text stage
-leaves ESTABLISHED or CLOSE-WAIT, never TIME-WAIT). -/
+/-- A successful receive on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row
+preserves the cold mask and its RTO, except where a FIN-WAIT row enters
+TIME-WAIT (`arrive_text_open_frame`; from ESTABLISHED the text stage leaves
+ESTABLISHED or CLOSE-WAIT, never TIME-WAIT). -/
 theorem arrive_text_established_timer_mask_frame
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
-    (state : c.state = .Established) (mask : ColdMaskSound c)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) (mask : ColdMaskSound c)
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
@@ -5293,20 +5319,21 @@ theorem arrive_text_established_timer_mask_frame
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :
     final.now = c.now ∧ final.rtt = c.rtt ∧ ColdMaskSound final ∧
       (final.timers.retransmit = c.timers.retransmit ∨
-        final.state = .Closed ∧ final.timers.retransmit = seq.FAR) := by
-  have step := arrive_text_open_frame iR iM eR eM lwB lwE (Or.inl state) mask ring runs window
+        c.state ≠ .Established ∧ final.state = .TimeWait ∧ final.timers.retransmit = seq.FAR) := by
+  have step := arrive_text_open_frame iR iM eR eM lwB lwE state mask ring runs window
     edge fits run
   have facts := tailFrame_facts step.frame
-  refine ⟨facts.2.2.1, facts.2.2.2, step.sound, Or.inl ?_⟩
-  rcases step.timer with t | ⟨tw, -⟩
-  · exact t
-  · exfalso
+  refine ⟨facts.2.2.1, facts.2.2.2, step.sound, ?_⟩
+  rcases step.timer with t | ⟨tw, far⟩
+  · exact Or.inl t
+  · refine Or.inr ⟨?_, tw, far⟩
+    intro est
     rcases step.state with e | ⟨-, e⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩
-    · rw [tw, state] at e
+    · rw [tw, est] at e
       cases e
     · rw [tw] at e
       cases e
-    all_goals (rw [state] at h; cases h)
+    all_goals (rw [est] at h; cases h)
 
 #print axioms arrive_text_established_timer_mask_frame
 

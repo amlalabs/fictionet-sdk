@@ -12,7 +12,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Memory, NO_RESET, Owed, RESETS,
+    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Memory, NO_RESET, Owed, RESETS,
     Recovery, Run, Sack, State, Syns, Tcp, layout, lift_seq, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
@@ -389,6 +389,113 @@ fn sack_loss_entry_marks_the_window_before_an_ecn_echo() {
     assert_eq!(row.congestion.cwnd, before.cwnd);
 }
 
+/// Witness for `peerFin_entry_marker_max` (TcpLayerTopCloseArrivePeerFinResidual):
+/// an ACK that moves SND.UNA, carries the peer's FIN and enters SACK loss
+/// recovery with ECN agreed leaves `reduced_until` at SND.MAX (RFC 3168
+/// section 6.1.2), with and without ECN-Echo on the same ACK.
+#[test]
+fn advancing_ack_with_peer_fin_entering_sack_recovery_marks_snd_max() {
+    for ece in [false, true] {
+        let mut l = Link::open(Algorithm::Reno, true);
+        let mss = l.mss();
+        l.write(64);
+        l.grow(10);
+        assert!(l.drain() >= 6);
+        let una = l.una();
+        let max = l.a.rows[0].incarnation.send.max;
+        let flags = if ece { ACK | ECE | FIN } else { ACK | FIN };
+        l.segment(una + mss, &[(una + 2 * mss, una + 6 * mss)], flags, &[]);
+        let row = &l.a.rows[0].incarnation;
+        assert_eq!(row.state, State::CloseWait, "ece {ece}");
+        assert!(row.recv.fin, "ece {ece}");
+        assert_eq!(row.send.una, una + mss, "ece {ece}");
+        assert_eq!(row.congestion.recovery, Recovery::Fast, "ece {ece}");
+        assert_eq!(row.ecn.reduced_until, max, "ece {ece}");
+        assert!(row.ecn.cwr_owed, "ece {ece}");
+    }
+}
+
+/// Witness for `peerFin_nonAdv_entry_marker_max` (TcpLayerTopCloseArrivePeerFinResidual):
+/// an ACK that does not move SND.UNA, carries the peer's FIN and enters SACK
+/// loss recovery with ECN agreed leaves `reduced_until` at SND.MAX (RFC 3168
+/// section 6.1.2), with and without ECN-Echo on the same ACK, and SND.UNA at
+/// or below `recover`.
+#[test]
+fn duplicate_ack_with_peer_fin_entering_sack_recovery_marks_snd_max() {
+    for ece in [false, true] {
+        let mut l = Link::open(Algorithm::Reno, true);
+        let mss = l.mss();
+        l.write(64);
+        l.grow(10);
+        assert!(l.drain() >= 6);
+        let una = l.una();
+        let max = l.a.rows[0].incarnation.send.max;
+        let flags = if ece { ACK | ECE | FIN } else { ACK | FIN };
+        l.segment(una, &[(una + mss, una + 5 * mss)], flags, &[]);
+        let row = &l.a.rows[0].incarnation;
+        assert_eq!(row.state, State::CloseWait, "ece {ece}");
+        assert!(row.recv.fin, "ece {ece}");
+        assert_eq!(row.send.una, una, "ece {ece}");
+        assert_eq!(row.congestion.recovery, Recovery::Fast, "ece {ece}");
+        assert_eq!(row.ecn.reduced_until, max, "ece {ece}");
+        assert!(row.ecn.cwr_owed, "ece {ece}");
+        assert!(row.send.una <= row.congestion.recover, "ece {ece}");
+    }
+}
+
+/// The data end `handle_ece` reads (`Sending::data_end`: SND.MAX, less one
+/// once our FIN is sent).
+fn data_end(l: &Link) -> u64 {
+    let send = &l.a.rows[0].incarnation.send;
+    match send.fin {
+        Fin::Sent(_) => send.max - 1,
+        _ => send.max,
+    }
+}
+
+/// Witness for `peerFin_iss_lt_dataEnd` (TcpLayerTopCloseArrivePeerFinResidual):
+/// on every open-data state the data end is past ISS (at least ISS + 1),
+/// with our FIN queued, sent and in flight, and acknowledged: ESTABLISHED,
+/// FIN-WAIT-1 (FIN sent behind text and FIN only), FIN-WAIT-2,
+/// CLOSE-WAIT, CLOSING and LAST-ACK.
+#[test]
+fn data_end_is_past_iss_in_every_open_data_state() {
+    let check = |l: &Link, state: State| {
+        let row = &l.a.rows[0].incarnation;
+        assert_eq!(row.state, state);
+        assert!(row.send.iss < data_end(l), "{state:?}");
+    };
+    // ESTABLISHED with text in flight, then FIN-WAIT-1 with the FIN behind it.
+    let mut l = Link::open(Algorithm::Reno, true);
+    l.write(3);
+    l.drain();
+    check(&l, State::Established);
+    l.a.rows[0].close().unwrap();
+    l.drain();
+    assert!(matches!(l.a.rows[0].incarnation.send.fin, Fin::Sent(_)));
+    check(&l, State::FinWait1);
+    // CLOSING: the peer's FIN before it acknowledges ours.
+    let una = l.una();
+    l.segment(una, &[], ACK | FIN, &[]);
+    check(&l, State::Closing);
+    // FIN-WAIT-1 with no text, then FIN-WAIT-2 once the FIN is acknowledged.
+    let mut l = Link::open(Algorithm::Reno, true);
+    l.a.rows[0].close().unwrap();
+    l.drain();
+    check(&l, State::FinWait1);
+    let max = l.a.rows[0].incarnation.send.max;
+    l.segment(max, &[], ACK, &[]);
+    check(&l, State::FinWait2);
+    // CLOSE-WAIT, then LAST-ACK with our FIN sent.
+    let mut l = Link::open(Algorithm::Reno, true);
+    let una = l.una();
+    l.segment(una, &[], ACK | FIN, &[]);
+    check(&l, State::CloseWait);
+    l.a.rows[0].close().unwrap();
+    l.drain();
+    check(&l, State::LastAck);
+}
+
 /// CUBIC, an ACK with ECN-Echo and SACK that marks SND.UNA lost inside the
 /// window of an earlier loss, while ssthresh is below 2 * SMSS. The
 /// successive-loss cap raises the floor to 2 * SMSS and the ECN-Echo
@@ -708,4 +815,55 @@ fn a_repairing_fin_records_the_exit_before_reentering_recovery() {
         reenters_after_recovery_exit(algorithm, true, State::FinWait1, &[]);
         reenters_after_recovery_exit(algorithm, false, State::Established, b"hello");
     }
+}
+
+/// Witness for the QUESTION on `same_ack_marker_quiet_new`
+/// (TcpLayerTopDataGeneralGoSameAckFields): in SACK loss recovery a
+/// duplicate ACK with ECN-Echo inside the reduced window (SND.UNA <
+/// `reduced_until`, so `handle_ece` returns at its guard) still lowers cwnd:
+/// `sack_recovery` holds cwnd to ssthresh plus the flight not in the pipe
+/// (`congestion::sack_window`, RFC 6675 section 5), and a lost segment
+/// retransmitted after the previous ACK raised the pipe. The endpoint log's
+/// `lastReductionOffset` counts that record as a new reduction (it answers a
+/// processed ECN-Echo, `congestionSignal`, and is no `isRecoveryDeflation`,
+/// which needs an ACK of new data).
+#[test]
+fn ece_duplicate_ack_in_sack_recovery_lowers_cwnd() {
+    let mut l = Link::open(Algorithm::Reno, true);
+    let mss = l.mss();
+    l.grow(16);
+    let w = l.a.rows[0].incarnation.congestion.cwnd / mss;
+    l.write(w);
+    l.drain();
+    let una = l.una();
+    let max = l.a.rows[0].incarnation.send.max;
+    let segs = (max - una) / mss;
+    let top = una + (3 * segs / 4) * mss;
+    l.ack(una, &[(top, max)], false);
+    assert_eq!(l.a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    // cwnd grows to the scoreboard's bound and stays there.
+    for _ in 0..60 {
+        l.drain();
+        l.ack(una, &[(top, max)], false);
+    }
+    // A retransmitted segment is SACKed: one segment of room, one more lost
+    // segment goes out, and the next duplicate ACK, with ECN-Echo, lowers
+    // cwnd.
+    l.drain();
+    l.ack(una, &[(una + mss, una + 2 * mss), (top, max)], false);
+    assert_eq!(l.drain(), 1);
+    let before = l.a.rows[0].incarnation.congestion.cwnd;
+    l.ack(una, &[(una + mss, una + 2 * mss), (top, max)], true);
+    let row = &l.a.rows[0].incarnation;
+    assert_eq!(row.congestion.recovery, Recovery::Fast);
+    assert_eq!(row.send.una, una);
+    assert!(
+        row.send.una < row.ecn.reduced_until,
+        "inside the reduced window"
+    );
+    assert!(
+        row.congestion.cwnd < before,
+        "cwnd {} not below {before}",
+        row.congestion.cwnd
+    );
 }

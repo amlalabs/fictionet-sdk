@@ -349,7 +349,7 @@ theorem rowReads_synRecv_nonProc
     exact synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
       rfl rfl hak_mono rfl
   case seat_reads =>
-    exact seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
+    exact seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl id rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
   case syn_recv_lost =>
     exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
@@ -731,7 +731,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
             exact TcpLayerTopRowSynUnacked.mem_snoc_sent hm) rfl rfl id rfl
     case seat_reads =>
       have h := hrec1.2.1.seat_reads
-      exact seatReads_of_append h rfl rfl rfl rfl rfl rfl rfl hag2 _ hent2 (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
+      exact seatReads_of_append h rfl rfl rfl rfl rfl rfl id rfl hag2 _ hent2 (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
     case syn_recv_lost =>
       have h := hrec1.2.1.syn_recv_lost
       exact synRecvLost_of_log h rfl rfl rfl rfl rfl rfl hours2

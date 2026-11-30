@@ -1491,7 +1491,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           TcpLayerTopInv.reductionWindow_keep he10
             (by unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl)
             (stream_calls_snoc_rx inc.agreed (entries inc.log) x m).2.2.1
-            (ackedStreamOffset_snoc_nonProcess _ _ _ hne) rfl rfl rfl rfl⟩
+            (ackedStreamOffset_snoc_nonProcess _ _ _ hne) rfl rfl rfl rfl id rfl⟩
         intro hntw
         dsimp only
         intro i x0 m0 hi hpr hece hmay hred c hc hcw hnote

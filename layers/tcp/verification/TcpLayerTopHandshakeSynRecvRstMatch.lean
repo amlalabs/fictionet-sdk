@@ -231,7 +231,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
           (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hqr).trans
           (TcpLayerTopDataArriveRfcCore.ackedStreamOffset_snoc_nonProcess _ _ _ hne))
-        rfl rfl rfl rfl⟩
+        rfl rfl rfl rfl id rfl⟩
     intro hntw' i x0 m0 hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < (entries inc.log).length :=
       lt_of_snoc2 hi

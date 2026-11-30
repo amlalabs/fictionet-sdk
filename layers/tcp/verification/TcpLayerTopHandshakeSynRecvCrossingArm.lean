@@ -97,10 +97,9 @@ theorem crossing_ecn_choice {p : Prop} [Decidable p] {ag a : conn.Agreed} {e es 
 
 #print axioms crossing_ecn_choice
 
-/-- `crossing_syn_ack` on a row marked `Arrived` changes only the Agreed,
-TS.Recent and its time, the congestion MSS, the Karn marker, the crossing
-marker (now `Settled`) and the cold mask, whose deferred bits it keeps and
-which it leaves sound. -/
+/-- `crossing_syn_ack` settles the crossing and updates window scaling,
+ECN and the cold mask. The cold mask keeps its deferred bits and stays
+sound. -/
 theorem crossing_syn_ack_arrived_frame (c c' : conn.Conn B E) (sg : arrive.Seg)
     (ws : Option U8) (arrived : c.incarnation.send_cold.crossing = .Arrived)
     (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg ws = ok c') :
@@ -116,9 +115,6 @@ theorem crossing_syn_ack_arrived_frame (c c' : conn.Conn B E) (sg : arrive.Seg)
   obtain ⟨b2, -, h⟩ := bind_ok_inv h
   obtain ⟨b3, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨a, es⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨b4, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨st, b5⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i, i1, s1, c1, kr, rc⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨sc, b6⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨i2, i3, s3⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨e, sound, deferred⟩ := refresh_frame iR iM eR eM _ _ h

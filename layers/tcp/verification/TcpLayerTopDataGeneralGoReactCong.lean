@@ -360,11 +360,28 @@ private theorem largest_window_val {lw : U64} (h : congestion.LARGEST_WINDOW = o
   rw [hw] at h
   rw [← ok_inj h]; exact hwv
 
-/-- Reno's `duplicate_ack` when it answers no fast retransmit. -/
+/-- The fast-recovery raise `min (cwnd + SMSS) LARGEST_WINDOW` (`congestion.rs`) never ends
+below the old cwnd capped at LARGEST_WINDOW. -/
+private theorem dup_raise_floor {cw ms i1 lw i3 : U64}
+    (hi1 : lift (core.num.U64.saturating_add cw ms) = ok i1)
+    (hlw : congestion.LARGEST_WINDOW = ok lw) (hi3 : seq.min64 i1 lw = ok i3) :
+    min cw.val 1073725440 ≤ i3.val := by
+  have hlw0 : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
+    unfold congestion.LARGEST_WINDOW; rfl
+  rw [hlw0] at hlw
+  have hlwv : lw.val = 1073725440 := by rw [← ok_inj hlw]; rfl
+  have h1 := sat_add_val' hi1
+  have h3 := TcpLayerCongestion.min64_val hi3
+  have hcw : cw.val ≤ UScalar.max .U64 := by scalar_tac
+  rw [h3, h1, hlwv]
+  omega
+
+/-- Reno's `duplicate_ack` when it answers no fast retransmit; cwnd does not fall below the old
+cwnd capped at LARGEST_WINDOW. -/
 theorem duplicate_ack_quiet {c c' : congestion.Congestion} {flight una next : U64}
     {res : conn.Resend}
     (h : congestion.duplicate_ack c flight una next = ok (c', res))
-    (hres : res ≠ .First) : DupQuiet c c' := by
+    (hres : res ≠ .First) : DupQuiet c c' ∧ min c.cwnd.val 1073725440 ≤ c'.cwnd.val := by
   rcases c with ⟨cw, ss, ms, dup, rec, re, rcv, rep⟩
   unfold congestion.duplicate_ack at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
@@ -380,8 +397,8 @@ theorem duplicate_ack_quiet {c c' : congestion.Congestion} {flight una next : U6
     have := sat_add_val' hi1
     have := TcpLayerCongestion.min64_val hi3
     have := largest_window_val hlw
-    exact ⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
-      by show i3.val ≤ max cw.val 1073725440; omega⟩
+    exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
+      by show i3.val ≤ max cw.val 1073725440; omega⟩, dup_raise_floor hi1 hlw hi3⟩
   | None | Timeout =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
     split at h
@@ -394,16 +411,18 @@ theorem duplicate_ack_quiet {c c' : congestion.Congestion} {flight una next : U6
         obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
         exact absurd rfl hres
       · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩
+        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩,
+          Nat.min_le_left _ _⟩
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩
+      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩,
+        Nat.min_le_left _ _⟩
 
 /-- CUBIC's `cubic_duplicate_ack` when it answers no fast retransmit; the
 CUBIC state is kept. -/
 theorem cubic_duplicate_ack_quiet {c c' : congestion.Congestion} {cb cb' : congestion.Cubic}
     {flight una next : U64} {res : conn.Resend}
     (h : congestion.cubic_duplicate_ack c cb flight una next = ok (c', cb', res))
-    (hres : res ≠ .First) : DupQuiet c c' ∧ cb' = cb := by
+    (hres : res ≠ .First) : DupQuiet c c' ∧ cb' = cb ∧ min c.cwnd.val 1073725440 ≤ c'.cwnd.val := by
   rcases c with ⟨cw, ss, ms, dup, rec, re, rcv, rep⟩
   unfold congestion.cubic_duplicate_ack at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
@@ -421,7 +440,7 @@ theorem cubic_duplicate_ack_quiet {c c' : congestion.Congestion} {cb cb' : conge
     have h3v := TcpLayerCongestion.min64_val hi3
     have h2v := largest_window_val hi2
     exact ⟨⟨rfl, sat_one_val dup, by show i3.val ≤ cw.val + ms.val; omega, fun hn => absurd rfl hn,
-      by show i3.val ≤ max cw.val 1073725440; omega⟩, rfl⟩
+      by show i3.val ≤ max cw.val 1073725440; omega⟩, rfl, dup_raise_floor hi1 hi2 hi3⟩
   | None | Timeout =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
     split at h
@@ -438,10 +457,12 @@ theorem cubic_duplicate_ack_quiet {c c' : congestion.Congestion} {cb cb' : conge
         exact absurd rfl hres
       · obtain ⟨rfl, h2⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨rfl, -⟩ := Prod.mk.inj h2
-        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl⟩
+        exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl,
+          Nat.min_le_left _ _⟩
     · obtain ⟨rfl, h2⟩ := Prod.mk.inj (ok_inj h)
       obtain ⟨rfl, -⟩ := Prod.mk.inj h2
-      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl⟩
+      exact ⟨⟨rfl, sat_one_val dup, Nat.le_add_right _ _, fun _ => rfl, Nat.le_max_left _ _⟩, rfl,
+        Nat.min_le_left _ _⟩
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -621,7 +642,8 @@ theorem sack_recovery_congestion {x d : conn.Conn B E}
   exact ⟨heq, by rw [hw]; exact Nat.min_le_left _ _, hd.2.1, hd.2.2⟩
 
 /-- A changed ACK window bypasses duplicate counting. During fast recovery it
-still refreshes the recovery round and can reduce the SACK send window. -/
+still refreshes the recovery round and can reduce the SACK send window; cwnd falls only there,
+in SACK loss recovery (`arrive.rs`: only `Fast` with `Repair::Sack` calls `sack_recovery`). -/
 theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
     {ece newSack : Bool}
     (moved : c.incarnation.has_rx_ack_window = false ∨
@@ -629,7 +651,9 @@ theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
     (run : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
     (c.incarnation.congestion.recovery ≠ .Fast → d = c) ∧
     d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
-    d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧ d.cc = c.cc ∧ RowFrame c d ∧
+    (d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
+      (d.congestion.cwnd.val < c.congestion.cwnd.val → c.congestion.repair = .Sack)) ∧
+    d.cc = c.cc ∧ RowFrame c d ∧
     RoundRepair c d := by
   let fast := match c.incarnation.congestion.recovery with | .Fast => true | _ => false
   have recoveryCase :
@@ -680,28 +704,32 @@ theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
   have finish (eq : d = rounded) :
       (c.incarnation.congestion.recovery ≠ .Fast → d = c) ∧
       d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
-      d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧ d.cc = c.cc ∧ RowFrame c d ∧
+      (d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
+        ¬ d.congestion.cwnd.val < c.congestion.cwnd.val) ∧
+      d.cc = c.cc ∧ RowFrame c d ∧
       RoundRepair c d := by
     subst d
-    refine ⟨fun h => ?_, rfl, le_rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    refine ⟨fun h => ?_, rfl, ⟨le_rfl, Nat.lt_irrefl _⟩, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
       roundRep⟩
     exact (ok_inj (by simpa only [notFast h, Bool.false_eq_true, ↓reduceIte] using roundRun)).symm
   cases hr : rounded.incarnation.congestion.repair
   · rw [hr, bind_ok] at run
     simp only [uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ← hr] at run
-    exact finish (ok_inj run).symm
+    have f := finish (ok_inj run).symm
+    exact ⟨f.1, f.2.1, ⟨f.2.2.1.1, fun h => (f.2.2.1.2 h).elim⟩, f.2.2.2⟩
   · rw [hr, bind_ok] at run
     simp only [uncurry_apply_pair, Bool.and_true, ← hr] at run
     cases hf : fast
     · simp only [hf, Bool.false_eq_true, ↓reduceIte] at run
-      exact finish (ok_inj run).symm
+      have f := finish (ok_inj run).symm
+      exact ⟨f.1, f.2.1, ⟨f.2.2.1.1, fun h => (f.2.2.1.2 h).elim⟩, f.2.2.2⟩
     · simp only [hf, ↓reduceIte] at run
       obtain ⟨hc, hl, hcc, hfr, hep⟩ := sack_recovery_congestion run
       have isFast : c.incarnation.congestion.recovery = .Fast := by
         by_contra h
         rw [notFast h] at hf
         cases hf
-      refine ⟨fun h => (h isFast).elim, hc, hl, hcc,
+      refine ⟨fun h => (h isFast).elim, hc, ⟨hl, fun _ => rfl⟩, hcc,
         RowFrame.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hfr, ?_⟩
       show d.send_cold.ep_seg_sent = _ ∨ (d.send_cold.ep_seg_sent = 0#u64 ∧ _)
       rw [hep]
@@ -734,7 +762,8 @@ private theorem dupQuiet_sack {c0 c' c'' : congestion.Congestion}
   rw [heq]; conv_lhs => rw [heq']
 
 /-- A duplicate ACK with an unchanged window keeps the quiet congestion
-bounds when it does not request the first fast retransmission. -/
+bounds when it does not request the first fast retransmission; cwnd falls below the old cwnd
+capped at LARGEST_WINDOW only in SACK fast recovery (`sack_recovery`). -/
 theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
     {ece newSack : Bool} (hmss : c.congestion.mss.val ≤ 65535)
     (heard : c.has_rx_ack_window = true) (lastWindow : c.last_rx_ack_window = window)
@@ -742,6 +771,8 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
     (h : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
     DupQuiet c.congestion d.congestion ∧ d.cc = c.cc ∧ RowFrame c d ∧
     (c.congestion.recovery ≠ .Fast → d.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent) ∧
+    (d.congestion.cwnd.val < min c.congestion.cwnd.val 1073725440 →
+      c.congestion.recovery = .Fast ∧ c.congestion.repair = .Sack) ∧
     RoundRepair c d := by
   let fast := match c.incarnation.congestion.recovery with | .Fast => true | _ => false
   have recoveryCase :
@@ -796,7 +827,8 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
   subst hscv
   -- the algorithm's step: quiet, from the guard
   obtain ⟨⟨cA, ccA, res⟩, hA, h⟩ := bind_ok_inv h
-  have hstep : DupQuiet c.congestion cA ∧ ccA = c.cc ∧ res ≠ conn.Resend.First := by
+  have hstep : DupQuiet c.congestion cA ∧ ccA = c.cc ∧ res ≠ conn.Resend.First ∧
+      min c.congestion.cwnd.val 1073725440 ≤ cA.cwnd.val := by
     cases halg : c.settings.algorithm <;> rw [halg] at hA
     · obtain ⟨⟨c2, r1⟩, h2, hA⟩ := bind_ok_inv hA
       have e := ok_inj hA
@@ -810,9 +842,10 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
       rw [hrun] at h2'
       obtain ⟨h2a, h2b⟩ := Prod.mk.inj (ok_inj h2')
       have hnf : r1' ≠ conn.Resend.First := fun hf => hguard (hfirst.mp hf)
-      refine ⟨?_, e2.symm, ?_⟩
-      · rw [← e1, ← h2a]; exact duplicate_ack_quiet hrun hnf
+      refine ⟨?_, e2.symm, ?_, ?_⟩
+      · rw [← e1, ← h2a]; exact (duplicate_ack_quiet hrun hnf).1
       · rw [← e4, ← h2b]; exact hnf
+      · rw [← e1, ← h2a]; exact (duplicate_ack_quiet hrun hnf).2
     · obtain ⟨⟨c2, cb, r1⟩, h2, hA⟩ := bind_ok_inv hA
       have e := ok_inj hA
       simp only [Prod.mk.injEq] at e
@@ -827,24 +860,29 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
       simp only [Prod.mk.injEq] at e'
       obtain ⟨h2a, h2b, h2c⟩ := e'
       have hnf : r1' ≠ conn.Resend.First := fun hf => hguard (hfirst.mp hf)
-      obtain ⟨hq, hcb⟩ := cubic_duplicate_ack_quiet hrun hnf
-      refine ⟨?_, ?_, ?_⟩
+      obtain ⟨hq, hcb, hfl⟩ := cubic_duplicate_ack_quiet hrun hnf
+      refine ⟨?_, ?_, ?_, ?_⟩
       · rw [← e1, ← h2a]; exact hq
       · rw [← e2, ← h2b, hcb]
       · rw [← e4, ← h2c]; exact hnf
-  obtain ⟨hq, hcb, hnf⟩ := hstep
+      · rw [← e1, ← h2a]; exact hfl
+  obtain ⟨hq, hcb, hnf, hfl⟩ := hstep
   subst ccA
   -- the ECN-Echo minimum
   obtain ⟨cE, hE, h⟩ := bind_ok_inv h
-  have hqE : DupQuiet c.congestion cE := by
+  have hqE' : DupQuiet c.congestion cE ∧ min c.congestion.cwnd.val 1073725440 ≤ cE.cwnd.val := by
     cases ece
     · simp only [Bool.false_eq_true, ↓reduceIte] at hE
-      rw [← ok_inj hE]; exact hq
+      rw [← ok_inj hE]; exact ⟨hq, hfl⟩
     · simp only [↓reduceIte] at hE
       obtain ⟨i, hi, hE⟩ := bind_ok_inv hE
       obtain ⟨i1, hi1, hE⟩ := bind_ok_inv hE
       rw [← ok_inj hE]
-      exact dupQuiet_ece hq hi hi1
+      refine ⟨dupQuiet_ece hq hi hi1, ?_⟩
+      show _ ≤ i.val
+      rw [TcpLayerCongestion.min64_val hi]
+      exact Nat.le_min.mpr ⟨hfl, Nat.min_le_left _ _⟩
+  obtain ⟨hqE, hflE⟩ := hqE'
 
   obtain ⟨self2, grantRun, h⟩ := bind_ok_inv h
   have creditFrame : self2.congestion = cE ∧ self2.cc = c.cc ∧ RowFrame c self2 ∧
@@ -889,16 +927,28 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
     have hfast : c.congestion.recovery = .Fast := by
       rw [hqE.1] at hfastE
       exact hfastE
+    have hrepS : c.congestion.repair = .Sack := by
+      have hb2' : b2 = true := by
+        simp only [Bool.and_eq_true] at isSackFast
+        exact isSackFast.2
+      subst hb2'
+      have hr2 : self2.congestion.repair = .Sack := by
+        cases hc : self2.congestion.repair <;> simp only [hc] at hb2
+        · cases (Prod.mk.inj (ok_inj hb2)).2
+        · rfl
+      rw [creditFrame.1, hqE.1] at hr2
+      exact hr2
     obtain ⟨hcg, hle, hcc, hfr, hep⟩ := sack_recovery_congestion h
     rw [creditFrame.1] at hcg hle
     refine ⟨dupQuiet_sack hqE hcg hle hfast, hcc.trans creditFrame.2.1,
-      creditFrame.2.2.1.trans hfr, fun notFast => (notFast hfast).elim, ?_⟩
+      creditFrame.2.2.1.trans hfr, fun notFast => (notFast hfast).elim, fun _ => ⟨hfast, hrepS⟩, ?_⟩
     show d.send_cold.ep_seg_sent = _ ∨ (d.send_cold.ep_seg_sent = 0#u64 ∧ _)
     rw [hep, creditFrame.2.2.2]
     exact roundRep
   · rw [← ok_inj h, creditFrame.1]
     refine ⟨hqE, creditFrame.2.1, creditFrame.2.2.1,
-      fun notFast => creditFrame.2.2.2.trans (countKept notFast), ?_⟩
+      fun notFast => creditFrame.2.2.2.trans (countKept notFast),
+      fun hlt => (Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hlt hflE)).elim, ?_⟩
     show self2.send_cold.ep_seg_sent = _ ∨ (self2.send_cold.ep_seg_sent = 0#u64 ∧ _)
     rw [creditFrame.2.2.2]
     exact roundRep
@@ -914,7 +964,9 @@ theorem duplicate_quiet {c d : conn.Conn B E} {window : U16} {ece newSack : Bool
     ((c.has_rx_ack_window = false ∨ c.last_rx_ack_window ≠ window) →
       (c.congestion.recovery ≠ .Fast → d = c) ∧
       d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
-      d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧ d.cc = c.cc ∧ RowFrame c d) ∧
+      (d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
+        (d.congestion.cwnd.val < c.congestion.cwnd.val → c.congestion.repair = .Sack)) ∧
+      d.cc = c.cc ∧ RowFrame c d) ∧
     (c.has_rx_ack_window = true → c.last_rx_ack_window = window →
       ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una →
       DupQuiet c.congestion d.congestion ∧ d.cc = c.cc ∧ RowFrame c d) :=
@@ -934,7 +986,7 @@ theorem duplicate_fast_round {c d : conn.Conn B E} {window : U16} {ece newSack :
   by_cases hw : c.has_rx_ack_window = true ∧ c.last_rx_ack_window = window
   · have hg : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una :=
       fun g => g.1 hf
-    obtain ⟨hq, -, -, -, rep⟩ := duplicate_quiet_same_window hmss hw.1 hw.2 hg h
+    obtain ⟨hq, -, -, -, -, rep⟩ := duplicate_quiet_same_window hmss hw.1 hw.2 hg h
     exact ⟨(congrArg congestion.Congestion.recovery hq.1).trans hf, rep⟩
   · have moved : c.incarnation.has_rx_ack_window = false ∨
         c.incarnation.last_rx_ack_window ≠ window := by
@@ -1887,7 +1939,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
               by rw [← hhas]; exact hw.1, by rw [← hlast]; exact hw.2,
               by rw [← huna]; exact hg⟩
           · exact (after (hfirst ⟨hw.1, hw.2, hg⟩).2.2.2.2.1).elim
-        · obtain ⟨-, -, hfr, count, -⟩ := duplicate_quiet_same_window hmss2 hw.1 hw.2 hg hrun
+        · obtain ⟨-, -, hfr, count, -, -⟩ := duplicate_quiet_same_window hmss2 hw.1 hw.2 hg hrun
           refine ⟨fun _ => ?_, fun _ => s2cold.trans hfr.cold, ?_⟩
           · obtain ⟨-, -, -, f4, f5, -, -, -, -, f10, -⟩ := hfr
             exact ⟨huna, hmax, s2set, rfl, f4.trans s2pls, f5.trans s2ple, rfl, hkeep2.1,
@@ -2139,7 +2191,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       exact (hq (by rw [hhas]; exact hA.2.2.2.1) (by rw [hlast]; exact hA.2.2.2.2) hg).1
     · have hdv := hd
       simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-      refine (fun hmv => ⟨(hmis hmv).2.1, (hmis hmv).2.2.1⟩) ?_
+      refine (fun hmv => ⟨(hmis hmv).2.1, (hmis hmv).2.2.1.1⟩) ?_
       by_contra hboth
       have issued : c.send.iss.val < c.send.una.val := by
         have issued := hdv.2
@@ -2464,8 +2516,8 @@ section 6.1.2: cwnd to max(cwnd/2, SMSS) with cwnd above SMSS, ssthresh
 at most the old one). The record's step is `congestionStepOk_same_ack`'s
 (`hthird` on a third duplicate ACK outside recovery), and a `cwndReduced`
 after it is the strict reduction's (`CwndReducedOk`): the record is the last
-entry of the log, past the receive, which acknowledges nothing new, so it is
-no recovery deflation. The row enters only through the open-row wire flags
+entry of the log, past the receive, which acknowledges nothing new, outside
+SACK loss recovery (`hnoSackRec`), so it is no recovery deflation. The row enters only through the open-row wire flags
 after the receive (`hopen`). The cut at one segment (cwnd kept, ssthresh
 lowered) is not this case. -/
 theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
@@ -2477,6 +2529,8 @@ theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
       ((sndState a (proj trB)).nxt - (sndState a (proj trB)).una).toNat ≤ 2147483648)
     (hpc : congestionNow trB = some pc)
     (hcut : c.cwnd < pc.cwnd) (hss : c.ssthresh ≤ pc.ssthresh) (hsmss_prev : c.smss ≤ pc.smss)
+    (hnoSackRec : sackAgreed (proj trB) = false ∨
+      (inRecovery a trB || (lossEpisode a trB).1.isSome) = false)
     (hthird : isDuplicateAck a (proj trB) x = true →
       dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
       (lossEpisode a trB).1 = none →
@@ -2525,11 +2579,12 @@ theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
   have htake := TcpLayerTopDataProcTail.take_append_head_react trB (Entry.received x m)
     (TcpLayerTopDataProcBurst.optEntry optUrg
       (fun n => Entry.report (Message := TcpLayerTopInv.Msg) x.t (.urgent n)))
-  -- the receive acknowledges nothing new: the record is no recovery deflation
+  -- the receive acknowledges nothing new and the row is not in SACK loss recovery
+  -- (`hnoSackRec`): the record is no recovery deflation
   have hdefl : isRecoveryDeflation a (trB ++ Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) = false := by
     unfold isRecoveryDeflation
-    simp only [hlt, htake, hnew, Bool.and_false, Bool.false_and]
+    rcases hnoSackRec with h | h <;> simp [hlt, htake, hnew, h]
   refine same_ack_congestion_step rb key net htime hak hflt hstep hsmss
     (fun pc' hpc' => ?_) (fun pc' hpc' => ?_) ?_
   · rw [hpc] at hpc'

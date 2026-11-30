@@ -158,4 +158,14 @@ instance (a : Agreed) (p : List Event) (s : Segment) : Decidable (SendSequenceOk
         (fun f => finSeqOf s = f))))
 
 
+/-- RFC 7323 §3.2 on crossed SYNs: a TSopt only in the peer's SYN,ACK lets
+Timestamps go on or stay off; a TSopt in the peer's initial SYN fixes them on. -/
+example :
+    AgreedOk .v4 0 (exCrossOpen ++ [.received exCrossResponse]) exCrossAgreed ∧
+      AgreedOk .v4 0 (exCrossOpen ++ [.received exCrossResponse]) { exCrossAgreed with tsOk := false } ∧
+      AgreedOk .v4 0 (exCrossStampedOpen ++ [.received exCrossResponse]) exCrossAgreed ∧
+      ¬AgreedOk .v4 0 (exCrossStampedOpen ++ [.received exCrossResponse])
+        { exCrossAgreed with tsOk := false } := by
+  decide +kernel
+
 end TcpProtoSpec.Decide
