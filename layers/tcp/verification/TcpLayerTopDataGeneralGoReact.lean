@@ -535,7 +535,7 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
-      hx.2.2.2.2.2.2.1 hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl (fun _ => hframe)
+      hx.2.2.2.2.2.2.1 hseg hurgp rfl (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn _) rfl (fun _ => hframe)
   obtain ⟨hreads, hnp⟩ := go_slice_reads_react config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hest hiu
     hnet hrecvx rfl hsyn

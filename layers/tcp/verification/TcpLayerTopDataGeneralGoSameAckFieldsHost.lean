@@ -338,10 +338,11 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameIss,
-      sameUna, sameMax, -, -, sameSettings, -, -, -, -, t_est⟩ :=
+      sameUna, sameMax, -, -, sameSettings, -, -, -, -, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
       hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin (Or.inl hverd) hnoadv
       (fun h _ => hce_back h) hbytes hdata samp hsamp
+  have t_est := t_est' hkiss
   rw [TcpLayerTopDataGeneralGo.keptPeerFin_toList_of_not_kept hnoKept, List.append_nil] at t_est
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have timerWf := hRows.slot_wf at_ c hslot
@@ -619,10 +620,11 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      sameUna, sameMax, -, -, -, -, -, -, -, t_est⟩ :=
+      sameUna, sameMax, -, -, -, -, -, -, -, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
       hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin (Or.inl hverd) (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
       (fun h _ => hce_back h) hbytes hdata samp hsamp
+  have t_est := t_est' hkiss
   rw [TcpLayerTopDataGeneralGo.keptPeerFin_toList_of_not_kept hnoKept, List.append_nil] at t_est
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have timerWf := hRows.slot_wf at_ c hslot

@@ -1080,10 +1080,11 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.1
       hwf.2.2.2.2.2.2.2.1 hle (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hverd) hbytes
   obtain ⟨hready, t_st, t_agr, t_reset, -, t_r2s, t_tso, t_ends, t_rep, t_gen, t_slen,
-    t_fin, t_len, t_un, t_nm, -, -, -, -, t_iss, t_una, -, -, t_rtt, -, -, -, -, -, t_est⟩ :=
+    t_fin, t_len, t_un, t_nm, -, -, -, -, t_iss, t_una, -, -, t_rtt, -, -, -, -, -, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin (Or.inl hverd) hnoadv
     (fun h _ => hce_back h) hbytes hdata samp hsamp
+  have t_est := t_est' hkiss
   rw [TcpLayerTopDataGeneralGo.keptPeerFin_toList_of_not_kept hnoKept, List.append_nil] at t_est
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]

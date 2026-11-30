@@ -215,10 +215,11 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   obtain ⟨-, t_st, t_agr, -, -, -, -, t_ends, -, t_gen, -,
     -, -, t_un, t_nm, t_now, t_fin_eq, t_has, t_window, t_iss, t_una, t_max, t_send_buf,
-    t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est⟩ :=
+    t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hnoadv
     hce_back hbytes hdata samp hsamp
+  have t_est := t_est' hkiss
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
   have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] := by
@@ -319,7 +320,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest hrfin
         stage urgentPost (by rw [hx]; exact hseg) (by rw [hx]; exact hurgp) hact
-        (by rw [hx]; exact phase_synchronized_of_established t_est) (by rw [hx]; rfl)
+        (by rw [hx]; exact TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn _) (by rw [hx]; rfl)
         (fun _ => tail_any_frame tailIn tailOut)
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
