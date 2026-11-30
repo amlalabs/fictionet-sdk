@@ -170,10 +170,23 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws) hEvs C.hrm0 h0
       (by rw [C.hrm0.phase_eq]; simp [rowPhase, h0])
   have hmax_lt := C.ready.max_lt
+  have hno_init : row.state = .SynReceived → seg.isInitialSyn = false := by
+    intro hsr
+    show (seg.header.flags.syn && !seg.header.flags.ack) = false
+    rw [C.hsyn, hack_bit]
+    cases hb : s'.built.plan.flags.val.testBit 1
+    · rfl
+    · have hf := hflags.syn_flags hb
+      have hsr' : row.incarnation.state = .SynReceived := hsr
+      rw [hsr'] at hf
+      simp only at hf
+      have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
+      have ha : (arrive.ACK : U8).val = 16 := by simp [arrive.ACK]
+      rw [hf, UScalar.val_or, hs, ha]; decide
   refine TcpLayerTopTimersRowEmitActive.rowReads_after_emit_of_core (pl := s'.built.plan) (end1 := end1)
     (hrr0 := h) (hcore := hcore) (hcur := hcur)
     (hiss_le_max := by omega)
-    (hno_init_syn_in_synRecv := ?hno_init_syn_in_synRecv)
+    (hno_init_syn_in_synRecv := hno_init)
     (htx_no_ect_synRecv := ?htx_no_ect_synRecv)
     (hka_off := ?hka_off)
     (htw_pr := ?htw_pr)
@@ -216,19 +229,6 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hplan_sr := hplan_sr)
     (hseq_le := C.ready.plan_facts.seq_le_max)
     (hleaves := hleaves)
-  case hno_init_syn_in_synRecv =>
-    intro hsr
-    show (seg.header.flags.syn && !seg.header.flags.ack) = false
-    rw [C.hsyn, hack_bit]
-    cases hb : s'.built.plan.flags.val.testBit 1
-    · rfl
-    · have hf := hflags.syn_flags hb
-      have hsr' : row.incarnation.state = .SynReceived := hsr
-      rw [hsr'] at hf
-      simp only at hf
-      have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
-      have ha : (arrive.ACK : U8).val = 16 := by simp [arrive.ACK]
-      rw [hf, UScalar.val_or, hs, ha]; decide
   case htx_no_ect_synRecv =>
     intro hsr
     obtain ⟨s0, now0, hp⟩ := C.hprepare
@@ -265,7 +265,35 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
   case hsyn_sent => sorry
   case hprobe_sync => sorry
   case hunsent_wnd => sorry
-  case hawaited_our => sorry
+  case hawaited_our =>
+    intro hsr' _ _ hold
+    have hsr := hsr_back hsr'
+    refine TcpLayerTopRowReadsAwaited.ourSynIss_snoc_synAck hold hiss' hmax_le (hno_init hsr) ?_
+    intro hs _
+    have hseglen : seg.segLen = s'.built.plan.text.val +
+        (if ((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0) +
+        (if ((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0) := by
+      unfold Segment.segLen
+      rw [C.hdlen, C.hsyn, C.hfin, hsyn_b, hfin_b]
+    have hsm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := by
+      rw [hsyn_b, ← C.hsyn]; exact hs
+    have hfm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
+      cases hf : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8)
+      · rfl
+      · exact absurd hsr' (hleaves hf)
+    obtain ⟨htext, hshape⟩ := hplan_sr hsr
+    obtain ⟨hseq, _, _⟩ := hshape hsm
+    have hev := hcur.end_val
+    rw [hsm, hfm, htext] at hev
+    rw [hseglen, hsm, hfm, htext]
+    simp only [↓reduceIte] at hev ⊢
+    have hm := hcur.max_val
+    have hsv := congrArg UScalar.val hseq
+    show (0#u64 : U64).val + 1 + 0 ≤ row'.incarnation.send.max.val - row'.incarnation.send.iss.val
+    rw [hcore.send_iss_eq]
+    have hz : (0#u64 : U64).val = 0 := rfl
+    rw [hz] at hev ⊢
+    omega
   case hreopen_from_tw_sr =>
     intro hsr'
     have hsr0 := hsr_back hsr'
