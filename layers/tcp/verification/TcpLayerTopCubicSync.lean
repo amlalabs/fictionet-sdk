@@ -169,7 +169,7 @@ theorem cubicCaBounds_ack_ge (a : Agreed) (tr es : List (Entry Msg)) (x : Rx) (m
 /-! ## The bound an avoidance ACK needs -/
 
 /-- **The cwnd bound of `CongestionStepOk`'s CUBIC branch** (`hcw_bound` of
-`est_adv_cubic_reaction_ok_of_no_eceCut`) for the congestion state `cg` and CUBIC
+`TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any`) for the congestion state `cg` and CUBIC
 state `cb'` that `congestion::cubic_new_ack` leaves of the row `c` on a new ACK
 outside fast recovery, read against the log `tr ++ .received x m :: es` with `es`
 quiet entries: `rowCubicSync` gives the native bounds, `cong_sync` the log's

@@ -43,39 +43,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoZeroWindow
 
-/-- The run of an arrival outside the receive window is the run with `ce = false`
-(`aogw_ce_untaken`): the receive test does not accept it. -/
-theorem run_ce_false {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
-    {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    {ce : Bool} {reply : arrive.Reply} {c' : conn.Conn B E}
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true)
-    (hverd : AcceptOrZeroWindow c seg false) (hout : rxInWin c seg = false)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c')) :
-    arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len false =
-      ok (reply, c') := by
-  obtain ⟨hm', hpass, hAcc⟩ := TcpLayerTopDataGeneralGo.go_checks_any lwB lwE env hseg hrst hsyn hverd
-  have hfl : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
-  have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
-  have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  obtain ⟨L, W, isAcc, -, -, -, -, hL, hW, hacc, -⟩ :=
-    TcpLayerTopDataGeneralGo.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce
-      reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
-  have hA : isAcc = false := (hAcc L W isAcc hL hW hacc).trans hout
-  subst hA
-  rw [← TcpLayerTopDataGeneralGo.aogw_ce_untaken iR iM eR eM c sg bytes sack sack_len ce hL
-    hW hacc]
-  exact hrun
-
-#print axioms run_ce_false
 
 /-- **The ESTABLISHED zero-window arm of `other_go`** (`EstZeroWindowSlice`): the zero-window
 facts from `ActionOk`, the run with `ce = false`, then the accepted producers by ACK class with
@@ -93,7 +60,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := config) (key := key)
     env c.now.val bts arv false [] none (hact false [] none) hout hrst hsyn hack
   have hverd : AcceptOrZeroWindow c arv.segment false := Or.inr ⟨hout, rfl, hw0, hseqz⟩
-  have hrun' := run_ce_false env hseg hrst hsyn hack hverd (rxInWin_of_outside hout) hgo hrun
+  have hrun' := TcpLayerTopDataArriveQuietResidual.run_ce_false env hseg hrst hsyn hack hverd (rxInWin_of_outside hout) hgo hrun
   have hceF : false = true → arv.ce = true := fun h0 => by cases h0
   have hceB : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → false = true :=
     fun _ hv => by rw [hout] at hv; cases hv
@@ -129,13 +96,15 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       have hnf := hcutFast hcut
       have hreact := TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok (bts := bts) (m := m)
         (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst
-        hsrc hrr hgo hrun' hest hrfin tailCong tailSend tailFour hfin hverd hbytes hlift hadv htv hnf
+        hsrc hrr hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin tailCong
+        tailSend tailFour hfin hverd hbytes hlift hadv htv hnf
         hno_ent hcut
       rw [decide_eq_true hcut] at hreact
       subst hbts
       obtain ⟨c5, c6, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_adv_procOut_cut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-        hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hest hrfin
+        hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin
+        (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin
         geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun' hlift hadv htv hno_ent hcut hnf hs_le hc_le
         hreact
       exact ⟨false && ecnOn c, _, _, _, _, _, hout'⟩
@@ -149,12 +118,8 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
           (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
           false := by
       by_cases hfast : c.congestion.recovery = .Fast
-      · exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
-          env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun' hest hrfin tailCong tailSend
-          tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent
-      exact est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
-        env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun' hest hrfin tailCong tailSend
-        tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent hncut
+      · exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent
+      exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent hncut
     subst hbts
     obtain ⟨c5, c6, hout', _⟩ := est_adv_procOut_no_cut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
@@ -278,7 +243,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
 /-- **The arms of `other_go` at an ACK of nothing new on a row that takes text**
 (`TakesTextQuietSlice`): ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 past our SYN, accepted with
 `TailGeometry` or outside the window under the zero-window allowance (the run with `ce = false`,
-`run_ce_false`; a zero window holds no retained FIN). The row keeps its state and the peer's FIN
+`TcpLayerTopDataArriveQuietResidual.run_ce_false`; a zero window holds no retained FIN). The row keeps its state and the peer's FIN
 is not taken (`textAckKept_of_not_advancing`, `takesText_recv_fin`); by ACK class: an ECN-Echo
 cut (`est_quiet_cut_procOut`), the third duplicate ACK, a SACK entry, or a quiet
 ACK keeping the recovery state (an ACK below SND.UNA always keeps it: `same_ack_congestion`). -/
@@ -313,28 +278,8 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
   -- The run, CE mark and verdict the accepted producers take.
-  obtain ⟨ce0, hrun0, hce0, hceB0, hverd, geom⟩ : ∃ ce0 : Bool,
-      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce0 =
-          ok (arrive.Reply.None, c') ∧
-      (ce0 = true → arv.ce = true) ∧
-      (arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce0 = true) ∧
-      AcceptOrZeroWindow c arv.segment ce0 ∧
-      TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg := by
-    rcases hverdCase with ⟨hacc, geom⟩ | hout
-    · exact ⟨ce, hrun, hce, fun h0 _ => hce_back h0, Or.inl hacc, geom⟩
-    · obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := config) (key := key)
-        env c.now.val bts arv false [] none (hact false [] none) hout hrst hsyn hack
-      have hverd : AcceptOrZeroWindow c arv.segment false := Or.inr ⟨hout, rfl, hw0, hseqz⟩
-      have hnoKept : ¬ TcpLayerArrive.KeptFin c := by
-        have hw := hw0
-        unfold rxRcvWnd at hw
-        change ¬ (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧
-          c.recv_cold.early_fin.val < c.recv.edge.val)
-        omega
-      exact ⟨false, run_ce_false env hseg hrst hsyn hack hverd (rxInWin_of_outside hout) hgo hrun,
-        (fun h0 => by cases h0), (fun _ hv => by rw [hout] at hv; cases hv), hverd, Or.inl hnoKept⟩
+  obtain ⟨ce0, hrun0, hce0, hceB0, hverd, geom⟩ := TcpLayerTopDataArriveQuietResidual.run_of_verdict_case
+    env hseg hrst hsyn hack hce hce_back hact hgo hrun hverdCase
   have hs_le : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hrel.clock_inv.clock_eq]
     exact TcpLayerTopDataKept.latest_le_clock l now
