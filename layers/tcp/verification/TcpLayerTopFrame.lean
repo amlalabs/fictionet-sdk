@@ -464,7 +464,8 @@ def Fld.all : List Fld :=
     .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
-    .syn_recv_crossing_offer, .syn_unacked_fin_sent]
+    .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
+    .syn_unacked_syn_acks]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
@@ -489,7 +490,7 @@ def Fld.offIn : Fld → conn.State → Bool
 /-- Field `f` says nothing once our SYN is acknowledged. -/
 def Fld.offAcked : Fld → Bool
   | .unsent_syn_no_syns | .syn_unacked_no_text | .syn_unacked_fin_sent | .syn_ack_peer_sync | .ecn_setup_syn_ack
-  | .syn_probe_unanswered => true
+  | .syn_probe_unanswered | .syn_unacked_syn_acks => true
   | _ => false
 
 /-- The states in which every state test of a `stateBlind` field agrees. -/
@@ -582,6 +583,7 @@ theorem Fld.offAcked_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   case unsent_syn_no_syns => intro _ hmx; omega
   case syn_unacked_no_text => intro _ he; exact absurd he hne
   case syn_unacked_fin_sent => intro _ he; exact absurd he hne
+  case syn_unacked_syn_acks => intro _ he; exact absurd he hne
   case syn_ack_peer_sync => intro _ _ he; exact absurd he hne
   case ecn_setup_syn_ack => intro _ _ he; exact absurd he hne
   case syn_probe_unanswered => intro _ he; exact absurd he hne

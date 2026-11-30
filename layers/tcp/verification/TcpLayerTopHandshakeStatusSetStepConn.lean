@@ -584,9 +584,15 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           exact hrm.owed_sync (hst_eq ▸ hft) r hr
         receive_mss_ok := fun hft => by rw [hpres.agreed]; exact hrm.receive_mss_ok (hst_eq ▸ hft)
         path_room := by rw [hinc'_proto]; exact hrm.path_room
+        early_fin_below_edge := fun hft hrf => by
+          simpa only [hpres.recv, hpres.recv_cold, hst_eq] using
+            hrm.early_fin_below_edge (hst_eq ▸ hft) (hpres.recv ▸ hrf)
         syn_unacked_fin_sent := fun hft huna hfw => by
           rw [hpres.send]
           exact hrm.syn_unacked_fin_sent (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)
+        syn_unacked_syn_acks := fun hft huna hns hnc => by
+          rw [hinc'_proto] at hnc ⊢; rw [hpres.agreed]
+          exact hrm.syn_unacked_syn_acks (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hns) hnc
         syn_unacked_no_text := fun hft huna hfw => by
           rw [hpres.send_buffer]
           exact hrm.syn_unacked_no_text (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)

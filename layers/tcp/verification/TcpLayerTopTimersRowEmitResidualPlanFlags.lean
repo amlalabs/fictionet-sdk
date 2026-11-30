@@ -684,6 +684,402 @@ private theorem plan_open_flag_facts {B E : Type}
             (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4),
             (fun hb at0 hs => Or.inl (hfs hb at0 hs))⟩
 
+/-! ### The Timestamps byte budget (RFC 7323 section 5.4)
+
+`RoomOk`: with Timestamps on, a planned segment's text fits what is left of the millisecond's
+byte budget (`ts_byte_room`: 2^31 - 1 octets in a millisecond, less those already sent in it).
+Every `COLD_TX` planner caps new text by `ts_byte_room`, and a segment owed again that does
+not fit waits (`stamp_held`); the hot planner is not taken, since Timestamps set `COLD_TX`. -/
+
+/-- The text of `pl` fits the Timestamps byte budget left in `c`'s millisecond. -/
+def RoomOk {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  c.incarnation.agreed.stamps = .On → 0 < pl.text.val →
+    pl.text.val + (if c.incarnation.send_cold.ts_bytes_at.val < c.now.val then 0
+      else c.incarnation.send_cold.ts_bytes.val) ≤ 2147483647
+
+private theorem roomOk_zero {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
+    (t : pl.text = 0#u64) : RoomOk c pl := by
+  intro _ hpos
+  rw [t] at hpos
+  exact absurd hpos (by decide)
+
+private theorem roomOk_of_room {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) (room : U64)
+    (hr : output.Conn.ts_byte_room bR bM eR eM c = ok room)
+    (hle : 0 < pl.text.val → pl.text.val ≤ room.val) : RoomOk c pl := by
+  intro hon hpos
+  have hl := hle hpos
+  unfold output.Conn.ts_byte_room at hr
+  rw [hon] at hr
+  simp only [bind_ok, ↓reduceIte] at hr
+  have h2 : (2147483647#u64).val = 2147483647 := rfl
+  split at hr
+  · rename_i hgt
+    simp only [bind_ok] at hr
+    have hv := TcpLayerScoreboard.sub0_val hr
+    have hlt : c.incarnation.send_cold.ts_bytes_at.val < c.now.val := hgt
+    simp only [hlt, ↓reduceIte]
+    rw [h2] at hv
+    have h0 : (0#u64).val = 0 := rfl
+    rw [h0] at hv
+    omega
+  · rename_i hng
+    simp only [bind_ok] at hr
+    have hv := TcpLayerScoreboard.sub0_val hr
+    have hge : ¬ c.incarnation.send_cold.ts_bytes_at.val < c.now.val := hng
+    simp only [hge, ↓reduceIte]
+    have hb := c.incarnation.send_cold.ts_bytes.hBounds
+    have hcast : (UScalar.cast UScalarTy.U64 c.incarnation.send_cold.ts_bytes).val =
+        c.incarnation.send_cold.ts_bytes.val := by
+      rw [UScalar.cast_val_eq]
+      exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits] at hb ⊢; omega)
+    rw [hcast, h2] at hv
+    omega
+
+private theorem room_of_min {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) (a room : U64)
+    (hr : output.Conn.ts_byte_room bR bM eR eM c = ok room)
+    (hm : seq.min64 a room = ok pl.text) : RoomOk c pl :=
+  roomOk_of_room bR bM eR eM c pl room hr (fun _ => by
+    rw [TcpLayerScoreboard.min64_val hm]; exact Nat.min_le_right _ _)
+
+private theorem room_ecn_hold {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (h : output.Conn.plan_ecn_hold bR bM eR eM c u = ok (.Segment pl)) : RoomOk c pl := by
+  have htail :
+      (do
+        let b ← output.Conn.fin_goes bR bM eR eM c 0#u64 u
+        if TcpLayerTopTimersPlan.finSent c && b then do
+          let i2 ← lift (arrive.ACK ||| arrive.FIN)
+          ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
+        else do
+          let b2 ← match c.incarnation.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
+            let i2 ← c.incarnation.send.next - 1#u64
+            ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
+          else do
+            let o ← output.Conn.plan_ack bR bM eR eM c
+            match o with
+            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
+      RoomOk c pl := by
+    intro ht
+    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+    split at ht
+    · simp only [lift, bind_ok] at ht
+      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+      exact roomOk_zero rfl
+    · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+      split at ht
+      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+        exact roomOk_zero rfl
+      · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
+        cases o with
+        | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
+        | some p =>
+          obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+          exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c _ ho).1
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨ts_room, hroom, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨text, htext, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      split at h <;>
+        (obtain rfl := output.Planned.Segment.inj (ok_inj h)
+         exact room_of_min bR bM eR eM c _ _ ts_room hroom htext)
+    · exact htail h
+  · exact htail h
+
+private theorem room_limited_transmit {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (u : U64) (p : output.Plan)
+    (h : output.Conn.plan_limited_transmit bR bM eR eM c u = ok (some p)) : RoomOk c p := by
+  unfold output.Conn.plan_limited_transmit at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · cases ok_inj h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨room, hroom, h⟩ := bind_ok_inv h
+    obtain ⟨text, htext, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · cases ok_inj h
+    · obtain rfl := Option.some.inj (ok_inj h)
+      exact room_of_min bR bM eR eM c _ _ room hroom htext
+
+private theorem room_new_tx {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.Plan)
+    (h : output.Conn.plan_new_tx bR bM eR eM c u counted = ok (.Segment pl)) : RoomOk c pl := by
+  have hpersist : ∀ (c1 : conn.Conn B E) (s : conn.Sending) (mss ts_room : U64) (cond : Bool),
+      output.Conn.ts_byte_room bR bM eR eM c = ok ts_room →
+      (do
+        let b1 ← seq.reached c.incarnation.timers.persist c.now
+        if ((((cond && b1) && (s.max = s.una)) && (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64) then do
+          let i ← output.Conn.fits bR bM eR eM c1 u mss
+          let fits ← seq.min64 i ts_room
+          let i1 ← lift (arrive.ACK ||| arrive.PSH)
+          if fits > 0#u64 then
+            ok (output.Planned.Segment { seq := s.next, text := fits, flags := i1 })
+          else
+            ok (output.Planned.Segment { seq := s.next, text := 1#u64, flags := i1 })
+        else do
+          let b2 ← match c.incarnation.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if (b2 && (s.max = s.una)) && (¬ c.incarnation.ack_owed) then do
+            let i ← s.next - 1#u64
+            ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+          else do
+            let o ← output.Conn.plan_ack bR bM eR eM c1
+            match o with
+            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
+      RoomOk c pl := by
+    intro c1 s mss ts_room cond hroom hp
+    obtain ⟨_, _, hp⟩ := bind_ok_inv hp
+    split at hp
+    · rename_i hcond
+      have hpos : 0 < ts_room.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+        exact hcond.2
+      obtain ⟨_, _, hp⟩ := bind_ok_inv hp
+      obtain ⟨fits, hfits, hp⟩ := bind_ok_inv hp
+      simp only [lift, bind_ok] at hp
+      split at hp
+      · obtain rfl := output.Planned.Segment.inj (ok_inj hp)
+        exact room_of_min bR bM eR eM c _ _ ts_room hroom hfits
+      · obtain rfl := output.Planned.Segment.inj (ok_inj hp)
+        exact roomOk_of_room bR bM eR eM c _ ts_room hroom (fun _ => by
+          show (1#u64).val ≤ ts_room.val
+          have h1 : (1#u64).val = 1 := rfl
+          omega)
+    · obtain ⟨_, _, hp⟩ := bind_ok_inv hp
+      split at hp
+      · obtain ⟨_, _, hp⟩ := bind_ok_inv hp
+        obtain rfl := output.Planned.Segment.inj (ok_inj hp)
+        exact roomOk_zero rfl
+      · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
+        cases o with
+        | none => by_cases hu : u > 0#u64 <;> simp [hu] at hp
+        | some p =>
+          obtain rfl := output.Planned.Segment.inj (ok_inj hp)
+          exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c1 _ ho).1
+  unfold output.Conn.plan_new_tx at h
+  split at h
+  · exact room_ecn_hold bR bM eR eM c u pl h
+  · obtain ⟨mss, _, h⟩ := bind_ok_inv h
+    obtain ⟨ts_room, hroom, h⟩ := bind_ok_inv h
+    obtain ⟨⟨r, in_fast⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨hold, _, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨⟨s, r1, text⟩, htm, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      have hle : text.val ≤ ts_room.val := by
+        split at htm
+        · obtain ⟨_, _, htm⟩ := bind_ok_inv htm
+          obtain ⟨raw, hraw, htm⟩ := bind_ok_inv htm
+          obtain ⟨⟨r2, b1⟩, _, htm⟩ := bind_ok_inv htm
+          simp only [uncurry_apply_pair] at htm
+          obtain ⟨⟨s1, i⟩, hs1, htm⟩ := bind_ok_inv htm
+          simp only [uncurry_apply_pair] at htm
+          have hraw_le : raw.val ≤ ts_room.val := by
+            rw [TcpLayerScoreboard.min64_val hraw]; exact Nat.min_le_right _ _
+          have hi : i.val ≤ raw.val := by
+            split at hs1
+            · obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
+              obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
+              simp only [lift, bind_ok] at hs1
+              obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
+              obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
+              obtain ⟨i3, hi3, hs1⟩ := bind_ok_inv hs1
+              obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hs1)
+              split at hi3
+              · obtain rfl := ok_inj hi3; exact Nat.zero_le _
+              · rw [TcpLayerScoreboard.min64_val hi3]; exact Nat.min_le_left _ _
+            · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hs1); exact le_refl _
+          have hti : i = text := (Prod.mk.inj (Prod.mk.inj (ok_inj htm)).2).2
+          rw [← hti]; omega
+        · have hti : (0#u64) = text := (Prod.mk.inj (Prod.mk.inj (ok_inj htm)).2).2
+          rw [← hti]; exact Nat.zero_le _
+      obtain ⟨fin, _, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        cases fin with
+        | true =>
+          simp only [↓reduceIte, lift, bind_ok] at h
+          obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          exact roomOk_of_room bR bM eR eM c _ ts_room hroom (fun _ => hle)
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          exact roomOk_of_room bR bM eR eM c _ ts_room hroom (fun _ => hle)
+      · exact hpersist _ s mss ts_room _ hroom h
+    · exact hpersist _ c.incarnation.send mss ts_room _ hroom h
+
+private theorem room_new_cold {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (h : output.Conn.plan_new_cold bR bM eR eM c u = ok (.Segment pl))
+    (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0) : RoomOk c pl := by
+  have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
+  unfold output.Conn.plan_new_cold at h
+  obtain ⟨o, ho, h⟩ := bind_ok_inv h
+  cases o with
+  | some p =>
+    obtain rfl := output.Planned.Segment.inj (ok_inj h)
+    exact room_limited_transmit bR bM eR eM c u p ho
+  | none =>
+    simp only [lift, bind_ok] at h
+    split at h
+    · rename_i hiw
+      unfold output.Conn.plan_new_initial at h
+      simp only [lift, bind_ok] at h
+      split at h
+      · exact room_new_tx bR bM eR eM c u true pl h
+      · rename_i htx
+        have hz : c.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := by
+          by_contra hne; exact htx (bne_iff_ne.mpr hne)
+        exact (tail.2 ⟨bne_iff_ne.mp hiw, hz⟩).elim
+    · exact room_new_tx bR bM eR eM c u false pl h
+
+private theorem room_new {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan)
+    (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
+    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) : RoomOk c pl := by
+  have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
+  unfold output.Conn.plan_new at h
+  obtain ⟨u, _, h⟩ := bind_ok_inv h
+  split at h
+  · obtain ⟨⟨f, b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    split at h
+    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
+      unfold output.segment_or_nothing at h
+      cases o with
+      | none => cases ok_inj h
+      | some p =>
+        obtain rfl := output.Planned.Segment.inj (ok_inj h)
+        exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM _ _ ho).1
+    · simp only [lift, bind_ok] at h
+      split at h
+      · have hr := room_new_cold bR bM eR eM _ u pl h cold
+        exact hr
+      · rename_i hnc; exact (hnc tail.1).elim
+  · simp only [lift, bind_ok] at h
+    split at h
+    · have hr := room_new_cold bR bM eR eM _ u pl h cold
+      exact hr
+    · rename_i hnc; exact (hnc tail.1).elim
+
+/-- **`RoomOk` for `output.Conn.plan`** with `COLD_TX` set. -/
+theorem plan_room_ok {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan)
+    (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
+    (h : output.Conn.plan bR bM eR eM c = ok (.Segment pl)) : RoomOk c pl := by
+  have ackTail : ∀ (c1 : conn.Conn B E), (do
+      let o ← output.Conn.plan_ack bR bM eR eM c1
+      output.segment_or_nothing o) = ok (.Segment pl) → RoomOk c pl := by
+    intro c1 ht
+    obtain ⟨o, ho, ht⟩ := bind_ok_inv ht; unfold output.segment_or_nothing at ht
+    cases o with
+    | none => cases ok_inj ht
+    | some p =>
+      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+      exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c1 _ ho).1
+  have synTail : ∀ (fl : U8), fl.val.testBit 2 = false → fl.val.testBit 0 = false →
+      fl.val.testBit 1 = true → (do
+      let o ← output.Conn.plan_syn bR bM eR eM c fl
+      output.segment_or_nothing o) = ok (.Segment pl) → RoomOk c pl := by
+    intro fl h2 h0 h1 ht
+    obtain ⟨o, ho, ht⟩ := bind_ok_inv ht; unfold output.segment_or_nothing at ht
+    cases o with
+    | none => cases ok_inj ht
+    | some p =>
+      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+      exact roomOk_zero (plan_syn_flag_facts bR bM eR eM c fl p h2 h0 h1 ho).2.2.1
+  unfold output.Conn.plan at h
+  cases hst : c.incarnation.state <;> simp only [hst] at h
+  · exact ackTail c h
+  · exact ackTail c h
+  · exact synTail _ syn_bit2_false syn_bit0_false syn_bit1_true h
+  · unfold output.Conn.plan_syn_received at h
+    split at h
+    · simp only [lift, bind_ok] at h
+      exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
+        (or_bit_true_left syn_bit1_true) h
+    · obtain ⟨⟨f, b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      split at h
+      · split at h
+        · simp only [lift, bind_ok] at h
+          obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          exact roomOk_zero rfl
+        · exact ackTail _ h
+      · exact ackTail _ h
+  any_goals (
+    unfold output.Conn.plan_open at h
+    split at h
+    · simp only [lift, bind_ok] at h
+      exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
+        (or_bit_true_left syn_bit1_true) h
+    · obtain ⟨⟨r_res, b_res⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      have hr_eq : r_res = c.incarnation.resend := by
+        cases hr : c.incarnation.resend <;> rw [hr] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
+      have hc_id : { c with incarnation.resend := r_res } = c := by rw [hr_eq]
+      split at h
+      · rw [hc_id] at h
+        exact room_new bR bM eR eM c pl cold h
+      · rw [hc_id] at h
+        unfold output.Conn.plan_owed at h
+        obtain ⟨op, hop, h⟩ := bind_ok_inv h
+        cases op with
+        | none => exact room_new bR bM eR eM c pl cold h
+        | some p =>
+          obtain ⟨sh, hsh, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none => cases ok_inj h
+            | some a =>
+              obtain rfl := output.Planned.Segment.inj (ok_inj h)
+              exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c _ ho1).1
+          · rename_i hns
+            obtain rfl := output.Planned.Segment.inj (ok_inj h)
+            unfold output.Conn.stamp_held at hsh
+            obtain ⟨room, hroom, hsh⟩ := bind_ok_inv hsh
+            obtain rfl := ok_inj hsh
+            refine roomOk_of_room bR bM eR eM c p room hroom (fun hpos => ?_)
+            have hp0 : p.text > 0#u64 := hpos
+            have hnot : ¬ p.text > room := fun hg => hns (by simp [hp0, hg])
+            have : ¬ room.val < p.text.val := hnot
+            omega)
+  all_goals exact ackTail c h
+
 /-! ### Under the ECN timer hold no new sequence space goes (RFC 3168 section 6.1.2)
 
 `HeldBelow`: while `ecn.timer_hold` is set, a planned segment that uses sequence space
@@ -694,7 +1090,8 @@ Transmit and the hot planner are not taken (`timer_hold` sets `COLD_TX`), and no
 
 /-- The held planner fact, given the row invariants it reads (`ColdMaskSound`,
 `RowReads.iss_guard`, `RowsInv.syn_una_iss_sync`, `RowReads.fin_past_iss`, the sequence
-order and the SACK scoreboard bound). -/
+order and the SACK scoreboard bound), and, with `COLD_TX` set, the Timestamps byte
+budget (`RoomOk`). -/
 def HeldBelow {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan) : Prop :=
@@ -725,7 +1122,8 @@ def HeldBelow {B E : Type}
     c.incarnation.send.una.val ≤ pl.seq.val ∨
       (pl.seq.val + 1 = c.incarnation.send.next.val ∧
         c.incarnation.send.max = c.incarnation.send.una ∧
-        pl.text.val = 0 ∧ pl.flags = arrive.ACK))
+        pl.text.val = 0 ∧ pl.flags = arrive.ACK)) ∧
+  ((c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 → RoomOk c pl)
 
 private theorem quiet_not_occ {pl : output.Plan} (t : pl.text = 0#u64)
     (f : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8)
@@ -979,7 +1377,8 @@ theorem plan_held_below {B E : Type}
   refine ⟨?_, fun lw hiss hun hnm occ =>
     TcpLayerTopTimersOfferRow.plan_segment_occupies_una_le bR bM eR eM lw c pl hiss hun hnm h
       (by rcases occ with p | p <;> simp [p]),
-    fun lw hiss hun hnm => TcpLayerTopTimersOfferRow.plan_segment_seq_ge bR bM eR eM lw c pl hiss hun hnm h⟩
+    fun lw hiss hun hnm => TcpLayerTopTimersOfferRow.plan_segment_seq_ge bR bM eR eM lw c pl hiss hun hnm h,
+    fun cold => plan_room_ok bR bM eR eM c pl cold h⟩
   intro hold cold issFree synUna finLt hiss_una huna_next hlost occ
   have notIss : c.incarnation.send.una ≠ c.incarnation.send.iss := fun e => by
     rw [issFree e] at hold; cases hold
@@ -1044,14 +1443,31 @@ theorem plan_ack_held_below {B E : Type}
     HeldBelow eR eM c p :=
   ⟨fun _ _ _ _ _ _ _ _ occ => (plan_ack_not_occ bR bM eR eM c p ho occ).elim,
     fun _ _ _ _ occ => (plan_ack_not_occ bR bM eR eM c p ho occ).elim,
-    fun _ _ hun hnm => by
+    (fun _ _ hun hnm => by
       left
       unfold output.Conn.plan_ack at ho
       obtain ⟨_, _, ho⟩ := bind_ok_inv ho
       split at ho
       · obtain rfl := Option.some.inj (ok_inj ho)
         dsimp only; omega
-      · cases ok_inj ho⟩
+      · cases ok_inj ho),
+    fun _ => roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c p ho).1⟩
+
+/-- The Timestamps byte budget only grows as the row's clock steps forward. -/
+theorem roomOk_now_mono {B E : Type} {c : conn.Conn B E} {pl : output.Plan} (clk : U64)
+    (hle : c.now.val ≤ clk.val) (h : RoomOk c pl) : RoomOk { c with now := clk } pl := by
+  intro hon hpos
+  have h0 := h hon hpos
+  show pl.text.val + (if c.incarnation.send_cold.ts_bytes_at.val < clk.val then 0
+    else c.incarnation.send_cold.ts_bytes.val) ≤ 2147483647
+  split_ifs at h0 ⊢ <;> omega
+
+/-- `HeldBelow` survives the plan's clock step (`plan_row`: `now := max now row.now`). -/
+theorem heldBelow_now_mono {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c : conn.Conn B E} {pl : output.Plan} (clk : U64)
+    (hle : c.now.val ≤ clk.val) (h : HeldBelow eR eM c pl) : HeldBelow eR eM { c with now := clk } pl :=
+  ⟨h.1, h.2.1, h.2.2.1, fun cold => roomOk_now_mono clk hle (h.2.2.2 cold)⟩
 
 private theorem syn_ack_has_ack : ((arrive.SYN ||| arrive.ACK) &&& arrive.ACK) ≠ 0#u8 := by
   unfold arrive.SYN arrive.ACK; decide

@@ -62,7 +62,7 @@ section TouchedFields
 
 /-- **100% unconditional `rcv_sync` discharge** across `Layer.emit` (using `emitSendLocal_receiveState_snoc`,
 `sentAcks_snoc_sent`, and `SentPost.ack_set` / `SentPost.ack_clear`), given the reachability bound
-`hearly_fin : row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val`. -/
+`hearly_fin : row.recv.fin = false → row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val`. -/
 theorem rcv_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -82,7 +82,8 @@ theorem rcv_sync_after_emit {Bf Rn : Type}
        else tx.seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto) ≤
         row'.incarnation.recv.edge.val - row.incarnation.recv.next.val)
     (hedge_lt : row'.incarnation.recv.edge.val < seq.LIMIT.val - 1)
-    (hearly_fin : row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val) :
+    (hearly_fin : row.recv.fin = false →
+      row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val) :
     Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .rcv_sync := by
   dsimp only [Fld.holds, TcpLayerTopFrame.appendOwn_agreed]
   have hpr : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
@@ -112,7 +113,10 @@ theorem rcv_sync_after_emit {Bf Rn : Type}
     unfold keptPeerFin
     dsimp only [conn.Conn.recv, conn.Conn.recv_cold] at hearly_fin ⊢
     simp only [hcore.recv_fin_eq, hcore.recv_next_eq, hcore.recv_cold_eq]
-    rcases hearly_fin with hfar | hlt
+    by_cases hrf : row.incarnation.recv.fin = false
+    swap
+    · simp [hrf]
+    rcases hearly_fin hrf with hfar | hlt
     · have hlim_lt : seq.LIMIT.val - 1 < seq.FAR.val := by
         unfold seq.LIMIT seq.FAR; decide
       have h1 : ¬ row.incarnation.recv_cold.early_fin.val < row'.incarnation.recv.edge.val := by
