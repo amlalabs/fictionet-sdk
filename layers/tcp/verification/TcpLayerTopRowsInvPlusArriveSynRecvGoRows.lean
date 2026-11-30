@@ -218,7 +218,9 @@ theorem peerSyn_of_synReceived {a : Agreed} {p : List Event} (h : phase a p = .s
   unfold phase at h
   cases hps : (peerSyn p).isSome
   · simp [hps] at h
-    split at h <;> simp_all
+    split at h
+    · cases h
+    · split at h <;> cases h
   · rfl
 
 /-- **The records of the processed SYN-RECEIVED row** (see the module comment), from the
