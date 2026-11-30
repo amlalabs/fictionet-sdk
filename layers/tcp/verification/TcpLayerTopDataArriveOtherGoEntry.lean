@@ -1,6 +1,7 @@
 import TcpLayerTopDataArriveQuietResidual
 import TcpLayerTopCloseArriveClosingGoEntry
 import TcpLayerTopCloseArrivePeerFinResidualCongSync
+import TcpLayerTopCloseArrivePeerFinResidualFinWait1
 import TcpLayerTopDataArriveOtherGoZeroWindow
 
 /-! # The ESTABLISHED advancing ACK that takes the SACK entry (`TcpLayerTopDataArriveOtherGoEntry`)
@@ -62,6 +63,19 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hk, hfk, hverdCase, hadv, hent⟩ := hcase
+  -- at SND.UNA = ISS the ACK of our SYN takes no SACK entry (`peerFin_fw1_iss_ack`)
+  have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi => by
+    obtain ⟨ack0, hl0, hlo, hhi⟩ := open_go_ack_lift env hgo
+    rw [hlift] at hl0
+    obtain rfl := TcpLayerArrive.ok_inj hl0
+    have hlt62 : c.recv.next.val < 2 ^ 62 := by
+      rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
+      exact env.next_lim
+    obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
+      (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
+    exact (TcpLayerTopCloseArrivePeerFinResidual.peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env
+      hi.1 hi.2.1 hgo hlift hpos hlo hhi (hi.adv hlift)).2.2.2.1 hent.1
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hk.textIss_of hni
   have ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state := hk.takesText
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
@@ -79,7 +93,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
       rw [hRows.est_fin_none at_ c hslot h0] at hs; cases hs
     · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
         (Or.inr (Or.inr h0))
-  have hiu : c.send.iss.val < c.send.una.val := advKept_iss_lt_una hRows hslot env hk
+  have hiu : c.send.iss.val < c.send.una.val := advKept_iss_lt_una hRows hslot env hk hni
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
@@ -104,7 +118,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
   obtain ⟨hrt', -, -, -, tSend, -, tState, tRtt, -, -, -, -, -, -, -, tAgr, tCold, tView, -,
       tState2, -, -, -, tWin, tLast⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun0 ht hk.2 hrfin geom hfin hverd
+      hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun0 ht hk.kept hrfin geom hfin hverd
       hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at tView
   have tState2' : c2.state = c.state :=
@@ -117,7 +131,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
   have tFour : HasFourTuple c'.state := by rw [tStateC]; exact hft
   obtain ⟨-, tEcn, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws)
     (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo
-    hrun0 ht hk.2 hrfin
+    hrun0 ht hk.kept hrfin
     geom hfin hverd hbytes
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
@@ -221,6 +235,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
           env hst6 hiu hgo hlift hadv hent
         rw [tCc, hep] at hon
         cases hon)
+    (fun hia => absurd hia hni)
   exact ⟨ce0 && ecnOn c, _, _, _, _, _, hout⟩
 
 #print axioms otherGoEstAdvEntryStep_holds

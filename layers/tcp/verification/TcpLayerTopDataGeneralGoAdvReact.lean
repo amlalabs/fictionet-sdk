@@ -840,6 +840,54 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
 
 end SliceReads
 
+/-- Read negotiation from the matched row (any synchronized state with a
+four-tuple) when the incoming ACK first settles a crossed handshake. The disabled send shift is the native
+agreement readback for a peer that did not offer scaling. -/
+theorem crossing_settlement_options {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (four : HasFourTuple row.state) (notSynSent : row.state ≠ .SynSent)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
+    (sendShiftOff : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
+    (crossed : crossingSyns inc.proto = true)
+    (unsettled : crossingOptionsSettled inc.proto = false) :
+    (windowScaleSeen inc.proto = false → inc.agreed.rcvShift = 0 ∧ inc.agreed.sndShift = 0) ∧
+      ((!((peerSyns inc.proto).any (fun o => !o.tsValues.isEmpty) &&
+          (ourSyns inc.proto).any (fun o => !o.tsValues.isEmpty))) = true →
+        inc.agreed.tsOk = false) := by
+  obtain ⟨_, recvShift, sendShift, stamps, _, settled⟩ := matched.agreed_sync four notSynSent
+  have notEstablished : established inc.agreed inc.proto = false := by
+    cases state : established inc.agreed inc.proto
+    · rfl
+    · have contradiction := settled state crossed
+      rw [unsettled] at contradiction
+      cases contradiction
+  obtain ⟨ourScale, bothStamps⟩ := offers notEstablished crossed unsettled
+  constructor
+  · intro noScale
+    have scalingOff : row.agreed.scaling = .Off := by
+      cases scale : row.agreed.scaling with
+      | Off => rfl
+      | On =>
+        have peerScale := (matched.agreed_scaling_sync four notSynSent).mp scale
+        simp [windowScaleSeen, ourScale, peerScale] at noScale
+    have recvZero := rows.receive_shift_sync i row slot four
+    rw [scalingOff] at recvZero
+    cases state : row.state <;> simp [HasFourTuple, state] at four notSynSent
+    all_goals exact ⟨recvShift.trans (by simpa [state] using recvZero), sendShift.trans (sendShiftOff scalingOff)⟩
+  · intro noStamps
+    cases enabled : row.agreed.stamps with
+    | Off => simpa [enabled] using stamps
+    | On =>
+      obtain ⟨peer, ours⟩ := bothStamps enabled
+      simp [peer, ours] at noStamps
+
+#print axioms crossing_settlement_options
+
 
 section SliceOut
 
@@ -927,7 +975,9 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           burstEs c.now.val optRtt optUrg optCong emitCwndRed)
-        rs) :
+        rs)
+    -- the row's `ShiftOff` (`RowReads.shift_off`): settles a crossed handshake at SND.UNA = ISS
+    (hoff : TcpLayerTopRowReads.ShiftOff c) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -958,7 +1008,7 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       TcpLayerTopDataGeneralGo.TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6 ∧
       c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
   have hft : HasFourTuple c.state := hest.hasFourTuple
-  have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
+  have hnss : c.state ≠ .SynSent := hest.ne_synSent
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun
       hest.takesText hest.kept
@@ -971,13 +1021,6 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   let t := (tcpHostForm config.receive_bytes key).clock l now
   have hrecvx := hx.1
   have hxt : x.t = t := hnow
-  -- `SND.ISS < SND.UNA` on an ESTABLISHED row.
-  have hiu : c.send.iss.val < c.send.una.val := by
-    have h1 := env.iss_le_una
-    rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with hlt | hge
-    · exact hlt
-    · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-      exact (hest.not_una_iss (fun he => by rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0) heq).elim
   -- The host's times are at most the call's clock.
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
@@ -987,12 +1030,28 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest.takesText hrfin hk
-      hx.2.2.2.2.2.2.1 hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl (fun _ => hframe)
+      hx.2.2.2.2.2.2.1 hseg hurgp rfl (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest.takesText env.peer_syn x) rfl (fun _ => hframe)
   have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
     constructor <;> intro impossible <;> cases impossible
-  obtain ⟨hreads, hnp⟩ := go_slice_reads_adv config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hest.1 hiu
+  -- the crossed handshake's options: settled on an established log; at SND.UNA = ISS read off
+  -- the row (`crossing_settlement_options`)
+  have hcompat : CrossingAckCompatible inc.agreed inc.proto x := by
+    intro hcross hunset _
+    by_cases hiu : c.send.iss.val < c.send.una.val
+    · have hss := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
+      have hestL : established inc.agreed inc.proto = true := by
+        unfold established; rw [env.peer_syn, hss.2.2.2.1, decide_eq_true hiu]; rfl
+      have hset := (hmatch0.agreed_sync hft hnss).2.2.2.2.2 hestL hcross
+      rw [hset] at hunset; cases hunset
+    · exact crossing_settlement_options hRows hslot hft hnss hmatch0 (hmatch0.crossing_offers hft)
+        (hoff hft hnss) hcross hunset
+  have hnla : lastAck inc.agreed inc.proto = false := by
+    have h := (hmatch0.state_sync hft).2.2.1
+    rcases hest.1 with he | he <;> rw [he] at h <;> exact h
+  obtain ⟨hreads, hnp⟩ := go_slice_reads_open_compatible config.receive_bytes key net
+    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hcompat
+    (fun h => by rw [hnla] at h; cases h)
     hnet hrecvx rfl hsyn hchallenge hurg_ok hurg_new (hports _) htimeH hlocal hret hfits hdispatch
     (hreact _ optUrg) hrs (hstep _ optUrg)
   refine ⟨hrecvx, hreads, ?_, hnone, hsome, hur, hlo, hsignal, hx.2.2.2.2.2.2.2, hframe⟩
@@ -1252,7 +1311,9 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           burstEs c.now.val optRtt optUrg optCong emitCwndRed)
-        rs) :
+        rs)
+    -- the row's `ShiftOff` (`RowReads.shift_off`): settles a crossed handshake at SND.UNA = ISS
+    (hoff : TcpLayerTopRowReads.ShiftOff c) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -1276,7 +1337,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_adv_react_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hrfin hgeometry history hfin hverd hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp
-    hports hfits hdispatch optRtt optCong emitCwndRed hreact rs hrs hstep
+    hports hfits hdispatch optRtt optCong emitCwndRed hreact rs hrs hstep hoff
   refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, hfinal⟩ := hread
@@ -1472,7 +1533,9 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (w_rtt_contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
     -- the host clock after the call
-    (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val) :
+    (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
+    -- the row's `ShiftOff` (`RowReads.shift_off`)
+    (hoff : TcpLayerTopRowReads.ShiftOff c) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -1505,6 +1568,9 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
         f ≠ .last_send_rto →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
+        (TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
+          TcpLayerTopDataGeneralGoAdvRow.IssAdvRow (bufLaw laws) (runsLaw laws) l'
+            (slotRecordId at_ c') c c' inc inc' x) →
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' optUrg ∧
@@ -1515,11 +1581,11 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_adv_react (s' := s') hrel hR hRows hslot
     hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd
     hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hfresh
-    optRtt optCong emitCwndRed hreact rs hrs hstep
+    optRtt optCong emitCwndRed hreact rs hrs hstep hoff
   refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hnp, himp⟩ := hread
-  refine ⟨hrecvx, fun hfields => ?_⟩
+  refine ⟨hrecvx, fun hfields hissRow => ?_⟩
   have hx : x = openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
         (keptPeerFin c').toList) samp := by
@@ -1552,7 +1618,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
     w_rto_hold w_karn_covered optRtt _ hes_split
     (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
-    ?_ (fun hn => absurd hnp hn) hclk hnow').elim
+    ?_ (fun hn => absurd hnp hn) hclk hnow' hissRow).elim
     fun hrow hcont => ⟨himp hrow (fun _ => hcont), hcont⟩
   · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h16s h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45 h46

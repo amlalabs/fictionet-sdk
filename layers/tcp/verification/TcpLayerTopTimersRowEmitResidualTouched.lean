@@ -1385,14 +1385,14 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     dsimp only [conn.Conn.send, conn.Conn.recv] at hui' ⊢
     rw [hcore.send_una_eq, hcore.send_iss_eq] at hui'
     rw [hproto', TcpLayerTopTimersSendRfc.peerSyn_snoc_sent, hcore.recv_next_eq]
-    have hst : row.state = .SynReceived ∨ row.state = .FinWait1 := by
+    have hst : row.state = .SynReceived := by
       rcases hcore.state_step with e | ⟨e1, _⟩ | ⟨e1, _⟩ | ⟨_, e2⟩
-      · rcases hst' with h | h <;> [exact Or.inl (e.symm.trans h); exact Or.inr (e.symm.trans h)]
-      · exact Or.inl e1
+      · exact e.symm.trans hst'
+      · exact e1
       · exfalso
         rcases (hRows.syn_una_iss_sync at_ row hslot hft).2 hui' with h | h | h | h <;>
           (change row.incarnation.state = _ at h; rw [e1] at h; cases h)
-      · rcases hst' with h | h <;> (change row'.incarnation.state = _ at h; rw [e2] at h; cases h)
+      · change row'.incarnation.state = _ at hst'; rw [e2] at hst'; cases hst'
     exact hrm0.syn_ack_peer_sync hft hst hui'
   case ecn_setup_syn_ack =>
     intro _ hecn' hui'

@@ -216,7 +216,7 @@ theorem peerFin_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   · have hfw1 : c.state = .FinWait1 := by
       by_contra hnfw1
       exact peerFin_una_ne_iss_of_not_finWait1 hRows hslot hst hnfw1 hu
-    exact TcpLayerTopCloseArriveClosingGoStep.crossing_settlement_options hRows hslot hft hnss hmatch0 offers
+    exact TcpLayerTopDataGeneralGoAdvReact.crossing_settlement_options hRows hslot hft hnss hmatch0 offers
       (hsendShiftOff hfw1 hu) hcross hunset
   · have hiu : c.send.iss.val < c.send.una.val := by
       have hle := env.iss_le_una

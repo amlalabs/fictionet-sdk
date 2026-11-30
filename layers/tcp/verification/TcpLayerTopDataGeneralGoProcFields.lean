@@ -154,7 +154,10 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hiu : c.send.iss.val < c.send.una.val) (hun_nx : c.send.una.val ≤ c.send.next.val)
+    (hun_nx : c.send.una.val ≤ c.send.next.val)
+    -- an owed <SYN,ACK> heads the log, before our FIN (`RowReads.synack_head`)
+    (hhead : TcpLayerTopRowSynUnacked.SynAckOwedHead inc)
+    (hiss_max : c.send.iss.val < c.send.max.val)
     (hact : x.d.action = .process) (hxv : x.d.verdict = rxVerd c x.seg)
     (hxn : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e) :
@@ -211,8 +214,27 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rw [hedge']
     exact TcpLayerTopInv.owedWindow_after_receive n hedge32 hmono hcap
   · exact Or.inr (Or.inl ⟨rfl, harm ha⟩)
-  · exfalso
-    have := congrArg UScalar.val hn
+  · -- an owed <SYN,ACK> is before our FIN (`hhead`), so the synchronized log is established and
+    -- our SYN acknowledged (`snd_sync`): ISS < SND.UNA <= SND.NXT
+    exfalso
+    have hnx := congrArg UScalar.val hn
+    have hnone := (hhead hr).1
+    have hest : established inc.agreed inc.proto = true := by
+      have h0 := hphase
+      unfold phase at h0
+      rw [hnone] at h0
+      cases he : established inc.agreed inc.proto
+      · rw [he] at h0
+        simp only [Option.isSome_none, Bool.and_false, Bool.or_false, Bool.false_eq_true,
+          ↓reduceIte] at h0
+        split at h0 <;> try cases h0
+        split at h0 <;> cases h0
+      · rfl
+    have hsa := (hm.snd_sync hft hiss_max).2.2.2.1
+    unfold established at hest
+    rw [hsa] at hest
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hest
+    have := env.iss_le_una
     omega
 
 #print axioms adv_owed_sync

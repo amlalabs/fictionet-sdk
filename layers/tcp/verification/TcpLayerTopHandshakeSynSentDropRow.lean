@@ -374,9 +374,9 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       syn_unacked_no_text := fun _ _ h => absurd (show row.state = .FinWait1 from h) (by rw [hss]; intro h0; cases h0)
       syn_ack_peer_sync := fun _ hst => by
         exfalso
-        have h1 : row.state = .SynReceived ∨ row.state = .FinWait1 := hst
+        have h1 : row.state = .SynReceived := hst
         rw [hss] at h1
-        rcases h1 with h1 | h1 <;> cases h1
+        cases h1
       ecn_setup_syn_ack := fun h hecn' hu => by
         rw [hproto, peerSyns_snoc_np hne hnc]; exact hm.ecn_setup_syn_ack h hecn' hu
       urgent_sync := fun h => by
