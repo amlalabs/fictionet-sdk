@@ -1930,6 +1930,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       owed_sync := fun hft => by rw [hproto']; exact hrm.owed_sync hft
       receive_mss_ok := hrm.receive_mss_ok
       path_room := by rw [hproto']; exact hrm.path_room
+      early_fin_below_edge := hrm.early_fin_below_edge
       syn_unacked_fin_sent := hrm.syn_unacked_fin_sent
       syn_unacked_no_text := hrm.syn_unacked_no_text
       syn_ack_peer_sync := fun hft hs hu => by rw [hproto']; exact hrm.syn_ack_peer_sync hft hs hu

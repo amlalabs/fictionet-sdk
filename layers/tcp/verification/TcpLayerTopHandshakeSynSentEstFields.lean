@@ -602,6 +602,20 @@ theorem synAck_kept_fin_backed {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   rw [hkf] at h
   cases h
 
+/-- A SYN-SENT row keeps no peer FIN out of order (`early_fin_below_edge`). -/
+theorem synAck_early_fin_far {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hrfin0 : c.recv.fin = false) : c.recv_cold.early_fin = seq.FAR :=
+  (hm.early_fin_below_edge (by rw [hst]; trivial) hrfin0).resolve_right (fun h => h.1 hst)
+
+/-- `early_fin_below_edge` when the row keeps no peer FIN marker. -/
+theorem synAck_early_fin_below_edge {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
+    (hfar : row.recv_cold.early_fin = seq.FAR) :
+    Fld.early_fin_below_edge.holds lwB lwE l' nm row inc' :=
+  fun _ _ => Or.inl hfar
+
 end
 
 /-- The window a connection opens with (RFC 5681 section 3.1, RFC 3390):
