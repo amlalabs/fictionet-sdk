@@ -1954,17 +1954,7 @@ fn time_wait_syn(
     } else {
         snd_max.wrapping_sub(tw.delta)
     };
-    let last_ts = sender
-        .frames
-        .iter()
-        .rev()
-        .find_map(|f| match wire::parse(f)?.packet {
-            Packet::Ip(ip) => match ip.transport {
-                Transport::Tcp(t) => t.options.timestamps.map(|(v, _)| v),
-                _ => None,
-            },
-            _ => None,
-        });
+    let last_ts = last_tsval(&sender.frames);
     let tsval = if tw.timestamps {
         last_ts.map(|v| v.wrapping_add(1000))
     } else {
@@ -2116,4 +2106,45 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
         }
     }
     found
+}
+
+/// The last `TSval` among `frames` (a side's TCP segments as sent), a RST's
+/// left out: its `TSval` may be anything (Fictionet's is zero; RFC 7323 5.2
+/// does not check a RST's), and a TSopt "newer" than it need not be.
+fn last_tsval(frames: &[Vec<u8>]) -> Option<u32> {
+    frames.iter().rev().find_map(|f| match wire::parse(f)?.packet {
+        Packet::Ip(ip) => match ip.transport {
+            Transport::Tcp(t) if !t.has(flag::RST) => t.options.timestamps.map(|(v, _)| v),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_wait_syns_tsval_follows_the_last_segment_that_is_no_reset() {
+        // Round 12, 12000891 and 12010004 (ours>ours): the side's RST,
+        // its last segment, carried TSval 0; a TSval 1000 above it was
+        // older than the side's last real one (RFC 6191 drops that SYN).
+        let src: IpAddr = "10.0.0.2".parse().unwrap();
+        let dst: IpAddr = "10.0.0.1".parse().unwrap();
+        let frame = |flags: u8, tsval: u32| {
+            let seg = Seg {
+                sport: 2,
+                dport: 1,
+                seq: 5,
+                flags,
+                options: [&[1, 1, 8, 10][..], &tsval.to_be_bytes(), &7u32.to_be_bytes()].concat(),
+                ..Seg::default()
+            };
+            let t = frames::tcp(src, dst, &seg);
+            frames::ethernet([2; 6], [1; 6], &frames::ip_packet(src, dst, 6, &t, frames::Ip4::default()))
+        };
+        let sent = [frame(flag::ACK, 843_153_104), frame(flag::RST, 0)];
+        assert_eq!(last_tsval(&sent), Some(843_153_104));
+    }
 }
