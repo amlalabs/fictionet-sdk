@@ -107,7 +107,8 @@ struct ConnEdge {
     /// The sequence numbers already carried as overlapping fragments.
     overlapped: Vec<u32>,
     lose: Option<Lose>,
-    /// When the connection's first frame went.
+    /// When the connection's first frame with data went (the handshake
+    /// is never lost by its [`Lose`]).
     first_at: Option<i64>,
     log: EdgeLog,
 }
@@ -246,8 +247,10 @@ impl ConnEdge {
         let flags = frame[t + 13];
         let syn = flags & flag::SYN != 0;
         let seq = get32(frame, t + 4);
-        let first = *self.first_at.get_or_insert(now);
-        if let Some(lose) = self.lose
+        if payload > 0 && !syn {
+            self.first_at.get_or_insert(now);
+        }
+        if let (Some(lose), Some(first)) = (self.lose, self.first_at)
             && lose.loses(d, now - first)
         {
             self.log.lost += 1;
@@ -1249,12 +1252,16 @@ mod tests {
                 count: 2,
             });
         });
-        // The first frame at 1000 starts the clock: losses over
-        // [1100, 1150) and [1175, 1225), the stack under test's only.
+        // The handshake is never lost (18102671 ours>lwip: the SYN,ACKs of a
+        // listener lost for 37 s, it went back to LISTEN): the first frame
+        // with data, at 1000, starts the clock: losses over [1100, 1150)
+        // and [1175, 1225), the stack under test's only.
+        let mut syn = r13_frame(Direction::Out, 0, 0, flag::SYN, 100, None, 0);
+        assert!(!edge.outbound(Direction::Out, 0, &mut syn));
         let lost: Vec<bool> = [1000, 1099, 1100, 1149, 1150, 1175, 1224, 1225, 5000]
             .into_iter()
             .map(|now| {
-                let mut f = r13_frame(Direction::Out, 1, 1, flag::ACK, 100, None, 0);
+                let mut f = r13_frame(Direction::Out, 1, 1, flag::ACK, 100, None, 10);
                 edge.outbound(Direction::Out, now, &mut f)
             })
             .collect();

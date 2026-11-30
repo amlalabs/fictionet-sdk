@@ -294,8 +294,8 @@ pub struct Extra {
 }
 
 /// Round 13: the frames of one connection going `way` (both ways when
-/// `None`) lost from `after_us` past its first frame, for `len_us`, then
-/// passed for `gap_us`, `count` times.
+/// `None`) lost from `after_us` past its first frame with data, for
+/// `len_us`, then passed for `gap_us`, `count` times.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lose {
     /// Which way.
