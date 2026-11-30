@@ -192,6 +192,9 @@ structure PlanFlagFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
     ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
     pl.seq.val + pl.text.val = at0.val ∨
       (pl.seq = c.incarnation.send.next ∧ c.incarnation.send.next ≠ c.incarnation.send.iss)
+  /-- A SYN-SENT plan is the SYN at SND.NXT = ISS (`plan_syn`, output.rs): in SYN-SENT
+  `plan_ack` plans nothing. -/
+  synSent_next_iss : c.incarnation.state = .SynSent → c.incarnation.send.next = c.incarnation.send.iss
 
 theorem fin_goes_sent_le {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

@@ -94,7 +94,15 @@ theorem synSentFresh_after_rto
     unfold OurSynIss at ours ⊢
     rw [proto, txs_cw, iss, max]
     exact ours
-  refine TcpLayerTopRowReads.synSent_of_same old state ack
+  refine TcpLayerTopRowReads.synSent_of_same old
+    (fun _ _ _ => by
+      -- in SYN-SENT SND.UNA = ISS, so the backoff is no zero-window probe: timeout recovery
+      have h0 := cong.2.2.2.1
+      have hi := (slot.syn_una_iss_sync (by rw [st0]; trivial)).1 (Or.inl st0)
+      simp only [hi, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+        ↓reduceIte] at h0
+      exact h0)
+    state ack
     (unchanged .recvUnack (by decide)) (unchanged .recvColdUrgent (by decide)).1
     (unchanged .recvNext (by decide)) (unchanged .recvEdge (by decide))
     (unchanged .recvColdFin (by decide))

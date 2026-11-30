@@ -181,7 +181,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           recover_iss := by rw [hcong, hsend]; exact sf0.recover_iss
           handoff_sent := by rw [hsend, hret]; exact sf0.handoff_sent
           not_fast := by rw [hcong]; exact sf0.not_fast
-          unsent_ts_offer := by rw [hsend, hscold]; exact sf0.unsent_ts_offer }
+          unsent_ts_offer := by rw [hsend, hscold]; exact sf0.unsent_ts_offer
+          rewound_timeout := by rw [hsend, hcong]; exact sf0.rewound_timeout }
     case fin_ack_owed => exact hfao hrd0.fin_ack_owed
     case synack_ack =>
       exact TcpLayerTopRowReads.synAckAck_of_step hrd0.synack_ack hstate id

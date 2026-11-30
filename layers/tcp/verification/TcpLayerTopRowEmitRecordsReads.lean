@@ -676,7 +676,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         show row'.incarnation.congestion.recover = row'.incarnation.send.iss
         rw [hcore.send_iss_eq, show row'.incarnation.congestion = row.incarnation.congestion from hcong]
         exact e)
-      (fun old hlt' => ?handoff) hss'
+      (fun old hlt' => ?handoff) ?rewound hss'
     case ourSyn =>
       intro old
       cases hos : ourSyns inc.proto with
@@ -717,6 +717,17 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
             have := congrArg UScalar.val hidle
             change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hlt
             omega)
+    case rewound =>
+      -- the SYN just sent puts SND.NXT at ISS + 1
+      intro _ _ hnext
+      exfalso
+      have hn := hcur.next_val
+      have hne : ¬ (end1 = s'.built.plan.seq) := by
+        intro q; have := congrArg UScalar.val q; omega
+      simp only [hne, ↓reduceIte] at hn
+      have hnv := congrArg UScalar.val hnext
+      change row'.incarnation.send.next.val = row'.incarnation.send.iss.val at hnv
+      omega
   case hprobe_sync =>
     -- the native mark (`sent_zwp`): text with no SYN into a zero send window, which the planner
     -- sends only as the one octet at SND.UNA (`plan_zero_window_probe`): the spec's

@@ -309,7 +309,8 @@ theorem deferred_backoff_rowRecords
             recover_iss := by rw [hwf.congestion, hwf.send]; exact sf0.recover_iss
             handoff_sent := by rw [hwf.send, handoff]; exact sf0.handoff_sent
             not_fast := by rw [hwf.congestion]; exact sf0.not_fast
-            unsent_ts_offer := by rw [hwf.send, hwf.send_cold]; exact sf0.unsent_ts_offer }
+            unsent_ts_offer := by rw [hwf.send, hwf.send_cold]; exact sf0.unsent_ts_offer
+            rewound_timeout := by rw [hwf.send, hwf.congestion]; exact sf0.rewound_timeout }
     case fin_ack_owed =>
       rcases hwf.timers_ack_cases with hfar | hsame
       · intro _ _ _ hne; exact absurd hfar hne
