@@ -698,10 +698,9 @@ theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨tagr, tecn, -⟩ :=
     go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
-  have hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false := by
-    rw [hak]; exact TcpProtoSpec.SendStream.lt32_self _
   obtain ⟨pos, posLift, posUnadv, -⟩ :=
-    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
+    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+      (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
   have est2 : c2.state = c.state :=
     (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
       (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
