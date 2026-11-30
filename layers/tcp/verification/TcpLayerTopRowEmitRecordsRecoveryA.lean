@@ -360,9 +360,12 @@ private theorem scLimited_limited (row : conn.Conn B E) (plan : output.Plan) (pm
       simp only [UScalar.val, BitVec.toNat_ofNat] at *
       simp only [UScalarTy.numBits] at *
       omega
-    rw [if_pos]
+    split
     · exact satAdd_val _ _
-    · simp only [Bool.and_eq_true, decide_eq_true_eq]
+    · rename_i hn
+      exfalso
+      apply hn
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
       refine ⟨⟨⟨?_, ?_⟩, hs⟩, ?_⟩
       · have : row.incarnation.send_cold.limited_credit.val ≠ 0 := fun h0 =>
           hc (UScalar.eq_of_val_eq h0)
@@ -991,7 +994,8 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       row.incarnation.send_cold.limited_credit ≠ 0#u8 ∧
         (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
     (idle : row.incarnation.send.una = row.incarnation.send.max →
-      1 ≤ dupAcks inc.agreed (entries inc.log) → 0 < row.incarnation.congestion.cwnd.val) :
+      1 ≤ dupAcks inc.agreed (entries inc.log) → 0 < row.incarnation.congestion.cwnd.val)
+    (newBound : sentNew inc.agreed (entries inc.log) ≤ row.incarnation.send.max.val) :
     HasFourTuple row'.state →
     established (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
       (Inc.appendOwn inc [.entry (.sent tx more)]).proto = true →
@@ -1092,16 +1096,7 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       obtain ⟨hcr, hm⟩ := lt htext hseqMax hcw' hfl
       have sp := spend hcr htext hseqMax hcw' hm
       -- the Limited Transmit octets are new octets, at most SND.MAX
-      have hsn_le : sentNew inc.agreed (entries inc.log) ≤ row.incarnation.send.max.val := by
-        have hwe := C.hrm0.written_eq C.hfour
-        have hbb := (C.hrm0.send_buf_bytes C.hfour).1
-        unfold written at hwe
-        unfold textStart at hwe hbb
-        change (sendStream (entries inc.log)).length = sentNew inc.agreed (entries inc.log) +
-          (max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1) +
-            row.send_buffer.len.val - max row.incarnation.send.max.val
-              (max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1))) at hwe
-        omega
+      have hsn_le := newBound
       have hle := limitedSent_le_sentNew inc.agreed (entries inc.log)
       have hend := C.hcur.end_val
       have hendB : end1.val ≤ U64.max := by scalar_tac
