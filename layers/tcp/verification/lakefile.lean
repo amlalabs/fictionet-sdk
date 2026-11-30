@@ -567,6 +567,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
 -- Phase 2 (data): the same text on FIN-WAIT-1 / FIN-WAIT-2 (kept_join_step_fw).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWait
+-- Phase 2 (data): accepted text outside TailGeometry reaches the retained FIN (joinGeom_of_not_tailGeometry).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptGeom
 -- Phase 2 (data): the state flags and receive fields of that FIN-WAIT row (kept_join_state_sync_fw, kept_join_recv_fw).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitSync
 -- Phase 2 (data): the timers and host fields of that FIN-WAIT row (kept_join_timers_fw).

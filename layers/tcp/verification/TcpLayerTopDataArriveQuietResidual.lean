@@ -5271,8 +5271,7 @@ abbrev KeptJoinSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The ESTABLISHED quiet ACK (SEG.ACK at or below SND.UNA: the same ACK or an
 old one; RFC 9293 section 3.10.7.4, fifth check) on a row with a retained FIN
 (`KeptFin`) whose in-order text reaches the FIN's backing run, with the ACK
-check keeping recovery and the episode's sent count, with or without an ECN-Echo
-cut, URG clear. The text carries octets, so it is never the third duplicate ACK (arms
+check keeping recovery, with or without an ECN-Echo cut, URG clear. The text carries octets, so it is never the third duplicate ACK (arms
 B2b and B2c of `DataQuietGoLeafResidual.other_go`). -/
 abbrev KeptJoinQuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
@@ -5281,7 +5280,6 @@ abbrev KeptJoinQuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     arv.segment.header.flags.urg = false ∧
     ack.val ≤ c.send.una.val ∧
     c2.congestion.recovery = c.congestion.recovery ∧
-    c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧
     ∃ position textPosition : U64,
       seq.lift_seq c.recv.next sg.seq = ok position ∧
       position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
@@ -5305,8 +5303,7 @@ abbrev KeptJoinUrgSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
   c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
     arv.segment.header.flags.urg = true ∧
     (c.send.una.val < ack.val ∨
-      (ack.val ≤ c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧
-        c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)) ∧
+      (ack.val ≤ c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery)) ∧
     ∃ position textPosition : U64,
       seq.lift_seq c.recv.next sg.seq = ok position ∧
       position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
