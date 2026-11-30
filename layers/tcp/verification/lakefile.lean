@@ -1327,6 +1327,9 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2
 
 -- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
 @[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
+
+@[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
 @[default_target]
