@@ -19,7 +19,7 @@ import TcpLayerTopDataGeneralGoAckObs
 import TcpLayerTopHandshakeSynRecvSpecs
 import TcpLayerTopDataGeneralGoAckSndRow
 import TcpLayerTopDataGeneralEnvTrace
-import TcpLayerTopHandshakeStatusSet
+
 import TcpLayerCalls
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopDataGeneralGoTextZero

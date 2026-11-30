@@ -1,6 +1,9 @@
 import TcpLayerTopDataTickBurst
 import TcpLayerTopDataProcRecvOk
-import TcpLayerTopDataProcBurstObs
+import TcpLayerTopDataProcBurstObsCwndReduced
+import TcpLayerTopDataProcBurstObsNonWire
+import TcpLayerTopDataProcBurstObsLoss
+import TcpLayerTopDataProcBurstObsRto
 
 /-! # Pure `TcpProtoSpec` / `HostForm` multi-event `.process` and `.lossDetected` burst theorems (`TcpLayerTopDataProcBurst`)
 

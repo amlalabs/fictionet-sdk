@@ -8,7 +8,7 @@ import TcpLayerTopTimersReset
 import TcpLayerTopTimersRowDeferred
 import TcpLayerTopTimersAuxRfc
 import TcpLayerTopHandshakeStatusSetStepLocal
-import TcpLayerTopHandshakeOpen
+
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowsInvPlusHostCommon
 

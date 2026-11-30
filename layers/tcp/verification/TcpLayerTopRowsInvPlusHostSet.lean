@@ -10,7 +10,7 @@ import TcpLayerTopTimersAuxRfc
 import TcpLayerTopHandshakeStatusSetObservers
 import TcpLayerTopHandshakeStatusSetApplySetting
 import TcpLayerTopHandshakeStatusSetRowStep
-import TcpLayerTopHandshakeOpen
+
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowsInvPlusHostLocalSetting
 import TcpLayerTopRowsInvPlusHostStepConn

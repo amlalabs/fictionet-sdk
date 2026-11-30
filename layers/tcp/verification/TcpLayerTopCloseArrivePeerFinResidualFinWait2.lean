@@ -7,7 +7,7 @@ import TcpLayerTopDataGeneralGoProcAlive
 import TcpLayerTopDataGeneralGoAdvRtt
 import TcpLayerTopDataGeneralGoAdvRow
 import TcpLayerTopDataGeneralGoSameAck
-import TcpLayerTopDataGeneralGoSameAckFields
+
 import TcpLayerTopDataGeneralGoAdvEcn
 import TcpLayerTopDataGeneralGoAdvTailFields
 import TcpLayerTopDataArriveQuietResidual

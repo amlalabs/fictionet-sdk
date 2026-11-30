@@ -25,7 +25,7 @@ import TcpLayerTopTimersEmitSent
 import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopTimersFinished
 import TcpLayerTopPhases
-import TcpLayerTopTimersRowEmitResidual
+import TcpLayerTopTimersRowEmitResidualAssembly
 
 /-! # TcpLayerTopRowsInvPlusPrepare: OfferRowPlusInputs -/
 
