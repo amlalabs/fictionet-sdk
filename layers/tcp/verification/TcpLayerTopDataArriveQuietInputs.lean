@@ -57,8 +57,6 @@ This module wires all landed producers into that boundary:
      `arrive_ack_with_probe_answer_spec`, `zwp_of_probeSync`, `go_snd_sync`, and
      `alive_sync_proc`.
 4. **Discharged `Established` reaction & `ProcOut` producers**:
-   - `est_adv_reno_reaction_ok`: `AdvReactionOk` for Reno advancing ACKs outside fast
-     recovery (`ecn = .Off`, `prev_loss_end = 0`) reduced to `honce` (`RttSamplingPossible`).
    - `est_adv_procOut`: `goStep_adv` wired with `open_go_rtt_bundle`, `open_go_records_bundle`,
      `est_adv_rto_hold`, `est_adv_karn_covered`, `advancing_ack_rto_sync`,
      `adv_cong_sync_slice_any`, `adv_kept_fin_backed`, `adv_tail_fields`,
