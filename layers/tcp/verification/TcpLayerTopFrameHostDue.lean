@@ -118,7 +118,7 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   unacked_retransmit_armed : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.send.una.val < row'.send.max.val →
     row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s'.clock ∨
-      (row'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row') ∨ row'.state = .Listen
+      row'.state = .Listen
   zwp_armed : ∀ b, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.peerAckWindow inc2.agreed inc2.proto = some (b, 0) →
     0 < row'.send_buffer.len.val →
@@ -417,11 +417,10 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
   unacked_retransmit_armed := fun hact hlt => by
     rcases hDue.unacked_retransmit_armed at_ row inc (active_before H hact.2.1) hlt with
-      h1 | h2 | ⟨hf, hr⟩ | h4
+      h1 | h2 | h4
     · exact Or.inl h1
     · exact Or.inr (Or.inl (h2.clock_mono H.clk_le))
-    · exact Or.inr (Or.inr (Or.inl ⟨hf, ready_mono how hr⟩))
-    · exact Or.inr (Or.inr (Or.inr h4))
+    · exact Or.inr (Or.inr h4)
   zwp_armed := fun b0 hact hpw hbuf => by
     rw [peerAckWindow_congr hsnd] at hpw
     obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 (active_before H hact.2.1) hpw hbuf

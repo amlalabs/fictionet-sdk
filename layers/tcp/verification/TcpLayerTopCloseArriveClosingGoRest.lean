@@ -1615,7 +1615,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     -- `TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_retransmit_armed`)
     (hretx : c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
-        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen)
+        c'.state = .Listen)
     -- named inputs
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (named : CloseGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'

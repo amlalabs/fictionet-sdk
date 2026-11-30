@@ -2295,7 +2295,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
               · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
           unacked_retransmit_armed := fun j rj c0 ha hlt => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · exact Or.inr (Or.inr (Or.inr hr'_st))
+            · exact Or.inr (Or.inr hr'_st)
             · rcases hdue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl (by dsimp only [s']; rw [hi_clk]; exact d2.clock_mono (by dsimp only; omega)))

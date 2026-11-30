@@ -186,9 +186,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       rcases hDue.unacked_retransmit_armed at_ row inc hact hlt with h1 | h2 | h3
       · exact Or.inl h1
       · exact Or.inr (Or.inl (h2.of_frame (Nat.le_refl _) id hclk))
-      · rcases h3 with ⟨hq, -⟩ | hl
-        · exact Or.inr (Or.inr (Or.inl ⟨hq, Or.inl rfl⟩))
-        · exact absurd hl (by rw [hst]; intro h; cases h)
+      · exact absurd h3 (by rw [hst]; intro h; cases h)
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl rfl), fun _ => Or.inl (Or.inl rfl)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
     fin_queued_ready := fun _ _ _ _ => Or.inl rfl
