@@ -554,13 +554,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
   hack_allow : bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = false →
     0 < (ackAllowance inc.agreed inc.proto).1
-  hag' :
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
-    AgreedOk (rowNet row.ends.network).version
-      (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.sent tx]) inc.agreed
   hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs
   hsend :
     let tx : Tx :=

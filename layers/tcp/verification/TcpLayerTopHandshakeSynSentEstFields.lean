@@ -1069,11 +1069,46 @@ theorem synAck_agreed_scaling_sync {lwB : PoolProofs.Lawful bR bM}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact row)
     (hnp : NoProc inc.proto) (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true)
-    (hws : OptionChoice x.seg.wsValues (ws.map (·.val))) :
+    (hws : OptionChoice x.seg.wsValues (ws.map (·.val)))
+    (hts : seg.stamps.isSome = true → x.seg.tsValues ≠ []) :
     Fld.agreed_scaling_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_proto]
   intro _ _
   rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
+  refine ⟨?_, fun hon => ?_, fun hst => ?_⟩
+  rotate_left
+  · change row.incarnation.agreed.scaling = conn.Scaling.On at hon
+    rw [h.agreed, (synAckAgreed_fields _ _ _).2.2.2.1] at hon
+    cases hw : ws with
+    | none => rw [hw] at hon; cases hon
+    | some sh =>
+      rw [hw] at hws
+      refine ⟨x.seg, List.mem_singleton_self _, sh.val, hws, ?_⟩
+      change row.incarnation.agreed.send_shift.val = _
+      rw [h.agreed, (synAckAgreed_fields _ _ _).2.1]
+      show (TcpLayerTopHandshakeSynSentEstFacts.agreeWs ws shift).1.val = _
+      rw [hw]
+      unfold TcpLayerTopHandshakeSynSentEstFacts.agreeWs effectiveShift
+      dsimp only
+      split
+      · rename_i hgt
+        have : (14 : Nat) < sh.val := hgt
+        have h14 : (14#u8 : U8).val = 14 := rfl
+        rw [h14]; simp [maxShift]; omega
+      · rename_i hle
+        have : ¬ (14 : Nat) < sh.val := hle
+        simp [maxShift]; omega
+  · change row.incarnation.agreed.stamps = conn.Stamps.On at hst
+    rw [h.agreed, (synAckAgreed_fields _ _ _).2.2.2.2] at hst
+    have hsb : TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg = true := by
+      cases hb : TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg
+      · rw [hb] at hst; cases hst
+      · rfl
+    unfold TcpLayerTopHandshakeSynSentEstFacts.stampedBy at hsb
+    have hne := hts (Bool.and_eq_true _ _ |>.mp hsb).2
+    cases hv : x.seg.tsValues with
+    | nil => exact absurd hv hne
+    | cons _ _ => simp [hv]
   show row.incarnation.agreed.scaling = conn.Scaling.On ↔ _
   rw [h.agreed, (synAckAgreed_fields _ _ _).2.2.2.1]
   cases hw : ws with

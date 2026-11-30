@@ -1449,7 +1449,12 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       case agreed_scaling_sync =>
         change HasFourTuple c'.state → c'.state ≠ .SynSent →
           (c'.agreed.scaling = conn.Scaling.On ↔
-            (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true)
+            (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+          (c'.agreed.scaling = conn.Scaling.On →
+            ∃ ps ∈ TcpProtoSpec.peerSyns inc'.proto, ∃ sc ∈ ps.wsValues,
+              c'.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+          (c'.agreed.stamps = conn.Stamps.On →
+            (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.tsValues.isEmpty) = true)
         intro _ _
         obtain ⟨-, hpeer_syns, -⟩ :=
           TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
