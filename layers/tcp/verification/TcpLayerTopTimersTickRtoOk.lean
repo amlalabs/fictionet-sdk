@@ -895,11 +895,11 @@ theorem retransmits_of_plan (hrm : RowMatchesInc lwB lwE l nm r inc)
 /-- At an old outstanding position, the actual emission frontier and the
 protocol append agree when a timer resend starts at the tracked interval. -/
 theorem timer_resent_position_sent (a : Agreed) (tr : List (Entry Msg))
-    (x : Tx) (more : SendMore) (cold : conn.SendCold) (una seqNo prevMax endSeq window : U64)
+    (x : Tx) (more : SendMore) (cold : conn.SendCold) (una iss seqNo prevMax endSeq window : U64)
     (synFlags : U8) (inTimeout : Bool) (pos : Nat)
     (afterEnd : Nat)
     (emitted : afterEnd = TcpLayerTopTimersEmitSent.timerResentEndAfter cold
-      una seqNo prevMax endSeq window synFlags inTimeout)
+      una iss seqNo prevMax endSeq window synFlags inTimeout)
     (start : una.val ≤ pos) (finish : pos < prevMax.val)
     (old : (timerResentPosition a tr (UInt32.ofNat pos)).2 =
       decide (pos < cold.timer_resent_end.val))
@@ -907,12 +907,12 @@ theorem timer_resent_position_sent (a : Agreed) (tr : List (Entry Msg))
     (cover : retransmits a (proj tr) x.seg (UInt32.ofNat pos) =
       decide (seqNo.val ≤ pos ∧ pos < endSeq.val))
     (permitted : (!zeroWindowRegime a (proj tr) || x.seg.header.flags.syn) =
-      decide (0 < window.val ∨ synFlags ≠ 0#u8))
-    (adjacent : inTimeout = true → 0 < window.val ∨ synFlags ≠ 0#u8 →
+      decide (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss))
+    (adjacent : inTimeout = true → 0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss →
       seqNo.val ≤ pos → pos < endSeq.val → seqNo.val ≤ max una.val cold.timer_resent_end.val) :
     (timerResentPosition a (tr ++ [.sent x more]) (UInt32.ofNat pos)).2 =
       decide (pos < afterEnd) := by
-  have next := TcpLayerTopTimersEmitSent.timerResentEndAfter_covers cold una seqNo prevMax endSeq
+  have next := TcpLayerTopTimersEmitSent.timerResentEndAfter_covers cold una iss seqNo prevMax endSeq
     window synFlags inTimeout pos start finish
   rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]
   dsimp only
@@ -945,15 +945,15 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
     (afterLog : entries after.log = entries inc.log ++ [.sent x more])
     (settings : after.agreed = inc.agreed)
     (emitted : row.send_cold.timer_resent_end.val =
-      TcpLayerTopTimersEmitSent.timerResentEndAfter r.send_cold r.send.una
+      TcpLayerTopTimersEmitSent.timerResentEndAfter r.send_cold r.send.una r.send.iss
         seqNo r.send.max endSeq r.send.window synFlags inTimeout)
     (active : (timerResentPosition inc.agreed (entries inc.log) 0).1 = inTimeout)
     (cover : ∀ pos, r.send.una.val ≤ pos → pos < r.send.max.val →
       retransmits inc.agreed inc.proto x.seg (UInt32.ofNat pos) =
         decide (seqNo.val ≤ pos ∧ pos < endSeq.val))
     (permitted : (!zeroWindowRegime inc.agreed inc.proto ||
-      x.seg.header.flags.syn) = decide (0 < r.send.window.val ∨ synFlags ≠ 0#u8))
-    (adjacent : inTimeout = true → 0 < r.send.window.val ∨ synFlags ≠ 0#u8 →
+      x.seg.header.flags.syn) = decide (0 < r.send.window.val ∨ synFlags ≠ 0#u8 ∨ r.send.una = r.send.iss))
+    (adjacent : inTimeout = true → 0 < r.send.window.val ∨ synFlags ≠ 0#u8 ∨ r.send.una = r.send.iss →
       seqNo.val < r.send.max.val → seqNo.val < endSeq.val →
       seqNo.val ≤ max r.send.una.val r.send_cold.timer_resent_end.val) :
     TimerResentRange row after := by
@@ -962,7 +962,7 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
   rw [settings, afterLog]
   by_cases wasOutstanding : pos < r.send.max.val
   · exact timer_resent_position_sent inc.agreed (entries inc.log) x more r.send_cold
-      r.send.una seqNo r.send.max endSeq r.send.window synFlags inTimeout pos
+      r.send.una r.send.iss seqNo r.send.max endSeq r.send.window synFlags inTimeout pos
       row.send_cold.timer_resent_end.val emitted start wasOutstanding
       (prior pos start wasOutstanding)
       ((TcpLayerTopDataProcRetransObs.timerResentPosition_active_independent
@@ -1420,10 +1420,10 @@ theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64
     (endBound : seqNo.val ≤ endSeq.val)
     (sequential : endSeq ≠ seqNo → seqNo = old.send.next)
     (permitted : endSeq ≠ seqNo → endSeq.val < old.send.max.val →
-      0 < old.send.window.val ∨ synFlags ≠ 0#u8)
+      0 < old.send.window.val ∨ synFlags ≠ 0#u8 ∨ old.send.una = old.send.iss)
     (frontier : old.congestion.recovery = .Timeout →
       row.send_cold.timer_resent_end.val =
-        TcpLayerTopTimersEmitSent.timerResentEndAfter old.send_cold old.send.una
+        TcpLayerTopTimersEmitSent.timerResentEndAfter old.send_cold old.send.una old.send.iss
           seqNo old.send.max endSeq old.send.window synFlags true) :
     TimerResendCursor row := by
   intro active
@@ -1449,7 +1449,7 @@ theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64
     unfold TcpLayerTopTimersEmitSent.timerResentEndAfter
     rw [ite_eq_right empty, ← atNext, Nat.max_eq_left (Nat.le_of_lt used)]
     have record : true = true ∧ seqNo.val < old.send.max.val ∧ seqNo.val < endSeq.val ∧
-        (0 < old.send.window.val ∨ synFlags ≠ 0#u8) ∧
+        (0 < old.send.window.val ∨ synFlags ≠ 0#u8 ∨ old.send.una = old.send.iss) ∧
         seqNo.val ≤ max old.send.una.val old.send_cold.timer_resent_end.val :=
       ⟨rfl, by omega, used, permitted empty (by omega), by omega⟩
     rw [ite_eq_left record, Nat.min_eq_left (by omega)]
@@ -1489,7 +1489,7 @@ theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
     intro occupied interior
     rcases permitted (cursor.end_ne.mp occupied) with window | syn | ⟨fin, reachesEnd⟩
     · exact Or.inl window
-    · exact Or.inr syn
+    · exact Or.inr (Or.inl syn)
     · simp only [cursor.end_val, bne_iff_ne.mpr fin, ↓reduceIte] at interior
       omega
   · intro afterTimeout

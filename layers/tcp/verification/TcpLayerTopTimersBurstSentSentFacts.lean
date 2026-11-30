@@ -434,7 +434,7 @@ theorem sent_cursor_timeout {B E : Type}
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
     ∃ endSeq : U64, SentCursor c built.plan c1 endSeq ∧
       (c.incarnation.congestion.recovery = .Timeout → c1.incarnation.send_cold.timer_resent_end.val =
-        TcpLayerTopTimersEmitSent.timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una built.plan.seq
+        TcpLayerTopTimersEmitSent.timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una c.incarnation.send.iss built.plan.seq
           c.incarnation.send.max endSeq c.incarnation.send.window (built.plan.flags &&& arrive.SYN) true) := by
   obtain ⟨endSeq, cur⟩ := sent_cursor iR iM eR eM now c c1 built h
   refine ⟨endSeq, cur, fun timeout => ?_⟩

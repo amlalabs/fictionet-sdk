@@ -114,7 +114,7 @@ theorem sent_walk {B E : Type}
     obtain ⟨hc1_shape, hs7_shape, _⟩ :=
       tailShape
     exact sent_cursor_assemble c self1 self5 c_tup self6_cold c_pre6 self6 self7 c1 built.plan
-      end1 next1 max1 hend1_v hend1_ne hnext1_v hmax1_v hs1_no rec5 end5 cm5 s5_una s5_nxt s5_max
+      end1 next1 max1 hend1_v hend1_ne hnext1_v hmax1_v hs1_no rec5 end5 cm5 s5_una s5_iss s5_nxt s5_max
       s5_win s5_res htup_cur
       (by
         have shape := sent_syn_fin_cold iR iM eR eM c_tup self6_cold built.plan syn_fin

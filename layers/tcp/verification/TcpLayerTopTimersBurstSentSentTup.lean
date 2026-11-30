@@ -750,7 +750,7 @@ theorem sent_tup_cursor {B E : Type}
     cp.incarnation.resend = self5.incarnation.resend ∧ (plan.text = 0#u64 → cp.incarnation.cold_mask = self5.incarnation.cold_mask) ∧
     cp.incarnation.send_cold.timer_resent_end.val =
       (if 0 < plan.text.val ∧ textColdTail self5.incarnation.cold_mask then
-        TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una plan.seq prev_max
+        TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq prev_max
           end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
           (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
       else self5.incarnation.send_cold.timer_resent_end.val) := by
@@ -764,7 +764,7 @@ theorem sent_tup_cursor {B E : Type}
         c2.incarnation.resend = self5.incarnation.resend ∧ (plan.text = 0#u64 → c2.incarnation.cold_mask = self5.incarnation.cold_mask) ∧
         c2.incarnation.send_cold.timer_resent_end.val =
           (if 0 < plan.text.val ∧ textColdTail self5.incarnation.cold_mask then
-            TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una plan.seq
+            TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq
               prev_max end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
               (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
           else self5.incarnation.send_cold.timer_resent_end.val) := by
@@ -779,7 +779,7 @@ theorem sent_tup_cursor {B E : Type}
             self6_t.incarnation.resend = self5.incarnation.resend ∧
             self6_t.incarnation.send_cold.timer_resent_end.val =
               (if textColdTail self5.incarnation.cold_mask then
-                TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una plan.seq
+                TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss plan.seq
                   prev_max end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
                   (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
               else self5.incarnation.send_cold.timer_resent_end.val) := by
@@ -796,7 +796,7 @@ theorem sent_tup_cursor {B E : Type}
                 self5.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 then
               self5.incarnation.send_cold.timer_resent_end.val
             else TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold
-              self5.incarnation.send.una plan.seq prev_max end1 self5.incarnation.send.window
+              self5.incarnation.send.una self5.incarnation.send.iss plan.seq prev_max end1 self5.incarnation.send.window
               (plan.flags &&& arrive.SYN)
               (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)) at tail
             by_cases early : self5.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8 ∧
