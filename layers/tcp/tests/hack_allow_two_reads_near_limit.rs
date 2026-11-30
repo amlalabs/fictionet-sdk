@@ -1,11 +1,12 @@
 //! Two RECEIVE calls near the lifted sequence ceiling (`seq::LIMIT`). The first
 //! frees room and owes a window update: `consume` finds the offered window
 //! grows (`window_offered` is the room). The second frees more room, so
-//! `window_offered_near_limit` now keeps the old window (RCV.NXT plus the
-//! larger room would cross `LIMIT - 1`). The ACK the first read owed still
-//! goes out, bare, offering the old window, and no segment arrived since the
-//! last ACK: a bare ACK that is not a window update, sent with no arrival
-//! credit (RFC 5681 section 4.2; `AckCountOk`, `RowEmitMinimalStep.hack_allow`).
+//! RCV.NXT plus the room would cross `LIMIT - 1`; `window_offered_near_limit`
+//! then offers `LIMIT - 2 - RCV.NXT`, at least the first read's window. The
+//! ACK the first read owed goes out as a window update, offering more than
+//! the last ACK did (RFC 5681 section 4.2; `AckCountOk`,
+//! `RowEmitMinimalStep.hack_allow`), and the right edge stays below
+//! `LIMIT - 1`.
 //!
 //! The near-limit row is constructed (RCV.NXT and the right edge moved up by
 //! the same amount, the offered window kept), as in `hack_allow_near_limit`;
@@ -24,7 +25,7 @@ fn window_of(seg: &[u8]) -> u16 {
 }
 
 #[test]
-fn second_read_near_limit_sends_a_bare_ack_without_a_larger_window() {
+fn second_read_near_limit_still_sends_a_window_update() {
     let (mut a, mut b) = pair(Opts::PLAIN, 21);
     let text = vec![7u8; 40000];
     a.rows[0].send_data(&text, false).unwrap();
@@ -64,16 +65,20 @@ fn second_read_near_limit_sends_a_bare_ack_without_a_larger_window() {
     b.rows[0].receive_read((held - first) as usize).unwrap();
     assert_eq!(
         b.rows[0].window_offered(),
-        offered,
-        "after the second read the window offered is the old one"
+        LIMIT - 2 - next,
+        "after the second read the window offered stops just below LIMIT - 1"
     );
+    assert!(LIMIT - 2 - next >= room1);
     let segs = drain(&mut b, 2000);
     assert_eq!(segs.len(), 1);
     assert_eq!(text_len(&segs[0]), 0);
     assert!(flags_of(&segs[0]) & F_ACK != 0);
-    assert_eq!(
+    assert!(
+        window_of(&segs[0]) > before,
+        "the ACK is a window update: {} > {}",
         window_of(&segs[0]),
-        before,
-        "the bare ACK offers no larger window"
+        before
     );
+    let inc = &b.rows[0].incarnation;
+    assert!(inc.recv.edge < LIMIT - 1);
 }
