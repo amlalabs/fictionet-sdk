@@ -3,6 +3,7 @@ import TcpLayerTopDataGeneralGoReactCongSameAckCongestion
 import TcpLayerTopDataArriveOtherGoSackEntry
 import TcpLayerTopReducedWindowCut
 import TcpLayerTopCloseArriveClosingGoClasses
+import TcpLayerTopDataArriveOtherGoZeroWindow
 
 /-! # FIN-WAIT-1 and FIN-WAIT-2 ACKs of nothing new (`TcpLayerTopDataArriveOtherGoFinWait`)
 
@@ -157,10 +158,7 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨hfw1, hverd, geom, hiu, hadv, hno_ent, hncut⟩ := hcase
-  have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
-  have hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true :=
-    fun h _ => hce_back h
+  obtain ⟨hfw1, hverdCase, hiu, hadv, hno_ent, hncut⟩ := hcase
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
@@ -179,18 +177,45 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
   have hret_imp : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := by
     rw [hrr]; intro h0; cases h0
   obtain ⟨hseg, hbytes, _, _⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  -- The run, CE mark and verdict the accepted producers take: outside the window, the run with
+  -- `ce = false` (`run_ce_false`; a zero window holds no retained FIN).
+  obtain ⟨ce0, hrun0, hce0, hceB0, hverd, geom⟩ : ∃ ce0 : Bool,
+      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce0 =
+          ok (arrive.Reply.None, c') ∧
+      (ce0 = true → arv.ce = true) ∧
+      (arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce0 = true) ∧
+      TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce0 ∧
+      TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg := by
+    rcases hverdCase with ⟨hacc, geom⟩ | hout
+    · exact ⟨ce, hrun, hce, fun h0 _ => hce_back h0, Or.inl hacc, geom⟩
+    · obtain ⟨hw0, hseqz⟩ :=
+        TcpLayerTopDataArriveQuietResidual.outsideWindow_zeroWindow_of_actionOk (config := config) (key := key)
+        env c.now.val bts arv false [] none (hact false [] none) hout hrst hsyn hack
+      have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment false :=
+        Or.inr ⟨hout, rfl, hw0, hseqz⟩
+      have hnoKept : ¬ TcpLayerArrive.KeptFin c := by
+        have hw := hw0
+        unfold TcpLayerTopDataGeneralRx.rxRcvWnd at hw
+        change ¬ (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧
+          c.recv_cold.early_fin.val < c.recv.edge.val)
+        omega
+      exact ⟨false, TcpLayerTopDataArriveOtherGoZeroWindow.run_ce_false env hseg hrst hsyn hack
+          hverd (TcpLayerTopDataGeneralRx.rxInWin_of_outside hout) hgo hrun,
+        (fun h0 => by cases h0), (fun _ hv => by rw [hout] at hv; cases hv), hverd, Or.inl hnoKept⟩
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
+        (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false := by
     subst hbts
     obtain ⟨tailCong, tailSend, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-      hseg hrst hsyn hack hgo hrun hk hrfin geom hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun0 hk hrfin geom hfin hverd hbytes
     intro q optUrg
     by_cases hfast : c.congestion.recovery = .Fast
     · exact TcpLayerTopCloseArriveClosingGoClasses.adv_fast_reaction_ok_any hrel hR hRows hslot
@@ -201,10 +226,10 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
       hlift hadv htv hfast hno_ent hncut
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc
-    hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
-    geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun hlift hadv htv hno_ent hncut hs_le hc_le
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
+    geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun0 hlift hadv htv hno_ent hncut hs_le hc_le
     hreact
-  exact ⟨ce && ecnOn c, _, _, _, _, _, hout⟩
+  exact ⟨ce0 && ecnOn c, _, _, _, _, _, hout⟩
 
 #print axioms otherGoFinWait1AdvStep_holds
 
