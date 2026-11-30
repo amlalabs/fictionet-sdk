@@ -1895,8 +1895,8 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       hfin (Or.inl hverd) (fun h _ => hce_back h) hbytes
     hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
   have hefin := TcpLayerTopDataGeneralGoProcFields.adv_early_fin_below_edge hRows hslot hmatch0 env
-    hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
-      hfin hverd hce_back hbytes
+    hrecv hseg hdisc hce hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
+      hfin (Or.inl hverd) (fun h _ => hce_back h) hbytes
     hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
   have hco : Fld.crossing_offers.holds (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
