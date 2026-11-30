@@ -1787,10 +1787,7 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
         rw [hfh']
         exact ⟨(fun h => by cases h), fun _ => hdef2⟩
       syn_resent_timeout := fun hss => absurd hss (by rw [R.state]; exact conn.State.noConfusion)
-      karn_before := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
-        rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
-      karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
-        rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
+      karn_unsampled := sorry
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
       resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
         (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.1)

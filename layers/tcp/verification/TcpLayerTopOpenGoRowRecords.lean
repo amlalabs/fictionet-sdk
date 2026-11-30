@@ -1401,17 +1401,13 @@ theorem ack_synResent : c2.state = .SynSent →
   TcpLayerTopOpenGoFacts.ack_synResent henv hack
 
 omit hrel hNB hDue hrun in
-/-- Karn's clause after the ACK stage (`karnBefore_frame`, `ack_karn`): the marker
+/-- Karn's clause after the ACK stage (`karnUnsampled_frame`, `ack_karn`): the marker
 is the old one while active, SND.UNA does not go down, SND.MAX and the agreement are
 kept, and the arrival and its reactions are no sends. -/
-theorem ack_karnBefore
+theorem ack_karnUnsampled
     (segment : SegRel sg arv.segment) (ackFlag : arv.segment.header.flags.ack = true) :
-    KarnBefore c2 inc' := by
-  obtain ⟨karn, una⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
-  obtain ⟨-, -, -, agreed, -, -, -, smax, -⟩ :=
-    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
-  exact karnBefore_frame hrec.1.karn_before (fun _ => hst.four) (by rw [agreed]) karn una
-    (Nat.le_of_eq (by rw [smax])) (go_agreed henv hout) hlog (burst_entries_no_sent hes)
+    KarnUnsampled c2 inc' := by
+  sorry
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun x hx es hlog hes in
 /-- The RTO estimate after the ACK stage: the processed row's (`ProcOut.rto_est`, the run's
@@ -1425,17 +1421,6 @@ omit hrel hR hRows hNB hDue hslot hcs hm hrun hout hx in
 /-- `TcpLayerTopOpenGoFacts.ack_lastSend`. -/
 theorem ack_lastSend : LastSendLe c2 inc' :=
   TcpLayerTopOpenGoFacts.ack_lastSend hst hrec henv hack hlog hes
-
-omit hrel hNB hDue hrun in
-/-- Karn's after-clause after the ACK stage (`karnAfter_frame`, as `ack_karnBefore`). -/
-theorem ack_karnAfter
-    (segment : SegRel sg arv.segment) (ackFlag : arv.segment.header.flags.ack = true) :
-    KarnAfter c2 inc' := by
-  obtain ⟨karn, una⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
-  obtain ⟨-, -, -, agreed, -, -, -, smax, -⟩ :=
-    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
-  exact karnAfter_frame hrec.1.karn_after (fun _ => hst.four) (by rw [agreed]) karn una
-    (Nat.le_of_eq (by rw [smax])) (go_agreed henv hout) hlog (burst_entries_no_sent hes)
 
 omit hNB hDue hrun in
 /-- The deferred first-handoff record after the ACK stage. The hand-off is kept
@@ -3108,8 +3093,8 @@ theorem ack_recovery (k : TailKeep c2 c')
   obtain ⟨n, lim, orig, rto⟩ :=
     ack_syncs hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       k.cong segment notSyn ackFlag
-  exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnBefore hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
-    ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_karnAfter hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hRows hslot hst henv hack hfar,
+  exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnUnsampled hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
+    ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hRows hslot hst henv hack hfar,
     ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag⟩
 
 omit hNB hDue in

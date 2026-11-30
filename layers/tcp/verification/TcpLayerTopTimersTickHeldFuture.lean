@@ -575,7 +575,7 @@ theorem rowRecords_of_held_future
         (congrArg conn.SendCold.crossing hsendCold) (by rw [protoEq]) (by rw [protoEq]; exact id))
       (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old hstate
         (congrArg conn.SendCold.crossing hsendCold) (by rw [protoEq]) (by rw [protoEq]; exact id))
-      (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old (fun four => hstate ▸ four)
+      (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (fun four => hstate ▸ four)
         (by rw [hagreed]) hkarn (by rw [hsend]) (by rw [hsend]) rfl logEq noSend)
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => hstate ▸ four) hrtt
         (by
@@ -585,8 +585,6 @@ theorem rowRecords_of_held_future
             (fun _ _ e => by dsimp only [release] at e; cases e)
             (fun _ e => by dsimp only [release] at e; cases e)
             (fun _ e => by dsimp only [release] at e; cases e))))
-      (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun four => hstate ▸ four)
-        (by rw [hagreed]) hkarn (by rw [hsend]) (by rw [hsend]) rfl logEq noSend)
       hlastSend (by rw [hsacked]) rfl logEq
       (fun e mem => by obtain rfl := List.mem_singleton.mp mem; exact quiet)
       (fun e mem _ _ => by obtain rfl := List.mem_singleton.mp mem; exact ⟨nofun, nofun⟩)

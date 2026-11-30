@@ -184,7 +184,7 @@ theorem rowRecords_open_ecn_release
           rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]
           exact (old.1.handoff_sync hft huna).2 noHandoff
         syn_resent_timeout := fun hss => absurd hss hnotSs1
-        karn_before := karnBefore_snoc old.1.karn_before (fun _ => hft)
+        karn_unsampled := karnUnsampled_snoc old.1.karn_unsampled (fun _ => hft)
           (congrArg (·.stamps) hag1) hkarn1 huna1 hmax1 hagreed hentries
           (fun _ _ h => by cases h)
         rto_est_sync := fun _ => by
@@ -194,9 +194,6 @@ theorem rowRecords_open_ecn_release
           unfold lastTextSendAt
           simp only [show proj (entries inc'.log) = inc.proto from hproto]
           rfl)
-        karn_after := karnAfter_snoc old.1.karn_after (fun _ => hft)
-          (congrArg (·.stamps) hag1) hkarn1 huna1 hmax1 hagreed hentries
-          (fun _ _ h => by cases h)
         deferred_origin := fun _ => DeferredOriginRowInv.of_none
           (by rw [congrArg (·.first_handoff) hret1]; exact noHandoff)
           (by rw [hrow1, hr2eq])

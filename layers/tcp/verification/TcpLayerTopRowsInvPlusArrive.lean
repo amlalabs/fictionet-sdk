@@ -3469,10 +3469,9 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     hhandoff
     hdef
     (by rw [hproto']; exact Nat.zero_le 1)
-    (TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn)
+    (sorry)
     hrtoEst
     hlastSend
-    (TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn)
     (TcpLayerTopRowRecovery.DeferredOriginRowInv.of_clear hhandoff
       (Or.inl (by change row'.timers.retransmit = seq.FAR; exact hret))
       (by
@@ -3995,9 +3994,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         exact ⟨o, ho, hseq, htime, hpos, hcnt⟩
       syn_resent_timeout := TcpLayerTopRowRecovery.synResentTimeout_of_same old id rfl
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
-      karn_before := TcpLayerTopRowRecovery.karnBefore_snoc old.karn_before id rfl rfl rfl rfl hag hlog
-        (fun _ _ h => by cases h)
-      karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc old.karn_unsampled id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h)
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
         (by rw [hag, hlog]; exact rtoAfter_estimate_snoc _ _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h))

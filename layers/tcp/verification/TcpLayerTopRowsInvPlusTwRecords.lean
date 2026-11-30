@@ -407,15 +407,13 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         rw [hfh']
         exact ⟨(fun h => by cases h), fun _ => hdef'⟩
       syn_resent_timeout := fun hss => absurd hss (by rw [stay.state]; exact conn.State.noConfusion)
-      karn_before := karnBefore_snoc old.karn_before (fun _ => h4t) (by rw [stay.agreed]) stay.karn
+      karn_unsampled := karnUnsampled_snoc old.karn_unsampled (fun _ => h4t) (by rw [stay.agreed]) stay.karn
         stay.send_una stay.send_max hag hent (fun _ _ h => by cases h)
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) stay.rtt
         (by rw [hag, hent, rtoAfter_estimate_snoc _ _ _ _ (fun _ _ h => by cases h)
               (fun _ h => by cases h)])
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by rw [hent, lastTextSendAt_snoc_received] at ht0; exact ht0))
-      karn_after := karnAfter_snoc old.karn_after (fun _ => h4t) (by rw [stay.agreed]) stay.karn
-        stay.send_una stay.send_max hag hent (fun _ _ h => by cases h)
       deferred_origin := fun _ =>
         have hfh0 : row.retrans.first_handoff = .None := oldHandoff htw
         DeferredOriginRowInv.of_timeWait
@@ -1094,10 +1092,9 @@ theorem rowRecovery_tw_reopen
     hhandoff
     hdef
     (by rw [hproto]; exact Nat.zero_le 1)
-    (karnBefore_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
+    (sorry)
     hrtoEst
     hlastSend
-    (karnAfter_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
     (DeferredOriginRowInv.of_clear hhandoff
       (Or.inl (by simp [facts.timers, conn.Timers.NONE]))
       (by

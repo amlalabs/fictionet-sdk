@@ -228,7 +228,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       hpres.retrans_una hpres.retrans_count hkept.first_handoff
       hagreed hlog (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)
       (fun hst => hpres.state ▸ hst) (by rw [hpres.congestion])
-      (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old (fun hf => hpres.state ▸ hf)
+      (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (fun hf => hpres.state ▸ hf)
         (by rw [hpres.agreed]) hstep.karn_eq (by rw [hpres.send]) (by rw [hpres.send])
         hagreed hlog (fun _ _ => nofun))
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun hf => hpres.state ▸ hf) hpres.rtt
@@ -243,9 +243,6 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           rw [hlog]
           exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _
             (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)))
-      (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun hf => hpres.state ▸ hf)
-        (by rw [hpres.agreed]) hstep.karn_eq (by rw [hpres.send]) (by rw [hpres.send])
-        hagreed hlog (fun _ _ => nofun))
       (fun old => old.append_quiet hpres.state hpres.send hpres.timer_retx
         hstep.ecn_th hkept.first_handoff hstep.retrans_probe hagreed hlog
         (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e))

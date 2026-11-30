@@ -29,44 +29,35 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowRecovery
 
-/-- Karn's algorithm with Timestamps off (RFC 6298 section 3): while the marker times a
-segment, every once-sent stream segment sent before the timed send that still covers an
-outstanding position has an RTT sample, a loss or a retransmission after it. -/
-def KarnBefore {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.agreed.stamps = .Off → row.karn.active = true →
-    ∀ j sk nk, j < (entries inc.log).length → (entries inc.log)[j]? = some (.sent sk nk) →
-      sk.t = row.karn.sent_at.val →
-      sentOnce inc.agreed (entries inc.log) j sk →
-      occupies sk.seg (UInt32.ofNat (row.karn.seq.val - 1)) = true →
-      ∀ i s n, i < j → (entries inc.log)[i]? = some (.sent s n) →
-        streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
-        sentOnce inc.agreed (entries inc.log) i s →
-        ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
-          occupies s.seg (UInt32.ofNat y) = true →
-          (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
-          (∃ k e, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some e ∧
-            match e with
-            | .lossDetected _ _ | .timerExpired _ => True
-            | .sent z _ => ∃ y', retransmits inc.agreed (proj ((entries inc.log).take k)) z.seg y' = true
-            | _ => False)
+/-- An entry after entry `i` of the log that settles Karn's rule for a send at `i` (RFC 6298
+section 3): an RTT sample, a loss detection, a retransmission timeout, or a send that
+retransmits an outstanding position. -/
+def KarnEv (a : Agreed) (tr : List (Entry Msg)) (i : Nat) : Prop :=
+  (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨
+  (∃ k e, i < k ∧ k < tr.length ∧ tr[k]? = some e ∧
+    match e with
+    | .lossDetected _ _ | .timerExpired _ => True
+    | .sent z _ => ∃ y', retransmits a (proj (tr.take k)) z.seg y' = true
+    | _ => False)
 
-/-- Karn's algorithm with Timestamps off (RFC 6298 section 3), the sends after the timed
-one: while the marker times a segment, every once-sent stream segment sent after the timed
-send occupies, of the outstanding positions, only ones from the marker's end on
-(`output.rs` `sent_karn`: a send below SND.MAX clears the marker, so a send while it
-times is new data past the timed segment). The counterpart of `KarnBefore` for the sends
-after the timed one. -/
-def KarnAfter {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  HasFourTuple row.state → row.agreed.stamps = .Off → row.karn.active = true →
-    ∀ j sk nk, j < (entries inc.log).length → (entries inc.log)[j]? = some (.sent sk nk) →
-      sk.t = row.karn.sent_at.val →
-      sentOnce inc.agreed (entries inc.log) j sk →
-      occupies sk.seg (UInt32.ofNat (row.karn.seq.val - 1)) = true →
-      ∀ i s n, j < i → (entries inc.log)[i]? = some (.sent s n) →
-        streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
-        sentOnce inc.agreed (entries inc.log) i s →
-        ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
-          occupies s.seg (UInt32.ofNat y) = true → row.karn.seq.val ≤ y
+/-- Karn's algorithm with Timestamps off (RFC 6298 section 3, `output.rs` `sent_karn`,
+`arrive.rs` `sample_karn`): a once-sent stream send that occupies sequence space and has no
+RTT sample, loss, timeout or retransmission after it in the log was sent while the marker
+times a segment, at or after the timed send. So the marker is active, and of the outstanding
+positions below the marker's end the send occupies only ones of the timed segment: then it
+also occupies the timed segment's last octet. (The timed send is named by its log history,
+not by its clock and 32-bit position: more than 2^32 octets can go at one clock value.) -/
+def KarnUnsampled {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.agreed.stamps = .Off →
+    ∀ i s n, (entries inc.log)[i]? = some (.sent s n) →
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
+      sentOnce inc.agreed (entries inc.log) i s →
+      0 < s.seg.segLen →
+      ¬ KarnEv inc.agreed (entries inc.log) i →
+      row.karn.active = true ∧
+      ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
+        occupies s.seg (UInt32.ofNat y) = true → y < row.karn.seq.val →
+        occupies s.seg (UInt32.ofNat (row.karn.seq.val - 1)) = true
 
 /-- The native RTT estimator contains the spec's estimate after the log (RFC 6298 section 2). -/
 def RtoEst {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
@@ -328,10 +319,9 @@ theorem ResentSync.seat {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc M
 * `syn_resent_timeout`: a SYN-SENT row whose initial SYN was sent more than
   once is in timeout recovery, so the native window after the handshake is
   one segment (RFC 5681 section 3.1, RFC 6298 section 5.7).
-* `karn_before`: `KarnBefore`.
+* `karn_unsampled`: `KarnUnsampled`.
 * `rto_est_sync`: `RtoEst`.
 * `last_send_sync`: `LastSendLe`.
-* `karn_after`: `KarnAfter`.
 * `deferred_origin`: with a four-tuple, `DeferredOriginRowInv`.
 * `una_since_far`: `UnaSinceFar`.
 * `flight_cover`: `FlightCover`.
@@ -372,10 +362,9 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   syn_resent_timeout : row.state = .SynSent →
     1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length →
     row.congestion.recovery = .Timeout
-  karn_before : KarnBefore row inc
+  karn_unsampled : KarnUnsampled row inc
   rto_est_sync : RtoEst row inc
   last_send_sync : LastSendLe row inc
-  karn_after : KarnAfter row inc
   deferred_origin : HasFourTuple row.state → DeferredOriginRowInv row inc
   una_since_far : UnaSinceFar row
   flight_cover : FlightCover row inc
@@ -1281,6 +1270,100 @@ theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
   syn_prefix_sync := fun pre hpre o ho => by rw [noOrigin pre hpre] at ho; cases ho
   idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
 
+/-! ## Karn clause basics -/
+
+/-- Timestamps on: Karn's rule is not used. -/
+theorem karnUnsampled_of_stamps {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.agreed.stamps ≠ .Off) : KarnUnsampled row inc := fun _ off => absurd off h
+
+/-- A row without a four-tuple. -/
+theorem karnUnsampled_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : KarnUnsampled row inc := fun four => absurd four h
+
+/-- Every once-sent stream send of the log that occupies sequence space has a settling entry
+after it. -/
+theorem karnUnsampled_of_ev {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ∀ i s n, (entries inc.log)[i]? = some (.sent s n) →
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
+      sentOnce inc.agreed (entries inc.log) i s → 0 < s.seg.segLen →
+      KarnEv inc.agreed (entries inc.log) i) : KarnUnsampled row inc :=
+  fun _ _ i s n hi hs ho hl hne => absurd (h i s n hi hs ho hl) hne
+
+/-- A log with no send. -/
+theorem karnUnsampled_of_no_sends {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ∀ e ∈ entries inc.log, ∀ z m, e ≠ .sent z m) : KarnUnsampled row inc :=
+  karnUnsampled_of_ev fun _ s n hi _ _ _ =>
+    absurd rfl (h _ (List.mem_of_getElem? hi) s n)
+
+/-- A settling entry stays one as the log grows. -/
+theorem KarnEv.append {a : Agreed} {tr : List (Entry Msg)} {i : Nat} (es : List (Entry Msg))
+    (h : KarnEv a tr i) : KarnEv a (tr ++ es) i := by
+  rcases h with ⟨k, t, r, hik, hk, hkr⟩ | ⟨k, e, hik, hk, hke, hm⟩
+  · exact Or.inl ⟨k, t, r, hik, by simp only [List.length_append]; omega,
+      by rw [List.getElem?_append_left hk]; exact hkr⟩
+  · refine Or.inr ⟨k, e, hik, by simp only [List.length_append]; omega,
+      by rw [List.getElem?_append_left hk]; exact hke, ?_⟩
+    rw [List.take_append_of_le_length (Nat.le_of_lt hk)]
+    exact hm
+
+/-- A send in a log with entries that are no sends appended is a send of the old log. -/
+theorem lt_of_sent_append {tr es : List (Entry Msg)} (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
+    {j : Nat} {z : Tx} {m : SendMore} (h : (tr ++ es)[j]? = some (.sent z m)) :
+    j < tr.length := by
+  by_contra hge
+  rw [List.getElem?_append_right (by omega)] at h
+  exact hes _ (List.mem_of_getElem? h) z m rfl
+
+/-- **A settling step.** A step that appends entries that are no sends, one of them an RTT
+sample, a loss detection or a retransmission timeout (the steps that clear the marker,
+`arrive.rs` `sample_karn`, loss recovery, `output.rs` RTO): every send of the new log has
+that entry after it. -/
+theorem karnUnsampled_of_settle {Bf Rn : Type} {row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)}
+    (log : entries inc'.log = entries inc.log ++ es)
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
+    (settle : ∃ e ∈ es, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y) ∨
+      (∃ t, e = .timerExpired t)) : KarnUnsampled row' inc' := by
+  refine karnUnsampled_of_ev fun i s n his _ _ _ => ?_
+  rw [log] at his ⊢
+  have hilt : i < (entries inc.log).length := lt_of_sent_append hes his
+  obtain ⟨e, hmem, he⟩ := settle
+  obtain ⟨p, hp, hpe⟩ := List.getElem_of_mem hmem
+  have hk : (entries inc.log ++ es)[(entries inc.log).length + p]? = some e := by
+    rw [List.getElem?_append_right (by omega)]
+    simp only [Nat.add_sub_cancel_left]
+    rw [List.getElem?_eq_getElem hp, hpe]
+  have hklt : (entries inc.log).length + p < (entries inc.log ++ es).length := by
+    simp only [List.length_append]; omega
+  rcases he with ⟨t, r, rfl⟩ | ⟨t, y, rfl⟩ | ⟨t, rfl⟩
+  · exact Or.inl ⟨_, t, r, by omega, hklt, hk⟩
+  · exact Or.inr ⟨_, _, by omega, hklt, hk, trivial⟩
+  · exact Or.inr ⟨_, _, by omega, hklt, hk, trivial⟩
+
+#print axioms karnUnsampled_of_settle
+
+/-- A quiet entry is no send. -/
+theorem Quiet.not_sent {e : Entry Msg} (h : Quiet e) : ∀ z m, e ≠ .sent z m := by
+  rintro z m rfl
+  rcases h.1 with h0 | ⟨t, h0⟩
+  · simp [Entry.event?] at h0
+  · cases h0
+
+/-- **A retransmission timeout** (`output.rs` RTO, which clears the marker): the log gets the
+expiry, then quiet entries. -/
+theorem karnUnsampled_of_timeout {Bf Rn : Type} {row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)}
+    (log : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es)
+    (quiet : ∀ e ∈ es, Quiet e) : KarnUnsampled row' inc' :=
+  karnUnsampled_of_settle (inc := inc) (es := .timerExpired t :: es) (by rw [log]; simp)
+    (fun e he z m => by
+      rcases List.mem_cons.mp he with rfl | h
+      · intro h'; cases h'
+      · exact (quiet e h).not_sent z m)
+    ⟨_, List.mem_cons_self .., Or.inr (Or.inr ⟨t, rfl⟩)⟩
+
+#print axioms karnUnsampled_of_timeout
+
 /-- **The quiet frame.** A step that keeps the row fields the record reads
 and appends only quiet entries to the incarnation's log keeps the record. -/
 theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -1297,17 +1380,16 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e)
     (synSent : row'.state = .SynSent → row.state = .SynSent)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
-    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
+    (karnUnsampled : KarnUnsampled row inc → KarnUnsampled row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
     RowRecovery row' inc' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
+    lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover h.flight_cover,
     h.resent_sync.append_quiet four iss una smax resentEnd recovery agreed log quiet⟩
   · intro hf hsyn
@@ -1377,10 +1459,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
     (quiet : ∀ e ∈ es, Quiet e) (flight : row.send.una.val < row.send.max.val)
     (timeout : row'.state = .SynSent → row'.congestion.recovery = .Timeout)
-    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
@@ -1388,8 +1468,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four' f)),
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled_of_timeout hlog quiet, rtoEst h.rto_est_sync,
+    lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four' f)),
     sinceFar h.una_since_far, flightCover h.flight_cover, resent h.resent_sync⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
@@ -1461,11 +1541,11 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (handoff : row.retrans.first_handoff = .None)
     (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
     (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1)
-    (karnBefore : KarnBefore row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
-    (karnAfter : KarnAfter row inc) (origin : DeferredOriginRowInv row inc)
+    (karnUnsampled : KarnUnsampled row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
+    (origin : DeferredOriginRowInv row inc)
     (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) :
     RowRecovery row inc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter, fun _ => origin, sinceFar,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled, rtoEst, lastSend, fun _ => origin, sinceFar,
     flightCover_of_idle idle, resent⟩
   · intro _ syn
     omega
@@ -2358,10 +2438,9 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (log : entries inc'.log = entries inc.log ++ [.lowerDeferred t (UInt32.ofNat row.send.una.val) syn])
     (synSent : row'.state = .SynSent → row.state = .SynSent)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
-    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
+    (karnUnsampled : KarnUnsampled row inc → KarnUnsampled row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
@@ -2375,8 +2454,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     rw [agreed, log]
     exact timerResentPosition_snoc_other _ _ _ _ (fun _ h => by cases h) (fun _ _ h => by cases h)
       (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
+    lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle]),
     h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (fun _ => by rw [hp, agreed])⟩
   · intro hf' hsyn
@@ -2475,20 +2554,12 @@ theorem synResentTimeout_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
 #print axioms synResentTimeout_of_timeout
 #print axioms synResentTimeout_of_same
 
-/-! ## `karn_before` and `rto_est_sync` producers -/
+/-! ## `karn_unsampled` and `rto_est_sync` producers -/
 
-/-- The marker idle (cleared at an RTT sample, an RTO, OPEN). -/
-theorem karnBefore_of_inactive {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.karn.active = false) : KarnBefore row inc := fun _ _ act => by
-  rw [h] at act; cases act
 
-/-- Timestamps on: Karn's rule is not used. -/
-theorem karnBefore_of_stamps {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.agreed.stamps ≠ .Off) : KarnBefore row inc := fun _ off => absurd off h
 
-/-- A row without a four-tuple. -/
-theorem karnBefore_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ¬ HasFourTuple row.state) : KarnBefore row inc := fun four => absurd four h
+
+
 
 theorem rtoEst_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : RtoEst row inc := fun four => absurd four h
@@ -2503,13 +2574,6 @@ theorem rtoEst_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : I
   rw [rtt, rto]
   exact old (four f)
 
-/-- A send in a log with entries that are no sends appended is a send of the old log. -/
-theorem lt_of_sent_append {tr es : List (Entry Msg)} (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
-    {j : Nat} {z : Tx} {m : SendMore} (h : (tr ++ es)[j]? = some (.sent z m)) :
-    j < tr.length := by
-  by_contra hge
-  rw [List.getElem?_append_right (by omega)] at h
-  exact hes _ (List.mem_of_getElem? h) z m rfl
 
 /-- Appending entries that are no sends keeps which earlier sends were sent once
 (`sentOnce_snoc_iff` for a list). -/
@@ -2544,119 +2608,77 @@ theorem sentOnce_snoc_iff {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
     rw [he']
     exact he) hi
 
-/-- **The frame of Karn's clause.** A step whose marker, while active, is the old one,
-that does not lower SND.UNA, does not raise SND.MAX, keeps the timestamp option and
-appends entries that are no sends: every position the new row reads is one the old
-row read, and every send and witness of the old log is in the new one. -/
-theorem karnBefore_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {es : List (Entry Msg)} (old : KarnBefore row inc)
+/-- **The frame of Karn's clause.** A step that keeps an active marker, does not lower
+SND.UNA, does not raise SND.MAX, keeps the timestamp option and appends entries that are no
+sends: every send of the new log is one of the old log, with fewer settling entries after it
+in the old log. -/
+theorem karnUnsampled_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (old : KarnUnsampled row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps)
-    (karn : row'.karn.active = true → row'.karn = row.karn)
+    (karn : row.karn.active = true → row'.karn = row.karn)
     (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
-    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' := by
-  intro f off act j sk nk hj hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
-  have hk := karn act
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnUnsampled row' inc' := by
+  intro f off i s n his hss hsoi hlen hne
   rw [stamps] at off
-  rw [hk] at act hskt hocc
-  rw [log] at hj hjs hso his hss hsoi ⊢
-  rw [agreed] at hso hss hsoi ⊢
-  have hjlt : j < (entries inc.log).length := lt_of_sent_append hes hjs
-  have hilt : i < (entries inc.log).length := by omega
-  rw [List.getElem?_append_left hjlt] at hjs
+  rw [log] at his hss hsoi hne
+  rw [agreed] at hss hsoi hne
+  have hilt : i < (entries inc.log).length := lt_of_sent_append hes his
   rw [List.getElem?_append_left hilt] at his
   rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  rw [sentOnce_append_iff hes hjlt] at hso
   rw [sentOnce_append_iff hes hilt] at hsoi
-  rcases old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hij his hss hsoi y
-      (Nat.le_trans una hy1) (Nat.lt_of_lt_of_le hy2 smax) hyocc
-    with ⟨k, t, r, hik, hkl, hkr⟩ | ⟨k, e', hik, hkl, hke, hm⟩
-  · left
-    refine ⟨k, t, r, hik, by simp only [List.length_append]; omega, ?_⟩
-    rw [List.getElem?_append_left hkl]
-    exact hkr
-  · right
-    refine ⟨k, e', hik, by simp only [List.length_append]; omega,
-      by rw [List.getElem?_append_left hkl]; exact hke, ?_⟩
-    rw [List.take_append_of_le_length (Nat.le_of_lt hkl)]
-    exact hm
+  obtain ⟨act, hy⟩ := old (four f) off i s n his hss hsoi hlen (fun e => hne (e.append es))
+  have hk := karn act
+  refine ⟨by rw [hk]; exact act, fun y hy1 hy2 hyocc hlt => ?_⟩
+  rw [hk] at hlt ⊢
+  exact hy y (Nat.le_trans una hy1) (Nat.lt_of_lt_of_le hy2 smax) hyocc hlt
 
-#print axioms karnBefore_frame
+#print axioms karnUnsampled_frame
 
 /-- Karn's clause over a step that keeps the marker, SND.UNA, SND.MAX and the
-timestamp option, and appends one entry that is no send (`karnBefore_frame`). -/
-theorem karnBefore_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {e : Entry Msg} (old : KarnBefore row inc)
+timestamp option, and appends one entry that is no send (`karnUnsampled_frame`). -/
+theorem karnUnsampled_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {e : Entry Msg} (old : KarnUnsampled row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
-    (he : ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' :=
-  karnBefore_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
+    (he : ∀ z m, e ≠ .sent z m) : KarnUnsampled row' inc' :=
+  karnUnsampled_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
     (Nat.le_of_eq (by rw [smax])) agreed log (fun e' he' => by
       rw [List.mem_singleton] at he'
       rw [he']
       exact he)
 
-/-! ## `karn_after` producers -/
+#print axioms karnUnsampled_snoc
 
-/-- The marker idle (cleared at an RTT sample, an RTO, OPEN, or a send below SND.MAX). -/
-theorem karnAfter_of_inactive {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.karn.active = false) : KarnAfter row inc := fun _ _ act => by
-  rw [h] at act; cases act
 
-/-- Timestamps on: Karn's rule is not used. -/
-theorem karnAfter_of_stamps {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.agreed.stamps ≠ .Off) : KarnAfter row inc := fun _ off => absurd off h
 
-/-- A row without a four-tuple. -/
-theorem karnAfter_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ¬ HasFourTuple row.state) : KarnAfter row inc := fun four => absurd four h
 
-/-- **The frame of Karn's after-clause** (`karnBefore_frame`'s premises). -/
-theorem karnAfter_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {es : List (Entry Msg)} (old : KarnAfter row inc)
+/-- **An idle marker before the step.** With the old marker idle, every send of the old log
+had a settling entry after it; a step that appends no send keeps that for every send of the
+new log, whatever the new marker. -/
+theorem karnUnsampled_of_old_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (old : KarnUnsampled row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps)
-    (karn : row'.karn.active = true → row'.karn = row.karn)
-    (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
+    (idle : HasFourTuple row.state → row.agreed.stamps = .Off → row.karn.active = false)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
-    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnAfter row' inc' := by
-  intro f off act j sk nk hj hjs hskt hso hocc i s n hji his hss hsoi y hy1 hy2 hyocc
-  have hk := karn act
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnUnsampled row' inc' := by
+  intro f off i s n his hss hsoi hlen hne
   rw [stamps] at off
-  rw [hk] at act hskt hocc ⊢
-  rw [log] at hj hjs hso his hss hsoi
-  rw [agreed] at hso hss hsoi
+  rw [log] at his hss hsoi hne
+  rw [agreed] at hss hsoi hne
   have hilt : i < (entries inc.log).length := lt_of_sent_append hes his
-  have hjlt : j < (entries inc.log).length := by omega
-  rw [List.getElem?_append_left hjlt] at hjs
   rw [List.getElem?_append_left hilt] at his
   rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  rw [sentOnce_append_iff hes hjlt] at hso
   rw [sentOnce_append_iff hes hilt] at hsoi
-  exact old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hji his hss hsoi y
-    (Nat.le_trans una hy1) (Nat.lt_of_lt_of_le hy2 smax) hyocc
+  have act := (old (four f) off i s n his hss hsoi hlen (fun e => hne (e.append es))).1
+  rw [idle (four f) off] at act
+  cases act
 
-#print axioms karnAfter_frame
-
-/-- Karn's after-clause over a step that keeps the marker, SND.UNA, SND.MAX and the
-timestamp option, and appends one entry that is no send (`karnAfter_frame`). -/
-theorem karnAfter_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {e : Entry Msg} (old : KarnAfter row inc)
-    (four : HasFourTuple row'.state → HasFourTuple row.state)
-    (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
-    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
-    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
-    (he : ∀ z m, e ≠ .sent z m) : KarnAfter row' inc' :=
-  karnAfter_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
-    (Nat.le_of_eq (by rw [smax])) agreed log (fun e' he' => by
-      rw [List.mem_singleton] at he'
-      rw [he']
-      exact he)
-
-#print axioms karnAfter_snoc
+#print axioms karnUnsampled_of_old_idle
 
 /-- A segment sent once in a log with an entry appended was sent once before it. -/
 theorem sentOnce_of_snoc {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
@@ -2671,71 +2693,117 @@ theorem sentOnce_of_snoc {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
   rw [List.take_append_of_le_length hle]
   exact hout l hl1 hl2
 
-/-- **Karn's after-clause over a send** (`output.rs` `sent_karn`, RFC 6298 section 3): a send
-starting below SND.MAX clears the marker; a send of new data (from SND.MAX on) keeps it, or
-starts it on this send when it was idle. The new send occupies, of the positions outstanding
-after it, only ones from its start on (`newOnly`), and no earlier send occupies a position
-the send newly put outstanding (`fresh`, the positions in `[SND.MAX, SND.MAX')`); a kept
-marker's end is at most SND.MAX (`markEnd`) and a new marker's last octet is one of the newly
-sent positions (`newMark`). -/
-theorem karnAfter_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {tx : Tx} {more : SendMore} {seq : Nat} (old : KarnAfter row inc)
+/-- **Karn's clause over a send** (`output.rs` `sent_karn`, RFC 6298 section 3). With
+Timestamps off, a send `tx` from stream position `seq` is one of:
+* a retransmission (below SND.MAX), which clears the marker: it retransmits an outstanding
+  position (`retx`), so it settles every earlier send, and it is not itself sent once
+  (`notOnce`);
+* a send that keeps the marker, of new data only (`newOnly`) when it occupies sequence space
+  and with an active marker whose end is at most SND.MAX (`markEnd`);
+* a send of new data that starts the marker on itself: the new marker's last octet is one
+  the send occupies. -/
+theorem karnUnsampled_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {tx : Tx} {more : SendMore} {seq : Nat} (old : KarnUnsampled row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps)
     (una : row'.send.una = row.send.una)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.sent tx more])
-    (karn : (seq < row.send.max.val ∧ row'.karn.active = false) ∨
-      (row.send.max.val ≤ seq ∧ (row'.karn = row.karn ∨ row.karn.active = false)))
+    (karn : row'.agreed.stamps = .Off →
+      (seq < row.send.max.val ∧
+          (∃ y', retransmits inc.agreed (proj (entries inc.log)) tx.seg y' = true) ∧
+          ¬ sentOnce inc.agreed (entries inc.log ++ [.sent tx more]) (entries inc.log).length tx) ∨
+        (row'.karn = row.karn ∧ (0 < tx.seg.segLen → row.karn.active = true)) ∨
+        (row.karn.active = false ∧ row'.karn.active = true ∧
+          occupies tx.seg (UInt32.ofNat (row'.karn.seq.val - 1)) = true))
     (markEnd : row.karn.active = true → row.karn.seq.val ≤ row.send.max.val)
-    (newMark : row.karn.active = false → row'.karn.active = true →
-      row.send.max.val ≤ row'.karn.seq.val - 1 ∧ row'.karn.seq.val - 1 < row'.send.max.val)
-    (fresh : ∀ k z mz, k < (entries inc.log).length → (entries inc.log)[k]? = some (.sent z mz) →
-      ∀ y : Nat, row.send.max.val ≤ y → y < row'.send.max.val →
-        occupies z.seg (UInt32.ofNat y) = false)
-    (newOnly : row.send.max.val ≤ seq → ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
-      occupies tx.seg (UInt32.ofNat y) = true → seq ≤ y) :
-    KarnAfter row' inc' := by
-  intro f off act j sk nk hj hjs hskt hso hocc i s n hji his hss hsoi y hy1 hy2 hyocc
-  rw [log] at hj hjs hso his hss hsoi
-  rw [agreed] at hso hss hsoi
+    (newOnly : ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
+      occupies tx.seg (UInt32.ofNat y) = true → row.send.max.val ≤ y) :
+    KarnUnsampled row' inc' := by
+  intro f off i s n his hss hsoi hlen hne
+  have hcase := karn off
+  rw [stamps] at off
+  rw [log] at his hss hsoi hne
+  rw [agreed] at hss hsoi hne
   have hlt : i < (entries inc.log ++ [Entry.sent tx more]).length :=
     (List.getElem?_eq_some_iff.mp his).1
   simp only [List.length_append, List.length_singleton] at hlt
-  have hjlt : j < (entries inc.log).length := by omega
-  rw [List.getElem?_append_left hjlt] at hjs
-  have hso' := sentOnce_of_snoc hjlt hso
-  rcases karn with ⟨_, cleared⟩ | ⟨newData, kept | idle⟩
-  · rw [cleared] at act; cases act
-  · rw [kept] at act hskt hocc ⊢
-    rw [stamps] at off
-    rcases Nat.lt_or_ge i (entries inc.log).length with hilt | hige
-    · rw [List.getElem?_append_left hilt] at his
-      rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-      have hsoi' := sentOnce_of_snoc hilt hsoi
+  rcases Nat.lt_or_ge i (entries inc.log).length with hilt | hige
+  · -- an earlier send
+    rw [List.getElem?_append_left hilt] at his
+    rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+    have hsoi' := sentOnce_of_snoc hilt hsoi
+    have hne' : ¬ KarnEv inc.agreed (entries inc.log) i := fun e => hne (e.append _)
+    obtain ⟨act, hy⟩ := old (four f) off i s n his hss hsoi' hlen hne'
+    rcases hcase with ⟨_, ⟨y', hy'⟩, _⟩ | ⟨kept, _⟩ | ⟨idle, _⟩
+    · exfalso
+      apply hne
+      refine Or.inr ⟨(entries inc.log).length, .sent tx more, hilt,
+        by simp only [List.length_append, List.length_singleton]; omega, by simp, y', ?_⟩
+      rw [List.take_left' rfl]
+      exact hy'
+    · refine ⟨by rw [kept]; exact act, fun y hy1 hy2 hyocc hlt' => ?_⟩
+      rw [kept] at hlt' ⊢
       rw [una] at hy1
-      rcases Nat.lt_or_ge y row.send.max.val with hym | hym
-      · exact old (four f) off act j sk nk hjlt hjs hskt hso' hocc i s n hji his hss hsoi' y hy1 hym
-          hyocc
-      · have hno := fresh i s n hilt his y hym hy2
-        rw [hno] at hyocc
-        cases hyocc
-    · have hieq : i = (entries inc.log).length := by omega
-      subst hieq
-      have last : (entries inc.log ++ [Entry.sent tx more])[(entries inc.log).length]? =
-          some (.sent tx more) := by simp
-      rw [last] at his
-      simp only [Option.some.injEq, Entry.sent.injEq] at his
-      obtain ⟨rfl, rfl⟩ := his
-      have hsy := newOnly newData y hy1 hy2 hyocc
-      have hend := markEnd act
+      exact hy y hy1 (Nat.lt_of_lt_of_le hlt' (markEnd act)) hyocc hlt'
+    · rw [idle] at act; cases act
+  · -- the new send
+    have hieq : i = (entries inc.log).length := by omega
+    subst hieq
+    have last : (entries inc.log ++ [Entry.sent tx more])[(entries inc.log).length]? =
+        some (.sent tx more) := by simp
+    rw [last] at his
+    simp only [Option.some.injEq, Entry.sent.injEq] at his
+    obtain ⟨rfl, rfl⟩ := his
+    rcases hcase with ⟨_, _, notOnce⟩ | ⟨kept, active⟩ | ⟨_, act', occ⟩
+    · exact absurd hsoi notOnce
+    · have act := active hlen
+      refine ⟨by rw [kept]; exact act, fun y hy1 hy2 hyocc hlt' => ?_⟩
+      have h1 := newOnly y hy1 hy2 hyocc
+      rw [kept] at hlt'
+      have h2 := markEnd act
       omega
-  · obtain ⟨lo, -⟩ := newMark idle act
-    have hno := fresh j sk nk hjlt hjs (row'.karn.seq.val - 1) lo (newMark idle act).2
-    rw [hno] at hocc
-    cases hocc
+    · exact ⟨act', fun _ _ _ _ _ => occ⟩
 
-#print axioms karnAfter_sent
+#print axioms karnUnsampled_sent
+
+/-- Karn's clause over a send that occupies no sequence space (an empty ACK, a reset) and
+keeps the marker, SND.UNA, SND.MAX and the timestamp option. -/
+theorem karnUnsampled_snoc_empty {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {tx : Tx} {more : SendMore} (old : KarnUnsampled row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.sent tx more])
+    (empty : tx.seg.segLen = 0) : KarnUnsampled row' inc' := by
+  intro f off i s n his hss hsoi hlen hne
+  rw [stamps] at off
+  rw [log] at his hss hsoi hne
+  rw [agreed] at hss hsoi hne
+  have hlt : i < (entries inc.log ++ [Entry.sent tx more]).length :=
+    (List.getElem?_eq_some_iff.mp his).1
+  simp only [List.length_append, List.length_singleton] at hlt
+  rcases Nat.lt_or_ge i (entries inc.log).length with hilt | hige
+  · rw [List.getElem?_append_left hilt] at his
+    rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+    obtain ⟨act, hy⟩ := old (four f) off i s n his hss (sentOnce_of_snoc hilt hsoi) hlen
+      (fun e => hne (e.append _))
+    refine ⟨by rw [karn]; exact act, fun y hy1 hy2 hyocc hlt' => ?_⟩
+    rw [karn] at hlt' ⊢
+    rw [una] at hy1
+    rw [smax] at hy2
+    exact hy y hy1 hy2 hyocc hlt'
+  · have hieq : i = (entries inc.log).length := by omega
+    subst hieq
+    have last : (entries inc.log ++ [Entry.sent tx more])[(entries inc.log).length]? =
+        some (.sent tx more) := by simp
+    rw [last] at his
+    simp only [Option.some.injEq, Entry.sent.injEq] at his
+    obtain ⟨rfl, rfl⟩ := his
+    omega
+
+#print axioms karnUnsampled_snoc_empty
 
 /-! ## `last_send_sync` producers -/
 
@@ -2887,10 +2955,9 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (log : entries inc'.log = entries inc.log ++ es) (react : ∀ e ∈ es, Reaction e)
     (synSent : row'.state = .SynSent → row.state = .SynSent)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
-    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
+    (karnUnsampled : KarnUnsampled row inc → KarnUnsampled row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
@@ -2911,8 +2978,8 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     RowRecovery row' inc' := by
   by_cases hl : ∃ t y, Entry.lossDetected t y ∈ es
   · obtain ⟨hnew, hlim, hres⟩ := loss hl
-    refine ⟨hnew, hlim, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-      lastSend h.last_send_sync, karnAfter h.karn_after,
+    refine ⟨hnew, hlim, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
+      lastSend h.last_send_sync,
       fun f => origin (h.deferred_origin (four f)), sinceFar h.una_since_far,
       flightCover h.flight_cover, hres⟩
     · intro hf hflight
@@ -2949,7 +3016,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       rw [recovery]
       exact h.syn_resent_timeout (synSent hst) hsyns
   · exact h.append_quiet four iss una smax recover limited since count handoff agreed log
-      (quiet_of_reaction react hl) synSent recovery karnBefore rtoEst lastSend karnAfter origin
+      (quiet_of_reaction react hl) synSent recovery karnUnsampled rtoEst lastSend origin
       sinceFar flightCover resentEnd
 
 /-- The row parts the recovery record reads that the receive tail of a
@@ -2996,17 +3063,16 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
     RowRecovery row' inc := by
   obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold⟩ := k
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)
   · intro hf; rw [send, cong]; exact h.rto_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.handoff_sync (four hf)
   · intro hst; rw [cong]; exact h.syn_resent_timeout (synSent hst)
-  · intro hf; rw [agreed, karn, send]; exact h.karn_before (four hf)
+  · intro hf; rw [agreed, karn, send]; exact h.karn_unsampled (four hf)
   · intro hf; rw [rtt]; exact h.rto_est_sync (four hf)
   · intro hf; rw [lastSend]; exact h.last_send_sync (four hf)
-  · intro hf; rw [agreed, karn, send]; exact h.karn_after (four hf)
   · intro hf
     have d := h.deferred_origin (four hf)
     refine ⟨fun c l t idle armed hh => ?_, fun fl => ?_, fun nl => ?_, fun fw => ?_,
@@ -3069,9 +3135,8 @@ theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
 #print axioms RowRecovery.of_tail
 #print axioms RowRecovery.of_tail_state
 #print axioms RowRecovery.append_reaction
-#print axioms karnBefore_snoc
+#print axioms karnUnsampled_snoc
 #print axioms lastSendLe_of_same
-#print axioms karnBefore_of_inactive
-#print axioms karnBefore_of_stamps
+#print axioms karnUnsampled_of_stamps
 #print axioms rtoEst_of_same
 end TcpLayerTopRowRecovery

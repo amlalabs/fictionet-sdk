@@ -237,7 +237,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           rw [ha_shape] at hst ⊢
           rw [hos_eq] at hsyns
           exact hrec0.syn_resent_timeout hst hsyns
-        karn_before := TcpLayerTopRowRecovery.karnBefore_snoc hrec0.karn_before
+        karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
         rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same hrec0.rto_est_sync
@@ -260,9 +260,6 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_same hrec0.last_send_sync
           (by rw [ha_shape]; exact id) (by rw [ha_shape])
           (by unfold TcpLayerTopRowRecovery.lastTextSendAt; change ((txs inc'.proto).filter _).getLast?.map _ = _; rw [htxs_eq]; rfl)
-        karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
-          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
         deferred_origin := fun f => by
           have hd2 : deferredRtoOrigin inc.agreed (entries inc.log ++ [e]) =
               deferredRtoOrigin inc.agreed (entries inc.log) := by

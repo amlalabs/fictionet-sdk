@@ -666,13 +666,9 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
     (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e)
     (flight : row.send.una.val < row.send.max.val)
-    (karnBefore : TcpLayerTopRowRecovery.KarnBefore row inc →
-      TcpLayerTopRowRecovery.KarnBefore row' inc')
     (rtoEst : TcpLayerTopRowRecovery.RtoEst row inc → TcpLayerTopRowRecovery.RtoEst row' inc')
     (lastSend : TcpLayerTopRowRecovery.LastSendLe row inc →
       TcpLayerTopRowRecovery.LastSendLe row' inc')
-    (karnAfter : TcpLayerTopRowRecovery.KarnAfter row inc →
-      TcpLayerTopRowRecovery.KarnAfter row' inc')
     (origin : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc →
       TcpLayerTopRowRecovery.DeferredOriginRowInv row' inc')
     (sinceFar : TcpLayerTopRowRecovery.UnaSinceFar row → TcpLayerTopRowRecovery.UnaSinceFar row')
@@ -683,7 +679,7 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
     RowRecovery row' inc' :=
   h.backoff four' hout hnxt iss una smax flightLe recover since count
     agreed log quiet flight (fun hss => absurd hss hne_ss)
-    karnBefore rtoEst lastSend karnAfter origin sinceFar flightCover resent
+    rtoEst lastSend origin sinceFar flightCover resent
 
 private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -841,11 +837,9 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     exact rowRecovery_backoff_not_synSent old.1 (by rw [hstate]; exact hco.ne_synSent)
       (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since hcnt hagreed hlog_cons hquiet houtstanding
-      (fun _ => TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn_false)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft)
         hlast_send hlastText)
-      (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
       (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_flight
         (by rw [huna, hsmax]; exact houtstanding)
         (by rw [hfirst_handoff]; exact o.flight_no_handoff houtstanding)

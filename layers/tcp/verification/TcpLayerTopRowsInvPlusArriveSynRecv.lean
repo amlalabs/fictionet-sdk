@@ -216,7 +216,7 @@ theorem rowRecovery_synRecv_nonProc
         exact ⟨o, ho, hseq, htime, hpos, hcnt⟩
       syn_resent_timeout := TcpLayerTopRowRecovery.synResentTimeout_of_same old id rfl
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
-      karn_before := TcpLayerTopRowRecovery.karnBefore_snoc old.karn_before id rfl rfl rfl rfl hag hlog
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc old.karn_unsampled id rfl rfl rfl rfl hag hlog
         (fun _ _ h0 => by cases h0)
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
         (by
@@ -235,8 +235,6 @@ theorem rowRecovery_synRecv_nonProc
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
           rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
-      karn_after := karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
-        (fun _ _ h => by cases h)
       deferred_origin := fun four =>
         { unheld_deferred := (old.deferred_origin four).unheld_deferred
           flight_no_handoff := (old.deferred_origin four).flight_no_handoff
@@ -412,51 +410,13 @@ private theorem retransmissionTimeouts_snoc_sent (a : Agreed) (tr : List (Entry 
     exact hpos0
   simp [hpos]
 
-private theorem occupies_quiet_false (tx : Tx) (hq : QuietRst tx) (y : UInt32) :
-    occupies tx.seg y = false := by
-  have hlen : tx.seg.segLen = 0 := TcpLayerTopHandshakeSynRecvRstObs.segLen_quiet tx hq
-  unfold occupies inRange32
-  rw [hlen]
-  cases SerialArithmetic.distance SerialArithmetic.tcpBits tx.seg.header.seq.toNat y.toNat with
-  | none => rfl
-  | some _ => simp
-
-private theorem karnBefore_snoc_quiet {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {tx : Tx} {more : SendMore} (old : KarnBefore row inc)
+private theorem karnUnsampled_snoc_quiet {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {tx : Tx} {more : SendMore} (old : KarnUnsampled row inc)
     (hq : QuietRst tx) (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.sent tx more]) :
-    KarnBefore row inc' := by
-  intro four st act j sk nk hj hget htk hso hocc i s0 n0 hij hgi hss hso_i y hy1 hy2 hocc_i
-  rw [hlog] at hj hget hso hgi hss hso_i ⊢
-  rw [hag] at hso hss hso_i ⊢
-  have hjlt : j < (entries inc.log).length := by
-    by_contra hge
-    have hjeq : j = (entries inc.log).length := by simp at hj; omega
-    subst hjeq
-    simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-      List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hget
-    obtain ⟨rfl, -⟩ := hget
-    rw [occupies_quiet_false tx hq] at hocc
-    cases hocc
-  have hilt : i < (entries inc.log).length := Nat.lt_trans hij hjlt
-  rw [List.getElem?_append_left hjlt] at hget
-  rw [List.getElem?_append_left hilt] at hgi
-  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  have hso' := (TcpLayerTopHandshakeSynSentConnRstRow.sentOnce_snoc_quiet inc.agreed (entries inc.log) tx more hq hjlt sk).mp hso
-  have hso_i' := (TcpLayerTopHandshakeSynSentConnRstRow.sentOnce_snoc_quiet inc.agreed (entries inc.log) tx more hq hilt s0).mp hso_i
-  rcases old four st act j sk nk hjlt hget htk hso' hocc i s0 n0 hij hgi hss hso_i' y hy1 hy2
-      hocc_i with ⟨k, t0, r0, hik, hklt, hgk⟩ | ⟨k, e, hik, hklt, hgk, hmatch⟩
-  · left
-    exact ⟨k, t0, r0, hik, by simp; omega, by rw [List.getElem?_append_left hklt]; exact hgk⟩
-  · right
-    refine ⟨k, e, hik, by simp; omega, by rw [List.getElem?_append_left hklt]; exact hgk, ?_⟩
-    cases e with
-    | lossDetected _ _ => trivial
-    | timerExpired _ => trivial
-    | sent _ _ =>
-      rw [List.take_append_of_le_length (Nat.le_of_lt hklt)]
-      exact hmatch
-    | _ => exact hmatch
+    KarnUnsampled row inc' :=
+  TcpLayerTopRowRecovery.karnUnsampled_snoc_empty old id rfl rfl rfl rfl hag hlog
+    (TcpLayerTopHandshakeSynRecvRstObs.segLen_quiet tx hq)
 
 private theorem lastTextSendAt_snoc_quiet (tr : List (Entry Msg)) (tx : Tx) (more : SendMore)
     (hq : QuietRst tx) :
@@ -586,7 +546,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         rw [hag2, hent2, hdef2, hpos2, hcnt2 _ hpos]
         exact ⟨o, ho, hseq, htime, hpos, hcnt⟩
       syn_resent_timeout := TcpLayerTopRowRecovery.synResentTimeout_of_same hrec1.1 id rfl hours2
-      karn_before := karnBefore_snoc_quiet hrec1.1.karn_before hq hag2 hent2
+      karn_unsampled := karnUnsampled_snoc_quiet hrec1.1.karn_unsampled hq hag2 hent2
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same hrec1.1.rto_est_sync id rfl
         (by
           have hrtoq := (TcpLayerTopHandshakeSynRecvRstObsEnd.retrans_rto_snoc_quiet inc1.agreed
@@ -594,29 +554,6 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           rw [hag2, hent2, hrtoq])
       last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_same hrec1.1.last_send_sync id rfl
         (by rw [hent2, lastTextSendAt_snoc_quiet _ tx more hq])
-      karn_after := by
-        intro hf off act j sk nk hj hjs hskt hso hocc i sent sentMore hji his hss hsoi y hy1 hy2 hyocc
-        rw [hag2] at hso hss hsoi
-        rw [hent2] at hj hjs hso his hss hsoi
-        by_cases hilt : i < (entries inc1.log).length
-        · have hjlt := Nat.lt_trans hji hilt
-          rw [List.getElem?_append_left hjlt] at hjs
-          rw [List.getElem?_append_left hilt] at his
-          rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-          exact hrec1.1.karn_after hf off act j sk nk hjlt hjs hskt
-            ((TcpLayerTopHandshakeSynSentConnRstRow.sentOnce_snoc_quiet _ _ tx more hq hjlt sk).mp hso) hocc i sent sentMore hji his hss
-            ((TcpLayerTopHandshakeSynSentConnRstRow.sentOnce_snoc_quiet _ _ tx more hq hilt sent).mp hsoi) y hy1 hy2 hyocc
-        · have hilen : i = (entries inc1.log).length := by
-            have hi := (List.getElem?_eq_some_iff.mp his).1
-            simp only [List.length_append, List.length_singleton] at hi
-            omega
-          subst i
-          have hlast : (entries inc1.log ++ [.sent tx more])[(entries inc1.log).length]? =
-              some (.sent tx more) := by simp
-          rw [hlast] at his
-          obtain ⟨rfl, rfl⟩ := Entry.sent.inj (Option.some.inj his)
-          rw [occupies_quiet_false tx hq] at hyocc
-          cases hyocc
       deferred_origin := fun four =>
         { unheld_deferred := (hrec1.1.deferred_origin four).unheld_deferred
           flight_no_handoff := (hrec1.1.deferred_origin four).flight_no_handoff

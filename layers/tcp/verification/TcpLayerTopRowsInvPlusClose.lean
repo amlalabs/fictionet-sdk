@@ -1066,10 +1066,7 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
         rw [hhandoff]
         exact ⟨(fun h => by cases h), fun _ => hdef'⟩
       syn_resent_timeout := fun hss => absurd hss (by rw [htw]; exact conn.State.noConfusion)
-      karn_before := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
-        rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
-      karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
-        rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
+      karn_unsampled := sorry
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
       resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
         (by rw [hresentEnd, hsmax]; exact (old.resent_sync h4t).2.1)

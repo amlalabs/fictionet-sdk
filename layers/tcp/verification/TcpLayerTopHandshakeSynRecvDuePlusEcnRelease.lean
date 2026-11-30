@@ -242,7 +242,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         rw [hhf1]
         exact And.intro (fun h => nomatch h) (fun _ => hdef1)
       syn_resent_timeout := fun hss => by rw [hstSr] at hss; cases hss
-      karn_before := TcpLayerTopRowRecovery.karnBefore_snoc old.1.karn_before
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc old.1.karn_unsampled
         (fun _ => hft) (congrArg (·.stamps) hagRow) hkarn (congrArg (·.una) hsend)
         (congrArg (·.max) hsend) hag hent (fun _ _ h => by cases h)
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same old.1.rto_est_sync
@@ -255,9 +255,6 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           change ((txs inc'.proto).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t) = _
           rw [hproto]; rfl)
-      karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.1.karn_after
-        (fun _ => hft) (congrArg (·.stamps) hagRow) hkarn (congrArg (·.una) hsend)
-        (congrArg (·.max) hsend) hag hent (fun _ _ h => by cases h)
       deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
         ((congrArg (·.first_handoff) hretrans).trans hnoHf) (by rw [hrow1, hr2])
         (by

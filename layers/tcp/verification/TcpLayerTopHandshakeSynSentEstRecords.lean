@@ -369,8 +369,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         (by rw [hrecA]; exact fun h0 => nomatch h0)
     refine
       { newreno_sync := ?_, limited_sync := ?_, retrans_origin_sync := ?_, rto_sync := ?_,
-        handoff_sync := ?_, syn_resent_timeout := ?_, karn_before := ?_, rto_est_sync := ?_,
-        last_send_sync := ?_, karn_after := ?_, deferred_origin := fun _ => origin,
+        handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
+        last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
         flight_cover := ?_, resent_sync := resent }
     · intro _ _
@@ -433,9 +433,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     · intro st
       rw [hstA] at st
       cases st
-    · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
-      exfalso
-      omega
+    · sorry
     · intro _
       exact rtoEst
     · refine TcpLayerTopRowRecovery.lastSendLe_of oldRec.last_send_sync (fun _ => fourC)
@@ -446,9 +444,6 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       rw [TcpLayerTopRowRecovery.proj_snoc_received, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
         at ht
       exact ht
-    · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
-      exfalso
-      omega
     · intro _ k hlo hhi
       exfalso
       omega

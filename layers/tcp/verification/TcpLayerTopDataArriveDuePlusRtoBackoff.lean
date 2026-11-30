@@ -282,10 +282,9 @@ theorem rowRecords_open_rto_backoff
           rw [huna, hsmax] at hidle
           exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt houtstanding)
         syn_resent_timeout := fun hss => absurd hss hnotSs1
-        karn_before := karnBefore_of_inactive hkarn_false
+        karn_unsampled := karnUnsampled_of_timeout hlog_app hquiet
         rto_est_sync := fun _ => containsAfter (old.1.rto_est_sync hft)
         last_send_sync := lastSendLe_of_same old.1.last_send_sync (fun _ => hft) hlast_send hlastText
-        karn_after := karnAfter_of_inactive hkarn_false
         deferred_origin := fun _ => DeferredOriginRowInv.of_flight
           (by rw [huna, hsmax]; exact houtstanding)
           (by rw [hfirst_handoff]; exact (old.1.deferred_origin hft).flight_no_handoff houtstanding)
