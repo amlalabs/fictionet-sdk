@@ -77,7 +77,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
       some (UInt32.ofNat row'.send.una.val) := by
     have e := TcpLayerTopTimersTickRow.earliestOutstanding_of_row C.hrm' hf'
       (by rw [hiss, hu]; exact issUna) (Nat.le_of_lt hfl') (emit_flight_bound C hf')
-    rw [if_pos hfl'] at e
+    rw [ite_eq_left hfl'] at e
     change earliestOutstanding inc.agreed (proj (entries (Inc.appendOwn inc
       [.entry (.sent tx more)]).log)) = _ at e
     rw [hent] at e
@@ -138,7 +138,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
       have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
       have eo0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row C.hrm0 C.hfour issUna unaMax
         hwf.2.2.2.2.2.1
-      rw [if_neg hfl] at eo0
+      rw [ite_eq_right hfl] at eo0
       have noPos : earliestRtoPosition inc.agreed (entries inc.log) ≠
           some (UInt32.ofNat row'.send.una.val) := by
         change (earliestOutstanding inc.agreed inc.proto).or _ ≠ _
@@ -156,12 +156,16 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
       have k := keep (Or.inr hfh)
       refine ⟨rfl, ?_, ?_⟩
       · rw [ordinaryRtoStallSince, deferredRtoOrigin_snoc_sent, ho]
-        change ((Option.some o).filter (fun origin => origin.seq ==
-            UInt32.ofNat row'.incarnation.send.una.val)).map (·.time) |>.or _ =
-          some row'.incarnation.retrans.una_since.val
-        rw [hu, k.1, ← htime]
-        change _ = some o.time
-        simp [hseq]
+        have hsq : (o.seq == UInt32.ofNat row'.send.una.val) = true := by
+          rw [hseq]
+          change (UInt32.ofNat row.incarnation.send.una.val ==
+            UInt32.ofNat row'.incarnation.send.una.val) = true
+          rw [hu]
+          simp
+        have htime' : o.time = row.incarnation.retrans.una_since.val := htime
+        change _ = some row'.incarnation.retrans.una_since.val
+        rw [k.1, ← htime']
+        simp [Option.filter, hsq]
       · change row'.incarnation.retrans.retransmissions.val = _
         rw [k.2, hu]
         exact hcount
