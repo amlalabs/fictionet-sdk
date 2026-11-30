@@ -1079,8 +1079,7 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (harr_x : x.arrival = arv) (hact_x : x.d.action = .process) (hxt : x.t = c.now.val)
-    (hes : ∀ e ∈ es, ReactEntry e)
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
+    (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
@@ -1089,17 +1088,6 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     -, o_lh, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hsa : c.send.iss.val < c.send.una.val := by
-    have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
-    by_contra hge
-    have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
-    by_cases hE : c.state = .Established
-    · rcases hne heq with h | h | h | h <;> rw [hE] at h <;> cases h
-    · have hlt := hkiss hE
-      rw [heq] at hlt
-      exact Nat.lt_irrefl _ hlt
-  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest)
-    (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -1144,34 +1132,64 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     have hon2 : c2.idle = .On := t_idle.symm.trans hon'
     obtain ⟨_, hlh, hkaf⟩ := t_on hon2
     exact ⟨hlh.trans a_now, hkaf.trans a_now⟩
-  have hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
-      (procInc inc [Entry.received x m]) :=
-    TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) (x := x)
-      (bufLaw laws) (runsLaw laws) env hmatch0 hest hsa hshift hseg hsyn hack harr_x hact_x
-      hgo t_send
-  have hiu' : c'.send.iss.val < c'.send.una.val := by
-    rw [t_send, a_iss, a_una]
-    split <;> omega
-  have hum' : c'.send.una.val ≤ c'.send.max.val := by
-    rw [t_send, a_una, a_max]
-    split
-    · exact hrange.2
-    · exact env.una_le_max
-  have hwnd : adoptedZero inc.agreed (inc.proto ++ [.received x]) = true ↔
-      c'.send.window = 0#u64 :=
-    adoptedZero_of_snd_sync hsnd1 (by rw [t_st]; exact (hmove.takesText hest).hasFourTuple)
-      (by rw [t_st]; rcases hmove.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
-      hiu' hum'
   have hans' : c'.probe_answered = c.probe_answered ∨
       (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true) := by
     rw [t_pa]; exact hans2
-  have hzero' : c'.send.window = 0#u64 → c.retrans.probe_seen = true →
-      c'.probe_answered = .Yes := by
-    intro hw0 hps0
-    rw [t_pa]
-    exact hzero2 rfl (by rw [← t_send]; exact hiu') (by rw [← t_send]; exact hw0) hps0
-  have hzwp := TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft
-    hans' hzero' hwnd
+  have hzwp : c'.state ≠ .TimeWait →
+      ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
+        (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
+          TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto) = true) := by
+    by_cases hsa : c.send.iss.val < c.send.una.val
+    swap
+    · -- SND.UNA = ISS (the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left): no zero-window probe
+      -- was seen (`RowReads.syn_unseen`), so none was sent and none is answered.
+      have heq : c.send.una = c.send.iss :=
+        UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
+      have hntw : c.state ≠ .TimeWait := by
+        rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0
+      have hunseen : c.retrans.probe_seen = false := hreads.syn_unseen hntw hft heq
+      have hno : c.probe_answered = conn.Answered.No := hmatch0.syn_probe_unanswered hft heq
+      have hsent : TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto = false := by
+        cases h0 : TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto
+        · rfl
+        · have := ((hreads.probe_sync hft).1.mpr h0)
+          rw [hunseen] at this; cases this
+      have hno' : c'.probe_answered = conn.Answered.No := by
+        rcases hans' with h0 | ⟨-, h0⟩
+        · rw [h0, hno]
+        · rw [hunseen] at h0; cases h0
+      intro _
+      rw [hsent, Bool.and_false]
+      constructor
+      · rintro ⟨-, h0⟩; rw [hno'] at h0; cases h0
+      · intro h0; cases h0
+    have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest)
+      (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
+    have hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+        (procInc inc [Entry.received x m]) :=
+      TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) (x := x)
+        (bufLaw laws) (runsLaw laws) env hmatch0 hest hsa hshift hseg hsyn hack harr_x hact_x
+        hgo t_send
+    have hiu' : c'.send.iss.val < c'.send.una.val := by
+      rw [t_send, a_iss, a_una]
+      split <;> omega
+    have hum' : c'.send.una.val ≤ c'.send.max.val := by
+      rw [t_send, a_una, a_max]
+      split
+      · exact hrange.2
+      · exact env.una_le_max
+    have hwnd : adoptedZero inc.agreed (inc.proto ++ [.received x]) = true ↔
+        c'.send.window = 0#u64 :=
+      adoptedZero_of_snd_sync hsnd1 (by rw [t_st]; exact (hmove.takesText hest).hasFourTuple)
+        (by rw [t_st]; rcases hmove.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+        hiu' hum'
+    have hzero' : c'.send.window = 0#u64 → c.retrans.probe_seen = true →
+        c'.probe_answered = .Yes := by
+      intro hw0 hps0
+      rw [t_pa]
+      exact hzero2 rfl (by rw [← t_send]; exact hiu') (by rw [← t_send]; exact hw0) hps0
+    exact TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft
+      hans' hzero' hwnd
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true
     rw [harr_x]; exact hack
@@ -1887,7 +1905,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hiu hun_nx rfl rfl rfl
     hreact_es
-  have halive := est_proc_alive_sync (hkiss := hkiss)
+  have halive := est_proc_alive_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
     (x := x) (m := m) (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv])
@@ -2198,7 +2216,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     apply hready
     apply hDue.owed_conn_replies at_ c inc hactive
     rwa [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed hin] at hne
-  have hfields1 := TcpLayerTopDataGeneralGoHost.go_slice_match_fields (hkiss := hkiss)
+  have hfields1 := TcpLayerTopDataGeneralGoHost.go_slice_match_fields (hkiss := Or.inl hkiss)
     (inc' := procInc inc [Entry.received x m])
     (l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]) hRows hdec hsg hslot hest hkf1 hgo hrun
     hmatch0 env harv hdisc0 hce hrst hsyn hack hrfin hgeometry
@@ -2566,7 +2584,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) rfl rfl rfl
       (fun e he => quietReact_react (quietReaction_quiet c c' _ _ e he))
   have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
-    est_proc_alive_sync (hkiss := hkiss) (l' := l') (x := x) (m := m) (es := rs) hR hRows hslot hcs_nm hmatch0
+    est_proc_alive_sync (l' := l') (x := x) (m := m) (es := rs) hR hRows hslot hcs_nm hmatch0
       hrec.2.1 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes rfl rfl rfl
       (fun e he => quietReact_react (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
   obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (hkiss := hkiss) (s' := s') (contained := hrec.1.rto_est_sync)
@@ -2828,7 +2846,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) rfl rfl rfl (fun e he => quietReact_react (lossSuffix_quiet c c' _ _ e he))
   have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
-    est_proc_alive_sync (hkiss := hkiss) (l' := l') (x := x) (m := m) (es := rs) hR hRows hslot hcs_nm hmatch0
+    est_proc_alive_sync (l' := l') (x := x) (m := m) (es := rs) hR hRows hslot hcs_nm hmatch0
       hrec.2.1 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes rfl rfl rfl
       (fun e he => quietReact_react (lossSuffix_quiet c c' c.now.val (ecnOn c) e he))
   obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (hkiss := hkiss) (s' := s') (contained := hrec.1.rto_est_sync)
