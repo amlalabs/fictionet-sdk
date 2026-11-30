@@ -217,7 +217,7 @@ theorem ts_now_rcv_shift_of_slot_of_crossingOffers
             intro hpeer; apply hw; unfold windowScaleSeen; rw [hours, hpeer]; rfl
           have hoff : row.agreed.scaling = .Off := by
             cases hsc : row.agreed.scaling with
-            | On => exact absurd ((hm.agreed_scaling_sync hft hnss).mp hsc) hpeer
+            | On => exact absurd ((hm.agreed_scaling_sync hft hnss).1.mp hsc) hpeer
             | Off => rfl
           have h := hRows.receive_shift_sync i row hslot hft
           rw [hoff] at h

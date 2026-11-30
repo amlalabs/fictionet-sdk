@@ -22,6 +22,7 @@ import TcpLayerTopTimersRowEmitResidualSynAckTs
 import TcpLayerTopTimersRowEmitResidualReopens
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
 import TcpLayerTopTimersRowEmitResidualUrgent
+import TcpLayerTopTimersRowEmitResidualAgreed
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -253,10 +254,89 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         subst hproj; rfl
       | _ => simp [Entry.event?] at hproj
     rw [hte]; exact hht_le e he
+  -- The agreement after the segment (RFC 7323 sections 2.2, 2.3, 3.2): a segment without SYN
+  -- leaves it, SYN-SENT has no peer SYN, and a `<SYN,ACK>` carries the row's options.
+  have hag' : AgreedOk (rowNet row.ends.network).version
+      (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.sent tx])
+      inc.agreed := by
+    have hag0 := TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0
+    cases hb1 : s'.built.plan.flags.val.testBit 1
+    · have hns : tx.seg.isSyn = false := by
+        change seg.header.flags.syn = false; rw [hsyn, hb1]
+      exact TcpLayerTopTimersRowEmitActive.agreedOk_after_emit_nonSyn hag0 hns
+    · by_cases hss : row.state = .SynSent
+      · exact TcpLayerTopTimersRowEmitActive.agreedOk_after_emit_synSent
+          (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hss hrm0)
+      · have hfl : s'.built.plan.flags = arrive.SYN ||| arrive.ACK := by
+          have h := hff.syn_flags hb1
+          have hss' : row.incarnation.state ≠ .SynSent := hss
+          cases hst : row.incarnation.state <;> simp only [hst] at h <;>
+            first | exact (hss' hst).elim | exact h
+        have hb5 : s'.built.plan.flags.val.testBit 5 = false := by
+          rw [hfl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        have hb6 : s'.built.plan.flags.val.testBit 6 = false := by
+          rw [hfl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        have hb7 : s'.built.plan.flags.val.testBit 7 = false := by
+          rw [hfl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        have hb4 : s'.built.plan.flags.val.testBit 4 = true := by
+          rw [hfl, UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+        obtain ⟨_, hws, _, hts, _⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
+          s'.built hd.len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
+        rw [hb1, hb4] at hws hts
+        have hsa : tx.seg.isSynAck = true := by
+          change (seg.header.flags.syn && seg.header.flags.ack) = true
+          rw [hsyn, hack_bit, hb1, hb4]; rfl
+        obtain ⟨_, hrs, hss2, htsok, _⟩ := hrm0.agreed_sync hft hss
+        obtain ⟨hscale, hshift, hpeer_ts⟩ := hrm0.agreed_scaling_sync hft hss
+        have hrsync := hRows.receive_shift_sync at_ row hslot hft
+        refine agreedOk_after_emit_synAck
+          (TcpLayerTopTimersRowEmitActive.scalingIsOn row.agreed.scaling)
+          (TcpLayerTopTimersRowEmitActive.stampsIsOn row.agreed.stamps) hag0 hsa ?_ ?_ ?_ ?_ ?_ ?_ ?_
+        · change seg.wsValues.isEmpty = _
+          rw [hws]; cases row.incarnation.agreed.scaling <;> rfl
+        · change seg.tsValues.isEmpty = _
+          have h := hts
+          cases hsc : row.incarnation.agreed.stamps <;>
+            simp only [hsc, TcpLayerTopTimersRowEmitActive.stampsIsOn, Bool.false_or, Bool.true_or,
+              Bool.and_false, Bool.not_true, Bool.or_false] at h ⊢ <;>
+            cases hv : seg.tsValues.isEmpty <;> simp_all
+        · cases hsc : row.agreed.scaling
+          · have h := hscale.not.mp (by rw [hsc]; intro h0; cases h0)
+            simp only [TcpLayerTopTimersRowEmitActive.scalingIsOn]
+            cases hv : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty)
+            · rfl
+            · exact absurd hv h
+          · have h := hscale.mp hsc
+            simp only [TcpLayerTopTimersRowEmitActive.scalingIsOn]; exact h.symm
+        · intro hon
+          have hsc : row.agreed.scaling = .On := by
+            cases h : row.agreed.scaling
+            · rw [h] at hon; cases hon
+            · rfl
+          refine ⟨?_, ?_⟩
+          · rw [hrs]
+            exact (rshift_on_off hrsync hss).1 hsc
+          · obtain ⟨ps, hps, sc, hsc', he⟩ := hshift hsc
+            exact ⟨ps, hps, sc, hsc', by rw [hss2]; exact he⟩
+        · intro hoff
+          have hsc : row.agreed.scaling = .Off := by
+            cases h : row.agreed.scaling
+            · rfl
+            · rw [h] at hoff; cases hoff
+          refine ⟨?_, ?_⟩
+          · rw [hrs]
+            exact (rshift_on_off hrsync hss).2 hsc
+          · rw [hss2]; exact hreads.shift_off hft hss hsc
+        · rw [htsok]; cases row.incarnation.agreed.stamps <;> rfl
+        · intro hon
+          apply hpeer_ts
+          cases h : row.agreed.stamps
+          · rw [h] at hon; cases hon
+          · rfl
   have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
     valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hmin.hts_clock
-      hmin.hack_allow hmin.hag' hmin.hntw hmin.hsend
+      hmin.hack_allow hag' hmin.hntw hmin.hsend
   have hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]) := by
     change ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key

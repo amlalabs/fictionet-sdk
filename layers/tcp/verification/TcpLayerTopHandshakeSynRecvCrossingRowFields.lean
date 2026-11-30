@@ -112,6 +112,7 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
     k.rsh = row.agreed.receive_shift
   ecn_off : x.seg.isNonEcnSetup = true → k.ecn = .Off ∧ k.ece = false
   ecn_keep : x.seg.isNonEcnSetup = false → k.ecn = row.agreed.ecn ∧ k.ece = row.ecn.ece_owed
+  ws_shift : WsOn row x → ∃ sc ∈ x.seg.wsValues, k.ss.val = effectiveShift sc
 
 section
 variable {Bf Rn : Type}
@@ -206,30 +207,45 @@ theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatche
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro hft hne
-  have old := hm.agreed_scaling_sync hft hne
-  rw [L.peerSyns', List.any_append]
-  have hx : ([x.seg].any fun s => !s.wsValues.isEmpty) = !x.seg.wsValues.isEmpty := by simp
-  rw [hx]
-  show k.sc = .On ↔ _
-  by_cases hw : WsOn row x
-  · rw [(F.ws_on hw).1, hw.2]
-    simp
-  · obtain ⟨hsc, -, -⟩ := F.ws_off hw
-    rw [hsc]
-    cases hs : row.agreed.scaling with
-    | On =>
-      rw [hs] at old
-      have := old.mp rfl
-      rw [this]
+  obtain ⟨old, oldShift, oldTs⟩ := hm.agreed_scaling_sync hft hne
+  rw [L.peerSyns']
+  refine ⟨?_, fun hon => ?_, fun hst => ?_⟩
+  · rw [List.any_append]
+    have hx : ([x.seg].any fun s => !s.wsValues.isEmpty) = !x.seg.wsValues.isEmpty := by simp
+    rw [hx]
+    show k.sc = .On ↔ _
+    by_cases hw : WsOn row x
+    · rw [(F.ws_on hw).1, hw.2]
       simp
-    | Off =>
-      have hws : (!x.seg.wsValues.isEmpty) = false := by
-        cases h : (!x.seg.wsValues.isEmpty)
-        · rfl
-        · exact absurd ⟨hs, h⟩ hw
-      rw [hs] at old
-      rw [hws, Bool.or_false]
-      exact old
+    · obtain ⟨hsc, -, -⟩ := F.ws_off hw
+      rw [hsc]
+      cases hs : row.agreed.scaling with
+      | On =>
+        rw [hs] at old
+        have := old.mp rfl
+        rw [this]
+        simp
+      | Off =>
+        have hws : (!x.seg.wsValues.isEmpty) = false := by
+          cases h : (!x.seg.wsValues.isEmpty)
+          · rfl
+          · exact absurd ⟨hs, h⟩ hw
+        rw [hs] at old
+        rw [hws, Bool.or_false]
+        exact old
+  · change k.sc = .On at hon
+    by_cases hw : WsOn row x
+    · obtain ⟨sc, hsc, hv⟩ := F.ws_shift hw
+      exact ⟨x.seg, List.mem_append_right _ (List.mem_singleton_self _), sc, hsc, hv⟩
+    · obtain ⟨hsc, hss, -⟩ := F.ws_off hw
+      rw [hsc] at hon
+      obtain ⟨ps, hps, sc, hsc', hv⟩ := oldShift hon
+      refine ⟨ps, List.mem_append_left _ hps, sc, hsc', ?_⟩
+      show k.ss.val = _
+      rw [hss]; exact hv
+  · change k.st = .On at hst
+    rw [F.ts_keep.1] at hst
+    rw [List.any_append, oldTs hst, Bool.true_or]
 
 /-- `snd_sync`: the arrival is not processed, so the send state and the
 peer's initial SYN are as before, and the row's send side is untouched. -/

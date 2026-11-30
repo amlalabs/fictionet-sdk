@@ -1663,6 +1663,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
     hacks rfl specAckOn specSynOn htaken hlen rfl rfl callTime.symm hws optionsRep.sp htsv hlas
     hseqw hackw hwin
     hflags
+    (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   have hw : peerWindow x.seg 0 = (core.convert.num.FromU64U16.from sg.window).val := by
     unfold peerWindow
     simp only [show x.seg.isSyn = true from specSynOn, ↓reduceIte, core.convert.num.FromU64U16.from_val_eq]

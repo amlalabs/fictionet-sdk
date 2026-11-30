@@ -459,8 +459,25 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             htr_old hproto0 hent_ok valid timestamps
             (fun address bound => localBound address (by rwa [h1_bound]))
       agreed_scaling_sync := fun _ _ => by
-        rw [hproto', peerSyns_single, h2_scaling, hws_iff]
-        simp
+        rw [hproto', peerSyns_single]
+        refine ⟨by rw [h2_scaling, hws_iff]; simp, fun hon => ?_, fun hst_on => ?_⟩
+        · obtain ⟨sh, hsh, hval⟩ := accept_syn_shift_on mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
+            decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+            hlis hacc hon
+          rw [hsh] at hws_oc
+          refine ⟨seg, List.mem_singleton_self _, sh.val, hws_oc, ?_⟩
+          rw [hval]; rfl
+        · obtain ⟨v, e_ts, hsg_st, -, -⟩ := h2_stamps hst_on
+          rw [hsg_stamps] at hsg_st
+          cases hdo : decoded.options.timestamps with
+          | none => rw [hdo] at hsg_st; cases hsg_st
+          | some ts =>
+            rw [hdo] at hts_oc
+            cases hv : seg.tsValues with
+            | nil => rw [hv] at hts_oc; cases hts_oc
+            | cons _ _ => simp [hv]
       agreed_sack_sync := fun _ _ _ => by
         have hrx_seg : rx.seg = seg := harr_arr.1
         have hps : peerSyn inc'.proto = some rx := by
