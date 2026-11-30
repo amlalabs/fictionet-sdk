@@ -77,7 +77,7 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
     (huna : row.send.una = row.send.iss) (hsa : arv.segment.isSynAck = true) :
     ∃ k : Took, c' = finalRow row eff k ∧
       RowFacts lw row (crossingDecision { row with now := eff } eff.val bytes arv queued) eff k ∧
-      ColdMaskSound c' ∧ k.ch.count.val ≤ row.settings.challenge_limit.val := by
+      ColdMaskSound c' ∧ k.ch.count.val ≤ row.settings.challenge_limit.val ∧ k.ch = c1.challenge := by
   have hch := crossing.row.challenge_le
   obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
       c1 = TcpLayerTopDataGeneralClassify.owing (crossingMarked { row with now := eff }) ak ow ch ece cm :=
@@ -119,10 +119,11 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
     unfold WsOn TcpLayerTopHandshakeSynRecvCrossingRowNative.WsTurns
     rw [hx, hws_iff]
     exact Iff.rfl
-  refine ⟨k, e, ?_, sound, hch⟩
+  refine ⟨k, e, ?_, sound, hch, rfl⟩
   refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
     fun hW => ?_, fun hW => ?_, fun hn => eoff (hiff.mpr hn),
-    fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp))⟩
+    fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp)),
+    rfl⟩
   · obtain ⟨sh, -, h1, h2, h3, h4⟩ := won ((hwsT _ rfl).mp hW)
     refine ⟨h1, ?_, h3, h4⟩
     show c'.incarnation.agreed.send_shift.val ≤ 14
@@ -216,7 +217,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     rw [F.eff_eq]; omega
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hsa, -⟩ := crossing_spec_facts hcross
-  obtain ⟨k, rfl, RF, hcold, hch⟩ := finalRow_of (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
+  obtain ⟨k, rfl, RF, hcold, hch, -⟩ := finalRow_of (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
     crossing hece hfin hseg hws hle hsr env.una_iss hsa
   have hest := established_false_of_sr env.phase
   have hiu : row.send.iss.val ≤ row.send.una.val := by rw [env.una_iss]

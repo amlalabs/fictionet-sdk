@@ -712,6 +712,12 @@ theorem call_close_sync
         rcases he with he | rfl
         · exact hm.path_room e he t0 n0 hpm
         · rcases hpm with h0 | h0 <;> cases h0
+      syn_unacked_fin_sent := fun _ huna hfw => by
+        rw [hr1_eq'] at huna hfw
+        exfalso
+        have h0 := (hrows.syn_una_iss_sync nm.row r hslI hft_r).2 huna
+        rcases hsync_st with hst | hst | hst <;>
+          simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 hfw
       syn_unacked_no_text := fun _ huna hfw => by
         rw [hr1_eq'] at huna hfw
         exfalso
@@ -1459,7 +1465,8 @@ theorem call_close_sync
     refine old.of_snoc
       (fun st ftw => ⟨hsr1 st, by rw [hr1_eq'] at ftw; exact ftw, by rw [hr1_eq'],
         by rw [hr1_eq']; exact hX.1⟩)
-      (fun rr => rowRecords_snoc_close (openedEq := by rw [hr1_eq']) rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
+      (fun rr => rowRecords_snoc_close (openedEq := by rw [hr1_eq'])
+        (persistTimer := by rw [hr1_eq']; exact htm_per) rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact hX.1) (by rw [hr1_eq']) (by rw [hr1_eq'])

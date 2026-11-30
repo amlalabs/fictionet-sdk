@@ -371,7 +371,8 @@ theorem offer_tail_single_pass_plus
         offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
     | Held =>
       left
-      obtain ⟨_, _, _, _, four⟩ := TcpLayerTopTimersOfferRow.plan_held_four_tuple mem row hp
+      obtain ⟨_, _, heldNotSs, _, four⟩ := TcpLayerTopTimersOfferRow.plan_held_four_tuple mem row hp
+      have heldNotSr := TcpLayerTopTimersOfferRow.plan_held_not_synReceived mem row hp
       have hPrevFloor : row.timers.persist ≠ seq.FAR →
           ∃ armedAt, armedAt ≤ (effNow (stepped s now) now).val ∧
             min (armedAt + 1) seq.FAR.val ≤ row.timers.persist.val := by
@@ -447,7 +448,8 @@ theorem offer_tail_single_pass_plus
               update.clock hro hao)
       obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
         H_held nextRows.2 nextSlot update rfl
-        (fun _ hr0 => rowRecords_of_same_fields hr0 rfl (Nat.le_refl _)
+        (fun _ hr0 => rowRecords_of_same_fields
+          (hsynTimers := fun _ => TcpLayerTopRowReads.synTimersQuiet_of_state ⟨heldNotSs, heldNotSr⟩) hr0 rfl (Nat.le_refl _)
           rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
           (fun hss => (hr0.2.1.syn_sent hss).ack_far)
           (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
@@ -766,7 +768,15 @@ theorem offer_tail_single_pass_plus
                         rfl hro hao)
                 obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
                   H_den nextRows.2 nextSlot update rfl
-                  (fun _ hr0 => rowRecords_of_same_fields hr0 rfl (Nat.le_refl _)
+                  (fun _ hr0 => rowRecords_of_same_fields
+                    (hsynTimers := fun o st => by
+                      -- a denied send stops a reached persist deadline or keeps it
+                      obtain ⟨a0, p0, q0⟩ := o st
+                      refine ⟨a0, ?_, q0⟩
+                      show (if reached then seq.FAR else row2.timers.persist) = seq.FAR
+                      split
+                      · rfl
+                      · exact p0) hr0 rfl (Nat.le_refl _)
                     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
                     (fun hss => (hr0.2.1.syn_sent hss).ack_far)
                     (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
@@ -833,7 +843,15 @@ theorem offer_tail_single_pass_plus
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
                   obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
                     H_den nextRows.2 nextSlot update rfl
-                    (fun _ hr0 => rowRecords_of_same_fields hr0 rfl rowNowLe
+                    (fun _ hr0 => rowRecords_of_same_fields
+                      (hsynTimers := fun o st => by
+                        -- a denied send stops a reached persist deadline or keeps it
+                        obtain ⟨a0, p0, q0⟩ := o st
+                        refine ⟨a0, ?_, q0⟩
+                        show (if reached then seq.FAR else row2.timers.persist) = seq.FAR
+                        split
+                        · rfl
+                        · exact p0) hr0 rfl rowNowLe
                       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
                       (fun hss => (hNotSyn hss).elim)
                       (fun hss => (hNotSyn hss).elim)
@@ -886,7 +904,15 @@ theorem offer_tail_single_pass_plus
                         exact TcpLayerTopTimersTickFrame.slotInv_host tr rfl hro hao)
                   obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
                     H_den nextRows.2 nextSlot update rfl
-                    (fun _ hr0 => rowRecords_of_same_fields hr0 rfl rowNowLe
+                    (fun _ hr0 => rowRecords_of_same_fields
+                      (hsynTimers := fun o st => by
+                        -- a denied send stops a reached persist deadline or keeps it
+                        obtain ⟨a0, p0, q0⟩ := o st
+                        refine ⟨a0, ?_, q0⟩
+                        show (if reached then seq.FAR else row2.timers.persist) = seq.FAR
+                        split
+                        · rfl
+                        · exact p0) hr0 rfl rowNowLe
                       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
                       (fun hss => (hNotSyn hss).elim)
                       (fun hss => (hNotSyn hss).elim)

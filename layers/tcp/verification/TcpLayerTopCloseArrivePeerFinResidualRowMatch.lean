@@ -714,6 +714,19 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       · obtain ⟨t', rfl⟩ := hws e hn; rcases hmtu with hm' | hm' <;> cases hm'
     case syn_unacked_no_text => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
     case syn_ack_peer_sync => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
+    case syn_unacked_fin_sent =>
+      intro _ hui _
+      have hui0 : c.send.una = c.send.iss := by
+        apply UScalar.eq_of_val_eq
+        have h1 := congrArg UScalar.val hui; have h2 := congrArg UScalar.val hiss'
+        have := env.iss_le_una; omega
+      have hfw : c.state = .FinWait1 ∨ c.state = .Closing := by
+        rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 hui0 with h | h | h | h
+        · rw [h] at hst; exact hst.elim
+        · rw [h] at hst; exact hst.elim
+        · exact Or.inl h
+        · exact Or.inr h
+      rw [hfin']; exact hmatch0.syn_unacked_fin_sent hft hui0 hfw
     case ecn_setup_syn_ack =>
       intro _ _ hui
       rw [hproto, o_pss, hpeer_syns]

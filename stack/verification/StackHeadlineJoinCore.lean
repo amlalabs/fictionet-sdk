@@ -1195,7 +1195,6 @@ theorem iface_reach_joined_of_link_open_api
     (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
     (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -1296,8 +1295,7 @@ theorem iface_reach_joined_of_link_open_api
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.first startTcp
-      dataQuietLeaf peerFinLeaf rowEmitMinimal
-      matchedArriveRecords)
+      dataQuietLeaf peerFinLeaf rowEmitMinimal)
     startUdp run
 
 /-- Right-nested stack join specialized to `IpLayerTop.ip_meets_rfc`,
@@ -1346,7 +1344,6 @@ theorem stack_reach_joined_of_link_open_api
     (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
     (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -1430,8 +1427,7 @@ theorem stack_reach_joined_of_link_open_api
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp
-      dataQuietLeaf peerFinLeaf rowEmitMinimal
-      matchedArriveRecords)
+      dataQuietLeaf peerFinLeaf rowEmitMinimal)
     startUdp run
 
 end ConcreteTcpUdp

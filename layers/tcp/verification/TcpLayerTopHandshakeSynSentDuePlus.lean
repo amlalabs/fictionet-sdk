@@ -208,9 +208,19 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       else a' = rowI.ack_owed ∧ at' = rowI.timers.ack)
     (hrow1 : row1 = { rowI with
       incarnation.ack_owed := a',
-      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
+      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
+    (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     RowRecords lwE row1 inc := by
   have hack_far : row.timers.ack = seq.FAR := (old.2.1.syn_sent hss).ack_far
+  -- SYN-SENT runs no persist timer (`RowReads.syn_timers_quiet`): the tail keeps it FAR
+  have hptR : pt' = row.timers.persist := by
+    have hper0 := (old.2.1.syn_timers_quiet (Or.inl hss)).2.1
+    rcases hpt with h | h
+    · rw [h, hper0]
+    · rw [h]
+      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      · rfl
+      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hackI_far : rowI.timers.ack = seq.FAR := by
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · exact hack_far
@@ -221,7 +231,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
   obtain ⟨ha', hat'⟩ := hack_s
   subst hrow1; subst ha'; subst hat'
   rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
-  · exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+  · exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
       rfl rfl rfl rfl rfl hle_now rfl
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
@@ -229,7 +239,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-      exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+      exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
@@ -256,9 +266,10 @@ theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
       else a' = rowI.ack_owed ∧ at' = rowI.timers.ack)
     (hrow1 : row1 = { rowI with
       incarnation.ack_owed := a',
-      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
+      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
+    (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     LastRecords lwE row1 L :=
-  ⟨fun inc hlast => rowRecords_synSent_calm_tick (old.last inc hlast) hss hle_now hk hack_s hrow1,
+  ⟨fun inc hlast => rowRecords_synSent_calm_tick (old.last inc hlast) hss hle_now hk hack_s hrow1 hpt,
     SavedEst.of_not_synReceived (by rw [hst1]; exact fun h => nomatch h)⟩
 
 /-! ## Section 3: `RowRecords` and `LastRecords` across a `SYN-SENT` RTO backoff -/
@@ -546,6 +557,16 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     case fast_recover_lt_ru =>
       exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case syn_timers_quiet =>
+      -- the SYN expiry stops or keeps the delayed ACK, keeps the probes, and arms persist only
+      -- once the SYN is acknowledged
+      intro _
+      obtain ⟨_, p0, q0⟩ := old.2.1.syn_timers_quiet (Or.inl hss)
+      refine ⟨hack_far1, ?_, (keptParts .probesUnanswered (by decide)).trans q0⟩
+      rcases fields.persist_eq with far | ⟨_, ne⟩ | same
+      · exact far
+      · exact absurd ((hinv.syn_una_iss_sync hft).1 (Or.inl hss)) ne
+      · exact same.trans p0
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
@@ -1012,7 +1033,8 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
         recordsInv_of_tickFrame hRec frame hslot currentSlot (fun _ _ => rfl)
           (fun old => by
             rw [recordId_of_generation hgenEq]
-            exact lastRecords_synSent_calm_tick old hss hstSs hle_now hk hack_s hrow1_tail)
+            exact lastRecords_synSent_calm_tick old hss hstSs hle_now hk hack_s hrow1_tail
+              (by split at hpers_s <;> simp [hpers_s]))
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by

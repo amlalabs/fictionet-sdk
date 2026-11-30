@@ -832,6 +832,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 · exact Or.inr (Or.inr ⟨syn.1, by rw [hr_send]; exact syn.2⟩)
               receive_mss_ok := fun hft => by rw [hr_agreed]; exact hmatch0.receive_mss_ok (hr_state ▸ hft)
               path_room := by rw [hproto_eq]; exact hmatch0.path_room
+              syn_unacked_fin_sent := fun hft una state => by
+                rw [hr_send]; exact hmatch0.syn_unacked_fin_sent (hr_state ▸ hft) (hr_send ▸ una) (hr_state ▸ state)
               syn_unacked_no_text := fun hft una state => by
                 rw [hr_sbuf]; exact hmatch0.syn_unacked_no_text (hr_state ▸ hft) (hr_send ▸ una) (hr_state ▸ state)
               syn_ack_peer_sync := fun hft state una => by
@@ -1246,7 +1248,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
                 (by rw [hr_now]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du hr_state hr_send
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) rr hent_du hr_state hr_send
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq hsc) hr_agreed hr_ends (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) hecn (by rw [hr_now]; exact hnow_mono) (by rw [hrow'_eq]) fresh

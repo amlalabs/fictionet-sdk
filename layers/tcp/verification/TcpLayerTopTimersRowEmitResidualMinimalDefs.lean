@@ -521,21 +521,10 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     (if seg.isSyn then seg.header.window.toNat
      else seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto) ≤
       row'.incarnation.recv.edge.val - row.incarnation.recv.next.val
-  seq_ge : row.incarnation.send.una.val ≤ s'.built.plan.seq.val ∨
-    s'.built.plan.seq.val + 1 = row.incarnation.send.una.val
-  sr_fin_buf : row.state = .SynReceived → row.send.una = row.send.iss →
-    s'.built.plan.flags.val.testBit 0 = true → row.send_buffer.len = 0#usize
-  fin_resent_at : ∀ at0, row.incarnation.send.fin = conn.Fin.Sent at0 →
-    s'.built.plan.flags.val.testBit 0 = true →
-    s'.built.plan.seq.val + s'.built.plan.text.val = at0.val
   early_fin_bound : row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val
-  send_buf_lt : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →
-    row.send_buffer.len.val < 2147483648
   -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
   send_ceiling : row.send.max.val < end1.val →
     end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826
-  closing_no_queued : row.state = .Closing → row.send.una = row.send.iss →
-    row.send.fin ≠ conn.Fin.Queued
   unacked_rx_le :
     (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
     ∀ idx rx q, idx < inc.proto.length →
@@ -597,22 +586,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
       (∀ k, j < k → k < (entries inc.log).length → ∀ y o, (entries inc.log)[k]? = some (.sent y o) →
         !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
       (receivedStream ((entries inc.log).take j)).length < (receivedStream (entries inc.log)).length
-  hurg_active :
-    let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
-    row.incarnation.send_cold.urgent_active = true →
-    seg.header.flags.rst = false → seg.header.flags.syn = false →
-    keepAliveForm (sndState inc.agreed inc.proto) seg = false →
-    ∀ iss, (sndState inc.agreed inc.proto).iss = some iss →
-      match urgentEndOffset (entries inc.log) with
-      | none => loc.sndUp = none
-      | some off =>
-        let segOff := segStreamOffset inc.agreed inc.proto seg.header.seq
-        if ackedStreamOffset inc.agreed inc.proto < off ∧ segOff < off then
-          if off - segOff < 2 ^ 31 then loc.sndUp = some (iss + 1 + UInt32.ofNat off)
-          else
-            ∃ up, loc.sndUp = some up ∧
-              lt32 seg.header.seq up = true ∧ 65536 ≤ (up - seg.header.seq).toNat
-        else loc.sndUp = none
   hstream_obl :
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,

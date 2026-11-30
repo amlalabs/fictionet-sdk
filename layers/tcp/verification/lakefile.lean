@@ -2137,6 +2137,9 @@ lean_lib TcpLayerTopTimersRowEmitResidualReopens
 -- TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures
 lean_lib TcpLayerTopTimersRowEmitResidualMinimalDefs
 
+-- TcpLayerTopTimersRowEmitResidual: the urgent pointer of an emitted segment (hurg_active)
+lean_lib TcpLayerTopTimersRowEmitResidualUrgent
+
 -- TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual
 lean_lib TcpLayerTopTimersRowEmitResidualAssembly
 
@@ -2316,6 +2319,69 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynSent
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
+
+-- The carried arms of the matched SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvArms
+
+-- Route 4 (unsent, due, R2) of the carried SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
+
+-- The carried unsent SYN-RECEIVED arrival (routes 5 and 7 of the Join module).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
+
+-- Route 8 of the carried SYN-RECEIVED arrival (idle / user-timeout close).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
+
+-- The carried SYN-RECEIVED arrival after an R2 give-up tick.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2
+
+-- Route 10 of the carried SYN-RECEIVED arrival (R2, passive return to LISTEN).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
+
+-- Route 14 of the carried SYN-RECEIVED arrival (SYN,ACK sent, quiet).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
+
+-- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
+
+-- Route 15 of the carried SYN-RECEIVED arrival (crossing SYN,ACK), part 1: the row records.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+
+-- The processed SYN-RECEIVED row's records (route 1).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
+
+-- The marked crossing SYN,ACK over the carried relation (CrossingTakenPlus).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
+
+-- Route 15 of the carried SYN-RECEIVED arrival (SYN,ACK sent, crossing awaited).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
+
+-- Route 1 of the carried SYN-RECEIVED arrival: the records of the processed row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoRows
+
+-- Route 1: the loss-recovery record of the processed SYN-RECEIVED row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
+
+-- Route 1: the row reads of the processed SYN-RECEIVED row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoReads
+
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveMatched
