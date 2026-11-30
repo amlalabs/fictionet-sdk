@@ -185,7 +185,8 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut
       (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-      hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin hest
+      hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
+      (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
       hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun' hsack hnt hentered hs_le hc_le
     exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
   · -- An ACK below SND.UNA, recovery state kept, no ECN-Echo cut: the round reads as
