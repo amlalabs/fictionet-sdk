@@ -1191,7 +1191,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest.takesText hrfin
         stage textFacts.2.2.2.2.2.2.1 (by subst hx; exact hseg) (by subst hx; exact hurgp) hact_x
-        (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest.takesText env.peer_syn _) (by subst hx; rfl)
+        (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest.takesText env.peer_syn x) (by subst hx; rfl)
         (fun _ => tail_any_frame tailIn tailOut)
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
