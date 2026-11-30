@@ -1439,7 +1439,7 @@ theorem peerFin_est_kept_adv_procRowOk
   have huna_eq : c'.send.una = ack := by rw [htk.send, huna2]
   obtain ⟨-, -, -, -, -, -, -, -, hagr2, -, hobs⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback (row := c2)
-      (bufLaw laws) (runsLaw laws) env hest hgo hlift hadv rfl
+      (bufLaw laws) (runsLaw laws) env (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hgo hlift hadv rfl
   obtain ⟨hrto', hrtoEst'⟩ : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) ∧
         TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
