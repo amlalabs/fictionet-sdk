@@ -593,6 +593,8 @@ package layerTcp where
 -- Phase 2 (data): other_go's ESTABLISHED advancing ACK with an ECN-Echo cut (otherGoEstAdvCutStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEceCut
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEntry
+-- Phase 2 (data): other_go's FIN-WAIT-1 at SND.UNA = ISS, the ACK of our SYN (otherGoFw1IssAdvStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoFw1IssAdv
 -- Phase 2/3: AdvReactionOk of every advancing ACK at the peer-FIN pinned witnesses, any open state (adv_reaction_ok_pinned_any).
 @[default_target] lean_lib TcpLayerTopAdvReactionPinned
 

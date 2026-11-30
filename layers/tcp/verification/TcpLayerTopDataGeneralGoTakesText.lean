@@ -300,19 +300,48 @@ theorem FinKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : FinKept c sg :=
   fun _ _ e => absurd (h.symm.trans e) (by intro e; cases e)
 
+/-- **The FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left (SND.UNA = ISS), at an ACK of our SYN**
+(SND.UNA < SEG.ACK; RFC 9293 section 3.10.7.4: FIN-WAIT-1 does the ESTABLISHED processing, and
+the ACK synchronizes our side). -/
+def IssAdv (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
+  c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧
+    ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack → c.send.una.val < ack.val
+
 /-- **A row whose ACK check may advance SND.UNA**: ESTABLISHED or FIN-WAIT-1 (`TextAckKept`).
 RFC 9293 section 3.10.7.4, FIN-WAIT-1 STATE: "In addition to the processing for the ESTABLISHED
 state", the row enters FIN-WAIT-2 when the ACK covers our FIN (`ackedState`); FIN-WAIT-2 has no
-data in flight. -/
+data in flight. Our SYN is acknowledged (`TextIss`), or this ACK acknowledges it (`IssAdv`). -/
 def AdvKept (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
-  (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg ∧ TextIss c
+  (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg ∧ (TextIss c ∨ IssAdv c sg)
 
 theorem AdvKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : AdvKept c sg :=
-  ⟨Or.inl h, TextAckKept.of_established h, fun e => absurd h e⟩
+  ⟨Or.inl h, TextAckKept.of_established h, Or.inl fun e => absurd h e⟩
 
-theorem AdvKept.textIss {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
-    TextIss c := k.2.2
+theorem AdvKept.iss_cases {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    TextIss c ∨ IssAdv c sg := k.2.2
+
+/-- Away from the ACK of our SYN, an `AdvKept` row has its SYN acknowledged outside ESTABLISHED. -/
+theorem AdvKept.textIss_of {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg)
+    (h : ¬ IssAdv c sg) : TextIss c :=
+  k.2.2.resolve_right h
+
+theorem IssAdv.not_of_lt {c : conn.Conn B E} {sg : arrive.Seg}
+    (h : c.send.iss.val < c.send.una.val) : ¬ IssAdv c sg := fun k => by
+  rw [k.2.1] at h; exact Nat.lt_irrefl _ h
+
+/-- An `IssAdv` row's ACK advances SND.UNA. -/
+theorem IssAdv.adv {c : conn.Conn B E} {sg : arrive.Seg} (k : IssAdv c sg) {ack : U64}
+    (hl : seq.lift_seq c.send.una sg.ack = ok ack) : c.send.una.val < ack.val := k.2.2 ack hl
+
+theorem IssAdv.not_of_established {c : conn.Conn B E} {sg : arrive.Seg}
+    (h : c.state = .Established) : ¬ IssAdv c sg := fun k => by
+  rw [h] at k; exact absurd k.1 (by intro e; cases e)
+
+/-- Without an advancing ACK the row is not `IssAdv`. -/
+theorem IssAdv.not_of_not_adv {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+    (hl : seq.lift_seq c.send.una sg.ack = ok ack) (h : ¬ c.send.una.val < ack.val) :
+    ¬ IssAdv c sg := fun k => h (k.adv hl)
 
 theorem AdvKept.takesText {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
     TakesText c.state :=
@@ -699,8 +728,8 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hk : (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg) {ack : U64}
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
-    (hiu : c.send.iss.val < c.send.una.val) :
-    (c.send.una.val < ack.val →
+    (hiu : c.state = .Established → c.send.iss.val < c.send.una.val) :
+    (c.send.iss.val < c.send.una.val → c.send.una.val < ack.val →
       AckAdvancingKarn c c2 ack ∧ AckRttObservation iR iM eR eM c sg.stamps ack c2.rtt env.rtt_valid) ∧
     (c.send.una.val < ack.val → ack = c.send.max →
       ((((match c.agreed.ecn with | .Off => false | .On => true) &&
@@ -728,20 +757,20 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     subst hc' hstep
     rw [hlift] at hlift'
     obtain rfl := TcpLayerArrive.ok_inj hlift'
-    refine ⟨fun hadv => obs h1 hiu hadv rfl, fun hadv full hold => ?_, fun hadv => ?_,
+    refine ⟨fun hsa hadv => obs h1 hsa hadv rfl, fun hadv full hold => ?_, fun hadv => ?_,
       persist h1⟩
     · exact arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c sg sack sack_len ack hir
         env.cold env.send_buf env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-        env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 hiu hadv full hlift hgo hold
+        env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 (hiu h1) hadv full hlift hgo hold
     · exact arrive_ack_with_advancing_timers iR iM eR eM lwB lwE c sg sack sack_len ack
         env.cold env.send_buf env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-        env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 hiu hadv hir.2 hlift hgo
+        env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 (hiu h1) hadv hir.2 hlift hgo
   · obtain ⟨step, c', r, hrun, -, -, -, -, -, -, -, -, persist, -, -, -, obs, held, advT, fa⟩ :=
       arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift hir
         env.state env.cold env.send_buf env.sacked env.iss_lo
@@ -754,7 +783,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     cases hfa : finAckedBy c ack
     · have hr : c' = r := (fa.1 hfa).2
       subst hc' hr
-      exact ⟨obs hiu, held, advT, persist⟩
+      exact ⟨obs, held, advT, persist⟩
     · -- Our FIN acknowledged: `after_ack` moves the stage row to FIN-WAIT-2 and re-arms the idle
       -- timers; the fields read here are the stage row's.
       obtain ⟨ack', step', c2', hrun', hlift', hout', hin', -⟩ :=
@@ -775,11 +804,11 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       cases hid : r.idle with
       | Off =>
         rw [hoff hid]
-        exact ⟨obs hiu, held, advT, persist⟩
+        exact ⟨obs, held, advT, persist⟩
       | On =>
         obtain ⟨idl, w, hc, -, -⟩ := hon hid
         rw [hc]
-        refine ⟨obs hiu, held, fun hadv => ⟨(advT hadv).1, fun hcoff => ?_, (advT hadv).2.2.1,
+        refine ⟨obs, held, fun hadv => ⟨(advT hadv).1, fun hcoff => ?_, (advT hadv).2.2.1,
           (advT hadv).2.2.2⟩, persist⟩
         rw [hc] at a_idle
         exact absurd (a_idle.trans hcoff) (by simp [hid])
