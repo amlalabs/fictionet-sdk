@@ -14,13 +14,12 @@ import TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
 import TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
 import TcpLayerTopRowsInvPlusArriveSynRecvGoReads
 
-/-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
+/-! # The carried SYN-RECEIVED arrival
 
 `synRecv_matched_plus`: the matched `SYN-RECEIVED` transport arrival over the carried
 relation (`ArriveOblPlus`), composed from one lemma per route of
 `TcpLayerTopAssemblyDischarges.connected_synRecv_crossing_plus_joined`, plus the records
-of the processed row (`SynRecvGoRowRecords`). Each route lemma is `sorry` here; the list
-of sorries is the work left (plans/proof-shapes/matched-ack-row-recovery.md, round 20).
+of the processed row (`SynRecvGoRowRecords`, `TcpLayerTopRowsInvPlusArriveSynRecvGoRows`).
 
 Route split (as in `connected_synRecv_crossing_plus_joined`):
 * SYN,ACK unsent (`SND.MAX <= ISS`), wake due: `paced`, `held_future`, `r2`,
@@ -44,8 +43,6 @@ open TcpLayerTopRowsInvPlus
 open TcpLayerTopTimersChosen (effNow)
 
 set_option autoImplicit false
--- SCAFFOLD ONLY: the named sorries are warnings, so the importers still build.
-set_option warningAsError false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
@@ -312,7 +309,7 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
   exact TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet.synRecv_unsent_deferred_waiting_carried_of
     H prepare prepareTotal deferred
 
-/-- SORRY 6 (unsent, calm): the retransmission timer is not due
+/-- Route 6 (unsent, calm): the retransmission timer is not due
 (`arrive_synRecv_unsent_calm_plus`). -/
 theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
@@ -370,7 +367,7 @@ theorem synRecv_due_idle_close_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       (fun row => SentDue s now row ∧ IdleCloseDue row (effNow s now)) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueIdle.synRecv_due_idle_close_plus H prepareTotal
 
-/-- SORRY 9 (sent, due, branch 2): R2 return to the saved TIME-WAIT. -/
+/-- Route 9 (sent, due, branch 2): R2 return to the saved TIME-WAIT. -/
 theorem synRecv_due_r2_time_wait_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
@@ -381,7 +378,7 @@ theorem synRecv_due_r2_time_wait_carried {s : Tcp M Bf Rn Rw Ow} {l : List (Call
         (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true)) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_time_wait_plus H prepareTotal
 
-/-- SORRY 10 (sent, due, branch 3): R2 passive return to LISTEN. -/
+/-- Route 10 (sent, due, branch 3): R2 passive return to LISTEN. -/
 theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
@@ -393,7 +390,7 @@ theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
         row.opened = conn.Opened.Passive) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_plus H prepareTotal
 
-/-- SORRY 11 (sent, due, branch 4): R2 active abort. -/
+/-- Route 11 (sent, due, branch 4): R2 active abort. -/
 theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
@@ -447,7 +444,7 @@ theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (outcomeTakenPlus goRecords) crossingTakenPlus proto dg src dst net bytes decoded sy slot row
     haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake_le hwake_lt hidle hret hr2
 
-/-- SORRY 13 (sent, due, branch 6): calm tick; the row stays SYN-RECEIVED and the arrival
+/-- Route 13 (sent, due, branch 6): calm tick; the row stays SYN-RECEIVED and the arrival
 is processed. -/
 theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
@@ -471,7 +468,7 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
 
 /-! ## SYN,ACK sent, wake not due (`synRecv_dispatch_crossing`) -/
 
-/-- SORRY 14 (sent, quiet): no crossing SYN,ACK awaited; the classifier's outcome
+/-- Route 14 (sent, quiet): no crossing SYN,ACK awaited; the classifier's outcome
 (`synRecv_of_outcome`), the processed ACK through `SynRecvGoRowRecords`. -/
 theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
