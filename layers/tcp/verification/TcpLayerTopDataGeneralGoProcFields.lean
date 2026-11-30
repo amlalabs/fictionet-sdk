@@ -139,12 +139,12 @@ theorem adv_early_fin_below_edge {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
@@ -157,17 +157,19 @@ theorem adv_early_fin_below_edge {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           arv.segment.header.srcPort c.now.val - v.2)
     (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
     Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
-  obtain ⟨_, text, _, stage, _, textFacts, _, tail⟩ :=
+  obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
-      hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
+      hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
   obtain ⟨shape, _, _, _, mark6⟩ := frame
-  have stateText : text.state = .Established := by
+  have stateText : text.state = c.state := by
     rw [shape]
-    exact stage.2.2.2.1.trans hest
-  obtain ⟨_, _, rowEq⟩ := tail (by rw [stateText]; intro impossible; cases impossible)
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
+    exact stage.2.2.2.1
+  have rowEq := TcpLayerTopDataGeneralGo.tail_any_frame tailIn tailOut
+  have hnss : c.state ≠ .SynSent := by
+    rcases hest.1 with e | e <;> rw [e] <;> intro impossible <;> cases impossible
+  have hft : HasFourTuple c.state := by rcases hest.1 with e | e <;> rw [e] <;> trivial
   intro _ hrf
   obtain ⟨s_recv, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, s_fin, -⟩ := stage
   have e6 : text.recv.edge = c.recv.edge := by
@@ -183,7 +185,7 @@ theorem adv_early_fin_below_edge {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   · rw [m, s_fin]
     rcases hmatch0.early_fin_below_edge hft hrf with h | ⟨_, h⟩
     · exact Or.inl h
-    · exact Or.inr ⟨(by rw [stateText]; intro impossible; cases impossible), (by rw [e6]; exact h)⟩
+    · exact Or.inr ⟨(by rw [stateText]; exact hnss), (by rw [e6]; exact h)⟩
   · exact Or.inl m
 
 #print axioms adv_early_fin_below_edge
