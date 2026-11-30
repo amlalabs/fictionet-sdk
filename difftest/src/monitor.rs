@@ -917,9 +917,11 @@ impl Monitor {
         } else if solicited && side.heard_end != Some(t.ack) {
             // The same ISN answering another SYN it heard (a listener back
             // in LISTEN whose ISN clock had not moved, 12003894): RCV.NXT
-            // is this SYN,ACK's ACK.
+            // is this SYN,ACK's ACK, and the ACKs before it were another
+            // connection's.
             side.heard_end = Some(t.ack);
             side.ooo.clear();
+            side.last_ack = None;
         }
         side.syn_resent |= resent;
         side.syn_flags = t.flags & flag::ACK;
@@ -1988,8 +1990,14 @@ mod tests {
             ..syn.clone()
         };
         monitor.sent_tcp(20, Direction::Out, &back, &ack);
+        // 12003016 (ours>gvisor): then the side's real SYN, below the
+        // forged one, and its ACKs: no ACK went backward on one connection.
+        answer(&mut monitor, 30, 200);
+        let ack = Tcp { ack: 201, ..ack };
+        monitor.sent_tcp(40, Direction::Out, &back, &ack);
         let rules: Vec<_> = monitor.violations.iter().map(|v| v.rule).collect();
         assert!(!rules.contains(&"ack-unsent"), "{rules:?}");
+        assert!(!rules.contains(&"ack-backward"), "{rules:?}");
     }
 
     #[test]
