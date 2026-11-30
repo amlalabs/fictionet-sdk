@@ -2112,13 +2112,16 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
 /// left out: its `TSval` may be anything (Fictionet's is zero; RFC 7323 5.2
 /// does not check a RST's), and a TSopt "newer" than it need not be.
 fn last_tsval(frames: &[Vec<u8>]) -> Option<u32> {
-    frames.iter().rev().find_map(|f| match wire::parse(f)?.packet {
-        Packet::Ip(ip) => match ip.transport {
-            Transport::Tcp(t) if !t.has(flag::RST) => t.options.timestamps.map(|(v, _)| v),
+    frames
+        .iter()
+        .rev()
+        .find_map(|f| match wire::parse(f)?.packet {
+            Packet::Ip(ip) => match ip.transport {
+                Transport::Tcp(t) if !t.has(flag::RST) => t.options.timestamps.map(|(v, _)| v),
+                _ => None,
+            },
             _ => None,
-        },
-        _ => None,
-    })
+        })
 }
 
 #[cfg(test)]
@@ -2138,11 +2141,20 @@ mod tests {
                 dport: 1,
                 seq: 5,
                 flags,
-                options: [&[1, 1, 8, 10][..], &tsval.to_be_bytes(), &7u32.to_be_bytes()].concat(),
+                options: [
+                    &[1, 1, 8, 10][..],
+                    &tsval.to_be_bytes(),
+                    &7u32.to_be_bytes(),
+                ]
+                .concat(),
                 ..Seg::default()
             };
             let t = frames::tcp(src, dst, &seg);
-            frames::ethernet([2; 6], [1; 6], &frames::ip_packet(src, dst, 6, &t, frames::Ip4::default()))
+            frames::ethernet(
+                [2; 6],
+                [1; 6],
+                &frames::ip_packet(src, dst, 6, &t, frames::Ip4::default()),
+            )
         };
         let sent = [frame(flag::ACK, 843_153_104), frame(flag::RST, 0)];
         assert_eq!(last_tsval(&sent), Some(843_153_104));

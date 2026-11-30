@@ -580,7 +580,14 @@ impl Monitor {
             }
         });
         let own_syn = self.sides.get(&key).and_then(|s| s.syn.clone());
-        self.options_rules(now, who, t, own_syn.as_ref(), peer_syn.as_ref(), peer_syn_ts);
+        self.options_rules(
+            now,
+            who,
+            t,
+            own_syn.as_ref(),
+            peer_syn.as_ref(),
+            peer_syn_ts,
+        );
         self.mss_rule(now, who, ip, t, peer_syn.as_ref());
         self.window_rule(now, who, key, t);
         self.ack_rules(now, who, key, t);
@@ -1929,7 +1936,11 @@ mod tests {
                 .map(|v| v.rule)
                 .collect::<Vec<_>>()
         };
-        assert!(!rules(501).contains(&"ts-not-negotiated"), "{:?}", rules(501));
+        assert!(
+            !rules(501).contains(&"ts-not-negotiated"),
+            "{:?}",
+            rules(501)
+        );
         assert!(rules(7_000_001).contains(&"ts-not-negotiated"));
     }
 
@@ -1948,7 +1959,10 @@ mod tests {
         };
         let mut monitor = Monitor::default();
         let answer = |monitor: &mut Monitor, at: i64, peer_seq: u32| {
-            let forged = Tcp { seq: peer_seq, ..syn.clone() };
+            let forged = Tcp {
+                seq: peer_seq,
+                ..syn.clone()
+            };
             monitor.delivered(at, &ip, &forged);
             let syn_ack = Tcp {
                 sport: syn.dport,
@@ -2026,7 +2040,11 @@ mod tests {
                 .map(|v| v.rule)
                 .collect::<Vec<_>>()
         };
-        assert!(!rules(true).contains(&"ts-not-negotiated"), "{:?}", rules(true));
+        assert!(
+            !rules(true).contains(&"ts-not-negotiated"),
+            "{:?}",
+            rules(true)
+        );
         assert!(rules(false).contains(&"ts-not-negotiated"));
     }
 
