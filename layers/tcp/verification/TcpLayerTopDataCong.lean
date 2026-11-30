@@ -680,7 +680,7 @@ theorem arrive_handle_ece_spec {B E : Type}
                (min c'.incarnation.timers.time_wait.val (min c'.incarnation.timers.persist.val c'.incarnation.timers.idle.val))))) := by
   unfold arrive.Conn.handle_ece
   simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
-  by_cases hskip : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
+  by_cases hskip : (((c.incarnation.send.una = c.incarnation.send.iss) || (c.incarnation.send.una < c.incarnation.ecn.reduced_until)) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
   · simp only [hskip, ↓reduceIte]
     exact ⟨c, rfl, rfl, fun h => h, rfl, fun h => h, rfl, rfl, rfl, rfl, Or.inl rfl⟩
   · simp only [hskip, Bool.false_eq_true, ↓reduceIte]
