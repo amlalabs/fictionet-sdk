@@ -11,7 +11,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, SYN, State,
+    ACK, Arenas, Config, Conn, ECE, Ecn, Ends, Fin, Memory, NO_RESET, Owed, RESETS, Run, SYN, State,
     Syns, Tcp, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
@@ -92,6 +92,10 @@ struct Rig {
     a: Host,
     out: Vec<u8>,
     sends: Vec<UnaSend>,
+    /// Every segment A sent that occupies sequence space: absolute start,
+    /// octets occupied (text, SYN and FIN), send time and the RTO right after.
+    occupying: Vec<(u64, u64, u64, u64)>,
+    now: u64,
 }
 
 impl Rig {
@@ -117,6 +121,8 @@ impl Rig {
             a,
             out,
             sends: Vec::new(),
+            occupying: Vec::new(),
+            now: 1,
         };
         rig.peer_segment(iss + 1, flags, window, 2, PEER_ISS);
         rig.drain(2);
@@ -163,7 +169,65 @@ impl Rig {
         };
         let n = segment::header_len(&BA, &seg, 0, 0).expect("header");
         assert!(segment::write(&BA, &seg, &[], n, &mut self.out[..n]));
+        let rto = self.row().rto_ms();
         self.a.take(&BA, &self.out[..n], Syns::Taken, now);
+        // A fresh RTT sample (or the RFC 6298 5.7 reset) governs every
+        // later retransmission (the spec's `lastSend` takes the new RTO).
+        let rto_now = self.row().rto_ms();
+        if rto_now != rto {
+            for e in &mut self.occupying {
+                e.3 = rto_now;
+            }
+        }
+        self.now = self.now.max(now);
+        self.check();
+    }
+
+    /// The invariants the Lean proof of `retrans_timer_ge_lastSend` needs,
+    /// checked on the row after every step:
+    /// - RFC 6298 5.1: with data outstanding (and no ECN hold) the
+    ///   retransmission timer runs, unless the clock is so close to the
+    ///   horizon that `now + RTO` saturates;
+    /// - the ECN hold (RFC 3168 6.1.2) is never set in SYN-SENT or
+    ///   SYN-RECEIVED;
+    /// - a FIN that went sits below SND.MAX;
+    /// - the field itself: the deadline is at least the last send of the
+    ///   octet at SND.UNA plus the RTO of that send.
+    fn check(&self) {
+        let inc = &self.row().incarnation;
+        let (una, max) = (inc.send.una, inc.send.max);
+        let live = !matches!(inc.state, State::Closed | State::Listen);
+        let timer = inc.timers.retransmit;
+        if live && una < max && !inc.ecn.timer_hold {
+            assert!(
+                timer != fictionet_layer_tcp::FAR
+                    || self.now.saturating_add(self.row().rto_ms()) == fictionet_layer_tcp::FAR,
+                "timer FAR with data outstanding, no hold, clock {} not saturated: {:?}",
+                self.now,
+                inc.state
+            );
+        }
+        if matches!(inc.state, State::SynSent | State::SynReceived) {
+            assert!(!inc.ecn.timer_hold, "ECN hold in {:?}", inc.state);
+        }
+        if let Fin::Sent(at) = inc.send.fin {
+            assert!(at < max, "FIN at {at} not below SND.MAX {max}");
+        }
+        if live && una < max && timer != fictionet_layer_tcp::FAR {
+            if let Some(&(seq, occ, t, rto)) = self
+                .occupying
+                .iter()
+                .rev()
+                .find(|&&(seq, occ, _, _)| seq <= una && una < seq + occ)
+            {
+                assert!(
+                    timer >= t.saturating_add(rto),
+                    "{:?} rto now {} deadline {timer} below the last send of SND.UNA {una} (seq {seq} len {occ}) at {t} plus RTO {rto}",
+                    self.occupying.iter().map(|&(s, o, t, r)| (s - inc.send.iss, o, t, r)).collect::<Vec<_>>(),
+                    self.row().rto_ms()
+                );
+            }
+        }
     }
 
     /// An ACK from the peer for everything up to `ack` (an absolute
@@ -187,6 +251,16 @@ impl Rig {
             let len = n - usize::from(seg.fields.data_offset) * 4;
             let seq = u64::from(seg.fields.sequence);
             all.push((seq, len));
+            self.now = self.now.max(now);
+            let flags = seg.fields.flags;
+            let occ = len as u64
+                + u64::from(flags & SYN != 0)
+                + u64::from(flags & fictionet_layer_tcp::FIN != 0);
+            if occ > 0 {
+                let off = (seq.wrapping_sub(una) & 0xffff_ffff) as u32 as i32;
+                let abs = (una as i64 + i64::from(off)) as u64;
+                self.occupying.push((abs, occ, now, self.row().rto_ms()));
+            }
             if len > 0 && seq == (una & 0xffff_ffff) {
                 self.sends.push(UnaSend {
                     at: now,
@@ -195,6 +269,7 @@ impl Rig {
                     rto: self.row().rto_ms(),
                 });
             }
+            self.check();
         }
     }
 
@@ -442,4 +517,71 @@ fn a_deferred_zero_window_probe_waits_for_the_ecn_hold_and_gets_a_full_rto() {
     assert_eq!(r.deadline(), retry);
     assert!(r.drain(retry - 1).is_empty());
     assert_eq!(r.drain(retry), [(u64::from(wire(una)), 1)]);
+}
+
+/// The case the Lean field `retrans_timer_ge_lastSend` could not rule out:
+/// data outstanding, no ECN hold, the clock far from the horizon, the FIN
+/// queued with the row ready, and a send that occupies sequence space above
+/// SND.UNA. The row never reaches it with the retransmission timer stopped
+/// (`check` asserts that after every step): every send that occupies new
+/// space with the timer stopped arms it (output.rs `rearm`), and the timer
+/// stops only when SND.UNA reaches SND.MAX (arrive.rs `syn_acked`,
+/// `advance_una_inner`, the hold expiry in `tick`). The RTO also rises by
+/// backoff and falls again by a fresh sample before the later sends.
+#[test]
+fn a_queued_fin_with_data_outstanding_never_stops_the_retransmission_timer() {
+    for window in [2 * 536, 8 * 536] {
+        let mut r = Rig::new(false, window);
+        r.a.rows[0].send(&vec![7u8; 6 * 536]).unwrap();
+        r.drain(3);
+        assert!(r.una() < r.max());
+        r.a.rows[0].close().unwrap();
+        assert_eq!(r.row().incarnation.send.fin, Fin::Queued);
+        r.drain(4);
+        // A timeout backs the RTO off; the resend's ACK gives no sample (Karn).
+        let due = r.deadline();
+        r.drain(due);
+        let una = r.una();
+        r.ack(una + MSS, 0, window, due + 30);
+        r.drain(due + 30);
+        // Fresh segments above SND.UNA, then ACKs with samples.
+        let mut t = due + 60;
+        while r.una() < r.max() {
+            let una = r.una();
+            let step = (r.max() - una).min(MSS);
+            r.ack(una + step, 0, window, t);
+            r.drain(t);
+            t += 30;
+        }
+        assert!(matches!(r.row().incarnation.send.fin, Fin::Sent(_)));
+    }
+}
+
+/// The same with ECN on: cwnd at one segment, data in flight, CLOSE queues
+/// the FIN, an ECN-Echo starts the hold with data outstanding, and the hold
+/// ends at the deadline with the timeout resend.
+#[test]
+fn a_queued_fin_under_the_ecn_hold_keeps_the_retransmission_timer_running() {
+    let window = 8 * 536;
+    let (mut r, t) = ecn_one_segment_with_empty_flight(window);
+    r.a.rows[0].send(&vec![7u8; 3 * 536]).unwrap();
+    r.drain(t);
+    assert!(r.una() < r.max(), "a segment in flight");
+    r.a.rows[0].close().unwrap();
+    let una = r.una();
+    r.ack(una, ECE, window, t + 100);
+    r.drain(t + 100);
+    assert!(r.row().incarnation.ecn.timer_hold, "the hold with data outstanding");
+    assert!(r.una() < r.max());
+    let mut now = t + 100;
+    while r.una() < r.max() {
+        let due = r.deadline();
+        assert!(due > now);
+        r.drain(due);
+        now = due + 5;
+        let una = r.una();
+        r.ack(una + MSS.min(r.max() - una), 0, window, now);
+        r.drain(now);
+    }
+    assert!(matches!(r.row().incarnation.send.fin, Fin::Sent(_)));
 }

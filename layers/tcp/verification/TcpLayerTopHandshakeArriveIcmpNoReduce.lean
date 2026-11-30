@@ -3153,8 +3153,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · have h0 := hdue.unacked_retransmit_armed at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hlt
           dsimp only [row']
-          exact h0.imp id (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le)
-            (fun hq => hq.imp (fun c => ⟨c.1, c.2.imp how id⟩) id))
+          exact h0.imp id (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
         · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
             (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
       zwp_armed := fun j rj c0 b ha hpw hlen => by

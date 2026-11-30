@@ -277,7 +277,7 @@ theorem fin_flag_false {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
 abbrev RetxArmed (c' : conn.Conn B E) (clock : U64) : Prop :=
   c'.send.una.val < c'.send.max.val →
     c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' clock ∨
-      (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen
+      c'.state = .Listen
 
 /-- CUBIC's congestion-avoidance window bound (`cwnd > ssthresh`) for a processed row that grew
 its window: at most one SMSS of growth or inside `cubicCaBounds`, and inside its first bound. -/

@@ -622,11 +622,10 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
         have hlt0 : row.send.una.val < row.send.max.val := by rw [heq] at hlt; exact hlt
-        rcases hDue.unacked_retransmit_armed i row inc ha0 hlt0 with d1 | d2 | ⟨df, d3⟩ | d4
+        rcases hDue.unacked_retransmit_armed i row inc ha0 hlt0 with d1 | d2 | d4
         · exact Or.inl (by rw [heq]; exact d1)
         · exact Or.inr (Or.inl (by rw [heq]; exact d2))
-        · exact Or.inr (Or.inr (Or.inl ⟨by rw [heq]; exact df, hready i row ha0.1 ha0.2.1 d3⟩))
-        · exact Or.inr (Or.inr (Or.inr (by rw [heq]; exact d4)))
+        · exact Or.inr (Or.inr (by rw [heq]; exact d4))
       zwp_armed := fun i row' inc b0 ha hpw hbuf => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
@@ -1113,7 +1112,7 @@ private theorem rowsWitnessAt_of_pull_up
           · exact Or.inr (Or.inr (d3.clock_mono hnow))
         unacked_retransmit_armed := fun j r' inc ha hlt => by
           have h0 : r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s.clock ∨
-              (r'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred r') ∨ r'.state = .Listen := by
+              r'.state = .Listen := by
             rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨_, ha0⟩
             · subst hji; subst hr'; exact hDue.unacked_retransmit_armed j r inc ha0 hlt
             · exact hDue.unacked_retransmit_armed j r' inc ha0 hlt
@@ -3984,13 +3983,10 @@ theorem step_status_or_setting_conn_plus
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · rcases hDue.unacked_retransmit_armed i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-              (hpres.send ▸ hlt) with hr | hfar | ⟨hq, ho | hcd⟩ | hl
+              (hpres.send ▸ hlt) with hr | hfar | hl
           · exact Or.inl (by rw [hpres.timer_retx]; exact hr)
           · exact Or.inr (Or.inl (hfar.of_frame (by rw [hpres.rtt]) (fun h => by rw [hstep.ecn_th]; exact h) hclk_le))
-          · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq, Or.inl (hpres.owes_mono ho)⟩))
-          · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hq,
-              Or.inr (by rw [hpres.cold_deferred]; exact hcd)⟩))
-          · exact Or.inr (Or.inr (Or.inr (by rw [hpres.state]; exact hl)))
+          · exact Or.inr (Or.inr (by rw [hpres.state]; exact hl))
         · rcases hDue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
           · exact Or.inl d1
           · exact Or.inr (Or.inl (d2.clock_mono hclk_le))
@@ -6376,7 +6372,7 @@ private theorem step_fresh_open_passive_plus
           · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono hclk_le))
       unacked_retransmit_armed := fun j rj c0 ha hlt => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inr (Or.inr (Or.inr hr'_st))
+        · exact Or.inr (Or.inr hr'_st)
         · rcases hdue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
           · exact Or.inl d1
           · exact Or.inr (Or.inl (by dsimp only [s']; rw [hi_clk]; exact d2.clock_mono hclk_le))

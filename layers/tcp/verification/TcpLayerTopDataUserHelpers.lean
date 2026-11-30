@@ -2204,11 +2204,10 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     · intro i r0 inc' hact hlt
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · have hlt0 : row.send.una.val < row.send.max.val := by rw [← hr_una, ← hr_max]; exact hlt
-        rcases hdue.unacked_retransmit_armed nm.row row last hact0 hlt0 with a | b | ⟨cf, cr⟩ | d
+        rcases hdue.unacked_retransmit_armed nm.row row last hact0 hlt0 with a | b | d
         · exact Or.inl (by rw [hr_timers]; exact a)
         · exact Or.inr (Or.inl (carryRto b))
-        · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr_fin]; exact cf, hr_rod cr⟩))
-        · exact Or.inr (Or.inr (Or.inr (by rw [hr_state]; exact d)))
+        · exact Or.inr (Or.inr (by rw [hr_state]; exact d))
       · exact (hdue.unacked_retransmit_armed i r0 inc' hact0 hlt).imp_right
           (fun h => h.imp_left (fun c => c.clock_mono clockLe))
     · intro i r0 inc' b hact hpw hpos

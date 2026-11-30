@@ -5252,22 +5252,16 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       s'.built.plan.text = 0#u64 →
       (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
       row.send.una.val < row.send.max.val →
-      row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock ∨
-        (row'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row') := by
+      row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock := by
     intro _ hsf0 hlt0
-    rcases hDue.unacked_retransmit_armed at_ row inc hact0 hlt0 with hret0 | hsat0 | ⟨hfq, hrd⟩ | hL
+    rcases hDue.unacked_retransmit_armed at_ row inc hact0 hlt0 with hret0 | hsat0 | hL
     · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built
         ready.rto_ge (fun _ => hret0) (Or.inr (Or.inl hret0)) hsent
       rw [hclk]
       rcases harm with h1 | h2
       · exact Or.inl h1
-      · exact Or.inr (Or.inl (Or.inl h2))
-    · exact Or.inr (Or.inl (hprog' hsat0))
-    · have hfq' : row'.send.fin = conn.Fin.Queued := by
-        dsimp only [conn.Conn.send] at hfq ⊢; rw [hfin_kept hsf0]; exact hfq
-      have hne : row'.incarnation.send.fin ≠ conn.Fin.None := by
-        dsimp only [conn.Conn.send] at hfq'; rw [hfq']; intro h; cases h
-      exact Or.inr (Or.inr ⟨hfq', hready_of_owes (hpost.owes_kept (Or.inr (Or.inl hne))) hrd⟩)
+      · exact Or.inr (Or.inl h2)
+    · exact Or.inr (hprog' hsat0)
     · exfalso; rw [hL] at hft; cases hft
   have h_pure_ack_rto :
       s'.built.plan.text = 0#u64 →
@@ -5275,7 +5269,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       row.send.una.val < row.send.max.val →
       row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock ∨
         RowReadyOrDeferred row' := fun h1 h2 h3 =>
-    (h_pure_retransmit h1 h2 h3).imp_right (fun h => h.imp_right (fun h' => h'.2))
+    (h_pure_retransmit h1 h2 h3).imp_right Or.inl
   refine
     { owed_conn_replies := fun _ hne => ?_
       active_open_syn_due := fun _ hss' hni' => ?_
@@ -5458,7 +5452,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
           rw [hcur.end_val, htxt0, hsf0]; simp
         have hsq := ready.plan_facts.seq_le_max
         omega
-      exact (h_pure_retransmit htxt0 hsf0 hlt0).imp_right (fun h => h.imp_right Or.inl)
+      exact (h_pure_retransmit htxt0 hsf0 hlt0).imp_right Or.inl
   · -- `zwp_armed`
     -- Data in flight: the retransmission timer serves (with or without a probe).
     have rtoProg (hlt' : row'.send.una.val < row'.send.max.val) :
@@ -7119,7 +7113,7 @@ private theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
   obtain ⟨tos, tosRun, tosEq⟩ := prepare_row_tx_tos now hd at_ row rows prep selected slot
   have actualEct : tx.ect = ((tos.val % 4 == 2) || (tos.val % 4 == 1)) := by
     rw [wireEct, tosEq]
-  obtain ⟨_, _, _, _, timer⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge sent
+  obtain ⟨_, _, _, _, timer, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge sent
   exact TcpLayerTopTimersRowEmitActive.ecn_sync_after_emit four matched core cursor
     (fun ect => prepare_row_tx_ect now hd at_ row rows prep selected slot (wireEct ▸ ect))
     (TcpLayerTopTimersRowEmitActive.ect_clears_cwr _ _ _ _ tosRun actualEct synBit newCount probeZero)
