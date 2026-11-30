@@ -301,7 +301,8 @@ theorem est_adv_cut_reaction_ok
       (Nat.lt_of_lt_of_le hiu env.una_le_max) env.una_le_max env.flight_le)
     hseg hc
   exact ⟨TcpLayerTopEceCutReaction.canReduce_of_row hmatch0 rfl
-      (TcpLayerTopEceCutReaction.lastAck_of_fin_unsent hmatch0 hft (Or.inl hfin_none)),
+      (fun h => absurd h (by
+        rw [TcpLayerTopEceCutReaction.lastAck_of_fin_unsent hmatch0 hft (Or.inl hfin_none)]; decide)),
     hece, hmay, hred⟩
 
 #print axioms est_adv_cut_reaction_ok
@@ -1020,7 +1021,8 @@ theorem est_quiet_cut_step_and_latch_tail
     set xq := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q none with hxq
     obtain ⟨h1, h2, h3, h4⟩ := TcpLayerTopEceCutReaction.canReduce_of_row
       (x := xq)
-      hmatch0 rfl (TcpLayerTopEceCutReaction.lastAck_of_fin_unsent hmatch0 hft (Or.inl hfin_none))
+      hmatch0 rfl (fun h => absurd h (by
+        rw [TcpLayerTopEceCutReaction.lastAck_of_fin_unsent hmatch0 hft (Or.inl hfin_none)]; decide))
     have hproj : proj (entries inc.log ++ Entry.received xq m ::
           optEntry optUrg (fun n => Entry.report xq.t (.urgent n))) =
         inc.proto ++ [Event.received xq] := by

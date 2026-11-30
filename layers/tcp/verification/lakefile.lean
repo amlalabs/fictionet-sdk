@@ -567,6 +567,18 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
+-- Phase 3 (close): class D on an advancing ACK (classD_adv_out) and its lowering-record pieces.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassDAdv
+-- Phase 3 (close): class D of CloseGoInputs, the ECN-Echo cut outside fast recovery.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassD
+-- Phase 3 (close): class S of CloseGoInputs (SND.UNA = ISS on CLOSING).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassS
+-- Phase 3 (close): class B on an ACK of nothing new (classB_nonadv_out).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassBNonadv
+-- Phase 3 (close): the advancing SACK entry of a CLOSE-WAIT / CLOSING / LAST-ACK row (entry_out).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoEntry
+-- Phase 3 (close): CloseGoInputs by ACK class.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoInputs
 -- Phase 2 (data): other_go's ESTABLISHED SACK entry on an ACK of nothing new (otherGoEstSackEntryStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoSackEntry
 -- Phase 2 (data): other_go's FIN-WAIT-1 / FIN-WAIT-2 ACK of nothing new (otherGoFinWaitSameStep_holds).

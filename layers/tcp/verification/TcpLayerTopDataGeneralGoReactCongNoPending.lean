@@ -277,7 +277,8 @@ theorem congestion_burst_ok {Secret : Type}
         | _, _ => 0).sum ≤ maxSmssInRange (tr ++ [Entry.congestion t c]) i' tr.length)
     (hcwr : reduced = true →
       ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
-      pendingAbort a (proj tr) = false ∧ lastAck a (proj tr) = false ∧
+      pendingAbort a (proj tr) = false ∧
+      (lastAck a (proj tr) = true → ourFinAcked a (proj tr) = false) ∧
       (timeWait a (proj tr) = false ∨ ∃ p x, proj tr = p ++ [.received x] ∧ t = x.t) ∧
       let tr1 := tr ++ [Entry.congestion t c]
       ∃ j < tr1.length,
@@ -333,12 +334,10 @@ theorem congestion_burst_ok {Secret : Type}
     have hev : EventOk net (cfgOf secret) a (proj (tr ++ [Entry.congestion t c]), .cwndReduced t) := by
       rw [hproj1]
       rcases htw with htw | ⟨p, x, hp, rfl⟩
-      · exact TcpLayerTopDataTickBurst.eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab
-          (fun h => by rw [hla] at h; cases h) htw
+      · exact TcpLayerTopDataTickBurst.eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab hla htw
       · have hvu := htr.2.2.2.2.1
         rw [hp] at hvu hend hrst hab hla ⊢
-        exact TcpLayerTopDataTickBurst.eventOk_cwndReduced_of_rx hvu hend hrst hab
-          (fun h => by rw [hla] at h; cases h)
+        exact TcpLayerTopDataTickBurst.eventOk_cwndReduced_of_rx hvu hend hrst hab hla
     have htr2 := endpointTraceUntimed_snoc_cwndReduced (t := t) htr1 htime1
       (TcpLayerTopDataTickBurst.proj_time_le_of_all htime1) hev
       htail1.1 htail1.2.1 htail1.2.2.1 htail1.2.2.2.1 htail1.2.2.2.2.1 htail1.2.2.2.2.2 hcause
