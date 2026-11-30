@@ -555,7 +555,7 @@ theorem peerFin_entry_marker_max
     {ack : U64}
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
-      c.state = .CloseWait)
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
@@ -565,7 +565,7 @@ theorem peerFin_entry_marker_max
     (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821) :
     c2.ecn.reduced_until = c.send.max := by
   have hntw : c.state ≠ .TimeWait := by
-    rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
+    rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -613,7 +613,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
-      c.state = .CloseWait)
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hseg : SegRel sg x.seg) (hsyn : x.seg.header.flags.syn = false)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -643,11 +643,11 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       (procInc inc (Entry.received x m :: ((TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++ TcpLayerTopDataProcBurst.optEntry pre (Entry.congestion t)) ++
         (Entry.lossDetected t lost :: Entry.congestion t cv ::
           TcpLayerTopDataProcBurst.optCwnd (pinEntryRed c c2 sg) t)))) := by
-  have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
-    rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
+    rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
   obtain ⟨hestL, hagr', -, -, -, hmax, -, sent, hece, hnocut, hcut, hhold, hmono, hfloor, hiss', -⟩ :=
-    peerFin_adv_ecn_steps env hm (hst.imp_right (Or.imp_right (Or.imp_right Or.inl))) hseg hgo
+    peerFin_adv_ecn_steps env hm hst hseg hgo
       (fun _ => hc2tw) hagr hsend hrtt hecn' hrt' (hbefore.imp id And.left) hcex hlift hadv huna'
   have hes0 : ∀ e ∈ ((TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++ TcpLayerTopDataProcBurst.optEntry pre (Entry.congestion t)) : List (Entry Msg)),
       TcpLayerTopDataGeneralGoAdvEcnRow.AdvQuiet e := by
@@ -704,7 +704,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     rw [hru2, peerFin_entry_marker_max env hst hgo hlift hadv hent hon hsaved]
     have hde := TcpLayerTier1.eceDataEnd_le_max c'.send
     have hmv : c'.send.max.val = c.send.max.val := by rw [hmax]
-    have hi := peerFin_iss_lt_dataEnd env hm (hst.imp_right (Or.imp_right (Or.imp_right Or.inl)))
+    have hi := peerFin_iss_lt_dataEnd env hm hst
       hfiniss hfinmax
     have hdc := TcpLayerTier1.eceDataEnd_le_max c.send
     exact Nat.max_le.mpr ⟨by omega, by omega⟩
