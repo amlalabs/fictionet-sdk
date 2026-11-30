@@ -10,7 +10,9 @@
 //! so it works on the first fragment of a packet too.
 
 use super::frames;
-use super::plan::{Carried, Carry, Renege, Scenario, Urgent, UrgentPointer, Wrap};
+use super::plan::{
+    Carried, Carry, Renege, Scenario, Shrink, ShrinkTo, TsJump, Urgent, UrgentPointer, Wrap,
+};
 use crate::link::Direction;
 use crate::wire::flag;
 
@@ -40,6 +42,17 @@ pub struct EdgeLog {
     /// Round 12: segments delivered to the stack under test carried as
     /// the connection's [`Carried`] says, and the frames that took.
     pub carried: (u32, u32),
+    /// Round 13: the peer's ACKs whose window field was cut.
+    pub shrunk: u32,
+    /// Round 13: the peer's segments whose `TSopt` the link took off.
+    pub ts_stripped: u32,
+    /// Round 13: the peer's segments with a `TSval` stepped forward.
+    pub ts_jumped: u32,
+    /// Round 13: the peer's RSTs lost.
+    pub rsts_lost: u32,
+    /// Round 13: segments delivered to the stack under test as IPv6
+    /// fragments with an overlap: (when, first octet, end of the data).
+    pub overlap6: Vec<(i64, u32, u32)>,
 }
 
 #[derive(Debug, Default)]
@@ -64,6 +77,22 @@ struct ConnEdge {
     renege_state: RenegeState,
     carry: Option<Carried>,
     carry_seen: u32,
+    shrink: Option<Shrink>,
+    ts_jump: Option<TsJump>,
+    rst_hold_us: Option<i64>,
+    /// The window scale each side's SYN offered (`[Out, In]`).
+    wscale: [Option<u8>; 2],
+    /// The peer's ACKs after its SYN.
+    peer_acks: u32,
+    /// The furthest octet the stack under test sent.
+    subject_max: Option<u32>,
+    /// When the peer first sent, and its first `TSval` stepped forward.
+    peer_first_at: Option<i64>,
+    jump_first: Option<u32>,
+    /// When the peer's first RST went.
+    rst_first_at: Option<i64>,
+    /// The sequence numbers already carried as overlapping fragments.
+    overlapped: Vec<u32>,
     log: EdgeLog,
 }
 
@@ -185,6 +214,93 @@ fn add32(frame: &mut [u8], t: usize, at: usize, by: u32) {
     patch(frame, t, t + 16, at, &v.to_be_bytes());
 }
 
+impl ConnEdge {
+    /// Round 13's rewrites of a frame going `d` (TCP header at `t`, with
+    /// data when `payload` > 0); gives whether the middlebox drops it.
+    fn round13_out(
+        &mut self,
+        d: Direction,
+        now: i64,
+        frame: &mut [u8],
+        t: usize,
+        payload: usize,
+        opts: &[(u8, usize)],
+    ) -> bool {
+        let flags = frame[t + 13];
+        let syn = flags & flag::SYN != 0;
+        let seq = get32(frame, t + 4);
+        if d == Direction::Out {
+            let fin = u32::from(flags & flag::FIN != 0);
+            let end = seq
+                .wrapping_add(payload as u32)
+                .wrapping_add(u32::from(syn))
+                .wrapping_add(fin);
+            if flags & flag::RST == 0 && self.subject_max.is_none_or(|m| after(end, m)) {
+                self.subject_max = Some(end);
+            }
+            return false;
+        }
+        self.peer_first_at.get_or_insert(now);
+        // A peer that lost the connection: its RSTs lost for a while.
+        if flags & flag::RST != 0
+            && let Some(hold) = self.rst_hold_us
+        {
+            let first = *self.rst_first_at.get_or_insert(now);
+            if now < first + hold {
+                self.log.rsts_lost += 1;
+                return true;
+            }
+        }
+        // The peer's clock steps forward.
+        if let Some(jump) = self.ts_jump
+            && self.peer_first_at.is_some_and(|f| now >= f + jump.after_us)
+            && let Some((_, at)) = opts
+                .iter()
+                .find(|(kind, at)| *kind == 8 && frame[at + 1] == 10)
+        {
+            let tsval = get32(frame, at + 2).wrapping_add(jump.by);
+            self.jump_first.get_or_insert(tsval);
+            patch(frame, t, t + 16, at + 2, &tsval.to_be_bytes());
+            self.log.ts_jumped += 1;
+        }
+        // The peer's window cut on a run of its ACKs.
+        if let Some(sh) = self.shrink
+            && !syn
+            && flags & flag::ACK != 0
+            && flags & flag::RST == 0
+        {
+            self.peer_acks += 1;
+            let k = self.peer_acks;
+            let from = u32::from(sh.from);
+            if k >= from && k < from + u32::from(sh.count) {
+                let window = u16::from_be_bytes([frame[t + 14], frame[t + 15]]);
+                let shift = match self.wscale {
+                    [Some(_), Some(s)] => u32::from(s.min(14)),
+                    _ => 0,
+                };
+                let cut = match sh.to {
+                    ShrinkTo::Zero => 0,
+                    ShrinkTo::Fraction(n) => window >> n.min(15),
+                    ShrinkTo::BelowSent => {
+                        let ack = get32(frame, t + 8);
+                        let room = self.subject_max.map_or(0, |m| m.wrapping_sub(ack));
+                        if room == 0 || room >= 1 << 31 {
+                            0
+                        } else {
+                            ((room / 2) >> shift).min(u32::from(window)) as u16
+                        }
+                    }
+                };
+                if cut < window {
+                    patch(frame, t, t + 16, t + 14, &cut.to_be_bytes());
+                    self.log.shrunk += 1;
+                }
+            }
+        }
+        false
+    }
+}
+
 impl Edge {
     /// The middlebox of `s`.
     #[must_use]
@@ -206,6 +322,16 @@ impl Edge {
                     renege_state: RenegeState::default(),
                     carry: c.extra.carry,
                     carry_seen: 0,
+                    shrink: c.extra.shrink,
+                    ts_jump: c.extra.ts_jump,
+                    rst_hold_us: c.extra.rst_hold_us,
+                    wscale: [None; 2],
+                    peer_acks: 0,
+                    subject_max: None,
+                    peer_first_at: None,
+                    jump_first: None,
+                    rst_first_at: None,
+                    overlapped: Vec::new(),
                     log: EdgeLog::default(),
                 })
                 .collect(),
@@ -258,6 +384,10 @@ impl Edge {
         let opts = options(frame, t);
         if syn {
             c.sack_offered[si] = opts.iter().any(|(kind, _)| *kind == 4);
+            c.wscale[si] = opts
+                .iter()
+                .find(|(kind, at)| *kind == 3 && frame[at + 1] == 3)
+                .map(|(_, at)| frame[at + 2]);
             if let Some((way, mss)) = c.mss
                 && way == d
                 && let Some((_, at)) = opts
@@ -360,7 +490,7 @@ impl Edge {
                 }
             }
         }
-        false
+        c.round13_out(d, now, frame, t, payload, &opts)
     }
 
     /// A frame delivered going `d` (to the side that sends going the other
@@ -394,6 +524,18 @@ impl Edge {
                     .find(|(kind, at)| *kind == 8 && frame[at + 1] == 10)
             {
                 add32(frame, t, at + 6, 0u32.wrapping_sub(off));
+            }
+            // Round 13: a TSecr echoing a TSval stepped forward goes back
+            // to the peer as the peer sent it.
+            let c = &self.conns[k];
+            if rx == index(Direction::In)
+                && let (Some(jump), Some(first)) = (c.ts_jump, c.jump_first)
+                && let Some((_, at)) = opts
+                    .iter()
+                    .find(|(kind, at)| *kind == 8 && frame[at + 1] == 10)
+                && !after(first, get32(frame, at + 6))
+            {
+                add32(frame, t, at + 6, 0u32.wrapping_sub(jump.by));
             }
             return;
         }
@@ -501,7 +643,7 @@ impl Edge {
         clippy::many_single_char_names,
         reason = "each carry in its order"
     )]
-    pub fn carry_in(&mut self, frame: Vec<u8>) -> Vec<Vec<u8>> {
+    pub fn carry_in(&mut self, now: i64, frame: Vec<u8>) -> Vec<Vec<u8>> {
         let Some((t, _)) = tcp_at(&frame) else {
             return vec![frame];
         };
@@ -607,6 +749,39 @@ impl Edge {
                 };
                 opts.push(0);
                 vec![v4_with_options(p, &opts)]
+            }
+            (Carry::Overlap(size, same), _) => {
+                // Past any TCP header (60 octets at most), so the overlap
+                // is in the data; each segment only the first time.
+                let size = usize::from(size).max(72) / 8 * 8;
+                let seq = u32::from_be_bytes([tcp[4], tcp[5], tcp[6], tcp[7]]);
+                let mut pieces = frames::cut(&tcp, size);
+                if pieces.len() < 2 || c.overlapped.contains(&seq) {
+                    return vec![frame];
+                }
+                c.overlapped.push(seq);
+                let last = pieces.len() - 1;
+                let start = pieces[last].offset - 8;
+                let end = (pieces[last].offset + 8).min(tcp.len());
+                let mut data = tcp[start..end].to_vec();
+                if !same {
+                    for b in &mut data {
+                        *b ^= 0x5a;
+                    }
+                }
+                pieces.insert(
+                    last,
+                    frames::Piece {
+                        offset: start,
+                        data,
+                        more: end < tcp.len(),
+                    },
+                );
+                if v6 && tcp.len() > doff {
+                    let data_end = seq.wrapping_add((tcp.len() - doff) as u32);
+                    c.log.overlap6.push((now, seq, data_end));
+                }
+                frames::fragments(v.src, v.dst, 6, id, &pieces)
             }
             _ => return vec![frame],
         };
@@ -776,7 +951,7 @@ mod tests {
                 s.conns[0].peer_port = 2;
                 s.conns[0].extra.carry = Some(Carried { carry, every: 1 });
                 let mut edge = Edge::new(&s);
-                let out = edge.carry_in(frame.clone());
+                let out = edge.carry_in(0, frame.clone());
                 let mut whole = reassembled(&out);
                 if matches!(carry, Carry::Chain(_)) {
                     let len = 8 * (usize::from(whole[1]) + 1);
@@ -823,8 +998,194 @@ mod tests {
             s.conns[0].peer_port = 2;
             s.conns[0].extra.carry = Some(Carried { carry, every: 1 });
             let mut edge = Edge::new(&s);
-            let out = edge.carry_in(frame.clone());
+            let out = edge.carry_in(0, frame.clone());
             assert_eq!(reassembled(&out), tcp, "{carry:?}");
+        }
+    }
+
+    /// Round 13: a frame of connection 0 (ports 1 and 2), from the peer
+    /// (`In`) or the stack under test, over IPv4.
+    fn r13_frame(
+        d: Direction,
+        seq: u32,
+        ack: u32,
+        flags: u8,
+        window: u16,
+        ts: Option<(u32, u32)>,
+        len: usize,
+    ) -> Vec<u8> {
+        let (sport, dport, src, dst) = if d == Direction::In {
+            (2, 1, "10.0.0.2", "10.0.0.1")
+        } else {
+            (1, 2, "10.0.0.1", "10.0.0.2")
+        };
+        let src: std::net::IpAddr = src.parse().unwrap();
+        let dst: std::net::IpAddr = dst.parse().unwrap();
+        let options = ts.map_or_else(Vec::new, |(v, e)| {
+            let mut o = vec![1, 1, 8, 10];
+            o.extend_from_slice(&v.to_be_bytes());
+            o.extend_from_slice(&e.to_be_bytes());
+            o
+        });
+        let seg = frames::Seg {
+            sport,
+            dport,
+            seq,
+            ack,
+            flags,
+            window,
+            payload: vec![7; len],
+            options,
+        };
+        let tcp = frames::tcp(src, dst, &seg);
+        let packet = frames::ip_packet(src, dst, 6, &tcp, frames::Ip4::default());
+        frames::ethernet([2; 6], [1; 6], &packet)
+    }
+
+    fn r13_edge(set: impl FnOnce(&mut crate::dst::plan::Extra)) -> Edge {
+        let mut s = crate::dst::plan::generate(1, 0);
+        s.conns.truncate(1);
+        s.conns[0].subject_port = 1;
+        s.conns[0].peer_port = 2;
+        s.conns[0].extra = crate::dst::plan::Extra::default();
+        set(&mut s.conns[0].extra);
+        Edge::new(&s)
+    }
+
+    fn checksum_ok(frame: &[u8]) -> bool {
+        let p = frames::ip_of(frame);
+        let v = frames::view(p).unwrap();
+        let t = &p[v.header..];
+        let mut sum = crate::wire::sum(crate::wire::pseudo(v.src, v.dst, 6, t.len()), t);
+        while sum > 0xffff {
+            sum = (sum & 0xffff) + (sum >> 16);
+        }
+        sum == 0xffff
+    }
+
+    fn window_of(frame: &[u8]) -> u16 {
+        let t = frames::ETH + 20;
+        u16::from_be_bytes([frame[t + 14], frame[t + 15]])
+    }
+
+    #[test]
+    fn a_shrink_cuts_the_window_of_a_run_of_the_peers_acks() {
+        // Round 13: the 2nd and 3rd ACK after the SYN offer window 0.
+        let mut edge = r13_edge(|x| {
+            x.shrink = Some(Shrink {
+                from: 2,
+                count: 2,
+                to: ShrinkTo::Zero,
+            });
+        });
+        let windows: Vec<u16> = (0..4)
+            .map(|k| {
+                let mut f = r13_frame(Direction::In, 100, 500 + k, flag::ACK, 4000, None, 0);
+                assert!(!edge.outbound(Direction::In, 0, &mut f));
+                assert!(checksum_ok(&f));
+                window_of(&f)
+            })
+            .collect();
+        assert_eq!(windows, vec![4000, 0, 0, 4000]);
+        // Below what was sent: the right edge halfway between SEG.ACK and
+        // the furthest octet sent (no window scale).
+        let mut edge = r13_edge(|x| {
+            x.shrink = Some(Shrink {
+                from: 1,
+                count: 1,
+                to: ShrinkTo::BelowSent,
+            });
+        });
+        let mut data = r13_frame(Direction::Out, 1000, 100, flag::ACK, 9000, None, 1000);
+        edge.outbound(Direction::Out, 0, &mut data);
+        let mut ack = r13_frame(Direction::In, 100, 1200, flag::ACK, 5000, None, 0);
+        edge.outbound(Direction::In, 1, &mut ack);
+        assert_eq!(window_of(&ack), 400);
+        assert!(checksum_ok(&ack));
+        assert_eq!(edge.logs()[0].shrunk, 1);
+    }
+
+    #[test]
+    fn a_ts_jump_steps_the_peers_tsval_and_moves_its_echo_back() {
+        let by = 1 << 20;
+        let mut edge = r13_edge(|x| {
+            x.ts_jump = Some(TsJump { after_us: 100, by });
+        });
+        let tsval = |f: &[u8]| get32(f, frames::ETH + 20 + 24);
+        let tsecr = |f: &[u8]| get32(f, frames::ETH + 20 + 28);
+        let mut before = r13_frame(Direction::In, 1, 1, flag::ACK, 100, Some((10, 5)), 0);
+        edge.outbound(Direction::In, 0, &mut before);
+        assert_eq!(tsval(&before), 10);
+        let mut later = r13_frame(Direction::In, 1, 1, flag::ACK, 100, Some((20, 5)), 0);
+        edge.outbound(Direction::In, 200, &mut later);
+        assert_eq!(tsval(&later), 20 + by);
+        assert!(checksum_ok(&later));
+        // The stack under test's echoes, delivered to the peer.
+        let mut echo_new = r13_frame(Direction::Out, 1, 1, flag::ACK, 100, Some((7, 20 + by)), 0);
+        edge.inbound(Direction::Out, &mut echo_new);
+        assert_eq!(tsecr(&echo_new), 20);
+        assert!(checksum_ok(&echo_new));
+        let mut echo_old = r13_frame(Direction::Out, 1, 1, flag::ACK, 100, Some((7, 10)), 0);
+        edge.inbound(Direction::Out, &mut echo_old);
+        assert_eq!(tsecr(&echo_old), 10);
+        assert_eq!(edge.logs()[0].ts_jumped, 1);
+    }
+
+    #[test]
+    fn the_peers_rsts_are_lost_for_the_hold_after_its_first() {
+        let mut edge = r13_edge(|x| x.rst_hold_us = Some(1000));
+        let lost: Vec<bool> = [0, 500, 999, 1000, 5000]
+            .into_iter()
+            .map(|now| {
+                let mut f = r13_frame(Direction::In, 1, 0, flag::RST, 0, None, 0);
+                edge.outbound(Direction::In, now, &mut f)
+            })
+            .collect();
+        assert_eq!(lost, vec![true, true, true, false, false]);
+        let mut ack = r13_frame(Direction::In, 1, 1, flag::ACK, 100, None, 0);
+        assert!(!edge.outbound(Direction::In, 10, &mut ack));
+        assert_eq!(edge.logs()[0].rsts_lost, 3);
+    }
+
+    #[test]
+    fn an_overlap_carry_adds_a_fragment_across_the_last_boundary_once_per_segment() {
+        let seg = frames::Seg {
+            sport: 2,
+            dport: 1,
+            seq: 7,
+            ack: 9,
+            flags: flag::ACK,
+            window: 100,
+            payload: (0..1200).map(|i| i as u8).collect(),
+            ..frames::Seg::default()
+        };
+        for (src, dst, same) in [
+            ("10.0.0.2", "10.0.0.1", true),
+            ("fd00::2", "fd00::1", true),
+            ("fd00::2", "fd00::1", false),
+        ] {
+            let src: std::net::IpAddr = src.parse().unwrap();
+            let dst: std::net::IpAddr = dst.parse().unwrap();
+            let tcp = frames::tcp(src, dst, &seg);
+            let packet = frames::ip_packet(src, dst, 6, &tcp, frames::Ip4::default());
+            let frame = frames::ethernet([2; 6], [1; 6], &packet);
+            let mut edge = r13_edge(|x| {
+                x.carry = Some(Carried {
+                    carry: Carry::Overlap(256, same),
+                    every: 1,
+                });
+            });
+            let out = edge.carry_in(5, frame.clone());
+            // 1220 octets of TCP in pieces of 256: 5, and the overlap.
+            assert_eq!(out.len(), 6, "{src} {same}");
+            let again = edge.carry_in(6, frame.clone());
+            assert_eq!(again, vec![frame.clone()], "the same segment once only");
+            let log = &edge.logs()[0];
+            if src.is_ipv6() {
+                assert_eq!(log.overlap6, vec![(5, 7, 7 + 1200)]);
+            } else {
+                assert_eq!(log.overlap6, Vec::new());
+            }
         }
     }
 }

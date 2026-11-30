@@ -672,6 +672,41 @@ struct Link {
     strips: Vec<(u16, u16, Direction, Strip)>,
     /// ICMP errors the link's router owes: (direction, frame).
     owed: Vec<(Direction, Vec<u8>)>,
+    /// Round 13: the peer's segments that lose their `TSopt` on the way
+    /// to the stack under test, per connection.
+    ts_strips: Vec<TsStrip>,
+}
+
+/// Round 13: `TSopt` taken off the first sending of every `every`-th
+/// segment the peer sends after its SYN (RFC 7323 3.2).
+#[derive(Debug, Clone)]
+struct TsStrip {
+    conn: usize,
+    ports: (u16, u16),
+    every: u32,
+    seen: u32,
+    sent: Vec<(u32, usize)>,
+    stripped: u32,
+}
+
+/// Writes NOPs over the `TSopt` of a segment that is no SYN or RST;
+/// gives whether there was one.
+fn strip_tsopt(frame: &mut [u8]) -> bool {
+    let Some(v) = frames::view(frames::ip_of(frame)) else {
+        return false;
+    };
+    let at = frames::ETH + v.header;
+    if frame.len() < at + 20 || frame[at + 13] & (flag::SYN | flag::RST) != 0 {
+        return false;
+    }
+    strip_options(
+        frame,
+        Strip {
+            timestamps: true,
+            wscale: false,
+            sack: false,
+        },
+    )
 }
 
 const fn index(d: Direction) -> usize {
@@ -780,6 +815,7 @@ impl Link {
     }
 
     /// Puts `frame` on the link going `d` at `now`; gives whether it was lost.
+    #[allow(clippy::too_many_lines, reason = "each thing the link does, in order")]
     fn send(&mut self, d: Direction, now: i64, mut frame: Vec<u8>) -> bool {
         // Only a SYN without ACK: its receiver then sees no offer, and its
         // SYN,ACK offers nothing back (RFC 7323 2.2, 3.2; RFC 2018 2), so
@@ -795,6 +831,28 @@ impl Link {
                 .collect();
             for s in strips {
                 strip_options(&mut frame, s);
+            }
+        }
+        if d == Direction::In
+            && let Some((sport, dport, flags)) = tcp_ports(&frame)
+            && flags & (flag::SYN | flag::RST) == 0
+            && let Some(st) = self
+                .ts_strips
+                .iter_mut()
+                .find(|st| st.ports == (sport, dport))
+        {
+            let p = frames::ip_of(&frame);
+            let key = frames::view(p).map_or((0, 0), |v| {
+                let t = v.header;
+                let seq = u32::from_be_bytes([p[t + 4], p[t + 5], p[t + 6], p[t + 7]]);
+                (seq, p.len() - t)
+            });
+            if !st.sent.contains(&key) {
+                st.sent.push(key);
+                st.seen += 1;
+                if st.seen % st.every.max(1) == 0 && strip_tsopt(&mut frame) {
+                    st.stripped += 1;
+                }
             }
         }
         if tcp_ports(&frame).is_some() && self.out_now(now, d) {
@@ -1317,6 +1375,21 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             })
             .collect(),
         owed: Vec::new(),
+        ts_strips: scenario
+            .conns
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                c.extra.ts_strip.map(|every| TsStrip {
+                    conn: i,
+                    ports: (c.peer_port, c.subject_port),
+                    every: u32::from(every),
+                    seen: 0,
+                    sent: Vec::new(),
+                    stripped: 0,
+                })
+            })
+            .collect(),
     };
     if let Err(e) = peer.prepare(scenario) {
         for slot in &mut out.peer_error {
@@ -1466,7 +1539,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             log_delivered(&mut out, now, Direction::In, &frame, shown);
             edge.inbound(Direction::In, &mut frame);
             // Round 12: the network may carry it as more than one frame.
-            for f in edge.carry_in(frame) {
+            for f in edge.carry_in(now, frame) {
                 subject.receive(f);
             }
         }
@@ -1625,6 +1698,11 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
     }
     out.subject = apps.sides;
     out.edge = edge.logs();
+    for st in &link.ts_strips {
+        if let Some(log) = out.edge.get_mut(st.conn) {
+            log.ts_stripped = st.stripped;
+        }
+    }
     out.elapsed = now;
     out.outages = link.outages.iter().map(|(s, e, _)| (*s, *e)).collect();
     out.port_unreachables(scenario);
@@ -2176,5 +2254,84 @@ mod tests {
         };
         let sent = [frame(flag::ACK, 843_153_104), frame(flag::RST, 0)];
         assert_eq!(last_tsval(&sent), Some(843_153_104));
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "the link and four segments")]
+    fn the_link_takes_tsopt_off_the_first_sending_of_every_nth_peer_segment() {
+        // Round 13: every 2nd segment the peer sends after its SYN loses
+        // its TSopt, the first time it goes only; a resend keeps it.
+        let mut link = Link {
+            chaos: Chaos {
+                delay_us: 0,
+                jitter_us: 0,
+                loss_ppm: 0,
+                dup_ppm: 0,
+                hold_ppm: 0,
+                hold_us: 0,
+                until: 0,
+            },
+            rng: Rng::new(1),
+            order: 0,
+            queues: [Vec::new(), Vec::new()],
+            outages: Vec::new(),
+            mtu: 1500,
+            strips: Vec::new(),
+            owed: Vec::new(),
+            ts_strips: vec![TsStrip {
+                conn: 0,
+                ports: (2, 1),
+                every: 2,
+                seen: 0,
+                sent: Vec::new(),
+                stripped: 0,
+            }],
+        };
+        let src: IpAddr = "10.0.0.2".parse().unwrap();
+        let dst: IpAddr = "10.0.0.1".parse().unwrap();
+        let mut options = vec![1, 1, 8, 10];
+        options.extend_from_slice(&[0, 0, 0, 9, 0, 0, 0, 4]);
+        for seq in [1, 101, 201, 101] {
+            let seg = Seg {
+                sport: 2,
+                dport: 1,
+                seq,
+                ack: 1,
+                flags: flag::ACK,
+                window: 100,
+                payload: vec![3; 100],
+                options: options.clone(),
+            };
+            let packet = frames::ip_packet(
+                src,
+                dst,
+                6,
+                &frames::tcp(src, dst, &seg),
+                frames::Ip4::default(),
+            );
+            assert!(!link.send(Direction::In, 0, frames::ethernet([2; 6], [1; 6], &packet)));
+        }
+        let stamped: Vec<(u32, bool)> = link
+            .due(Direction::In, 0)
+            .into_iter()
+            .map(|(f, _)| {
+                let Some(wire::Frame {
+                    packet: Packet::Ip(ip),
+                    ..
+                }) = wire::parse(&f)
+                else {
+                    panic!("an IP frame");
+                };
+                let Transport::Tcp(t) = ip.transport else {
+                    panic!("TCP");
+                };
+                (t.seq, t.options.timestamps.is_some())
+            })
+            .collect();
+        assert_eq!(
+            stamped,
+            vec![(1, true), (101, false), (201, true), (101, true)]
+        );
+        assert_eq!(link.ts_strips[0].stripped, 1);
     }
 }
