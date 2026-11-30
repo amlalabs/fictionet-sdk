@@ -1410,7 +1410,7 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -1428,12 +1428,12 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
         entryReaction c' t reduced))) := by
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
-  exact adv_cong_sync_of_ack_view_entry lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
-    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) view cold
+      hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
+  exact adv_cong_sync_of_ack_view_entry lwB lwE env hm hseg hack hgo hest.hasFourTuple
+    (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) view cold
     agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hent hsaved hbudget
 
 #print axioms adv_cong_sync_slice_entry
@@ -1488,7 +1488,7 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -1510,7 +1510,7 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
           entryReaction c' t reduced)))) := by
   have hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821 := by
     intro hF
-    have hft : HasFourTuple c.state := by rw [hest]; trivial
+    have hft : HasFourTuple c.state := hest.hasFourTuple
     have hestL : established inc.agreed inc.proto = true := by
       have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
         have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
