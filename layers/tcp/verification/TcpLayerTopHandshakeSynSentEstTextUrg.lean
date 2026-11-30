@@ -923,6 +923,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
     hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
+    (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   have matchedAfter := matchedOf hnine
   -- The host fields `arrive_text` keeps, and the urgent report it queued.
   obtain ⟨frame, -⟩ := TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host _ _ _ _ textRun
@@ -1584,6 +1585,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
     hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
+    (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   have matchedAfter := matchOf hnine
   -- The host fields `arrive_text` keeps, and the urgent report it queued.
   obtain ⟨frame, -⟩ := TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host _ _ _ _ textRun

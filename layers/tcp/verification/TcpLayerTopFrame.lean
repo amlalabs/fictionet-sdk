@@ -465,7 +465,7 @@ def Fld.all : List Fld :=
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
-    .syn_unacked_syn_acks]
+    .syn_unacked_syn_acks, .syn_ack_ts_stamps]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
@@ -482,6 +482,7 @@ def Fld.offIn : Fld → conn.State → Bool
     | _ => true
   | .syn_unacked_no_text, s => match s with | .FinWait1 => false | _ => true
   | .syn_unacked_fin_sent, s => match s with | .FinWait1 | .Closing => false | _ => true
+  | .syn_ack_ts_stamps, s => match s with | .Closed | .Listen => true | _ => false
   | .syn_ack_peer_sync, s => match s with | .SynReceived | .FinWait1 => false | _ => true
   | .tw_una_max, s | .tw_retransmit_clear, s => match s with | .TimeWait => false | _ => true
   | .cubic_sync, s => match s with | .Closed | .Listen | .TimeWait => true | _ => false
@@ -564,6 +565,10 @@ theorem Fld.off_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
   case cubic_sync =>
     cases state : row.state <;> rw [state] at h <;> simp [Fld.offIn] at h <;>
       simp [Fld.holds, rowCubicSync, state, HasFourTuple]
+  case syn_ack_ts_stamps =>
+    dsimp only [Fld.holds]
+    intro hft
+    cases hs : row.state <;> rw [hs] at h hft <;> simp [Fld.offIn] at h <;> simp [HasFourTuple] at hft
   all_goals first
     | exact absurd h Bool.false_ne_true
     | (dsimp only [Fld.holds]

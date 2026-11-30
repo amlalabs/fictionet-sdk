@@ -1451,15 +1451,51 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       syn_recv_crossing_offer := fun _ hcr => by
         exfalso; apply hcr; simp [hrf.send_cold, conn.SendCold.EMPTY]
       agreed_scaling_sync := fun _ _ => by
-        rw [hrf.agreed_scaling, hproto_eq]
-        simp [peerSyns, rxs, Event.rx?, hy_initial, hy_proc, Segment.isSynAck, hy_ack,
-          withPrefix, withPrefixAux]
-        rw [hy_seg]
+        have hpss : peerSyns cNew.proto = [segSpec] := by
+          rw [hproto_eq]
+          simp [peerSyns, rxs, Event.rx?, hy_initial, hy_proc, Segment.isSynAck, hy_ack,
+            withPrefix, withPrefixAux]
+          exact hy_seg
         have choice : decoded.options.window_scale.map (·.val) = segSpec.wsValues.head? := by
           rw [TcpSegmentRfc.wsValues_eq]
           exact hrep.ws
-        cases hs : decoded.options.window_scale <;> cases hv : segSpec.wsValues <;>
-          simp [hs, hv] at choice ⊢
+        rw [hpss]
+        refine ⟨?_, fun hon => ?_, fun hst_on => ?_⟩
+        · rw [hrf.agreed_scaling]
+          cases hs : decoded.options.window_scale <;> cases hv : segSpec.wsValues <;>
+            simp [hs, hv] at choice ⊢
+        · rw [hrf.agreed_scaling] at hon
+          cases hs : decoded.options.window_scale with
+          | none => rw [hs] at hon; cases hon
+          | some w =>
+            have hmem : w.val ∈ segSpec.wsValues := by
+              rw [hs] at choice
+              cases hv : segSpec.wsValues with
+              | nil => rw [hv] at choice; cases choice
+              | cons h t =>
+                rw [hv] at choice
+                simp only [Option.map_some, List.head?_cons, Option.some.injEq] at choice
+                rw [choice]; exact List.mem_cons_self
+            refine ⟨segSpec, List.mem_singleton_self _, w.val, hmem, ?_⟩
+            rw [hrf.agreed_send_shift, hs]
+            rfl
+        · rw [hrf.agreed_stamps] at hst_on
+          have hsome : seg.stamps.isSome = true := by
+            cases h : seg.stamps.isSome
+            · simp [h] at hst_on
+            · rfl
+          have tsChoice : decoded.options.timestamps.map TcpSegmentRfc.tsPair =
+              segSpec.tsValues.head? := by
+            rw [TcpSegmentRfc.tsValues_eq]
+            exact hrep.ts
+          rw [hseg_stamps] at hsome
+          cases hdo : decoded.options.timestamps with
+          | none => rw [hdo] at hsome; cases hsome
+          | some ts =>
+            rw [hdo] at tsChoice
+            cases hv : segSpec.tsValues with
+            | nil => rw [hv] at tsChoice; cases tsChoice
+            | cons _ _ => simp [hv]
       agreed_sack_sync := fun _ _ _ => by
         rw [hproto_eq, hps_new, hos_new]
         refine ⟨?_, fun _ hne => absurd rfl hne⟩
@@ -1667,6 +1703,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         obtain rfl := List.mem_singleton.mp member
         rcases kind with impossible | impossible <;> cases impossible
       early_fin_below_edge := fun _ _ => Or.inl (by simp [hrf.recv_cold, conn.RecvCold.EMPTY])
+      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto_eq, hos_new])
       syn_unacked_fin_sent := fun _ _ h => by rw [hrf.state] at h; rcases h with h | h <;> cases h
       syn_unacked_syn_acks := fun _ _ _ _ s hs => by rw [hproto_eq, hos_new] at hs; cases hs
       syn_unacked_no_text := fun _ _ _ => by rw [hrf.send_buffer]
@@ -3037,7 +3074,11 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).2.1,
           by rw [hdl_proto]; exact htp02.probes_le.trans (hrmi.alive_sync h4t).1,
-          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf⟩,
+          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf,
+          fun s0 hf => by
+            rw [hdl_proto] at hf
+            rw [hOldAgreed, oldAgreed.2.2.2.1]
+            exact (hrmi.syn_ack_ts_stamps h4t s0 hf).2⟩,
           Or.inl ⟨hrf.isn, hrf.send_max.trans hrf.send_iss.symm⟩⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,

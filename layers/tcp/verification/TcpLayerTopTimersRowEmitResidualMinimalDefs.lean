@@ -535,8 +535,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
         TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
       le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true
   -- 4. First passive `<SYN,ACK>` / reopen initial `<SYN>` clauses:
-  hprev_syn_ack_ts : ∀ first, (txs inc.proto).find? (fun u => u.seg.isSynAck) = some first →
-    (!first.seg.tsValues.isEmpty) = inc.agreed.tsOk
   hfirst_syn_ack_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
     seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, peerInitialSyn inc.proto = some syn →
@@ -554,13 +552,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
   hack_allow : bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = false →
     0 < (ackAllowance inc.agreed inc.proto).1
-  hag' :
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
-    AgreedOk (rowNet row.ends.network).version
-      (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.sent tx]) inc.agreed
   hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs
   hsend :
     let tx : Tx :=

@@ -69,6 +69,21 @@ theorem synAckInc_proto :
 
 end
 
+/-- A SYN-SENT row has sent no SYN,ACK (`syn_ack_ts_stamps`), and the SYN,ACK it takes sends
+none, so the field holds for any row and Agreed after it. -/
+theorem synAck_syn_ack_ts_stamps {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent) :
+    TcpLayerTopFrame.Fld.syn_ack_ts_stamps.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+  dsimp only [TcpLayerTopFrame.Fld.holds]
+  intro _ s hf
+  rw [synAckInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx] at hf
+  exact ((hm.syn_ack_ts_stamps (by rw [hst]; trivial) s hf).1 hst).elim
+
 /-! ## Readings of the log with the burst appended -/
 
 section

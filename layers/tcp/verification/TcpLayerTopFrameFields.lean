@@ -103,6 +103,7 @@ inductive Fld where
   | syn_unacked_fin_sent
   | early_fin_below_edge
   | syn_unacked_syn_acks
+  | syn_ack_ts_stamps
   deriving DecidableEq, Repr
 
 section
@@ -184,7 +185,12 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false)
   | .agreed_scaling_sync => HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
-      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true)
+      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+    (row.agreed.scaling = conn.Scaling.On →
+      ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto, ∃ sc ∈ ps.wsValues,
+        row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+    (row.agreed.stamps = conn.Stamps.On →
+      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
   | .agreed_sack_sync => HasFourTuple row.state → row.state ≠ .SynSent → row.state ≠ .TimeWait →
     (row.agreed.sack = conn.Sack.On ↔
       (TcpProtoSpec.peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
@@ -559,6 +565,10 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     row.state ≠ .SynSent → crossingSyns inc.proto = false →
     ∀ s ∈ ourSyns inc.proto, s.isSynAck = true ∧
       (s.wsValues.isEmpty = true ↔ row.agreed.scaling = conn.Scaling.Off)
+  | .syn_ack_ts_stamps => HasFourTuple row.state →
+    ∀ s, (TcpProtoSpec.ourSyns inc.proto).find? (·.isSynAck) = some s →
+      row.state ≠ .SynSent ∧
+      (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false)
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -583,7 +593,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
-      h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks
+      h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps
       ]
   · intro h
     exact ⟨
@@ -605,7 +615,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
-      h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks
+      h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks, h Fld.syn_ack_ts_stamps
       ⟩
 
 /-- Field `f` of a match. -/
@@ -619,6 +629,7 @@ theorem rowMatchesInc_ofFields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ∀ f : Fld, f.holds lwB lwE l nm row inc) : RowMatchesInc lwB lwE l nm row inc :=
   (rowMatchesInc_iff lwB lwE l nm row inc).mpr h
+
 
 end
 

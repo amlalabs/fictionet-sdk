@@ -663,14 +663,24 @@ theorem crossing_rcv_sync (hnp : NoProc inc.proto)
 the one peer SYN, carries Window Scale (RFC 7323 section 2.2). -/
 theorem crossing_agreed_scaling_sync (hnp : NoProc inc.proto) (hact : x.d.action = .process)
     (hsyn : x.seg.isSyn = true)
-    (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false) :
+    (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false)
+    (hshift : row'.agreed.scaling = conn.Scaling.On →
+      ∃ sc ∈ x.seg.wsValues, row'.agreed.send_shift.val = effectiveShift sc)
+    (hts : row'.agreed.stamps = conn.Stamps.On → x.seg.tsValues ≠ []) :
     Fld.agreed_scaling_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _ _
   rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
-  have e : ([x.seg].any fun s => !s.wsValues.isEmpty) = !x.seg.wsValues.isEmpty := by simp
-  rw [e, hscale]
-  cases x.seg.wsValues.isEmpty <;> simp
+  refine ⟨?_, fun hon => ?_, fun hst => ?_⟩
+  · have e : ([x.seg].any fun s => !s.wsValues.isEmpty) = !x.seg.wsValues.isEmpty := by simp
+    rw [e, hscale]
+    cases x.seg.wsValues.isEmpty <;> simp
+  · obtain ⟨sc, hsc, h⟩ := hshift hon
+    exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h⟩
+  · have hne := hts hst
+    cases hv : x.seg.tsValues with
+    | nil => exact absurd hv hne
+    | cons _ _ => simp [hv]
 
 /-- `agreed_sack_sync`: SACK is on exactly when the crossing `<SYN>`, the one
 peer SYN, permits it (RFC 2018 section 2); our SYNs, all sent in SYN-SENT,
@@ -860,6 +870,9 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hopen : row'.opened = conn.Opened.Active) (htw : row'.reopen.from_tw = false)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true)
     (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false)
+    (hshift : row'.agreed.scaling = conn.Scaling.On →
+      ∃ sc ∈ x.seg.wsValues, row'.agreed.send_shift.val = effectiveShift sc)
+    (hts : row'.agreed.stamps = conn.Stamps.On → x.seg.tsValues ≠ [])
     (hsack : row'.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true)
     (hrepair : row'.congestion.repair = .Sack → row'.agreed.sack = .On)
     (hsm : row'.agreed.send_mss.val ≤
@@ -904,7 +917,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl
+    rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -916,7 +929,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       hstart).2.2.1
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
       hstart).2.2.2
-  · exact crossing_agreed_scaling_sync hnp hact hsyn hscale
+  · exact crossing_agreed_scaling_sync hnp hact hsyn hscale hshift hts
   · exact crossing_agreed_sack_sync hm hst hnp hact hsyn hsack
   · exact fun _ => hrepair
   · exact crossing_live_sync hm hst hsent hst' hact hph'
@@ -966,6 +979,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
           · simp at h)) hoffer
   · exact fun _ _ => Or.inl hefar
   · exact crossing_syn_unacked_syn_acks hnp hact hinit hv
+  · exact TcpLayerTopInv.syn_ack_ts_stamps_of_synSent hm hst (by rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
 
 end
 
