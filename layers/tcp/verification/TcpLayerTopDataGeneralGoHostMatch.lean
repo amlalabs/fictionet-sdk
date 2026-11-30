@@ -595,7 +595,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     · rw [m, s_fin]
       rcases hmatch0.early_fin_below_edge hft hrf with h | ⟨_, h⟩
       · exact Or.inl h
-      · exact Or.inr ⟨(by rw [stateText]; exact hnss), (by rw [e6]; exact h)⟩
+      · exact Or.inr ⟨(stateText.takesText hest).ne_synSent, (by rw [e6]; exact h)⟩
     · exact Or.inl m
   by_cases hsyn_fin : f = .syn_unacked_fin_sent
   · subst f
