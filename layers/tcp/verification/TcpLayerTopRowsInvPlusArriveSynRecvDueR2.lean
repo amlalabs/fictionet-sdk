@@ -100,6 +100,8 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       s0.clock = effNow s now ∧ s0.owed = s.owed ∧ s0.owed_len = s.owed_len ∧
       RowsInv mem laws config key s0 cs0
         (l ++ (if now > s.clock then [.clockTick now.val] else [])) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ (if now > s.clock then [.clockTick now.val] else []))) cs0 ∧
       Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
         ok (some slot) ∧
       SlotSome mem s0 slot row ∧
@@ -227,7 +229,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       hfind notReset
   exact ⟨sg, wireSeg, ce, cs, s0, after, current, closed, clockEvents ++ tickEvents, hsg, hign_sg,
     ceRead, hrec_raw, hseg_hdr, hcontrol, by rw [heff_val]; exact Nat.le_max_left _ _, heff_clk,
-    hs0_clk_eq, hs0_owed, hs0_owed_len, s0RowsPlus.1, hfind_s0, hslot_s0, htick, hframe,
+    hs0_clk_eq, hs0_owed, hs0_owed_len, s0RowsPlus.1, steppedReads, hfind_s0, hslot_s0, htick, hframe,
     hslot_after, hafter_clk, by simpa only [List.append_assoc] using afterPlus, hAt, hOT, hpublic,
     outcome, branch ⟨hnoIdle, hret, hr2⟩⟩
 
@@ -335,7 +337,7 @@ theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
     hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hnotSaved, hnotPassive⟩
   obtain ⟨sg, _, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead, _, _,
-    hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows, hfind_s0, hslot_s0,
+    hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows, _, hfind_s0, hslot_s0,
     htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt, hOT, hpublic, outcome, branch⟩ :=
     synRecv_due_r2_after H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake
       hnoIdle hret hr2
@@ -384,7 +386,7 @@ theorem synRecv_due_r2_time_wait_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
     hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hsaved⟩
   obtain ⟨sg, wireSeg, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead,
-    hrec_raw, hseg_hdr, hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows,
+    hrec_raw, hseg_hdr, hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows, _,
     hfind_s0, hslot_s0, htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt, hOT, hpublic,
     outcome, branch⟩ :=
     synRecv_due_r2_after H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake
