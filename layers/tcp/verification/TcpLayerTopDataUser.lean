@@ -134,6 +134,66 @@ theorem update_step_spec {B E : Type}
   rw [hstv, cast_usize_u64, hhalfv, Slice.len_val]
   rfl
 
+/-- The receive offer keeps the old window or uses the available room. -/
+private theorem window_offered_choice {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
+    (hwf : RingWf lw c.recv_buffer)
+    (hkept : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
+    (hsh : c.incarnation.agreed.receive_shift.val < 64) :
+    ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w ∧
+      (w.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val ∨
+        w.val = (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val) := by
+  obtain ⟨kept, hk, hkv⟩ := receive_window_spec bR bM eR eM c
+  obtain ⟨room, hr, hrv⟩ := conn_room_spec eR eM lw c hwf
+  unfold conn.Conn.window_offered
+  rw [hk, bind_ok, hr, bind_ok]
+  by_cases heq : room = kept
+  · simp only [heq, ↓reduceIte]
+    exact ⟨kept, rfl, Or.inl hkv⟩
+  · simp only [heq, ↓reduceIte]
+    obtain ⟨step, hs, hsv⟩ := update_step_spec eR eM lw c
+    have hs64 : step.val ≤ Usize.max / 4 + 1 := by
+      have hc := hwf.1
+      rw [Nat.ceilDiv_eq_add_pred_div] at hsv
+      omega
+    have hu64 : UScalar.max .U64 = 2 ^ 64 - 1 := by
+      simp only [u64_max_eq, U64.max_def, U64.numBits, UScalarTy.numBits]
+    have husize : Usize.max ≤ 2 ^ 64 - 1 := by
+      simpa only [U64.max_def, U64.numBits, UScalarTy.numBits] using usize_max_le_u64_max
+    obtain ⟨sum, hsum, _⟩ := ok_of_spec
+      (UScalar.add_spec (x := kept) (y := step) (by rw [hu64]; omega))
+    rw [hs, bind_ok, hsum, bind_ok]
+    split
+    · obtain ⟨cut, hcut, hcutv, -⟩ := ok_of_spec
+        (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
+      have hcut_le : cut.val ≤ seq.LIMIT.val := by
+        rw [hcutv, Nat.shiftLeft_eq]
+        have h1 : (1#u64 : U64).val = 1 := rfl
+        have h31 : (31#i32 : I32).toNat = 31 := by decide
+        have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
+        rw [h1, h31, hsz]
+        simp [seq.LIMIT]
+      obtain ⟨near, hnear, _⟩ := ok_of_spec
+        (UScalar.sub_spec (x := seq.LIMIT) (y := cut) hcut_le)
+      rw [hcut, bind_ok, hnear, bind_ok]
+      split
+      · unfold conn.Conn.window_offered_near_limit
+        obtain ⟨ceiling, hceiling, -, -⟩ := ok_of_spec
+          (UScalar.ShiftLeft_spec 65535#u64 c.incarnation.agreed.receive_shift
+            (UScalar.size .U64) (by simpa only [UScalarTy.numBits] using hsh) rfl)
+        obtain ⟨bounded, hbounded, _⟩ := min64_spec room ceiling
+        have hlim : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+        obtain ⟨limit, hlimit, _⟩ := ok_of_spec
+          (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim)
+        rw [hceiling, bind_ok, hbounded, bind_ok, lift, bind_ok, hlimit, bind_ok]
+        split
+        · exact ⟨room, rfl, Or.inr hrv⟩
+        · exact ⟨kept, rfl, Or.inl hkv⟩
+      · exact ⟨room, rfl, Or.inr hrv⟩
+    · exact ⟨kept, rfl, Or.inl hkv⟩
+
 /-! ## `user.Conn.receive`, `consume_cold`, `consume` -/
 
 theorem user_receive_spec {B E : Type}
@@ -353,15 +413,17 @@ theorem user_consume_spec {B E : Type}
   by_cases hle : i2 <= cap64
   · simp only [hle, ↓reduceIte]
     have hc1_sh : c1.incarnation.agreed.receive_shift = c.incarnation.agreed.receive_shift := by rw [hc1eq]
-    obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lw c1 (by rw [hc1_buffer]; exact hwf_r)
     have hsh64 : c1.incarnation.agreed.receive_shift.val < 64 := by rw [hc1_sh]; omega
-    obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec (U64.ShiftRight_spec rm c1.incarnation.agreed.receive_shift hsh64)
+    obtain ⟨next, hnext, hchoice⟩ := window_offered_choice eR eM lw c1
+      (by rw [hc1_buffer]; exact hwf_r) (by rw [hc1_recv]; exact hw) hsh64
+    obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec
+      (U64.ShiftRight_spec next c1.incarnation.agreed.receive_shift hsh64)
     obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 65535#u64
     obtain ⟨sc, hsc, hscv, -⟩ := ok_of_spec
       (UScalar.ShiftLeft_spec i4 c1.incarnation.agreed.receive_shift (UScalar.size .U64)
         (by simp only [UScalarTy.numBits]; exact hsh64) rfl)
     have hsc_val : sc.val =
-        (min (((lw.view c.recv_buffer.storage).length - r.len.val) >>> c.incarnation.agreed.receive_shift.val) 65535) <<<
+        (min (next.val >>> c.incarnation.agreed.receive_shift.val) 65535) <<<
           c.incarnation.agreed.receive_shift.val := by
       have hsz64 : UScalar.size .U64 = 2 ^ 64 := by simp only [UScalar.size, UScalarTy.numBits]
       have hi4_le : i4.val ≤ 65535 := by rw [hi4v]; exact Nat.min_le_right _ _
@@ -371,37 +433,30 @@ theorem user_consume_spec {B E : Type}
         rw [Nat.shiftLeft_eq]
         calc i4.val * 2 ^ c1.incarnation.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hi4_le hpow_le
           _ < 2 ^ 64 := by decide
-      rw [hscv, hsz64, Nat.mod_eq_of_lt hlt64, hi4v, hi3v, hrmv, hc1_sh, hc1_buffer]
-      simp only [c0, hst_r]; rfl
-    erw [hrm, bind_ok, hi3, bind_ok, hi4, bind_ok, hsc, bind_ok]
+      rw [hscv, hsz64, Nat.mod_eq_of_lt hlt64, hi4v, hi3v, hc1_sh]
+      rfl
+    erw [hnext, bind_ok, hi3, bind_ok, hi4, bind_ok, hsc, bind_ok]
     by_cases hgt : sc > off
     · simp only [hgt, ↓reduceIte]
-      obtain ⟨us, hus, husv⟩ := update_step_spec eR eM lw c1
-      have hus_le : us.val ≤ Usize.max / 4 + 1 := by
-        have h1 : (lw.view c1.recv_buffer.storage).length ≤ Usize.max / 2 := by
-          rw [hc1_buffer]; exact hwf_r.1
-        rw [Nat.ceilDiv_eq_add_pred_div] at husv
-        omega
-      have husize_le : Usize.max ≤ 2 ^ 64 - 1 := by
-        have h := usize_max_le_u64_max
-        simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h; exact h
-      obtain ⟨i6, hi6, hi6v⟩ := ok_of_spec
-        (UScalar.add_spec (x := off) (y := us) (by rw [h64]; omega))
-      erw [hus, bind_ok, hi6, bind_ok]
-      by_cases hge6 : rm >= i6
-      · simp only [hge6, ↓reduceIte]
-        have hsc_gt : c.incarnation.recv.edge.val - c.incarnation.recv.next.val < sc.val := by
-          have : off.val < sc.val := hgt
-          rw [hoffv, hc1_recv] at this; exact this
-        refine ⟨{ c1 with owes := true, incarnation.ack_owed := true }, rfl, by rw [hc1eq],
-          by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
-          by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
-          fun _ => rfl, fun _ => rfl, fun _ _ => by dsimp only; rw [hc1_buffer, ← hsc_val]; exact hsc_gt⟩
-      · simp only [hge6, ↓reduceIte]
-        refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
-          by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
-          fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
-          fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
+      have hsc_le : sc.val ≤ next.val := by
+        rw [hsc_val, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+        exact (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)).trans (Nat.div_mul_le_self _ _)
+      have hroom : next.val = (lw.view c.recv_buffer.storage).length - r.len.val := by
+        rcases hchoice with hkept | hroom
+        · have hlt : off.val < sc.val := hgt
+          rw [← hkept] at hoffv
+          omega
+        · simpa only [hc1_buffer, c0, hst_r] using hroom
+      have hsc_gt : c.incarnation.recv.edge.val - c.incarnation.recv.next.val < sc.val := by
+        have : off.val < sc.val := hgt
+        rw [hoffv, hc1_recv] at this; exact this
+      refine ⟨{ c1 with owes := true, incarnation.ack_owed := true }, rfl, by rw [hc1eq],
+        by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
+        by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
+        fun _ => rfl, fun _ => rfl, fun _ _ => by
+          dsimp only
+          rw [hc1_buffer]
+          simpa only [hsc_val, hroom] using hsc_gt⟩
     · simp only [hgt, ↓reduceIte]
       refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
         by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
@@ -980,11 +1035,7 @@ theorem user_consume_urgent_and_cold {B E : Type}
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          split at h <;> (obtain rfl := ok_inj h; rfl)
-        · obtain rfl := ok_inj h; rfl
+        split at h <;> (obtain rfl := ok_inj h; rfl)
       · obtain rfl := ok_inj h; rfl
     · obtain rfl := ok_inj h; rfl
   have hcm' : ColdMaskSound c' := by
