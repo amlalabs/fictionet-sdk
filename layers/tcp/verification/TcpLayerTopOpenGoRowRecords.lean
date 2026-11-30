@@ -3207,6 +3207,29 @@ theorem ack_syncs (hcong : c'.congestion = c2.congestion)
     exact enter_syncs hrec.1 four' hiss hu hu' hnxt hiss' hnxt' hack0 entry una una_le0 hflight
       iss smax recover zw same hagreed hlog react
 
+omit hrel hNB hDue hrun in
+/-- `RowRecovery.dup_idle` of `c2` against `inc'`: an ACK of new data restarts the spec's count;
+any other ACK keeps SND.UNA and SND.MAX (`DupIdle.received`). -/
+theorem ack_dupIdle (hcong : c'.congestion = c2.congestion)
+    (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopRowRecovery.DupIdle c2 inc' := by
+  have react : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
+  have four' : HasFourTuple c2.state → HasFourTuple c.state := fun _ => hst.four
+  have hagreed := go_agreed henv hout
+  obtain ⟨_, hu, hnxt, _, _, _⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
+  obtain ⟨_, _, _, _, smax⟩ :=
+    ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  refine TcpLayerTopRowRecovery.DupIdle.received hrec.1.dup_idle four' hu hnxt (fun hno => ?_)
+    hagreed hlog react
+  rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
+      hcong segment notSyn ackFlag with
+    ⟨hack1, _⟩ | ⟨_, _, una, _⟩ | ⟨hack1, _⟩ | ⟨_, _, una, _⟩
+  · rw [hack1] at hno; cases hno
+  · exact ⟨una, smax⟩
+  · rw [hack1] at hno; cases hno
+  · exact ⟨una, smax⟩
+
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
 theorem ack_recovery (k : TailKeep c2 c')
@@ -3221,7 +3244,9 @@ theorem ack_recovery (k : TailKeep c2 c')
       k.cong segment notSyn ackFlag
   exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnBefore hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
     ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_karnAfter hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hRows hslot hst henv hack hfar,
-    ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag⟩
+    ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
+    ack_dupIdle hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
+      ackFlag⟩
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/

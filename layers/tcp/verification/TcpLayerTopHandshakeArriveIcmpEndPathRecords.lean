@@ -293,6 +293,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨[e], hent'⟩
+        dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same hrec0.dup_idle
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (Or.inl (by
+            rw [hag', hent']; unfold dupAcks
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]))
         resent_sync := hrec0.resent_sync.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
           (fun y => by

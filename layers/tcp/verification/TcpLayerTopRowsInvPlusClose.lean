@@ -1071,6 +1071,11 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        rw [hag, hlog', TcpLayerTopRowRecovery.append_reaction_of_snoc (dupAcks inc.agreed)
+          (TcpLayerTopRowRecovery.dupAcks_snoc_reaction inc.agreed) _ es hreact,
+          TcpProtoSpec.dupAcks_snoc_received, hack_new]
+        simp)
       resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
         (by rw [hresentEnd, hsmax]; exact (old.resent_sync h4t).2.1)
         (by rw [hresentEnd, hsmax, hiss]; exact (old.resent_sync h4t).2.2.1)

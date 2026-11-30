@@ -305,6 +305,33 @@ theorem ResentSync.seat {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc M
   ResentSync.of_fresh (Nat.le_of_eq (congrArg UScalar.val una.symm))
     (by rw [resentEnd]; exact zero) bit (by rw [recovery]; exact notT)
 
+/-- With nothing outstanding the spec counts no duplicate ACK (RFC 5681 section 2: a duplicate
+ACK needs "outstanding data"; the count restarts at an ACK of new data and at a timeout). The
+native row counts a duplicate only with data outstanding and resets the count at an ACK that
+advances SND.UNA, so with SND.UNA = SND.MAX the count is zero. -/
+def DupIdle {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.send.una = row.send.max → dupAcks inc.agreed (entries inc.log) = 0
+
+theorem dupIdle_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : DupIdle row inc := fun four => absurd four h
+
+theorem dupIdle_of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : dupAcks inc.agreed (entries inc.log) = 0) : DupIdle row inc := fun _ _ => h
+
+theorem dupIdle_of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.una ≠ row.send.max) : DupIdle row inc := fun _ e => absurd e h
+
+/-- **The frame.** SND.UNA and SND.MAX kept and the count kept (or restarted). -/
+theorem DupIdle.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : DupIdle row inc) (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (dup : dupAcks inc'.agreed (entries inc'.log) = dupAcks inc.agreed (entries inc.log) ∨
+      dupAcks inc'.agreed (entries inc'.log) = 0) : DupIdle row' inc' := by
+  intro hf hu
+  rcases dup with e | e
+  · rw [e]; rw [una, smax] at hu; exact h (four hf) hu
+  · exact e
+
 /-- The loss-recovery facts of the live row `row` against its incarnation
 `inc`.
 
@@ -335,7 +362,8 @@ theorem ResentSync.seat {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc M
 * `deferred_origin`: with a four-tuple, `DeferredOriginRowInv`.
 * `una_since_far`: `UnaSinceFar`.
 * `flight_cover`: `FlightCover`.
-* `resent_sync`: `ResentSync`. -/
+* `resent_sync`: `ResentSync`.
+* `dup_idle`: `DupIdle`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -380,6 +408,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   una_since_far : UnaSinceFar row
   flight_cover : FlightCover row inc
   resent_sync : ResentSync row inc
+  dup_idle : DupIdle row inc
 
 /-! ## `flight_cover` producers -/
 
@@ -658,6 +687,23 @@ theorem dupAcks_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
   | received x m => exact absurd rfl (hr x m)
   | timerExpired t => exact absurd rfl (ht t)
   | _ => rfl
+
+/-- An entry that is no receipt and no timeout keeps the duplicate-ACK count. -/
+theorem dupAcks_snoc_nonrx (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (hr : ∀ x m, e ≠ .received x m) (ht : ∀ t, e ≠ .timerExpired t) :
+    dupAcks a (tr ++ [e]) = dupAcks a tr := by
+  unfold dupAcks
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e with
+  | received x m => exact absurd rfl (hr x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | _ => rfl
+
+/-- A timeout restarts the duplicate-ACK count. -/
+theorem dupAcks_snoc_timer_zero (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    dupAcks a (tr ++ [.timerExpired t]) = 0 := by
+  unfold dupAcks
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 theorem deferredRtoOrigin_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
     (q : Quiet e) : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
@@ -1309,7 +1355,9 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover h.flight_cover,
-    h.resent_sync.append_quiet four iss una smax resentEnd recovery agreed log quiet⟩
+    h.resent_sync.append_quiet four iss una smax resentEnd recovery agreed log quiet,
+    DupIdle.of_same h.dup_idle four una smax (Or.inl (by
+      rw [agreed, log, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet]))⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -1390,7 +1438,10 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     rw [log]; simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four' f)),
-    sinceFar h.una_since_far, flightCover h.flight_cover, resent h.resent_sync⟩
+    sinceFar h.una_since_far, flightCover h.flight_cover, resent h.resent_sync,
+    dupIdle_of_zero (by
+      rw [agreed, hlog, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet,
+        dupAcks_snoc_timer_zero])⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -1463,10 +1514,10 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1)
     (karnBefore : KarnBefore row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (karnAfter : KarnAfter row inc) (origin : DeferredOriginRowInv row inc)
-    (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) :
+    (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc) :
     RowRecovery row inc := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter, fun _ => origin, sinceFar,
-    flightCover_of_idle idle, resent⟩
+    flightCover_of_idle idle, resent, dup⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -2378,7 +2429,9 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle]),
-    h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (fun _ => by rw [hp, agreed])⟩
+    h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (fun _ => by rw [hp, agreed]),
+    DupIdle.of_same h.dup_idle four una smax (Or.inl (by
+      rw [agreed, log, dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h)]))⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -2914,7 +2967,9 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     refine ⟨hnew, hlim, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
       lastSend h.last_send_sync, karnAfter h.karn_after,
       fun f => origin (h.deferred_origin (four f)), sinceFar h.una_since_far,
-      flightCover h.flight_cover, hres⟩
+      flightCover h.flight_cover, hres,
+      DupIdle.of_same h.dup_idle four una smax (Or.inl (by
+        rw [agreed, log, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react]))⟩
     · intro hf hflight
       rw [una, smax] at hflight
       obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
@@ -2996,7 +3051,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
     RowRecovery row' inc := by
   obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold⟩ := k
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)
@@ -3048,6 +3103,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       ⟨[], (List.append_nil _).symm⟩
   · exact h.resent_sync.of_same four (by rw [send]) (by rw [send]) (by rw [send]) (by rw [cold])
       (by rw [cong]) (fun _ => rfl) (fun _ => rfl)
+  · exact DupIdle.of_same h.dup_idle four (by rw [send]) (by rw [send]) (Or.inl rfl)
 
 /-- **The tail frame on a row whose tail keeps its state** (the rows that
 already took the peer's FIN: CLOSE-WAIT, CLOSING, LAST-ACK, TIME-WAIT): a
@@ -3074,4 +3130,33 @@ theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
 #print axioms karnBefore_of_inactive
 #print axioms karnBefore_of_stamps
 #print axioms rtoEst_of_same
+/-- **`DupIdle` across an arrival.** An ACK of new data restarts the count; any other arrival
+keeps SND.UNA and SND.MAX, so with nothing outstanding after it nothing was outstanding before it
+(the spec's SND.UNA = SND.NXT there): no duplicate is counted and the old count was zero. The
+reaction entries after the receipt keep the count. -/
+theorem DupIdle.received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : DupIdle row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (hu : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat row.send.una.val)
+    (hnxt : (sndState inc.agreed (proj (entries inc.log))).nxt = UInt32.ofNat row.send.max.val)
+    (kept : acksNew inc.agreed (proj (entries inc.log)) x = false →
+      row'.send.una = row.send.una ∧ row'.send.max = row.send.max)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (react : ∀ e ∈ es, Reaction e) : DupIdle row' inc' := by
+  intro hf hidle
+  have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  rw [agreed, hlog, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react,
+    dupAcks_snoc_received]
+  cases hack : acksNew inc.agreed (proj (entries inc.log)) x
+  · obtain ⟨hu', hm'⟩ := kept hack
+    rw [hu', hm'] at hidle
+    have hdup : isDuplicateAck inc.agreed (proj (entries inc.log)) x = false := by
+      unfold isDuplicateAck
+      simp [hu, hnxt, hidle]
+    simp only [Bool.false_eq_true, ↓reduceIte, hdup]
+    exact h (four' hf) hidle
+  · rfl
+
 end TcpLayerTopRowRecovery
