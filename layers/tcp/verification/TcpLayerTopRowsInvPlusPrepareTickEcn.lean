@@ -337,6 +337,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret
             flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
               (fun hf => g_st ▸ hf) g_send (by rw [g_sc]) hinc'_ag ⟨_, hinc'_ent⟩
+            dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
             resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
               (congrArg (·.iss) g_send) (congrArg (·.una) g_send) (congrArg (·.max) g_send) (by rw [g_sc]) (by rw [g_cong])
               (Nat.le_of_eq (by rw [huna_max])) heo' hinc'_ag hinc'_ent (fun _ h => by cases h) }

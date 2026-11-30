@@ -710,6 +710,10 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
+      dup_idle := fun hf hu => by
+        rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact old.dup_idle hf hu
       resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl Iff.rfl hag
         (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
         (fun _ => by rw [hsnd]) hno_ack }
