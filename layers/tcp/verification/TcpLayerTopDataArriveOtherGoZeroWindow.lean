@@ -77,31 +77,6 @@ theorem run_ce_false {B E : Type}
 
 #print axioms run_ce_false
 
-/-- An ACK lifted at most to SND.UNA is not after SND.UNA in sequence space. -/
-theorem noadv_of_le {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
-    {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hle : ack.val ≤ c.send.una.val) :
-    lt32 (UInt32.ofNat c.send.una.val) seg.header.ack = false := by
-  have limit : c.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
-    exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨lifted, run, value⟩ := TcpLayerAcceptable.ok_of_spec
-    (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack limit)
-  rw [hlift] at run
-  obtain rfl := TcpLayerArrive.ok_inj run
-  rw [value] at hle
-  rw [hseg.ack, TcpLayerArrive.lt32_nat, decide_eq_false_iff_not]
-  simp only [TcpLayerArrive.ofNat32]
-  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at hle
-  split at hle <;> omega
-
-#print axioms noadv_of_le
-
 /-- **The ESTABLISHED zero-window arm of `other_go`** (`EstZeroWindowSlice`): the zero-window
 facts from `ActionOk`, the run with `ce = false`, then the accepted producers by ACK class with
 the verdict `AcceptOrZeroWindow` and the CE mark not honored. -/
@@ -188,7 +163,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     exact ⟨false && ecnOn c, _, _, _, _, _, hout'⟩
   -- SEG.ACK at most SND.UNA.
   have hle_ack : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hadv
-  have hnoadv := noadv_of_le env hseg hlift hle_ack
+  have hnoadv := TcpLayerTopCloseArrivePeerFinResidual.peerFin_noadv_of_le env hseg hlift hle_ack
   obtain ⟨lifted, liftRun, _, exactAck⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
   rw [hlift] at liftRun
@@ -367,7 +342,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
   have hret_imp : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := by
     rw [hrr]; intro h0; cases h0
   have hle_ack : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hna
-  have hnoadv := noadv_of_le env hseg hlift hle_ack
+  have hnoadv := TcpLayerTopCloseArrivePeerFinResidual.peerFin_noadv_of_le env hseg hlift hle_ack
   obtain ⟨lifted, liftRun, _, exactAck⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
   rw [hlift] at liftRun
