@@ -8,6 +8,9 @@ import TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
 import TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
 import TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
 import TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+import TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
+import TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
+import TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
 import TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
 import TcpLayerTopRowsInvPlusArriveSynRecvGoReads
 
@@ -422,9 +425,10 @@ theorem outcomeTakenPlus (goRecords : SynRecvGoRowRecords) :
       TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge)
     goRecords hsent hnotCross hdisc
 
-/-- The marked crossing SYN,ACK over the carried relation (CLAUDE-matched-crossing). -/
-theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus := by
-  sorry
+/-- The marked crossing SYN,ACK over the carried relation
+(`TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus`). -/
+theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus :=
+  TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus
 
 /-- Route 12 (sent, due, branch 5): RTO backoff; the row stays SYN-RECEIVED and the
 arrival is dispatched as on a row not due (`synRecv_due_backoff_route`). -/
@@ -480,8 +484,8 @@ theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
   TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_sent_quiet_route H prepareTotal
     goRecords
 
-/-- SORRY 15 (sent, crossing): a crossing SYN,ACK awaited (`crossing_syn_ack`: marked,
-`synRecvCrossingArm`; not marked, `synRecv_of_outcome`). -/
+/-- Route 15 (sent, crossing): a crossing SYN,ACK awaited (`crossing_syn_ack`: marked,
+`crossingTakenPlus`; not marked, `outcomeTakenPlus`). -/
 theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key)
@@ -489,8 +493,9 @@ theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        row.incarnation.send_cold.crossing = .Awaited) := by
-  sorry
+        row.incarnation.send_cold.crossing = .Awaited) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited.synRecv_sent_awaited_route H prepareTotal
+    (outcomeTakenPlus goRecords) crossingTakenPlus
 
 /-! ## The composition -/
 
