@@ -347,12 +347,11 @@ private theorem scLimited_limited (row : conn.Conn B E) (plan : output.Plan) (pm
         row.incarnation.congestion.cwnd.val ≤ pm.val - row.incarnation.send.una.val →
         (TcpLayerTopTimersEmitSent.scLimited row plan pm).limited_sent.val =
           min (row.incarnation.send_cold.limited_sent.val + plan.text.val) U64.max) := by
-  have hmaxv : U64.max = 18446744073709551615 := rfl
-  have hb := row.incarnation.send_cold.limited_sent.hBounds
+  have hb : row.incarnation.send_cold.limited_sent.val ≤ U64.max := by scalar_tac
   dsimp only [TcpLayerTopTimersEmitSent.scLimited]
   refine ⟨?_, fun hc ht hs hw => ?_⟩
   · split
-    · rw [satAdd_val]; scalar_tac
+    · rw [satAdd_val]; omega
     · exact Nat.le_refl _
   · have hsub : (core.num.U64.saturating_sub pm row.incarnation.send.una).val =
         pm.val - row.incarnation.send.una.val := by
@@ -889,7 +888,6 @@ theorem limitedSent_snoc_sent (a : Agreed) (tr : List (Entry Msg)) (x : Tx) (m :
       else limitedSent a tr := by
   unfold limitedSent
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  rfl
 
 theorem sentNew_snoc (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg) :
     sentNew a (tr ++ [e]) = sentNew a tr +
@@ -898,22 +896,26 @@ theorem sentNew_snoc (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg) :
        | _ => 0) := by
   unfold sentNew
   rw [TcpLayerUser.prefixes_snoc, List.map_append, List.sum_append]
-  simp
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+
+private theorem limitedSent_snoc_le (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg) :
+    limitedSent a (tr ++ [e]) ≤ limitedSent a tr +
+      (match e with
+       | .sent x _ => newOctets a (proj tr) x.seg
+       | _ => 0) := by
+  unfold limitedSent
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e <;> dsimp only <;> (try split) <;> omega
 
 /-- The Limited Transmit octets are new octets sent: at most `sentNew`. -/
 theorem limitedSent_le_sentNew (a : Agreed) (tr : List (Entry Msg)) :
     limitedSent a tr ≤ sentNew a tr := by
   induction tr using List.reverseRecOn with
-  | nil => simp [limitedSent, sentNew, TcpProtoSpec.prefixes]
+  | nil => exact Nat.le_of_eq (by unfold limitedSent sentNew; rfl)
   | append_singleton tr e ih =>
     rw [sentNew_snoc]
-    unfold limitedSent at ih ⊢
-    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    cases e with
-    | received x m => dsimp only; split <;> omega
-    | sent x m => dsimp only; split <;> omega
-    | timerExpired t => dsimp only; omega
-    | _ => dsimp only; omega
+    have step := limitedSent_snoc_le a tr e
+    omega
 
 theorem newOctets_le_length (a : Agreed) (p : List Event) (s : Segment) :
     newOctets a p s ≤ s.data.length := by
@@ -1007,8 +1009,8 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
     [.entry (.sent tx more)]).log)) = true at hest
   rw [hent, TcpLayerTopRowRecovery.proj_snoc_sent,
     TcpLayerTopTimersSendRfc.established_snoc_sent] at hest
-  rw [hag, hent, TcpLayerTopRowsInvPlusTwRecords.lossEpisode_fst_snoc_sent] at hep
-  rw [hag, hent, TcpLayerTopRowsInvPlusTwRecords.dupAcks_snoc_sent] at hdup
+  rw [hag, hent, TcpLayerTopRowsInvPlusClose.lossEpisode_fst_snoc_sent] at hep
+  rw [hag, hent, TcpLayerTopRowsInvPlusClose.dupAcks_snoc_sent] at hdup
   have old := h.limited_sync C.hfour hest hep hdup
   change limitedSent inc.agreed (entries inc.log) ≤ row.incarnation.send_cold.limited_sent.val at old
   obtain ⟨mono, spend⟩ := sent_limited _ _ _ _ s'.clock row row' s'.built C.hsent
@@ -1103,7 +1105,6 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       have hle := limitedSent_le_sentNew inc.agreed (entries inc.log)
       have hend := C.hcur.end_val
       have hendB : end1.val ≤ U64.max := by scalar_tac
-      have hmaxv : U64.max = 18446744073709551615 := rfl
       have hendGe : s'.built.plan.seq.val + s'.built.plan.text.val ≤ end1.val := by
         rw [hend]; split <;> split <;> omega
       have hsq : s'.built.plan.seq.val = row.incarnation.send.max.val := by rw [hseqMax]
