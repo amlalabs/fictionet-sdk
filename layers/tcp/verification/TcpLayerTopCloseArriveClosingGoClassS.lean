@@ -913,7 +913,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
       (entries inc.log) X m (rttOf c sg.stamps ack tv) none none (decide (eceCut c sg)) := by
     have base := TcpLayerTopCloseArrivePeerFinResidual.peerFin_nonAdv_advReactionOk (config := config)
       (key := key) (net := net) (bts := bts) (m := m)
-      (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c)
+      (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c) (q := [])
       H.match0 H.env hft hiss_max hseg H.ackf H.go H.lift hnadv
     rw [hr, hx, decide_eq_false hnc]
     exact base

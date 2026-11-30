@@ -150,7 +150,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
           false := by
       by_cases hfast : c.congestion.recovery = .Fast
       · exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
-          env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin tailCong tailSend
+          env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun' hest hrfin tailCong tailSend
           tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent
       exact est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
         env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun' hest hrfin tailCong tailSend
