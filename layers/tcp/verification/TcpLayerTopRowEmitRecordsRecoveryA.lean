@@ -975,6 +975,26 @@ theorem sndState_synAcked_of_ourSyns_nil (a : Agreed) (p : List Event)
   rw [h] at this
   cases this
 
+/-- New data octets sent are at most SND.MAX: they are the octets of the send stream below
+SND.MAX (`written_eq`, `send_buf_bytes`), counted from ISS + 1. -/
+theorem sentNew_le_max {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l0 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {i : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l0 nm r i) (hf : HasFourTuple r.state)
+    (hum : r.send.una.val ≤ r.send.max.val) :
+    sentNew i.agreed (entries i.log) ≤ r.send.max.val := by
+  have w := hrm.written_eq hf
+  have b := (hrm.send_buf_bytes hf).1
+  unfold TcpProtoSpec.written at w
+  simp only [textStart] at w b
+  generalize (sendStream (entries i.log)).length = L at w b
+  generalize (match r.send.fin with
+    | .Sent at' => if at'.val < r.send.una.val then 1 else 0
+    | _ => 0) = fa at b
+  omega
+
 private theorem u32_sub_toNat {x y : Nat} (hle : y ≤ x) (hlt : x - y < 2 ^ 32) :
     (UInt32.ofNat x - UInt32.ofNat y).toNat = x - y := by
   rw [UInt32.toNat_sub]
@@ -995,7 +1015,7 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
         (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
     (idle : row.incarnation.send.una = row.incarnation.send.max →
       1 ≤ dupAcks inc.agreed (entries inc.log) → 0 < row.incarnation.congestion.cwnd.val)
-    (newBound : sentNew inc.agreed (entries inc.log) ≤ row.incarnation.send.max.val) :
+ :
     HasFourTuple row'.state →
     established (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
       (Inc.appendOwn inc [.entry (.sent tx more)]).proto = true →
@@ -1096,7 +1116,8 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       obtain ⟨hcr, hm⟩ := lt htext hseqMax hcw' hfl
       have sp := spend hcr htext hseqMax hcw' hm
       -- the Limited Transmit octets are new octets, at most SND.MAX
-      have hsn_le := newBound
+      have hsn_le : sentNew inc.agreed (entries inc.log) ≤ row.incarnation.send.max.val :=
+        sentNew_le_max C.hrm0 C.hfour unaMax
       have hle := limitedSent_le_sentNew inc.agreed (entries inc.log)
       have hend := C.hcur.end_val
       have hendB : end1.val ≤ U64.max := by scalar_tac
