@@ -564,7 +564,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         true) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
-        (keptPeerFin c).toList
+        (keptPeerFin c6).toList
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
@@ -614,7 +614,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     hest hrfin hgeometry hfin hverd hbytes hiu hlift hadv ⟨hlo, hhi⟩
   have hkarn := est_adv_karn_covered env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hlift hadv hhi
-  obtain ⟨c5, c6, _, _, hearly, hstep_adv⟩ :=
+  obtain ⟨c5, c6, _, _, hearly, -, hstep_adv⟩ :=
     TcpLayerTopDataGeneralGoAdvReact.goStep_adv (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hce
       hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hlift hadv hce_back hnet m
@@ -627,7 +627,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   obtain ⟨_, hfinish0⟩ := hstep_adv
   have hfinish := fun hf => hfinish0 hf (fun hia' => absurd hia' hni)
   let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
-        (keptPeerFin c).toList
+        (keptPeerFin c6).toList
   let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
   let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
   let es := burstEs x.t optRtt optUrg (some cv) true
@@ -1350,7 +1350,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (hretrans : ∀ u : Option Nat,
       let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-          (keptPeerFin c).toList) none
+          (keptPeerFin c').toList) none
       let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
       c.send.una.val < c.send.max.val →
         Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws)
@@ -1364,7 +1364,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-          (keptPeerFin c).toList) none
+          (keptPeerFin c').toList) none
     let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
     ∃ u : Option Nat, (arv.segment.header.flags.urg = false → u = none) ∧
       ProcOut mem laws config key s' cs l

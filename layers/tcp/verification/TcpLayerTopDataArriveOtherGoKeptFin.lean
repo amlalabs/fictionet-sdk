@@ -237,7 +237,7 @@ theorem est_adv_kept_join_reaction_ok
   exact (TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hf hno_ent hcut)
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
-private theorem sat_unack_bounds (x : U8) :
+theorem sat_unack_bounds (x : U8) :
     x.val ≤ (core.num.U8.saturating_add x 1#u8).val ∧
       (core.num.U8.saturating_add x 1#u8).val ≤ x.val + 1 := by
   have cap : UScalar.max UScalarTy.U8 = 255 :=

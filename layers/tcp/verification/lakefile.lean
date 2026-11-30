@@ -560,9 +560,19 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowSynUnacked
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
 -- Phase 2 (data): other_go's arm where the text reaches a retained FIN on an advancing ACK (otherGoKeptJoinAdv).
+-- Phase 2 (data): the text stage taking a retained FIN on FIN-WAIT-1 / FIN-WAIT-2 (go_text_stage_joins_retained_fin_fw).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoKeptJoinFw
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
 -- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
+-- Phase 2 (data): the same text on FIN-WAIT-1 / FIN-WAIT-2 (kept_join_step_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWait
+-- Phase 2 (data): the state flags and receive fields of that FIN-WAIT row (kept_join_state_sync_fw, kept_join_recv_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitSync
+-- Phase 2 (data): the timers and host fields of that FIN-WAIT row (kept_join_timers_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTimers
+-- Phase 2 (data): the Timestamps fields of that FIN-WAIT row (kept_join_ts_sync_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTs
 -- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
@@ -1750,6 +1760,7 @@ package layerTcp where
 -- Phase 2 Data, B2 receive side: the text stage of a processed segment (RFC 9293 3.10.7.4 sixth and seventh checks).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextSpec
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextOpen
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextOffNext
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextStay
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextUrg
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
