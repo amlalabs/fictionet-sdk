@@ -712,7 +712,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         c'.ack_delay_ms = c.ack_delay_ms ∧ c'.ends = c.ends ∧
         c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
         c'.agreed = c.agreed ∧
-        c'.timers.persist = c.timers.persist ∧ c'.timers.time_wait = c.timers.time_wait ∧
+        c'.timers.persist = seq.FAR ∧ c'.timers.time_wait = c.timers.time_wait ∧
         c'.timers.ack = c.timers.ack ∧ c'.timers.idle = c.timers.idle ∧
         c'.timers.retransmit.val = min (now.val + min (RttProofs.tcp c'.rtt).rto seq.FAR.val) U64.max ∧
         c'.send = { c.send with next := c.send.iss } ∧
@@ -1079,18 +1079,21 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }
       obtain ⟨m1, hm1, hm1_def⟩ := refresh_cold_mask_spec bR bM eR eM pre1
       have hcms1 := refresh_cold_mask_sound bR bM eR eM pre1 m1 hm1
-      let pre2 : conn.Conn B E :=
+      let preU : conn.Conn B E :=
         { pre1 with
           incarnation.cold_mask := m1,
-          incarnation.resend := conn.Resend.No,
           incarnation.send := { c.incarnation.send with next := c.incarnation.send.iss },
           incarnation.rtt := rtt1 }
-      obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM pre2
+      let pre2 : conn.Conn B E :=
+        { preU with
+          incarnation.resend := conn.Resend.No,
+          incarnation.timers := { c.incarnation.timers with persist := seq.FAR } }
+      obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM preU
       obtain ⟨rto1, hrto1, hrto1_v⟩ := TcpLayerTopHandshakeSynSentSpecs.rto_ms_spec bR bM eR eM pre2
       let c_out : conn.Conn B E :=
         { pre2 with
           incarnation.timers := { c.incarnation.timers with
-            retransmit := core.num.U64.saturating_add now rto1 } }
+            retransmit := core.num.U64.saturating_add now rto1, persist := seq.FAR } }
       have hrun : output.Conn.retransmit_timeout bR bM eR eM c now = ok c_out := by
         rto_prefix
         split
@@ -1124,8 +1127,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           · simpa [huna'] using hrtt1
           apply bind_ok_congr (a := u)
           · exact hu
-          apply bind_ok_congr (a := c.incarnation.timers)
-          · simp [huna']; rfl
+          apply bind_ok_congr (a := conn.Resend.No)
+          · simp [huna']
           apply bind_ok_congr (a := rto1)
           · exact hrto1
           simp only [lift, bind_ok]; rfl
@@ -1136,8 +1139,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         rfl, rfl, rfl, rfl, rfl, rfl, hwf1, hmss1, hcwnd1, hrec1, hrtt1_bnd, hrtt1_eq, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        (fun hon => by simp [c_out, pre2, pre1, cwr1, red1, ecnOn, hon]),
-        (fun hoff => by simp [c_out, pre2, pre1, cwr1, red1, ecnOn, hoff]),
+        (fun hon => by simp [c_out, pre2, preU, pre1, cwr1, red1, ecnOn, hon]),
+        (fun hoff => by simp [c_out, pre2, preU, pre1, cwr1, red1, ecnOn, hoff]),
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ## `output.Conn.tick` on `SynSent` / `SynReceived` -/
@@ -1209,7 +1212,7 @@ private theorem tick_tail_exists {B E : Type}
         | conn.State.Closing => ok (conn.State.Closing, false)
         | conn.State.LastAck => ok (conn.State.LastAck, false)
         | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-      let i3 ← if b5 && (((i2 = 0#u64) || (r.incarnation.send.next != r.incarnation.send.una)) || b6)
+      let i3 ← if b5 && (((i2 = 0#u64) || (r.incarnation.send.max != r.incarnation.send.una)) || b6)
         then ok seq.FAR else ok r.incarnation.timers.persist
       let t ← conn.Timers.settle { r.incarnation.timers with persist := i3, ack := i1 }
       ok { r with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok c' ∧
@@ -1308,7 +1311,8 @@ ACK timer, the owed ACK and the persist timer of `c`. -/
 private theorem tail_ack_persist {B E : Type} (c s2 : conn.Conn B E) (now w : U64)
     (hack2 : s2.incarnation.timers.ack = c.incarnation.timers.ack)
     (hao2 : s2.incarnation.ack_owed = c.incarnation.ack_owed)
-    (hper2 : s2.incarnation.timers.persist = c.incarnation.timers.persist) :
+    (hper2 : s2.incarnation.timers.persist = c.incarnation.timers.persist ∨
+      s2.incarnation.timers.persist = seq.FAR) :
     let ackDue := (s2.incarnation.timers.ack != seq.FAR) && (s2.incarnation.timers.ack <= now)
     let b4 := if ackDue then true else s2.incarnation.ack_owed
     let i1 := if ackDue then seq.FAR else s2.incarnation.timers.ack
@@ -1321,13 +1325,11 @@ private theorem tail_ack_persist {B E : Type} (c s2 : conn.Conn B E) (now w : U6
     (c.timers.ack = seq.FAR ∨ now.val < c.timers.ack.val →
       c_out.ack_owed = c.ack_owed ∧ c_out.timers.ack = c.timers.ack) ∧
     (c.timers.persist ≠ seq.FAR ∧ c.timers.persist.val ≤ now.val → c_out.timers.persist = seq.FAR) ∧
-    (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val → c_out.timers.persist = c.timers.persist) := by
+    (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val →
+      c_out.timers.persist = c.timers.persist ∨ c_out.timers.persist = seq.FAR) := by
   intro ackDue b4 i1 perDue i3 c_out
   have hack_eq : ackDue = ((c.incarnation.timers.ack != seq.FAR) && (c.incarnation.timers.ack <= now)) := by
     simp only [ackDue, hack2]
-  have hper_eq : perDue =
-      ((c.incarnation.timers.persist != seq.FAR) && (c.incarnation.timers.persist <= now)) := by
-    simp only [perDue, hper2]
   refine ⟨fun ha => ?_, fun ha => ?_, fun hp => ?_, fun hp => ?_⟩
   · have ht : ackDue = true := by
       rw [hack_eq]; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]; exact ⟨ha.1, ha.2⟩
@@ -1344,21 +1346,27 @@ private theorem tail_ack_persist {B E : Type} (c s2 : conn.Conn B E) (now w : U6
     show b4 = c.incarnation.ack_owed ∧ i1 = c.incarnation.timers.ack
     simp only [b4, i1, hf, Bool.false_eq_true, ↓reduceIte]
     exact ⟨hao2, hack2⟩
-  · have ht : perDue = true := by
-      rw [hper_eq]; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]; exact ⟨hp.1, hp.2⟩
-    show i3 = seq.FAR
-    simp only [i3, ht, ↓reduceIte]
-  · have hf : perDue = false := by
-      rw [hper_eq]; simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not]
-      rcases hp with h1 | h2
-      · left; exact h1
-      · right; intro hle
-        change c.incarnation.timers.persist.val ≤ now.val at hle
-        change now.val < c.incarnation.timers.persist.val at h2
-        omega
-    show i3 = c.incarnation.timers.persist
-    simp only [i3, hf, Bool.false_eq_true, ↓reduceIte]
-    exact hper2
+  · show i3 = seq.FAR
+    rcases hper2 with same | far
+    · have ht : perDue = true := by
+        simp only [perDue, same, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]; exact ⟨hp.1, hp.2⟩
+      simp only [i3, ht, ↓reduceIte]
+    · simp only [i3]; split <;> first | rfl | exact far
+  · show i3 = c.incarnation.timers.persist ∨ i3 = seq.FAR
+    rcases hper2 with same | far
+    · have hf : perDue = false := by
+        simp only [perDue, same, Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not]
+        rcases hp with h1 | h2
+        · left; exact h1
+        · right; intro hle
+          change c.incarnation.timers.persist.val ≤ now.val at hle
+          change now.val < c.incarnation.timers.persist.val at h2
+          omega
+      left
+      simp only [i3, hf, Bool.false_eq_true, ↓reduceIte]
+      exact same
+    · right
+      simp only [i3]; split <;> first | rfl | exact far
 
 set_option hygiene false in
 /-- The ACK, persist and settle steps at the end of `tick` on the row `s2`.
@@ -1535,7 +1543,8 @@ theorem tick_syn_spec {B E : Type}
            (c.timers.ack ≠ seq.FAR ∧ c.timers.ack.val ≤ now.val → c'.ack_owed = true ∧ c'.timers.ack = seq.FAR) ∧
            (c.timers.ack = seq.FAR ∨ now.val < c.timers.ack.val → c'.ack_owed = c.ack_owed ∧ c'.timers.ack = c.timers.ack) ∧
            (c.timers.persist ≠ seq.FAR ∧ c.timers.persist.val ≤ now.val → c'.timers.persist = seq.FAR) ∧
-           (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val → c'.timers.persist = c.timers.persist)
+           (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val →
+             c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR)
        | .heldDeferredRelease _ _ _ _ =>
            ∃ ready r2 : conn.Conn B E,
              ready.state = c.state ∧ ready.send = c.send ∧ ready.retrans = c.retrans ∧
@@ -1696,7 +1705,7 @@ theorem tick_syn_spec {B E : Type}
                 | conn.State.FinWait2 => ok (conn.State.FinWait2, false) | conn.State.CloseWait => ok (conn.State.CloseWait, false)
                 | conn.State.Closing => ok (conn.State.Closing, false) | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              let i3 ← if b5 && (((i2 = 0#u64) || (x.incarnation.send.next != x.incarnation.send.una)) || b6)
+              let i3 ← if b5 && (((i2 = 0#u64) || (x.incarnation.send.max != x.incarnation.send.una)) || b6)
                 then ok seq.FAR else ok x.incarnation.timers.persist
               let t ← conn.Timers.settle { x.incarnation.timers with persist := i3, ack := i1 }
               ok { x with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok x := by
@@ -1869,7 +1878,7 @@ theorem tick_syn_spec {B E : Type}
               unfold synR1Row at h
               rw [hLS] at h
               exact h
-            obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c _ now w_out hs1_ack hs1_ao hs1_per
+            obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c _ now w_out hs1_ack hs1_ao (Or.inl hs1_per)
             exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
               hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hIdleAt hs1_id,
               congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
@@ -1942,7 +1951,7 @@ theorem tick_syn_spec {B E : Type}
             refine ⟨c_out, .stayedLive hw_p true ⟨fun _ => hret_due, fun _ => rfl⟩ (fun _ => hr2), ?_, ?_⟩
             · tick_tail
             obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out (f24.trans hs1_ack)
-              (f3.trans hs1_ao) (f22.trans hs1_per)
+              (f3.trans hs1_ao) (Or.inr f22)
             have hag_on : c.agreed.ecn = .On → s1.agreed.ecn = .On := fun h => by
               show s1.incarnation.agreed.ecn = _; rw [hs1_ag]; exact h
             have hag_off : c.agreed.ecn = .Off → s1.agreed.ecn = .Off := fun h => by
@@ -2194,7 +2203,7 @@ theorem tick_syn_spec {B E : Type}
               incarnation.timers := { s2.incarnation.timers with persist := i3, ack := i1, wake := w_out } }
           refine ⟨c_out, .stayedLive hw_p false hiff (fun h => by cases h), ?_, ?_⟩
           · tick_tail
-          obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao hs1_per
+          obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
             hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hs1_id,
             congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
@@ -2257,7 +2266,7 @@ theorem tick_syn_spec {B E : Type}
               incarnation.timers := { s2.incarnation.timers with persist := i3, ack := i1, wake := w_out } }
           refine ⟨c_out, .stayedLive hw_p false hiff (fun h => by cases h), ?_, ?_⟩
           · tick_tail
-          obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao hs1_per
+          obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
             hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hs1_id,
             congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,

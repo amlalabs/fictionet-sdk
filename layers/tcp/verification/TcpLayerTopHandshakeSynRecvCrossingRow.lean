@@ -116,9 +116,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     obtain ⟨c1, c2, c3⟩ := o_cwf
     refine ⟨?_, c2, c3⟩
     show k.cmss.val ≤ 65535
-    by_cases hT : TsOn row x
-    · rw [(F.ts_on hT).2.2.2.2.1]; omega
-    · rw [(F.ts_off hT).2.2.2.2.2]; exact c1
+    rw [F.ts_keep.2.2.2.2.2]; exact c1
   exact {
     gen_mono := TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc (rest := []) (es := [])
       (fun g hg => hRows.gen_mono at_ row g hslot hg) rfl (by simp [toHostLog])
@@ -168,9 +166,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       · exact Or.inl h
       · refine Or.inr ⟨?_, show row.timers.persist.val ≤ s'.clock.val + 1 by omega⟩
         show k.st = .On
-        by_cases hT : TsOn row x
-        · exact (F.ts_on hT).1
-        · rw [(F.ts_off hT).1]; exact hs
+        rw [F.ts_keep.1]; exact hs
     time_wait_exact := fun h => absurd (show row.state = .TimeWait from h) (by rw [hst]; intro h; cases h)
     time_wait_only := fun _ => hNB.time_wait_only at_ row hslot (by rw [hst]; intro h; cases h)
     user_timeout_valid := hNB.user_timeout_valid at_ row hslot
@@ -190,12 +186,10 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       rcases hDue.unacked_retransmit_armed at_ row inc hact hlt with h1 | h2 | h3
       · exact Or.inl h1
       · exact Or.inr (Or.inl (h2.of_frame (Nat.le_refl _) id hclk))
-      · rcases h3 with ⟨hq, -⟩ | hl
-        · exact Or.inr (Or.inr (Or.inl ⟨hq, Or.inl rfl⟩))
-        · exact absurd hl (by rw [hst]; intro h; cases h)
+      · exact absurd h3 (by rw [hst]; intro h; cases h)
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl rfl), fun _ => Or.inl (Or.inl rfl)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
-    fin_queued_ready := fun _ _ _ => Or.inl rfl
+    fin_queued_ready := fun _ _ _ _ => Or.inl rfl
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl rfl)
     pending_reset_tracked := fun _ => rfl
     pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h

@@ -486,7 +486,7 @@ theorem ingest_sack_kc (x d : conn.Conn B E)
   exact (refresh_cold_mask_kc iR iM eR eM _ _ refresh).trans midStorage
 
 theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) : Kc d = Kc x := by
+    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) : Kc d = Kc x := by
   unfold arrive.Conn.enter_sack_recovery at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -500,6 +500,7 @@ theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
         split at h
         · rw [← ok_inj h]
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           simp only [uncurry_apply_pair] at h

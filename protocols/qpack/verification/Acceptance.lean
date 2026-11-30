@@ -1,8 +1,9 @@
 import RfcAcceptance
 import QpackRefines.Top
 import QpackWitnesses
-import QpackProtoSpec
-import QpackDecodeSpec
+import Qpack.Facts.ProtoSpec
+import Qpack.Spec.Decode
+import Qpack.Facts.DecodeTable
 import QpackEmitters
 import QpackProtoRefines.Prefix
 

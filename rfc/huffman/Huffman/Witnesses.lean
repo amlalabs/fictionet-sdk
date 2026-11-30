@@ -1,0 +1,2 @@
+import Huffman.Witnesses.IntEquivalenceModule
+import Huffman.Witnesses.ProtoSpecModule

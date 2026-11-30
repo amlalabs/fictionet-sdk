@@ -593,8 +593,6 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
-  have hnss : c.state ≠ .SynSent := by
-    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   -- the old log's acknowledged stream offset
   have hold_off : ackedStreamOffset inc.agreed inc.proto = c.send.una.val - (c.send.iss.val + 1) := by
     by_cases hiu : c.send.iss.val < c.send.una.val
@@ -635,9 +633,7 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       · exact TcpLayerTopCloseArriveClosingGoMatch.go_snd_sync_syn lwB lwE env hm hft
           hui hiss_max hshift hseg hsyn hack hxa hact hgo hsend hes0 hadv'
       · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst
-          hrfin (Or.inr ⟨UScalar.eq_of_val_eq (by have := k.una_ge; omega),
-            TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin lwB lwE
-              htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 rfl rfl hm hft hnss hrfin⟩)
+          hrfin (Or.inr (UScalar.eq_of_val_eq (by have := k.una_ge; omega)))
           hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hes0
   have hsnew := hsnd1 hft' (by
     have := congrArg UScalar.val k.iss

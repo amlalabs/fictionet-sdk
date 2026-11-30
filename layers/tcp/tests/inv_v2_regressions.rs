@@ -108,7 +108,7 @@ fn build_seg(
 }
 
 #[test]
-fn crossing_syn_ack_can_complete_timestamp_negotiation() {
+fn crossing_syn_ack_leaves_timestamps_off_after_bare_syn() {
     let mut host = make_host(1, RESETS, 195);
     let network = Network::V4 {
         source: A_IP,
@@ -163,6 +163,7 @@ fn crossing_syn_ack_can_complete_timestamp_negotiation() {
     assert_eq!(local_syn_ack.fields.flags & (SYN | ACK), SYN | ACK);
     assert_eq!(local_syn_ack.fields.sequence, local_syn.fields.sequence);
     assert_eq!(local_syn_ack.fields.acknowledgment, peer_isn + 1);
+    assert!(local_syn_ack.options.timestamps.is_none());
 
     let peer_timestamp = 20;
     let peer_syn_ack = Outgoing {
@@ -212,22 +213,15 @@ fn crossing_syn_ack_can_complete_timestamp_negotiation() {
     assert_eq!(host.rows[0].incarnation.send.una, unacknowledged);
     assert_eq!(
         host.rows[0].incarnation.agreed.stamps,
-        fictionet_layer_tcp::Stamps::On
+        fictionet_layer_tcp::Stamps::Off
     );
-    assert_eq!(host.rows[0].incarnation.ts_recent, peer_timestamp);
+    assert_eq!(host.rows[0].incarnation.ts_recent, 0);
     let (len, net) = host
         .pull(&mut buffer, 120)
         .expect("send duplicate SYN acknowledgment");
     let reply = segment::decode(&net, &buffer[..len]).expect("decode peer acknowledgment");
     assert_eq!(reply.fields.flags & (SYN | ACK), ACK);
-    assert_eq!(
-        reply
-            .options
-            .timestamps
-            .expect("negotiated timestamps")
-            .echo,
-        peer_timestamp
-    );
+    assert!(reply.options.timestamps.is_none());
 }
 
 fn establish_pair(a: &mut Host, b: &mut Host, row: usize, a_port: u16, b_port: u16, now: u64) {
@@ -936,11 +930,13 @@ fn reg_f1_sack_options_subtracted_from_segment_mss() {
     );
 }
 
-/// P2 (#86): `congestion::duplicate_ack`, `cubic_duplicate_ack`, `open_ack`,
-/// and `recovery_ack` must saturate rather than panic on `u64::MAX` overflow.
+/// Congestion arithmetic must avoid overflow, and window growth must stop
+/// at the largest advertised window even with a large starting value.
 #[test]
 fn reg_congestion_u64_max_no_overflow() {
     use fictionet_layer_tcp::{Algorithm, Recovery, Repair};
+    const LARGEST_WINDOW: u64 = 65_535 << 14;
+
     let mut a = make_host(1, RESETS, 31);
     let mut b = make_host(1, RESETS, 32);
     establish_pair(&mut a, &mut b, 0, 19000, 80, 100);
@@ -983,13 +979,13 @@ fn reg_congestion_u64_max_no_overflow() {
     a.rows[0].incarnation.congestion.cwnd = u64::MAX - 10;
     a.rows[0].incarnation.congestion.recover = a.rows[0].incarnation.send.max;
     let _ = a.take(&peer_net, &dup, Syns::Taken, 114);
-    assert_eq!(a.rows[0].incarnation.congestion.cwnd, u64::MAX);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 
     // 3b. Reno SACK fast recovery with ssthresh near u64::MAX (sack_window).
     a.rows[0].incarnation.congestion.repair = Repair::Sack;
     a.rows[0].incarnation.congestion.ssthresh = u64::MAX - 10;
     let _ = a.take(&peer_net, &dup, Syns::Taken, 115);
-    assert!(a.rows[0].incarnation.congestion.cwnd >= u64::MAX - 10);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 
     // 4. Reno open_ack cwnd near u64::MAX receiving a new ACK.
     a.rows[0].incarnation.congestion.recovery = Recovery::None;
@@ -1006,7 +1002,7 @@ fn reg_congestion_u64_max_no_overflow() {
         &[],
     );
     let _ = a.take(&peer_net, &ack_new, Syns::Taken, 116);
-    assert_eq!(a.rows[0].incarnation.congestion.cwnd, u64::MAX);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, LARGEST_WINDOW);
 }
 
 /// #91 item 2: `Tcp::report` MUST ignore ICMP errors whose `protocol != 6`,
@@ -3330,7 +3326,13 @@ fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
     assert!(a.take_negative_advice().is_none());
     assert_eq!(a.rows[0].incarnation.state, State::Established);
 
+    let rearmed_expiry = after_r2.saturating_add(a.rows[0].rto_ms());
+    assert_eq!(a.rows[0].incarnation.timers.retransmit, rearmed_expiry);
+    assert!(rearmed_expiry > next_expiry);
     assert!(a.pull(&mut buf, next_expiry).is_none());
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+
+    assert!(a.pull(&mut buf, rearmed_expiry).is_none());
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 
@@ -4216,10 +4218,8 @@ fn syn_retransmit_keeps_its_original_timestamp_and_ecn_options() {
     );
 }
 
-/// 2G Item 16 (Bugs #30 & #31): Simultaneous open in `arrive_syn_sent` must
-/// leave `send.window` and `send.max_window` unscaled, set `send.wl2`, set
-/// `recv.edge = recv.next`; `accept_syn` must initialize `send.max_window = 0`;
-/// `arrive_ack` in `SynReceived` must update `send.max_window` monotonically.
+/// Both simultaneous and passive open record the unscaled peer SYN window.
+/// The final ACK cannot shrink the largest advertised window.
 #[test]
 fn reg_2g_item16_bug30_31_handshake_windows_and_edge() {
     // 1. Simultaneous open (`SynSent` + peer `<SYN>` with WindowScale option):
@@ -4303,7 +4303,7 @@ fn reg_2g_item16_bug30_31_handshake_windows_and_edge() {
         "Bug #30: SynReceived ACK must not shrink send.max_window"
     );
 
-    // 2. Passive `accept_syn`: `send.max_window` starts at 0.
+    // Passive open records the SYN window before sending its first SYN,ACK.
     let mut b = make_host(1, RESETS, 194);
     b.listen(0, 80, Bound::Any).expect("listen");
     let client_net = Network::V4 {
@@ -4314,9 +4314,25 @@ fn reg_2g_item16_bug30_31_handshake_windows_and_edge() {
     let _ = b.take(&client_net, &client_syn, Syns::Taken, 110);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
-        b.rows[0].incarnation.send.max_window, 0,
-        "Bug #30: accept_syn must initialize send.max_window = 0"
+        b.rows[0].incarnation.send.max_window, 8192,
+        "passive open records the SYN window"
     );
+    let _ = b.pull(&mut buf, 110).expect("SYN,ACK");
+    assert_eq!(b.rows[0].incarnation.send.max_window, 8192);
+    let ack = build_seg(
+        &client_net,
+        19027,
+        80,
+        9001,
+        wire(b.rows[0].incarnation.send.max),
+        ACK,
+        512,
+        &[],
+    );
+    let _ = b.take(&client_net, &ack, Syns::Taken, 120);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.send.window, 512);
+    assert_eq!(b.rows[0].incarnation.send.max_window, 8192);
 }
 
 /// 2G Item 16 (Bug #32): In-window `<SYN>` in a TIME-WAIT-reopened
@@ -8036,10 +8052,9 @@ fn syn_received_path_mtu_keeps_cwnd_within_the_initial_window() {
     }
 }
 
-/// RFC 5681 section 3.1: a crossed SYN,ACK that agrees Timestamps in
-/// SYN-RECEIVED lowers SMSS by the option's 12 octets before any data is
-/// sent, and cwnd stays within the initial window of the new SMSS
-/// (3 * 1448 = 4344, not 4380).
+/// RFC 5681 section 3.1: a crossing SYN that agrees Timestamps sets SMSS
+/// before any data is sent. The crossed SYN,ACK preserves the initial
+/// window for that SMSS.
 #[test]
 fn crossed_timestamps_keep_cwnd_within_the_initial_window() {
     let mut host = make_host(1, RESETS, 195);
@@ -8066,14 +8081,34 @@ fn crossed_timestamps_keep_cwnd_within_the_initial_window() {
     let (len, net) = host.pull(&mut buffer, 100).expect("initial SYN");
     let local_syn = segment::decode(&net, &buffer[..len]).expect("decode local SYN");
     let offered = local_syn.options.timestamps.expect("timestamp offer");
-    let _ = host.take(
+    let peer_syn = Outgoing {
+        source_port: 80,
+        destination_port: 19026,
+        sequence: 7000,
+        acknowledgment: 0,
+        flags: SYN,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            mss: Some(1460),
+            timestamps: Some(Timestamps { value: 10, echo: 0 }),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(&peer_net, &peer_syn, 0, 0).expect("header fits");
+    assert!(segment::write(
         &peer_net,
-        &syn_with_mss(&peer_net, 80, 19026, 7000),
-        Syns::Taken,
-        110,
-    );
-    assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
-    assert_eq!(host.rows[0].incarnation.congestion.cwnd, 4380);
+        &peer_syn,
+        &[],
+        hlen,
+        &mut buffer[..hlen]
+    ));
+    let _ = host.take(&peer_net, &buffer[..hlen], Syns::Taken, 110);
+    let row = &host.rows[0].incarnation;
+    assert_eq!(row.state, State::SynReceived);
+    assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(row.congestion.mss, 1448);
+    assert_eq!(row.congestion.cwnd, rfc5681_initial_window(1448));
     let _ = host.pull(&mut buffer, 110).expect("crossing SYN,ACK");
     let crossed = Outgoing {
         source_port: 80,

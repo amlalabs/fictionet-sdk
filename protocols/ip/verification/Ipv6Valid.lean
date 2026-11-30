@@ -1,5 +1,5 @@
 import Ipv6Walk
-import IpReceive6
+import Ip.Facts.Receive6
 
 /-! # Which IPv6 packets the decoder must refuse and must accept
 

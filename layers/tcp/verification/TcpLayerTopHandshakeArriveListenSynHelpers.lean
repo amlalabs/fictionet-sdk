@@ -1,0 +1,317 @@
+import TcpLayerTopHandshakeListenSynTrace
+import TcpLayerCalls
+import TcpLayerTopTimersEmitRow
+import TcpLayerDispatch
+import TcpLayerTopHandshakeTickTrace
+import TcpLayerTopHandshakeTakeRow
+import TcpLayerTopHandshakeSynRecvToListen
+import TcpLayerTopRecoverableConnLogs
+import TcpLayerTopDataRelOnTime
+import TcpLayerTopCloseHelpers
+import TcpLayerTopDataTake
+import TcpLayerTopTimersTickFrame
+
+/-! # Phase 1 (`Handshake`): `Listen + SYN → SynReceived` arrival proof components
+
+Complete 2H proof for `arrive_transport_listen_syn`:
+* `arrive_listen_syn_step`: unpacks `(tcpTakes mem).arrive` → `Tcp.take` / `take_with_ce` →
+  `take_general` → `tick_row_for_take` → `arrive_row_with` → `listen` (`ts_offset` + `accept_syn`).
+* `accept_syn_row_wf`: proves all `RowsInv.slot_wf`, `ColdMaskSound`, `NotBeforeInv`, and
+  `DueInv` obligations for the post-`accept_syn` `.SynReceived` row `row'`.
+* `accept_syn_rowMatchesInc_core`: proves full `RowMatchesInc` for `row'` and `inc'`.
+* `arrive_listen_syn_host_and_ontime`: proves `Kept`, `ClockInv`, `HostQueueInv`, `HostReads`,
+  `At`, and `OnTime` (via `TcpLayerTopRecoverable.recoverable_of_rel_at`).
+* `arrive_transport_listen_syn`: complete `ArriveObl` for `Listen + SYN → SynReceived`.
+-/
+
+/-! The parts, each its own module:
+
+- `TcpLayerTopHandshakeArriveListenSynHelpers`: local flag, settings, stream and RTO helpers for an accepted SYN
+- `TcpLayerTopHandshakeArriveListenSynStep`: stepping Tcp.arrive for LISTEN + SYN to SYN-RECEIVED
+- `TcpLayerTopHandshakeArriveListenSynRowWf`: the new row's well-formedness and NotBeforeInv
+- `TcpLayerTopHandshakeArriveListenSynRowMatch`: RowMatchesInc for LISTEN + SYN to SYN-RECEIVED
+- `TcpLayerTopHandshakeArriveListenSynHost`: Kept, ClockInv, HostQueueInv, HostReads, At and OnTime
+- `TcpLayerTopHandshakeArriveListenSynAccept`: the complete ArriveObl for LISTEN + SYN to SYN-RECEIVED
+- `TcpLayerTopHandshakeArriveListenSynZeroMss`: a listener's reply to a SYN with a zero MSS, and the listener kept
+- `TcpLayerTopHandshakeArriveListenSynTimestamps`: the listener's Timestamps settings across a passive open
+- `TcpLayerTopHandshakeArriveListenSynDecoded`: the decoded LISTEN + SYN arrival with the records
+-/
+
+/-! # TcpLayerTopHandshakeArriveListenSyn: local flag, settings, stream and RTO helpers for an accepted SYN -/
+
+open Aeneas Aeneas.Std Result
+
+open fictionet_layer_tcp
+
+open Machines Machines.Calls
+
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+open TcpLayerAcceptable (ok_of_spec)
+
+open TcpLayerTopInv TcpLayerTopAssembly
+
+open TcpLayerTopHandshakeSpecs
+
+open TcpLayerTopHandshakeRowSpecs
+
+open TcpLayerTopHandshakeConnSpecs
+
+open TcpLayerTopHandshakeHostSpecs
+
+open TcpLayerTopHandshakeConnOps
+
+open TcpLayerTopHandshakeArriveBase
+
+open TcpLayerTopHandshakeTrace
+
+open TcpLayerTopHandshakeHostLog
+
+open TcpLayerTopHandshakeArriveDispatch
+
+open TcpLayerTopHandshakeListenSynTrace
+
+set_option autoImplicit false
+
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeArriveListenSyn
+
+open TcpLayerScoreboard (ok_inj bind_ok_inv)
+
+/-! ## Local helpers -/
+
+theorem has_ok (flags flag : U8) :
+    ∃ b : Bool, arrive.has flags flag = ok b ∧
+      (b = true ↔ (flags &&& flag) ≠ 0#u8) ∧
+      (b = false ↔ (flags &&& flag) = 0#u8) := by
+  unfold arrive.has
+  simp only [lift, bind_ok]
+  refine ⟨((flags &&& flag) != 0#u8), rfl, ?_, ?_⟩ <;> simp
+
+theorem flag_test_iff (flags flag : U8) (k : Nat) (hfk : flag.val = 2 ^ k) (_hk : k < 8) :
+    ((flags &&& flag) != 0#u8) = true ↔ flags.val.testBit k = true := by
+  simp only [bne_iff_ne, ne_eq]
+  constructor
+  · intro hne
+    by_contra hf
+    apply hne
+    apply UScalar.eq_of_val_eq
+    simp only [UScalar.val_and, hfk, UScalar.ofNatCore_val_eq]
+    apply Nat.eq_of_testBit_eq; intro j
+    rw [Nat.testBit_and, Nat.testBit_two_pow, Nat.zero_testBit]
+    by_cases hkj : k = j
+    · subst hkj; simp_all
+    · simp [hkj]
+  · intro ht heq
+    have hv := congrArg (fun x : U8 => x.val.testBit k) heq
+    simp only [UScalar.val_and, hfk, Nat.testBit_and, Nat.testBit_two_pow_self, Bool.and_true,
+      UScalar.ofNatCore_val_eq, Nat.zero_testBit] at hv
+    rw [ht] at hv; cases hv
+
+theorem runsInv_zero {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (lo hi : Nat)
+    (hlen : r.len = 0#usize) :
+    TcpLayerSackInv.RunsInv lw r lo hi := by
+  refine ⟨by rw [hlen]; exact Nat.zero_le _, ?_, ?_⟩
+  · simp [TcpLayerSackInv.boardOf, hlen, TcpProtoSpec.SackRecovery.Apart]
+  · intro x hx; simp [TcpLayerSackInv.boardOf, hlen] at hx
+
+def swapNet : fictionet_proto_tcp.segment.Network → fictionet_proto_tcp.segment.Network
+  | .V4 s d => .V4 d s
+  | .V6 s d => .V6 d s
+
+private theorem lastCall_append_received {M α : Type} (tr : List (Entry M)) (rx : Rx) (more : RecvMore)
+    (f : UserCall → Option α) :
+    lastCall (tr ++ [.received rx more]) f = lastCall tr f := by
+  unfold lastCall
+  rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+
+theorem settings_snoc_received {M : Type} (cfg : EndpointConfig) (tr : List (Entry M))
+    (rx : Rx) (more : RecvMore) :
+    nagleOn cfg (tr ++ [.received rx more]) = nagleOn cfg tr ∧
+    cubicOn (tr ++ [.received rx more]) = cubicOn tr ∧
+    r2Now cfg (tr ++ [.received rx more]) = r2Now cfg tr ∧
+    userTimeoutNow (tr ++ [.received rx more]) = userTimeoutNow tr ∧
+    keepAliveNow cfg (tr ++ [.received rx more]) = keepAliveNow cfg tr ∧
+    reportsOn cfg (tr ++ [.received rx more]) = reportsOn cfg tr ∧
+    diffservNow cfg (tr ++ [.received rx more]) = diffservNow cfg tr ∧
+    ttlNow cfg (tr ++ [.received rx more]) = ttlNow cfg tr ∧
+    openedPassively (tr ++ [.received rx more]) = openedPassively tr := by
+  have settings (defaults : Settings) := TcpLayerTopHandshakeTickTrace.settings_read_snoc_nonUser
+    defaults tr (.received rx more) (fun _ _ h => nomatch h)
+  exact ⟨by simp only [nagleOn, settingsNow, settings, lastCall_append_received],
+    by simp only [cubicOn, settings, lastCall_append_received],
+    by simp only [r2Now, settingsNow, settings, lastCall_append_received],
+    by simp only [userTimeoutNow, settings, lastCall_append_received],
+    by simp only [keepAliveNow, settingsNow, settings, lastCall_append_received],
+    by simp only [reportsOn, settingsNow, settings, lastCall_append_received],
+    by simp only [diffservNow, settingsNow, settings, lastCall_append_received],
+    by simp only [ttlNow, settingsNow, settings, lastCall_append_received],
+    by rw [openedPassively, openedPassively, lastCall_append_received]⟩
+
+theorem sendStream_nil_of_listenClean {M : Type} {bound : conn.Bound} {tr : List (Entry M)}
+    (h : ∀ e ∈ tr, ListenEntryOk bound e) : sendStream tr = [] := by
+  induction tr with
+  | nil => rfl
+  | cons e rest ih =>
+    have he := h e List.mem_cons_self
+    have hr := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    cases e with
+    | user _ c =>
+      cases c <;> simp [ListenEntryOk, UserCall.isSetting] at he
+      all_goals simpa [sendStream] using hr
+    | refused _ c _ => simpa [sendStream] using hr
+    | _ => simp [ListenEntryOk, UserCall.isSetting] at he
+
+theorem closeCall_false_of_listenClean {M : Type} {bound : conn.Bound} {tr : List (Entry M)}
+    (h : ∀ e ∈ tr, ListenEntryOk bound e) : tr.any Entry.closeCall = false := by
+  rw [List.any_eq_false]
+  intro e he
+  have hok := h e he
+  cases e with
+  | user _ c => cases c <;> simp [ListenEntryOk, Entry.closeCall, UserCall.isSetting] at hok ⊢
+  | refused _ _ _ => simp [Entry.closeCall]
+  | _ => simp [ListenEntryOk, UserCall.isSetting] at hok
+
+theorem sentNew_zero_of_listenClean {M : Type} {bound : conn.Bound} (a : Agreed) {tr : List (Entry M)}
+    (h : ∀ e ∈ tr, ListenEntryOk bound e) (rx : Rx) (more : RecvMore) :
+    sentNew a (tr ++ [.received rx more]) = 0 := by
+  have haux : ∀ (acc : List (Entry M)) (rest : List (Entry M)),
+      (∀ e ∈ rest, ListenEntryOk bound e ∨ e = .received rx more) →
+      ((prefixesAux acc rest).map fun pe =>
+        match pe.2 with
+        | .sent x _ => newOctets a (proj pe.1) x.seg
+        | _ => 0).sum = 0 := by
+    intro acc rest hrest
+    induction rest generalizing acc with
+    | nil => rfl
+    | cons e rs ih =>
+      have he := hrest e List.mem_cons_self
+      have hrs := ih (acc ++ [e]) (fun x hx => hrest x (List.mem_cons_of_mem _ hx))
+      simp only [prefixesAux, List.map_cons, List.sum_cons]
+      rcases he with hok | rfl
+      · cases e with
+        | user _ _ => simpa using hrs
+        | refused _ _ _ => simpa using hrs
+        | _ => simp [ListenEntryOk, UserCall.isSetting] at hok
+      · simpa using hrs
+  unfold sentNew prefixes
+  exact haux [] (tr ++ [.received rx more]) (fun e he => by
+    rcases List.mem_append.mp he with h1 | h2
+    · exact Or.inl (h e h1)
+    · exact Or.inr (List.mem_singleton.mp h2))
+
+theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
+    (ht : ev.time = some ((tcpHostForm receiveBytes key).clock l now)) :
+    (tcpHostForm receiveBytes key).latest (l ++ [ev]) =
+      (tcpHostForm receiveBytes key).clock l now := by
+  let r := tcpHostForm receiveBytes key
+  have hlat_app : ∀ (a b : List (CallsEv Msg)), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
+    intro a b
+    induction a with
+    | nil => simp [Rfc.latest]
+    | cons x rest ih => simp only [List.cons_append, Rfc.latest, ih, Nat.max_assoc]
+  rw [hlat_app]
+  have hsing : r.latest [ev] = r.clock l now := by
+    have ht_ev : r.time ev = some (r.clock l now) := ht
+    simp only [Rfc.latest, ht_ev, Option.getD_some, Nat.max_zero]
+  rw [hsing]
+  show max (r.latest l) (max now.val (r.latest l)) = max now.val (r.latest l)
+  omega
+
+theorem rtoAfter_listen_syn {M : Type} {bound : conn.Bound} (p : RtoProfile) (a : Agreed)
+    {tr : List (Entry M)} (h : ∀ e ∈ tr, ListenEntryOk bound e) (rx : Rx) (more : RecvMore) :
+    rtoAfter p a (tr ++ [.received rx more]) =
+      { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false } := by
+  have haux : ∀ (st : RtoState) (acc rest : List (Entry M)),
+      st.shortSyn = false →
+      (∀ e ∈ rest, ListenEntryOk bound e ∨ e = .received rx more) →
+      (prefixesAux acc rest).foldl (rtoStep p a) st = st := by
+    intro st acc rest hshort hrest
+    induction rest generalizing acc st with
+    | nil => rfl
+    | cons e rs ih =>
+      have he := hrest e List.mem_cons_self
+      have hrs := ih st (acc ++ [e]) hshort (fun x hx => hrest x (List.mem_cons_of_mem _ hx))
+      simp only [prefixesAux, List.foldl_cons]
+      have hstep : rtoStep p a st (acc, e) = st := by
+        rcases he with hok | rfl
+        · cases e with
+          | user _ _ => simp [rtoStep, hshort]
+          | refused _ _ _ => simp [rtoStep, hshort]
+          | _ => simp [ListenEntryOk, UserCall.isSetting] at hok
+        · simp [rtoStep, hshort]
+      rw [hstep]; exact hrs
+  unfold rtoAfter prefixes
+  exact haux { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false }
+    [] (tr ++ [.received rx more]) rfl (fun e he => by
+    rcases List.mem_append.mp he with h1 | h2
+    · exact Or.inl (h e h1)
+    · exact Or.inr (List.mem_singleton.mp h2))
+
+/-- The actual accepted-SYN row writer installs the newly initialized
+estimator for the listener's receive history. -/
+theorem accept_syn_write_containment {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (rows : Rw) (at_ : Usize) (row row' : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (ts_off : U32)
+    (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
+    (mutation : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rows at_ = ok (some row, back))
+    (listening : row.state = .Listen)
+    (accepted : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row mss ws sack seg ends now = ok row')
+    (agreed : Agreed) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
+    (prefixOk : ∀ e ∈ tr, ListenEntryOk row.bound e) :
+    let written := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some written)) at_ = ok (some written) ∧
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp written.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto agreed (tr ++ [.received rx more])).estimate := by
+  obtain ⟨_, empty, _, _⟩ := accept_syn_with_estimator_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) row row' mss ws sack seg ends now listening accepted
+  dsimp only
+  obtain ⟨_, read⟩ := laws.rows.2.1 rows at_ row back mutation
+    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+  refine ⟨by simpa only [↓reduceIte] using read at_, ?_⟩
+  rw [rtoAfter_listen_syn tcpEndpointConfig.rto agreed prefixOk rx more]
+  change RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate none
+  simp only [RttProofs.tcp, empty, Option.map_none, RttSpec.Precision.ContainsEstimate]
+
+#print axioms accept_syn_write_containment
+
+theorem urgentEndOffset_listen_syn {M : Type} {bound : conn.Bound}
+    {tr : List (Entry M)} (h : ∀ e ∈ tr, ListenEntryOk bound e) (rx : Rx) (more : RecvMore) :
+    urgentEndOffset (tr ++ [.received rx more]) = none := by
+  have haux : ∀ (acc rest : List (Entry M)),
+      (∀ e ∈ rest, ListenEntryOk bound e ∨ e = .received rx more) →
+      (prefixesAux acc rest).foldl (fun u pe => match pe.2 with
+        | .user _ (.send bs true _) => some (written pe.1 + bs.length)
+        | _ => u) none = none := by
+    intro acc rest hrest
+    induction rest generalizing acc with
+    | nil => rfl
+    | cons e rs ih =>
+      have he := hrest e List.mem_cons_self
+      have hrs := ih (acc ++ [e]) (fun x hx => hrest x (List.mem_cons_of_mem _ hx))
+      simp only [prefixesAux, List.foldl_cons]
+      rcases he with hok | rfl
+      · cases e with
+        | user _ uc => cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok <;> exact hrs
+        | refused _ _ _ => exact hrs
+        | _ => simp [ListenEntryOk, UserCall.isSetting] at hok
+      · exact hrs
+  unfold urgentEndOffset prefixes
+  exact haux [] (tr ++ [.received rx more]) (fun e he => by
+    rcases List.mem_append.mp he with h1 | h2
+    · exact Or.inl (h e h1)
+    · exact Or.inr (List.mem_singleton.mp h2))
+
+end TcpLayerTopHandshakeArriveListenSyn

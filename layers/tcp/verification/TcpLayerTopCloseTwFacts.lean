@@ -2,7 +2,7 @@ import TcpLayerTopCloseTwStay
 import TcpLayerTopCloseArrivalInputs
 import TcpLayerTopTimersEmitSent
 import TcpLayerTopHandshakeConnOps
-import TcpLayerTopHandshakeStatusSet
+import TcpLayerTopHandshakeStatusSetRowStep
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopChallengeCount
 import TcpLayerTopRowReads

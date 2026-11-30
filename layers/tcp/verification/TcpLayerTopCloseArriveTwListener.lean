@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveDue
-import TcpLayerTopHandshakeArriveListenSyn
+import TcpLayerTopHandshakeArriveListenSynZeroMss
+import TcpLayerTopHandshakeArriveListenSynTimestamps
 import TcpLayerTopCloseArriveTwAccept
 import TcpLayerTopRowsInvPlusArrive
 
@@ -815,7 +816,7 @@ theorem listener_accept_after_timeout
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept wireSegment) := by
     cases net <;> exact received
-  obtain ⟨sequence, _, flags, _, _, _, _, stamps⟩ :=
+  obtain ⟨sequence, _, flags, window, _, _, _, stamps⟩ :=
     TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
   have decodedFlags : wireSegment.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
   have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
@@ -918,19 +919,9 @@ theorem listener_accept_after_timeout
       synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false := by
     rw [stampsPresent]
     exact usable
-  have nonzeroMss : accepted.agreed.send_mss ≠ 0#u64 := by
-    intro zero
-    obtain ⟨m, decodedMss, small⟩ :=
-      TcpLayerDispatch.accept_syn_zero _ _ _ _ row1 accepted _ _ _ seg ends clock acceptRun zero
-    rw [decodedMss] at usableStampMss
-    have rejectedMss : m.val + 20 ≤ synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) := by
-      rcases small with atZero | ⟨under, offer, stamp⟩
-      · rw [atZero]
-        cases stampsOn : row.settings.offer_timestamps && seg.stamps.isSome <;> decide
-      · change row.settings.offer_timestamps = true at offer
-        rw [offer, stamp]
-        simpa [synHdrSize, fixedHeaderLen] using under
-    simp [rejectedMss] at usableStampMss
+  have nonzeroMss : accepted.agreed.send_mss ≠ 0#u64 :=
+    TcpLayerTopHandshakeArriveListenSyn.accept_syn_send_mss_ne_zero _ _ _ _ row1 accepted _ _ _ seg ends clock acceptRun
+      usableStampMss
   have listened : listen bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock = ok (.None, stamped) := by
     rw [(listen_spec bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
@@ -988,8 +979,8 @@ theorem listener_accept_after_timeout
       wireSyn receivedWire header mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal
       ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read
-      clock offset final accepted seg ends effective sequence flags stamps endsLocal endsRemote
-      (by cases net <;> exact endsNet) offsetRun acceptRun rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
+      clock offset final accepted seg ends effective sequence flags stamps window endsLocal endsRemote
+      (by cases net <;> exact endsNet) offsetRun acceptRun nonzeroMss rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
       sameCount (by rw [rowReads index, ite_eq_left rfl])
       (fun j other => by rw [rowReads j, ite_eq_right other])
       reads rows notBefore due

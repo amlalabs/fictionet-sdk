@@ -4,7 +4,7 @@ public import FictionetProtoJose.Groups.indexed_utf8_eq_loop
 public import FictionetProtoJose.Groups.indexed_utf8_width
 public import JsonProofs.EncoderUtf8
 public import JsonProofs.NameComparison
-public import JoseProtoSpec
+public import Jose.Facts.ProtoSpec
 import all JsonProofs.EncoderUtf8
 
 /-!

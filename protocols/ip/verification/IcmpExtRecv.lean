@@ -1,5 +1,6 @@
 import IcmpMessage
-import IpIcmpExtRecvWitnesses
+import Ip.Witnesses.HostRules
+import Ip.Witnesses.WireSpec
 
 /-! # The ICMP decoder accepts errors that carry an RFC 4884 extension
 

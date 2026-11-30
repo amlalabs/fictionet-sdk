@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 import Ipv4Encode
 import Ipv4Write
 import IcmpChecksum

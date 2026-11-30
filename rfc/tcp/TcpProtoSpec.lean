@@ -2570,6 +2570,10 @@ deriving DecidableEq, Repr
   Snd.Wind.Shift and Rcv.Wind.Shift to zero" (RFC 7323 §2.3).
 * Snd.TS.OK (RFC 7323 §3.2): set exactly when TSopt was negotiated, "that is
   both <SYN> and <SYN,ACK> contain TSopt".
+  With crossed SYNs, a TSopt only in the peer's <SYN,ACK> (its initial
+  <SYN> carried none) allows either outcome: RFC 7323 §3.2 lets a host send
+  TSopt later only if it received one in the initial <SYN> or <SYN,ACK>, and
+  does not require it to take the crossed <SYN,ACK>'s.
 
 A side may send its SYN more than once, and with crossing SYNs each side sends
 two SYN segments, so the SYN "of" a side is not always one segment. Where the
@@ -2595,7 +2599,7 @@ def AgreedOk (v : IpVersion) (r : Nat) (tr : List Event) (a : Agreed) : Prop :=
           ours.any (fun o => !o.wsValues.isEmpty) = true))) ∧
     (if crossingSyns tr then
       if theirs.any (fun o => !o.tsValues.isEmpty) && ours.any (fun o => !o.tsValues.isEmpty) then
-        a.tsOk = true
+        (theirs.any (fun o => o.isInitialSyn && !o.tsValues.isEmpty) = true → a.tsOk = true)
       else if crossingOptionsSettled tr then a.tsOk = false
       else True
     else
@@ -3252,17 +3256,39 @@ def lastRcvNxtSent (tr : List Event) : Option UInt32 :=
         SND.WL2 <- SEG.ACK
 -/
 
+/-- SND.WL2 before the first window update, with the peer's SYN `ps` taken and
+our ISS `iss` chosen: ISS on a passive open (RFC 9293 leaves it unset there;
+Linux tcp_create_openreq_child sets it to ISS), and the SYN's SEG.ACK when the
+peer's SYN arrived in SYN-SENT (§3.10.7.3: "SND.WL2 <- SEG.ACK"). -/
+def initialWl2 (ps : Rx) (iss : UInt32) : UInt32 :=
+  if ps.d.activeOpen then ps.seg.header.ack else iss
+
+/-- The window update test before any window is set (the peer's SYN `ps`
+taken, our ISS `iss` chosen): it reads SND.WL1 = IRS (§3.10.7.3 "SND.WL1 <-
+SEG.SEQ"; Linux tcp_create_openreq_child sets snd_wl1 to the peer's ISN) and
+SND.WL2 = `initialWl2`; otherwise every segment is newer. -/
+def initialNewer (ps : Option Rx) (iss : Option UInt32) (seq ack : UInt32) : Bool :=
+  match ps, iss with
+  | some ps, some i =>
+    lt32 ps.seg.header.seq seq || (ps.seg.header.seq == seq && le32 (initialWl2 ps i) ack)
+  | _, _ => true
+
 /-- One log entry's effect on the send variables.
 
 * A sent segment other than an <RST>: the first SYN fixes ISS, with
   SND.UNA = ISS and SND.NXT just past it (§3.10.7.2, §3.10.7.3, §3.10.4);
-  after that SND.NXT is just past the furthest sequence number sent.
+  after that SND.NXT is just past the furthest sequence number sent. When
+  that SYN answers a processed peer <SYN> (passive open, §3.10.7.2), the
+  SYN's window (unscaled, RFC 7323 §2.2) counts toward MAX.SND.WND; before
+  ISS is fixed a received segment changes nothing.
 * A processed segment with ACK (§3.10.7.3 fourth check, §3.10.7.4 fifth
   check): "If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK";
   the window is taken when SND.UNA =< SEG.ACK =< SND.NXT and, once a window
   is set, "SND.WL1 < SEG.SEQ or (SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK)"
-  (RFC 9293 §3.10.7.4 fifth check),
-  scaled by Snd.Wind.Shift (RFC 7323 §2.3; unscaled on SYN/SYN,ACK, §2.2).
+  (RFC 9293 §3.10.7.4 fifth check); before a window is set (a peer <SYN>
+  taken), the same test reads SND.WL1 = IRS and SND.WL2 = `initialWl2` (ISS on
+  a passive open, the SYN's SEG.ACK when it arrived in SYN-SENT before our SYN
+  was sent), scaled by Snd.Wind.Shift (RFC 7323 §2.3; unscaled on SYN/SYN,ACK, §2.2).
 * Simultaneous open (§3.10.7.3 fourth check): a processed initial <SYN>
   without ACK in SYN-SENT sets SND.WND <- SEG.WND (unscaled, RFC 7323 §2.2),
   SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK.
@@ -3276,7 +3302,9 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
       let e := t.seg.header.seq + UInt32.ofNat t.seg.segLen
       match st.iss with
       | none =>
-        if t.seg.isSyn then { st with iss := some t.seg.header.seq, nxt := e, una := t.seg.header.seq }
+        if t.seg.isSyn then
+          { st with iss := some t.seg.header.seq, nxt := e, una := t.seg.header.seq,
+                    maxWnd := max st.maxWnd ((peerSyn pe.1).elim 0 fun r => peerWindow r.seg 0) }
         else st
       | some _ => { st with nxt := if lt32 st.nxt e then e else st.nxt }
   | .received r =>
@@ -3285,7 +3313,7 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
       let advances := lt32 st.una ak && le32 ak st.nxt
       let w := peerWindow r.seg (sndShiftNow a pe.1)
       let newer : Bool := (!st.synAcked && advances) || match st.wnd with
-        | none => true
+        | none => initialNewer (peerSyn pe.1) st.iss r.seg.header.seq ak
         | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)
       let adopt := le32 st.una ak && le32 ak st.nxt && newer
       { st with
@@ -6509,6 +6537,13 @@ def offeredEdge (a : Agreed) (pe : List Event × Event) : Option UInt32 :=
     else none
   | _ => none
 
+/-- An `if` is its `else` or its `then` branch. -/
+private theorem ite_eq_else_or_then {α : Type} (c : Prop) [Decidable c] (x y : α) :
+    (if c then x else y) = y ∨ (if c then x else y) = x := by
+  by_cases h : c
+  · exact Or.inr (ite_eq_left h)
+  · exact Or.inl (ite_eq_right h)
+
 /-- A usable processed ACK leaves UNA at its ACK number, whether or not
 its window passes the update ordering test. Its offered edge therefore has
 exactly the received width relative to post-ACK UNA. The window tuple is
@@ -6543,7 +6578,7 @@ theorem offeredEdge_received_post_una (a : Agreed) (p : List Event) (r : Rx)
   · rw [post]
     simp only [sndStep, processed, beq_self_eq_true, ack, selected,
       Bool.true_and, Bool.and_true, ↓reduceIte, lower, upper]
-    split <;> split <;> simp
+    exact ite_eq_else_or_then _ _ _
 
 /-- For an ordinary ACK the post-ACK offer uses the actual scaled window
 field. A SYN's unscaled window is handled by the preceding general fact. -/
@@ -8248,12 +8283,17 @@ example :
   decide +kernel
 
 -- Crossed SYNs can negotiate timestamps through their SYNACK exchange.
-private def exCrossAgreed : Agreed := { exAgreed with sendMss := 536, tsOk := true }
-private def exCrossOpen : List Event :=
+def exCrossAgreed : Agreed := { exAgreed with sendMss := 536, tsOk := true }
+def exCrossOpen : List Event :=
   [.sent (exTx { (exSegment 1000 0 2) with options := [.timestamps 10 0] }),
    .received (exRx (exSegment 2000 0 2) 0),
    .sent (exTx { (exSegment 1000 2001 18) with options := [.timestamps 11 0] })]
-private def exCrossResponse : Rx :=
+/-- `exCrossOpen` with a TSopt on the peer's initial SYN. -/
+def exCrossStampedOpen : List Event :=
+  [.sent (exTx { (exSegment 1000 0 2) with options := [.timestamps 10 0] }),
+   .received (exRx { (exSegment 2000 0 2) with options := [.timestamps 5 0] } 0),
+   .sent (exTx { (exSegment 1000 2001 18) with options := [.timestamps 11 0] })]
+def exCrossResponse : Rx :=
   let r := exRx { (exSegment 2000 1001 18) with options := [.timestamps 20 10] } 2001
   { r with d := { r.d with inWindow := false, tsVal := some 20,
                            verdict := .outsideWindow, action := .replyAck } }

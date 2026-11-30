@@ -262,7 +262,7 @@ theorem output_tick_spec {B E : Type}
                  else ack_owed' = row2.incarnation.ack_owed ∧ ack_t' = row2.incarnation.timers.ack) ∧
                 (if (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
                     (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
-                     row2.send.next ≠ row2.send.una ∨
+                     row2.send.max ≠ row2.send.una ∨
                      row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
                  then persist_t' = seq.FAR
                  else persist_t' = row2.incarnation.timers.persist) ∧
@@ -428,7 +428,7 @@ theorem output_tick_spec {B E : Type}
         set persist_t' : U64 :=
           if (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
              (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
-              row2.send.next ≠ row2.send.una ∨
+              row2.send.max ≠ row2.send.una ∨
               row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
           then seq.FAR else row2.incarnation.timers.persist
         have hack_step :
@@ -447,7 +447,7 @@ theorem output_tick_spec {B E : Type}
         simp only [uncurry_apply_pair]
         have hpers_step :
             (if (decide (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) &&
-                 (((decide (u = 0#u64) || (row2.send.next != row2.send.una)) || isSyn))) = true
+                 (((decide (u = 0#u64) || (row2.send.max != row2.send.una)) || isSyn))) = true
              then ok seq.FAR else ok row2.incarnation.timers.persist) = ok persist_t' := by
           have hu0 : (u = 0#u64) ↔ row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 := by
             constructor
@@ -457,10 +457,10 @@ theorem output_tick_spec {B E : Type}
             dsimp only [isSyn]; cases row2.incarnation.state <;> simp
           by_cases hc : (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
               (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
-               row2.send.next ≠ row2.send.una ∨
+               row2.send.max ≠ row2.send.una ∨
                row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
           · have hb : (decide (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) &&
-                ((decide (u = 0#u64) || (row2.send.next != row2.send.una)) || isSyn)) = true := by
+                ((decide (u = 0#u64) || (row2.send.max != row2.send.una)) || isSyn)) = true := by
               simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq,
                 hu0, hsyn_iff]
               refine ⟨hc.1, ?_⟩
@@ -473,7 +473,7 @@ theorem output_tick_spec {B E : Type}
             dsimp only [persist_t']
             rw [ite_eq_left hc]
           · have hb : ¬ ((decide (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) &&
-                ((decide (u = 0#u64) || (row2.send.next != row2.send.una)) || isSyn)) = true) := by
+                ((decide (u = 0#u64) || (row2.send.max != row2.send.una)) || isSyn)) = true) := by
               simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq,
                 hu0, hsyn_iff]
               rintro ⟨h1, (h2 | h3) | (h4 | h5)⟩
@@ -497,13 +497,13 @@ theorem output_tick_spec {B E : Type}
         have hpers_s :
             (if (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
                 (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
-                 row2.send.next ≠ row2.send.una ∨
+                 row2.send.max ≠ row2.send.una ∨
                  row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
              then persist_t' = seq.FAR
              else persist_t' = row2.incarnation.timers.persist) := by
           by_cases h : (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
               (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
-               row2.send.next ≠ row2.send.una ∨
+               row2.send.max ≠ row2.send.una ∨
                row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
           · rw [ite_eq_left h]; dsimp only [persist_t']; rw [ite_eq_left h]
           · rw [ite_eq_right h]; dsimp only [persist_t']; rw [ite_eq_right h]
@@ -529,26 +529,26 @@ theorem output_tick_spec {B E : Type}
       simp only [htwf, Bool.false_eq_true, ↓reduceIte]
       exact ⟨row0, rfl, fun _ => rfl, fun h => absurd h htw, fun h => absurd h.1 hw⟩
 
-/-- The normal tick tail cannot retain a reached persist timer with the send cursor away from UNA.
+/-- The normal tick tail cannot retain a reached persist timer with data in flight (SND.MAX away from UNA).
 The premises are the exact persist branch and returned row of `output_tick_spec`. -/
 theorem tick_tail_reached_persist_next_eq {B E : Type}
     (row after : conn.Conn B E) (now : U64) (ack : Bool) (ackAt persist wake : U64)
     (persistStep :
       if (row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val) ∧
           (row.send_buffer.len.val - (row.send.next.val - row.send.una.val) = 0 ∨
-           row.send.next ≠ row.send.una ∨ row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived)
+           row.send.max ≠ row.send.una ∨ row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived)
       then persist = seq.FAR else persist = row.incarnation.timers.persist)
     (tail : after = { row with
       incarnation.ack_owed := ack
       incarnation.timers := { row.incarnation.timers with ack := ackAt, persist := persist, wake := wake } })
     (finite : after.timers.persist ≠ seq.FAR)
     (reached : after.timers.persist.val ≤ now.val) :
-    after.send.next = after.send.una := by
+    after.send.max = after.send.una := by
   rw [tail] at finite reached ⊢
   change persist ≠ seq.FAR at finite
   change persist.val ≤ now.val at reached
-  change row.send.next = row.send.una
-  by_cases same : row.send.next = row.send.una
+  change row.send.max = row.send.una
+  by_cases same : row.send.max = row.send.una
   · exact same
   · split at persistStep
     · exact (finite persistStep).elim

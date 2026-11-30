@@ -1,5 +1,6 @@
-import DnsProtoSpec
-import DnsResolver
+import Dns.Facts.ProtoSpec
+import Dns.Spec.Resolver
+import Dns.Facts.ProtoSpec
 import DnsQueryWire
 
 /-! # What a stub resolver's whole run must show

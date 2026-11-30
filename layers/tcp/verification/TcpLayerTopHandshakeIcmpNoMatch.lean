@@ -1,5 +1,5 @@
 import TcpLayerTopHandshakeHostSpecs
-import TcpLayerTopHandshakeOpen
+import TcpLayerTopHandshakeOpenHelpers
 import RfcFormTcpHeldReadings
 
 /-! # Phase 1 (`Handshake`): an ICMP error no TCB holds (RFC 9293 §3.9.2.2)

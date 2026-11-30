@@ -1,6 +1,6 @@
 import TcpLayerTopCloseArriveTimeWait
-import TcpLayerTopCloseCall
-import TcpLayerTopCloseAbort
+import TcpLayerTopCloseCallRecords
+import TcpLayerTopCloseAbortRecords
 import TcpLayerTopClosePullStep
 import TcpLayerTopHandshakeArriveBase
 

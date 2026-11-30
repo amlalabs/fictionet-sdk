@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngineConfig
-import DnsProtoSpec
+import Dns.Witnesses.Fixtures
 
 /-! # DNS engine reply matching, truncation and EDNS0 fallback against `rfc/dns`
 

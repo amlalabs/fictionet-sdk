@@ -6,7 +6,7 @@ import TcpLayerTopTimersTickRtoRmiLog
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnRel`): an ECN timer-hold release keeps `TcpTopRel`
 
-`tick_row_ecn_release_rel`: the arrival tick moves the row clock to `now` (the host
+`tick_row_ecn_release_rel_with_last`: the arrival tick moves the row clock to `now` (the host
 clock) and `Conn::tick` releases an ECN timer hold (`TickEcnRelease`: the
 retransmission timer reached with nothing outstanding and `ecn.timer_hold = true`):
 `timers.retransmit := FAR`, `timer_hold := false`, `refresh_cold_mask`, then the tail
@@ -66,6 +66,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none)
+    (hguard : TcpLayerTopRowReads.IssGuard row) (hfinPast : TcpLayerTopRowReads.FinPastIss row)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -300,8 +301,17 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired now.val)⟩)])) := by
           rw [toHostLog_append]
           exact TcpLayerTopTimersTickLogParts.names_subset_append _ _ hnm
+        have hnoHold : rowI.send.una = rowI.send.iss → rowI.ecn.timer_hold = false := by
+          intro hu
+          rw [f10] at hu
+          rw [f12]
+          exact (hguard ((hRows.syn_una_iss_sync at_ row hslot hft).2 hu) hu).1
+        have hfinI : HasFourTuple rowI.state → ∀ at' : U64, rowI.send.fin = conn.Fin.Sent at' →
+            rowI.send.iss.val < at'.val ∧ at'.val < rowI.send.max.val := by
+          rw [f10]
+          exact fun _ => hfinPast hft
         have hx := TcpLayerTopTimersTickBridges.rmi_ecn_hold_clear_expired (mask := mask') (now := now) hmI (ne_listen_of_ft hftI) (fun _ => hissI)
-          hunaI noRetryI hcl hno' hnm'
+          hunaI (by rw [f12]; exact hbr.2.2.2.2.2) hnoHold hfinI noRetryI hcl hno' hnm'
         rw [hpair] at hx
         rw [heq]
         exact rmi_wake_set w hx
@@ -372,43 +382,6 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             simp [e0])
         simpa only [hnow] using timed.2.2
 
-theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
-    (hnow : s.clock = now)
-    (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (hbr : TickEcnRelease row now)
-    (noHandoff : row.retrans.first_handoff = .None)
-    (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-      earliestRtoPosition inc.agreed (entries inc.log) = none)
-    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if now > row.now then now else row.now } now = ok row1) :
-    let after := raiseFlags row1 { s with rows := back (some row1) }
-    (∃ es, (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧
-      TcpTopRel mem laws config key after (l ++ es) h ∧
-      ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' ∧
-        RowsInv mem laws config key after cs' (l ++ es) ∧
-        NotBeforeInv mem laws after cs' (l ++ es) ∧ DueInv mem laws after cs' (l ++ es) ∧
-        ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-    row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = row.state := by
-  intro after
-  obtain ⟨⟨es, atNow, own, timed, rel, cs', reads, rows, notBefore, due, off, _⟩, gen, ends, state⟩ :=
-    tick_row_ecn_release_rel_with_last hRel hR hRows oldNotBefore oldDue hnow hslot hmut hbr
-      noHandoff noRetry hrun
-  exact ⟨⟨es, atNow, own, timed, rel, cs', reads, rows, notBefore, due, off⟩, gen, ends, state⟩
-
 /-- The ECN release case of the arrival tick, with the exact slot write-back. -/
 theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
@@ -423,6 +396,7 @@ theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none)
+    (hguard : TcpLayerTopRowReads.IssGuard row) (hfinPast : TcpLayerTopRowReads.FinPastIss row)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
@@ -446,7 +420,7 @@ theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
             pre ++ [extendLast inc (.entry (.timerExpired now.val))]))) := by
   obtain ⟨⟨es, atNow, own, timed, kept, cs', reads, rows, notBefore, due, off, lastLog⟩, gen, _,
       state⟩ :=
-    tick_row_ecn_release_rel_with_last rel hR hRows oldNotBefore oldDue clock slot read release noHandoff noRetry run
+    tick_row_ecn_release_rel_with_last rel hR hRows oldNotBefore oldDue clock slot read release noHandoff noRetry hguard hfinPast run
   have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
@@ -475,6 +449,7 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
     (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none)
+    (hguard : TcpLayerTopRowReads.IssGuard row) (hfinPast : TcpLayerTopRowReads.FinPastIss row)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
@@ -493,35 +468,12 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨out, es, kept, atNow, own, timed, frame, cs', reads, rows, notBefore, due, off, _⟩ :=
     tick_row_out_ecn_release_with_last rel hR hRows oldNotBefore oldDue clock slot read release
-      noHandoff noRetry run tick
+      noHandoff noRetry hguard hfinPast run tick
   exact ⟨out, es, kept, atNow, own, timed, frame, cs', reads, rows, notBefore, due, off⟩
-
-/-- The ECN release case at the original row-out interface. -/
-theorem tick_row_out_ecn_release {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    {back : Option (conn.Conn Bf Rn) → Rw}
-    (rel : TcpTopRel mem laws config key s l h)
-    (clock : s.clock = now) (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (release : TickEcnRelease row now)
-    (noHandoff : row.retrans.first_handoff = .None)
-    (noRetry : ∀ cs, RowsInv mem laws config key s cs l →
-      ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-        earliestRtoPosition inc.agreed (entries inc.log) = none)
-    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
-      now = ok row1)
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' := by
-  obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := rel.witness
-  exact (tick_row_out_ecn_release_with_records rel hR hRows oldNotBefore oldDue
-    clock slot read release noHandoff (noRetry cs hRows) run tick).1
 
 end
 
 #print axioms tick_row_ecn_release_rel_with_last
-#print axioms tick_row_ecn_release_rel
 #print axioms tick_row_out_ecn_release_with_last
 #print axioms tick_row_out_ecn_release_with_records
 

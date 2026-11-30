@@ -1,5 +1,5 @@
 import Ipv6Fragment
-import IpReassemble6
+import Ip.Facts.Reassemble6
 
 /-! # Concrete IPv6 fragments for the acceptance entries
 

@@ -135,7 +135,7 @@ theorem offerRow_seatClean_acked_zero {nm : Nat} {row : conn.Conn Bf Rn} {inc : 
     (hMaxIss : row.send.max = row.send.iss) :
     ackedStreamOffset inc.agreed inc.proto = 0 :=
   ackedStreamOffset_eq_zero_of_ourSyns_nil inc.agreed inc.proto
-    (matched.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss))
+    (matched.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)).1
 
 /-- Whenever `ourSyns inc.proto = []` (true for every active matching incarnation
 before our initial SYN is sent, by `offerRow_seatClean_acked_zero`) and a

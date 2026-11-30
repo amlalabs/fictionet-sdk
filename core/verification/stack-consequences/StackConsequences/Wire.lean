@@ -1,7 +1,7 @@
 import StackConsequences.Seen
-import LinkProtoSpec
-import IpProtoSpec
-import UdpProtoSpec
+import Link.Facts.Core
+import Ip.Facts.ProtoSpec
+import Udp.Facts.ProtoSpec
 
 /-! # Reading frames by the RFC specs' own codecs
 

@@ -1142,7 +1142,10 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
     (huna_max : c'.send.una = c'.send.max)
-    (hfast : FastUnaLe c') :
+    (hiss : c'.send.iss = row.send.iss) (hfin : c'.send.fin = row.send.fin)
+    (hsmax : c'.send.max = row.send.max)
+    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c')
+    (hfrl : FastRecoverLtRu c') :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hcl]; exact conn.State.noConfusion
@@ -1153,8 +1156,16 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
   -- The row is in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
   refine RowReads.of_states [.TimeWait] (state_mem_single htw) ?_
   states_rest
+  case fin_past_iss =>
+    exact finPastIss_of_same old.fin_past_iss (fun _ => h4t) hfin hiss hsmax
   case fast_una_le =>
     exact hfast
+  case cwnd_le_largest =>
+    exact hcwnd
+  case mss_pos =>
+    exact hmss
+  case fast_recover_lt_ru =>
+    exact hfrl
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>
@@ -1249,14 +1260,16 @@ theorem rowRecords_closing_to_timeWait
     (hreact : ∀ e ∈ es, Reaction e)
     (hresentEnd : c'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (hrecovery : c'.congestion.recovery ≠ .Timeout)
-    (hfast : FastUnaLe c') :
+    (hfin : c'.send.fin = row.send.fin)
+    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c')
+    (hfrl : FastRecoverLtRu c') :
     RowRecords lwE c' inc' :=
   ⟨rowRecovery_closing_to_timeWait old.1 hcl htw hiss hsmax huna_max' hadv hflight
       hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact
       hresentEnd hrecovery,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
-      (huna_max'.trans hsmax.symm) hfast,
+      (huna_max'.trans hsmax.symm) hiss hfin hsmax hfast hcwnd hmss hfrl,
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
       (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩

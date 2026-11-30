@@ -1608,7 +1608,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨rfl, rfl⟩ := hexp
     obtain ⟨hc, -⟩ := hret.2.2 rfl (Or.inr rfl)
     cases hc)
-  (pin := 15178759731573224144)
+  (pin := 15763874956411987047)
 
 #rfc_acceptance DnsEngineRetry.retry_tcp_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,

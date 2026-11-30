@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoAdvTail
 import TcpLayerTopDataGeneralGoSameAck
+import TcpLayerTopDataGeneralGoRtoArmed
+import TcpLayerTopDataGeneralGoHostRto
 
 /-! # The advancing ACK's RTT sample and retransmission timer (`TcpLayerTopDataGeneralGoAdvRtt`)
 
@@ -618,7 +620,7 @@ theorem advancing_ack_retrans_sync {B E : Type}
     rw [procInc_entries]; simp
   have hprojRx : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] :=
     TcpLayerTopDataRfcRx.proj_snoc_received (entries inc.log) x m
-  obtain ⟨sIss, sUna, sNxt, sSyn, -, sWnd⟩ := hsnd four (Nat.lt_trans hiss outstandingRow)
+  obtain ⟨sIss, sUna, sNxt, sSyn, -, sWnd, -⟩ := hsnd four (Nat.lt_trans hiss outstandingRow)
   rw [hproto, hagreed, sndState_cwnd _ _ _ (cwndOnly_proj hes)] at sIss sUna sNxt sSyn sWnd
   have hissSome : (sndState inc.agreed (inc.proto ++ [.received x])).iss.isSome = true := by
     rw [sIss]; rfl

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,11 +38,13 @@ def congestion.open_ack
     then
       let i ← seq.min64 bytes c.mss
       let i1 ← lift (core.num.U64.saturating_add c.cwnd i)
+      let i2 ← congestion.LARGEST_WINDOW
+      let i3 ← seq.min64 i1 i2
       ok
         {
           c
             with
-            cwnd := i1,
+            cwnd := i3,
             duplicate_acks := 0#u64,
             recovery := congestion.Recovery.None
         }
@@ -57,11 +60,13 @@ def congestion.open_ack
       else
         let i ← seq.min64 bytes c.mss
         let i1 ← lift (core.num.U64.saturating_add c.cwnd i)
+        let i2 ← congestion.LARGEST_WINDOW
+        let i3 ← seq.min64 i1 i2
         ok
           {
             c
               with
-              cwnd := i1,
+              cwnd := i3,
               duplicate_acks := 0#u64,
               recovery := congestion.Recovery.None,
               round_end := next

@@ -2,7 +2,7 @@ import TcpLayerTopDataGeneralClassify
 import TcpLayerTopDataGeneralGoTextSpec
 import TcpLayerTopDataGeneralGoLog
 import TcpLayerTopDataProcRecvOk
-import TcpLayerTopDataProcBurstObs
+import TcpLayerTopDataProcBurstObsCwndReduced
 import TcpLayerTopCloseArriveRfc
 
 /-! # The decision of a processed open-row segment, and the burst after it (`TcpLayerTopDataGeneralGoTextRecv`)

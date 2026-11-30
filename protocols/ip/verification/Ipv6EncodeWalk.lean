@@ -1,6 +1,6 @@
 import Ipv6EncodeDefs
-import IpMachines
-import IpPaths
+import Ip.Facts.Machines
+import Ip.Facts.Paths
 
 /-! # The walk over the header chain `ipv6::encode` writes
 

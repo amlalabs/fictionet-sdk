@@ -1,6 +1,6 @@
 module
 
-public import DomainNames
+public import DomainNames.Facts.Part
 
 @[expose] public section
 

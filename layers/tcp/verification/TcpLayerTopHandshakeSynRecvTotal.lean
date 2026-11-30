@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeSynRecvOpen
 import TcpLayerTopHandshakeSynRecvEndNextDefs
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
 
 /-! # Total receive on a SYN-RECEIVED slot -/
 

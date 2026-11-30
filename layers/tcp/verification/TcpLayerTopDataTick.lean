@@ -418,7 +418,10 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
          c'.owes = c.owes ∧
          c'.incarnation.ack_owed = c.incarnation.ack_owed ∧
          c'.reset = c.reset ∧
-         (c.incarnation.send.max ≠ c.incarnation.send.una → c'.incarnation.resend = .No) ∧
+         (c.incarnation.send.max ≠ c.incarnation.send.una →
+           (c'.incarnation.resend = .No ∨
+           (c'.incarnation.resend = .First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
+             c.incarnation.send.window = 0#u64))) ∧
          c'.incarnation.idle = c.incarnation.idle ∧
          c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
          (c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∨
@@ -693,11 +696,15 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       rintro nxt rfl
       refine bind_exists_cont (conn_unsent_ok bR bM eR eM _) ?_
       intro uns
-      refine bind_cont (P := fun t : conn.Timers =>
-          t.ack = c.incarnation.timers.ack ∧ t.time_wait = c.incarnation.timers.time_wait ∧
-          t.idle = c.incarnation.timers.idle) ?_ ?_
-      · split <;> exact ⟨_, rfl, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq]⟩
-      rintro t1 ⟨ht1a, ht1tw, ht1i⟩
+      refine bind_cont (P := fun r : conn.Resend => r = .No ∨
+          (r = .First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
+            c.incarnation.send.window = 0#u64)) ?_ ?_
+      · split
+        · rename_i h
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+          exact ⟨_, rfl, Or.inr ⟨rfl, h.1.1, h.1.2⟩⟩
+        · exact ⟨_, rfl, Or.inl rfl⟩
+      rintro r4 hr4
       refine bind_exists_cont (rto_ms_ok bR bM eR eM _) ?_
       intro rto
       refine bind_ok_cont rfl ?_
@@ -707,11 +714,12 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], Or.inr ?_⟩
       exact ⟨by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
-        by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => rfl,
+        by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => hr4,
         by rw [hs2eq], by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
         by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact hcg_rec, by rw [hs2eq]; exact hcg_cw,
-        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, ht1a, ht1tw, Or.inl ht1i, fun _ => rfl,
+        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, by rw [hs2eq], by rw [hs2eq],
+        Or.inl (by rw [hs2eq]), fun _ => rfl,
         fun h => absurd h hmu⟩
 
 theorem output_retransmit_timeout_spec {B E : Type}
@@ -755,7 +763,9 @@ theorem output_retransmit_timeout_spec {B E : Type}
          c'.owes = c.owes ∧
          c'.incarnation.ack_owed = c.incarnation.ack_owed ∧
          c'.reset = c.reset ∧
-         c'.incarnation.resend = .No ∧
+         (c'.incarnation.resend = .No ∨
+          (c'.incarnation.resend = .First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
+            c.incarnation.send.window = 0#u64)) ∧
          c'.incarnation.idle = c.incarnation.idle ∧
          c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
          (c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∨

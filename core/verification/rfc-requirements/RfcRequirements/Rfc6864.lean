@@ -1,7 +1,7 @@
 import RfcRequirements.Command
-import IpProtoSpec
-import IpHostPaths
-import UdpProtoSpec
+import Ip.Facts.ProtoSpec
+import Ip.Facts.HostPaths
+import Udp.Facts.ProtoSpec
 
 /-! # RFC 6864
 

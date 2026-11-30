@@ -152,9 +152,9 @@ def arrive.Conn.reopen_from_time_wait
   let self1 ←
     user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with incarnation := i }
-      decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends now
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := i, recovery_exit := none } decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted seg ends now
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst

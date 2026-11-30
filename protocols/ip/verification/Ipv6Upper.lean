@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpHostRules
+import Ip.Facts.HostRules
 import Ipv6Walk
 
 /-! # Walking a quoted or rejected IPv6 packet's header chain (RFC 4443 2.4(d)-(e))

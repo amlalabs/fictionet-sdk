@@ -4,7 +4,7 @@ import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowSackMerge
 import TcpLayerTopHandshakeConnOps
-import TcpLayerTopCloseArriveTwClassify
+import TcpLayerTopCloseArriveTwClassifyRel
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseArriveSpec
 import TcpLayerTopRowReadsFrame
@@ -472,6 +472,16 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
   -- A row staying in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
   refine RowReads.of_states [.TimeWait] (state_mem_single (hst_eq.trans htw)) ?_
   states_rest
+  case fin_past_iss =>
+    exact finPastIss_of_same old.fin_past_iss (fun _ => four_of_timeWait htw) stay.send_fin
+      stay.send_iss stay.send_max
+  case cwnd_le_largest =>
+    exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq stay.congestion
+  case mss_pos =>
+    exact mssPos_of_same old.mss_pos hst_eq stay.congestion
+  case fast_recover_lt_ru =>
+    exact fastRecoverLtRu_of_same old.fast_recover_lt_ru hst_eq stay.agreed stay.congestion
+      stay.ecn_red
   case fast_una_le =>
     exact fastUnaLe_of_kept old.fast_una_le hst_eq (by rw [stay.congestion])
       (by rw [stay.congestion]) (by rw [stay.send_una])
@@ -666,7 +676,10 @@ theorem rowRecords_tw_preserved
     rw [zero] at bound ⊢
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
-  exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked]) old hst keeps.send keeps.congestion
+  exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
+    (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
+    (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
+    old hst keeps.send keeps.congestion
     keeps.retrans (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
     hprobes keeps.ecn_ece (by rw [keeps.now]; exact hle) keeps.challenge
     (fun hss => absurd hss (by rw [keeps.state]; exact conn.State.noConfusion))
@@ -701,6 +714,7 @@ theorem rowRecords_tw_preserved
         cases hd)
     (fun _ => synAckAck_of_tw keeps.state) (fun _ => seatReads_of_tw keeps.state)
     (fun _ => rtoArmed_of_una_eq_max (by rw [keeps.send]; exact huna_max))
+    (fun _ => issGuard_of_tw keeps.state)
     (by rw [keeps.recv_cold]) (by rw [keeps.recv])
 
 /-- `LastRecords` across a TIME-WAIT tick that keeps `TwPreserved`, against the same records. -/
@@ -921,10 +935,25 @@ theorem savedEst_tw_reopen
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.resent
         sack_nil := saved.sack_nil
+        fin_past_iss := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.fin_past_iss
         fast_una_le := by
           rw [show live.incarnation.send = row.incarnation.send from pres.send,
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
-          exact saved.fast_una_le }
+          exact saved.fast_una_le
+        cwnd_le_largest := by
+          rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.cwnd_le_largest
+        mss_pos := by
+          rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.mss_pos
+        fast_recover_lt_ru := by
+          rw [show live.incarnation.agreed = row.incarnation.agreed from pres.agreed,
+            show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
+            show live.incarnation.ecn.reduced_until = row.incarnation.ecn.reduced_until
+              from pres.ecn_red]
+          exact saved.fast_recover_lt_ru }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1122,7 +1151,7 @@ theorem rowReads_tw_reopen
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
     (window : c'.recv.edge.val - c'.recv.next.val ≤ 65535)
-    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
+    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64) :
     RowReads c' cNew := by
   have hproto := (reopen_cNew_proto old y_syn m cNew hc hown).2
   have noInitial : (ourSyns cNew.proto).any (·.isInitialSyn) = false := by
@@ -1135,8 +1164,32 @@ theorem rowReads_tw_reopen
   -- The reopened row is in SYN-RECEIVED.
   refine RowReads.of_states [.SynReceived] (state_mem_single facts.state) ?_
   states_rest
+  case fin_past_iss =>
+    exact finPastIss_of_not_sent (fun at' h => by rw [facts.send_fin] at h; cases h)
+  case fast_recover_lt_ru =>
+    exact fastRecoverLtRu_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
+  case iss_guard =>
+    -- the reopened row holds no hold and opens with the initial window of its send MSS
+    refine issGuard_of_iw (by rw [facts.ecn]; simp [conn.EcnState.OFF]) ?_ ?_
+    · rw [facts.cong_mss]
+      exact Nat.pos_of_ne_zero (fun z => usable (UScalar.eq_of_val_eq z))
+    · rw [facts.cong_cwnd, facts.cong_mss]
+      unfold initialWindow initialWindowSegments
+      split_ifs <;> omega
+  case mss_pos =>
+    -- the reopen kept a usable (nonzero) send MSS, the congestion MSS
+    intro _
+    rw [facts.cong_mss]
+    exact Nat.pos_of_ne_zero (fun z => usable (UScalar.eq_of_val_eq z))
+  case cwnd_le_largest =>
+    intro _
+    have hm := facts.cg_wf.1
+    rw [facts.cong_mss] at hm
+    refine ⟨?_, by rw [facts.cong_ssthresh]⟩
+    rw [facts.cong_cwnd]
+    split_ifs <;> omega
   case ka_off_probes =>
     exact kaOffProbes_of_zero facts.probes_unanswered
   case ecn_off_quiet =>
@@ -1187,6 +1240,8 @@ theorem rowReads_tw_reopen
       cases decoded.options.window_scale <;> simp
   case synack_ack =>
     exact synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
+  case isn_due_passive =>
+    exact isnDuePassive_of_reopened (by rw [facts.reopen])
   case seat_reads =>
     exact seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
       (by rw [facts.ecn]; simp [conn.EcnState.OFF]) (by
@@ -1201,7 +1256,10 @@ theorem rowReads_tw_reopen
         have h0 := TcpLayerTopRowReads.lastReductionOffset_append_noRed cNew.agreed []
           (entries (settingsCarried old)) rfl (noRed_entries_settingsCarried old)
         rw [List.nil_append] at h0
-        exact h0)
+        exact h0) (by
+        rw [facts.cong_cwnd, facts.cong_mss]
+        have hp := Nat.pos_of_ne_zero (fun z => usable (UScalar.eq_of_val_eq z))
+        split_ifs <;> omega)
   case syn_recv_fresh =>
     exact synRecvFresh_of_cong
       { mss_eq := facts.cong_mss
@@ -1229,10 +1287,10 @@ theorem rowRecords_tw_reopen
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
     (window : c'.recv.edge.val - c'.recv.next.val ≤ 65535)
-    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
+    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64) :
     RowRecords lwE c' cNew :=
   ⟨rowRecovery_tw_reopen facts hhandoff hc hown,
-   rowReads_tw_reopen facts hhandoff window hc hown,
+   rowReads_tw_reopen facts hhandoff window hc hown usable,
    rowPathCong_tw_reopen facts hc hown,
    rowSackCong_tw_reopen facts hc hown⟩
 
@@ -1256,7 +1314,7 @@ theorem lastRecords_tw_reopen
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
     (window : c'.recv.edge.val - c'.recv.next.val ≤ 65535)
-    (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = []) :
+    (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64) :
     LastRecords lwE c'
       (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x_reop m)), cNew]) where
   last := fun inc' hlast => by
@@ -1264,7 +1322,7 @@ theorem lastRecords_tw_reopen
         cNew]).getLast? = some cNew := by simp
     rw [hlast_eq] at hlast
     obtain rfl := Option.some.inj hlast.symm
-    exact rowRecords_tw_reopen facts hhandoff window hc hown
+    exact rowRecords_tw_reopen facts hhandoff window hc hown usable
   saved := savedEst_tw_reopen (old.last inc (by simp)) htw hunaMax hnow hls pres facts
 
 /-- `RecordsInv` preserved across `TIME-WAIT` reopen -> `SYN-RECEIVED` (`csReopen`). -/
@@ -1292,14 +1350,14 @@ theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
     (facts : ReopenNativeFacts (bufLaw laws) live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
     (window : c'.recv.edge.val - c'.recv.next.val ≤ 65535)
-    (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = []) :
+    (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64) :
     RecordsInv laws s' cs' := by
   have hid : slotRecordId at_ c' = slotRecordId at_ row :=
     recordId_of_generation (facts.generation.trans pres.generation)
   refine recordsInv_step hold count other hcs'_other hslot at_row (fun last => ?_)
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
-  exact lastRecords_tw_reopen last htw hunaMax hnow hls pres facts hhandoff window hc hown
+  exact lastRecords_tw_reopen last htw hunaMax hnow hls pres facts hhandoff window hc hown usable
 
 end TwReopen
 

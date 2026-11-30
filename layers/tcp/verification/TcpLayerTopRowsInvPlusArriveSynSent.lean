@@ -26,6 +26,7 @@ import TcpLayerTopDataArriveRst
 import TcpLayerTopRowsInvPlusArriveOpenData
 import TcpLayerTopTimersTickResidual
 import TcpLayerTopHandshakeSynSentEstTextProcRow
+import TcpLayerTopRowsInvPlusPreparePhase4
 
 /-! # Carried `SYN-SENT` matched-arrival leaf (`TcpLayerTopRowsInvPlusArriveSynSent`)
 
@@ -1715,7 +1716,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
         (TcpLayerTopHandshakeSynSentEstKept.synAckInc inc a' x m rtt cg none) := fun oldRec =>
     TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
       (rowRecords_of_bump nativeClock oldClock oldRec) matchedC state hs maxEq una noProc hf ackVal
-      hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR rtoEst
+      hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR rtoEst
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     arrive_process_step_records_of_out (b := b) (now := effective) baseRel
       reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst)) clockAtMax rfl rfl rfl rfl rfl

@@ -1192,7 +1192,6 @@ theorem iface_reach_joined_of_link_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
@@ -1298,7 +1297,7 @@ theorem iface_reach_joined_of_link_open_api
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.first startTcp
-      synRecvGoInputs dataQuietLeaf closeGoInputs peerFinLeaf rowEmitMinimal
+      dataQuietLeaf closeGoInputs peerFinLeaf rowEmitMinimal
       matchedArriveRecords)
     startUdp run
 
@@ -1345,7 +1344,6 @@ theorem stack_reach_joined_of_link_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
@@ -1434,7 +1432,7 @@ theorem stack_reach_joined_of_link_open_api
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp
-      synRecvGoInputs dataQuietLeaf closeGoInputs peerFinLeaf rowEmitMinimal
+      dataQuietLeaf closeGoInputs peerFinLeaf rowEmitMinimal
       matchedArriveRecords)
     startUdp run
 

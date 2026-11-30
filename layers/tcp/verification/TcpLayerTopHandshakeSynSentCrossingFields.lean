@@ -5,7 +5,7 @@ import TcpLayerTopHandshakeSynSentAgreedRttFns
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopHandshakeSynSentAgreedOk
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreNonProcess
 
 /-! # SYN-SENT crossing `<SYN>`: the fields of the SYN-RECEIVED row's match
 
@@ -291,7 +291,7 @@ theorem crossing_snd_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _
   rw [sndState_crossingInc hs hnp hact hackf hinit]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · show (sndState inc.agreed inc.proto).iss = _
     rw [hs.iss, hiss]
   · show (sndState inc.agreed inc.proto).una = _
@@ -310,6 +310,8 @@ theorem crossing_snd_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     simp only [Prod.mk.injEq] at hw'
     obtain ⟨rfl, rfl, rfl⟩ := hw'
     exact ⟨hwl1, hwl2, hwin⟩
+  · intro _ _ _ hn
+    cases hn
 
 /-- `sent_before`: no octet past SND.MAX = ISS + 1 has been sent. -/
 theorem crossing_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}

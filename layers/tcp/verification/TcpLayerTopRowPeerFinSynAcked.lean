@@ -21,16 +21,11 @@ ignored", and the text and FIN are processed).
 * `synAcked_or_activeClose_of_finDone`: on a valid log whose receive state has
   consumed the peer's FIN, our SYN is acknowledged (`SndState.synAcked`), or
   this side closed first with its FIN sent.
-* `wnd_isSome_of_finDone`: on a valid log with the RFC 5961 ACK check and
-  MAX.SND.WND uncapped, a receive state with the peer's FIN consumed comes with
-  the send window set (`SndState.wnd`).
 * `iss_lt_una_of_peerFin`: a row that `RowMatchesInc` its log, synchronized
   (four-tuple state other than SYN-SENT, our SYN sent) with the peer's FIN
   taken, in LAST-ACK or with no FIN of ours sent (CLOSE-WAIT), has SND.UNA past
   ISS. A CLOSING row may have SND.UNA = ISS (FIN-WAIT-1 from SYN-RECEIVED,
   then the peer's FIN).
-* `wnd_isSome_of_peerFin`: such a row's log has the send window set, SND.UNA =
-  ISS included.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -237,129 +232,6 @@ theorem synAcked_or_activeClose_of_finDone {Secret : Type} {cfgOf : Secret → L
 
 #print axioms synAcked_or_activeClose_of_finDone
 
-/-- **A consumed FIN means the send window is set** (RFC 9293 section
-3.10.7.4, fifth check: "If SND.UNA =< SEG.ACK =< SND.NXT, the send window
-should be updated"): the arrival that took the peer's FIN found the log
-established, and a log whose SYN is acknowledged has its window
-(`wnd_none_maxWnd_zero`), or found the peer's SYN processed and our FIN sent;
-there, with the RFC 5961 ACK check and MAX.SND.WND uncapped, a log with no
-window processes only an ACK in [SND.UNA, SND.NXT]
-(`process_ack_of_wnd_none`), which sets it (`sndStep_wnd_isSome_of_range`). -/
-theorem wnd_isSome_of_finDone {Secret : Type} {cfgOf : Secret → LocalConfig}
-    {secret : Secret} {net : Network} {a : Agreed} {p : List Event}
-    (hEvs : ∀ pe ∈ withPrefix p, EventOk net (cfgOf secret) a pe)
-    (hmit : (cfgOf secret).rfc5961Ack = true) (hcap : (cfgOf secret).maxSndWndCap = none) :
-    ∀ rs, receiveState a p = some rs → rs.finDone = true →
-      (sndState a p).wnd.isSome = true := by
-  induction p using List.reverseRecOn with
-  | nil =>
-    intro rs hrs _
-    have h0 : receiveState a [] = none := rfl
-    rw [h0] at hrs
-    cases hrs
-  | append_singleton pre e ih =>
-    intro rs hrs hdone
-    have hpre_evs : ∀ pe ∈ withPrefix pre, EventOk net (cfgOf secret) a pe := fun pe hpe =>
-      hEvs pe (by rw [TcpProtoSpec.Progress.withPrefix_append]; exact List.mem_append_left _ hpe)
-    have hev_last : EventOk net (cfgOf secret) a (pre, e) :=
-      hEvs (pre, e) (by
-        rw [TcpProtoSpec.Progress.withPrefix_append]
-        exact List.mem_append_right _ (List.mem_singleton_self _))
-    by_cases hbefore : ∃ rs0, receiveState a pre = some rs0 ∧ rs0.finDone = true
-    · obtain ⟨rs0, h0, hd0⟩ := hbefore
-      rw [TcpProtoSpec.ZeroWindow.sndState_append]
-      exact TcpProtoSpec.SendStream.sndStep_wnd_isSome a _ _ (ih hpre_evs rs0 h0 hd0)
-    · have hold : ∀ rs0, receiveState a pre = some rs0 → rs0.finDone = false := by
-        intro rs0 h0
-        cases hd : rs0.finDone with
-        | false => rfl
-        | true => exact absurd ⟨rs0, h0, hd⟩ hbefore
-      rw [receiveState_snoc'] at hrs
-      have hkeep : receiveState a pre = some rs → False := by
-        intro h0
-        rw [hold rs h0] at hdone
-        cases hdone
-      cases e with
-      | received r =>
-        dsimp only [receiveStep] at hrs
-        cases harr : receiveArrival a pre (receiveState a pre) r with
-        | none =>
-          rw [harr] at hrs
-          cases hrs
-        | some q =>
-          rw [harr] at hrs
-          injection hrs with hq
-          subst hq
-          have hq_done : q.finDone = true := hdone
-          cases hready : (established a (pre ++ [.received r]) ||
-              ((peerSyn pre).isSome && (ourFinSeq pre).isSome)) with
-          | false =>
-            rw [TcpLayerTopCloseArriveTwSpec.receiveArrival_finDone_false hpre_evs hev_last
-              hready hold q harr] at hq_done
-            cases hq_done
-          | true =>
-            rcases Bool.or_eq_true_iff.mp hready with hest | hfw
-            · have hsa : (sndState a (pre ++ [.received r])).synAcked = true := by
-                unfold established at hest
-                exact (Bool.and_eq_true _ _ |>.mp hest).2
-              cases hw : (sndState a (pre ++ [.received r])).wnd with
-              | some _ => rfl
-              | none =>
-                have h := (TcpProtoSpec.SendStream.wnd_none_maxWnd_zero hmit hcap _ hEvs hw).2
-                rw [hsa] at h
-                cases h
-            · rw [TcpProtoSpec.ZeroWindow.sndState_append]
-              cases hw0 : (sndState a pre).wnd with
-              | some _ =>
-                exact TcpProtoSpec.SendStream.sndStep_wnd_isSome a _ _ (by simp [hw0])
-              | none =>
-                obtain ⟨hmw, hsa0⟩ :=
-                  TcpProtoSpec.SendStream.wnd_none_maxWnd_zero hmit hcap pre hpre_evs hw0
-                have hps : (peerSyn pre).isSome = true := (Bool.and_eq_true _ _ |>.mp hfw).1
-                have hof : (ourFinSeq pre).isSome = true := (Bool.and_eq_true _ _ |>.mp hfw).2
-                obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp hof
-                have hiss := TcpProtoSpec.SendStream.iss_isSome_of_ourFinSeq hpre_evs hf
-                have hph : phase a pre = .synchronized := by
-                  unfold phase
-                  simp [hps, hof]
-                have htk : r.taken = true := by
-                  cases htk : r.taken
-                  · exfalso
-                    unfold receiveArrival at harr
-                    simp only [htk, Bool.not_false, ↓reduceIte] at harr
-                    rw [hold q harr] at hq_done
-                    cases hq_done
-                  · rfl
-                have hp : r.d.action = .process := by
-                  simp only [Rx.taken, Bool.and_eq_true, beq_iff_eq] at htk
-                  exact htk.2
-                obtain ⟨hackp, hrange⟩ := TcpProtoSpec.SendStream.process_ack_of_wnd_none
-                  hpre_evs hev_last hmit hcap hmw hsa0 hp hiss
-                have hack := hackp (Or.inr hph)
-                obtain ⟨h1, h2⟩ := hrange hack
-                exact TcpProtoSpec.SendStream.sndStep_wnd_isSome_of_range a _ pre r hw0 hp hack
-                  hiss h1 h2
-      | sent t =>
-        dsimp only [receiveStep] at hrs
-        cases h0 : receiveState a pre with
-        | none =>
-          rw [h0] at hrs
-          cases hrs
-        | some rs0 =>
-          rw [h0] at hrs
-          injection hrs with hq
-          subst hq
-          have h1 : rs0.finDone = true := hdone
-          rw [hold rs0 h0] at h1
-          cases h1
-      | closed _ _ => exact (hkeep hrs).elim
-      | cwndReduced _ => exact (hkeep hrs).elim
-      | pathMtuReduced _ _ => exact (hkeep hrs).elim
-      | pathMtuConfirmed _ _ => exact (hkeep hrs).elim
-      | pathProbeRequested _ _ _ => exact (hkeep hrs).elim
-      | closeRequested _ => exact (hkeep hrs).elim
-
-#print axioms wnd_isSome_of_finDone
 
 section Row
 
@@ -467,24 +339,6 @@ theorem synRecv_recv_fin_false {Secret : Type} {cfgOf : Secret → LocalConfig} 
 
 #print axioms synRecv_recv_fin_false
 
-/-- **A synchronized row that took the peer's FIN has its send window set**
-in its log (`wnd_isSome_of_finDone` on the row's receive state, `rcv_sync`),
-for a local configuration with the RFC 5961 ACK check and MAX.SND.WND
-uncapped. A CLOSING row with SND.UNA = ISS is covered: the peer's FIN was
-processed with an ACK in [SND.UNA, SND.NXT], which set the window. -/
-theorem wnd_isSome_of_peerFin {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {net : Network} (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l : List (CallsEv Msg)} {nm : Nat}
-    {c : conn.Conn B E} {inc : Inc Msg}
-    (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net (cfgOf secret) inc.agreed pe)
-    (hmit : (cfgOf secret).rfc5961Ack = true) (hcap : (cfgOf secret).maxSndWndCap = none)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
-    (hnss : c.state ≠ .SynSent) (hrfin : c.recv.fin = true) :
-    (sndState inc.agreed inc.proto).wnd.isSome = true := by
-  obtain ⟨rs, hrs, -, hfd, -⟩ := hm.rcv_sync hft hnss
-  exact wnd_isSome_of_finDone hEvs hmit hcap rs hrs (hfd.trans hrfin)
-
-#print axioms wnd_isSome_of_peerFin
 
 end Row
 

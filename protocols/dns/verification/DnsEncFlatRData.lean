@@ -1,4 +1,4 @@
-import DnsWire
+import Dns.Facts.Wire
 
 /-! # Helpers for the flat-encoding lemmas
 

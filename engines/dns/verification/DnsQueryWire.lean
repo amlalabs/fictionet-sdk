@@ -1,6 +1,6 @@
 import FictionetEngineDns
-import DnsProtoSpec
-import DnsWire
+import Dns.Facts.ProtoSpec
+import Dns.Facts.Wire
 import DnsEncoder
 import DnsEngineNames
 

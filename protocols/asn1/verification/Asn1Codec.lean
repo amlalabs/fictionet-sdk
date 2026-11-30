@@ -1,4 +1,4 @@
-import Asn1ProtoSpec
+import Asn1.Facts.ProtoSpec
 import Library
 import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure
 import FictionetProtoAsn1.Groups.asn1_Header_first_octet

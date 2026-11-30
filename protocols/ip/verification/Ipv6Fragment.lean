@@ -1,6 +1,6 @@
 import Ipv6Walk
 import Ipv6Write
-import IpEncodeUnique
+import Ip.Facts.EncodeUnique
 
 /-! # The key of an IPv6 fragment, as the decoder reads it
 

@@ -144,7 +144,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
         obtain rfl := hact inc ha
         rw [hproto] at h
         simp [earliestOutstanding, sndState, withPrefix, withPrefixAux, SndState.init] at h
-      unacked_retransmit_armed := fun _ _ _ => Or.inr (Or.inr (Or.inr rfl))
+      unacked_retransmit_armed := fun _ _ _ => Or.inr (Or.inr rfl)
       zwp_armed := fun inc b ha h => by
         obtain rfl := hact inc ha
         rw [hproto] at h

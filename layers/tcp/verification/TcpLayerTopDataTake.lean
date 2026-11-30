@@ -2,7 +2,7 @@ import TcpLayerTopDataCong
 import TcpLayerArrive
 import TcpLayerTopCloseArriveAckOfSynSpec
 import TcpLayerTopCloseArriveAckSpec
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
 
 /-! # Per-function `*_spec` lemmas for synchronized arrival on an open data row
 
@@ -1729,14 +1729,14 @@ theorem output_tick_open_spec {B E : Type}
             ∃ c', (do
               let i3 ←
                 if ((c2.incarnation.timers.persist <= now) && (c2.incarnation.timers.persist < seq.FAR)) &&
-                    (((uns2 = 0#u64) || (c2.incarnation.send.next != c2.incarnation.send.una)) || b6)
+                    (((uns2 = 0#u64) || (c2.incarnation.send.max != c2.incarnation.send.una)) || b6)
                 then ok seq.FAR else ok c2.incarnation.timers.persist
               let t ← conn.Timers.settle { c2.incarnation.timers with persist := i3, ack := i1 }
               ok { c2 with incarnation.state := s, incarnation.ack_owed := b5, incarnation.timers := t }) = ok c' ∧
             OpenArrivePost lwB lwE c c' ∧ c'.now.val = max now.val c.now.val := by
           intro s b6 hs; subst hs
           set pers_due := ((c2.incarnation.timers.persist <= now) && (c2.incarnation.timers.persist < seq.FAR)) &&
-            (((uns2 = 0#u64) || (c2.incarnation.send.next != c2.incarnation.send.una)) || b6)
+            (((uns2 = 0#u64) || (c2.incarnation.send.max != c2.incarnation.send.una)) || b6)
           set i3 := if pers_due = true then seq.FAR else c2.incarnation.timers.persist
           have hpers_step : (if pers_due = true then ok seq.FAR else ok c2.incarnation.timers.persist) = ok i3 := by
             by_cases hp : pers_due = true <;> simp only [hp, Bool.false_eq_true, ↓reduceIte, i3]

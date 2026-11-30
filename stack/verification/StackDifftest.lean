@@ -1,7 +1,7 @@
 import FictionetStack
-import LinkProtoSpec
-import LinkNdHost
-import IpProtoSpec
+import Link.Facts.Core
+import Link.Facts.NdHost
+import Ip.Facts.ProtoSpec
 import IpLayerDropTo
 import IpLayerPrepare
 import LinkLayerState

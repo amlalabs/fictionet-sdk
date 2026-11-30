@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeSynRecvArmOtherRx
 import TcpLayerTopHandshakeSynRecvClassifyEnv
-import TcpLayerTopDataArriveRfcCore
+
 
 /-! # Phase 1 (`Handshake`): a SYN-RECEIVED row drops a segment
 

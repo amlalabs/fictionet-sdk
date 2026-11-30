@@ -1839,7 +1839,7 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
     incarnation.send := { c.incarnation.send with
       iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
       window := core.convert.num.FromU64U16.from seg.window,
-      max_window := 0#u64,
+      max_window := core.convert.num.FromU64U16.from seg.window,
       wl1 := irs,
       fin := conn.Fin.None },
     incarnation.recv := { c.incarnation.recv with
@@ -1998,7 +1998,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
       sack := optSack sack_permitted, ecn := reopenEcn c.settings seg },
     incarnation.send := { c2.incarnation.send with
       window := core.convert.num.FromU64U16.from seg.window,
-      max_window := 0#u64,
+      max_window := core.convert.num.FromU64U16.from seg.window,
       wl1 := irsU64 },
     incarnation.congestion := cg }
   obtain ⟨cm3, hrcm3, hdef3, _⟩ := refresh_cold_mask_spec iR iM eR eM c3
@@ -2131,7 +2131,7 @@ structure ReopenNativeFacts
   send_max : c'.send.max = seq.CYCLE
   send_wl2 : c'.send.wl2 = seq.CYCLE
   send_window : c'.send.window.val = seg.window.val
-  send_max_window : c'.send.max_window = 0#u64
+  send_max_window : c'.send.max_window.val = seg.window.val
   send_wl1 : c'.send.wl1.val = seq.CYCLE.val + seg.seq.val
   send_fin : c'.send.fin = conn.Fin.None
   send_buffer : c'.send_buffer = { c.send_buffer with start := 0#usize, len := 0#usize }
@@ -2262,7 +2262,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     ∃ c', arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c' ∧
       ReopenNativeFacts lwB c c' decoded seg ends now := by
   obtain ⟨fresh, hEmpty, hClosed, hTs, hKarn, _, hR2, hFar⟩ := empty_reopen_incarnation
-  let base := { c with incarnation := fresh }
+  let base := { c with incarnation := fresh, recovery_exit := none }
   obtain ⟨txSum, txMaxLen, shift, mss, cg, mask, irs, next, edge, hAccept, hPc, hLen,
     hShift, hShiftLe, hMss, hCwnd, hCgMss, hRec, hRepair, hRecovery, hDups, hThresh, hWindow,
     hIrs, hNext, hEdgeGe, hEdgeDiff, hEdgeLim, hEdgeScaled, hEdgeCap, hDef⟩ :=
@@ -2376,7 +2376,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     send_max := rfl
     send_wl2 := rfl
     send_window := hWin
-    send_max_window := rfl
+    send_max_window := hWin
     send_wl1 := hIrs
     send_fin := rfl
     send_buffer := rfl

@@ -5,7 +5,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fiction
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_next
 public import Library
-public import PrefixIntProtoSpec
+public import PrefixInt.Facts.ProtoSpec
 public import SpecFacts
 public import Refines.Octets
 public import Refines.PrefixSize

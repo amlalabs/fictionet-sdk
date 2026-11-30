@@ -2,7 +2,8 @@ import TcpLayerTopAssembly
 import TcpLayerTopCloseArrivalRoute
 import TcpLayerTopDataSend
 import TcpLayerTopDataRecv
-import TcpLayerTopHandshakeStatusSet
+import TcpLayerTopHandshakeStatusSetStatus
+import TcpLayerTopHandshakeStatusSetSet
 import TcpLayerTopHandshakeRowSpecs
 import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersWakeStep

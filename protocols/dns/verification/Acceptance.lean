@@ -7,7 +7,7 @@ import DnsNameRun
 import DnsData
 import DnsMessage
 import DnsRows
-import DnsSatisfiable
+import Dns.Facts.Satisfiable
 import DnsEncoder
 import DnsEncRows
 
@@ -547,7 +547,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     cases res with
     | error _ => exact hzero
     | ok m => cases hdec.1)
-  (pin := 9421637701639730858)
+  (pin := 12429556679925054949)
 
 /-! ## Per-rule rows: what the reader accepts (RFC 6891 5, 6.1.1, 6.2.6, 7) -/
 
@@ -775,7 +775,7 @@ within the limits and meets the rules, is refused. -/
     simp only [Result.ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
     exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
-  (pin := 13039677513699973501)
+  (pin := 16404216513103202562)
 
 #rfc_acceptance DnsEncRows.emitter_wireValid
   (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
@@ -789,7 +789,7 @@ within the limits and meets the rules, is refused. -/
     simp only [Result.ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
     exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
-  (pin := 16175717949711325627)
+  (pin := 1383418356819871800)
 
 #rfc_acceptance DnsEncRows.emitter_transparent
   (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
@@ -821,7 +821,7 @@ within the limits and meets the rules, is refused. -/
 
 /-! ## Coverage -/
 
-#rfc_coverage (spec := DnsProtoSpec)
+#rfc_coverage (spec := Dns.Spec.ProtoSpec)
   -- The codec: framing, the header, EDNS options.
   Dns.deframe => DnsFraming.parse_deframe
   Dns.readFrame => DnsFraming.parse_deframe

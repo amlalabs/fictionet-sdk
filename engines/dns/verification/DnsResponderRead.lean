@@ -1,5 +1,5 @@
 import FictionetEngineDns
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import DnsMessage
 import DnsFraming
 

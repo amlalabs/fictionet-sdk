@@ -1,5 +1,5 @@
 import Http1Tls
-import TlsRuntimeStop
+import Tls.Facts.RuntimeStop
 
 /-! # HTTP over TLS: the rules are met by runs that do the work
 

@@ -1,4 +1,4 @@
-import LinkProtoSpec
+import Link.Facts.Core
 import FictionetProtoLink.Groups.ndp_uses_option
 import Library
 

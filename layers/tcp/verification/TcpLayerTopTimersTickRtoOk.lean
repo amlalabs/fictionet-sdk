@@ -10,7 +10,7 @@ import TcpLayerTopTimersTickEcnShape
 import TcpLayerTopDataProcPos
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopTimersEmitSent
-import TcpLayerTopTimersBurstSent
+import TcpLayerTopTimersBurstSentSentFacts
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
 import TcpLayerTopTimersTickRelCalm
 import TcpLayerTopTimersTickCloseIdle
@@ -525,8 +525,10 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     (zeroWindow : rtoZwp r = true → row.ecn.cwr_owed = r.ecn.cwr_owed)
     (openWindow : rtoZwp r = false → r.agreed.ecn = .On → row.ecn.cwr_owed = true)
     (_hold : row.ecn.timer_hold = false)
-    (reduced : row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max)
+    (reduced : row.ecn.reduced_until = r.send.max)
     (maxKept : row.send.max = r.send.max) (issKept : row.send.iss = r.send.iss)
+    (cover : max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+      row.ecn.reduced_until.val)
     (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
     let cr := !rtoZwp r && ectEver inc.proto
     Fld.ecn_sync.holds lwB lwE l nm row
@@ -545,17 +547,15 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
     ecnRequired_cw, peerSyn_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
-  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, ruOld⟩ := hrm.ecn_sync four
+  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, ruOld, _⟩ := hrm.ecn_sync four
   have ruNew : row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send := by
-    rw [TcpLayerTier1.ecnReductionCeiling_congr issKept maxKept]
-    rcases reduced with h | h
-    · rw [h]; exact ruOld
-    · rw [h]
-      exact Nat.le_max_left _ _
+    rw [TcpLayerTier1.ecnReductionCeiling_congr issKept maxKept, reduced]
+    exact Nat.le_max_left _ _
   refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_,
     TcpLayerTopInv.reductionWindow_at_sent
       ((TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _).trans
-        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm)) ruNew⟩
+        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm)) ruNew
+      cover⟩
   · intro after
     cases sent : cr with
     | false =>
@@ -783,7 +783,7 @@ theorem timer_resent_active_backoff {row : conn.Conn Bf Rn}
     cases window : (sndState inc.agreed inc.proto).wnd with
     | none => rw [window] at hasWindow; cases hasWindow
     | some w =>
-      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2 noTimeWait
+      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2.1 noTimeWait
         w.1 w.2.1 w.2.2 window).2.2
       unfold zeroWindowRegime adoptedZero effectiveWindow
       dsimp only
@@ -981,7 +981,7 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
           TcpLayerTopDataProcPos.ofNat32_sub_toNat unaMax (by omega)] at covered
         omega
       · have none := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-          (hrm.unsent_syn_no_syns four (by omega))
+          (hrm.unsent_syn_no_syns four (by omega)).1
         simp [outstanding, none]
     rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent_unmarked_of_new_position
       inc.agreed (entries inc.log) shape events x more (UInt32.ofNat pos) notOutstanding]
@@ -1399,7 +1399,8 @@ theorem timer_resend_cursor_backoff
     · rename_i same
       exact same.symm
     · rfl
-  refine fun _ => ⟨fields.resend_none, fun _ => ?_⟩
+  refine fun timeout => ⟨fields.resend_none.resolve_right (fun first => by
+    rw [first.2] at timeout; cases timeout), fun _ => ?_⟩
   rw [cursor]
   exact Nat.le_max_left _ _
 
@@ -1857,11 +1858,22 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
       row.ecn.cwr_owed = (if rtoZwp r then r.ecn.cwr_owed else
         match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) ∧
-      (row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max) at ecn
-    obtain ⟨echo, hold, cwr, red⟩ := ecn
+      row.ecn.reduced_until = r.send.max at ecn
+    obtain ⟨echo, hold, cwr, toMax⟩ := ecn
+    have issKept : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
+    have maxKept : row.send.max = r.send.max := unchanged .sendMax (by decide)
+    have finKept : row.send.fin = r.send.fin := unchanged .sendFin (by decide)
+    -- The timeout's reduction is at the data sent so far: `reduced_until` reaches SND.MAX,
+    -- which passes the data end and ISS (data is outstanding).
+    have cover : max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+        row.ecn.reduced_until.val := by
+      have hde := TcpLayerTier1.eceDataEnd_le_max row.send
+      have hm : row.send.max.val = r.send.max.val := congrArg UScalar.val maxKept
+      have hi : row.send.iss.val = r.send.iss.val := congrArg UScalar.val issKept
+      have hr : row.ecn.reduced_until.val = r.send.max.val := congrArg UScalar.val toMax
+      refine Nat.max_le.mpr ⟨?_, ?_⟩ <;> omega
     refine ecn_sync_backoff hrm (unchanged .state (by decide)) (unchanged .agreed (by decide))
-      echo ?_ ?_ ?_ hold red (unchanged .sendMax (by decide)) (unchanged .sendIss (by decide))
-      clk.val (rtoCong inc r row.congestion)
+      echo ?_ ?_ ?_ hold toMax maxKept issKept cover clk.val (rtoCong inc r row.congestion)
       (rtoR1Hit r clk) (rtoR1Report r clk)
     · intro before
       rw [cwr]
@@ -2506,7 +2518,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     unacked_retransmit_armed := fun _ _ _ => retransmitArmed.imp id (fun b => Or.inl (Or.inl b))
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
     fin_queued_progress := fun _ _ _ => Or.inl owed
-    fin_queued_ready := fun _ _ _ _ _ => owed
+    fin_queued_ready := fun _ _ _ _ _ _ => owed
     unsent_progress := fun _ _ _ _ _ _ => Or.inl owed
     pending_reset_tracked := fun _ => ready
     pending_report_pullable := fun c activeAfter pending => by
@@ -2865,7 +2877,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
         · exact Or.inl saturated
       zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩
       fin_queued_progress := fun _ _ => Or.inl ready
-      fin_queued_ready := fun _ _ _ _ => ready
+      fin_queued_ready := fun _ _ _ _ _ => ready
       unsent_progress := fun _ _ _ _ _ => Or.inl ready
       pending_reset_tracked := fun _ => owes }
   intro idx rx active received needs unanswered
@@ -2968,7 +2980,9 @@ def TickRecordInputs (laws : TcpStorageLaws mem) (config : memory.Config)
     ∀ l, TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i r clk) ∧
   (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None → ∀ inc,
     (cs (slotRecordId i r)).getLast? = some inc →
-      earliestRtoPosition inc.agreed (entries inc.log) = none)
+      earliestRtoPosition inc.agreed (entries inc.log) = none) ∧
+  (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None →
+    TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r)
 
 /-- The inputs read only the slot's own record. -/
 theorem TickRecordInputs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
@@ -2977,7 +2991,7 @@ theorem TickRecordInputs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
     (inputs : TickRecordInputs laws config key cs i r clk) :
     TickRecordInputs laws config key cs' i r clk := by
   obtain ⟨backoff, r2, release⟩ := inputs
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro branch init inc latest
     exact backoff branch init inc (same ▸ latest)
   · intro hit
@@ -2986,7 +3000,8 @@ theorem TickRecordInputs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
     intro inc latest
     exact syn inc (same ▸ latest)
   · intro held marker inc latest
-    exact release held marker inc (same ▸ latest)
+    exact release.1 held marker inc (same ▸ latest)
+  · exact release.2
 
 /-- Selected-record inputs scoped to `cs` and guarded on R2 by `HasFourTuple ∧ una < max`. -/
 def TickRecordInputsCs (_laws : TcpStorageLaws mem) (config : memory.Config)
@@ -2999,7 +3014,9 @@ def TickRecordInputsCs (_laws : TcpStorageLaws mem) (config : memory.Config)
     TcpLayerTopTimersTickCloseR2.R2RetryMatchesCs cs i r clk) ∧
   (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None → ∀ inc,
     (cs (slotRecordId i r)).getLast? = some inc →
-      earliestRtoPosition inc.agreed (entries inc.log) = none)
+      earliestRtoPosition inc.agreed (entries inc.log) = none) ∧
+  (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None →
+    TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r)
 
 /-- `TickRecordInputsCs` reads only the slot's own record. -/
 theorem TickRecordInputsCs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
@@ -3008,7 +3025,7 @@ theorem TickRecordInputsCs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
     (inputs : TickRecordInputsCs laws config key cs i r clk) :
     TickRecordInputsCs laws config key cs' i r clk := by
   obtain ⟨backoff, r2, release⟩ := inputs
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro branch init inc latest
     exact backoff branch init inc (same ▸ latest)
   · intro four out hit
@@ -3016,7 +3033,8 @@ theorem TickRecordInputsCs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
     exact ⟨fun inc latest => syn inc (same ▸ latest),
       fun inc latest => counted inc (same ▸ latest)⟩
   · intro held marker inc latest
-    exact release held marker inc (same ▸ latest)
+    exact release.1 held marker inc (same ▸ latest)
+  · exact release.2
 
 /-- Every legacy `TickRecordInputs` yields `TickRecordInputsCs` on a `RowsInv` slot. -/
 theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -3025,7 +3043,7 @@ theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (present : SlotSome mem s i r)
     (inputs : TickRecordInputs laws config key cs i r clk) :
     TickRecordInputsCs laws config key cs i r clk := by
-  refine ⟨inputs.1, ?_, inputs.2.2⟩
+  refine ⟨inputs.1, ?_, inputs.2.2.1, inputs.2.2.2⟩
   intro four _ hit
   refine ⟨(inputs.2.1 hit).1, fun inc last => ?_⟩
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := rows.slot_wf i r present
@@ -3147,7 +3165,8 @@ private theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                 postRows, postNotBefore, postDue, otherRecords⟩ :=
                   TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_records
                     rel reads rows notBefore dueBefore rfl present mutable release marker
-                    (inputs.2.2 release marker) bumped tick
+                    (inputs.2.2.1 release marker) (inputs.2.2.2 release marker).1
+                    (inputs.2.2.2 release marker).2 bumped tick
               exact ⟨out, es, kept, atNow, own, cs', postReads, postRows,
                 postNotBefore, postDue, otherRecords, timed⟩
             | Deferred =>

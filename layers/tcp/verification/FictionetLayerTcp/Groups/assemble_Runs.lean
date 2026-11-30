@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.conn_RecoveryExit
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_ReopenState
@@ -38,6 +39,7 @@ structure assemble.Runs (E : Type _) where
     Visibility: public -/
 structure conn.Conn (B : Type _) (E : Type _) where
   incarnation : conn.Incarnation
+  recovery_exit : Option conn.RecoveryExit
   settings : conn.Settings
   owes : Bool
   changed : Bool

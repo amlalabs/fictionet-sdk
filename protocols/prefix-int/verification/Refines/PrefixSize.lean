@@ -1,7 +1,7 @@
 module
 
 public import FictionetProtoPrefixInt.Groups.prefix_int_prefix_size
-public import PrefixIntProtoSpec
+public import PrefixInt.Facts.ProtoSpec
 public import SpecFacts
 
 @[expose] public section

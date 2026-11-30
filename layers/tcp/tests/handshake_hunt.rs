@@ -1273,6 +1273,10 @@ fn syn_sent_zero_mss_syn_is_untaken_with_the_reset_ring_full() {
 /// carried neither Window Scale nor Timestamps: A is in SYN-RECEIVED with
 /// both off. Answers A, its ISS and the peer's ISN.
 fn crossed(bytes: usize) -> (Host, u32, u32) {
+    crossed_with_mss(bytes, None)
+}
+
+fn crossed_with_mss(bytes: usize, mss: Option<u16>) -> (Host, u32, u32) {
     let mut a = made(1, bytes, 7);
     a.connect(0, a_ends(), 0).unwrap();
     a.rows[0].set_timestamps(true);
@@ -1282,7 +1286,19 @@ fn crossed(bytes: usize) -> (Host, u32, u32) {
     assert!(got[0].0.options.timestamps.is_some());
     let iss = got[0].0.fields.sequence;
     let irs = 5000;
-    let syn = bytes_of(&B_TO_A, &from_b(irs, 0, F_SYN, Summary::absent()), &[]);
+    let syn = bytes_of(
+        &B_TO_A,
+        &from_b(
+            irs,
+            0,
+            F_SYN,
+            Summary {
+                mss,
+                ..Summary::absent()
+            },
+        ),
+        &[],
+    );
     assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
@@ -1291,12 +1307,40 @@ fn crossed(bytes: usize) -> (Host, u32, u32) {
     (a, iss, irs)
 }
 
-/// RFC 7323 sections 2.2 and 3.2 count the peer's SYN,ACK crossing our SYN
-/// as a SYN segment: its Window Scale and Timestamps options complete the
-/// negotiation, whether the SYN,ACK falls outside the receive window or in
-/// it with text (the challenge ACK path).
 #[test]
-fn crossed_syn_ack_applies_window_scale_and_timestamps() {
+fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
+    for peer_mss in [1, 12, 13, 536] {
+        for text in [&[][..], &b"hello"[..]] {
+            let (mut host, iss, irs) = crossed_with_mss(4096, Some(peer_mss));
+            assert_eq!(drain(&mut host, 1).len(), 1);
+            let options = Summary {
+                timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),
+                ..Summary::absent()
+            };
+            let incoming = bytes_of(
+                &B_TO_A,
+                &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
+                text,
+            );
+            assert_eq!(
+                host.take(&B_TO_A, &incoming, Syns::Taken, 2),
+                Arrived::Row(0)
+            );
+            let row = &host.rows[0].incarnation;
+            assert_eq!(row.state, State::SynReceived);
+            assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+            assert_eq!(row.agreed.send_mss, u64::from(peer_mss));
+            assert_eq!(row.congestion.mss, u64::from(peer_mss));
+            assert_eq!(host.owed_len, 0);
+        }
+    }
+}
+
+/// The crossed SYN,ACK can supply Window Scale both outside the receive
+/// window and on the in-window challenge ACK path. Timestamp negotiation
+/// follows the peer's original SYN.
+#[test]
+fn crossed_syn_ack_applies_window_scale() {
     let bytes = 4 * 65536;
     let shift = fictionet_layer_tcp::shift_for(bytes);
     assert!(shift > 0);
@@ -1325,18 +1369,17 @@ fn crossed_syn_ack_applies_window_scale_and_timestamps() {
         assert_eq!(row.agreed.receive_shift, shift);
         assert_eq!(
             row.agreed.stamps,
-            fictionet_layer_tcp::Stamps::On,
+            fictionet_layer_tcp::Stamps::Off,
             "text {}",
             text.len()
         );
-        assert_eq!(row.ts_recent, 77);
+        assert_eq!(row.ts_recent, 0);
     }
 }
 
 /// A crossed SYN,ACK in the window after the RFC 5961 section 7 limit is
 /// spent, with an ACK still owed from an earlier arrival: that ACK answers
-/// it, so it is the crossing SYN,ACK and its options complete the
-/// negotiation (RFC 7323 sections 2.2 and 3.2).
+/// it, so the crossing SYN,ACK can supply Window Scale.
 #[test]
 fn crossed_syn_ack_with_an_ack_owed_and_the_challenge_limit_spent() {
     let bytes = 4 * 65536;
@@ -1376,8 +1419,8 @@ fn crossed_syn_ack_with_an_ack_owed_and_the_challenge_limit_spent() {
     assert_eq!(row.challenge.count, 1);
     assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::On);
     assert_eq!(row.agreed.send_shift, 3);
-    assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::On);
-    assert_eq!(row.ts_recent, 77);
+    assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+    assert_eq!(row.ts_recent, 0);
     let replies = drain(&mut a, 3);
     assert!(
         replies.iter().any(|(d, _)| d.fields.flags & F_ACK != 0),
@@ -1546,10 +1589,8 @@ fn non_ecn_setup_crossed_syn_ack_turns_ecn_off_with_the_challenge_limit_spent() 
 }
 
 /// RFC 7323 section 3.2: Timestamps are on only when both SYNs carried
-/// TSopt. A SET Timestamps in the crossing SYN-RECEIVED, after this end's
-/// SYN has gone, changes the next handshake only: the crossed SYN,ACK is
-/// judged by the offer this end's SYN carried. Each case, with or without
-/// this end's SYN,ACK going out between the SET and the crossed SYN,ACK.
+/// TSopt. Changing this end's Timestamp setting after its SYN has gone
+/// affects the next handshake. Exercise both orders of the crossed SYN,ACKs.
 #[test]
 fn timestamp_setting_in_crossing_syn_received_keeps_the_sent_offer() {
     for offered in [false, true] {
@@ -1562,7 +1603,11 @@ fn timestamp_setting_in_crossing_syn_received_keeps_the_sent_offer() {
             assert_eq!(got[0].0.options.timestamps.is_some(), offered);
             let iss = got[0].0.fields.sequence;
             let irs = 5000;
-            let syn = bytes_of(&B_TO_A, &from_b(irs, 0, F_SYN, Summary::absent()), &[]);
+            let peer_offer = Summary {
+                timestamps: Some(segment::Timestamps { value: 50, echo: 0 }),
+                ..Summary::absent()
+            };
+            let syn = bytes_of(&B_TO_A, &from_b(irs, 0, F_SYN, peer_offer), &[]);
             assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
             assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
             set_timestamp_offer(&mut a, 1, !offered);
@@ -1570,7 +1615,7 @@ fn timestamp_setting_in_crossing_syn_received_keeps_the_sent_offer() {
                 let ours = drain(&mut a, 1);
                 assert_eq!(ours.len(), 1);
                 assert_eq!(ours[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
-                assert!(ours[0].0.options.timestamps.is_none());
+                assert_eq!(ours[0].0.options.timestamps.is_some(), offered);
             }
             let options = Summary {
                 timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),

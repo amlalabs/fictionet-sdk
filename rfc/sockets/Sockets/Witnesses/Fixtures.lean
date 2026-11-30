@@ -1,0 +1,98 @@
+import Sockets.Spec.Core
+
+section
+
+/-!
+# The socket spec can be met
+
+Three runs from the start, each allowed by `Step` and each ending in a state
+with nothing owed (`Finished`): a passive open that is accepted, carries a
+report and closes; an active open with STATUS, room to write and an ABORT;
+a UDP port that is bound, takes a datagram, answers a send and closes. Each
+run shows the rules it uses can all be met together, and that a log the
+user's calls start can be finished.
+-/
+
+namespace Sockets.Examples
+
+open ByteStream
+
+/-- Small types: names, slots, endpoints, peers, buffers and receive ports
+are numbers; STATUS answers nothing more than that it answered. -/
+abbrev T : Types where
+  Name := Nat
+  Endpoint := Nat
+  Peer := Nat
+  Buffer := Nat
+  Slot := Nat
+  Info := Unit
+  Params := Unit
+  Settings := Unit
+  Report := Nat
+  Error := Nat
+  UdpCall := Nat
+  UdpResult := Nat
+  decName := inferInstanceAs (DecidableEq Nat)
+  decSlot := inferInstanceAs (DecidableEq Nat)
+
+/-- Room for two TCP records; endpoint 0 names no remote socket. -/
+def cfg : Config T where
+  records := 2
+  remoteSpecified := fun (e : Nat) => e != 0
+
+/-- A passive open: bind with backlog one, TCP names the record's slot and
+opens it, the user
+accepts it, TCP reports two octets ready to read, which goes up when
+stepped, and
+TCP closes it and hands back its buffers. -/
+def passiveLog : List (Ev T) :=
+  [] ++
+    [.opening (.bind (0 : Nat) 1 (10 : Nat) (11 : Nat)) [.bound (100 : Nat)]
+      [.tcpOpening (.listen (0 : Nat) (10 : Nat) (11 : Nat))]] ++
+    [.below (.tcp (.named (0 : Nat))) [] []] ++
+    [.below (.tcp (.opened (0 : Nat) (7 : Nat))) [.newConnection (100 : Nat) (7 : Nat)] []] ++
+    [.call (.accept (100 : Nat)) [.accepted (100 : Nat) (101 : Nat) (7 : Nat)] []] ++
+    [.below (.tcp (.stream (0 : Nat) (.readable 2))) [] []] ++
+    [.deliver (0 : Nat) (.stream (101 : Nat) (.readable 2))] ++
+    [.below (.tcp (.closed (0 : Nat) (10 : Nat) (11 : Nat))) [] []] ++
+    [.deliver (0 : Nat) (.closed (101 : Nat) (10 : Nat) (11 : Nat))]
+
+/-- An active open: refused once for naming no remote socket, then given to
+TCP, which names its slot, and the user has its name; it opens;
+STATUS is asked and answered; TCP reports room to write, which goes up when
+stepped; the user aborts, a later CLOSE is refused, and TCP closes it. -/
+def activeLog : List (Ev T) :=
+  [] ++
+    [.opening (.open (0 : Nat) (1 : Nat) (2 : Nat))
+      [.refusedOpening .open (1 : Nat) (2 : Nat) .remoteSocketUnspecified] []] ++
+    [.opening (.open (9 : Nat) (1 : Nat) (2 : Nat)) []
+      [.tcpOpening (.open (9 : Nat) (1 : Nat) (2 : Nat))]] ++
+    [.below (.tcp (.named (1 : Nat))) [.opening (200 : Nat)] []] ++
+    [.below (.tcp (.opened (1 : Nat) (3 : Nat))) [] []] ++
+    [.deliver (1 : Nat) (.opened (200 : Nat) (3 : Nat))] ++
+    [.call (.status (200 : Nat)) [] [.tcp (.status (1 : Nat))]] ++
+    [.below (.tcp (.status (1 : Nat) ())) [.status (200 : Nat) ()] []] ++
+    [.below (.tcp (.writable (1 : Nat) 64)) [] []] ++
+    [.deliver (1 : Nat) (.writable (200 : Nat) 64)] ++
+    [.call (.stream (200 : Nat) .abort) [] [.tcp (.stream (1 : Nat) .abort)]] ++
+    [.call (.stream (200 : Nat) .close)
+      [.refused (.stream (200 : Nat) .close) .connectionDoesNotExist] []] ++
+    [.below (.tcp (.closed (1 : Nat) (1 : Nat) (2 : Nat))) [] []] ++
+    [.deliver (1 : Nat) (.closed (200 : Nat) (1 : Nat) (2 : Nat))]
+
+/-- A UDP port: the bind goes to UDP, UDP's answer comes up, a datagram for
+the port comes up, a send goes down and its answer comes up, the close goes
+down and UDP's answer comes up. -/
+def udpLog : List (Ev T) :=
+  [] ++
+    [.call (.udp (53 : Nat)) [] [.udp (53 : Nat)]] ++
+    [.below (.udp (0 : Nat)) [.udp (0 : Nat)] []] ++
+    [.below (.udp (1 : Nat)) [.udp (1 : Nat)] []] ++
+    [.call (.udp (8 : Nat)) [] [.udp (8 : Nat)]] ++
+    [.below (.udp (2 : Nat)) [.udp (2 : Nat)] []] ++
+    [.call (.udp (9 : Nat)) [] [.udp (9 : Nat)]] ++
+    [.below (.udp (3 : Nat)) [.udp (3 : Nat)] []]
+
+end Sockets.Examples
+
+end

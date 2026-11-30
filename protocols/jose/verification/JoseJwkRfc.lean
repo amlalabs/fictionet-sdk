@@ -2,8 +2,9 @@ module
 
 public import JoseHeaderCodec
 public import FictionetProtoJose.Groups.jwk_key_use
-public import JoseBase64
-public import JoseRfc
+public import Jose.Facts.Base64
+public import Jose.Spec.Rfc
+public import Jose.Facts.Base64
 
 /-!
 # The translated JWK reader meets RFC 7517 and RFC 8037

@@ -1,7 +1,7 @@
 module
 
 public import AAuth.Wire
-public import JoseBase64
+public import Jose.Facts.Base64
 public import JsonProtoSpec.Grammar
 
 @[expose] public section

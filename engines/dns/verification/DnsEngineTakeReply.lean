@@ -1,7 +1,8 @@
 import FictionetEngineDns
 import Queue
-import DnsProtoSpec
-import DnsResolver
+import Dns.Facts.ProtoSpec
+import Dns.Spec.Resolver
+import Dns.Facts.ProtoSpec
 import DnsEngineRetry
 import DnsEngineReplyLookup
 import DnsEngineTakeReplyHeader

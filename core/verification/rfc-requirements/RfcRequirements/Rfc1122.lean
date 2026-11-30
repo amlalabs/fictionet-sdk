@@ -1,16 +1,16 @@
 import RfcRequirements.Command
-import IpHostPaths
-import IpHostRules
-import IpProtoSpec
-import IpTransport
-import LinkHostRules
-import LinkNdHost
-import LinkProtoSpec
-import SocketsSpec
+import Ip.Facts.HostPaths
+import Ip.Facts.HostRules
+import Ip.Facts.ProtoSpec
+import Ip.Facts.Transport
+import Link.Facts.HostRules
+import Link.Facts.NdHost
+import Link.Facts.Core
+import Sockets.Spec.Core
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
-import UdpHostSpec
-import UdpProtoSpec
+import Udp.Facts.HostSpec
+import Udp.Facts.ProtoSpec
 
 /-! # RFC 1122
 

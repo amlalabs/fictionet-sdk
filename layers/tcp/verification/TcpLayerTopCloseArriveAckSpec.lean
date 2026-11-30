@@ -1334,6 +1334,59 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     rw [hm]
     exact ⟨rfl, id, fun h => Or.inl h⟩
 
+/-- `handle_ece` inside the reduced window (SND.UNA below `reduced_until`, or
+the data end at most `reduced_until`) returns at its guard and leaves the row
+as it was (RFC 3168 section 6.1.2: at most one reduction per window of data). -/
+theorem handle_ece_guard_same {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d)
+    (hg : x.send.una.val < x.ecn.reduced_until.val ∨
+      (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) :
+    d = x := by
+  unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
+  split at h
+  · exact (TcpLayerArrive.ok_inj h).symm
+  rename_i hnoguard
+  exact absurd (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg) hnoguard
+
+/-- `handle_ece` moves the retransmission deadline only on a cut at one segment, and
+there it sets the RFC 3168 section 6.1.2 hold (arrive.rs `handle_ece`: `timer_hold = true`
+before `set_retransmit`). -/
+theorem handle_ece_rearm_held {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
+    d.timers.retransmit = x.timers.retransmit ∨ d.ecn.timer_hold = true := by
+  unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
+  split at h
+  · rw [← TcpLayerArrive.ok_inj h]; exact Or.inl rfl
+  obtain ⟨flight, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+  split at h
+  · obtain ⟨rto, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨self1, hself1, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨⟨i1, cc1⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
+    have he : self1.ecn =
+        ({ x.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true } :
+          conn.EcnState) := by
+      split at hself1
+      · unfold conn.Conn.set_retransmit at hself1
+        obtain ⟨t, -, hself1⟩ := TcpLayerArrive.bind_ok_inv hself1
+        rw [← TcpLayerArrive.ok_inj hself1]
+      · rw [← TcpLayerArrive.ok_inj hself1]
+    rw [hm]
+    dsimp only
+    rw [he]
+    exact Or.inr rfl
+  · obtain ⟨⟨ci, ci1, ci2, ci3, cr, ci4, ci5, cr1, cb_out⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
+    rw [hm]
+    exact Or.inl rfl
+
 /-- A saturated hold came from a retained deadline or an allocation with the
 pre-ACK timeout estimate. -/
 def EcnHoldSource {B E : Type} (row : conn.Conn B E) : Prop :=

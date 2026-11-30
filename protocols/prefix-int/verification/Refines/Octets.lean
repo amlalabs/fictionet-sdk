@@ -1,7 +1,7 @@
 module
 
 public import Aeneas
-public import PrefixIntProtoSpec
+public import PrefixInt.Facts.ProtoSpec
 public import SpecFacts
 
 @[expose] public section

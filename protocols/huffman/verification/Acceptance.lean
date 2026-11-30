@@ -105,7 +105,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     simp [hn, pure_tc_eq] at h)
   (pin := 13944881529558728715)
 
-#rfc_coverage (spec := HuffmanProtoSpec)
+#rfc_coverage (spec := Huffman.Spec.ProtoSpec)
   Fictionet.Spec.Huffman.HuffmanDecodesTo => decode_into_rfc
   Fictionet.Spec.Huffman.ValidPadding => decode_into_rfc
   Fictionet.Spec.Huffman.HuffmanErrorApplies => decode_into_rfc

@@ -106,7 +106,7 @@ theorem cong_clean_of_row {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     have hmeq : row.send.max.val = row.send.iss.val := by
       have : row.send.una.val = row.send.max.val := by rw [huna]
       omega
-    have hnosyn := hrm.unsent_syn_no_syns hft hmeq
+    have hnosyn := (hrm.unsent_syn_no_syns hft hmeq).1
     have hiss_n := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnosyn
     have hevs := htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
     have hnoiss := TcpProtoSpec.SendStream.noIss_inv inc.proto hevs hiss_n
@@ -145,7 +145,7 @@ theorem tick_ecn_shape_native_exact
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
       (let reached := (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val) ∧
           (r2.send_buffer.len.val - (r2.send.next.val - r2.send.una.val) = 0 ∨
-           r2.send.next ≠ r2.send.una ∨ r2.state = .SynSent ∨ r2.state = .SynReceived)
+           r2.send.max ≠ r2.send.una ∨ r2.state = .SynSent ∨ r2.state = .SynReceived)
        (reached → pt' = seq.FAR) ∧ (¬ reached → pt' = r2.timers.persist)) ∧
       wt'.val = min r2.timers.retransmit.val
         (min at'.val (min r2.timers.time_wait.val (min pt'.val r2.timers.idle.val))) ∧

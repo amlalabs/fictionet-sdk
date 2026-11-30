@@ -235,7 +235,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   unacked_retransmit_armed : ∀ inc, ActiveAt laws cs l i row inc →
     row.send.una.val < row.send.max.val →
     row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row clk ∨
-      (row.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred row) ∨ row.state = .Listen
+      row.state = .Listen
   zwp_armed : ∀ inc b, ActiveAt laws cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →
@@ -255,6 +255,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
+    row.ecn.timer_hold = false →
     RowReadyOrDeferred row
   unsent_progress : ∀ inc, ActiveAt laws cs l i row inc →
     HasFourTuple row.state →

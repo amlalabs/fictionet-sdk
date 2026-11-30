@@ -1,9 +1,9 @@
 import RfcRequirements.Command
-import IpHostRules
-import IpProtoSpec
-import LinkHostRules
-import LinkNdHost
-import LinkProtoSpec
+import Ip.Facts.HostRules
+import Ip.Facts.ProtoSpec
+import Link.Facts.HostRules
+import Link.Facts.NdHost
+import Link.Facts.Core
 
 /-! # RFC 4862
 

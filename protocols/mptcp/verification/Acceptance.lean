@@ -60,7 +60,7 @@ namespace MptcpAcceptance
     simp [MptcpOptionDecode.abs] at h1)
   (pin := 2759152095798978842)
 
-#rfc_coverage (spec := MptcpProtoSpec)
+#rfc_coverage (spec := Mptcp.Spec.Core)
   MptcpSpec.decode => MptcpOptionRfc.decode_rfc
   MptcpSpec.Valid => MptcpOptionRfc.valid_rfc
   MptcpSpec.Encodes => MptcpOptionRfc.encode_rfc

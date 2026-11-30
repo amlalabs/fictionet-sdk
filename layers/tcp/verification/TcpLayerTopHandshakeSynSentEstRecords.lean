@@ -239,7 +239,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (hs : SynSentSnd c inc) (hmax : c.send.max.val = c.send.iss.val + 1)
     (huna : c.send.una = c.send.iss) (hnp : NoProc inc.proto)
     (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact after)
-    (hack : ack.val = c.send.iss.val + 1) (hsmss : smss.val ≤ 1460)
+    (hack : ack.val = c.send.iss.val + 1) (hsmss : smss.val ≤ 1460) (hroomS : smss ≠ 0#u64)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hsyn : x.seg.isSyn = true) (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
     (hacks : acksNew a' inc.proto x = true)
@@ -271,8 +271,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have hissA : after.send.iss = c.send.iss := by rw [hsendA]
   have heqA : after.send.una.val = after.send.max.val := by rw [hunaA, hmaxA]; omega
   -- the congestion state `opened` gives (RFC 5681 section 3.1, RFC 6582 section 3.2)
-  obtain ⟨c0, hc0, hc0m, -, -, hc0r, hc0rec, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
-    c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) (by omega)
+  have hsm : smss.val ≤ 65535 := by omega
+  obtain ⟨c0, hc0, hc0m, -, hc0s, hc0r, hc0rec, -, -, hc0cw⟩ :=
+    TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
+      c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) hsm
   obtain rfl := TcpLayerArrive.ok_inj (h.opened.symm.trans hc0)
   have hcgA : after.congestion.mss = smss ∧ after.congestion.recover = c.send.iss := by
     show after.incarnation.congestion.mss = smss ∧
@@ -454,8 +456,27 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have reads : TcpLayerTopRowReads.RowReads after (synAckInc inc a' x m rtt cg urg) := by
     refine TcpLayerTopRowReads.RowReads.of_states [.Established] (TcpLayerTopRowReads.state_mem_single hstA) ?_
     states_rest
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_same oldReads.fin_past_iss (fun _ => fourC) (by rw [hsendA]) hissA hmaxA
+    case fast_recover_lt_ru =>
+      exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast (by rw [hrecA]; intro e; cases e)
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by rw [hrecA]; intro e; cases e)
+    case mss_pos =>
+      -- the send MSS of the SYN,ACK leaves room (`hroomS`; zero resets, arrive.rs:300)
+      intro _
+      rw [hcgA.1]
+      exact Nat.pos_of_ne_zero (fun z => hroomS (UScalar.eq_of_val_eq z))
+    case cwnd_le_largest =>
+      intro _
+      have hiw := TcpLayerTopRowReads.initialWindow_le_four smss.val
+      have hss : cg'.ssthresh.val ≤ 1073725440 := by rw [hc0s]; decide
+      show after.incarnation.congestion.cwnd.val ≤ 1073725440 ∧
+        after.incarnation.congestion.ssthresh.val ≤ 1073725440
+      rw [h.congestion]
+      split
+      · exact ⟨by show smss.val ≤ _; omega, hss⟩
+      · exact ⟨by rw [hc0cw]; omega, hss⟩
     case ka_off_probes =>
       intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by

@@ -1,5 +1,5 @@
 import FictionetEngineDns
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import DnsEncoder
 import DnsResponderArena
 import DnsResponderNames

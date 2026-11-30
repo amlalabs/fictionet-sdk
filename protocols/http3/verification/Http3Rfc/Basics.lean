@@ -1,6 +1,6 @@
 import FictionetProtoHttp3
 import Library
-import Http3ProtoSpec
+import Http3.Facts.ProtoSpec
 
 set_option autoImplicit false
 

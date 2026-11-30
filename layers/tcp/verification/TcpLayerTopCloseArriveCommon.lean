@@ -1986,7 +1986,7 @@ theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
   have hiss_lt_max : row.send.iss.val < row.send.max.val := by
     by_contra hge
     have heq : row.send.max.val = row.send.iss.val := by omega
-    exact hsyns_ne (hrmi.unsent_syn_no_syns h4t heq)
+    exact hsyns_ne (hrmi.unsent_syn_no_syns h4t heq).1
   have hsnd := hrmi.snd_sync h4t hiss_lt_max
   have hfin_ne : row.send.fin ≠ conn.Fin.None := hrmi.fin_in_closing (Or.inr (Or.inr (Or.inr (Or.inr htw))))
   obtain ⟨at', hfin_sent⟩ : ∃ at', row.send.fin = conn.Fin.Sent at' := by
@@ -2440,11 +2440,11 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     rw [hst2]
     simp only [bind_ok, uncurry_apply_pair]
     set i3 := if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-      (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true then seq.FAR else s2.incarnation.timers.persist
+      (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true then seq.FAR else s2.incarnation.timers.persist
     have hi3 : (if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true then ok seq.FAR else ok s2.incarnation.timers.persist) = ok i3 := by
+        (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true then ok seq.FAR else ok s2.incarnation.timers.persist) = ok i3 := by
       by_cases h : (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true
+        (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true
       · simp only [i3, h, ↓reduceIte]
       · simp only [i3, h, Bool.false_eq_true, ↓reduceIte]
     rw [hi3, bind_ok]

@@ -9,8 +9,11 @@ require byteStreamSpec from "../../core/verification/byte-stream-spec"
 package socketsSpec where
   leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
 
-@[default_target] lean_lib SocketsSpec
-
-/-- The spec can be met: runs of a passive open, an active open and a UDP
+/- The spec can be met: runs of a passive open, an active open and a UDP
 port that reach a state with nothing owed. -/
-@[default_target] lean_lib SocketsSatisfiable
+
+@[default_target] lean_lib SocketsSpec where
+  globs := #[.andSubmodules `Sockets.Spec]
+
+@[default_target] lean_lib SocketsWitnesses where
+  globs := #[.andSubmodules `Sockets.Witnesses]

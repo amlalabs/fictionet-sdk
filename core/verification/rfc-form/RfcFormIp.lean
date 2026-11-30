@@ -1,6 +1,6 @@
 import RfcRefines
-import IpTransport
-import IpHostPaths
+import Ip.Facts.Transport
+import Ip.Facts.HostPaths
 
 /-! # `rfc/ip` read as core's `Rfc`
 

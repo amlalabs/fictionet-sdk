@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 
 /-! # The forms of an address (RFC 1122 3.2.1.3 and 3.3.6, RFC 4291 2.7.1)
 

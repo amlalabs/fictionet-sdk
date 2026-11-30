@@ -1,6 +1,6 @@
 import FictionetProtoDns
 import Library
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import DnsFraming
 import DnsMessage
 import DnsRowsShape

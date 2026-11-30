@@ -1,5 +1,5 @@
 import FictionetProtoIpPz
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 
 /-! # The IPv6 fixed header against RFC 8200 section 3
 

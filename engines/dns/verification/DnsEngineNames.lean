@@ -1,5 +1,5 @@
 import FictionetEngineDns
-import DnsProtoSpec
+import Dns.Witnesses.Fixtures
 
 /-! # Domain names and zone hierarchy in `engines/dns` against `rfc/dns`
 

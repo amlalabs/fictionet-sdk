@@ -871,7 +871,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact Or.inr (Or.inr (h2.clock_mono hnow))
         unacked_retransmit_armed := fun j r' inc ha hlt => by
           have h0 : r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s.clock ∨
-              (r'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred r') ∨ r'.state = .Listen := by
+              r'.state = .Listen := by
             rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
             · subst j; subst r'; exact hdue.unacked_retransmit_armed i r inc ha0 hlt
             · exact hdue.unacked_retransmit_armed j r' inc ha0 hlt
@@ -901,10 +901,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (h.clock_mono hnow))
-        fin_queued_ready := fun j r' inc ha h1 h2 h3 => by
+        fin_queued_ready := fun j r' inc ha h1 h2 h3 hfree => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3
-          · exact hdue.fin_queued_ready j r' inc ha0 h1 h2 h3
+          · subst j; subst r'; exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3 hfree
+          · exact hdue.fin_queued_ready j r' inc ha0 h1 h2 h3 hfree
         fin_queued_progress := fun j r' inc ha hf => by
           have h0 : RowReadyOrDeferred r' ∨ r'.send.una.val < r'.send.max.val ∨
               TcpLayerTopInv.QueuedOutputTimer r' s.clock := by

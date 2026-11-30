@@ -8,6 +8,7 @@ import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopTimersTickDeferredReceiptKeep
 
 /-! # `SYN-SENT` due-tick arrival over the carried relation (`TcpLayerTopHandshakeSynSentDuePlus`)
 
@@ -25,7 +26,7 @@ and remainder continuations:
    delayed-ACK timer does not fire, so `rowRecords_of_same` applies with zero
    extra hypotheses).
 3. **`rowRecords_synSent_rto_backoff` & `lastRecords_synSent_rto_backoff`**:
-   carries `RowRecovery` (`RowRecovery.backoff`), `RowReads` (`RowReads.of_same` +
+   carries `RowRecovery` (`RowRecovery.backoff`), `RowReads` (`RowReads.frame` +
    `synSent_of_same`), `RowPathCong` (`RowPathCong.of_same`), `RowSackCong`
    (`RowSackCong.of_empty`), and `SavedEst` (`SavedEst.of_not_synReceived`)
    across an RTO backoff on a due sent `SYN-SENT` row.
@@ -535,9 +536,32 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.SynSent]
       (TcpLayerTopRowReads.state_mem_single hstSs) ?_
     states_rest
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
+        (keptParts .sendFin (by decide)) hiss hsmax
+    case iss_guard =>
+      -- the RTO clears the hold and puts the reduction marker at SND.MAX
+      exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+    case fast_recover_lt_ru =>
+      exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case syn_sent_timeout =>
+      -- the SYN RTO sets cwnd := SMSS (no zero-window probe at SND.UNA = ISS)
+      exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_le
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
+    case mss_pos =>
+      -- the RTO keeps SMSS (`CongestionBackoff`)
+      exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
+    case cwnd_le_largest =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
+      obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
+        hfr0 hft
+      exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 fl0
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))

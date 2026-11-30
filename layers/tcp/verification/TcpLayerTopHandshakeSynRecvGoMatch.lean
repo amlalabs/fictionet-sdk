@@ -4,11 +4,12 @@ import TcpLayerTopDataGeneralGoProcAlive
 import TcpLayerTopHandshakeSynRecvGoTimers
 import TcpLayerTopHandshakeSynSentEstFields
 import TcpLayerTopDataProcSnd
-import TcpLayerTopDataProcBurstObs
+import TcpLayerTopDataProcBurstObsCwndReduced
 import TcpLayerTopTimersTickEcnRfc
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextZero
 import TcpLayerTopDataGeneralGoTextFin
+import TcpLayerTopCloseArriveTextSpecOpenTotal
 
 /-! # The match of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoMatch`)
 
@@ -2314,7 +2315,8 @@ theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
     obtain ⟨-, -, -, -, hurg, hfloor1, hfloor2⟩ :=
       TcpLayerTopDataGeneralGo.go_text_urgent_open (bufLaw laws) (runsLaw laws) (c' := c') (x := x)
         (sl := sg)
-        hm hft hnss (by rw [hph]; intro h; cases h) hrfin h5recv hsig5 hrep5 h5buf h5open post0
+        hm hft hnss (by rw [hph]; intro h; cases h) hrfin h5recv hsig5 hrep5 h5buf h5open
+        (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open post0)
         (by rw [hxseg]; exact hseg) rfl hslu hurgp hact (phase_synchronized_of_established hest1)
         hnxt (fun _ => htl)
     exact ⟨hurg, hfloor1, hfloor2⟩
@@ -2435,7 +2437,8 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
     obtain ⟨-, -, -, -, hurg, hfloor1, hfloor2⟩ :=
       TcpLayerTopDataGeneralGo.go_text_urgent_open (bufLaw laws) (runsLaw laws) (c' := c') (x := x)
         (sl := sg)
-        hm hft hnss (by rw [hph]; intro h; cases h) hrfin h5recv hsig5 hrep5 h5buf h5open post
+        hm hft hnss (by rw [hph]; intro h; cases h) hrfin h5recv hsig5 hrep5 h5buf h5open
+        (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open post)
         (by rw [hxseg]; exact hseg) rfl rfl hurgp hact (phase_synchronized_of_established hest1)
         hnxt (fun _ => by rw [hc']; exact ⟨rfl, rfl, rfl⟩)
     have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
@@ -4478,7 +4481,7 @@ theorem synRecv_go_procRowOk
       zwp_armed := fun _ _ buffered =>
         ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
-      fin_queued_ready := fun hq _ _ => Or.inl (hfinOwes (by rw [hq]; intro h; cases h))
+      fin_queued_ready := fun hq _ _ _ => Or.inl (hfinOwes (by rw [hq]; intro h; cases h))
       unsent_progress := fun _ _ buffered _ => Or.inl (Or.inl (hbuffered buffered))
       pending_reset_tracked := r_reset_owes
       pending_report_pullable := fun h => absurd

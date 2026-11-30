@@ -3,7 +3,7 @@ import TcpLayerTopRowReads
 import TcpLayerTopHandshakeSynSentAgreedEventCommon
 import TcpLayerTopDataGeneralRx
 import TcpLayerTopCloseArriveOpenFinRfc
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreNonProcess
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: `ProcRowOk` from the arm's facts
 
@@ -97,22 +97,6 @@ theorem ecnMayMark_snoc_crossing (p : List Event) (x : Rx) (hne : x.d.action ≠
     rfl
 
 #print axioms ecnMayMark_snoc_crossing
-
-/-! ## The awaited-row reads where Timestamps turn on -/
-
-/-- The clause (`TcpLayerTopRowReads.AwaitedFresh`, carried in `RowReads`) read
-where the crossing SYN,ACK arrives. -/
-theorem awaitedFresh_fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : TcpLayerTopRowReads.AwaitedFresh row inc) (hsr : row.state = .SynReceived) (hpass : passiveOpen inc.proto = false)
-    (haw : row.incarnation.send_cold.crossing = .Awaited) :
-    row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
-      row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
-      (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
-      row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
-      (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true := by
-  exact h hsr hpass haw
-
-#print axioms awaitedFresh_fresh
 
 /-- **`AwaitedFresh` at the SYN-SENT crossing step** (RFC 9293 section
 3.10.7.3, fourth check: a bare SYN in SYN-SENT moves the row to SYN-RECEIVED
@@ -255,7 +239,6 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued) = true)
     (hpass : passiveOpen inc.proto = false)
-    (hfresh : TcpLayerTopRowReads.AwaitedFresh row inc)
     (hquiet : TcpLayerTopRowReads.AwaitedQuiet row inc) :
     ProcRowOk mem laws config key
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
@@ -274,7 +257,6 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
       rs.queued).d.action = .replyAck := rfl
   exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run F hRel hRows hNB hDue
     hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
-    (awaitedFresh_fresh hfresh hsr hpass haw)
     (ecnMayMark_snoc_crossing _ _ (by rw [hact]; decide) hcross hsa)
     (hquiet hsr hpass haw)
 

@@ -14,7 +14,7 @@ import ModbusMaskEmit
 import ModbusMultipleWrite
 import ModbusReadWrite
 import ModbusFileRequest
-import ModbusReplyRoundTrip
+import Modbus.Facts.ReplyRoundTrip
 
 /-! # The Modbus codec against the RFC spec
 

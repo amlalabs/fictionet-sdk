@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 import IpCodecWire
 import IcmpHeaderRfc
 import IcmpChecksum

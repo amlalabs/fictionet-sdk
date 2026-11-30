@@ -1,7 +1,7 @@
 import TcpLayerArrive
 import TcpLayerSackEcn
 import TcpLayerTopCloseArriveSyncSpec
-import TcpLayerTopCloseArriveTextSpec
+import TcpLayerTopCloseArriveTextSpecTextSteps
 import TcpLayerTopDataFast
 
 /-! # `arrive_open_general_with`: its branches (`TcpLayerTopDataGeneralOpenBranch`)

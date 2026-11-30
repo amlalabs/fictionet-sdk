@@ -1,6 +1,6 @@
 import FictionetProtoUdpPz
 import PzBe
-import UdpProtoSpec
+import Udp.Facts.ProtoSpec
 
 /-! # The UDP header
 

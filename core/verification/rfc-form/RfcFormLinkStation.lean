@@ -1,5 +1,5 @@
 import RfcRefines
-import LinkNdHost
+import Link.Facts.NdHost
 
 /-! # `rfc/link`'s Ethernet station read as core's `Rfc`, for a layer of calls
 

@@ -1,4 +1,4 @@
-import Asn1ProtoSpec
+import Asn1.Facts.ProtoSpec
 import Asn1HeaderSteps
 
 /-!

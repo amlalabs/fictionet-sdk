@@ -3,8 +3,9 @@ module
 public import JoseDecodeSound
 public import JoseVerifyCodec
 public import JoseJwkRfc
-public import JoseRfc
-public import JoseSatisfiable
+public import Jose.Spec.Rfc
+public import Jose.Facts.Base64
+public import Jose.Witnesses.Fixtures
 
 /-!
 # The translated compact JWS verifier meets RFC 7515 §5.2

@@ -1,5 +1,6 @@
 import TcpLayerTopDataRfcLossHost
-import TcpLayerTopRecoverable
+import TcpLayerTopRecoverableHostLists
+import TcpLayerTopRecoverableEndpointFinish
 
 /-! # Frozen RFC trace and host-log snoc preservation for `.timerExpired` and `.negativeAdvice`
 

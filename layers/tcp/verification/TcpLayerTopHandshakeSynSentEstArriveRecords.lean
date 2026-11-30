@@ -188,11 +188,27 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.Established, .CloseWait] (by
       rcases st' with e | e <;> rw [e] <;> simp) ?_
     states_rest
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_send rd.fin_past_iss (fun _ => four) send
+    case fast_recover_lt_ru =>
+      exact fun _ on fast => by
+        rw [agreed] at on
+        rw [congestion] at fast
+        rw [congestion, ecn]
+        exact rd.fast_recover_lt_ru four on fast
     case fast_una_le =>
       exact fun _ fast => by
         rw [congestion] at fast
         rw [send, congestion]
         exact rd.fast_una_le four fast
+    case cwnd_le_largest =>
+      exact fun _ => by
+        rw [congestion]
+        exact rd.cwnd_le_largest four
+    case mss_pos =>
+      exact fun _ => by
+        rw [congestion]
+        exact rd.mss_pos four
     case ka_off_probes =>
       exact fun _ hka => by
         rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
@@ -899,7 +915,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
         (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-        maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR
+        maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR
         rtoEst)
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         have e : after.state = .Established := hf.state
