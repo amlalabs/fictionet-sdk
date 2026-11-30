@@ -5369,7 +5369,8 @@ structure DataQuietGoLeafResidual : Prop where
           c2.congestion.recovery = c.congestion.recovery ∧
           c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧ ¬ eceCut c sg) →
       -- Not the discharged ESTABLISHED third duplicate ACK on a row with a retained FIN
-      -- (`est_same_ack_third_procOut_from_row`; no text, so `TailGeometry` is `KeptFinEmpty`):
+      -- (`est_same_ack_third_procOut_from_row`; no text, so `TailGeometry` is `KeptFinEmpty`,
+      -- URG set or clear, SEG.SEQ anywhere in the window):
       ¬ (c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
           TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
           arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
