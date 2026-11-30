@@ -40,7 +40,7 @@ namespace TcpLayerTopHandshakeSynRecvArmListen
 
 open TcpLayerArrive (ok_inj)
 
-theorem passive_reset_reports_eq {B E : Type} (row : conn.Conn B E)
+private theorem passive_reset_reports_eq {B E : Type} (row : conn.Conn B E)
     (m : U8) (rs : conn.ReopenState) :
     (TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow row m rs).reports =
       if 0 < row.send_buffer.len.val then { row.reports with
@@ -95,8 +95,8 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A passive SYN-RECEIVED row's `toListen` arrival meets the arrival's
 obligation: the row returns to LISTEN, or is closed when another row listens
-on an overlapping bound of its port. -/
-theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+on an overlapping bound of its port. The step names its witness (`RecordsStep`). -/
+theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -155,7 +155,8 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     let r := tcpHostForm config.receive_bytes key
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final (l ++ es) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hb, hfits, hret, hdisp, hxt⟩ := arm_inputs F hR hRows hft hm hbelow_eq hloc_eq hretRoute
     hx_arr hx_bytes hx_t
@@ -212,11 +213,12 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
         let es := [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip,
           .queueReport (slotRecordId at_ row) x.t (.abandoned abandoned.val)]
         TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
-          form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now) := by
-      refine (TcpLayerTopHandshakeSynRecvClose.arrive_passive_reset_report_rel hrel hR hRows hNB hDue
+          form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now) ∧
+          TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final (l ++ es) := by
+      apply TcpLayerTopHandshakeSynRecvClose.arrive_passive_reset_report_rel hrel hR hRows hNB hDue
         hslot hcs_nm hm hsr hop htw hx_act reportsNew.1 sendMax reportsNew.2
         (by rw [clock, F.eff_eq]) hxt reportFlag adviceFlag update hb hfits hdisp
-        endOk endPending endSyns rs' cm ⟨hrs1, hrs2⟩ hcm ?_ ?_).2
+        endOk endPending endSyns rs' cm ⟨hrs1, hrs2⟩ hcm
       · rw [clock, ← listenerEq]
         exact hcold
       · rw [clock, ← listenerEq]
@@ -296,6 +298,73 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _) ⟨hrs1, hrs2⟩
       (TcpLayerTopHandshakeSynRecvSettle.no_conflict_both s at_ row hconf)
 
+/-- `arm_toListen_passive_records` without the records step. -/
+theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hsr : row.state = .SynReceived)
+    (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
+    (hop : row.opened = conn.Opened.Passive)
+    (htw : row.reopen.from_tw = false)
+    {init : List (Inc Msg)} {inc : Inc Msg}
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    -- The layer's record of the arrival.
+    (hbelow_eq : tcpReading.below (downs h) (.record b) =
+      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
+    (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now b = ok (.Done, s'))
+    -- The reset ring: when it is full, the row would owe no reset.
+    (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
+    -- The row's step and the classifier's `toListenPassive` outcome on it.
+    {c' : conn.Conn Bf Rn}
+    (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+        ok (.None, c'))
+    {x : Rx} (hx_arr : x.arrival = (arrOf srcA dstA segIn seg).arrival)
+    (hx_bytes : x.bytes = segIn.bytes) (hx_t : x.t = eff.val) (hx_act : x.d.action = .toListen)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      inc.agreed (entries inc.log) x)
+    (hrecv : ∀ net, network inc.pair = some net →
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hrow : ∃ rs' : conn.ReopenState,
+      rs'.from_tw = false ∧ rs'.saved = none ∧
+      (seg.header.flags.rst = false → c' = listenRow { row with now := eff } rs') ∧
+      (seg.header.flags.rst = true →
+        ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
+          { row with now := eff } m rs' ∧
+          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
+    let r := tcpHostForm config.receive_bytes key
+    ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
+      TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  intro r
+  obtain ⟨final, es, run, rel, atClock, onTime, -⟩ :=
+    arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop htw hcs_nm hm
+      hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow
+  exact ⟨final, es, run, rel, atClock, onTime⟩
+
 /-- The passive return to LISTEN or close discharges the taken arrival
 obligation. -/
 theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -361,6 +430,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
   exact ⟨.Done, final, run, trivial,
     Or.inl ⟨es, rel, atClock, onTime, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
 
+#print axioms arm_toListen_passive_records
 #print axioms arm_toListen_passive_taken
 #print axioms arm_toListen_passive
 

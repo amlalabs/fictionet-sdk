@@ -4,6 +4,7 @@ import TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 import TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
 import TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
 import TcpLayerTopRowsInvPlusArriveSynRecvDueR2
+import TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
 
@@ -441,8 +442,9 @@ theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        row.incarnation.send_cold.crossing ≠ .Awaited) := by
-  sorry
+        row.incarnation.send_cold.crossing ≠ .Awaited) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_sent_quiet_route H prepareTotal
+    synRecvGoInputs goRecords
 
 /-- SORRY 15 (sent, crossing): a crossing SYN,ACK awaited (`crossing_syn_ack`: marked,
 `synRecvCrossingArm`; not marked, `synRecv_of_outcome`). -/
