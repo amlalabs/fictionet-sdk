@@ -44,7 +44,7 @@ theorem adv_reaction_ok_pinned_any
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
-    {sack_len : U8} {ack : U64} {tv : U32} {ceHon : Bool} {q : List UInt32}
+    {sack_len : U8} {ack : U64} {tv : U32} {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -75,7 +75,7 @@ theorem adv_reaction_ok_pinned_any
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) none (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+      (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
   by_cases hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
   · obtain ⟨hcg, hcr, -⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
       (t := c.now.val)).2.2.1 hE
@@ -93,11 +93,11 @@ theorem adv_reaction_ok_pinned_any
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu hlift
       hadv htv hf hE
   by_cases hcut : eceCut c sg
-  · exact TcpLayerTopDataArriveOtherGoEceCut.adv_cut_reaction_ok_any none hrel hR hRows hslot hcs_nm
+  · exact TcpLayerTopDataArriveOtherGoEceCut.adv_cut_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu hlift
       hadv htv hf hE hcut (hlast hcut)
   · rw [decide_eq_false hcut]
-    exact TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any none hrel hR hRows hslot
+    exact TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any optUrg hrel hR hRows hslot
       hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu
       hlift hadv htv hf hE hcut
 

@@ -1634,7 +1634,7 @@ open-data, CLOSING or LAST-ACK row past our SYN**, for the decision of any CE ma
 record of `adv_fast_congestion` (a partial ACK, RFC 6582 section 3.2 step 4, or a full ACK that
 deflates the window, step 3), from `adv_reaction_ok_fast`. The facts every advancing ACK reads
 are `adv_base_any`'s; the receive tail keeps the ACK check's send and congestion state. -/
-theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32}
+theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -1665,7 +1665,7 @@ theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32}
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) none (some (congOf c')) false := by
+      (rttOf c sg.stamps ack tv) optUrg (some (congOf c')) false := by
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hnsr : c.state ≠ .SynReceived := by
@@ -1743,7 +1743,7 @@ theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32}
     exact ⟨pa.2.2.2.2.2.2.2.2.1, pa.2.2.2.2.2.2.2.2.2.1⟩
   exact TcpLayerTopDataGeneralGoAdvCongCc.adv_reaction_ok_fast
     (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hnss hntw hestL hf hnew
-    (hcap none) hss0.2.1 hss0.2.2.1 env.una_le_max (by have := env.flight_le; omega) hunaq hadv
+    (hcap optUrg) hss0.2.1 hss0.2.2.1 env.una_le_max (by have := env.flight_le; omega) hunaq hadv
     hack_le hms hssle hfull hpart hrtt honce
 
 #print axioms adv_fast_reaction_ok_any
