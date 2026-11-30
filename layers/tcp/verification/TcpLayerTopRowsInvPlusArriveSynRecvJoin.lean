@@ -6,6 +6,9 @@ import TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
 import TcpLayerTopRowsInvPlusArriveSynRecvDueR2
 import TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
 import TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
+import TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
+import TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+import TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
 
@@ -396,8 +399,32 @@ theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         row.opened ≠ conn.Opened.Passive) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_abort_plus H prepareTotal
 
-/-- SORRY 12 (sent, due, branch 5): RTO backoff; the row stays SYN-RECEIVED and the
-arrival is processed (`SynRecvGoRowRecords` for a processed ACK). -/
+/-- The classifier's outcome on a sent row the run did not mark, over the carried relation:
+the arms of `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_of_outcome_plus`, the processed
+ACK through `SynRecvGoRowRecords`. -/
+theorem outcomeTakenPlus (goRecords : SynRecvGoRowRecords) :
+    TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus := by
+  unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus
+  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
+    decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
+    F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast
+    hseg_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hsegrel hopen hce' hceOn
+    hgen hO hsent hnotCross hdisc
+  have sendMax : row.send.max.val ≤ row.send.iss.val + 1 :=
+    (hRowsPlus.reads hslot (by rw [hcs_nm]; simp)).synrecv_max hsr
+  exact TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_of_outcome_plus F H hR hRowsPlus hNB
+    hDue hslot hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast hseg_hdr
+    hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hsegrel hopen hce' hceOn hgen hO
+    (TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of
+      TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge)
+    goRecords hsent hnotCross hdisc
+
+/-- The marked crossing SYN,ACK over the carried relation (CLAUDE-matched-crossing). -/
+theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus := by
+  sorry
+
+/-- Route 12 (sent, due, branch 5): RTO backoff; the row stays SYN-RECEIVED and the
+arrival is dispatched as on a row not due (`synRecv_due_backoff_route`). -/
 theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key)
@@ -406,7 +433,12 @@ theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         ¬ TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now)) := by
-  sorry
+  intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
+    hfind hslot hsr cond
+  obtain ⟨⟨hsent, hwake_le, hwake_lt⟩, hidle, hret, hr2⟩ := cond
+  exact TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.synRecv_due_backoff_route H prepareTotal
+    (outcomeTakenPlus goRecords) crossingTakenPlus proto dg src dst net bytes decoded sy slot row
+    haddr hnet hbytes hdec hunicast hsy hign hfind hslot hsr hsent hwake_le hwake_lt hidle hret hr2
 
 /-- SORRY 13 (sent, due, branch 6): calm tick; the row stays SYN-RECEIVED and the arrival
 is processed. -/
