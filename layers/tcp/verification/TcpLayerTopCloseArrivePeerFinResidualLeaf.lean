@@ -25,6 +25,7 @@ import TcpLayerTopCloseArrivePeerFinResidualRtoEst
 import TcpLayerTopCloseArrivePeerFinResidualEstBareNonAdv
 import TcpLayerTopCloseArrivePeerFinResidualFinWait1
 import TcpLayerTopCloseArrivePeerFinResidualLeafFields
+import TcpLayerTopHandshakeSynRecvGoReact
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the drop-in assembly of PeerFinGoInputsResidual from the leaf residual -/
 
@@ -343,6 +344,234 @@ theorem peerFin_finWait2_reaction :
 
 #print axioms peerFin_finWait2_reaction
 
+/-- **We closed first**: a FIN-WAIT-1 or FIN-WAIT-2 row that has not taken the peer's FIN has
+our CLOSE in its log before any peer FIN (`activeClose`), so a receive leaves the log outside
+LAST-ACK (RFC 9293 section 3.10.4: LAST-ACK follows a CLOSE in CLOSE-WAIT). -/
+theorem peerFin_lastAck_of_closed_first {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hst : c.state = .FinWait1 ∨ c.state = .FinWait2) (hfresh : c.recv.fin = false) :
+    lastAck inc.agreed (inc.proto ++ [.received x]) = false := by
+  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hac : activeClose inc.agreed inc.proto = true := by
+    have hfin_ne : c.send.fin ≠ .None :=
+      hmatch0.fin_in_closing (hst.elim Or.inl (fun h => Or.inr (Or.inl h)))
+    have hcl_any : List.any (entries inc.log) Entry.closeCall = true :=
+      (hmatch0.fin_called_iff hft).mp hfin_ne
+    obtain ⟨e, he, hcc⟩ := List.any_eq_true.mp hcl_any
+    cases e with
+    | user t u =>
+      cases u with
+      | close =>
+        have hpf0 : (peerFinSeq inc.agreed inc.proto).isSome = false := by
+          obtain ⟨_, _, _, _, _, hpf, -⟩ := hmatch0.rcv_sync hft
+            (by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h')
+          exact hpf.trans hfresh
+        have hmem_p : Event.closeRequested t ∈ inc.proto := by
+          show Event.closeRequested t ∈ proj (entries inc.log)
+          unfold proj; rw [List.mem_filterMap]
+          exact ⟨.user t .close, he, rfl⟩
+        exact TcpLayerTopCloseArriveFinStep.activeClose_of_closeRequested inc.agreed inc.proto hmem_p
+          (by cases h0 : peerFinSeq inc.agreed inc.proto <;> simp [h0] at hpf0 ⊢)
+      | _ => simp [Entry.closeCall] at hcc
+    | _ => simp [Entry.closeCall] at hcc
+  simp [lastAck, TcpLayerTopCloseArriveOpenFinRfc.activeClose_snoc_received_open, hac]
+
+#print axioms peerFin_lastAck_of_closed_first
+
+/-- **`AdvReactionOk` of the bare in-order peer `<FIN>` on FIN-WAIT-1 with our SYN unacknowledged**
+(the field `finWait1_bare` had; a CLOSE in SYN-RECEIVED left the row). The arrival acknowledges
+our SYN (`peerFin_adv_of_syn_unacked`) and takes no SACK entry (`peerFin_fw1_iss_ack`), so the
+burst carries the processed row's congestion record and `cwndReduced` exactly on a `handle_ece`
+cut (`pin_facts`). The old log is not established, so the record is the first one
+(`first_adv_reaction`, RFC 5681 section 3.1): SMSS is the send MSS (`Fw1SynCong`) within the cap
+(`smss_le_smssCap_of_cap`); the ACK covers no text (the octets acknowledged end at our FIN at
+ISS + 1, or SND.MAX is ISS + 1), so cwnd does not grow and stays within the initial window, one
+SMSS after a lost SYN or SYN,ACK. A cut needs the window not yet reduced
+(`cut_not_reduced_of_una_iss`); we closed first, so the log after the arrival is not LAST-ACK. -/
+theorem peerFin_finWait1_bare_adv_reaction :
+  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {ack : U64} {tv : U32},
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    SlotSome mem s at_ c → c.state = .FinWait1 → c.send.una = c.send.iss →
+    c.recv.fin = false →
+    ¬ TcpLayerArrive.KeptFin c → c.recv.next < c.recv.edge →
+    cs (slotRecordId at_ c) = init ++ [inc] →
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+    RowRecords (runsLaw laws) c inc →
+    OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
+    TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
+    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    Received net bts (.accept arv.segment) →
+    fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
+    arrive.seg_of decoded (Slice.len bytes) = ok sg →
+    bts = tcpOcts bytes.val → TcpSegmentRfc.Rep decoded.options arv.segment.options →
+    SegRel sg arv.segment →
+    (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
+    (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
+    network inc.pair = some net → m.localAddress = inc.pair.localSocket.address →
+    arv.segment.header.dstPort = inc.pair.localSocket.port →
+    arv.segment.header.srcPort = inc.pair.remoteSocket.port →
+    arv.returnRoute = none →
+    rxVerd c arv.segment = .accept →
+    arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
+    arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
+    arv.segment.header.flags.urg = false →
+    sg.text = 0#usize → seq.lift_seq c.recv.next sg.seq = ok c.recv.next →
+    (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+    Lookup.discardsIngress arv = false →
+    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (openRx c c.now.val bts arv .process ceHon q samp)) →
+    arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg
+      (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce) = ok (.Go, c2) →
+    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes
+      (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce)
+      (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
+    seq.lift_seq c.send.una sg.ack = ok ack →
+    c.send.una.val - c.send.max_window.val ≤ ack.val → ack.val ≤ c.send.max.val →
+    conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
+    established inc.agreed
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
+        (sampOf c sg.stamps ack tv))]) = true →
+    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
+    s'.key = s.key → s'.turn = s.turn →
+    s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
+    s'.advice_owed = s.advice_owed →
+    s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    let samp := sampOf c sg.stamps ack tv
+    let optRtt := rttOf c sg.stamps ack tv
+    let optCong := pinCong c c2 c' ack
+    let emitCwndRed := pinCwndRed c c2 ack sg
+    let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+      x m optRtt none optCong emitCwndRed := by
+  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept hroom hcs_nm hmatch0
+    hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn
+    hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift hlo hack_le htv hready
+    _ _ _ _ _ _ _ _ _ _ _ _ _
+  have hft : HasFourTuple c.state := by rw [hfw1]; trivial
+  have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
+  have hiss_max := peerFin_iss_lt_max_of_ready hmatch0 env hft hready
+  have hadv := peerFin_adv_of_syn_unacked hmatch0 env hft hiss_max hui hseg hack hgo hlift hready
+  obtain ⟨hmax2, hmss2, -, hnf2, -, -, -, hcwnd⟩ :=
+    peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo hack_le hadv
+  obtain ⟨hpc, hpr, -⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
+    (t := c.now.val)).2.1 hadv (fun hE => hnf2 hE.1)
+  dsimp only
+  rw [hpc, hpr]
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, htk, _⟩ :=
+    peerFin_bare_in_order_step hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hroom
+      hseg hrst hsyn hack hfin hurg htext0 hpos hverd hchecks.1 hchecks.2 hgo hrun
+      (sampOf c sg.stamps ack tv) hready
+  -- the ACK covers no text: SND.MAX is ISS + 1, or our FIN sits at ISS + 1
+  have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
+  have hnotext : ack.val ≤ c.send.iss.val + 1 ∨
+      ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val ≤ c.send.iss.val + 1 := by
+    have hlen := hmatch0.syn_unacked_no_text hft hui hfw1
+    have hlenv : c.send_buffer.len.val = 0 := by rw [hlen]; rfl
+    have hmb := hRows.send_max_le_buf at_ c hslot hft
+    unfold textStart at hmb
+    cases hf : c.send.fin with
+    | Sent at' =>
+      have h1 := (TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
+        (Or.inr (Or.inr hfw1)) at' hf).2
+      exact Or.inr ⟨at', rfl, by omega⟩
+    | None => rw [hf] at hmb; left; simp only at hmb; omega
+    | Queued => rw [hf] at hmb; left; simp only at hmb; omega
+  have hcong := hrec.2.1.fw1_syn_cong (Or.inl hfw1) hui
+  have hmssv : c'.congestion.mss.val = c.congestion.mss.val := by
+    rw [htk.congestion]; exact congrArg UScalar.val hmss2
+  have hcw : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val := by
+    rw [htk.congestion]; exact hcwnd hnotext
+  have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
+  obtain ⟨net', hnet', -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  rw [hnet] at hnet'
+  obtain rfl := Option.some.inj hnet'
+  have hnest : established inc.agreed inc.proto = false := by
+    have hsa := (hmatch0.snd_sync hft hiss_max).2.2.2.1
+    unfold established
+    rw [hsa, hui]
+    simp
+  have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
+    (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
+  have hss : c.state ≠ .SynSent := by rw [hfw1]; intro h0; cases h0
+  have hcap : c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net
+      inc.agreed (entries inc.log) :=
+    TcpLayerTopRowPath.RowPathCong.smss_le_smssCap_of_cap hmatch0 hrec.2.2.1 hrb.routes_empty hft
+      (by rw [hfw1]; intro h0; cases h0) hss env.peer_syn
+      (by rw [hcong.1.mss_eq]; exact (hmatch0.agreed_sync hft hss).1) config.receive_bytes key net hnet
+  have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+    intro ev hev te hte
+    have h1 := hrel.clock_inv.host_time_le ev hev te hte
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+    rw [hnow]; omega
+  have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
+    TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
+  let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv)
+  have hsynx : x.seg.header.flags.syn = false := hsyn
+  have hsyn' : x.seg.isSyn = false := by simpa [Segment.isSyn] using hsynx
+  have tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received x]) = tsOkNow inc.agreed inc.proto := by
+    unfold tsOkNow handshakeSeen
+    rw [TcpLayerTopCloseArriveTwRfc.peerSyn_snoc_tw (Or.inl hsyn'),
+      TcpLayerTopCloseArriveTwRfc.peerSyns_snoc_tw (Or.inl hsyn')
+        (TcpLayerTopCloseArriveClosingGo.crossingSynAck_false_of_no_syn _ _ hsynx),
+      TcpLayerTopDataRfcRx.ourSyns_snoc_received]
+  have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (x := x) hR hmatch0.in_names hmem
+    ⟨hdst, hsrc⟩
+  unfold ConnectionPortsOk at hports
+  dsimp only at hports
+  have hpost := (TcpLayerTopDataGeneralGoRttInputs.advancing_post_una (x := x) hmatch0 hft
+    env.iss_lo env.iss_le_una env.una_le_max env.max_lim env.flight_le hseg.ack rfl hack hlift hadv
+    hack_le).1
+  have honce := TcpLayerTopDataGeneralGoRttInputs.honce_open (x := x) (m := m) hmatch0 hrec.1 hft htr
+    env.ts_now tsAfter env.snd_una env.snd_nxt env.una_le_max (by have := env.flight_le; omega)
+    hadv hack_le hpost htime hseg rfl
+    (TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair hRows hslot hft (hmatch0.pair_eq hft)
+      hnet hdst hsrc)
+    (fun y hy => hports y (by rw [List.filterMap_append]; exact List.mem_append_left _ hy) _
+      (by
+        rw [List.filterMap_append]
+        exact List.mem_append_right _
+          (List.mem_filterMap.mpr ⟨.received x, List.mem_singleton_self _, rfl⟩)))
+    htv
+  have hwit := (TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs hRows hslot hmatch0 env hseg hrst
+    hsyn hack hnet hdst hsrc hgo hlift htv).2 bts (arv.ce && ecnOn c) []
+  exact TcpLayerTopHandshakeSynRecvGoReact.first_adv_reaction config.receive_bytes key net htr hmatch0
+    hnest hready hseg rfl hsyn rfl hrr (by rw [hmssv]; exact hcap)
+    (by rw [hmssv]; exact Nat.le_trans hcw hcong.1.iw_cap)
+    (fun hl => by rw [hmssv]; exact Nat.le_trans hcw (hcong.2 (Or.inl hl)))
+    (peerFin_lastAck_of_closed_first hmatch0 (Or.inl hfw1) hfresh) hrb.ecn_may_mark
+    hwit honce
+    (fun hc => TcpLayerTopReducedWindowCut.cut_not_reduced_of_una_iss hmatch0 hft rfl rfl rfl hui hc)
+
+#print axioms peerFin_finWait1_bare_adv_reaction
+
 /-- **Drop-in discharge of `PeerFinGoInputsResidual`** from the minimal `PeerFinGoLeafResidual`. -/
 theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     PeerFinGoInputsResidual where
@@ -523,7 +752,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
         hcs_nm hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
         hurg htext0 hpos hchecks hact hgo hrun hlift hnadv hready hclk_le (by rw [hnow, hclk]) hpr_off hsub
     · by_cases hui : c.send.una = c.send.iss
-      · have h0 := leaf.finWait1_bare hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept
+      · have h0 := peerFin_finWait1_bare_adv_reaction hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept
           hroom hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst
           hsrc hrr hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift hlo
           hack_le htv hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat

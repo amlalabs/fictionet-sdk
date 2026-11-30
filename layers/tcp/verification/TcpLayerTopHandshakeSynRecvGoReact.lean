@@ -179,16 +179,77 @@ theorem synRecv_first_window {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
 
 #print axioms synRecv_first_window
 
+/-- **`AdvReactionOk` of the ACK that first establishes the log** (our SYN acknowledged by this
+arrival: SYN-RECEIVED, or the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left), with the record the
+run leaves: the congestion record is the processed row's congestion state `c'`, the first one
+(RFC 5681 section 3.1: within the initial window `hiw`, one SMSS after a lost SYN or SYN,ACK
+`hlost`, SMSS within the cap `hcap`), and `cwndReduced` follows exactly on a `handle_ece` cut
+(`eceCut`, RFC 3168 section 6.1.2). Without a cut it is `synRecv_adv_reaction_none`. A cut
+answers an ECN-Echo (`ece_bit`) on a connection that may mark (`hmay`), after an arrival that
+leaves the connection open (it is processed, and the log after it is not LAST-ACK: `hla`), and
+the window is not yet reduced (`hcut`): `adv_reaction_initial_ecn_cut`. -/
+theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hnest : established inc.agreed inc.proto = false)
+    (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hseg : SegRel sg seg) (hxseg : x.seg = seg)
+    (hsynx : x.seg.header.flags.syn = false) (hact : x.d.action = .process)
+    (hroute : x.arrival.returnRoute = none)
+    (hcap : c'.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log))
+    (hiw : c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val)
+    (hlost : synLost inc.proto = true → c'.congestion.cwnd.val ≤ c'.congestion.mss.val)
+    (hla : lastAck inc.agreed (inc.proto ++ [Event.received x]) = false)
+    (hmay : eceCut c sg → ecnMayMark inc.proto = true)
+    (rttWitness : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
+    (rttObligation : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
+      sentOnce inc.agreed (entries inc.log) i s →
+      (∃ y, occupies s.seg y = true ∧
+        outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
+        lt32 y (sndState inc.agreed (proj (entries inc.log) ++ [Event.received x])).una = true) →
+      RttSamplingPossible inc.agreed (entries inc.log ++ [.received x m]) i (entries inc.log).length →
+      (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
+        ∃ r, optRtt = some r)
+    (hcut : eceCut c sg → reducedThisWindow inc.agreed (entries inc.log) = false) :
+    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
+      (entries inc.log) x m optRtt optUrg
+      (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
+      (decide (eceCut c sg)) := by
+  have quiet := synRecv_adv_reaction_none rb key net (m := m) (optRtt := optRtt) (optUrg := optUrg)
+    (cv := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
+    htr hm hnest hest' hsynx hroute hcap hiw hlost rttWitness rttObligation
+  by_cases hc : eceCut c sg
+  · rw [decide_eq_true hc]
+    have hblock : (ecnOn c && ((sg.flags &&& arrive.ECE) != 0#u8)) = true := hc.1
+    have hbits := (Bool.and_eq_true _ _).mp hblock
+    refine TcpLayerTopDataGeneralGoReactInputs.adv_reaction_initial_ecn_cut quiet ?_ ?_ (hmay hc)
+      (hcut hc)
+    · show ended (inc.proto ++ [Event.received x]) = false ∧
+        awaitingRstClose (inc.proto ++ [Event.received x]) = false ∧
+        pendingAbort inc.agreed (inc.proto ++ [Event.received x]) = false ∧
+        lastAck inc.agreed (inc.proto ++ [Event.received x]) = false
+      refine ⟨?_, ?_, TcpLayerTopHandshakePreEstRxTrace.pendingAbort_snoc_rx _ _ _, hla⟩
+      · rw [TcpLayerTopHandshakePreEstRxTrace.ended_snoc_rx, hm.not_ended]; simp [hact]
+      · rw [TcpLayerTopHandshakePreEstRxTrace.awaitingRstClose_snoc_rx, hact]; rfl
+    · rw [hxseg, hseg.flags, ← ece_bit]
+      exact hbits.2
+  · rw [decide_eq_false hc]
+    exact quiet
+
+#print axioms first_adv_reaction
+
 /-- **`AdvReactionOk` of the ACK that establishes the connection from
-SYN-RECEIVED**, with the record the run leaves: the congestion record is the
-processed row's congestion state (`cv`, `SynRecvGoCongNative`: at most the old
-row's window, the same SMSS) and `cwndReduced` follows exactly on a
-`handle_ece` cut (`eceCut`, RFC 3168 section 6.1.2). Without a cut it is
-`synRecv_adv_reaction_none`. A cut answers an ECN-Echo (`ece_bit`) on a
-connection that may mark (`RowReads.ecn_may_mark`, our SYN,ACK having gone),
-after an arrival that leaves the connection open (it is processed, and no FIN
-of ours was sent in SYN-RECEIVED: `RowMatchesInc.fin_sent_iff`), and the
-window is not yet reduced (`hcut`): `adv_reaction_initial_ecn_cut`. -/
+SYN-RECEIVED**, with the record the run leaves: `first_adv_reaction` with the
+processed row's congestion state (`SynRecvGoCongNative`: at most the old row's
+window, the same SMSS, `synRecv_first_window`, `synRecv_smss_le_cap`); a cut's
+connection may mark (`RowReads.ecn_may_mark`, our SYN,ACK having gone) and no
+FIN of ours was sent in SYN-RECEIVED (`RowMatchesInc.fin_sent_iff`), so the log
+after the arrival is not LAST-ACK. -/
 theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -226,39 +287,20 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
   have first := synRecv_first_window reads hst nat
   have hcap0 := synRecv_smss_le_cap hm hp hroutes hst hph (reads.syn_recv_fresh hst) rb key net hnet
   have hmss : c'.congestion.mss.val = c.congestion.mss.val := congrArg UScalar.val nat.mss
-  have quiet := synRecv_adv_reaction_none rb key net (m := m) (optRtt := optRtt) (optUrg := optUrg)
-    (cv := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-    htr hm hnest hest' hsynx hroute
-    (by show c'.congestion.mss.val ≤ _; rw [hmss]; exact hcap0)
-    first.1 first.2 rttWitness rttObligation
-  by_cases hc : eceCut c sg
-  · rw [decide_eq_true hc]
-    have hft : HasFourTuple c.state := by rw [hst]; trivial
-    have hblock : (ecnOn c && ((sg.flags &&& arrive.ECE) != 0#u8)) = true := hc.1
-    have hbits := (Bool.and_eq_true _ _).mp hblock
-    have hon : c.agreed.ecn = .On := by
-      have hb := hc.1
-      unfold eceBlock at hb
-      cases he : c.agreed.ecn with
-      | On => rfl
-      | Off => simp [ecnOn, he] at hb
-    have hof : ourFinSeq (inc.proto ++ [Event.received x]) = none := by
-      rw [TcpLayerTopCloseArriveRfc.ourFinSeq_snoc_received]
-      exact (hm.fin_sent_iff hft).2 hfin0
-    refine TcpLayerTopDataGeneralGoReactInputs.adv_reaction_initial_ecn_cut quiet ?_ ?_ ?_ (hcut hc)
-    · show ended (inc.proto ++ [Event.received x]) = false ∧
-        awaitingRstClose (inc.proto ++ [Event.received x]) = false ∧
-        pendingAbort inc.agreed (inc.proto ++ [Event.received x]) = false ∧
-        lastAck inc.agreed (inc.proto ++ [Event.received x]) = false
-      refine ⟨?_, ?_, TcpLayerTopHandshakePreEstRxTrace.pendingAbort_snoc_rx _ _ _, ?_⟩
-      · rw [TcpLayerTopHandshakePreEstRxTrace.ended_snoc_rx, hm.not_ended]; simp [hact]
-      · rw [TcpLayerTopHandshakePreEstRxTrace.awaitingRstClose_snoc_rx, hact]; rfl
-      · simp [lastAck, hof]
-    · rw [hxseg, hseg.flags, ← ece_bit]
-      exact hbits.2
-    · exact reads.ecn_may_mark hft (by rw [hst]; intro h; cases h) (fun _ => hiss_max) hon
-  · rw [decide_eq_false hc]
-    exact quiet
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  have hof : ourFinSeq (inc.proto ++ [Event.received x]) = none := by
+    rw [TcpLayerTopCloseArriveRfc.ourFinSeq_snoc_received]
+    exact (hm.fin_sent_iff hft).2 hfin0
+  refine first_adv_reaction rb key net htr hm hnest hest' hseg hxseg hsynx hact hroute
+    (by rw [hmss]; exact hcap0) first.1 first.2 (by simp [lastAck, hof]) (fun hc => ?_)
+    rttWitness rttObligation hcut
+  have hon : c.agreed.ecn = .On := by
+    have hb := hc.1
+    unfold eceBlock at hb
+    cases he : c.agreed.ecn with
+    | On => rfl
+    | Off => simp [ecnOn, he] at hb
+  exact reads.ecn_may_mark hft (by rw [hst]; intro h; cases h) (fun _ => hiss_max) hon
 
 #print axioms synRecv_adv_reaction
 
