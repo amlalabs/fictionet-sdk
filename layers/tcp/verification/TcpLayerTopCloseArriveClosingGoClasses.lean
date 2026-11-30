@@ -1324,7 +1324,7 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
     (hreads.ecn_off_quiet hft) (Or.inl ⟨rfl, kcwr, kru⟩) rhold
     (fun _ => Nat.le_of_eq (congrArg UScalar.val (rtimer hnc)).symm) ?_ hissK hsynS
-    (fun rs0 t h => by simp at h) ?_
+    (fun rs0 t h => by simp at h) ?_ (fun _ _ _ h => nomatch h)
     (fun _ _ => ⟨(fun _ _ h => nomatch h), (fun i _ _ _ h => by simp at h)⟩)
   · rw [rece, hb, hceq, ← hfl]
     try rfl
@@ -1335,14 +1335,14 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
       simp [hece']
     exact absurd ⟨hblk, hng⟩ hnc
-  · intro _ hece hon
+  · intro _ hece hon hne'
     by_contra hng
     have hece' : arv.segment.header.flags.ece = true := hece
     have hblk : TcpLayerTopDataGeneralGoSameAckFields.eceBlock c sg = true := by
       unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
       simp [hece']
-    exact hnc ⟨hblk, hng⟩
+    exact hnc ⟨hblk, fun g => g.elim hne' hng⟩
 
 /-- `cong_sync` of the processed row after an ACK of nothing new (SEG.ACK ≤ SND.UNA), both the
 row and the ACK check's row outside fast recovery, with the reaction `rq` after the receive:
@@ -2365,7 +2365,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c2 c.now.val (ecnOn c)))
     ragr runa rmax hfinS (Nat.lt_of_lt_of_le hiu H.env.una_le_max) ?_
     (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_ hissK hsynS ?_
-    (fun hp _ hon => absurd hp (hprojOn hon)) (fun hp hon => absurd hp (hprojOn hon))
+    (fun hp _ hon _ => absurd hp (hprojOn hon)) (fun e => absurd e (by omega)) (fun hp hon => absurd hp (hprojOn hon))
   · rw [rece, hb, hceq, ← hfl']
     try rfl
   · cases hon : ecnOn c

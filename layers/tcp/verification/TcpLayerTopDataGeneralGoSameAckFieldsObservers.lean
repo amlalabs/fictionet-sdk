@@ -254,8 +254,10 @@ theorem lastReductionOffset_quiet_keep {lwB : PoolProofs.Lawful bR bM}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hrs : ∀ e ∈ rs, QuietEntry e) (hp : proj rs = [])
     (hin : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+      c.send.una.val ≠ c.send.iss.val →
       c.send.una.val < c.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val)
+    (hissRs : c.send.una.val = c.send.iss.val → ∀ t cv, Entry.congestion t cv ∉ rs)
     (hloss : ∀ t y, Entry.lossDetected t y ∉ rs)
     (hdrop : ∀ i t cv pc, rs[i]? = some (Entry.congestion t cv) →
       congestionNow (entries inc.log ++ Entry.received x m :: rs.take i) = some pc →
@@ -346,7 +348,8 @@ theorem lastReductionOffset_quiet_keep {lwB : PoolProofs.Lawful bR bM}
               rw [htake, ih'] at hfl
               simp only [Bool.and_eq_true, beq_iff_eq] at hfl
               obtain ⟨⟨⟨-, hece⟩, hmay⟩, hfresh⟩ := hfl
-              have hred := o7 (hin hece (o2 hmay))
+              have hne : c.send.una.val ≠ c.send.iss.val := fun e => hissRs e t cv (hce ▸ hmem)
+              have hred := o7 (hin hece (o2 hmay) hne)
               unfold reducedThisWindow at hred
               cases hl : lastReductionOffset inc.agreed (entries inc.log) with
               | none => rw [hl] at hred; cases hred
