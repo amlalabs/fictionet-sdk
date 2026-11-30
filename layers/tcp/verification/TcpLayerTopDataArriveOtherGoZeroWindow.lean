@@ -54,6 +54,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hest, hout, hnoEntry⟩ := hcase
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   obtain ⟨hseg, hbytes, _, _⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
@@ -254,6 +255,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨ht, hiu, hna0, hverdCase⟩ := hcase
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun _ => hiu
   -- FIN-WAIT-2 has SND.UNA = SND.MAX (`finWait2_una_eq_max`), so its ACKs never advance.
   have hna : ¬ c.send.una.val < ack.val := by
     rcases hna0 with h0 | hfw2
@@ -270,7 +272,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
       hrec.2.1.recv_fin_state ht
   have hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg :=
     TcpLayerTopDataGeneralGoTakesText.textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0
-      hiu (fun a ha => by
+      (fun a ha => by
         rw [hlift] at ha
         obtain rfl := TcpLayerArrive.ok_inj ha
         exact hna)

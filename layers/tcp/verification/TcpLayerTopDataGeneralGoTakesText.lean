@@ -220,17 +220,27 @@ theorem takesText_after_ack {c c' : conn.Conn B E} {ack : U64} {step : arrive.St
       exact ⟨go, st.trans (ackedState_of_not_finWait1 hs).symm, rest⟩
 
 
-/-- **Outside ESTABLISHED, our SYN is acknowledged (ISS < SND.UNA), on FIN-WAIT-1
-this segment's ACK does not acknowledge our FIN, and on FIN-WAIT-2 it does not
-advance SND.UNA** (nothing is in flight there, `finWait2_una_eq_max`), so the
-ACK check leaves the state as it was (`after_ack`; RFC 9293 section 3.10.7.4,
-FIN-WAIT-1 STATE): the old and same ACKs of the quiet receive chain, and the
-advancing ACKs that stop short of our FIN. ESTABLISHED satisfies it trivially. -/
+/-- **On FIN-WAIT-1 this segment's ACK, when it does not advance SND.UNA, does not
+acknowledge our FIN, and on FIN-WAIT-2 it does not advance SND.UNA** (nothing is in flight
+there, `finWait2_una_eq_max`), so a non-advancing ACK check leaves the state as it was
+(`after_ack`; RFC 9293 section 3.10.7.4, FIN-WAIT-1 STATE). ESTABLISHED satisfies it trivially.
+It does not say our SYN is acknowledged: a FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left has
+SND.UNA = ISS (RFC 9293 section 3.10.4); the stages that read ISS < SND.UNA take `TextIss`. -/
 def TextAckKept (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
-  c.state ≠ .Established → c.send.iss.val < c.send.una.val ∧
+  c.state ≠ .Established →
     ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
       (c.state = .FinWait1 → ¬ c.send.una.val < ack.val → finAckedBy c ack = false) ∧
       (c.state = .FinWait2 → ¬ c.send.una.val < ack.val)
+
+/-- **Outside ESTABLISHED, our SYN is acknowledged (ISS < SND.UNA)**: what the stages that read
+an established log (congestion records, RTT samples, duplicate ACK counting) need of a row that
+takes text. It fails only on the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left (RFC 9293 section
+3.10.4). -/
+def TextIss (c : conn.Conn B E) : Prop :=
+  c.state ≠ .Established → c.send.iss.val < c.send.una.val
+
+theorem TextIss.of_lt {c : conn.Conn B E} (h : c.send.iss.val < c.send.una.val) : TextIss c :=
+  fun _ => h
 
 theorem TextAckKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : TextAckKept c sg :=
@@ -241,7 +251,7 @@ theorem TextAckKept.state_same {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
     (k : TextAckKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
     (hna : ¬ c.send.una.val < ack.val) : ackedState c ack = c.state := by
   by_cases hs : c.state = .FinWait1
-  · exact ackedState_of_not_acked (((k (by rw [hs]; intro h; cases h)).2 ack hl).1 hs hna)
+  · exact ackedState_of_not_acked (((k (by rw [hs]; intro h; cases h)) ack hl).1 hs hna)
   · exact ackedState_of_not_finWait1 hs
 
 /-- The ACK check's FIN-acknowledged branch is not FIN-WAIT-1 under `TextAckKept`. -/
@@ -250,14 +260,14 @@ theorem TextAckKept.not_finWait1 {c : conn.Conn B E} {sg : arrive.Seg} {ack : U6
     (hna : ¬ c.send.una.val < ack.val)
     (hf : finAckedBy c ack = true) : c.state ≠ .FinWait1 := by
   intro e
-  rw [((k (by rw [e]; intro h; cases h)).2 ack hl).1 e hna] at hf
+  rw [((k (by rw [e]; intro h; cases h)) ack hl).1 e hna] at hf
   cases hf
 
 /-- On FIN-WAIT-2 the ACK does not advance SND.UNA under `TextAckKept`. -/
 theorem TextAckKept.finWait2_not_advancing {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
     (k : TextAckKept c sg) (hl : seq.lift_seq c.send.una sg.ack = ok ack)
     (h : c.state = .FinWait2) : ¬ c.send.una.val < ack.val :=
-  ((k (by rw [h]; intro e; cases e)).2 ack hl).2 h
+  ((k (by rw [h]; intro e; cases e)) ack hl).2 h
 
 /-- An advancing ACK under `TextAckKept` is on ESTABLISHED or FIN-WAIT-1, given the row takes
 text. -/
@@ -270,10 +280,10 @@ theorem TextAckKept.adv_state {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
   · exact Or.inr h
   · exact absurd hadv (k.finWait2_not_advancing hl h)
 
-/-- Outside ESTABLISHED our SYN is acknowledged under `TextAckKept`. -/
-theorem TextAckKept.iss_lt_una {c : conn.Conn B E} {sg : arrive.Seg}
-    (k : TextAckKept c sg) (h : c.state ≠ .Established) : c.send.iss.val < c.send.una.val :=
-  (k h).1
+/-- Outside ESTABLISHED our SYN is acknowledged under `TextIss`. -/
+theorem TextIss.iss_lt_una {c : conn.Conn B E}
+    (k : TextIss c) (h : c.state ≠ .Established) : c.send.iss.val < c.send.una.val :=
+  k h
 
 /-- **The ACK leaves our FIN unacknowledged on FIN-WAIT-1** (`finAckedBy` false), so `after_ack`
 keeps the state (RFC 9293 section 3.10.7.4, FIN-WAIT-1 STATE). -/
@@ -290,14 +300,17 @@ FIN-WAIT-1 whose ACK leaves our FIN unacknowledged (`TextAckKept`). RFC 9293 sec
 FIN-WAIT-1 STATE: "In addition to the processing for the ESTABLISHED state", the row enters
 FIN-WAIT-2 only when the ACK covers our FIN; FIN-WAIT-2 has no data in flight. -/
 def AdvKept (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
-  (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg ∧ FinKept c sg
+  (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg ∧ FinKept c sg ∧ TextIss c
 
 theorem AdvKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : AdvKept c sg :=
-  ⟨Or.inl h, TextAckKept.of_established h, FinKept.of_established h⟩
+  ⟨Or.inl h, TextAckKept.of_established h, FinKept.of_established h, fun e => absurd h e⟩
 
 theorem AdvKept.finKept {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
-    FinKept c sg := k.2.2
+    FinKept c sg := k.2.2.1
+
+theorem AdvKept.textIss {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
+    TextIss c := k.2.2.2
 
 theorem AdvKept.takesText {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
     TakesText c.state :=
@@ -334,13 +347,12 @@ theorem AdvKept.ack_le_fin {c : conn.Conn B E} {sg : arrive.Seg} {ack at' : U64}
   simp only [hadv, ↓reduceIte, decide_eq_false_iff_not] at h0
   omega
 
-/-- On an `AdvKept` row SND.UNA = ISS only on ESTABLISHED (FIN-WAIT-1 has ISS < SND.UNA by
-`TextAckKept`). -/
-theorem AdvKept.not_una_iss {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg)
+/-- Under `TextIss`, SND.UNA = ISS only on ESTABLISHED. -/
+theorem TextIss.not_una_iss {c : conn.Conn B E} (k : TextIss c)
     (hE : c.state = .Established → False) (heq : c.send.una = c.send.iss) : False := by
-  rcases k.1 with h | h
+  by_cases h : c.state = .Established
   · exact hE h
-  · have hlt := (k.2.1 (by rw [h]; intro e; cases e)).1
+  · have hlt := k h
     rw [heq] at hlt
     exact Nat.lt_irrefl _ hlt
 
@@ -561,11 +573,10 @@ theorem textAckKept_of_not_advancing {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hiu : c.send.iss.val < c.send.una.val)
     (hna : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack → ¬ c.send.una.val < ack.val) :
     TextAckKept c sg := by
   intro _
-  refine ⟨hiu, fun ack hl => ⟨fun hs => ?_, fun _ => hna ack hl⟩⟩
+  refine fun ack hl => ⟨fun hs => ?_, fun _ => hna ack hl⟩
   have h := ackedState_not_advancing (ack := ack) hR hRows hslot hcs_nm hmatch0 (hna ack hl)
   cases hf : finAckedBy c ack with
   | false => intro _; rfl
@@ -654,7 +665,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     rw [hgo] at hrun
     obtain ⟨-, hc'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun)
     have hr : c' = r :=
-      (fa.1 (((hkf1 (by rw [h1]; intro h; cases h)).2 ack hlift).1 h1 hna)).2
+      (fa.1 (((hkf1 (by rw [h1]; intro h; cases h)) ack hlift).1 h1 hna)).2
     subst hc' hr
     exact ⟨same hna, dup hna⟩
   · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, same, dup, -⟩ :=

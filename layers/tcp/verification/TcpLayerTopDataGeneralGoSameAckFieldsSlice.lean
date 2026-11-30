@@ -690,7 +690,7 @@ theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t (ecnOn c)))) := by
-  obtain ⟨view, -, -, sameTimer, est2, -, -⟩ :=
+  obtain ⟨view, -, -, sameTimer, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at view
@@ -698,6 +698,12 @@ theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨tagr, tecn, -⟩ :=
     go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  obtain ⟨pos, posLift, posUnadv, -⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+      (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  have est2 : c2.state = c.state :=
+    (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
+      (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
   exact same_ack_ecn_sync_loss_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) (u := u) lwB lwE env hm hseg hsyn hgo hest hkf1 hfin vsend tagr
     tecn sameTimer est2 hak hiu hact hceh hxt hestL1 hoff hloss
 

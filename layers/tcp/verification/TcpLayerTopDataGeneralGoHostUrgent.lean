@@ -149,6 +149,7 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
       TcpTopRel mem laws config key s' l' (h ++ [.below b]) ∧
         r.At t (procEv (slotRecordId at_ c) inc.pair x m :: rest) ∧
         OnTime r l (procEv (slotRecordId at_ c) inc.pair x m :: rest) t t := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨rows', htake, hcnt, hat, hother⟩ :=
     take_general_go_row mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hest hnow
       hquiet hfar hroute hrun
