@@ -479,6 +479,18 @@ def FastRecoverLtRu {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.agreed.ecn = conn.Ecn.On → row.congestion.recovery = .Fast →
     row.congestion.recover.val < row.ecn.reduced_until.val
 
+/-- In timeout recovery nothing else is owed again, and SND.NXT, while below SND.MAX, is at
+most the end of the timer's contiguous resend from SND.UNA (RFC 5681 section 3.1, RFC 6298
+section 5): the retransmission timeout pulls SND.NXT back to SND.UNA (to the ISS in SYN-SENT)
+and owes nothing (`backoff`, output.rs), each send from SND.NXT in timeout recovery moves
+`timer_resent_end` with it (`sent`), a refused send moves SND.NXT to SND.MAX
+(`refused_after_sent`), a resend owed again only enters or follows fast recovery, and any ACK
+of new data ends timeout recovery (`open_ack`, congestion.rs). -/
+def TimeoutResendCursor {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → row.congestion.recovery = .Timeout →
+    row.incarnation.resend = .No ∧ (row.send.next.val < row.send.max.val →
+      row.send.next.val ≤ max row.send.una.val row.send_cold.timer_resent_end.val)
+
 /-- cwnd and ssthresh are at most the largest advertised window, 65535 * 2^14
 octets (`LARGEST_WINDOW`, congestion.rs): every raise of cwnd is capped there
 (`open_ack`, `recovery_ack`, `duplicate_ack`, the CUBIC steps), ssthresh starts
@@ -555,6 +567,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   syn_sent_timeout : SynSentTimeoutCwnd row
   mss_pos : MssPos row
   fast_recover_lt_ru : FastRecoverLtRu row
+  timer_resend_cursor : TimeoutResendCursor row
 
 section
 variable {Bf Rn : Type}
@@ -605,6 +618,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fast_una_le four := absurd four h
   cwnd_le_largest four := absurd four h
   fast_recover_lt_ru four := absurd four h
+  timer_resend_cursor four := absurd four h
   iss_guard st := absurd (show HasFourTuple row.state by
     rcases st with st | st | st | st <;> rw [st] <;> trivial) h
   syn_sent_timeout st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
@@ -1727,6 +1741,44 @@ theorem mssPos_of_kept {row row' : conn.Conn Bf Rn} (old : MssPos row)
 theorem mssPos_of_same {row row' : conn.Conn Bf Rn} (old : MssPos row)
     (state : row'.state = row.state) (cong : row'.congestion = row.congestion) : MssPos row' :=
   mssPos_of_kept old (fun h => state ▸ h) (by rw [cong])
+
+/-! ## `timer_resend_cursor` -/
+
+/-- A row outside timeout recovery. -/
+theorem timeoutResendCursor_of_not_timeout {row : conn.Conn Bf Rn}
+    (h : row.congestion.recovery ≠ .Timeout) : TimeoutResendCursor row :=
+  fun _ t => absurd t h
+
+/-- A row with nothing sent past SND.NXT and nothing owed again. -/
+theorem timeoutResendCursor_of_caught_up {row : conn.Conn Bf Rn}
+    (resend : row.incarnation.resend = .No) (caught : row.send.max.val ≤ row.send.next.val) :
+    TimeoutResendCursor row :=
+  fun _ _ => ⟨resend, fun lt => absurd lt (Nat.not_lt.mpr caught)⟩
+
+/-- A step that keeps the state's four-tuple, the recovery phase, SND.UNA, SND.NXT, SND.MAX,
+the resend owed and `timer_resent_end`. -/
+theorem timeoutResendCursor_of_kept {row row' : conn.Conn Bf Rn} (old : TimeoutResendCursor row)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (una : row'.send.una = row.send.una) (next : row'.send.next = row.send.next)
+    (max : row'.send.max = row.send.max)
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
+    TimeoutResendCursor row' := by
+  intro hf t
+  rw [recovery] at t
+  rw [una, next, max, resend, resentEnd]
+  exact old (four hf) t
+
+/-- A step that keeps the state, the congestion state, the send sequence, the resend owed
+and `timer_resent_end`. -/
+theorem timeoutResendCursor_of_same {row row' : conn.Conn Bf Rn} (old : TimeoutResendCursor row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
+    (send : row'.send = row.send) (resend : row'.incarnation.resend = row.incarnation.resend)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
+    TimeoutResendCursor row' :=
+  timeoutResendCursor_of_kept old (fun f => state ▸ f) (by rw [cong]) (by rw [send])
+    (by rw [send]) (by rw [send]) resend resentEnd
 
 /-! ## `fast_recover_lt_ru` -/
 
