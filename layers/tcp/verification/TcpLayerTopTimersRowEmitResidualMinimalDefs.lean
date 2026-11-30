@@ -586,22 +586,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
       (∀ k, j < k → k < (entries inc.log).length → ∀ y o, (entries inc.log)[k]? = some (.sent y o) →
         !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
       (receivedStream ((entries inc.log).take j)).length < (receivedStream (entries inc.log)).length
-  hurg_active :
-    let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
-    row.incarnation.send_cold.urgent_active = true →
-    seg.header.flags.rst = false → seg.header.flags.syn = false →
-    keepAliveForm (sndState inc.agreed inc.proto) seg = false →
-    ∀ iss, (sndState inc.agreed inc.proto).iss = some iss →
-      match urgentEndOffset (entries inc.log) with
-      | none => loc.sndUp = none
-      | some off =>
-        let segOff := segStreamOffset inc.agreed inc.proto seg.header.seq
-        if ackedStreamOffset inc.agreed inc.proto < off ∧ segOff < off then
-          if off - segOff < 2 ^ 31 then loc.sndUp = some (iss + 1 + UInt32.ofNat off)
-          else
-            ∃ up, loc.sndUp = some up ∧
-              lt32 seg.header.seq up = true ∧ 65536 ≤ (up - seg.header.seq).toNat
-        else loc.sndUp = none
   hstream_obl :
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,

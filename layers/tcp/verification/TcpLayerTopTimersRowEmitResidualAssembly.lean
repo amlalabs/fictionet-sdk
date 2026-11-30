@@ -21,6 +21,7 @@ import TcpLayerTopTimersRowEmitResidualTouched
 import TcpLayerTopTimersRowEmitResidualSynAckTs
 import TcpLayerTopTimersRowEmitResidualReopens
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
+import TcpLayerTopTimersRowEmitResidualUrgent
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -336,9 +337,16 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       rcases Nat.eq_zero_or_pos s'.built.plan.text.val with ht | ht
       · omega
       · have := hend_le ht; omega
+  have hseq_ka := hplanF.2.2.2.1 (runsLaw laws) f_iss_una f_una_nxt ready.next_max
   have hseq_ge : row.incarnation.send.una.val ≤ s'.built.plan.seq.val ∨
-      s'.built.plan.seq.val + 1 = row.incarnation.send.una.val :=
-    hplanF.2.2.2 (runsLaw laws) f_iss_una f_una_nxt ready.next_max
+      s'.built.plan.seq.val + 1 = row.incarnation.send.una.val := by
+    rcases hseq_ka with h | ⟨h1, h2, -, -⟩
+    · exact Or.inl h
+    · right
+      have h2v : row.incarnation.send.max.val = row.incarnation.send.una.val := congrArg UScalar.val h2
+      have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
+      have hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := f_una_nxt
+      omega
   have hfin_cur2 : seg.header.flags.fin = true →
       row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
       (s'.built.plan.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
@@ -355,11 +363,50 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (s'.built.plan.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
         textStart row ≤ row.incarnation.send.max.val) := fun hf =>
     (hfin_cur2 hf).imp id (fun h => ⟨h.1, h.2.1, h.2.2.1.trans h.2.2.2⟩)
+  have hurg_active :
+      let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+      row.incarnation.send_cold.urgent_active = true →
+      seg.header.flags.rst = false → seg.header.flags.syn = false →
+      keepAliveForm (sndState inc.agreed inc.proto) seg = false →
+      ∀ iss, (sndState inc.agreed inc.proto).iss = some iss →
+        match urgentEndOffset (entries inc.log) with
+        | none => loc.sndUp = none
+        | some off =>
+          let segOff := segStreamOffset inc.agreed inc.proto seg.header.seq
+          if ackedStreamOffset inc.agreed inc.proto < off ∧ segOff < off then
+            if off - segOff < 2 ^ 31 then loc.sndUp = some (iss + 1 + UInt32.ofNat off)
+            else
+              ∃ up, loc.sndUp = some up ∧
+                lt32 seg.header.seq up = true ∧ 65536 ≤ (up - seg.header.seq).toNat
+          else loc.sndUp = none := by
+    have hsp := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
+    change row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 at hsp
+    refine emitStep_hurg_active (bufLaw laws) (runsLaw laws) htr0 hrm0 hft f_iss_una ready.una_max hsp
+      (hRows.send_max_le_buf at_ row hslot hft) (fun at' hs => f_fin_slot at' hs)
+      (hreads.fin_past_iss hft) hseq ready.plan_facts.seq_le_max hseq_ge ?_
+    intro hka1
+    rcases hseq_ka with hge | ⟨_, h2, htext, hfl⟩
+    · exfalso
+      have h1 : row.send.una.val ≤ s'.built.plan.seq.val := hge
+      omega
+    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.ACK; decide
+    obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
+      s'.built hd.len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
+    refine ⟨congrArg UScalar.val h2, ?_, ?_, ?_, ?_⟩
+    · rw [hack_bit, hfl]; unfold arrive.ACK; decide
+    · rw [hfin, hfl]; unfold arrive.ACK; decide
+    · rw [hurgw]
+      have hnot : ¬ row.incarnation.send.una.val ≤ s'.built.plan.seq.val := by
+        change ¬ row.send.una.val ≤ s'.built.plan.seq.val; omega
+      simp [hnot]
+    · rw [hdlen]; exact htext
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
-      hfin_cursor hmin.hka hmin.hwu hmin.hurg_active hmin.hstream_obl
+      hfin_cursor hmin.hka hmin.hwu hurg_active hmin.hstream_obl
   have hsyn_ack_ts : seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!seg.tsValues.isEmpty) =
@@ -558,7 +605,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
         hack_iff) hecn hsyn_sack hsss hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
-      hplanF.2 hreads.iss_guard hreads.fin_past_iss
+      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hreads.iss_guard hreads.fin_past_iss
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
       hmin.touched_res

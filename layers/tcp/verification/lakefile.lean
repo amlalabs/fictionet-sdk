@@ -2137,6 +2137,9 @@ lean_lib TcpLayerTopTimersRowEmitResidualReopens
 -- TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures
 lean_lib TcpLayerTopTimersRowEmitResidualMinimalDefs
 
+-- TcpLayerTopTimersRowEmitResidual: the urgent pointer of an emitted segment (hurg_active)
+lean_lib TcpLayerTopTimersRowEmitResidualUrgent
+
 -- TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual
 lean_lib TcpLayerTopTimersRowEmitResidualAssembly
 
