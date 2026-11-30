@@ -199,9 +199,9 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rowsP.1.slot_wf slot row selected
   have hwf := bounds four
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, inc, last, _⟩ := hwf
+    _, _, _, inc, last, _⟩ := id hwf
   obtain ⟨ack, per, prb⟩ := (rowsP.reads selected last).syn_timers_quiet (Or.inr state)
-  have tw := (hNB.time_wait_only slot row selected (by rw [state]; decide)).1
+  have tw := (hNB.time_wait_only slot row selected (by rw [state]; nofun)).1
   have wk := hNB.timers_wake_eq slot row selected
   have d := hNB.idle_deadlines_exact slot row selected
   have kaFar : row.keep_alive_at.val = seq.FAR.val := by
@@ -215,10 +215,11 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   · rw [(d.2.2.2 hI).2]
     have h1 := hwf.2.1; have h2 := hwf.2.2.1; have h3 := hwf.2.2.2.1
     have hu : ¬ row.send.una.val < row.send.max.val := by omega
-    have hp : ¬ (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val) := by
-      rw [prb]; simp
     unfold userTimeoutDeadline
-    simp [state, hu, hp]
+    simp [state, hu]
+    intro _ _ _ h2
+    rw [prb] at h2
+    simp at h2
 
 /-- Route 2 (unsent, paced): never reached, a SYN-RECEIVED row holds no pacing timer. -/
 theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
