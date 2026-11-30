@@ -101,6 +101,7 @@ inductive Fld where
   /-- Until a crossing settles, our SYNs' Timestamps option is the pinned offer. -/
   | syn_recv_crossing_offer
   | syn_unacked_fin_sent
+  | syn_ack_ts_stamps
   deriving DecidableEq, Repr
 
 section
@@ -550,6 +551,10 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row
   | .syn_unacked_fin_sent => HasFourTuple row.state → row.send.una = row.send.iss →
     (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued
+  | .syn_ack_ts_stamps => HasFourTuple row.state →
+    ∀ s, (TcpProtoSpec.ourSyns inc.proto).find? (·.isSynAck) = some s →
+      row.state ≠ .SynSent ∧
+      (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false)
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -574,7 +579,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
-      h.syn_unacked_fin_sent
+      h.syn_unacked_fin_sent, h.syn_ack_ts_stamps
       ]
   · intro h
     exact ⟨
@@ -596,7 +601,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
-      h Fld.syn_unacked_fin_sent
+      h Fld.syn_unacked_fin_sent, h Fld.syn_ack_ts_stamps
       ⟩
 
 /-- Field `f` of a match. -/
@@ -610,6 +615,7 @@ theorem rowMatchesInc_ofFields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ∀ f : Fld, f.holds lwB lwE l nm row inc) : RowMatchesInc lwB lwE l nm row inc :=
   (rowMatchesInc_iff lwB lwE l nm row inc).mpr h
+
 
 end
 

@@ -146,7 +146,7 @@ theorem crossingNeeds_eq :
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
-        .syn_recv_crossing_offer] := by
+        .syn_recv_crossing_offer, .syn_ack_ts_stamps] := by
   decide
 
 end
@@ -679,7 +679,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -711,6 +711,10 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_crossing_offers L hm F hest
   · intro _ hcr
     exact (hcr rfl).elim
+  · exact TcpLayerTopInv.syn_ack_ts_stamps_of_same hm
+      ((show (finalRow row eff k).state = .SynReceived from F.state).trans F.state.symm)
+      F.ts_keep.1
+      (by rw [crossingInc_proto, TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received])
 
 end
 

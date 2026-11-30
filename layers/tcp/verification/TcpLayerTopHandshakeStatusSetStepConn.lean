@@ -584,6 +584,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           exact hrm.owed_sync (hst_eq ▸ hft) r hr
         receive_mss_ok := fun hft => by rw [hpres.agreed]; exact hrm.receive_mss_ok (hst_eq ▸ hft)
         path_room := by rw [hinc'_proto]; exact hrm.path_room
+        syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hrm hst_eq (by rw [hpres.agreed]) (by rw [hinc'_proto])
         syn_unacked_fin_sent := fun hft huna hfw => by
           rw [hpres.send]
           exact hrm.syn_unacked_fin_sent (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)

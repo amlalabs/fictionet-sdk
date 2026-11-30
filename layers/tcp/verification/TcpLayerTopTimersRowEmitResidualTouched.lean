@@ -572,6 +572,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     (hsss : Fld.holds (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .syn_sent_syns)
+    (hstk : Fld.holds (bufLaw laws) (runsLaw laws)
+      (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .syn_ack_ts_stamps)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row s'.built.plan)
     (htext_acked : 0 < s'.built.plan.text.val →
       row.incarnation.send.iss.val < row.incarnation.send.una.val)
@@ -697,6 +700,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   cases f
   -- Irreducible residual fields:
   case syn_sent_syns => exact hsss
+  case syn_ack_ts_stamps => exact hstk
   case our_syns_ws => exact htr_res.our_syns_ws
   case crossing_offers =>
     dsimp only [Fld.holds]

@@ -349,9 +349,9 @@ theorem reopenBody_now_mono {inc prev : Inc Msg} {sv : conn.Incarnation} {settin
     · rw [h.1 t (by omega), h.1 n' hle]
     · replace h := h.2
       repeat (refine ⟨h.1, ?_⟩; replace h := h.2)
-      exact ⟨h.rtt_config, h.r2_syn_ms, h.tx_checksum_mtu,
-        h.una_since.trans hle, h.outstanding_since.trans hle,
-        h.probe_since.imp_right (fun ht => ht.trans hle), h.probe_clear, h.repair_sack_sync⟩
+      exact ⟨⟨h.1.rtt_config, h.1.r2_syn_ms, h.1.tx_checksum_mtu,
+        h.1.una_since.trans hle, h.1.outstanding_since.trans hle,
+        h.1.probe_since.imp_right (fun ht => ht.trans hle), h.1.probe_clear, h.1.repair_sack_sync⟩, h.2⟩
 
 end
 

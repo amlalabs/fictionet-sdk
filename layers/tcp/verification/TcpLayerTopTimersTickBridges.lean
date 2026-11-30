@@ -1948,6 +1948,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           (by simp [Entry.setting])
         rw [htr', e1, e2, e3]; exact hrm.settings_reads
       crossing_offers := by rw [hproto']; exact hrm.crossing_offers
+      syn_ack_ts_stamps := by rw [hproto']; exact hrm.syn_ack_ts_stamps
       syn_recv_crossing_offer := by rw [hproto']; exact hrm.syn_recv_crossing_offer
       retrans_sync := fun _ hlt => by
         change row.send.una.val < row.send.max.val at hlt

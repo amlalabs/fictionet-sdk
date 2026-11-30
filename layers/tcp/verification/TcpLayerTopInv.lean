@@ -2051,6 +2051,81 @@ structure RowMatchesInc {Bf Rn : Type}
   CLOSING is entered only from FIN-WAIT-1. -/
   syn_unacked_fin_sent : HasFourTuple row.state → row.send.una = row.send.iss →
     (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued
+  /-- Our first SYN,ACK went after SYN-SENT and carried a Timestamps option exactly when the
+  agreement has them: only `agree` (the accept of a LISTEN SYN, or a SYN in SYN-SENT) sets
+  them, before any SYN,ACK of ours, and nothing changes them after (RFC 7323 section 3.2). -/
+  syn_ack_ts_stamps : HasFourTuple row.state →
+    ∀ s, (TcpProtoSpec.ourSyns inc.proto).find? (·.isSynAck) = some s →
+      row.state ≠ .SynSent ∧
+      (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false)
+
+/-- `syn_ack_ts_stamps` for a row with the old row's state and Timestamps agreement after a
+step that sends no SYN. -/
+theorem syn_ack_ts_stamps_of_same {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : row.state = c.state)
+    (hag : row.agreed.stamps = c.agreed.stamps)
+    (hsyns : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto) :
+    HasFourTuple row.state →
+      ∀ s, (TcpProtoSpec.ourSyns inc'.proto).find? (·.isSynAck) = some s →
+        row.state ≠ .SynSent ∧
+        (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false) := by
+  intro hft s hf
+  rw [hsyns] at hf
+  rw [hst] at hft ⊢
+  rw [hag]
+  exact hm.syn_ack_ts_stamps hft s hf
+
+/-- `syn_ack_ts_stamps` for a row past SYN-SENT with the old row's Timestamps agreement after a
+step that sends no SYN. -/
+theorem syn_ack_ts_stamps_of_live {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hns : row.state ≠ .SynSent) (hag : row.agreed.stamps = c.agreed.stamps)
+    (hsyns : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto) :
+    HasFourTuple row.state →
+      ∀ s, (TcpProtoSpec.ourSyns inc'.proto).find? (·.isSynAck) = some s →
+        row.state ≠ .SynSent ∧
+        (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false) := by
+  intro _ s hf
+  rw [hsyns] at hf
+  rw [hag]
+  exact ⟨hns, (hm.syn_ack_ts_stamps hft s hf).2⟩
+
+/-- `syn_ack_ts_stamps` holds while we have sent no SYN. -/
+theorem syn_ack_ts_stamps_of_nil {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
+    (hsyns : TcpProtoSpec.ourSyns inc'.proto = []) :
+    HasFourTuple row.state →
+      ∀ s, (TcpProtoSpec.ourSyns inc'.proto).find? (·.isSynAck) = some s →
+        row.state ≠ .SynSent ∧
+        (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false) := by
+  intro _ s hf
+  rw [hsyns] at hf
+  cases hf
+
+/-- A SYN-SENT row has sent no SYN,ACK, so `syn_ack_ts_stamps` holds for any row after a step
+that sends no SYN. -/
+theorem syn_ack_ts_stamps_of_synSent {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {row : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hsyns : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto) :
+    HasFourTuple row.state →
+      ∀ s, (TcpProtoSpec.ourSyns inc'.proto).find? (·.isSynAck) = some s →
+        row.state ≠ .SynSent ∧
+        (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false) := by
+  intro _ s hf
+  rw [hsyns] at hf
+  exact ((hm.syn_ack_ts_stamps (by rw [hst]; trivial) s hf).1 hst).elim
 
 /-- Crossing SYNs include a processed peer SYN. -/
 theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}
@@ -2756,7 +2831,9 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   sv.probes_unanswered.val ≤ keepAlivesUnanswered prev.agreed pProto ∧
   sv.karn.active = false ∧
   sv.ends = ends ∧
-  SavedRestoreWf sv nowv
+  SavedRestoreWf sv nowv ∧
+  (∀ s, (TcpProtoSpec.ourSyns pProto).find? (·.isSynAck) = some s →
+    (!s.tsValues.isEmpty) = prev.agreed.tsOk)
 
 end TcpLayerTopTimersTickSlot
 
