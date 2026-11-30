@@ -3,6 +3,7 @@ import TcpLayerTopDataGeneralGoReactCongSameAckCongestion
 import TcpLayerTopDataArriveOtherGoSackEntry
 import TcpLayerTopReducedWindowCut
 import TcpLayerTopCloseArriveClosingGoClasses
+import TcpLayerTopDataArriveOtherGoZeroWindow
 
 /-! # FIN-WAIT-1 and FIN-WAIT-2 ACKs of nothing new (`TcpLayerTopDataArriveOtherGoFinWait`)
 
@@ -22,8 +23,9 @@ from the ESTABLISHED producers, which take every state that takes text (`TakesTe
   `TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut`.
 The peer's FIN is not taken on either row (`takesText_recv_fin`).
 
-`otherGoFinWait1AdvStep_holds` proves `OtherGoFinWait1AdvStep`: a FIN-WAIT-1 advancing ACK that
-leaves our FIN unacknowledged keeps the state (`AdvKept`), so the ESTABLISHED advancing producer
+`otherGoFinWait1AdvStep_holds` proves `OtherGoFinWait1AdvStep`: a FIN-WAIT-1 advancing ACK keeps
+the state or, when it covers our FIN, moves the row to FIN-WAIT-2 (`AdvKept`, `ackedState`), so
+the ESTABLISHED advancing producer
 `est_adv_procOut_no_cut` applies, with the reaction from `adv_open_reaction_ok_any` (or
 `adv_fast_reaction_ok_any` in fast recovery).
 
@@ -156,20 +158,16 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨hfw1, hverdCase, hiu, hadv, hnacked, hno_ent, hncut⟩ := hcase
+  obtain ⟨hfw1, hverdCase, hiu, hadv, hno_ent, hncut⟩ := hcase
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hk : AdvKept c sg := by
-    refine ⟨Or.inr hfw1, fun _ => ⟨hiu, fun a ha => ⟨fun _ _ => ?_, fun h2 => ?_⟩⟩,
-      fun a ha _ => ?_⟩
+    refine ⟨Or.inr hfw1, fun _ => ⟨hiu, fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩⟩⟩
     · rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
-      exact hnacked
+      exact absurd hadv hna
     · rw [hfw1] at h2; cases h2
-    · rw [hlift] at ha
-      obtain rfl := TcpLayerArrive.ok_inj ha
-      exact hnacked
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
   have hs_le : s.clock.val ≤ s'.clock.val := by
