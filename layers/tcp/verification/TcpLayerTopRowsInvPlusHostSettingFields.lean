@@ -263,6 +263,17 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         exact True.intro))
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case syn_timers_quiet =>
+      -- a status or setting call keeps the delayed-ACK and persist deadlines and only lowers
+      -- the probes
+      intro st
+      obtain ⟨a0, p0, q0⟩ := reads0.syn_timers_quiet (hpres.state ▸ st)
+      refine ⟨hpres.timer_ack.trans a0, hpres.timer_persist.trans p0, ?_⟩
+      have hle := hstep.probes_le
+      rw [q0] at hle
+      apply UScalar.eq_of_val_eq
+      have h0 : (0#u8).val = 0 := rfl
+      omega
     case ka_off_probes =>
       exact fun hft hka => by
         rcases hkept.ka_off_probes hka with hka0 | h0

@@ -395,7 +395,8 @@ theorem rowRecords_of_held_future
       incarnation.ack_owed := ack,
       incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } })
     (hdef : row.retrans.first_handoff = .Deferred)
-    (hret : row.timers.retransmit ≠ seq.FAR) :
+    (hret : row.timers.retransmit ≠ seq.FAR)
+    (hheld : row.ecn.timer_hold = true) :
     RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) ∧
       ReopenKept row row1 := by
   let release : Entry Msg := .ecnHoldReleased now.val
@@ -570,6 +571,14 @@ theorem rowRecords_of_held_future
         (by rw [hsend]) hisn hopened hftw)
       (fastRu := fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o hstate hagreed hcong hred)
       (synRecvIsn := fun _ => hisn)
+      (unheld := fun _ => TcpLayerTopRowReads.synRecvUnheld_of_clear hhold_false)
+      (synTimers := fun _ st => by
+        -- no hold is released in SYN-SENT or SYN-RECEIVED: neither holds
+        rcases st with st | st
+        · have c := (hold.2.1.syn_sent (hstate ▸ st)).hold_clear
+          rw [hheld] at c; cases c
+        · have c := hold.2.1.syn_recv_unheld (hstate ▸ st)
+          rw [hheld] at c; cases c)
       hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa (by rw [protoEq]; rfl)
@@ -1006,7 +1015,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           rw [hrow1, hr2eq]
           exact m9)
         hrowClock)
-      (fun old => (rowRecords_of_held_future old hnow_le held.1.2.2.2.2.1 hk_row hr2eq
+      (fun old => (rowRecords_of_held_future (hheld := held.1.2.2.2.2.2) old hnow_le held.1.2.2.2.2.1 hk_row hr2eq
         (tick_ack_cases hack_s) hrow1
         held.2 (fun hfar => by
           have hlt := held.1.2.2.2.1.2

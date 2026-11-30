@@ -3288,6 +3288,22 @@ private theorem crossing_row_reads_unsent {B E : Type}
     exact absurd (hd.symm.trans seated) (by intro h; cases h)
   case isn_due_passive =>
     exact TcpLayerTopRowReads.isnDuePassive_of_seated (by rw [isnEq]; exact seated)
+  case syn_recv_unheld =>
+    -- the crossing keeps SYN-SENT's clear ECN hold
+    exact fun _ => by rw [ece.2.2.2]; exact fresh.hold_clear
+  case syn_timers_quiet =>
+    -- the crossing keeps SYN-SENT's delayed-ACK and persist deadlines; `heard` keeps or
+    -- zeroes the probes
+    intro _
+    obtain ⟨ack0, per0, prb0⟩ := old.syn_timers_quiet (Or.inl state)
+    have ackKept : after.timers.ack = row.timers.ack := kept .timersAck (by decide)
+    have perKept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_persist bR bM eR eM row
+      clock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound after run
+    refine ⟨ackKept.trans ack0, perKept.trans per0, ?_⟩
+    cases hid : row.idle
+    · change after.incarnation.probes_unanswered = 0#u8
+      rw [probesOff hid]; exact prb0
+    · exact (probesOn hid).1
   case syn_recv_fresh =>
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecIss, -⟩ :=
       TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock mss ws sack
@@ -4565,7 +4581,7 @@ private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
         exact TcpLayerTopRowsInvPlusArriveSynSent.finish_synSent_due_closed_plus rel prepare
           haddr hnet hbytes hdec hsg hsy ceRead hign hign_sg hunicast
           (fun noRst => synSent_unsent_deferred_controlOnly (proto := proto) H hslot hss notSent
-            marker haddr hnet hbytes hdec hsg hfind noRst) hss
+            marker haddr hnet hbytes hdec hsg hfind noRst) (by rw [hss]; trivial)
           (by rw [heff_val]; exact Nat.le_max_left _ _) hs0_clk_eq hs0_owed hs0_owed_len s0Rows
           hfind_s0 hslot_s0 htick_true hframe currentSlot stateCl hafter_clk heff_clk hPlus_after
           hAt hOT hpublic

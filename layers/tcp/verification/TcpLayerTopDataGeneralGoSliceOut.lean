@@ -466,8 +466,9 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
-    go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 (Or.inl hest) hrfin hk
-      (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hx.2.2.2.2.2) hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl hncl
+    go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') env hmatch0 (Or.inl hest) hrfin hk
+      (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hx.2.2.2.2.2) hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl
+      (fun h => by obtain ⟨u, -, hu⟩ := hncl h; rw [hu])
   obtain ⟨hreads, hnp⟩ := go_slice_reads_urgent config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) hR hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn
     (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (by rw [env.snd_una]; exact hnoadv)

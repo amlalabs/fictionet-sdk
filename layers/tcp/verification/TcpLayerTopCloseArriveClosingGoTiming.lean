@@ -357,7 +357,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     rw [hu'] at h1
     omega
   -- the walk
-  obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, -,
+  obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, ⟨-, e1iss⟩,
       hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30,
       heldMono, hentryE⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE env.sacked hlim env.cong hopen hgo
@@ -368,7 +368,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
   obtain ⟨c21, c22, -, c24, c25, c26⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece (iR := iR) (iM := iM)
-      (eR := eR) (eM := eM) (sg := sg) e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt hecev hcall hskip
+      (eR := eR) (eM := eM) (sg := sg) e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt e1iss hecev hcall hskip
   -- `duplicate` on `s2`
   have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [fmss]; exact env.cong.1
   have hguard2 : (s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = sg.window ∧
@@ -2662,7 +2662,7 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))))
     (hes2_third : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
-      ¬ c.send.una.val < ack.val →
+      ¬ c.send.una.val < ack.val → c.send.iss.val < c.send.una.val →
       (ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
         c.send.una.val < c.send.max.val ∧
         TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) →
@@ -2742,7 +2742,7 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
           c.send.iss.val < c.send.una.val
       · obtain ⟨atUna, empty, noFin, flight, guard, hiu_t⟩ := hthird
-        obtain ⟨optUrg, reduced, hes⟩ := hes2_third ack hlift hadv ⟨atUna, empty, noFin, flight, guard⟩
+        obtain ⟨optUrg, reduced, hes⟩ := hes2_third ack hlift hadv hiu_t ⟨atUna, empty, noFin, flight, guard⟩
         rw [w_rtt_stay ack hlift hadv, hes]
         exact close_go_karn_sync_third lwB lwE reduced env hst hrfin
           (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack

@@ -279,7 +279,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
   have hReads1 : RowReads row1 inc' := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 ([.timersAck, .timersRetransmit, .ackOwed, .opened, .sendBuffer, .recvColdUrgent, .recvColdFin, .offerTs] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [hstate, hsend, hretrans, hcong, hrtt, hsendCold, hagRow, hka_ms, hprobes, hpans, hrecv, hreopen, hlas])
-      ([.isn, .ecnHold, .reducedUntil])
+      ([.isn, .ecnHold, .reducedUntil, .persist])
       (by xparts_by [hretrans, hchal, hsendCold, hece])
       ([.owed, .bytes, .syns, .ts, .ecnMark, .challenge, .probes, .ourSyn, .peerIrs, .crossingAck, .awaitedLog, .ect, .synHead, .lost])
       (fun o ho => by
@@ -343,6 +343,16 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       exact TcpLayerTopRowReads.isnDuePassive_of_same old.2.1.isn_due_passive hstate
         (by rw [hsend]) (by rw [hsend]) hisn1 hop1 (by rw [hreopen])
+    case syn_recv_unheld =>
+      -- a SYN-RECEIVED row holds nothing: no release reaches it
+      have c := old.2.1.syn_recv_unheld hsr
+      rw [hbr.2.2.2.2.2] at c
+      cases c
+    case syn_timers_quiet =>
+      -- as above: no release reaches a SYN-RECEIVED row
+      have c := old.2.1.syn_recv_unheld hsr
+      rw [hbr.2.2.2.2.2] at c
+      cases c
     case syn_recv_fresh =>
       have hold := old.2.1.syn_recv_fresh
       have hisn1 : row1.isn = row.isn := by

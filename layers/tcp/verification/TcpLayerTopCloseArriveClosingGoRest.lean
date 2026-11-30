@@ -827,7 +827,9 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
     (state : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
-    (fin : c.recv.fin = true) (issued : c.send.iss.val < c.send.una.val)
+    (fin : c.recv.fin = true)
+    (issued : c.send.iss.val < c.send.una.val ∨
+      (c'.state ≠ .TimeWait → c'.cc.cubic.epoch_active = false))
     (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (seg : SegRel sg arv.segment)
     (rst : arv.segment.header.flags.rst = false) (syn : arv.segment.header.flags.syn = false)
@@ -847,6 +849,11 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (recorded : Fld.cong_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
     Fld.cubic_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   intro four' live' active
+  obtain issued : c.send.iss.val < c.send.una.val := by
+    rcases issued with h | inactive
+    · exact h
+    · rw [inactive live'] at active
+      cases active
   have four : HasFourTuple c.state := by rcases state with h | h | h <;> rw [h] <;> trivial
   have live : c.state ≠ .TimeWait := by rcases state with h | h | h <;> rw [h] <;> exact nofun
   have notSynReceived : c.state ≠ .SynReceived := by

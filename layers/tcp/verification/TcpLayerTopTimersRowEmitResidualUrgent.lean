@@ -73,7 +73,7 @@ private theorem le32_ofNat_succ_false (a : Nat) :
 
 /-- **The acknowledged stream offset is SND.UNA - ISS - 1**, or 0 while SND.UNA = ISS
 (`TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin`,
-`TcpLayerTopCloseArriveClosingGoReplies.ackedStreamOffset_eq_of_finSent`,
+`TcpLayerTopDataSend.ackedStreamOffset_eq_of_finSent`,
 `TcpLayerTopDataSend.ackedStreamOffset_zero_of_synAcked_false`). With our FIN acknowledged
 the queue is empty, SND.MAX = SND.UNA, and the log has sent ISS + 1 + octets + FIN with all of
 it acknowledged (`HasIss`), so the offset counts the octets and the FIN. -/
@@ -114,7 +114,7 @@ theorem ackedStreamOffset_eq_una (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProo
         have hlt := (hfin_past at' hf).2
         rw [hf] at hsmb
         simp only [hua, ↓reduceIte] at hsmb
-        exact TcpLayerTopCloseArriveClosingGoReplies.ackedStreamOffset_eq_of_finSent lwB lwE htr hm
+        exact TcpLayerTopDataSend.ackedStreamOffset_eq_of_finSent lwB lwE htr hm
           hft hf hiu hua hat (by omega) hdiff
       · -- our FIN is acknowledged
         have hlen := (hfinpos at' hf).2 (by omega)

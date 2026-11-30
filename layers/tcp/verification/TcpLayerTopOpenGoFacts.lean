@@ -49,7 +49,7 @@ theorem go_agreed
     (henv : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hout : ProcOut mem laws config key s' cs l t at_ c c' init inc x m rest inc' urg) :
     inc'.agreed = inc.agreed :=
-  hout.agreed henv.phase
+  hout.agreed (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ henv.phase)
 
 /-- The processed row keeps a four-tuple (`hout.not_closed`, `hout.not_listen`). -/
 theorem go_four

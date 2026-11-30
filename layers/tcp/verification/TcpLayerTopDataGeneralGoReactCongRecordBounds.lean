@@ -263,12 +263,13 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hsyn : x.seg.header.flags.syn = false)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
-    (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val →
+    (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val → x.seg.header.flags.fin = false →
       ¬ (seg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
         DuplicateFirstGuard c seg.window))
     (hkept : c2.congestion.recovery = c.congestion.recovery)
     (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
     (hthird : isDuplicateAck inc.agreed inc.proto x = true →
+      entersFastRecovery inc.agreed (entries inc.log) x = true →
       dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]) = 3 →
       inRecovery inc.agreed (entries inc.log) = false →
       (lossEpisode inc.agreed (entries inc.log)).1 = none →
@@ -282,8 +283,9 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       let cv : CongestionVars :=
         ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩
       ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
-      pendingAbort inc.agreed (proj tr) = false ∧ lastAck inc.agreed (proj tr) = false ∧
-      timeWait inc.agreed (proj tr) = false ∧
+      pendingAbort inc.agreed (proj tr) = false ∧
+      (lastAck inc.agreed (proj tr) = true → ourFinAcked inc.agreed (proj tr) = false) ∧
+      (timeWait inc.agreed (proj tr) = false ∨ ∃ p x', proj tr = p ++ [.received x'] ∧ x.t = x'.t) ∧
       let tr1 := tr ++ [Entry.congestion x.t cv]
       ∃ j < tr1.length,
         (∀ k, j < k → k < tr1.length → ∀ t', tr1[k]? ≠ some (.wire (.cwndReduced t'))) ∧
@@ -305,7 +307,7 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         TcpLayerTopDataProcBurst.optCwnd reduced x.t) := by
   obtain ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, hcase⟩ :=
     same_ack_record_bounds lwB lwE env hm hiu hgo hseg hact hack hsyn hnoadv
-      (fun h _ => hquiet h)
+      (fun h hf => hquiet h hf)
   obtain ⟨-, hss, hgrow, hcw⟩ := hcase.resolve_right (fun entry => by
     obtain ⟨hnone, -, -, -, hfast, -⟩ := entry
     rw [hkept, hnone] at hfast; cases hfast)

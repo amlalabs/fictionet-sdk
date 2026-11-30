@@ -330,7 +330,9 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
     TcpLayerTopRowReads.tickAck_mono f13 hack_s (by rw [hrow1])
   subst hrow1
   rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
-  · exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+  · exact rowRecords_of_append_finAckOwed (inc' := inc) (es := [])
+        (synTimers := fun _ => TcpLayerTopRowReads.synTimersQuiet_of_state ⟨hco.ne_synSent, hco.ne_synReceived⟩)
+        old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
       rfl rfl rfl rfl rfl hle_now rfl
       (fun hss => absurd hss hco.ne_synSent)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
@@ -340,7 +342,9 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl id (fun _ _ _ h l => ⟨h, l⟩))
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) id rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-      exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
+      exact rowRecords_of_append_finAckOwed (inc' := inc) (es := [])
+        (synTimers := fun _ => TcpLayerTopRowReads.synTimersQuiet_of_state ⟨hco.ne_synSent, hco.ne_synReceived⟩)
+        old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun hss => absurd hss hco.ne_synSent)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id

@@ -70,7 +70,8 @@ def arrive.Conn.handle_ece
   Result (conn.Conn B E)
   := do
   let data_end ← conn.Sending.data_end self.incarnation.send
-  if (self.incarnation.send.una < self.incarnation.ecn.reduced_until) ||
+  if ((self.incarnation.send.una = self.incarnation.send.iss) ||
+    (self.incarnation.send.una < self.incarnation.ecn.reduced_until)) ||
     (data_end <= self.incarnation.ecn.reduced_until)
   then ok self
   else
