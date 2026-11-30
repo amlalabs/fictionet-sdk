@@ -189,7 +189,7 @@ theorem kept_join_recv_fw
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hkf1 : TextAckKept c sg) (hkiss : TextIss c) (hrfin : c.recv.fin = false)
+    (hkf1 : TextAckKept c sg) (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c) (hrfin : c.recv.fin = false)
     (ceHonored : Bool) (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
     (hes : ∀ e ∈ es, ReactEntry e)
     (hslice : KeptJoinTextFw laws c arv sg) :
@@ -288,7 +288,7 @@ theorem kept_join_state_sync_fw
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hkf1 : TextAckKept c sg) (hkiss : TextIss c) (hrfin : c.recv.fin = false)
+    (hkf1 : TextAckKept c sg) (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c) (hrfin : c.recv.fin = false)
     (hslice : KeptJoinTextFw laws c arv sg)
     (ceHonored : Bool) (samp : Option UInt32)
     (hpeer : (peerFinSeq inc.agreed
