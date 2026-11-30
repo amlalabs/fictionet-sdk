@@ -4030,7 +4030,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
           (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs))))
     -- at SND.UNA = ISS (`IssAdv`), what the ACK of our SYN reads off the log it establishes:
     -- the RFC 3168 hold and the Karn coverage of the run, and per receive the processed row's
-    -- `IssAdvRow`, SND.UNA after the receive, `owed_sync` and `alive_sync`
+    -- `IssAdvRow`, SND.UNA after the receive and `alive_sync`
     (hissGen : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
       (ack = c.send.max → c.ecn.timer_hold = true →
         c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
@@ -4047,12 +4047,6 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
             (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs)))
           (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) ∧
         (sndState inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))])).una = UInt32.ofNat ack.val ∧
-        Fld.owed_sync.holds (bufLaw laws) (runsLaw laws)
-          (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
-            advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
-          (slotRecordId at_ c') c'
-          (procInc inc (Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
-            (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs))) ∧
         Fld.alive_sync.holds (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
             advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
@@ -4252,19 +4246,15 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg
       hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hreact_es
   obtain ⟨hcong, hecn, hcubic⟩ := hfields q optUrg huna' hestAfter hrto_est
-  have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
-      (procInc inc (Entry.received x m :: es)) := by
-    by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
-    · exact ((hissGen hia).2.2 q optUrg).2.2.1
-    exact TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
-      (l' := L') (nm' := slotRecordId at_ c') (x := x) (m := m) (es := es)
-      (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-      hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes (hiu_of hia) hun_nx rfl rfl rfl
-      hreact_es
+  have howed := TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
+    (l' := L') (nm' := slotRecordId at_ c') (x := x) (m := m) (es := es)
+    (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
+    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hun_nx rfl rfl rfl
+    hreact_es
   have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
-    · exact ((hissGen hia).2.2 q optUrg).2.2.2
+    · exact ((hissGen hia).2.2 q optUrg).2.2
     exact est_proc_alive_sync (hkiss := hest.textIss_of hia)
       (l' := L') (x := x) (m := m) (es := es)
       hR hRows hslot hcs_nm hmatch0 hrec.2.1 env hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry
@@ -4567,7 +4557,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (nm' := slotRecordId at_ c') (x := x) (m := m)
     (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv])
     (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hun_nx rfl rfl rfl
+    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hun_nx rfl rfl rfl
     hreact_es
   have halive := est_proc_alive_sync (hkiss := hkiss)
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::

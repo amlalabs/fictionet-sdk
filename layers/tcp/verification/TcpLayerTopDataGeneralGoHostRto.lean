@@ -302,7 +302,6 @@ theorem go_slice_advancing_karn_received {B E : Type}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val)
-    (synAcked : c.send.iss.val < c.send.una.val)
     {x : Rx} {m : RecvMore} {l' : List (CallsEv Msg)} {es : List (Entry Msg)}
     (inactive : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = false)
     (reaction : ∀ e ∈ es, ReactEntry e) :
@@ -310,10 +309,25 @@ theorem go_slice_advancing_karn_received {B E : Type}
   obtain ⟨frame, _, _, _, _, marker, stamps⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
-  obtain ⟨_, _, _, una, maxSeq, _, _, _, agreed, _, karn⟩ :=
+  obtain ⟨inRange, _, _, una, maxSeq, _, _, _, agreed, _, -⟩ :=
     advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
   have four : HasFourTuple c.state := hest.hasFourTuple
-  exact advancing_ack_karn_received lwB lwE hm four (karn synAcked).1 marker una
+  -- Karn's marker across the advancing ACK, our SYN acknowledged before or by it
+  -- (`arrive_ack_with_advancing_karn_spec`)
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  obtain ⟨_, c3, run3, karn⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_karn_spec _ _ _ _ lwB lwE c sg
+      sack sack_len ack lifted inRange env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight advancing
+  rw [hgo] at run3
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run3)
+  exact advancing_ack_karn_received lwB lwE hm four karn marker una
     (Nat.le_of_lt advancing) maxSeq (by rw [stamps, agreed]) inactive reaction
 
 #print axioms go_slice_advancing_karn_received
@@ -350,28 +364,21 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val)
-    (synAcked : c.send.iss.val < c.send.una.val)
-    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (reaction : ∀ e ∈ es, ReactEntry e)
-    (arrival : x.arrival = arv) (process : x.d.action = .process) :
+    -- SND.UNA and SND.NXT after the arrival (`snd_sync` of the processed row)
+    (observedUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
+    (observedNxt : (sndState inc.agreed (inc.proto ++ [.received x])).nxt =
+      UInt32.ofNat c.send.max.val) :
     ∀ y, earliestOutstanding (procInc inc (Entry.received x m :: es)).agreed
       (procInc inc (Entry.received x m :: es)).proto = some y →
       c'.now = c.now ∧ c'.send.una.val < c'.send.max.val ∧
         TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c' := by
-  obtain ⟨frame, _, finalNow, _, established, _⟩ :=
+  obtain ⟨frame, _, finalNow, _, _, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
-  obtain ⟨inRange, afterNow, iss, una, maxSeq, _, _, _, _⟩ :=
+  obtain ⟨_, afterNow, _, una, maxSeq, _, _, _, _⟩ :=
     advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
-  have send : c'.send = c2.send := congrArg (fun fields => fields.2.1) frame
-  have four : HasFourTuple c2.state := (established.takesText hest.takesText).hasFourTuple
-  have iss2 : c2.send.iss = c.send.iss := by rw [← send]; exact iss
-  have max2 : c2.send.max = c.send.max := by rw [← send]; exact maxSeq
-  have una2 : c2.send.una.val = ack.val := by rw [← send]; exact una
-  have observed := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE
-    env hm hest.takesText synAcked shift hseg hsyn hack arrival process hgo rfl four
-    (by rw [iss2, max2]; omega)
   have history :
       sndState (procInc inc (Entry.received x m :: es)).agreed
         (procInc inc (Entry.received x m :: es)).proto =
@@ -384,7 +391,9 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
   have unequal : UInt32.ofNat ack.val ≠ UInt32.ofNat c.send.max.val := by
     intro equal
     simp only [earliestOutstanding, history] at outstanding
-    rw [observed.2.1, observed.2.2.1, una2, max2, equal] at outstanding
+    rw [proto_procInc, show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at outstanding
+    simp only [proj, List.filterMap_nil, List.append_nil] at outstanding
+    rw [observedUna, observedNxt, equal] at outstanding
     simp at outstanding
   have remaining : ack.val < c.send.max.val := by
     by_contra absent
@@ -476,8 +485,9 @@ theorem advancing_ack_sent_before {B E : Type}
       inc.agreed (entries inc.log) inc.start.isReopened)
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
-    (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg) (synAcked : c.send.iss.val < c.send.una.val)
-    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)
+    -- SND.UNA after the arrival (`snd_sync` of the processed row)
+    (observed : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (decode : SegRel seg arv.segment)
     (noSyn : arv.segment.header.flags.syn = false)
     (isAck : arv.segment.header.flags.ack = true)
@@ -504,17 +514,8 @@ theorem advancing_ack_sent_before {B E : Type}
     cases oldIss
   · dsimp only [Fld.holds]
     intro rowFour
-    have sent := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE env
-      matched established.takesText synAcked shift decode noSyn isAck arrival process run send rowFour
-      (by rw [iss, maxSeq]; exact synSent)
-    have observed : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
-      have next := sent.2.1
-      rw [una] at next
-      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
-        show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at next
-      simpa only [proj, List.filterMap_nil, List.append_nil] using next
     exact TcpLayerTopDataGeneralGoAckBuf.sent_before_advancing_go matched four stream
-      env.snd_una observed synAcked advancing inFlight env.flight_le
+      env.snd_una observed advancing inFlight env.flight_le
       (Nat.le_trans (Nat.le_of_lt env.max_lim) (by unfold seq.LIMIT seq.FAR; decide))
       finPosition iss una maxSeq length rowFour
 

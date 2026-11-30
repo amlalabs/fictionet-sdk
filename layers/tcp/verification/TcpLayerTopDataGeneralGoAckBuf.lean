@@ -162,7 +162,6 @@ theorem sent_before_advancing_go {l : List (CallsEv Msg)} {nm : Nat}
     (stream : TcpProtoSpec.SendStream.HasIss V inc.agreed inc.proto s N U)
     (before : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (after : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
-    (synAcked : c.send.iss.val < c.send.una.val)
     (advancing : c.send.una.val < ack) (inFlight : ack ≤ c.send.max.val)
     (flight : c.send.max.val - c.send.una.val ≤ 1073741826)
     (maxFar : c.send.max.val ≤ seq.FAR.val)

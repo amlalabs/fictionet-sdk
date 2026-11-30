@@ -336,7 +336,9 @@ theorem IssAdv.adv {c : conn.Conn B E} {sg : arrive.Seg} (k : IssAdv c sg) {ack 
 
 theorem IssAdv.not_of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : ¬ IssAdv c sg := fun k => by
-  rw [h] at k; exact absurd k.1 (by intro e; cases e)
+  have h1 := k.1
+  rw [h] at h1
+  cases h1
 
 /-- Without an advancing ACK the row is not `IssAdv`. -/
 theorem IssAdv.not_of_not_adv {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
