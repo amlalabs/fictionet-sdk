@@ -2636,7 +2636,7 @@ theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.reco
   obtain ⟨ack, -, -, -, r, stage, -, una, smax, cong, ecn2⟩ := ack_stage henv hack
   obtain ⟨prepared, acked, selected, frame, pu, pm, advance, dup, -, outcome, ackedUna, ackedMax,
     rcong, sameEntry, ⟨pre, preEcn, preUna, preMax, preFin, preRun⟩, advEcn, dupRun, ackedAg,
-    recn⟩ := stage
+    recn, -⟩ := stage
   have ru2 : c2.ecn.reduced_until = selected.ecn.reduced_until := by rw [ecn2, recn]
   have cg2 : c2.congestion = selected.congestion := cong.trans rcong
   -- In fast recovery the ECN-Echo step keeps `reduced_until`: its guard holds.
