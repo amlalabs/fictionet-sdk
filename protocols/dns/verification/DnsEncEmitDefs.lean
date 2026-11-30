@@ -1,7 +1,7 @@
 import FictionetProtoDns
 import FictionetProtoDnsPz
 import Library
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import DnsEncWalkDefs
 
 /-! # What `WriteMessage` writes: pieces

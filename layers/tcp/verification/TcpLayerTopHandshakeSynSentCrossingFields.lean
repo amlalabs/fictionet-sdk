@@ -5,7 +5,7 @@ import TcpLayerTopHandshakeSynSentAgreedRttFns
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopHandshakeSynSentAgreedOk
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreNonProcess
 
 /-! # SYN-SENT crossing `<SYN>`: the fields of the SYN-RECEIVED row's match
 

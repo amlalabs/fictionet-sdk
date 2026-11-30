@@ -1,7 +1,7 @@
 import RfcRequirements.Command
-import IpProtoSpec
-import IpHostRules
-import IpHostPaths
+import Ip.Facts.ProtoSpec
+import Ip.Facts.HostRules
+import Ip.Facts.HostPaths
 import TcpProtoSpec.Endpoint
 
 /-! # RFC 1191

@@ -1,0 +1,212 @@
+import TcpLayerTopRowsInvPlus
+import TcpLayerTopRowsInvPlusKit
+import TcpLayerTopRowsInvPlusSteps
+import TcpLayerTopRowsInvPlusTimers
+import TcpLayerTopRowsInvPlusReturns
+import TcpLayerTopRowsInvPlusSynEmit
+import TcpLayerTopRowsInvPlusSynRto
+import TcpLayerTopRowPathNative
+import TcpLayerTopTimersDeferred
+import TcpLayerTopTimersChosen
+import TcpLayerTopTimersReset
+import TcpLayerTopTimersProgressWrap
+import TcpLayerTopTimersColdReset
+import TcpLayerTopTimersRowDeferred
+import TcpLayerTopTimersOfferRow
+import TcpLayerTopTimersOfferRowInputs
+import TcpLayerTopTimersIdleRestart
+import TcpLayerTopTimersTickRtoOk
+import TcpLayerTopTimersTickRecordInputs
+import TcpLayerTopTimersTickResidual
+import TcpLayerTopTimersTickHeldFuture
+import TcpLayerTopTimersRowEmit
+import TcpLayerTopTimersRowEmitInputs
+import TcpLayerTopTimersEmitSent
+import TcpLayerTopTimersPrepareCompose
+import TcpLayerTopTimersFinished
+import TcpLayerTopPhases
+import TcpLayerTopTimersRowEmitResidualMinimalDefs
+
+/-! # TcpLayerTopRowsInvPlusPrepare: RowRecords from the same row fields -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv
+open TcpLayerTopRowsInvPlus
+open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
+  OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
+  AwaitedFresh SynRecvMaxLe)
+open TcpLayerTopRowPath (RowPathCong)
+open TcpLayerTopRowSack (RowSackCong)
+open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
+  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopRowsInvPlusPrepare
+
+/-! ## Section 3: Unconditional `Layer.deferred` on `Prepared.Row at_` -/
+
+section RowDeferredPlus
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- Transfer `RowRecords` across two rows sharing all read fields and monotone `now`. -/
+theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowRecords (runsLaw laws) r0 inc)
+    (hstate : r1.state = r0.state)
+    (hnow : r0.now.val ≤ r1.now.val)
+    (hsend : r1.send = r0.send)
+    (hcong : r1.congestion = r0.congestion)
+    (hscold : r1.send_cold = r0.send_cold)
+    (hret : r1.retrans = r0.retrans)
+    (hkarn : r1.karn = r0.karn)
+    (hrtt : r1.rtt = r0.rtt)
+    (hls : r1.incarnation.last_send = r0.incarnation.last_send)
+    (hag : r1.agreed = r0.agreed)
+    (hends : r1.ends = r0.ends)
+    (hkams : r1.keep_alive_ms = r0.keep_alive_ms)
+    (hpu : r1.probes_unanswered = r0.probes_unanswered)
+    (_hecn_en : r1.ecn.enabled = r0.ecn.enabled)
+    (hecn_ece : r1.ecn.ece_owed = r0.ecn.ece_owed)
+    (hchal : r1.challenge = r0.challenge)
+    (hpa : r1.probe_answered = r0.probe_answered)
+    (hrecv : r1.recv = r0.recv)
+    (hrcold : r1.recv_cold = r0.recv_cold)
+    (hsacked : r1.sacked = r0.sacked)
+    (hack_ss : r1.state = .SynSent → r1.timers.ack = seq.FAR)
+    (hhold_ss : r1.state = .SynSent → r1.ecn.timer_hold = false)
+    (hopen : r1.opened = r0.opened)
+    (hftw : r1.reopen.from_tw = r0.reopen.from_tw)
+    (hfao : FinAckOwed r0 → FinAckOwed r1)
+    (hlastAck : r1.last_ack_sent = r0.last_ack_sent)
+    (hoffer : TcpLayerUser.connSynTimestampOffer r1 = TcpLayerUser.connSynTimestampOffer r0)
+    (hbuf : r1.send_buffer = r0.send_buffer)
+    (horigin : TcpLayerTopRowRecovery.DeferredOriginRowInv r0 inc →
+      TcpLayerTopRowRecovery.DeferredOriginRowInv r1 inc)
+    (hsince : TcpLayerTopRowRecovery.UnaSinceFar r0 → TcpLayerTopRowRecovery.UnaSinceFar r1)
+    (hackm : r0.ack_owed = true → r1.ack_owed = true)
+    (hred : r1.ecn.reduced_until = r0.ecn.reduced_until)
+    (hisn : r1.isn = r0.isn)
+    (hrto : TcpLayerTopRowReads.RtoArmed r0 → TcpLayerTopRowReads.RtoArmed r1)
+    (hhold : r0.ecn.timer_hold = false → r1.ecn.timer_hold = false := by exact id)
+    (hsynTimers : TcpLayerTopRowReads.SynTimersQuiet r0 → TcpLayerTopRowReads.SynTimersQuiet r1 := by
+      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl) :
+    RowRecords (runsLaw laws) r1 inc := by
+  obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
+  have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · refine
+      { newreno_sync := fun hf hs => by
+          rw [hsend, hcong]; rw [hsend] at hs; exact hrec0.newreno_sync (hft.mp hf) hs
+        limited_sync := fun hf he hl hd => by
+          rw [hscold]; exact hrec0.limited_sync (hft.mp hf) he hl hd
+        retrans_origin_sync := fun hf hfl => by
+          rw [hsend, hret]; rw [hsend] at hfl; exact hrec0.retrans_origin_sync (hft.mp hf) hfl
+        rto_sync := fun hf hs => by
+          rw [hsend, hcong]; rw [hsend] at hs; exact hrec0.rto_sync (hft.mp hf) hs
+        handoff_sync := fun hf heq => by
+          rw [hsend, hret]; rw [hsend] at heq; exact hrec0.handoff_sync (hft.mp hf) heq
+        syn_resent_timeout := fun hss => by
+          rw [hcong]; rw [hstate] at hss; exact hrec0.syn_resent_timeout hss
+        karn_before := by
+          unfold KarnBefore at *
+          intro hf hstamps ha
+          rw [hag] at hstamps
+          rw [hkarn] at ha
+          rw [hkarn, hsend]
+          exact hrec0.karn_before (hft.mp hf) hstamps ha
+        rto_est_sync := by
+          unfold RtoEst at *
+          intro hf; rw [hrtt]; exact hrec0.rto_est_sync (hft.mp hf)
+        last_send_sync := by
+          unfold LastSendLe at *
+          intro hf; rw [hls]; exact hrec0.last_send_sync (hft.mp hf)
+        karn_after := by
+          unfold KarnAfter
+          rw [hstate, hag, hkarn, hsend]
+          exact hrec0.karn_after
+        deferred_origin := fun hf => horigin (hrec0.deferred_origin (hft.mp hf))
+        una_since_far := hsince hrec0.una_since_far
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover hft.mp hsend
+          (by rw [hscold]) rfl ⟨[], (List.append_nil _).symm⟩
+        resent_sync := hrec0.resent_sync.of_same hft.mp (by rw [hsend]) (by rw [hsend]) (by rw [hsend])
+          (by rw [hscold]) (by rw [hcong]) (fun _ => rfl) (fun _ => rfl) }
+  · refine TcpLayerTopRowReads.RowReads.frame hrd0
+      ([.timersAck, .ackOwed, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
+      (by
+        parts_by [hstate, hnow, hsend, hcong, hscold, hret, hrtt, hag, hkams, hpu, hrecv, hrcold,
+          hpa, hopen, hftw, hlastAck, hoffer, hbuf])
+      [.ecnHold, .persist] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
+      TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
+      TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
+    reads_rest
+    case iss_guard =>
+      intro st hu
+      rw [hstate] at st
+      rw [hsend] at hu
+      obtain ⟨h1, h2⟩ := hrd0.iss_guard st hu
+      refine ⟨hhold h1, fun hc => ?_⟩
+      rw [hcong] at hc
+      rw [hred, hsend]
+      exact h2 hc
+    case syn_sent =>
+      intro hss
+      have hss0 : r0.state = .SynSent := hstate ▸ hss
+      have sf0 := hrd0.syn_sent hss0
+      exact
+        { ack_far := hack_ss hss
+          unacked_zero := by rw [hrecv]; exact sf0.unacked_zero
+          urgent_clear := by rw [hrcold]; exact sf0.urgent_clear
+          no_kept_fin := by rw [hrecv, hrcold]; exact sf0.no_kept_fin
+          no_owed := sf0.no_owed
+          ts_bytes_small := by rw [hscold]; exact sf0.ts_bytes_small
+          ts_bytes_at_le := by rw [hscold]; exact le_trans sf0.ts_bytes_at_le hnow
+          prev_loss_zero := by rw [hscold]; exact sf0.prev_loss_zero
+          ece_clear := by rw [hecn_ece]; exact sf0.ece_clear
+          hold_clear := hhold_ss hss
+          early_far := by rw [hrcold]; exact sf0.early_far
+          bytes_zero := sf0.bytes_zero
+          stamps_off := by rw [hag]; exact sf0.stamps_off
+          probe_far := by rw [hret]; exact sf0.probe_far
+          our_syn := TcpLayerTopRowReads.ourSynIss_of_send sf0.our_syn hsend
+          ecn_off := by rw [hag]; exact sf0.ecn_off
+          active := by rw [hopen]; exact sf0.active
+          recover_iss := by rw [hcong, hsend]; exact sf0.recover_iss
+          handoff_sent := by rw [hsend, hret]; exact sf0.handoff_sent
+          not_fast := by rw [hcong]; exact sf0.not_fast
+          unsent_ts_offer := by rw [hsend, hscold]; exact sf0.unsent_ts_offer }
+    case fin_ack_owed => exact hfao hrd0.fin_ack_owed
+    case synack_ack =>
+      exact TcpLayerTopRowReads.synAckAck_of_step hrd0.synack_ack hstate id
+        (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hackm (congrArg (·.una) hsend)
+    case seat_reads =>
+      exact TcpLayerTopRowReads.seatReads_of_same hrd0.seat_reads hstate
+        (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hred hisn
+        (congrArg (·.first_handoff) hret) (by rw [hcong]; exact id) (fun _ _ _ h l => ⟨hhold h, l⟩)
+    case rto_armed => exact hrto hrd0.rto_armed
+    case syn_recv_unheld => exact fun st => hhold (hrd0.syn_recv_unheld (hstate ▸ st))
+    case syn_timers_quiet => exact hsynTimers hrd0.syn_timers_quiet
+  · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
+      unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
+    have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by
+      unfold TcpLayerTopRowPath.rowOptions; rw [hag]
+    exact
+      { path_sync := fun hf hntw rb k => by
+          rw [hscold, hv]; rw [hstate] at hntw; exact hpath0.path_sync (hft.mp hf) hntw rb k
+        mss_path := fun hf hntw hfar => by
+          rw [hcong, ho, hscold]; rw [hstate] at hntw; rw [hscold] at hfar
+          exact hpath0.mss_path (hft.mp hf) hntw hfar
+        path_floor := fun hf hntw => by
+          rw [hscold]; rw [hstate] at hntw; exact hpath0.path_floor (hft.mp hf) hntw }
+  · exact hsack0.of_same_hist hft.mp (by rw [hsacked]) (fun _ => rfl) (congrArg (·.una) hsend)
+      (Nat.le_of_eq (by rw [hsend])) (by rw [hsacked])
+
+end RowDeferredPlus
+
+end TcpLayerTopRowsInvPlusPrepare

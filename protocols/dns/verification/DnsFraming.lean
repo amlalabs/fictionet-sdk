@@ -2,7 +2,7 @@ import FictionetProtoDnsPz
 import PzBe
 import PzVar
 import Library
-import DnsProtoSpec
+import Dns.Witnesses.Fixtures
 
 /-! # TCP framing, EDNS options and the header: the translated codec against the RFC spec
 

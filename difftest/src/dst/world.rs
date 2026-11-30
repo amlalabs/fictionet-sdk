@@ -2036,10 +2036,20 @@ fn flood_syn(
 /// Checks the octets of every data segment on the wire against the
 /// stream its sender's application wrote: a sender that puts other octets
 /// at a sequence number than the stream's.
+///
+/// A side's ISN is the one the other side acknowledged (ACK = ISN + 1): a
+/// SYN,ACK no one acknowledges, such as a listener's SYN cookie answering
+/// a forged SYN on the 4-tuple (RFC 4987 3.6: a new cookie for each SYN),
+/// does not move the stream (DST fan-out 2026-11-30, 13847687).
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "the ISN each side acknowledged and the octets on it, together"
+)]
 pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
     let mut found = Vec::new();
     let mut isn: HashMap<(u16, u16), u32> = HashMap::new();
+    let mut offered: HashMap<(u16, u16), Vec<u32>> = HashMap::new();
     let mut sent_end: HashMap<(u16, u16), u32> = HashMap::new();
     for e in out.events.iter().filter(|e| e.sent) {
         let Some(f) = wire::parse(&e.frame) else {
@@ -2049,8 +2059,16 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
         let Transport::Tcp(t) = ip.transport else {
             continue;
         };
+        if t.has(flag::ACK) {
+            let back = (t.dport, t.sport);
+            let theirs = t.ack.wrapping_sub(1);
+            if offered.get(&back).is_some_and(|o| o.contains(&theirs)) {
+                isn.insert(back, theirs);
+                offered.remove(&back);
+            }
+        }
         if t.has(flag::SYN) {
-            isn.insert((t.sport, t.dport), t.seq);
+            offered.entry((t.sport, t.dport)).or_default().push(t.seq);
         }
         if t.payload.is_empty() || !t.checksum_ok {
             continue;

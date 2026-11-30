@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvResumed
 import TcpLayerTopTimersRtoSpecs
-import TcpLayerTopHandshakeStatusSet
+import TcpLayerTopHandshakeStatusSetObservers
+import TcpLayerTopHandshakeStatusSetRowStep
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the TIME-WAIT row
 

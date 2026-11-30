@@ -7,7 +7,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_with_limits
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_size_loop
 public import Library
 public import Driver
-public import PrefixIntProtoSpec
+public import PrefixInt.Facts.ProtoSpec
 public import SpecFacts
 public import Refines.Octets
 public import Refines.PrefixSize

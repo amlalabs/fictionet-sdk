@@ -1,6 +1,7 @@
 import QuicRttAck
 import QuicRttTimers
-import QuicRecovery
+import Quic.Spec.Recovery
+import Quic.Facts.Core
 
 /-! # RTT estimation and probe timers against the QUIC recovery RFC spec
 

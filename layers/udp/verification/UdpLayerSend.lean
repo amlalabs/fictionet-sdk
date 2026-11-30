@@ -1,5 +1,5 @@
 import FictionetLayerUdp
-import UdpHostSpec
+import Udp.Facts.HostSpec
 
 /-! # What the UDP layer may send, against `rfc/udp`
 

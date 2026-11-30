@@ -1,6 +1,7 @@
 import Asn1Codec
 import Asn1Header
-import Asn1Properties.Header
+import Asn1.Spec.Header
+import Asn1.Facts.ProtoSpec
 
 /-!
 # The translated DER header writer meets X.690

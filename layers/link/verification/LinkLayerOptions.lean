@@ -1,6 +1,6 @@
 import FictionetLayerLink
 import LinkStationSend
-import LinkProtoSpec
+import Link.Facts.Core
 
 /-! # `ndwire::options_skip` against `Link.Nd.optionsSkip`
 

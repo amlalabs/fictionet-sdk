@@ -1,7 +1,7 @@
 import FictionetProtoIp
 import IpCodecWire
-import IpProtoSpec
-import IpReceive4
+import Ip.Facts.ProtoSpec
+import Ip.Facts.Receive4
 import Ipv4Decode
 import Ipv4Write
 

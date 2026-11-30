@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeHostReadsSwapSame
 import TcpLayerTopHandshakeSynSentCrossingStep
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreTraces
 import TcpLayerTopDataGeneralProcEvs
 
 /-! # SYN-RECEIVED: the host's reading after a crossing `<SYN,ACK>`

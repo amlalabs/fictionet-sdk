@@ -7,13 +7,16 @@ package httpSemanticsSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib HttpSemantics
+/- The witness that every obligation of the contract holds at once. -/
 
-/-- The witness that every obligation of the contract holds at once. -/
-@[default_target] lean_lib HttpSemanticsSatisfiable where
-  roots := #[`HttpSemantics.Satisfiable]
-
-/-- Properties of the contract by itself: the do-nothing endpoint refused;
+/- Properties of the contract by itself: the do-nothing endpoint refused;
 round trips of what the contract generates through what it receives. -/
-@[default_target] lean_lib HttpSemanticsProperties where
-  globs := #[.submodules `HttpSemanticsProperties]
+
+@[default_target] lean_lib HttpSemanticsSpec where
+  globs := #[.andSubmodules `HttpSemantics.Spec]
+
+@[default_target] lean_lib HttpSemanticsFacts where
+  globs := #[.andSubmodules `HttpSemantics.Facts]
+
+@[default_target] lean_lib HttpSemanticsWitnesses where
+  globs := #[.andSubmodules `HttpSemantics.Witnesses]

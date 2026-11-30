@@ -1,6 +1,6 @@
 import FictionetProtoDns
 import Library
-import DnsProtoSpec
+import Dns.Witnesses.Fixtures
 import DnsName
 import DnsChars
 import DnsNameRun

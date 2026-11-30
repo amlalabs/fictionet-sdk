@@ -1,5 +1,5 @@
 import TcpLayerTopDataRunsMem
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreStep
 
 /-! # Open-row no-FIN `.process` RX text & urgent RFC bridge (`TcpLayerTopDataProcRfc`)
 

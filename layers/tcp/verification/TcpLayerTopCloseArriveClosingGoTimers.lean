@@ -1,5 +1,7 @@
 import TcpLayerTopCloseArriveClosingGoTailAny
 import TcpLayerTopDataGeneralProcRow
+import TcpLayerTopDataGeneralGoRtoArmed
+import TcpLayerTopDataGeneralGoHostRto
 
 /-! # Timer clauses of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoTimers`)
 

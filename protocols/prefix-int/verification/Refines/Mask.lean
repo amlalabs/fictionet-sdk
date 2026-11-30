@@ -2,7 +2,7 @@ module
 
 public import FictionetProtoPrefixInt.Groups.prefix_int_mask
 public import Library
-public import PrefixIntProtoSpec
+public import PrefixInt.Facts.ProtoSpec
 public import SpecFacts
 public import Refines.Octets
 public import Refines.PrefixSize

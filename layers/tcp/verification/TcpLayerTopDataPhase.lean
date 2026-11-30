@@ -1,6 +1,6 @@
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopDataArrivePrep
-import TcpLayerTopDataGeneralGoSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsHost
 import TcpLayerTopDataPhaseSelect
 import TcpLayerTopDataTakeFast
 import TcpLayerTopDataRecv

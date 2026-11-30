@@ -1,6 +1,6 @@
 module
 
-public import QpackProtoSpec
+public import Qpack.Facts.ProtoSpec
 public import SpecFacts
 
 @[expose] public section

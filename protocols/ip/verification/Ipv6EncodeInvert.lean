@@ -1,6 +1,6 @@
 import Ipv6EncodeWalk
 import Ipv6Fragment
-import IpEncodeUnique
+import Ip.Facts.EncodeUnique
 
 /-! # Every header chain the walk takes is one the encoder writes
 

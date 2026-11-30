@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoAdvEcnRow
 import TcpLayerTopDataGeneralGoAdvCongRecovery
+import TcpLayerTopDataGeneralGoHostAckRead
+import TcpLayerTopDataGeneralGoSameAckFieldsSlice
 
 /-! # `ecn_sync` of the advancing ACK's processed row, from the run (`TcpLayerTopDataGeneralGoAdvEcn`)
 

@@ -341,3 +341,46 @@ fn a_cookie_ack_whose_sequence_is_past_the_isn_opens_nothing() {
         );
     }
 }
+
+/// DST fan-out 2026-11-30, seed 13050865 (ours>ours conn 0), the ACK side of
+/// N23: the listener is in SYN-RECEIVED with a flood SYN and answers the
+/// peer's SYN with a cookie SYN,ACK (ISS 2798943197). A SYN forged toward the
+/// peer makes it acknowledge 2798943232, 34 past the cookie's ISS + 1; the
+/// listener takes that ACK as the cookie's (`cookie::check` takes SEG.ACK - 1
+/// as the cookie and the 6-bit data field still decodes), opens with SND.NXT
+/// 34 octets past what it ever sent, and sends its FIN there (offsets that
+/// keep the 6-bit field under 60 decode). A cookie is
+/// the ISS the listener sent (RFC 4987 3.6); an ACK of any other number is
+/// not its ACK.
+#[test]
+fn a_cookie_ack_whose_ack_is_past_the_cookie_opens_nothing() {
+    for offset in [1u32, 3, 8] {
+        let mut b = busy_listener();
+        let mut o = Summary::absent();
+        o.mss = Some(1460);
+        o.window_scale = Some(7);
+        let syn = seg_bytes(&A_TO_B, &from(2000, 50_000, 0, F_SYN, o), &[]);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 200);
+        let cookie = drain(&mut b, 200)[0].fields.sequence;
+        let ack = seg_bytes(
+            &A_TO_B,
+            &from(
+                2000,
+                50_001,
+                cookie.wrapping_add(1 + offset),
+                F_ACK,
+                Summary::absent(),
+            ),
+            &[],
+        );
+        let _ = b.take(&A_TO_B, &ack, Syns::Taken, 250);
+        let opened = b.rows.iter().any(|r| {
+            r.incarnation.ends.remote_port == 2000
+                && matches!(r.incarnation.state, State::Established)
+        });
+        assert!(
+            !opened,
+            "an ACK {offset} past the cookie's ISS + 1 opened the cookie connection"
+        );
+    }
+}

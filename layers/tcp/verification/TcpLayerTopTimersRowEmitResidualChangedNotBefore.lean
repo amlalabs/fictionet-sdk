@@ -1,0 +1,343 @@
+import TcpLayerTopTimersRowEmitInputs
+import TcpLayerTopDataGeneralGoReadsReopens
+import TcpLayerTopDataSend
+import TcpLayerTopHandshakeHostReadsSwap
+import TcpLayerTopTimersEmitRow
+import TcpLayerTopHandshakeConnSpecs
+import TcpLayerTopHandshakeConnOps
+import TcpLayerTopHandshakeSynRecvRstObs
+import TcpLayerTopHandshakeSynRecvCrossingAgreed
+import TcpLayerTopHandshakeSynRecvRstObsEnd
+import TcpLayerTopHandshakeSynRecvRstTrace
+import TcpLayerTopHandshakeSynSentDropRow
+import TcpLayerTopTimersTickShared
+import TcpLayerTopTimersRowEmitActive
+import TcpLayerTopRowPeerFinSynAcked
+import TcpProtoSpec.Progress
+import TcpLayerTopTimersRowEmitResidualSentPostSpec
+import TcpLayerTopTimersRowEmitResidualDeadlines
+
+/-! # TcpLayerTopTimersRowEmitResidual: ChangedNotBefore after the emit -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv
+open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_frame
+  Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
+open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+  active_before active_after recordId_eq)
+open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
+open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue NoNewAck)
+open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+  recordsInv_after)
+open TcpLayerTopRowRecovery (RowRecovery)
+open TcpLayerTopRowReads (RowReads)
+open TcpLayerTopRowPath (RowPathCong)
+open TcpLayerTopRowSack (RowSackCong)
+open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
+open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
+  sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
+open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
+open TcpLayerTopTimersSendEndpoint (SentEndpointObl endpointTraceUntimed_and_noPending_snoc_sent)
+open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore
+  emitCallsEvs AuxTraceChainOk RowEmitInputs timer_row_emit prepare_row_origin_spec
+  emit_row_exec_spec emit_row_wire_spec)
+open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
+  emitSendLocal_receiveState_snoc emitSendLocal_window_syn emitSendLocal_window_nonSyn
+  write_ports_rst_and_data emit_ports_from_pair emit_open_local_addr emit_ipFields_of_routeFree
+  emit_ipFields_of_kept emit_open_source_sel_of_no_wildcard emit_locAddr_of_consistent
+  emit_finAfter_obl emit_isn_non_first_syn emit_isn_seated_at_clock emit_sendUrg_of_inactive
+  emit_sentObl_nonStream reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs
+  emit_obs_kept_base sentCore_four_not_tw reopenKept_of_emit rowPathCong_after_emit
+  rowSackCong_after_emit RowEmitStepResidual RowEmitResidual rowEmitInputs_of_residual
+  timer_row_emit_of_residual recordsInv_after_emit)
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersRowEmitResidual
+
+section PostSlot
+
+/-- **100% unconditional `ChangedNotBefore` discharge** across `Layer.emit`. -/
+theorem changedNotBefore_after_emit {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize}
+    {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {tx : Tx} {more : SendMore} {end1 : U64}
+    (hRows : RowsInv mem laws config key s' cs l)
+    (hNB : NotBeforeInv mem laws s' cs l)
+    (hslot : SlotSome mem s' at_ row)
+    (_hclk : s''.clock = s'.clock)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len)
+    (hnow : row.now = s'.clock)
+    (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok row')
+    (hcore : SentCorePreserved row row')
+    (hcur : SentCursor row s'.built.plan row' end1)
+    (hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (_hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
+    let nm := slotRecordId at_ row
+    let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
+    let sfx : List (Ev Msg) := [.entry (.sent tx more)]
+    let inc2 := Inc.appendOwn inc sfx
+    let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
+    ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 := by
+  intro nm evs sfx inc2 cs'
+  have hft : HasFourTuple row.state := ready.live
+  have hft' : HasFourTuple row'.state := hcore.hasFourTuple_iff.mpr hft
+  have hnc : row.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
+  have hact0 : ActiveRowInc mem laws s' cs l at_ row inc :=
+    ⟨hslot, hnc, by rw [hcs_nm]; simp, hrm0⟩
+  have hwf0 := hRows.slot_wf at_ row hslot
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, w_ka, w_ut, w_idl, _, _, w_ft0⟩ := hwf0
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, f_rto_lo, f_rto_hi,
+    f_kaf, _, f_os, f_lh, _, _, _, _, _, _, _, _, _⟩ := w_ft0 hft
+  have hfar_val : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
+  have hu64_max : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
+  have htw_iff : row'.state = .TimeWait ↔ row.state = .TimeWait := by
+    rcases hcore.state_step with e | ⟨e1, e2⟩ | ⟨e1, e2⟩ | ⟨e1, e2⟩
+    · dsimp only [conn.Conn.state]; rw [e]
+    · constructor <;> intro h <;> [change row'.incarnation.state = .TimeWait at h; change row.incarnation.state = .TimeWait at h] <;>
+        [rw [e2] at h; rw [e1] at h] <;> cases h
+    · constructor <;> intro h <;> [change row'.incarnation.state = .TimeWait at h; change row.incarnation.state = .TimeWait at h] <;>
+        [rw [e2] at h; rw [e1] at h] <;> cases h
+    · constructor <;> intro h <;> [change row'.incarnation.state = .TimeWait at h; change row.incarnation.state = .TimeWait at h] <;>
+        [rw [e2] at h; rw [e1] at h] <;> cases h
+  have hproto' : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
+  have hag' : inc2.agreed = inc.agreed := TcpLayerTopFrame.appendOwn_agreed _ _
+  have hidle_kaf' : row'.keep_alive_from.val ≤ row'.now.val := by
+    dsimp only [conn.Conn.keep_alive_from]
+    rw [hcore.now_eq]
+    cases hi : row.incarnation.idle
+    · rw [(hpost.idle_off hi).2.2.2.2.2.1]; exact f_kaf
+    · rcases (hpost.idle_on hi).2.2.2.1 with h1 | h2
+      · rw [h1]; exact f_kaf
+      · rw [h2, hnow]
+  have hidle_os' : row'.outstanding_since.val ≤ row'.now.val := by
+    dsimp only [conn.Conn.outstanding_since]
+    rw [hcore.now_eq]
+    cases hi : row.incarnation.idle
+    · rw [(hpost.idle_off hi).2.2.2.2.2.2]; exact f_os
+    · rcases (hpost.idle_on hi).2.2.2.2.1 with h1 | h2
+      · rw [h1]; exact f_os
+      · rw [h2, hnow]
+  have hidle_lh' : row'.last_heard.val ≤ row'.now.val := by
+    dsimp only [conn.Conn.last_heard]
+    rw [hcore.last_heard_eq, hcore.now_eq]; exact f_lh
+  refine
+    { rto_floor := fun _ hne => ?_
+      persist_floor := fun _ hne => ?_
+      persist_at_una := fun _ hne => ?_
+      time_wait_exact := fun _ htw' => ?_
+      time_wait_only := fun hntw' => ?_
+      user_timeout_valid := fun hut => ?_
+      idle_positive_and_eligible := fun hid => ?_
+      idle_deadlines_exact := ?_
+      rtt_min_floor := by
+        dsimp only [conn.Conn.rtt_config]; rw [hcore.rtt_config_eq]; exact hNB.rtt_min_floor at_ row hslot
+      timers_wake_eq := hpost.wake_eq (hNB.timers_wake_eq at_ row hslot) }
+  · -- `rto_floor`
+    obtain ⟨_, _, hret, _, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge hsent
+    dsimp only [conn.Conn.timers, conn.Conn.rtt] at hne ⊢
+    rcases hret with hkept | halloc
+    · rw [hcore.now_eq, hcore.rtt_eq, hkept]
+      exact hNB.rto_floor at_ row inc hact0 (by dsimp only [conn.Conn.timers]; rwa [← hkept])
+    · refine ⟨s'.clock.val, by rw [hcore.now_eq, hnow], ?_⟩
+      have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
+      have hne_v : row'.incarnation.timers.retransmit.val ≠ seq.FAR.val :=
+        fun h => hne (UScalar.eq_of_val_eq h)
+      rw [halloc, hu64_max, hfar_val] at hne_v ⊢
+      rw [hcore.rtt_eq]
+      omega
+  · -- `persist_floor`
+    have hp := hpost.persist_eq
+    dsimp only at hp
+    dsimp only [conn.Conn.timers] at hne ⊢
+    by_cases hclr : (row'.send_buffer.len.val - (row'.incarnation.send.next.val - row'.incarnation.send.una.val) = 0 ∨
+        row'.incarnation.send.max ≠ row'.incarnation.send.una)
+    · exact absurd (hp.1 hclr) hne
+    · have hpos : 0 < row'.send_buffer.len.val - (row'.incarnation.send.next.val - row'.incarnation.send.una.val) ∧
+          row'.incarnation.send.max = row'.incarnation.send.una := by
+        refine ⟨?_, Classical.not_not.mp (fun hne_nu => hclr (Or.inr hne_nu))⟩
+        have hnz : row'.send_buffer.len.val - (row'.incarnation.send.next.val - row'.incarnation.send.una.val) ≠ 0 :=
+          fun h0 => hclr (Or.inl h0)
+        omega
+      rcases hp.2 hpos with ⟨hkept, hne0, _⟩ | harm
+      · rw [hcore.now_eq, hkept]
+        exact hNB.persist_floor at_ row inc hact0 hne0
+      · refine ⟨s'.clock.val, by rw [hcore.now_eq, hnow], ?_⟩
+        have hne_v : row'.incarnation.timers.persist.val ≠ seq.FAR.val :=
+          fun h => hne (UScalar.eq_of_val_eq h)
+        have hpd_ge : 1 ≤ TcpLayerTopTimersEmitRow.persistDelay row' := by
+          unfold TcpLayerTopTimersEmitRow.persistDelay
+          rw [hcore.rtt_eq]
+          have hsws : output.SWS_OVERRIDE_MS.val = 1000 := by unfold output.SWS_OVERRIDE_MS; decide
+          have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
+          split <;> omega
+        rw [harm]
+        exact Nat.le_min.mpr ⟨(Nat.min_le_left _ _).trans (Nat.add_le_add_left hpd_ge _), Nat.min_le_right _ _⟩
+  · -- `persist_at_una`
+    have hp := hpost.persist_eq
+    dsimp only at hp
+    dsimp only [conn.Conn.timers, conn.Conn.send] at hne ⊢
+    left
+    by_contra hne_nu
+    have hbnd' : row'.incarnation.send.una.val ≤ row'.incarnation.send.next.val ∧
+        row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
+      refine ⟨?_, ?_⟩
+      · rw [hcore.send_una_eq, hcur.next_val]
+        have h1 : row.send.una.val ≤ row.send.next.val :=
+          ((hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.1
+        split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
+      · rw [hcur.next_val, hcur.max_val]
+        have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
+        split <;> omega
+    refine hne (hp.1 (Or.inr fun hmx => hne_nu (UScalar.eq_of_val_eq ?_)))
+    have := congrArg UScalar.val hmx
+    omega
+  · -- `time_wait_exact`
+    have htw : row.state = .TimeWait := htw_iff.mp htw'
+    have htw_proto : timeWait inc.agreed inc.proto = true := by
+      have hst0 := hrm0.state_sync hft
+      rw [htw] at hst0
+      exact (by simpa using hst0 : timeWait inc.agreed inc.proto = true ∧ _).1
+    dsimp only [conn.Conn.timers, conn.Conn.tw_at_far]
+    rw [hag', hproto', twAnchor_snoc_sent_in_tw _ _ _ htw_proto,
+      hcore.time_wait_eq, hcore.tw_at_far_eq]
+    exact hNB.time_wait_exact at_ row inc hact0 htw
+  · -- `time_wait_only`
+    dsimp only [conn.Conn.timers, conn.Conn.tw_at_far]
+    rw [hcore.time_wait_eq, hcore.tw_at_far_eq]
+    exact hNB.time_wait_only at_ row hslot (fun htw => hntw' (htw_iff.mpr htw))
+  · -- `user_timeout_valid`
+    dsimp only [conn.Conn.user_timeout_at, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
+      conn.Conn.send, conn.Conn.probes_unanswered] at hut ⊢
+    cases hi : row.incarnation.idle with
+    | Off =>
+      obtain ⟨_, hut_eq, _, _, hpr_eq, _, _⟩ := hpost.idle_off hi
+      rw [hut_eq] at hut
+      obtain ⟨h1, _, h3⟩ := hNB.user_timeout_valid at_ row hslot hut
+      refine ⟨by rw [hcore.settings_eq]; exact h1, hft', ?_⟩
+      rcases h3 with hlt | ⟨hka, hpr⟩
+      · left; dsimp only [conn.Conn.send] at hlt; rw [hcore.send_una_eq, hcur.max_val]; omega
+      · right; rw [hcore.settings_eq, hpr_eq]; exact ⟨hka, hpr⟩
+    | On =>
+      have hut_val := (hpost.idle_on hi).2.1
+      have hlt_far : row'.incarnation.user_timeout_at.val < seq.FAR.val := by
+        have hle : row'.incarnation.user_timeout_at.val ≤ seq.FAR.val := by
+          have := row'.incarnation.user_timeout_at.hBounds; rw [hfar_val]; simp [UScalarTy.numBits] at this; omega
+        have hne_v : row'.incarnation.user_timeout_at.val ≠ seq.FAR.val := fun h => hut (UScalar.eq_of_val_eq h)
+        omega
+      rw [hut_val] at hlt_far
+      have hut_pos : row'.user_timeout_ms ≠ seq.FAR → 1 ≤ row'.user_timeout_ms.val := by
+        dsimp only [conn.Conn.user_timeout_ms]
+        rw [hcore.settings_eq]; intro h; rcases w_ut with h0 | ⟨h1, _⟩; exact absurd h0 h; exact h1
+      obtain ⟨hut_ne, _, _, hdisj, _⟩ := userTimeoutDeadline_lt_far row' hlt_far hft' hut_pos
+      exact ⟨hut_ne, hft', hdisj⟩
+  · -- `idle_positive_and_eligible`
+    cases hi : row.incarnation.idle with
+    | Off =>
+      have hi_eq := (hpost.idle_off hi).2.2.1
+      dsimp only [conn.Conn.timers] at hid
+      rw [hi_eq] at hid
+      obtain ⟨h1, _, h3, _⟩ := hNB.idle_deadlines_exact at_ row hslot
+      obtain ⟨hka_f, hut_f, _⟩ := h3 hi
+      exfalso; apply hid; apply UScalar.eq_of_val_eq
+      dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at] at h1 hka_f hut_f
+      rw [h1, hka_f, hut_f, Nat.min_self]
+    | On =>
+      obtain ⟨hka_dl, hut_dl, hid_min, _, _, _⟩ := hpost.idle_on hi
+      have hlt_far : row'.incarnation.timers.idle.val < seq.FAR.val := by
+        dsimp only [conn.Conn.timers] at hid
+        have hle : row'.incarnation.timers.idle.val ≤ seq.FAR.val := by
+          have := row'.incarnation.timers.idle.hBounds; rw [hfar_val]; simp [UScalarTy.numBits] at this; omega
+        have hne_v : row'.incarnation.timers.idle.val ≠ seq.FAR.val := fun h => hid (UScalar.eq_of_val_eq h)
+        omega
+      rw [hid_min] at hlt_far
+      have hka_pos : row'.keep_alive_ms ≠ seq.FAR → 1 ≤ row'.keep_alive_ms.val := by
+        dsimp only [conn.Conn.keep_alive_ms]
+        rw [hcore.settings_eq]; intro h; rcases w_ka with h0 | ⟨h1, _⟩; exact absurd h0 h; exact h1
+      have hut_pos : row'.user_timeout_ms ≠ seq.FAR → 1 ≤ row'.user_timeout_ms.val := by
+        dsimp only [conn.Conn.user_timeout_ms]
+        rw [hcore.settings_eq]; intro h; rcases w_ut with h0 | ⟨h1, _⟩; exact absurd h0 h; exact h1
+      have hka_arm : row'.incarnation.keep_alive_at.val < seq.FAR.val →
+          (row'.keep_alive_at ≠ seq.FAR ∧ row'.keep_alive_ms ≠ seq.FAR ∧
+           row'.keep_alive_owed = conn.KeepAlive.No ∧
+           (row'.state = .Established ∨ row'.state = .CloseWait ∨ row'.state = .FinWait2) ∧
+           row'.send.max = row'.send.una) ∧
+          row'.keep_alive_from.val < row'.incarnation.keep_alive_at.val := by
+        intro hlt
+        obtain ⟨hka_ne, howed, helig, hmu, hprog⟩ :=
+          keepAliveDeadline_lt_far row' (hka_dl ▸ hlt) hka_pos
+        exact ⟨⟨fun h => by dsimp only [conn.Conn.keep_alive_at] at h; rw [h] at hlt; exact absurd hlt (Nat.lt_irrefl _),
+          hka_ne, howed, helig, hmu⟩, hka_dl.symm ▸ hprog⟩
+      have hut_arm : row'.incarnation.user_timeout_at.val < seq.FAR.val →
+          (row'.user_timeout_at ≠ seq.FAR ∧ row'.user_timeout_ms ≠ seq.FAR ∧
+           HasFourTuple row'.state ∧
+           ¬ (row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes ∧
+              row'.send.una ≠ row'.send.iss) ∧
+           (row'.send.una.val < row'.send.max.val ∨
+            (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val))) ∧
+          min row'.outstanding_since.val row'.last_heard.val < row'.incarnation.user_timeout_at.val := by
+        intro hlt
+        obtain ⟨hut_ne, _, hnz, hdisj, hprog⟩ :=
+          userTimeoutDeadline_lt_far row' (hut_dl ▸ hlt) hft' hut_pos
+        exact ⟨⟨fun h => by dsimp only [conn.Conn.user_timeout_at] at h; rw [h] at hlt; exact absurd hlt (Nat.lt_irrefl _),
+          hut_ne, hft', hnz, hdisj⟩, hut_dl.symm ▸ hprog⟩
+      have h_elig : IdleEligibleOrUserTimeoutActive row' := by
+        refine ⟨by dsimp only [conn.Conn.idle]; rw [hcore.idle_eq]; exact hi, ?_⟩
+        by_cases hka_lt : row'.incarnation.keep_alive_at.val < seq.FAR.val
+        · exact Or.inl (hka_arm hka_lt).1
+        · exact Or.inr (hut_arm (by omega)).1
+      refine ⟨h_elig, min row'.keep_alive_from.val (min row'.outstanding_since.val row'.last_heard.val),
+        by omega, ?_⟩
+      dsimp only [conn.Conn.timers]
+      rw [hid_min]
+      apply Nat.lt_min.mpr
+      constructor
+      · by_cases hka_lt : row'.incarnation.keep_alive_at.val < seq.FAR.val
+        · have := (hka_arm hka_lt).2; omega
+        · have := (hut_arm (by omega)).2; omega
+      · by_cases hut_lt : row'.incarnation.user_timeout_at.val < seq.FAR.val
+        · have := (hut_arm hut_lt).2; omega
+        · have := (hka_arm (by omega)).2; omega
+  · -- `idle_deadlines_exact`
+    dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at,
+      conn.Conn.keep_alive_ms, conn.Conn.keep_alive_owed, conn.Conn.idle]
+    cases hi : row.incarnation.idle with
+    | Off =>
+      obtain ⟨h1, h2, h3, h4, _, _, _⟩ := hpost.idle_off hi
+      obtain ⟨d1, d2, d3, _⟩ := hNB.idle_deadlines_exact at_ row hslot
+      dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at,
+        conn.Conn.keep_alive_ms, conn.Conn.keep_alive_owed, conn.Conn.idle] at d1 d2 d3
+      refine ⟨by rw [h1, h2, h3]; exact d1,
+        (fun hk => by rw [hcore.settings_eq] at hk; rw [h4]; exact d2 hk),
+        (fun _ => by rw [h1, h2, h4]; exact d3 hi),
+        (fun hon => by rw [hcore.idle_eq, hi] at hon; cases hon)⟩
+    | On =>
+      obtain ⟨h1, h2, h3, _, _, h4⟩ := hpost.idle_on hi
+      refine ⟨h3,
+        (fun hk => by rw [hcore.settings_eq] at hk; exact h4 hk),
+        (fun hoff => by rw [hcore.idle_eq, hi] at hoff; cases hoff),
+        (fun _ => ⟨h1, h2⟩)⟩
+
+end PostSlot
+
+#print axioms changedNotBefore_after_emit
+
+end TcpLayerTopTimersRowEmitResidual

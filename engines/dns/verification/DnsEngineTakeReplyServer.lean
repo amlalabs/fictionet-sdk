@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngineConfig
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import Queue
 import DnsEngineTakeReplyRetry
 import DnsEngineTakeReplyFault

@@ -1,5 +1,5 @@
 import FictionetProtoQpack
-import QpackProtoSpec
+import Qpack.Facts.ProtoSpec
 
 /-! # The field section prefix, on both sides
 

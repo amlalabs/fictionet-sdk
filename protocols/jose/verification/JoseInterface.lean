@@ -1,6 +1,6 @@
 module
 
-public import JoseProtoSpec
+public import Jose.Facts.ProtoSpec
 
 @[expose] public section
 

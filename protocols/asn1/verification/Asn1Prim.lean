@@ -1,5 +1,5 @@
-import Asn1ProtoSpec
-import Asn1Properties
+import Asn1.Facts.ProtoSpec
+import Asn1.Witnesses.Properties
 import Library
 import Asn1Header
 import CharsetsRepertoire

@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoAdvCong
 import TcpLayerTopDataGeneralPredictedRxwKeeps
+import TcpLayerTopDataGeneralGoHostSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsSlice
 
 /-! # The congestion state an advancing ACK leaves, for both controllers (`TcpLayerTopDataGeneralGoAdvCongCc`)
 
@@ -507,9 +509,11 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
       bytes.val ≤ ack.val - max x.send.una.val (x.send.iss.val + 1) ∧
       (bytes = 0#u64 → cg.cwnd = x.congestion.cwnd ∧ d.cc.cubic = x.cc.cubic) ∧
       (x.settings.algorithm = .Cubic → CubicCall x.congestion x.cc.cubic bytes cg d.cc.cubic) ∧
-      (x.settings.algorithm = .Reno → d.cc.cubic = x.cc.cubic) := by
+      (x.settings.algorithm = .Reno → d.cc.cubic = x.cc.cubic) ∧
+      (∀ at' : U64, x.send.fin = .Sent at' →
+        bytes.val ≤ at'.val - max x.send.una.val (x.send.iss.val + 1)) := by
   unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨f, fa⟩, hfa, h⟩ := bind_ok_inv h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   obtain ⟨ts, hts, h⟩ := bind_ok_inv h
   obtain ⟨te, hte, h⟩ := bind_ok_inv h
@@ -524,6 +528,24 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
     have hte' := TcpLayerScoreboard.min64_val hte
     have hac := TcpLayerScoreboard.sub0_val hacked
     show acked.val ≤ ack.val - max x.incarnation.send.una.val (x.incarnation.send.iss.val + 1)
+    omega
+  have hbytesFin : ∀ at' : U64, x.send.fin = .Sent at' →
+      acked.val ≤ at'.val - max x.send.una.val (x.send.iss.val + 1) := by
+    intro at' hs
+    have hs' : x.incarnation.send.fin = .Sent at' := hs
+    rw [hs'] at hfa
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hfa
+    have hfa' : fa = at' := hfa.2.symm
+    subst hfa'
+    have e := UScalar.add_equiv x.incarnation.send.iss 1#u64
+    rw [hi] at e
+    simp only [Result.match.ok] at e
+    have hiv : i.val = x.incarnation.send.iss.val + (1#u64 : U64).val := e.2.1
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    have hts' := TcpLayerScoreboard.max64_val hts
+    have hte' := TcpLayerScoreboard.min64_val hte
+    have hac := TcpLayerScoreboard.sub0_val hacked
+    show acked.val ≤ fa.val - max x.incarnation.send.una.val (x.incarnation.send.iss.val + 1)
     omega
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -634,7 +656,7 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
       split at done <;> (rw [← ok_inj done]; exact timed)
   exact ⟨hfin.1.trans hc1, LossKeep.cold_right hk1 hfin.2.1, hfin.2.2.1.trans he1, hbytes, (fun empty => by rw [hfin.2.2.2]; exact hz1 empty),
     (fun hcub => by rw [hfin.2.2.2]; exact hcall1 hcub),
-    fun hreno => by rw [hfin.2.2.2]; exact reno1 hreno⟩
+    fun hreno => by rw [hfin.2.2.2]; exact reno1 hreno, hbytesFin⟩
 
 #print axioms advance_una_inner_cc
 
@@ -796,7 +818,7 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨hadv, hle⟩
   simp only [hadv3, ↓reduceIte, Bool.false_and] at h3
-  obtain ⟨bytes, cg, hcg, hc3, hk3, he3, hbytes3, -, hcall3, reno3⟩ := advance_una_inner_cc (iR := iR)
+  obtain ⟨bytes, cg, hcg, hc3, hk3, he3, hbytes3, -, hcall3, reno3, -⟩ := advance_una_inner_cc (iR := iR)
     (iM := iM) (eR := eR) (eM := eM) h3 (by rw [s1Cong]; exact hmss) (by rw [s1Cong]; exact hnf)
     (fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr))
   have hcall : c.settings.algorithm = .Cubic → bytes.val ≤ ack.val - c.send.una.val ∧
@@ -2772,7 +2794,7 @@ theorem adv_cong_sync_open_prev
       rw [htake] at hss
       have hcy : c.send.una.val ≤ y := by omega
       have hcy2 : y < c.send.max.val := by rw [← hmax]; exact hy2
-      exact adv_avoid_old c inc c'.congestion x m t optRtt optUrg pc hpc hpcw hpss hopen0
+      exact adv_avoid_old c inc c'.congestion x m t optRtt optUrg pc hpc hpcw hpss hopen0.toShape
         avoid hi' hget' hss hcy hcy2 hocc
     · -- the repair history
       exact adv_repair_open c c' inc x m t optRtt optUrg pc hpc hpcw hopen0 rep hep

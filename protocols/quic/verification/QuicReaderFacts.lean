@@ -1,5 +1,5 @@
 import FictionetProtoQuic
-import QuicProtoSpec
+import Quic.Facts.Core
 
 /-! # The QUIC reader and writer: facts the codec theorems use
 
