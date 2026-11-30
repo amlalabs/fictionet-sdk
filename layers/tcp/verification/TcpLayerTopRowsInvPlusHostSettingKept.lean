@@ -82,8 +82,11 @@ theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
 theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t) (hkept : SettingRecordsKept row row') :
     ∀ p, p ∉ settingChangedX → p.Same row row' := by
+  have r1 : row'.incarnation.resend = row.incarnation.resend := hstep.preserves.resend
+  have r2 : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end :=
+    congrArg (·.timer_resent_end) hstep.preserves.send_cold
   xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.ecn_ece, hstep.ecn_th,
-    hstep.ecn_red]
+    hstep.ecn_red, r1, r2]
 
 theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=

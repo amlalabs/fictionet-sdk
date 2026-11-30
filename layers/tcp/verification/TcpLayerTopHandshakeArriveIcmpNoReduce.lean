@@ -1749,6 +1749,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case fast_recover_lt_ru =>
       have o := reads.fast_recover_lt_ru
       rw [hshape]; exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept o rfl rfl rfl rfl rfl
+    case timer_resend_cursor =>
+      have o := reads.timer_resend_cursor
+      rw [hshape]; exact TcpLayerTopRowReads.timeoutResendCursor_of_kept o (fun f => f) rfl rfl rfl rfl rfl rfl
     case fast_una_le =>
       have o := reads.fast_una_le
       rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl

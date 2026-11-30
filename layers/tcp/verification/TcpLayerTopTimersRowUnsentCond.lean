@@ -1677,6 +1677,14 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
                change after.incarnation.congestion.recovery = .Timeout at hto
                rw [hrec] at hto
                exact hto }
+       case timer_resend_cursor =>
+         intro four t
+         have o := h.2.1.timer_resend_cursor four t
+         refine ⟨o.1, fun hlt => ?_⟩
+         dsimp only [unsentAfterSent, conn.Conn.send] at hlt
+         have t' : after.incarnation.congestion.recovery = .Timeout := t
+         rw [t'] at hlt
+         exact absurd hlt (Nat.lt_irrefl _)
        case fw1_syn_cong =>
          intro state una
          obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
