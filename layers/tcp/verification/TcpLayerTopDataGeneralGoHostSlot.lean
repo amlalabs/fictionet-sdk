@@ -367,7 +367,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     receiveSettings c' = receiveSettings c ∧
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-        (keptPeerFin c).toList) samp
+        (keptPeerFin c').toList) samp
     RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
     RecvBufAt (bufLaw laws) c' inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
@@ -469,6 +469,43 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
 
 #print axioms go_slice_tail_owes_general
 
+/-- A row that keeps no FIN keeps none after the receive tail (`go_slice_keeps_no_fin` on the
+slot's row): `keptPeerFin` of the processed row is `none`, so the decision's queue holds no FIN. -/
+theorem slot_keeps_no_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
+    {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false)
+    (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c) :
+    keptPeerFin c' = none := by
+  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
+  have hwf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
+    -, -, -, -, -, room, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  exact TcpLayerTopDataGeneralGo.go_slice_keeps_no_fin (bufLaw laws) (runsLaw laws) env hmatch0
+    hwf.1 hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
+    hkf1 hrfin hfin hverd hbytes hnoKept
+
 open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoTextSpec (RcvSyncAt RecvBufAt RecvEarlyAt) in
 open TcpLayerSackInv (boardOf) in
@@ -540,7 +577,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-        (keptPeerFin c).toList) samp
+        (keptPeerFin c').toList) samp
     RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
     RecvBufAt (bufLaw laws) c' inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
