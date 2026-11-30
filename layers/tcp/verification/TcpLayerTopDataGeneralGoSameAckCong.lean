@@ -156,15 +156,15 @@ theorem go_slice_cold_kept {B E : Type}
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨heq, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
-      ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2)
+    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
+      ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2.1)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
-  have h6st : c6.state = c.state := by rw [heq]; exact h5st
+  have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
   have v6 : view c6 = view c5 := by
     dsimp only [view]
     rw [heq]
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-    have hcl6 : c6.state ≠ .Closed := by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+    have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
     · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
     · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6

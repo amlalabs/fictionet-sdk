@@ -917,8 +917,7 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
 SYN-RECEIVED left** (SND.UNA = ISS, SND.MAX <= ISS + 2, SEG.ACK <= SND.UNA):
 `arrive_ack_with` runs `accept_ack` alone (no `ack_of_syn`), which keeps SMSS,
 the recovery flag, the previous loss window's end and Limited Transmit's octets
-and does not raise cwnd (`accept_ack_iss_dup_cong`); with `handle_ece` returning at
-SND.UNA = ISS it keeps the congestion and ECN state. The non-advancing twin of `fw1_iss_ack_cong`. -/
+and does not raise cwnd (`accept_ack_iss_dup_cong`). The non-advancing twin of `fw1_iss_ack_cong`. -/
 theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}

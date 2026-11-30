@@ -294,7 +294,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
       hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, urgentPost, frame⟩ := textFacts
   obtain ⟨shape, _, _, backed, mark6⟩ := frame
-  have stateText : text.state = c.state := by
+  have stateText : TcpLayerTopDataGeneralGoTakesText.AckMove c.state text.state := by
     rw [shape]
     exact stage.2.2.2.1
   have rowEq := tail_any_frame tailIn tailOut

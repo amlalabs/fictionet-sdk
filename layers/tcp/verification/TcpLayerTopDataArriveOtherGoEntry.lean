@@ -61,7 +61,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨hk, hverdCase, hadv, hent⟩ := hcase
+  obtain ⟨hk, hfk, hverdCase, hadv, hent⟩ := hcase
   have ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state := hk.takesText
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
@@ -107,10 +107,14 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun0 ht hk.2 hrfin geom hfin hverd
       hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at tView
+  have tState2' : c2.state = c.state :=
+    TcpLayerTopDataGeneralGoTakesText.ack_go_state_kept (bufLaw laws) (runsLaw laws) env ht hgo
+      hlift hfk
+  have tStateC : c'.state = c.state := tState.trans tState2'
   have tCong : c'.congestion = c2.congestion := tView.2.2.2.2.1
   have tCc : c'.cc = c2.cc := tView.2.2.2.2.2.1
   have tEnds : c'.ends = c2.ends := tView.2.2.2.2.2.2.1
-  have tFour : HasFourTuple c'.state := by rw [tState]; exact hft
+  have tFour : HasFourTuple c'.state := by rw [tStateC]; exact hft
   obtain ⟨-, tEcn, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws)
     (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo
     hrun0 ht hk.2 hrfin
@@ -206,9 +210,9 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
           (hfiniss := hrec.2.1.fin_past_iss)
           (hfinmax := fun at' h0 => by have := (hfinFlight at' h0).2; omega)
           env hmatch0 hst6 hseg hsyn hgo
-          (by rw [tState2]; rcases hk.1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1) tAgr tSend
+          (by rw [tState2']; rcases hk.1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1) tAgr tSend
           tRtt tEcn (fun _ => hrt') (Or.inl hiu) rfl rfl rfl hlift hadv huna' hrb.ecn_off_quiet hrto' hent
-          (by rw [tState]; rcases hk.1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1)
+          (by rw [tStateC]; rcases hk.1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1)
           hsaved
       · -- `cubic_sync`: the entry ends the CUBIC epoch
         dsimp only [Fld.holds, rowCubicSync]
