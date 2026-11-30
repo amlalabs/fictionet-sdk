@@ -1171,7 +1171,15 @@ impl Monitor {
             side.reset = true;
             return;
         }
-        let quiet = side.heard_count == side.heard_at_send;
+        // Nothing delivered to the sender since it last sent; a delivery
+        // logged at the instant of that send counts as before it (the log
+        // puts a frame delivered and the frames it set off at one time in
+        // either order, 12500272).
+        let quiet = side.heard_count == side.heard_at_send
+            || side
+                .last_heard_us
+                .zip(side.last_sent_us)
+                .is_some_and(|(heard, sent)| heard <= sent);
         let since_sent = side.last_sent_us.map_or(i64::MAX, |s| now - s);
         let since_heard = side.last_heard_us.map_or(i64::MAX, |h| now - h);
         side.heard_at_send = side.heard_count;
@@ -1809,6 +1817,57 @@ mod tests {
             after_syn_lost(&[(0, 121), (121, 121)]),
             vec!["initial-window-syn-lost"]
         );
+    }
+
+    #[test]
+    fn a_timer_resend_after_a_delivery_logged_with_the_last_send_ends_the_initial_flight() {
+        // Round 12, 12500272 (ours>smol, stress): the SYN,ACK is resent;
+        // the client's last data arrives at the instant the server sends
+        // its one segment (the log has the delivery after the send); the
+        // segment is lost, and 3 s later the timer resends it as 1440 + 12
+        // octets (4 new) at a lowered path MTU: a loss window of 1452
+        // octets (RFC 5681 3.1), not more of the initial window.
+        let (syn, ip) = syn_packet();
+        let mut monitor = Monitor::default();
+        monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+        monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn);
+        let syn_ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: syn.seq + 1,
+            flags: flag::SYN | flag::ACK,
+            ..syn.clone()
+        };
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(syn_ack.clone()),
+            ..ip.clone()
+        };
+        monitor.delivered(1_000_100, &back, &syn_ack);
+        let data = |seq: u32, len: usize| Tcp {
+            seq,
+            ack: 501,
+            flags: flag::ACK,
+            payload: vec![7; len],
+            ..syn.clone()
+        };
+        let first = syn.seq + 1;
+        monitor.sent_tcp(1_000_540, Direction::Out, &ip, &data(first, 1448));
+        let theirs = Tcp {
+            seq: 501,
+            ack: first,
+            flags: flag::ACK,
+            payload: vec![3; 142],
+            ..syn_ack.clone()
+        };
+        monitor.delivered(1_000_540, &back, &theirs);
+        monitor.sent_tcp(4_000_000, Direction::Out, &ip, &data(first, 1440));
+        monitor.sent_tcp(4_000_000, Direction::Out, &ip, &data(first + 1440, 12));
+        monitor.initial_window_rules();
+        let rules: Vec<_> = monitor.violations.iter().map(|v| v.rule).collect();
+        assert!(!rules.contains(&"initial-window-syn-lost"), "{rules:?}");
     }
 
     #[test]
