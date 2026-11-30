@@ -214,48 +214,11 @@ impl<'a> SocketBuffer<'a> {
 #[cfg(feature = "alloc")]
 pub(crate) type RunTable<'a> = alloc::vec::Vec<Run>;
 
+/// One of a socket's run tables without the `alloc` feature: the caller's
+/// places ([`Socket::with_run_storage`]). The socket picks no size of its
+/// own.
 #[cfg(not(feature = "alloc"))]
-const RUNS_INLINE: usize = 4;
-
-#[cfg(not(feature = "alloc"))]
-const FLIGHT_INLINE: usize = 16;
-
-#[cfg(not(feature = "alloc"))]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "heap-free sockets can own the flight table or borrow a caller's run storage"
-)]
-pub(crate) enum RunTable<'a> {
-    Inline([Run; FLIGHT_INLINE], usize),
-    Borrowed(&'a mut [Run]),
-}
-
-#[cfg(not(feature = "alloc"))]
-impl RunTable<'_> {
-    const fn inline(len: usize) -> Self {
-        Self::Inline([Run::EMPTY; FLIGHT_INLINE], len)
-    }
-}
-
-#[cfg(not(feature = "alloc"))]
-impl AsRef<[Run]> for RunTable<'_> {
-    fn as_ref(&self) -> &[Run] {
-        match self {
-            Self::Inline(runs, len) => &runs[..*len],
-            Self::Borrowed(runs) => runs,
-        }
-    }
-}
-
-#[cfg(not(feature = "alloc"))]
-impl AsMut<[Run]> for RunTable<'_> {
-    fn as_mut(&mut self) -> &mut [Run] {
-        match self {
-            Self::Inline(runs, len) => &mut runs[..*len],
-            Self::Borrowed(runs) => runs,
-        }
-    }
-}
+pub(crate) type RunTable<'a> = &'a mut [Run];
 
 /// A TCP socket: one row of the TCP layer.
 pub struct Socket<'a> {
@@ -374,29 +337,18 @@ const fn duration_from_millis(ms: u64) -> Option<Duration> {
 impl<'a> Socket<'a> {
     /// A closed socket that receives into `rx_buffer` and sends from
     /// `tx_buffer`. Uses the default tables for out-of-order receive ranges
-    /// and selectively acknowledged send ranges.
+    /// and selectively acknowledged send ranges. Without the `alloc`
+    /// feature there is no such constructor: the caller gives the tables
+    /// ([`Socket::with_run_storage`]).
     ///
     /// # Panics
     ///
-    /// With allocation enabled, panics if the default run tables cannot be allocated.
+    /// Panics if the default run tables cannot be allocated.
+    #[cfg(feature = "alloc")]
     #[must_use]
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
-        let rx = rx_buffer.into();
-        let tx = tx_buffer.into();
-        #[cfg(feature = "alloc")]
-        {
-            Self::with_receive_run_capacity(rx, tx, EARLY_RUNS).expect("TCP socket run tables")
-        }
-        #[cfg(not(feature = "alloc"))]
-        {
-            Self::from_conn(Conn::closed_with_flight(
-                rx.storage,
-                tx.storage,
-                RunTable::inline(RUNS_INLINE),
-                RunTable::inline(RUNS_INLINE),
-                RunTable::inline(FLIGHT_INLINE),
-            ))
-        }
+        Self::with_receive_run_capacity(rx_buffer, tx_buffer, EARLY_RUNS)
+            .expect("TCP socket run tables")
     }
 
     /// A closed socket with room for `receive_runs` out-of-order ranges.
@@ -448,33 +400,15 @@ impl<'a> Socket<'a> {
             .then(|| Self::from_conn(conn))
     }
 
-    /// A closed heap-free socket with caller-provided run tables.
-    /// Each slice's length sets that table's capacity. `early` stores
-    /// out-of-order receive ranges and `sacked` stores ranges the peer has
-    /// selectively acknowledged. An empty slice disables that table.
+    /// A closed heap-free socket whose three run tables are the caller's.
+    /// Each slice's length sets that table's capacity: `early` stores
+    /// out-of-order receive ranges, `sacked` ranges the peer has
+    /// selectively acknowledged, and `flight` the segments in flight. An
+    /// empty `early` or `sacked` disables that table. Returns `None` when
+    /// the transmit buffer needs more flight entries than `flight` holds.
     #[cfg(not(feature = "alloc"))]
     #[must_use]
     pub fn with_run_storage<T: Into<SocketBuffer<'a>>>(
-        rx_buffer: T,
-        tx_buffer: T,
-        early: &'a mut [Run],
-        sacked: &'a mut [Run],
-    ) -> Self {
-        Self::from_conn(Conn::closed_with_flight(
-            rx_buffer.into().storage,
-            tx_buffer.into().storage,
-            RunTable::Borrowed(early),
-            RunTable::Borrowed(sacked),
-            RunTable::inline(FLIGHT_INLINE),
-        ))
-    }
-
-    /// A closed heap-free socket whose three run tables are caller-provided.
-    /// Returns `None` when the transmit buffer needs more flight entries
-    /// than `flight` holds.
-    #[cfg(not(feature = "alloc"))]
-    #[must_use]
-    pub fn with_run_and_flight_storage<T: Into<SocketBuffer<'a>>>(
         rx_buffer: T,
         tx_buffer: T,
         early: &'a mut [Run],
@@ -489,9 +423,9 @@ impl<'a> Socket<'a> {
         Some(Self::from_conn(Conn::closed_with_flight(
             rx_buffer.into().storage,
             tx.storage,
-            RunTable::Borrowed(early),
-            RunTable::Borrowed(sacked),
-            RunTable::Borrowed(flight),
+            early,
+            sacked,
+            flight,
         )))
     }
 

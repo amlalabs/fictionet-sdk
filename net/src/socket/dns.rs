@@ -172,7 +172,11 @@ pub struct DnsTimers {
     /// TCP connection and reply timeout in milliseconds. Must be positive
     /// and below the DNS engine's clock limit.
     pub tcp_wait_ms: u64,
-    /// Server TCP idle timeout in milliseconds.
+    /// How long a TCP connection a server opened to this endpoint stays
+    /// open idle, in milliseconds, when the server sets no
+    /// `edns-tcp-keepalive` of its own. No RFC fixes it (RFC 7766 section
+    /// 6.2.3 leaves the idle timeout to the server), so the caller chooses
+    /// it.
     pub server_idle_ms: u64,
 }
 
@@ -186,19 +190,19 @@ impl DnsTimers {
         )
     }
 
-    /// Default DNS timers.
-    pub const DEFAULT: Self = Self {
-        udp_minimum_ms: fictionet_engine_dns::UDP_MINIMUM_LOWER_MS,
-        no_history_ms: fictionet_engine_dns::NO_HISTORY_LOWER_MS,
-        retry_limit: 2,
-        tcp_wait_ms: TCP_WAIT_DEFAULT_MS,
-        server_idle_ms: fictionet_core::MILLIS_PER_SECOND,
-    };
-}
-
-impl Default for DnsTimers {
-    fn default() -> Self {
-        Self::DEFAULT
+    /// The DNS engine's timers with the server idle timeout
+    /// `server_idle_ms`, which the caller chooses, and the engine's least
+    /// UDP retry delay and RTT without a sample, two sends per server and
+    /// transport, and a TCP wait of five seconds.
+    #[must_use]
+    pub const fn new(server_idle_ms: u64) -> Self {
+        Self {
+            udp_minimum_ms: fictionet_engine_dns::UDP_MINIMUM_LOWER_MS,
+            no_history_ms: fictionet_engine_dns::NO_HISTORY_LOWER_MS,
+            retry_limit: 2,
+            tcp_wait_ms: TCP_WAIT_DEFAULT_MS,
+            server_idle_ms,
+        }
     }
 }
 
@@ -216,7 +220,10 @@ impl Default for DnsTimers {
 /// Kept out-of-line from [`Socket`] so `Socket` stays small inside
 /// `SocketSet`'s enum.
 pub struct DnsRuntime {
-    timers: DnsTimers,
+    /// The engine's timers; none until the socket set's are configured
+    /// ([`crate::iface::SocketSet::set_dns_timers`]), and no engine runs
+    /// without them.
+    timers: Option<DnsTimers>,
     timers_changed: bool,
     engine: Option<DnsEngine>,
     epoch_ms: u64,
@@ -233,13 +240,14 @@ pub struct DnsRuntime {
 }
 
 impl DnsRuntime {
-    /// Creates an idle runtime with empty codec scratch tables.
+    /// Creates an idle runtime with empty codec scratch tables and no
+    /// timers.
     #[must_use]
     pub const fn new() -> Self {
-        Self::with_timers(DnsTimers::DEFAULT)
+        Self::with_timers(None)
     }
 
-    pub(crate) const fn with_timers(timers: DnsTimers) -> Self {
+    pub(crate) const fn with_timers(timers: Option<DnsTimers>) -> Self {
         Self {
             timers,
             timers_changed: false,
@@ -256,7 +264,7 @@ impl DnsRuntime {
     }
 
     pub(crate) const fn set_timers(&mut self, timers: DnsTimers) {
-        self.timers = timers;
+        self.timers = Some(timers);
         self.timers_changed = true;
         if self.wake_ms.is_some() {
             self.wake_ms = Some(0);
@@ -312,7 +320,7 @@ impl DnsRuntime {
             return changed;
         }
         let (sources, unicast, source_count) = collect_sources(cx);
-        if source_count == 0 {
+        if (source_count == 0) | self.timers.is_none() {
             for sock in dns_sockets(sockets) {
                 changed |= sock.fail_all_pending();
             }
@@ -396,12 +404,10 @@ impl DnsRuntime {
         {
             return true;
         }
-        self.engine = Dns::new(build_engine_config(
-            sources,
-            unicast,
-            source_count,
-            self.timers,
-        ));
+        let Some(timers) = self.timers else {
+            return false;
+        };
+        self.engine = Dns::new(build_engine_config(sources, unicast, source_count, timers));
         self.timers_changed = false;
         self.epoch_ms = now_ms;
         self.sources = sources;

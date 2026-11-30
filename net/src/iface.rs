@@ -2082,8 +2082,9 @@ pub struct SocketSet<'a> {
     dns_count: usize,
     #[cfg(feature = "socket-dns")]
     dns_runtime: Option<alloc::boxed::Box<DnsRuntime>>,
+    /// The DNS engine's timers, none until [`Self::set_dns_timers`].
     #[cfg(feature = "socket-dns")]
-    dns_timers: DnsTimers,
+    dns_timers: Option<DnsTimers>,
 }
 
 impl core::fmt::Debug for SocketSet<'_> {
@@ -2254,12 +2255,13 @@ impl<'a> SocketSet<'a> {
             #[cfg(feature = "socket-dns")]
             dns_runtime: None,
             #[cfg(feature = "socket-dns")]
-            dns_timers: DnsTimers::DEFAULT,
+            dns_timers: None,
         }
     }
 
     /// Sets the DNS engine's timers. Pending queries restart at the next
-    /// poll and retain their original deadlines.
+    /// poll and retain their original deadlines. A DNS query needs them:
+    /// until they are set, every query fails at the next poll.
     ///
     /// Returns false if the requested values are outside the DNS engine's
     /// supported ranges.
@@ -2268,8 +2270,8 @@ impl<'a> SocketSet<'a> {
         if !timers.valid() {
             return false;
         }
-        if self.dns_timers != timers {
-            self.dns_timers = timers;
+        if self.dns_timers != Some(timers) {
+            self.dns_timers = Some(timers);
             if let Some(runtime) = self.dns_runtime.as_deref_mut() {
                 runtime.set_timers(timers);
             }

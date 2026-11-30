@@ -216,7 +216,7 @@ impl World {
         let mut dh = Pipe { rx: y, tx: x };
         let client = iface(&mut dc, 1);
         let host = iface(&mut dh, 2);
-        let mut sh = SocketSet::new(vec![]);
+        let mut sh = timed(SocketSet::new(vec![]));
         let meta = || vec![udp::PacketMetadata::EMPTY; 16];
         let mut u = udp::Socket::new(
             udp::PacketBuffer::new(meta(), vec![0; 65535]),
@@ -248,7 +248,7 @@ impl World {
             host,
             dc,
             dh,
-            sc: SocketSet::new(vec![]),
+            sc: timed(SocketSet::new(vec![])),
             sh,
             server,
             buffers,
@@ -480,4 +480,16 @@ fn a_truncated_answer_is_fetched_over_tcp() {
         got.iter()
             .all(|a| matches!(a, IpAddress::Ipv4(v) if v.octets()[..3] == [10, 1, 0]))
     );
+}
+
+/// `set` with the DNS timers its DNS sockets need; the server idle timeout
+/// is the test's own choice.
+fn timed(mut set: SocketSet<'_>) -> SocketSet<'_> {
+    assert!(set.set_dns_timers(dns_timers(1_000)));
+    set
+}
+
+/// The DNS timers with the server idle timeout `ms`.
+const fn dns_timers(ms: u64) -> fictionet_net::socket::dns::DnsTimers {
+    fictionet_net::socket::dns::DnsTimers::new(ms)
 }

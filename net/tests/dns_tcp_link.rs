@@ -119,7 +119,7 @@ impl Net {
         let mut dh = Pipe { rx: y, tx: x };
         let client = iface(&mut dc, 1);
         let host = iface(&mut dh, 2);
-        let mut sh = SocketSet::new(vec![]);
+        let mut sh = timed(SocketSet::new(vec![]));
         let meta = || vec![udp::PacketMetadata::EMPTY; 8];
         let mut u = udp::Socket::new(
             udp::PacketBuffer::new(meta(), vec![0; 4096]),
@@ -134,7 +134,7 @@ impl Net {
         t.set_ack_delay(None);
         t.listen(53).unwrap();
         let tcp53 = sh.add(t);
-        let mut sc = SocketSet::new(vec![]);
+        let mut sc = timed(SocketSet::new(vec![]));
         let mut link = tcp::Socket::new(
             tcp::SocketBuffer::new(vec![0; ring]),
             tcp::SocketBuffer::new(vec![0; send]),
@@ -496,7 +496,7 @@ fn a_cancelled_query_waiting_for_room_is_never_sent() {
 /// and the socket has no TCP connection.
 #[test]
 fn a_queue_shorter_than_the_minimum_is_refused() {
-    let mut sc = SocketSet::new(vec![]);
+    let mut sc = timed(SocketSet::new(vec![]));
     let link = sc.add(tcp::Socket::new(
         tcp::SocketBuffer::new(vec![0; 64]),
         tcp::SocketBuffer::new(vec![0; 64]),
@@ -510,4 +510,16 @@ fn a_queue_shorter_than_the_minimum_is_refused() {
         dns.set_tcp(link, vec![0; 64], vec![0; TCP_SENDS_MIN])
             .is_ok()
     );
+}
+
+/// `set` with the DNS timers its DNS sockets need; the server idle timeout
+/// is the test's own choice.
+fn timed(mut set: SocketSet<'_>) -> SocketSet<'_> {
+    assert!(set.set_dns_timers(dns_timers(1_000)));
+    set
+}
+
+/// The DNS timers with the server idle timeout `ms`.
+const fn dns_timers(ms: u64) -> fictionet_net::socket::dns::DnsTimers {
+    fictionet_net::socket::dns::DnsTimers::new(ms)
 }

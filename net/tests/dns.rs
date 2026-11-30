@@ -152,7 +152,7 @@ impl Host {
         Self {
             iface,
             wire,
-            set: SocketSet::new(vec![]),
+            set: timed(SocketSet::new(vec![])),
             inbound,
             outbound,
         }
@@ -174,7 +174,7 @@ impl Host {
         Self {
             iface,
             wire,
-            set: SocketSet::new(vec![]),
+            set: timed(SocketSet::new(vec![])),
             inbound,
             outbound,
         }
@@ -1130,7 +1130,7 @@ fn concurrent_queries_use_distinct_ports_on_borrowed_slots() {
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();
     });
-    let mut set = SocketSet::new(vec![]);
+    let mut set = timed(SocketSet::new(vec![]));
     let sock_h = set.add(DnsSocket::new(
         &[IpAddress::Ipv4(SERVER1_V4)],
         &mut slots[..],
@@ -1368,7 +1368,7 @@ fn first_query_of_a_default_host() -> (u16, u16) {
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();
     });
-    let mut set = SocketSet::new(vec![]);
+    let mut set = timed(SocketSet::new(vec![]));
     let h = set.add(DnsSocket::new(
         &[IpAddress::Ipv4(SERVER1_V4)],
         make_slots(1),
@@ -1987,17 +1987,22 @@ fn a_flood_does_not_stop_the_poll_sending() {
 
 #[test]
 fn configured_dns_timer_controls_the_first_retry() {
-    use fictionet_net::socket::dns::DnsTimers;
-
     let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
-    assert!(host.set.set_dns_timers(DnsTimers {
-        no_history_ms: 6000,
-        ..DnsTimers::DEFAULT
-    }));
-    assert!(!host.set.set_dns_timers(DnsTimers {
-        retry_limit: 0,
-        ..DnsTimers::DEFAULT
-    }));
+    assert!(
+        host.set
+            .set_dns_timers(fictionet_net::socket::dns::DnsTimers {
+                no_history_ms: 6000,
+                ..dns_timers(1_000)
+            })
+    );
+    assert!(
+        !host
+            .set
+            .set_dns_timers(fictionet_net::socket::dns::DnsTimers {
+                retry_limit: 0,
+                ..dns_timers(1_000)
+            })
+    );
     let active = host.set.add(DnsSocket::new(
         &[IpAddress::Ipv4(SERVER1_V4)],
         make_slots(1),
@@ -2018,8 +2023,6 @@ fn configured_dns_timer_controls_the_first_retry() {
 
 #[test]
 fn changing_dns_timers_restarts_pending_queries() {
-    use fictionet_net::socket::dns::DnsTimers;
-
     let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
     let active = host.set.add(DnsSocket::new(
         &[IpAddress::Ipv4(SERVER1_V4)],
@@ -2032,9 +2035,9 @@ fn changing_dns_timers_restarts_pending_queries() {
     host.poll_at_ms(0);
     assert_eq!(host.take_sent().len(), 1);
 
-    let timers = DnsTimers {
+    let timers = fictionet_net::socket::dns::DnsTimers {
         no_history_ms: 6000,
-        ..DnsTimers::DEFAULT
+        ..dns_timers(1_000)
     };
     assert!(host.set.set_dns_timers(timers));
     host.poll_at_ms(100);
@@ -2045,4 +2048,54 @@ fn changing_dns_timers_restarts_pending_queries() {
     assert!(host.take_sent().is_empty());
     host.poll_at_ms(9100);
     assert_eq!(host.take_sent().len(), 1);
+}
+
+/// `set` with the DNS timers its DNS sockets need; the server idle timeout
+/// is the test's own choice.
+fn timed(mut set: SocketSet<'_>) -> SocketSet<'_> {
+    assert!(set.set_dns_timers(dns_timers(1_000)));
+    set
+}
+
+/// No RFC fixes the server idle timeout (RFC 7766 section 6.2.3 leaves it
+/// to the server), so the DNS engine has no timers until the socket set's
+/// are set: a query before then fails at the next poll and sends nothing.
+#[test]
+fn a_query_fails_until_the_dns_timers_are_set() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x7171_0001);
+    host.set = SocketSet::new(vec![]);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "untimed.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    assert!(
+        host.take_sent().is_empty(),
+        "no query leaves without timers"
+    );
+    let result = host.dns_mut(h).get_query_result(q);
+    assert!(
+        result.is_err() && !matches!(result, Err(GetQueryResultError::Pending)),
+        "the query failed"
+    );
+}
+
+#[test]
+fn a_query_runs_once_the_dns_timers_are_set() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x7171_0002);
+    host.set = SocketSet::new(vec![]);
+    assert!(host.set.set_dns_timers(dns_timers(30_000)));
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let _ = start(&mut host, h, "timed.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+}
+
+/// The DNS timers with the server idle timeout `ms`.
+const fn dns_timers(ms: u64) -> fictionet_net::socket::dns::DnsTimers {
+    fictionet_net::socket::dns::DnsTimers::new(ms)
 }
