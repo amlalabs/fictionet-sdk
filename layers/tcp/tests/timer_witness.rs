@@ -591,3 +591,24 @@ fn a_queued_fin_under_the_ecn_hold_keeps_the_retransmission_timer_running() {
     }
     assert!(matches!(r.row().incarnation.send.fin, Fin::Sent(_)));
 }
+
+/// A timeout at a clock where `now + RTO` saturates leaves the retransmission
+/// timer at FAR with data outstanding: a running timer, not a stopped one. The
+/// resend at SND.UNA then continues the stall: it keeps the timeout count and
+/// the stall's start (`RowRecovery.retrans_origin_sync`).
+#[test]
+fn a_late_clock_resend_keeps_the_timeout_count() {
+    let mut r = Rig::new(false, 8 * 536);
+    r.a.rows[0].send(&vec![7u8; 2 * 536]).unwrap();
+    r.drain(3);
+    assert!(r.una() < r.max());
+    let late = u64::MAX - 10;
+    r.a.rows[0].tick(late);
+    let after_tick = r.row().incarnation.retrans.retransmissions;
+    let since = r.row().incarnation.retrans.una_since;
+    assert!(after_tick >= 1);
+    assert_eq!(r.deadline(), fictionet_layer_tcp::FAR);
+    assert!(!r.drain(late).is_empty());
+    assert_eq!(r.row().incarnation.retrans.retransmissions, after_tick);
+    assert_eq!(r.row().incarnation.retrans.una_since, since);
+}
