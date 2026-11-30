@@ -107,6 +107,9 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   (`RowReads.fast_recover_lt_ru`). -/
   fast_recover_lt_ru : sv.agreed.ecn = conn.Ecn.On → sv.congestion.recovery = .Fast →
     sv.congestion.recover.val < sv.ecn.reduced_until.val
+  /-- Karn's clause of the TIME-WAIT row (`RowRecovery.karn_unsampled`) against its log. -/
+  karn_unsampled : TcpLayerTopRowRecovery.KarnUnsampledAt prev.agreed (entries prev.log.dropLast)
+    sv.agreed.stamps sv.karn.active sv.karn.seq.val sv.send.una.val sv.send.max.val
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

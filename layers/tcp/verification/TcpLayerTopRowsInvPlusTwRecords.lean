@@ -689,10 +689,6 @@ theorem rowRecords_tw_preserved
         show r1.send = row.send from keeps.send]
       exact before h4t)
     (fun est => rtoEst_of_same est (fun _ => h4t) keeps.rtt rfl)
-    (fun after _ => by
-      rw [show r1.agreed = row.agreed from keeps.agreed, show r1.karn = row.karn from keeps.karn,
-        show r1.send = row.send from keeps.send]
-      exact after h4t)
     keeps.last_send (by rw [keeps.sacked]) rfl (List.append_nil _).symm
     (fun _ he => by simp at he) (fun _ he => by simp at he) id
     (by rw [keeps.recv]) (by rw [keeps.recv]) (by rw [keeps.recv]) (by rw [keeps.reopen])
@@ -951,7 +947,12 @@ theorem savedEst_tw_reopen
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
             show live.incarnation.ecn.reduced_until = row.incarnation.ecn.reduced_until
               from pres.ecn_red]
-          exact saved.fast_recover_lt_ru }
+          exact saved.fast_recover_lt_ru
+        karn_unsampled := by
+          rw [show live.incarnation.agreed = row.incarnation.agreed from pres.agreed,
+            show live.incarnation.karn = row.incarnation.karn from pres.karn,
+            show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.karn_unsampled }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1092,7 +1093,14 @@ theorem rowRecovery_tw_reopen
     hhandoff
     hdef
     (by rw [hproto]; exact Nat.zero_le 1)
-    (sorry)
+    (karnUnsampled_of_no_sends (by
+      rw [hent]
+      intro e he z m' h'
+      rcases List.mem_append.mp he with h | h
+      · exact (hquiet0 e h).not_sent z m' h'
+      · simp only [List.mem_singleton] at h
+        subst h
+        cases h'))
     hrtoEst
     hlastSend
     (DeferredOriginRowInv.of_clear hhandoff

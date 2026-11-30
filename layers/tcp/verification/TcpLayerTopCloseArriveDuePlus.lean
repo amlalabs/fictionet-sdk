@@ -333,7 +333,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
   · exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
       rfl rfl rfl rfl rfl hle_now rfl
       (fun hss => absurd hss hco.ne_synSent)
-      rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
+      rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
       rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
       (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
@@ -343,7 +343,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun hss => absurd hss hco.ne_synSent)
-        rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
+        rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
         rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
         (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
         (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
@@ -478,10 +478,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         fun hnone => (old.1.handoff_sync (hstate ▸ hf) (hsend ▸ hidle)).2 hnone⟩
     · intro hss
       exact absurd (hstate.symm.trans hss) hco.ne_synSent
-    · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hlo hhi
-      rw [hsend, huna] at hlo
-      rw [hsend] at hhi
-      omega
+    · exact TcpLayerTopRowRecovery.karnUnsampled_of_timeout (es := []) (by rw [hentries]; simp)
+        (fun _ h => by cases h)
     · intro hf
       rw [hagreed, hentries, hrtt, TcpLayerTopRowsInvPlusClose.rtoAfter_estimate_snoc _ _ _ _
         (fun _ _ h => by cases h) (fun _ h => by cases h)]
@@ -492,10 +490,6 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         rwa [lastTextSendAt_of_txs_eq (tr1 := entries afterInc.log) (tr2 := entries inc.log)
           (by change txs afterInc.proto = txs inc.proto; rw [hproto])] at ht0
       exact old.1.last_send_sync (hstate ▸ hf) t0 ht0'
-    · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hlo hhi
-      rw [hsend, huna] at hlo
-      rw [hsend] at hhi
-      omega
     · exact fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
         (by rw [hretrans]; exact hnoHandoff)
         (by rw [hrow1, hr2])
