@@ -1044,7 +1044,9 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
-    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc)
+    (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
@@ -1113,6 +1115,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin hverd hurgp hnoadv hce_back hbytes
     hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch hfresh rs (fun e he => ⟨quietReact_reaction (hrs e he), hrt e he⟩) hstep
+    hsettle
   have noFinKept : keptPeerFin c = none :=
     (keptPeerFin_none_iff c).mpr (fun h => hnoKept ⟨h.2.1, h.2.2⟩)
   simp only [noFinKept, Option.toList, List.append_nil] at hout
