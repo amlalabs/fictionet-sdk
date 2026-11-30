@@ -2957,3 +2957,53 @@ fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
          (resent {resent:?}, SND.UNA {wire_una})"
     );
 }
+
+/// DST round 13, seed 18014136 (ours>gvisor conn 16, a crashed peer whose
+/// RSTs are lost): the peer sends its old SYN again and again, each answered
+/// at once by this end's ACK, and each ACK by the peer's RST and SYN: a
+/// million frames in 1.8 s. RFC 9293 3.10.7.4 and RFC 5961 4.2: a SYN in a
+/// synchronized state, whatever its sequence number, gets a challenge ACK;
+/// RFC 5961 7: "an implementation SHOULD include an ACK throttling
+/// mechanism". Linux sends an out-of-window SYN to `syn_challenge`, whose
+/// challenge ACK goes through the per-socket `__tcp_oow_rate_limited`.
+#[test]
+fn an_old_syn_again_in_established_is_answered_at_most_once_per_pace() {
+    let mut a = host(1, 1000);
+    let mut b = host(1, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    let mut out = vec![0u8; 1600];
+    let w = a.pull(&mut out, 1).unwrap();
+    let syn = out[..w.0].to_vec();
+    let a_to_b = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let _ = b.take(&a_to_b, &syn, Syns::Taken, 1);
+    settle(&mut a, &mut b, 1);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    a.rows[0].send(&[1; 100]).unwrap();
+    settle(&mut a, &mut b, 2);
+    let mut replies = 0;
+    for k in 0..5u64 {
+        let _ = b.take(&a_to_b, &syn, Syns::Taken, 10 + k);
+        while b.pull(&mut out, 10 + k).is_some() {
+            replies += 1;
+        }
+    }
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(
+        replies, 1,
+        "five copies of the old SYN within 5 ms: one challenge ACK, the rest paced"
+    );
+}
