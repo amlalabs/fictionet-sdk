@@ -71,6 +71,33 @@ def PlanCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   c.incarnation.resend = .No → (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
     pl.seq = c.incarnation.send.next ∧ PlanKind c pl
 
+/-- A planned segment that uses sequence space starts at SND.NXT and has one of the `PlanKind`
+sources, whatever resend is owed (the plans of `plan_new`, `plan_syn`, `plan_ack`). -/
+def PlanNew {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    pl.seq = c.incarnation.send.next ∧ PlanKind c pl
+
+/-- `PlanNew` for a plan with no resend owed, or with text at SND.MAX: a resend owed plans a
+segment again below SND.MAX (`plan_first`, `plan_lost`) or falls back to `plan_new`. -/
+def PlanAtMax {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    (c.incarnation.resend = .No ∨ (0 < pl.text.val ∧ pl.seq = c.incarnation.send.max)) →
+    pl.seq = c.incarnation.send.next ∧ PlanKind c pl
+
+theorem planAtMax_of_new {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
+    (h : PlanFacts c pl ∧ PlanNew c pl) : PlanFacts c pl ∧ PlanAtMax c pl :=
+  ⟨h.1, fun occ _ => h.2 occ⟩
+
+theorem quiet_new {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
+    (ht : pl.text = 0#u64) (hf : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    PlanNew c pl := by
+  intro hocc
+  rw [ht, hf] at hocc
+  have z : (0#u64 : U64).val = 0 := rfl
+  rcases hocc with h | h
+  · rw [z] at h; exact absurd h (Nat.lt_irrefl 0)
+  · exact absurd rfl h
+
 theorem PlanCursor.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
     (cursor : PlanCursor row plan) (clock : U64) : PlanCursor (rowAtClock clock row) plan := by
   intro noResend occupied
