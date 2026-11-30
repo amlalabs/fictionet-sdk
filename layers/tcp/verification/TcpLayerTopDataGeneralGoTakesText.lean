@@ -176,6 +176,11 @@ theorem ackedState_established {c : conn.Conn B E} {ack : U64}
     (h : c.state = .Established) : ackedState c ack = .Established := by
   rw [ackedState_of_not_finWait1 (by rw [h]; intro e; cases e), h]
 
+theorem ackedState_eq_established {c : conn.Conn B E} {ack : U64}
+    (h : ackedState c ack = .Established) : c.state = .Established := by
+  unfold ackedState at h
+  cases hs : c.state <;> cases hf : finAckedBy c ack <;> simp_all
+
 theorem takesText_ackedState {c : conn.Conn B E} {ack : U64}
     (h : TakesText c.state) : TakesText (ackedState c ack) := by
   by_cases hs : c.state = .FinWait1
@@ -220,12 +225,11 @@ theorem takesText_after_ack {c c' : conn.Conn B E} {ack : U64} {step : arrive.St
       exact ⟨go, st.trans (ackedState_of_not_finWait1 hs).symm, rest⟩
 
 
-/-- **Outside ESTABLISHED, our SYN is acknowledged (ISS < SND.UNA), on FIN-WAIT-1
-this segment's ACK does not acknowledge our FIN, and on FIN-WAIT-2 it does not
-advance SND.UNA** (nothing is in flight there, `finWait2_una_eq_max`), so the
-ACK check leaves the state as it was (`after_ack`; RFC 9293 section 3.10.7.4,
-FIN-WAIT-1 STATE): the old and same ACKs of the quiet receive chain, and the
-advancing ACKs that stop short of our FIN. ESTABLISHED satisfies it trivially. -/
+/-- **Outside ESTABLISHED, our SYN is acknowledged (ISS < SND.UNA); on FIN-WAIT-1 an ACK that
+does not advance SND.UNA leaves our FIN unacknowledged, and on FIN-WAIT-2 the ACK does not advance
+SND.UNA** (nothing is in flight there, `finWait2_una_eq_max`). An advancing FIN-WAIT-1 ACK may
+cover our FIN and move the row to FIN-WAIT-2 (`ackedState`). ESTABLISHED satisfies it
+trivially. -/
 def TextAckKept (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
   c.state ≠ .Established → c.send.iss.val < c.send.una.val ∧
     ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
@@ -285,26 +289,23 @@ theorem FinKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : FinKept c sg :=
   fun _ _ e => absurd (h.symm.trans e) (by intro e; cases e)
 
-/-- **A row whose ACK check may advance SND.UNA and keeps its state**: ESTABLISHED, or
-FIN-WAIT-1 whose ACK leaves our FIN unacknowledged (`TextAckKept`). RFC 9293 section 3.10.7.4,
-FIN-WAIT-1 STATE: "In addition to the processing for the ESTABLISHED state", the row enters
-FIN-WAIT-2 only when the ACK covers our FIN; FIN-WAIT-2 has no data in flight. -/
+/-- **A row whose ACK check may advance SND.UNA**: ESTABLISHED or FIN-WAIT-1 (`TextAckKept`).
+RFC 9293 section 3.10.7.4, FIN-WAIT-1 STATE: "In addition to the processing for the ESTABLISHED
+state", the row enters FIN-WAIT-2 when the ACK covers our FIN (`ackedState`); FIN-WAIT-2 has no
+data in flight. -/
 def AdvKept (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
-  (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg ∧ FinKept c sg
+  (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg
 
 theorem AdvKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : AdvKept c sg :=
-  ⟨Or.inl h, TextAckKept.of_established h, FinKept.of_established h⟩
-
-theorem AdvKept.finKept {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
-    FinKept c sg := k.2.2
+  ⟨Or.inl h, TextAckKept.of_established h⟩
 
 theorem AdvKept.takesText {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
     TakesText c.state :=
   k.1.elim (fun h => Or.inl h) (fun h => Or.inr (Or.inl h))
 
 theorem AdvKept.kept {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
-    TextAckKept c sg := k.2.1
+    TextAckKept c sg := k.2
 
 theorem AdvKept.hasFourTuple {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
     HasFourTuple c.state := k.takesText.hasFourTuple
@@ -340,7 +341,7 @@ theorem AdvKept.not_una_iss {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c
     (hE : c.state = .Established → False) (heq : c.send.una = c.send.iss) : False := by
   rcases k.1 with h | h
   · exact hE h
-  · have hlt := (k.2.1 (by rw [h]; intro e; cases e)).1
+  · have hlt := (k.2 (by rw [h]; intro e; cases e)).1
     rw [heq] at hlt
     exact Nat.lt_irrefl _ hlt
 
