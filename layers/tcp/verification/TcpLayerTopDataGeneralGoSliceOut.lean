@@ -750,7 +750,7 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, htail⟩ := hread
-  have hst6 : c6.state = .Established := by rw [hpost.1]; exact hk.2.2.2.1.trans hest
+  have hst6 : c6.state = .Established := by rw [hpost.1]; exact (hk.2.2.2.1.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest
   obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; intro h; cases h)
   have gen : c'.generation = c.generation := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.1
   have ends : c'.ends = c.ends := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.1

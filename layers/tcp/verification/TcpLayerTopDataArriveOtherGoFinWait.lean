@@ -161,11 +161,15 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hk : AdvKept c sg := by
-    refine ⟨Or.inr hfw1, fun _ => ⟨hiu, fun a ha => ⟨fun _ => ?_, fun h2 => ?_⟩⟩⟩
+    refine ⟨Or.inr hfw1, fun _ => ⟨hiu, fun a ha => ⟨fun _ _ => ?_, fun h2 => ?_⟩⟩,
+      fun a ha _ => ?_⟩
     · rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact hnacked
     · rw [hfw1] at h2; cases h2
+    · rw [hlift] at ha
+      obtain rfl := TcpLayerArrive.ok_inj ha
+      exact hnacked
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
   have hs_le : s.clock.val ≤ s'.clock.val := by
