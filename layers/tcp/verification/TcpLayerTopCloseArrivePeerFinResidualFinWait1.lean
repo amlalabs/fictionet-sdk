@@ -985,7 +985,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         cases hf : c.send.fin with
         | Sent at' =>
           obtain ⟨hua, hmx⟩ := hflight at' hf
-          exact TcpLayerTopCloseArriveClosingGoReplies.ackedStreamOffset_eq_of_finSent
+          exact TcpLayerTopDataSend.ackedStreamOffset_eq_of_finSent
             (bufLaw laws) (runsLaw laws) htr0 hmatch0 hft hf hiu hua ((hfinpos at' hf).1 hua) hmx
             env.flight_le
         | None =>

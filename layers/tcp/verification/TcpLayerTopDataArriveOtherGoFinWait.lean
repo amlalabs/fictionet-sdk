@@ -2,6 +2,7 @@ import TcpLayerTopDataArriveQuietResidual
 import TcpLayerTopDataGeneralGoReactCongSameAckCongestion
 import TcpLayerTopDataArriveOtherGoSackEntry
 import TcpLayerTopReducedWindowCut
+import TcpLayerTopCloseArriveClosingGoClasses
 
 /-! # FIN-WAIT-1 and FIN-WAIT-2 ACKs of nothing new (`TcpLayerTopDataArriveOtherGoFinWait`)
 
@@ -20,6 +21,11 @@ from the ESTABLISHED producers, which take every state that takes text (`TakesTe
 - a SACK entry at SND.UNA (RFC 6675 section 5):
   `TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut`.
 The peer's FIN is not taken on either row (`takesText_recv_fin`).
+
+`otherGoFinWait1AdvStep_holds` proves `OtherGoFinWait1AdvStep`: a FIN-WAIT-1 advancing ACK that
+leaves our FIN unacknowledged keeps the state (`AdvKept`), so the ESTABLISHED advancing producer
+`est_adv_procOut_no_cut` applies, with the reaction from `adv_open_reaction_ok_any` (or
+`adv_fast_reaction_ok_any` in fast recovery).
 
 `fastCut_vacuous`: a slice of `other_go` whose row is in fast recovery and whose segment would cut
 for ECN-Echo is empty (`TcpLayerTopReducedWindowCut.not_eceCut_of_fast`; RFC 3168 section 6.1.2,
@@ -44,7 +50,11 @@ open TcpLayerTopDataArriveQuietResidual
   (OtherGoKeptStepOf OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
    est_same_ack_quiet_no_eceCut_procOut est_same_ack_third_procOut_from_row)
 open TcpLayerTopDataGeneralGoTakesText
-  (TakesText TextAckKept takesText_recv_fin textAckKept_of_not_advancing)
+  (TakesText TextAckKept AdvKept takesText_recv_fin textAckKept_of_not_advancing)
+open TcpLayerTopDataArriveQuietResidual
+  (FinWait1AdvSlice OtherGoFinWait1AdvStep est_adv_procOut_no_cut tail_ack_keep_of_geometry)
+open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
+open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 
 set_option autoImplicit false
 
@@ -61,6 +71,9 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hst, hverd, geom, hiu, hna, harm⟩ := hcase
+  have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
+  have hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true :=
+    fun h _ => hce_back h
   have ht : TakesText c.state := by
     rcases hst with h0 | h0
     · exact Or.inr (Or.inl h0)
@@ -132,6 +145,68 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
     exact ⟨ce && ecnOn c, _, none, _, _, u, hout⟩
 
 #print axioms otherGoFinWaitSameStep_holds
+
+/-- **The FIN-WAIT-1 advancing arm of `other_go`** (`FinWait1AdvSlice`): the ACK passes SND.UNA
+and stops short of our FIN, so the row keeps FIN-WAIT-1 (`AdvKept`); the peer's FIN is not taken
+(`takesText_recv_fin`), the history of a retained FIN from `HostReads`; then the ESTABLISHED
+advancing producer. -/
+theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
+  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    bytes netR decoded sack sack_len ce ack hcase
+    hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
+    hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
+    hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+  obtain ⟨hfw1, hverdCase, hiu, hadv, hnacked, hno_ent, hncut⟩ := hcase
+  have ht : TakesText c.state := Or.inr (Or.inl hfw1)
+  have hrfin : c.recv.fin = false :=
+    takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
+  have hk : AdvKept c sg := by
+    refine ⟨Or.inr hfw1, fun _ => ⟨hiu, fun a ha => ⟨fun _ => ?_, fun h2 => ?_⟩⟩⟩
+    · rw [hlift] at ha
+      obtain rfl := TcpLayerArrive.ok_inj ha
+      exact hnacked
+    · rw [hfw1] at h2; cases h2
+  obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
+    (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
+  have hs_le : s.clock.val ≤ s'.clock.val := by
+    rw [hclk, hrel.clock_inv.clock_eq]
+    exact TcpLayerTopDataKept.latest_le_clock l now
+  have hc_le : c.now.val ≤ s'.clock.val := by rw [hnow, hclk]
+  have hret_imp : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := by
+    rw [hrr]; intro h0; cases h0
+  obtain ⟨hseg, hbytes, _, _⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  -- The run, CE mark and verdict: accepted, or the zero-window allowance with the run at
+  -- `ce = false` (`TcpLayerTopDataArriveQuietResidual.run_ce_false`).
+  obtain ⟨ce0, hrun0, hce0, hceB0, hverd, geom⟩ := TcpLayerTopDataArriveQuietResidual.run_of_verdict_case
+    env hseg hrst hsyn hack hce hce_back hact hgo hrun hverdCase
+  obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
+  have hreact : ∀ q (optUrg : Option Nat),
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+        (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
+        m (rttOf c sg.stamps ack tv) optUrg
+        (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
+        false := by
+    subst hbts
+    obtain ⟨tailCong, tailSend, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
+      hseg hrst hsyn hack hgo hrun0 hk hrfin geom hfin hverd hbytes
+    intro q optUrg
+    by_cases hfast : c.congestion.recovery = .Fast
+    · exact TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot
+        hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
+        hlift hadv htv hfast hno_ent
+    exact TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot
+      hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
+      hlift hadv htv hfast hno_ent hncut
+  obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
+    hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
+    geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun0 hlift hadv htv hno_ent hncut hs_le hc_le
+    hreact
+  exact ⟨ce0 && ecnOn c, _, _, _, _, _, hout⟩
+
+#print axioms otherGoFinWait1AdvStep_holds
 
 /-- **The empty fast-recovery ECN-Echo cut slices of `other_go`**: an ECN-Echo on a row in fast
 recovery is no cut (`TcpLayerTopReducedWindowCut.not_eceCut_of_fast`), so a slice that implies

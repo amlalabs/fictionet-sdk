@@ -245,10 +245,11 @@ the zero-window allowance let through (RFC 9293 section 3.10.7.4, first check:
 so `c5` is `heard`'s row with only the CWR step on its ECN state. -/
 theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : c.state = .Established)
+    (env : OpenEnv lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
     (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
     (hc5 : c5 = { c3 with incarnation.ecn := tailEcn c3 sg }) :
     StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
@@ -263,8 +264,8 @@ theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have htail : tailEcn c3 sg = tailEcn c2 sg := by unfold tailEcn; rw [hagr, hecn]
   have hlast : (c3.agreed = c2.agreed) ∧ tailEcn c3 sg = tailEcn c2 sg := ⟨hagr, htail⟩
   cases hs : c3.agreed.stamps
-  · obtain ⟨hk, h1, h2, h3, h4⟩ := go_stage_rx_with_karn lwB lwE env (Or.inl hest) (ce := false)
-      (c4 := c3) hgo (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hc3 (fun h => by rw [hs] at h; cases h) (fun _ => rfl)
+  · obtain ⟨hk, h1, h2, h3, h4⟩ := go_stage_rx_with_karn lwB lwE env hest (ce := false)
+      (c4 := c3) hgo hkf1 hc3 (fun h => by rw [hs] at h; cases h) (fun _ => rfl)
       (fun h => by cases h) (fun _ => rfl)
     exact ⟨hk, h1, h2, h3, h4, hlast⟩
   · -- The ACK check keeps the receive side (`arrive_ack_with_sync_total_spec`).
@@ -294,8 +295,8 @@ theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     obtain ⟨c4, hc4, hform⟩ :=
       TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
         (eM := eM) c3 sg hlim
-    obtain ⟨hk, h1, h2, h3, h4⟩ := go_stage_rx_with_karn lwB lwE env (Or.inl hest) (ce := false)
-      (c4 := c4) hgo (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hc3 (fun _ => hc4) (fun h => by rw [hs] at h; cases h)
+    obtain ⟨hk, h1, h2, h3, h4⟩ := go_stage_rx_with_karn lwB lwE env hest (ce := false)
+      (c4 := c4) hgo hkf1 hc3 (fun _ => hc4) (fun h => by rw [hs] at h; cases h)
       (fun h => by cases h) (fun _ => rfl)
     -- `note_timestamp` writes only TS.Recent and its time, which `StageKeep` does not read.
     have hc4' : c4 = c3 ∨ ∃ (v : U32) (t : U64), c4 =
@@ -553,6 +554,150 @@ theorem go_stage_mask (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     split
     · exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece h4mask
     · exact h4mask
+
+/-- `go_stage_mask` for a segment the receive test did not accept (`go_stage_rx_untaken`): the
+row after the ECN steps is `heard`'s with only the CWR step on its ECN state, and its cold mask
+is sound. -/
+theorem go_stage_mask_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c3 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
+    (hc5 : c5 = { c3 with incarnation.ecn := tailEcn c3 sg }) :
+    ColdMaskSound c5 := by
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', -, hout, hin⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  have h2mask := (hin hrange).1
+  obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
+  rw [hc3] at hc3'
+  obtain rfl := TcpLayerArrive.ok_inj hc3'
+  have h3mask : ColdMaskSound c3 := by rw [hc3eq]; exact h2mask
+  rw [hc5]
+  unfold tailEcn
+  split
+  · exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece h3mask
+  · exact h3mask
+
+/-- `go_stage_rx_with_karn` with the stages as `aogw_go_tail` reads them for any verdict
+`isAcc` of the receive test: acceptable, as there; not acceptable (the zero-window allowance),
+`go_stage_rx_untaken`. -/
+theorem go_stage_rx_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c3 c4 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce isAcc : Bool}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
+    (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
+    (hc4a : isAcc = true → c3.agreed.stamps = .On →
+      arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
+    (hc4b : (isAcc = true → c3.agreed.stamps = .Off) → c4 = c3)
+    (hc5a : isAcc = true → ce = true → c4.agreed.ecn = .On →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
+    (hc5b : (isAcc = true → ce = true → c4.agreed.ecn = .Off) →
+      c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) :
+    StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
+      receiveSettings c5 = receiveSettings c ∧ c5.karn = c2.karn ∧ ColdMaskSound c5 := by
+  cases hA : isAcc
+  · have h43 : c4 = c3 := hc4b (fun h => by rw [hA] at h; cases h)
+    subst h43
+    have h5 : c5 = { c4 with incarnation.ecn := tailEcn c4 sg } :=
+      hc5b (fun h => by rw [hA] at h; cases h)
+    obtain ⟨k1, k2, k3, k4, k5, -, -⟩ := go_stage_rx_untaken lwB lwE env hest hgo hkf1 hc3 h5
+    exact ⟨k1, k2, k3, k4, k5, go_stage_mask_untaken lwB lwE env hgo hc3 h5⟩
+  · obtain ⟨k1, k2, k3, k4, k5⟩ := go_stage_rx_with_karn lwB lwE env hest hgo hkf1 hc3
+      (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) (fun h => hc5b (fun _ => h))
+    exact ⟨k1, k2, k3, k4, k5, go_stage_mask lwB lwE env hgo hc3 (hc4a hA)
+      (fun hs => hc4b (fun _ => hs)) (hc5a hA) (fun h => hc5b (fun _ => h))⟩
+
+/-- The receive checks of an open row for a segment acceptable or let through by the zero-window
+allowance (`AcceptOrZeroWindow`): no missing TSopt, the checks pass, and the receive test's
+answer is `rxInWin`. -/
+theorem go_checks_any {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {ce : Bool}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hverd : AcceptOrZeroWindow c seg ce) :
+    missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg ∧
+      (∀ L W isAcc, arrive.segment_length sg = ok L →
+        conn.Conn.receive_window iR iM eR eM c = ok W →
+        arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = rxInWin c seg) := by
+  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq'] at this; exact this
+  obtain ⟨hmiss, hrej⟩ := acceptOrZeroWindow_checks hverd
+  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
+  have hAcc : ∀ L W isAcc, arrive.segment_length sg = ok L →
+      conn.Conn.receive_window iR iM eR eM c = ok W →
+      arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = rxInWin c seg := by
+    intro L W isAcc hL hW hacc
+    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+    rw [hW] at hW'
+    obtain rfl := TcpLayerArrive.ok_inj hW'
+    exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
+  refine ⟨hm', ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩, hAcc⟩
+  rcases hverd with h0 | ⟨-, -, hw0, hseq⟩
+  · left
+    rw [hAcc L W isAcc hL hW hacc]
+    exact rxInWin_of_accept h0
+  · right
+    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+    rw [hW] at hW'
+    obtain rfl := TcpLayerArrive.ok_inj hW'
+    exact (zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
+
+/-- The Timestamps step as `aogw_go_tail_any` reads it: skipped (`c4 = c3`), or run on an
+acceptable segment with Timestamps on. -/
+theorem stage_ts_any {c3 c4 : conn.Conn B E} {sg : arrive.Seg} {isAcc : Bool}
+    (hc4a : isAcc = true → c3.agreed.stamps = .On →
+      arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
+    (hc4b : (isAcc = true → c3.agreed.stamps = .Off) → c4 = c3) :
+    c4 = c3 ∨ (c3.agreed.stamps = .On ∧ isAcc = true ∧
+      arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4) := by
+  cases hs : c3.agreed.stamps
+  · exact Or.inl (hc4b (fun _ => hs))
+  · cases hI : isAcc
+    · exact Or.inl (hc4b (fun h => by rw [hI] at h; cases h))
+    · exact Or.inr ⟨rfl, rfl, hc4a hI hs⟩
+
+/-- The CE step as `aogw_go_tail_any` reads it: the CE mark taken (acceptable, CE, ECN on), or
+only the CWR step on the ECN state. -/
+theorem stage_ecn_any {c4 c5 : conn.Conn B E} {sg : arrive.Seg} {isAcc ce : Bool}
+    (hc5a : isAcc = true → ce = true → c4.agreed.ecn = .On →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
+    (hc5b : (isAcc = true → ce = true → c4.agreed.ecn = .Off) →
+      c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) :
+    (isAcc = true ∧ ce = true ∧ c4.agreed.ecn = .On ∧
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5) ∨
+    ((isAcc = true → ce = true → c4.agreed.ecn = .Off) ∧
+      c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) := by
+  by_cases h : isAcc = true ∧ ce = true ∧ c4.agreed.ecn = .On
+  · exact Or.inl ⟨h.1, h.2.1, h.2.2, hc5a h.1 h.2.1 h.2.2⟩
+  · have hoff : isAcc = true → ce = true → c4.agreed.ecn = .Off := by
+      intro hA hc
+      cases he : c4.agreed.ecn
+      · rfl
+      · exact absurd ⟨hA, hc, he⟩ h
+    exact Or.inr ⟨hoff, hc5b hoff⟩
 
 end Slice
 
