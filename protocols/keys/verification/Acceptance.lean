@@ -1,6 +1,6 @@
 import RfcAcceptance
 import KeysChecks
-import KeysProperties
+import Keys.Facts.Core
 import KeysParse
 
 /-! # RFC acceptance: private keys

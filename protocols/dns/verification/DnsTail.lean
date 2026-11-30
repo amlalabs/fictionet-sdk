@@ -1,7 +1,7 @@
 import FictionetProtoDns
 import Library
-import DnsProtoSpec
-import DnsWire
+import Dns.Facts.ProtoSpec
+import Dns.Facts.Wire
 import DnsName
 import DnsFraming
 

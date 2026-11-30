@@ -1,7 +1,7 @@
 import RfcFormTcp
 import TcpProtoSpec.Lookup
 import AddressesRoutes
-import IpHostPaths
+import Ip.Facts.HostPaths
 
 /-! # `rfc/tcp` read as core's `Rfc`, for a whole host
 

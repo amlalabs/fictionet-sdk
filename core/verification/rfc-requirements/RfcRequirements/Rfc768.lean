@@ -1,10 +1,10 @@
 import RfcRequirements.Command
-import IpTransport
-import SocketsSpec
+import Ip.Facts.Transport
+import Sockets.Spec.Core
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
-import UdpHostSpec
-import UdpProtoSpec
+import Udp.Facts.HostSpec
+import Udp.Facts.ProtoSpec
 
 /-! # RFC 768
 

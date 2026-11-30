@@ -3,7 +3,7 @@ module
 public import JsonProofs.Base64Rfc
 public import JsonProofs.Base64Refines
 public import FictionetProtoJose.Groups.indexed_JsonBase64
-public import JoseSatisfiable
+public import Jose.Witnesses.Fixtures
 import all JsonProtoSpec.Base64
 
 /-!

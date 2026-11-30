@@ -1,5 +1,6 @@
 import X509Codec
-import X509CrlSpec
+import X509.Spec.Crl
+import X509.Facts.ProtoSpec
 
 /-!
 # More translated identifier checks meet RFC 5280

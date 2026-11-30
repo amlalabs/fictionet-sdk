@@ -1,5 +1,5 @@
 import FictionetProtoHttp2Pz
-import Http2ProtoSpec
+import Http2.Facts.Core
 import CodecMeaning.Equality
 import PzBe
 

@@ -1,5 +1,5 @@
 import RfcRefines
-import RouterDoNothing
+import Router.Witnesses.Spec
 
 /-! # `rfc/router` read as core's `Rfc`
 

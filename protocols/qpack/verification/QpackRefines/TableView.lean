@@ -1,6 +1,6 @@
 module
 
-public import QpackDecodeSpec.Table
+public import Qpack.Facts.DecodeTable
 public import HpackDecodeSpec
 public import HpackRefines.Evict
 

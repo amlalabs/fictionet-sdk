@@ -1,5 +1,5 @@
 import ModbusRfc
-import ModbusRoundTrip
+import Modbus.Facts.RoundTrip
 
 /-! # Write Multiple Coils, written ([APP] 6.11)
 

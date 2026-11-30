@@ -7,7 +7,7 @@ import DnsNameRun
 import DnsData
 import DnsMessage
 import DnsRows
-import DnsSatisfiable
+import Dns.Facts.Satisfiable
 import DnsEncoder
 import DnsEncRows
 

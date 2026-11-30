@@ -1,7 +1,7 @@
 import RfcAcceptance
 import Refines.Top
 import Refines.Numbered
-import PrefixIntProperties
+import PrefixInt.Facts.Core
 
 /-! # RFC acceptance of the prefix integer codec
 

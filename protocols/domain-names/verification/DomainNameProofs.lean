@@ -1,7 +1,7 @@
 module
 
 public import FictionetProtoDomainNames
-public import DomainNames
+public import DomainNames.Facts.Part
 
 @[expose] public section
 

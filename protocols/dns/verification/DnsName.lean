@@ -1,6 +1,6 @@
 import FictionetProtoDns
 import Library
-import DnsProtoSpec
+import Dns.Witnesses.ProtoSpec
 
 /-! # A name field: the translated scan against the RFC spec's `decodeName`
 

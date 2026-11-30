@@ -1,5 +1,5 @@
 import FictionetProtoMptcp
-import MptcpProtoSpec
+import Mptcp.Facts.Core
 
 /-! # The MPTCP option buffer and its readers
 

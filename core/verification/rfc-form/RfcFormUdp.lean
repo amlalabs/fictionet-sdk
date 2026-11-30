@@ -1,5 +1,5 @@
 import RfcRefines
-import UdpHostSpec
+import Udp.Facts.HostSpec
 
 /-! # `rfc/udp` read as core's `Rfc`
 

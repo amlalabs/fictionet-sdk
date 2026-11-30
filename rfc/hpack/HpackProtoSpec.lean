@@ -1,6 +1,6 @@
 module
 
-public import HuffmanProtoSpec
+public import Huffman.Facts.ProtoSpec
 
 @[expose] public section
 
