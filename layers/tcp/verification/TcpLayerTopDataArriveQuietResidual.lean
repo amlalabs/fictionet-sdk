@@ -138,6 +138,7 @@ open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

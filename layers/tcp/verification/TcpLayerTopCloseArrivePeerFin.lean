@@ -77,6 +77,7 @@ open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickRelOut
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

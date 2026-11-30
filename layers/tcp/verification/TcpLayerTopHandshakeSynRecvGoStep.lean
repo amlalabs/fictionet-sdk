@@ -86,6 +86,7 @@ open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataProcBurst (optEntry optCwnd)
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoStep

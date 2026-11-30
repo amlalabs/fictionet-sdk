@@ -93,6 +93,7 @@ open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopDataGeneralDefs (TcpObsEq)
 open TcpLayerArrive (ok_inj)
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynSent

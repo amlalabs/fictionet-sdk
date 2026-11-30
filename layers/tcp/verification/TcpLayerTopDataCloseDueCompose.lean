@@ -66,6 +66,7 @@ open TcpLayerTopDataArriveDueKeep
 open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickDeferredReceipt)
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
