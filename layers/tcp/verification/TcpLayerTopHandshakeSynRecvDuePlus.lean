@@ -383,8 +383,18 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
       else a' = rowI.ack_owed ∧ at' = rowI.timers.ack)
     (hrow1 : row1 = { rowI with
       incarnation.ack_owed := a',
-      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
+      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
+    (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     RowRecords lwE row1 inc := by
+  -- SYN-RECEIVED runs no persist timer (`RowReads.syn_timers_quiet`): the tail keeps it FAR
+  have hptR : pt' = row.timers.persist := by
+    have hper0 := (old.2.1.syn_timers_quiet (Or.inr hsr)).2.1
+    rcases hpt with h | h
+    · rw [h, hper0]
+    · rw [h]
+      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      · rfl
+      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hstI : rowI.state = row.state := (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
   have hst1 : row1.state = .SynReceived := by
     have : row1.state = rowI.state := by rw [hrow1]
@@ -432,10 +442,25 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
         rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
         · rfl
         · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+  -- SYN-RECEIVED runs no delayed ACK timer either, so the tick's ACK arm is not due
+  have hq := old.2.1.syn_timers_quiet (Or.inr hsr)
+  have hatR : at' = row.timers.ack := by
+    have hnot : ¬ (rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val) := by
+      rw [hackI_timer, hq.1]; exact fun h => Nat.lt_irrefl _ h.2
+    have h2 := hack_s
+    rw [ite_eq_right hnot] at h2
+    rw [h2.2, hackI_timer]
+  have hprobesI : rowI.probes_unanswered = row.probes_unanswered := by
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hsynT : TcpLayerTopRowReads.SynTimersQuiet row1 := fun _ => by
+    rw [hrow1]
+    exact ⟨hatR.trans hq.1, hptR.trans hq.2.1, hprobesI.trans hq.2.2⟩
   subst hrow1
   rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
   all_goals try rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
-  all_goals apply rowRecords_of_append_finAckOwed (es := []) old
+  all_goals apply rowRecords_of_append_finAckOwed (es := []) (synTimers := fun _ => hsynT) old
   all_goals first
     | exact fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)
     | exact fun u => u.of_same id rfl rfl rfl rfl rfl
@@ -468,7 +493,8 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
       else a' = rowI.ack_owed ∧ at' = rowI.timers.ack)
     (hrow1 : row1 = { rowI with
       incarnation.ack_owed := a',
-      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
+      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
+    (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     LastRecords lwE row1 L := by
   have hst : row1.state = row.state := by
     rw [hrow1]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
@@ -483,7 +509,7 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
     · exact hle_now
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hle_now
   exact old.of_kept (ReopenKept.of_same hst hreop (now := nowLe))
-    (fun _ _ r => rowRecords_synRecv_calm_tick r hsr hle_now hk hack_s hrow1)
+    (fun _ _ r => rowRecords_synRecv_calm_tick r hsr hle_now hk hack_s hrow1 hpt)
 
 /-! ## Section 3: `RowRecords` across a `SYN-RECEIVED` RTO backoff -/
 
@@ -2006,7 +2032,8 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
         recordsInv_of_tickFrame hRec frame hslot currentSlot (fun _ _ => rfl)
           (fun old => by
             rw [recordId_of_generation hgenEq]
-            exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail)
+            exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail
+              (by split at hpers_s <;> simp [hpers_s]))
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by
@@ -2550,7 +2577,8 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
       recordsInv_of_tickFrame hRec frame hslot currentSlot (fun _ _ => rfl)
         (fun old => by
           rw [recordId_of_generation hgenEq]
-          exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail)
+          exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail
+            (by split at hpers_s <;> simp [hpers_s]))
     have state' : row1.state = .SynReceived := hstEq.trans hsr
     have closedFalse : closed = false := by
       cases closed with
