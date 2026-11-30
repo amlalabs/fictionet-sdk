@@ -319,7 +319,7 @@ theorem AdvKept.takesText {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c s
   k.1.elim (fun h => Or.inl h) (fun h => Or.inr (Or.inl h))
 
 theorem AdvKept.kept {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
-    TextAckKept c sg := k.2
+    TextAckKept c sg := k.2.1
 
 theorem AdvKept.hasFourTuple {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
     HasFourTuple c.state := k.takesText.hasFourTuple
