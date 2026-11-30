@@ -714,4 +714,6 @@ theorem not_sentOnce_of_outstanding {M : Type} (a : Agreed) (net : Network) (cfg
   rw [ho] at this
   cases this
 
+#print axioms not_sentOnce_of_outstanding
+
 end TcpLayerTopRowRecoveryKarnOnce

@@ -2794,12 +2794,12 @@ theorem karnUnsampled_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
       (seq < row.send.max.val ∧
           (∃ y', retransmits inc.agreed (proj (entries inc.log)) tx.seg y' = true) ∧
           ¬ sentOnce inc.agreed (entries inc.log ++ [.sent tx more]) (entries inc.log).length tx) ∨
-        (row'.karn = row.karn ∧ (0 < tx.seg.segLen → row.karn.active = true)) ∨
+        (row'.karn = row.karn ∧ (0 < tx.seg.segLen → row.karn.active = true) ∧
+          (∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
+            occupies tx.seg (UInt32.ofNat y) = true → row.send.max.val ≤ y)) ∨
         (row.karn.active = false ∧ row'.karn.active = true ∧
           occupies tx.seg (UInt32.ofNat (row'.karn.seq.val - 1)) = true))
-    (markEnd : row.karn.active = true → row.karn.seq.val ≤ row.send.max.val)
-    (newOnly : ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
-      occupies tx.seg (UInt32.ofNat y) = true → row.send.max.val ≤ y) :
+    (markEnd : row.karn.active = true → row.karn.seq.val ≤ row.send.max.val) :
     KarnUnsampled row' inc' := by
   intro f off i s n his hss hsoi hlen hne
   have hcase := karn off
@@ -2836,7 +2836,7 @@ theorem karnUnsampled_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     rw [last] at his
     simp only [Option.some.injEq, Entry.sent.injEq] at his
     obtain ⟨rfl, rfl⟩ := his
-    rcases hcase with ⟨_, _, notOnce⟩ | ⟨kept, active⟩ | ⟨_, act', occ⟩
+    rcases hcase with ⟨_, _, notOnce⟩ | ⟨kept, active, newOnly⟩ | ⟨_, act', occ⟩
     · exact absurd hsoi notOnce
     · have act := active hlen
       refine ⟨by rw [kept]; exact act, fun y hy1 hy2 hyocc hlt' => ?_⟩
