@@ -2656,7 +2656,8 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7,
           fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
           by
-            rw [hinc'_ent, hinc'_proto, TcpLayerTopInv.lro_snoc_other _ _ (.icmp _ _) trivial,
+            rw [hinc'_ent, hinc'_proto, TcpLayerTopInv.MarkerCovers,
+              TcpLayerTopInv.lro_snoc_other _ _ (.icmp _ _) trivial,
               TcpLayerTopInv.sentNew_snoc_other _ _ (.icmp _ _) (fun _ _ h => by cases h)]
             exact e10⟩
         rw [hinc'_ent] at hi0 hmay hnr hc0 hnt ⊢
@@ -3691,7 +3692,7 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           by rw [hinc'_ent, reducedThisWindow_append2_icmp_report]; exact e7,
           fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
           by
-            rw [hinc'_ent, hinc'_proto, lastReductionOffset_append2_icmp_report,
+            rw [hinc'_ent, hinc'_proto, TcpLayerTopInv.MarkerCovers, lastReductionOffset_append2_icmp_report,
               sentNew_append2_icmp_report]
             exact e10⟩
         rw [hinc'_ent] at hi0 hmay hnr hc0 hnt ⊢
@@ -4840,7 +4841,8 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           by rw [hinc'_ent, reducedThisWindow_append2_icmp_cong _ _ _ _ _ _ hpc_now]; exact e7,
           fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
           by
-            rw [hinc'_ent, hinc'_proto, lastReductionOffset_append2_icmp_cong _ _ _ _ _ _ hpc_now,
+            rw [hinc'_ent, hinc'_proto, TcpLayerTopInv.MarkerCovers,
+              lastReductionOffset_append2_icmp_cong _ _ _ _ _ _ hpc_now,
               sentNew_append2_icmp_cong]
             exact e10⟩
         rw [hinc'_ent] at hi0 hmay hnr hc0 hnt ⊢

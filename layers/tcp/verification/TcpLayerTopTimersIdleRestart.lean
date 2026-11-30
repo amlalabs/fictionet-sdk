@@ -2443,7 +2443,10 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       rw [rtoAtReaction_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv hilt]
       exact h2
     · rw [hlro, hsn_s]
-      exact ⟨e9, e10⟩
+      exact ⟨e9, e10.1, fun g off hoff => by
+        rw [hlro] at hoff
+        rw [hsn_s]
+        exact e10.2 g off hoff⟩
   case karnF =>
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
     dsimp only [Fld.holds] at h ⊢
@@ -3323,7 +3326,14 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
                 hframe.recovery hframe.recover (by rw [hframe.send])
           case cwnd_le_largest =>
               exact TcpLayerTopRowReads.cwndLeLargest_of_lower hOldRec.2.1.cwnd_le_largest
-                hframe.state (Nat.le_of_lt hframe.cwnd_lt) hframe.ssthresh),
+                hframe.state (Nat.le_of_lt hframe.cwnd_lt) hframe.ssthresh
+          case mss_pos =>
+              exact TcpLayerTopRowReads.mssPos_of_kept hOldRec.2.1.mss_pos
+                (fun h => hframe.state ▸ h) hframe.mss
+          case iss_guard =>
+              exact TcpLayerTopRowReads.issGuard_of_restart hOldRec.2.1.iss_guard hOldRec.2.1.mss_pos
+                hframe.state (by rw [hframe.send]) (by rw [hframe.ecn]) (by rw [hframe.ecn]) hframe.mss
+                (Or.inr hframe.cwnd_iw)),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])

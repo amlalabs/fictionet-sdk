@@ -947,6 +947,64 @@ theorem PathMtuWindow.synRecv_cap {B E : Type} {row : conn.Conn B E} {mss cwnd :
     rw [e, heq]
     exact ⟨hiw, id⟩
 
+/-- A cut SMSS is positive: the written path MSS `min path (room - ip - 20)` stays above 12
+(`path_mtu_preserves_floor`) and the options are at most 12, so a cut SMSS
+`room - ip - 20 - options` below the old one is at least 1. -/
+theorem cut_mss_pos {pm cm path mss room ip options : Nat}
+    (hp : pm = min path (room - ip - 20)) (hc : cm = min mss (room - ip - 20 - options))
+    (ho : options ≤ 12) (floor : 12 < pm) : cm < mss → 0 < cm := by
+  omega
+
+/-- A window of at most the new SMSS after the path MSS update came from a window of at most the
+old SMSS, for a SYN-RECEIVED row or a row at SND.UNA = ISS whose lowered SMSS is positive: a larger
+window becomes `min cwnd (initialWindow mss)`, and `mss < initialWindow mss` for `0 < mss`. -/
+theorem PathMtuWindow.small_of_small {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
+    (hsr : row.state = .SynReceived ∨ row.send.una = row.send.iss)
+    (hpos : mss.val < row.congestion.mss.val → 0 < mss.val)
+    (hsmall : cwnd.val ≤ mss.val) :
+    row.congestion.cwnd.val ≤ row.congestion.mss.val := by
+  have lt_iw : ∀ m : Nat, 0 < m → m < initialWindow m := by
+    intro m hm
+    unfold initialWindow initialWindowSegments
+    split
+    · omega
+    · split <;> omega
+  by_cases hlt : mss.val < row.congestion.mss.val
+  · have w1 := w.1 ⟨hsr, hlt⟩
+    refine Classical.byContradiction fun hc => ?_
+    have e := w1.2 (Nat.lt_of_not_le hc)
+    have hp := lt_iw _ (hpos hlt)
+    rw [e] at hsmall
+    omega
+  · have e := w.2 (fun h => hlt h.2)
+    have heq : mss.val = row.congestion.mss.val := by omega
+    rw [e] at hsmall
+    omega
+
+/-- A window above one SMSS stays above the new SMSS across the path MSS update: a lowered SMSS
+with the window following it gives `min cwnd (initialWindow mss)`, above `mss` for `0 < mss`;
+otherwise the window is kept and the SMSS does not grow. -/
+theorem PathMtuWindow.wide_of_wide {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
+    (hpos : mss.val < row.congestion.mss.val → 0 < mss.val)
+    (wide : row.congestion.mss.val < row.congestion.cwnd.val) : mss.val < cwnd.val := by
+  have lt_iw : ∀ m : Nat, 0 < m → m < initialWindow m := by
+    intro m hm
+    unfold initialWindow initialWindowSegments
+    split
+    · omega
+    · split <;> omega
+  by_cases lowering : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
+      mss < row.congestion.mss
+  · have e := (w.1 lowering).2 wide
+    have hlt : mss.val < row.congestion.mss.val := lowering.2
+    have hp := lt_iw _ (hpos hlt)
+    rw [e]
+    omega
+  · rw [w.2 lowering]
+    omega
+
 private def pathMtuLower {B E : Type} (row : conn.Conn B E)
     (pathMss sendMss mss : U64) (owes : Bool) : Result (conn.Conn B E) := do
   let (st, syn) ←

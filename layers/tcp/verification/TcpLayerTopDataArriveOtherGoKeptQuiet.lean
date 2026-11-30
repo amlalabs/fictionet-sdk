@@ -649,10 +649,12 @@ theorem peerFin_est_kept_quiet_procRowOk
   have hecn' : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     have h0 := TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_quiet_tail (u := u)
+      (hsyn' := by rw [hcw_st]; intro h; cases h) (hsfin := hfin_none)
       (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (bufLaw laws) (runsLaw laws)
       env hmatch0
       hseg hsyn hgo hest hfin hnoadv htk.send htk.agreed tecn hrt_k hc2est hiu rfl rfl rfl hready
       hrb.ecn_off_quiet (fun _ first => htext0 first.1) (fun cut => (hncut cut).elim) hrecKept
+      htk.congestion (hrec.2.1.cwnd_le_largest hft).1
     rw [decide_eq_false hncut] at h0
     rw [hes_u]
     exact h0

@@ -3898,6 +3898,41 @@ private theorem rowPendingReports_r1_mem {B E : Type} (row : conn.Conn B E) (r0 
     cases row.reports.r1 <;> cases row.reports.close <;>
     simp <;> tauto
 
+/-- The marker after `backoff_waiting_first` (layers/tcp/src/output.rs:1810,
+`TcpLayerTier1.waitingFirstReducedUntil`) covers the data end and ISS + 1
+(`MarkerCovers`, RFC 3168 section 6.1.2): a timeout before any data counts as
+this window's reduction, so with SND.UNA = ISS and SND.MAX = ISS (the first
+SYN or SYN,ACK deferred) the marker is ISS + 1, the window the SYN opens, and
+otherwise it is SND.MAX, past ISS (`TcpLayerTier1.eceDataEnd_le_max`). -/
+theorem waitingBackoff_marker_covers {B E : Type} (row : conn.Conn B E)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una.val ≤ row.send.max.val)
+    (hlim : row.send.max.val < seq.LIMIT.val) :
+    max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+      (TcpLayerTier1.waitingFirstReducedUntil row.send
+        (decide (row.send.una = row.send.iss))).val := by
+  have hde := TcpLayerTier1.eceDataEnd_le_max row.send
+  have hL : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  unfold TcpLayerTier1.waitingFirstReducedUntil
+  split
+  · rename_i hs
+    have hu : row.send.una = row.send.iss := of_decide_eq_true hs
+    have huv : row.send.una.val = row.send.iss.val := by rw [hu]
+    split
+    · rename_i hmi
+      have hmv : row.send.max.val = row.send.iss.val := by rw [hmi]
+      rw [core.num.U64.saturating_add_val_eq]
+      have hmx : UScalar.max .U64 = 2 ^ 64 - 1 := by
+        rw [UScalar.max_def]; simp [UScalarTy.numBits]
+      have h1 : (1#u64).val = 1 := rfl
+      rw [hmx, h1]
+      exact Nat.max_le.mpr ⟨by omega, by omega⟩
+    · rename_i hmi
+      have hne : row.send.max.val ≠ row.send.iss.val := fun h => hmi (UScalar.eq_of_val_eq h)
+      exact Nat.max_le.mpr ⟨hde, by omega⟩
+  · rename_i hs
+    have hne : row.send.una.val ≠ row.send.iss.val := fun h => hs (decide_eq_true (UScalar.eq_of_val_eq h))
+    exact Nat.max_le.mpr ⟨hde, by omega⟩
+
 private theorem deferred_backoff_rmi
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {l : List (CallsEv Msg)} {nm : Nat} {p}
@@ -3911,6 +3946,7 @@ private theorem deferred_backoff_rmi
       (lossEpisode inc.agreed (entries inc.log)).1 = none)
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hlim : row.send.max.val < seq.LIMIT.val)
     (hdef : row.retrans.first_handoff = .Deferred)
     (hle : row.now.val ≤ now.val) (hpair : p = inc.pair)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
@@ -4048,7 +4084,7 @@ private theorem deferred_backoff_rmi
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _⟩ := hm.ecn_sync four
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _, _⟩ := hm.ecn_sync four
     have markerBound := TcpLayerTier1.waitingFirstReducedUntil_le_ceiling
       row.send (decide (row.send.una = row.send.iss))
     have hprotoEq : (Inc.appendOwn inc (List.map Ev.entry (waitingBackoffEntries row now))).proto = inc.proto := hproto'
@@ -4059,7 +4095,8 @@ private theorem deferred_backoff_rmi
         rw [hwb]
         exact reductionWindow_at_sent
           ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
-            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound⟩
+            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound
+          (waitingBackoff_marker_covers row hiss (by rw [huna]) hlim)⟩
     intro _ i x m hi _ _ _ _ _ _ _ hnoTe
     have hilt : i < (entries inc.log).length := by
       by_contra hge
@@ -4371,6 +4408,11 @@ private theorem deferred_backoff_rowRecords
       rw [hdef] at none
       cases none
     case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna)
+    case iss_guard =>
+      -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1
+      refine TcpLayerTopRowReads.issGuard_of_max g_hold ?_
+      rw [hwf.ecn, hwf.send]
+      exact TcpLayerTopRowReads.max_le_waitingFirst _ _
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]
@@ -4681,7 +4723,7 @@ private theorem deferred_backoff_branch
     have hmarkedSend : marked.send = row.send := by
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.send
     have hrm1 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row1 inc' :=
-      deferred_backoff_rmi hm hbounds hcongClean hft hntw hiss huna hdef hle hpair
+      deferred_backoff_rmi hm hbounds hcongClean hft hntw hiss huna h5 hdef hle hpair
         hrec horig htr0 hno' hproto' hwf (by rw [hrtoVal, hmarkedRtt])
         (by rw [hssVal, hmarkedRtt, hmarkedSend]) hkeepFromLe
     have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut

@@ -1434,6 +1434,31 @@ theorem urgentEndOffset_le_written (tr : List (Entry Msg)) (off : Nat)
     simp only [he] at hb
     exact hacc b hb
 
+/-- The incarnation a row matches is its record's last: every earlier one has
+ended (`Linked`, `ended_of_dropLast`), and a matched one has not (`not_ended`). -/
+theorem last_of_matched {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {rb : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hmem : inc ∈ cs nm) :
+    (cs nm).getLast? = some inc := by
+  have hlinked := (reads.1 nm hm.in_names).2.1
+  have hend := TcpLayerTopTimersTickFrameLog.ended_of_dropLast none (cs nm) hlinked
+  have hne : cs nm ≠ [] := List.ne_nil_of_mem hmem
+  rw [← List.dropLast_append_getLast hne] at hmem
+  rcases List.mem_append.1 hmem with h | h
+  · have h1 := hend inc h
+    rw [hm.not_ended] at h1
+    cases h1
+  · rw [List.mem_singleton] at h
+    rw [h]
+    conv_lhs => rw [← List.dropLast_append_getLast hne]
+    simp
+
 /-- `seat_syn_iss` (plus bumping `now` to `eff`) preserves `RowMatchesInc` via
 `TcpLayerTopFrame.rowMatchesInc_row_step` when the unsent SYN row has clean
 `ecn.reduced_until` and a send-buffer length within `U64.max - seq.LIMIT`. -/
@@ -1452,6 +1477,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
     (hNow : row.now.val ≤ eff.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
+    (hNoRed : lastReductionOffset inc.agreed (entries inc.log) = none)
     (hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
     (hPassive : row.state = .SynReceived →
       row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
@@ -1591,7 +1617,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
         iss := start, una := start, next := start, max := start, wl2 := start }).val = start.val := by
       rw [TcpLayerTier1.eceDataEnd_of_not_sent (send := { row.incarnation.send with
         iss := start, una := start, next := start, max := start, wl2 := start }) hFinNotSent]
-    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e9, ?_, ?_⟩
+    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e9, ?_, ?_, ?_⟩
     · intro hbad
       change start.val < row.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd { row.incarnation.send with
         iss := start, una := start, next := start, max := start, wl2 := start }).val ≤
@@ -1607,6 +1633,10 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       omega
     · change row.ecn.reduced_until.val ≤ max start.val (start.val + 1)
       exact (show row.ecn.reduced_until.val ≤ start.val by omega).trans (Nat.le_max_left _ _)
+    · -- No reduction is logged before the first SYN goes out.
+      intro _ off hoff
+      rw [hNoRed] at hoff
+      cases hoff
   case owed_sync =>
     intro hft r hr
     rcases hm.owed_sync hft r hr with h1 | h2 | ⟨h3, _⟩
@@ -1745,6 +1775,8 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
     (hClk : clk.val ≤ eff.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
+    (hNoRed : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      lastReductionOffset inc.agreed (entries inc.log) = none)
     (hUrg : ∀ (_inc : Inc Msg), row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
     (hReopen : row.reopen.from_tw = true →
       lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
@@ -1779,7 +1811,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc hmem
     rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
     exact rmi_seat_syn_iss ha.2.2 trace.1 trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
-      hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hUrg inc) hPassive hEq
+      hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
   have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
     obtain ⟨_, _, _, _, _, _, hS, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
