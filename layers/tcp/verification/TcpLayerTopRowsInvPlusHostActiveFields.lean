@@ -250,6 +250,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       exact TcpLayerTopRowReads.cwndLeLargest_of_le hr'_cwL hr'_ssL
     case mss_pos =>
       exact fun _ => hr'_mpos
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by
+        change row'.congestion.recovery ≠ .Timeout; rw [hr'_recovery]; exact fun e => nomatch e)
     case syn_sent_timeout =>
       -- the opened row starts outside recovery
       exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_not_timeout (by

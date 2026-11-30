@@ -5256,6 +5256,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         (tx.seg.isSyn = true → row.send.next = row.send.iss) ∧
         (row'.send.next = row'.send.iss → row.send.next = row.send.iss ∧ tx.seg.isSyn = false))
     (hrto : TcpLayerTopRowReads.RtoArmed row')
+    (htimer_cursor : TcpLayerTopRowReads.TimeoutResendCursor row')
     -- the segment's SYN bit is the plan's (`outgoing_wire_facts`)
     (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
     -- `plan_syn_received` (`TcpLayerTopRowReadsSynRecvMax.plan_synRecv_shape`): no text, and
@@ -5354,6 +5355,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
   refine
     { ka_off_probes := hka_off
       tw_probes_zero := htw_pr
+      timer_resend_cursor := htimer_cursor
       ecn_off_quiet := fun hft' hoff' => by
         have hft0 : HasFourTuple row.state := by
           change HasFourTuple row'.incarnation.state at hft'

@@ -295,6 +295,124 @@ theorem finMask_testBit (f : U8) :
   | true => rw [hb] at h1; simp only [↓reduceIte] at h1; apply bne_iff_ne.mpr; intro hc; rw [hc] at h1; cases h1
   | false => rw [hb] at h1; simp only [Bool.false_eq_true, ↓reduceIte] at h1; apply bne_eq_false_iff_eq.mpr; exact UScalar.eq_of_val_eq h1
 
+/-- The SYN/FIN-mask SYN bit set means the SYN bit of the flags is set. -/
+theorem synMask_ne (f : U8)
+    (h : (((f &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true) :
+    (f &&& arrive.SYN) ≠ 0#u8 := by
+  intro h0
+  have hv := congrArg UScalar.val h0
+  rw [UScalar.val_and] at hv
+  apply (bne_iff_ne.mp h)
+  apply UScalar.eq_of_val_eq
+  rw [UScalar.val_and, UScalar.val_and, UScalar.val_or]
+  have hs : (arrive.SYN : U8).val = 2 := by simp [arrive.SYN]
+  have hf : (arrive.FIN : U8).val = 1 := by simp [arrive.FIN]
+  rw [hs] at hv
+  rw [hs, hf, Nat.land_assoc, show ((2 : Nat) ||| 1) &&& 2 = 2 from rfl, hv]
+
+/-- **`RowReads.timer_resend_cursor` across the emit** (`TcpLayerTopTimersTickRtoOk.timer_resend_cursor_sent`).
+In timeout recovery no resend is owed, so the plan starts at SND.NXT (`PlanStart`); a segment that
+ends below SND.MAX goes with an open window or carries a SYN: text within the window from SND.UNA
+needs one, a persist probe or Limited Transmit starts at SND.MAX, and a FIN alone is the last
+octet of the queue (the FIN position is the end of the send buffer, `send_max_le_buf`). -/
+theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+    TcpLayerTopRowReads.TimeoutResendCursor row' := by
+  intro _ t'
+  have hRows := C.hRowsP.1
+  obtain ⟨endSeq, cursor, frontier⟩ := TcpLayerTopTimersBurstSent.sent_cursor_timeout
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    s'.clock row row' s'.built (hRows.cold_mask_sound at_ row C.hslot) C.hsent
+  have hrr := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
+  have prior : TcpLayerTopTimersTickRtoOk.TimerResendCursor row :=
+    fun t => hrr.timer_resend_cursor C.hfour t
+  have t : row.incarnation.congestion.recovery = .Timeout := by
+    rw [← cursor.recovery]; exact t'
+  obtain ⟨noRes, _⟩ := prior t
+  have start := C.ready.plan_start noRes
+  have endV := cursor.end_val
+  have endBound : s'.built.plan.seq.val ≤ endSeq.val := by rw [endV]; omega
+  have hwf := (hRows.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
+  have issUna := hwf.2.1
+  have unaNext := hwf.2.2.1
+  have nextMax := hwf.2.2.2.1
+  have permitted : endSeq ≠ s'.built.plan.seq → endSeq.val < row.send.max.val →
+      0 < row.send.window.val ∨ (s'.built.plan.flags &&& arrive.SYN) ≠ 0#u8 := by
+    intro hne hlt
+    obtain ⟨hseq, kind⟩ := start (cursor.end_ne.mp hne)
+    have hseqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseq]
+    change endSeq.val < row.incarnation.send.max.val at hlt
+    change 0 < row.incarnation.send.window.val ∨ _
+    rcases kind with syn | ⟨pos, bound⟩ | ⟨t0, fin⟩ | mu | nm
+    · exact Or.inr (synMask_ne _ syn)
+    · left; omega
+    · by_cases sb : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true
+      · exact Or.inr (synMask_ne _ sb)
+      exfalso
+      have sb' : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
+        cases hh : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8)
+        · rfl
+        · exact absurd hh sb
+      have t0v : s'.built.plan.text.val = 0 := by rw [t0]; rfl
+      rw [sb', fin, t0v] at endV
+      simp only [Bool.false_eq_true, ↓reduceIte] at endV
+      have bit0 : s'.built.plan.flags.val.testBit 0 = true := by
+        rw [← finMask_testBit]; exact fin
+      obtain ⟨finNone, _, unaSeq, lenSeq, _⟩ := C.hfinOk bit0
+      have maxBuf := hRows.send_max_le_buf at_ row C.hslot C.hfour
+      have finEq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+      -- with SND.UNA = ISS no text is queued
+      have emptyAtIss : row.incarnation.send.una = row.incarnation.send.iss →
+          row.send_buffer.len.val = 0 := by
+        intro hui
+        have z : (0#usize : Usize).val = 0 := rfl
+        rcases (hRows.syn_una_iss_sync at_ row C.hslot C.hfour).2 hui with ss | sr | fw | cl
+        · have := (C.hplan.1.synSent_only ss).2.1; rw [bit0] at this; cases this
+        · rw [C.hplan.1.synRecv_fin_empty sr bit0]; rfl
+        · rw [C.hrm0.syn_unacked_no_text C.hfour hui fw]; rfl
+        · rw [hrr.closing_no_text cl hui]; rfl
+      unfold textStart at maxBuf finEq
+      cases hfin : row.incarnation.send.fin with
+      | None => exact finNone hfin
+      | Queued =>
+        rw [hfin] at maxBuf
+        simp only [Nat.add_zero] at maxBuf
+        by_cases big : row.incarnation.send.iss.val + 1 ≤ row.incarnation.send.una.val
+        · rw [Nat.max_eq_left big] at maxBuf; omega
+        · have hui : row.incarnation.send.una = row.incarnation.send.iss :=
+            UScalar.eq_of_val_eq (by omega)
+          rw [Nat.max_eq_right (by omega)] at maxBuf; omega
+      | Sent at' =>
+        rw [hfin] at maxBuf
+        have past := hrr.fin_past_iss C.hfour at' hfin
+        change row.incarnation.send.iss.val < at'.val ∧ at'.val < row.incarnation.send.max.val at past
+        by_cases hle : row.incarnation.send.una.val ≤ at'.val
+        · simp only [hle, ↓reduceIte] at maxBuf
+          have atEq := (finEq at' hfin).1 hle
+          rcases C.hplan.1.fin_sent_fresh bit0 at' hfin with atSeq | ⟨seqNext, nextIss⟩
+          · omega
+          · by_cases big : row.incarnation.send.iss.val + 1 ≤ row.incarnation.send.una.val
+            · rw [Nat.max_eq_left big] at atEq maxBuf; omega
+            · have hui : row.incarnation.send.una = row.incarnation.send.iss :=
+                UScalar.eq_of_val_eq (by omega)
+              have e0 := emptyAtIss hui
+              have seqNe : s'.built.plan.seq.val ≠ row.incarnation.send.iss.val := by
+                intro h0; apply nextIss; apply UScalar.eq_of_val_eq; rw [← seqNext]; exact h0
+              rw [Nat.max_eq_right (by omega)] at atEq maxBuf; omega
+        · simp only [hle, ↓reduceIte, Nat.add_zero] at maxBuf
+          have e0 := (finEq at' hfin).2 (by omega)
+          rw [Nat.max_eq_left (by omega)] at maxBuf; omega
+    · exfalso
+      have mv : row.incarnation.send.max.val = row.incarnation.send.una.val := by rw [mu]
+      omega
+    · exfalso
+      have nv : row.incarnation.send.next.val = row.incarnation.send.max.val := by rw [nm]
+      omega
+  exact TcpLayerTopTimersTickRtoOk.timer_resend_cursor_sent s'.built.plan.seq endSeq
+    (s'.built.plan.flags &&& arrive.SYN) prior cursor.recovery cursor.resend_no cursor.una
+    cursor.next_val cursor.max_val C.ready.plan_facts.seq_le_max endBound
+    (fun occ => (start (cursor.end_ne.mp occ)).1) permitted frontier t'
+
 /-- A TOS byte with its two ECN bits clear carries no ECT codepoint. -/
 theorem tos_and_252_mod4 (x : U8) : (x &&& 252#u8).val % 4 = 0 := by
   rw [UScalar.val_and]
@@ -457,6 +575,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hcong_keep := ?hcong_keep)
     (hfw1_keep := ?hfw1_keep)
     (hrto := ?hrto)
+    (htimer_cursor := emit_timer_resend_cursor C)
     (hsyn_bit := C.hsyn)
     (hplan_sr := hplan_sr)
     (hseq_le := C.ready.plan_facts.seq_le_max)

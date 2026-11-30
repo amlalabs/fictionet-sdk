@@ -3563,6 +3563,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact fastRecoverLtRu_of_not_fast (by rw [congRecovery]; intro h; cases h)
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [congRecovery]; intro h; cases h)
+  case timer_resend_cursor =>
+    exact timeoutResendCursor_of_not_timeout (by rw [congRecovery]; intro h; cases h)
   case cwnd_le_largest =>
     exact cwndLeLargest_of_iw (Nat.le_of_eq congWindow) accCongWf.1 (by rw [congSs]; decide)
   case iss_guard =>
