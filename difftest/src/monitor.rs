@@ -214,6 +214,10 @@ struct Side {
     /// Round 12: the data sent after an idle time with nothing
     /// outstanding, until an ACK of new data (RFC 5681 4.1).
     idle_flight: Option<IdleFlight>,
+    /// The ISN and options of this side's SYN before its latest one with
+    /// a new ISN (a SYN,ACK answering a forged or replayed SYN): the
+    /// other side may still be on that connection.
+    before: Option<(u32, wire::TcpOptions)>,
 }
 
 /// The data a side sent after an idle time (RFC 5681 4.1 restart window).
@@ -558,7 +562,19 @@ impl Monitor {
                 ),
             );
         }
-        let peer_syn = self.sides.get(&reverse(&key)).and_then(|s| s.syn.clone());
+        // The peer's SYN this segment acknowledges: an ACK nearer the ISN
+        // of the peer's SYN before its latest is on that connection.
+        let peer_syn = self.sides.get(&reverse(&key)).and_then(|s| {
+            match (t.has(flag::ACK), s.isn, &s.before) {
+                (true, Some(isn), Some((old, options)))
+                    if t.ack.wrapping_sub(old.wrapping_add(1))
+                        < t.ack.wrapping_sub(isn.wrapping_add(1)) =>
+                {
+                    Some(options.clone())
+                }
+                _ => s.syn.clone(),
+            }
+        });
         let own_syn = self.sides.get(&key).and_then(|s| s.syn.clone());
         self.options_rules(now, who, t, own_syn.as_ref(), peer_syn.as_ref());
         self.mss_rule(now, who, ip, t, peer_syn.as_ref());
@@ -876,8 +892,10 @@ impl Monitor {
             // What it heard of the peer's timestamps stays echoable (the
             // peer's SYN may have come just before this new SYN,ACK).
             let heard = std::mem::take(&mut side.heard_tsvals);
+            let before = side.isn.zip(side.syn.take());
             *side = Side::default();
             side.heard_tsvals = heard;
+            side.before = before;
             // A SYN,ACK answers a SYN it heard: RCV.NXT is its ACK (a
             // listener that lost its half-open row to an ICMP error and
             // answers the resent SYN anew is in SYN-RECEIVED, 2011879).
@@ -1848,6 +1866,59 @@ mod tests {
         assert_eq!(side.heard_end, Some(syn.seq + 1));
         assert!(side.heard_tsvals.contains_key(&1010));
         assert_eq!(side.heard_una, Some(90_001));
+    }
+
+    #[test]
+    fn a_segment_acknowledging_the_first_syn_ack_keeps_its_options() {
+        // Round 12, 12000414 (gvisor>ours): the client's SYN and the
+        // server's SYN,ACK both carry a TSopt; a forged SYN without one
+        // gets a second SYN,ACK, without TSopt and with a new ISN. The
+        // client, which never acknowledged that one, still sends TSopt on
+        // the connection it has (RFC 7323 3.2).
+        let (mut syn, ip) = syn_packet();
+        syn.options.timestamps = Some((10, 0));
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let mut syn_ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: syn.seq + 1,
+            flags: flag::SYN | flag::ACK,
+            ..syn.clone()
+        };
+        syn_ack.options.timestamps = Some((70, 10));
+        let rules = |ack: u32| {
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.sent_tcp(10, Direction::In, &back, &syn_ack);
+            let mut again = syn_ack.clone();
+            again.seq = 7_000_000;
+            again.ack = syn.seq + 3;
+            again.options.timestamps = None;
+            monitor.sent_tcp(400, Direction::In, &back, &again);
+            let seg = Tcp {
+                seq: syn.seq + 1,
+                ack,
+                flags: flag::ACK,
+                options: wire::TcpOptions {
+                    timestamps: Some((410, 70)),
+                    ..wire::TcpOptions::default()
+                },
+                ..syn.clone()
+            };
+            monitor.sent_tcp(410, Direction::Out, &ip, &seg);
+            monitor
+                .violations
+                .iter()
+                .map(|v| v.rule)
+                .collect::<Vec<_>>()
+        };
+        assert!(!rules(501).contains(&"ts-not-negotiated"), "{:?}", rules(501));
+        assert!(rules(7_000_001).contains(&"ts-not-negotiated"));
     }
 
     #[test]
