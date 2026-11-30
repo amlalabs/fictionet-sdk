@@ -74,8 +74,8 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
      `Phase4TimersPlusHz`), the unicast decode-error arrival
      (`TcpLayerTopRowsInvPlusArriveMatched`) and the ICMP arrival
      (`TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus`) and the `LISTEN` usable-SYN arrival
-     (`TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus`), leaving the
-     `SYN-RECEIVED` `ArriveMatchedRecords` leaf, an `ArriveOblPlus` producer for its own step.
+     (`TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus`) and the `SYN-RECEIVED`
+     arrival (`TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -1355,7 +1355,7 @@ theorem closeInputs_plus_of_duePlus
 
 end CloseDuePlusWire
 
-/-! ## Section 3: Matched-Connection Arrival Leaves (`ArriveMatchedLeaves` & `ArriveMatchedRecords`) -/
+/-! ## Section 3: Matched-Connection Arrival Leaves (`ArriveMatchedLeaves`) -/
 
 section MatchedArriveLeaves
 
@@ -1523,7 +1523,8 @@ theorem arriveOblPlus_of_matched_leaves
         (leaves.closing now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
 
 /-- Build `ArriveMatchedLeaves` from the Phase-1/2/3 `ArriveObl` producers, the carried
-unicast decode-error and ICMP arrivals and `ArriveMatchedRecords`. -/
+unicast decode-error and ICMP arrivals and the carried `SYN-RECEIVED` arrival
+(`TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`). -/
 theorem arriveMatchedLeaves_of_producers
     (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
@@ -1697,7 +1698,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Canonical discharged top theorem (`tcp_meets_rfc_discharged`):**
 proves `∃ Rel, Rel s₀ [] [] ∧ MeetsRfc ... Rel` directly over
 `WithHostLinkMtuZero (TcpTopInvPlus mem laws config key)` by composing all four landed
-Phase-1/2/3/4 `TcpTopInvPlus` producers together with `ArriveMatchedRecords`:
+Phase-1/2/3/4 `TcpTopInvPlus` producers:
 - **Phase 1:** `arrive_phase_one_plus` (`prepareTotal`, `rowReads`, `savedTwRecords`,
   `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`, `crossingExtra`, `react`,
   `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`, and `synRecvDueTwStay` deleted);
@@ -1711,10 +1712,11 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers together with `ArriveMatchedRecords`:
   deleted; `timerTickRecordInputs`, `timerTickDeferredReceipt`, and
   `timerRowEmitResidual` reduced to their minimal `RowsInvPlus` residuals);
 - **Carrier:** all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
-  and the unicast decode-error, ICMP and `LISTEN` usable-SYN arrivals deleted, leaving only
-  `ArriveMatchedRecords` (the `SYN-RECEIVED` leaf, an `ArriveOblPlus` producer for its own step;
-  `SYN-SENT` is `TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus`, open data and
-  `CLOSING` / `LAST-ACK` are discharged with `OpenGoRowRecords`). -/
+  and the unicast decode-error, ICMP and `LISTEN` usable-SYN arrivals deleted, and the matched
+  arrivals discharged (`SYN-RECEIVED` is
+  `TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`, `SYN-SENT` is
+  `TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus`, open data and `CLOSING` /
+  `LAST-ACK` are discharged with `OpenGoRowRecords`). -/
 theorem tcp_meets_rfc_discharged
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
