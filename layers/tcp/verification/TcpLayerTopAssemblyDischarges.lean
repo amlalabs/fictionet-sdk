@@ -26,13 +26,16 @@ import TcpLayerTopRowsInvPlusClose
 import TcpLayerTopCloseTwStay
 import TcpLayerTopCloseArriveTwNoRoom
 import TcpLayerTopCloseArriveClosingGoStep
+import TcpLayerTopCloseArriveClosingGoInputs
 import TcpLayerTopCloseArriveClosingDueClose
 import TcpLayerTopCloseArrivePeerFinResidualLeaf
 import TcpLayerTopDataArriveOtherGoKeptQuiet
 import TcpLayerTopDataArriveOtherGoCloseWait
 import TcpLayerTopDataArriveOtherGoSackEntry
+import TcpLayerTopDataArriveOtherGoZeroWindow
 import TcpLayerTopDataArriveOtherGoFinWait
 import TcpLayerTopDataArriveOtherGoEceCut
+import TcpLayerTopDataArriveOtherGoEntry
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
@@ -1295,7 +1298,6 @@ theorem closeInputs_plus_of_duePlus
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinLeaf : PeerFinGoLeafResidual)
     (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1330,7 +1332,8 @@ theorem closeInputs_plus_of_duePlus
       time_wait_no_room :=
         TcpLayerTopCloseArriveTwNoRoom.time_wait_no_room now b hRelPlus.toRel h3
       closing := fun i row hasFin sel hcl => by
-        exact closing_due_arrive_plus hprep closeGoInputs b hRelPlus sel (.inl hcl)
+        exact closing_due_arrive_plus hprep
+          TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel (.inl hcl)
           (fun _ => deferredPlus)
           (fun hdef _ _ =>
             TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
@@ -1339,7 +1342,8 @@ theorem closeInputs_plus_of_duePlus
                 (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus selected last).unheld_deferred)
               sel.target (by rw [hcl]; trivial) hdef)
       last_ack := fun i row hasFin sel hla => by
-        exact lastAck_due_arrive_plus hprep closeGoInputs b hRelPlus sel hla
+        exact lastAck_due_arrive_plus hprep
+          TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel hla
       peer_fin := fun i row sel hopen => by
         exact peerFin_arrival_plus_of_residuals hprep (peerFinGoInputsResidual_of_leaf peerFinLeaf)
           (by
@@ -1573,7 +1577,6 @@ theorem arriveMatchedLeaves_of_producers
     (deferredPlus : TickDeferredPlusReceipt laws config key)
     (quietGo : TcpLayerTopDataArriveQuietInputs.DataQuietGoPlusStep)
     (peerFinGo : TcpLayerTopCloseArrivePeerFinInputs.PeerFinGoPlusStep)
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (matchedRec : ArriveMatchedRecords mem laws config key) :
     ArriveMatchedLeaves mem laws config key := by
   have hOblAll : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1637,7 +1640,8 @@ theorem arriveMatchedLeaves_of_producers
           obtain ⟨_, reads, rowsPlus, _, _⟩ := H.witness
           exact (TcpLayerTopRowsInvPlusArriveClosing.closing_due_unicast_plus
             (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
-              mem now H.toRel pos (prepareTotalPlus now H)) closeGoInputs _ H
+              mem now H.toRel pos (prepareTotalPlus now H))
+              TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds _ H
             (TcpLayerTopCloseArrivalRoute.selectedCloseArrival H.toRel target four) closing
             (fun _ => deferredPlus)
             (fun hdef _ _ =>
@@ -1784,8 +1788,8 @@ theorem tcp_meets_rfc_discharged
     -- Phase 2 (due arrivals composed from the timer and quiet-step inputs):
     (dataQuietLeaf : DataQuietGoLeafResidual)
     -- Phase 3 (`twRowFacts`, `peerFinDue`, & `LAST-ACK` `deferredControl` deleted;
-    -- `peerFinGoInputs` reduced to `PeerFinGoLeafResidual`):
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    -- `peerFinGoInputs` reduced to `PeerFinGoLeafResidual`; `closeGoInputs` deleted:
+    -- `TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds`):
     (peerFinLeaf : PeerFinGoLeafResidual)
     -- Phase 4 (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`, `timerRowUnsentCond`,
     -- `timerHeldFuture` & `deferredOrigin` deleted):
@@ -1850,22 +1854,28 @@ theorem tcp_meets_rfc_discharged
           TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
           TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
           TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+          TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
           TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
-          TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
           TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
-          TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds))
+          TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+          TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
+          TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
+          TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds))
       dataQuietLeaf TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
       TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
       TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+      TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
       TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
-      TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
       TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
       TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+      TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
+      TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
+      TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b :=
-    closeInputs_plus_of_duePlus hprepTotalPlus closeGoInputs peerFinLeaf
+    closeInputs_plus_of_duePlus hprepTotalPlus peerFinLeaf
       (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
     config arenas key s₀ start
@@ -1875,12 +1885,15 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
         TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
         TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
         TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
-        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
         TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
-        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds)
+        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
+        TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
+        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds)
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf)
-      closeGoInputs matchedArriveRecords)
+      matchedArriveRecords)
     hp4Hz
 
 end CanonicalTopTheorem

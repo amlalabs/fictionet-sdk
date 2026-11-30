@@ -2662,7 +2662,7 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hsnd : Fld.snd_sync.holds lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))))
     (hes2_third : ∀ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack →
-      ¬ c.send.una.val < ack.val →
+      ¬ c.send.una.val < ack.val → c.send.iss.val < c.send.una.val →
       (ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
         c.send.una.val < c.send.max.val ∧
         TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) →
@@ -2742,7 +2742,7 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
           c.send.iss.val < c.send.una.val
       · obtain ⟨atUna, empty, noFin, flight, guard, hiu_t⟩ := hthird
-        obtain ⟨optUrg, reduced, hes⟩ := hes2_third ack hlift hadv ⟨atUna, empty, noFin, flight, guard⟩
+        obtain ⟨optUrg, reduced, hes⟩ := hes2_third ack hlift hadv hiu_t ⟨atUna, empty, noFin, flight, guard⟩
         rw [w_rtt_stay ack hlift hadv, hes]
         exact close_go_karn_sync_third lwB lwE reduced env hst hrfin
           (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack

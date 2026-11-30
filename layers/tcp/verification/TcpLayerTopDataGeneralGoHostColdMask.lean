@@ -86,7 +86,7 @@ theorem go_slice_cold_mask_sound {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (_hrfin : c.recv.fin = false)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     ColdMaskSound c' := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
@@ -96,40 +96,15 @@ theorem go_slice_cold_mask_sound {B E : Type}
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment
-    · rfl
-    · simp [rxVerd, h0] at hverd
-  have hrej : rxPawsRej c arv.segment = false := by
-    cases h0 : rxPawsRej c arv.segment
-    · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  have hin : rxInWin c arv.segment = true := by
-    cases h0 : rxInWin c arv.segment
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
-    · rfl
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
-  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
-      conn.Conn.receive_window iR iM eR eM c = ok W →
-      arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = true := by
-    intro L W isAcc hL hW hacc
-    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-    rw [hW] at hW'
-    obtain rfl := TcpLayerArrive.ok_inj hW'
-    rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
-    exact hin
-  have hpass : ChecksPass iR iM eR eM c sg :=
-    ⟨hp', fun L W isAcc _ hL hW hacc _ => Or.inl (hacc_true L W isAcc hL hW hacc)⟩
-  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+  obtain ⟨hm', hpass, hAcc⟩ := go_checks_any lwB lwE env hseg hrst hsyn hverd
+  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, htailZ⟩ :=
+    aogw_go_tail_any iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
-  have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hkf1 hc3
-    (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
+  have hA : isAcc = rxInWin c arv.segment := hAcc L W isAcc hL hW hacc
+  obtain ⟨hkeep, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3
+    hc4a hc4b hc5a hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -,
     stageRing, stageRuns, _⟩ := hkeep
-  obtain ⟨-, hcl, hncl⟩ := htail hA
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -157,12 +132,12 @@ theorem go_slice_cold_mask_sound {B E : Type}
   have hcms3 : ColdMaskSound c3 := by rw [hc3eq]; exact hcms2
   -- `note_timestamp`.
   have hcms4 : ColdMaskSound c4 := by
-    cases hs : c3.agreed.stamps
-    · rw [hc4b (fun _ => hs)]; exact hcms3
+    rcases stage_ts_any hc4a hc4b with h43e | ⟨hs, -, hc4n⟩
+    · rw [h43e]; exact hcms3
     · obtain ⟨c4', hc4', hform⟩ :=
         TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
           (eM := eM) c3 sg (by rw [hc3eq]; show c2.recv.next.val < _; rw [h2recv]; exact env.next_lim)
-      rw [hc4a hA hs] at hc4'
+      rw [hc4n] at hc4'
       obtain rfl := TcpLayerArrive.ok_inj hc4'
       revert hform
       cases sg.stamps with
@@ -176,14 +151,9 @@ theorem go_slice_cold_mask_sound {B E : Type}
         · exact hcms3
   -- The ECN steps.
   have hcms5 : ColdMaskSound c5 := by
-    by_cases hce : ce = true ∧ c4.agreed.ecn = .On
-    · exact TcpLayerTopDataUser.refresh_cold_mask_sound iR iM eR eM _ c5 (hc5a hA hce.1 hce.2)
-    · have hoff : ce = true → c4.agreed.ecn = .Off := by
-        intro hc
-        cases he : c4.agreed.ecn
-        · rfl
-        · exact absurd ⟨hc, he⟩ hce
-      rw [hc5b hoff]
+    rcases stage_ecn_any hc5a hc5b with ⟨-, hce1, hce2, hc5r⟩ | ⟨hoff, h54e⟩
+    · exact TcpLayerTopDataUser.refresh_cold_mask_sound iR iM eR eM _ c5 hc5r
+    · rw [h54e]
       obtain ⟨htx, hrx⟩ := hcms4
       unfold tailEcn
       split
@@ -196,9 +166,13 @@ theorem go_slice_cold_mask_sound {B E : Type}
       (by rw [stageRing, stageRuns, h5recv]; exact hruns)
       (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge) hbytes hc6
   by_cases h6cl : c6.state = .Closed
-  · rw [hcl h6cl]; exact hcms6
-  · obtain ⟨u, -, rfl⟩ := hncl h6cl
-    exact hcms6
+  · cases hin : rxInWin c arv.segment
+    · rw [(htailZ (hA.trans hin)).2.2 h6cl]; exact hcms6
+    · rw [(htail (hA.trans hin)).2.1 h6cl]; exact hcms6
+  · cases hin : rxInWin c arv.segment
+    · rw [((htailZ (hA.trans hin)).2.1 h6cl)]; exact hcms6
+    · obtain ⟨u, -, rfl⟩ := (htail (hA.trans hin)).2.2 h6cl
+      exact hcms6
 
 #print axioms go_slice_cold_mask_sound
 

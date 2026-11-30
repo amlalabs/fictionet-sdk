@@ -235,7 +235,7 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
+    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (hsfin : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
@@ -298,7 +298,9 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hseg : SegRel sg x.seg)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hclose : c.state = .Closing → c2.state ≠ .TimeWait)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val → ¬ SameAckFirst c sg)
     (hrec : c2.congestion.recovery = c.congestion.recovery)
@@ -308,13 +310,14 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (inRecovery inc.agreed (entries inc.log) = true ∨
       (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
     sackAgreed inc.proto = true := by
-  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
+  have hft : HasFourTuple c.state := by
+    rcases hopen with e | e | e | e | e | e <;> rw [e] <;> trivial
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨position, lifted, unadvanced, same⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, -, e1cong, e1una, e1max, e1fin, -, -, -,
       hecev, hcall, hskip, -, s2una, -, s2has, s2last, -, hdup0, hnodup0, hk30, -, -⟩ :=
-    same_ack_ecn_walk lwE env.sacked hlim env.cong (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted unadvanced
+    same_ack_ecn_walk lwE env.sacked hlim env.cong hopen hgo lifted unadvanced
   -- no cut: `handle_ece` leaves the old congestion state
   have hs2 : s2.congestion = c.congestion :=
     same_ack_handle_ece_cong e1ecn e1cong e1una e1max e1fin hecev hcall hskip hnc
@@ -363,7 +366,7 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       exact ⟨rfl, fun hl => absurd hl (Nat.lt_irrefl _)⟩
   -- no SACK entry (`hrec`): the ACK check's congestion state is the duplicate stage's
   have hc2 : c2.congestion = s3.congestion := by
-    rcases hk30 with (⟨-, h⟩ | hent) | ⟨hcl, -⟩
+    rcases hk30 with (⟨-, h⟩ | hent) | ⟨hcl, h2tw⟩
     · exact h
     · exfalso
       have e1 := hent.2.2.2.1
@@ -371,7 +374,7 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       rw [hrec] at e2
       rw [hstage.1, e2] at e1
       cases e1
-    · rcases hest with e | e | e <;> rw [e] at hcl <;> cases hcl
+    · exact absurd h2tw (hclose hcl)
   rw [hc2] at hlt
   obtain ⟨hiu, hfast, hsack⟩ := hstage.2 hlt
   have hestL : established inc.agreed inc.proto = true := by
@@ -380,8 +383,9 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
   exact ⟨(hm.cong_sync hft hestL).2.2.2.2.2.1.mp hfast,
-    hm.sack_agreed_of_repair hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
-      (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    hm.sack_agreed_of_repair hft
+      (by rcases hopen with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h)
+      (by rcases hopen with e | e | e | e | e | e <;> rw [e] <;> intro h <;> cases h)
       hestL hsack⟩
 
 /-- `same_ack_ecn_sync_quiet` for any receive tail that keeps the send state, the agreement and the
@@ -441,7 +445,9 @@ theorem same_ack_ecn_sync_quiet_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (TcpLayerTopDataGeneralGoSameAckReact.urgent_quiet_entries x.t u _
       (TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet c c' x.t _)) ?_ hoff
     (fun hp _ => quietReaction_quietRed rfl hcongL (fun hd hlt =>
-      same_ack_quiet_drop_sack lwB lwE env hm hseg hgo hest hnoadv hquiet hrec hcwL
+      same_ack_quiet_drop_sack lwB lwE env hm hseg hgo
+        (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest)
+        (fun h => absurd h (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest)) hnoadv hquiet hrec hcwL
         (of_decide_eq_false hd) (by rw [vcong] at hlt; exact hlt)) hp)
   by_cases hc : eceCut c sg
   · right
@@ -513,7 +519,7 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
+    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (hsfin : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
@@ -576,7 +582,7 @@ theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
+    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
     (hsfin : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →

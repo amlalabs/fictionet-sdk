@@ -278,7 +278,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     SlotSenderGeometry laws config c' := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
@@ -338,8 +338,8 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
@@ -374,7 +374,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     RecvEarlyAt (bufLaw laws) (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
     established inc.agreed (inc.proto ++ [.received x]) = true := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
-  obtain ⟨c5, c6, -, hk, ⟨hhas5, hwindow5, hsettings5⟩, hx, -, hncl⟩ :=
+  obtain ⟨c5, c6, -, hk, ⟨hhas5, hwindow5, hsettings5⟩, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata
     samp hsamp
@@ -400,18 +400,25 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     exact hnot (by
       rw [TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) hurg']
       rfl)
-  obtain ⟨u, hu, hc'⟩ := hncl (by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
+  have hcl6 : c6.state ≠ .Closed := by
+    rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+  -- The final row: the text stage's row with the ACK owed and `owes` the tail sets; outside the
+  -- window both are raised.
+  obtain ⟨ao, ow, hc', howesAll⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } ∧
+      (ow = true ∨ ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧ ow = (c6.owes || tailOwes c6 u)) := by
+    cases hin : rxInWin c arv.segment
+    · exact ⟨true, true, hncl hin, Or.inl rfl⟩
+    · obtain ⟨u, hu, hc'⟩ := (hcl hin).2 hcl6
+      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc', Or.inr ⟨u, hu, rfl⟩⟩
   have hdef : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hc']
     exact hdef6.trans hk.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨u', hu', huv⟩ := TcpLayerTopDataFast.conn_unsent_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c6
-  rw [hu] at hu'; obtain rfl := ok_inj hu'
   have hsend : c'.send = c6.send := by rw [hc']
   have hbuffer : c'.send_buffer = c6.send_buffer := by rw [hc']
-  have howes : c'.owes = (c6.owes || tailOwes c6 u) := by rw [hc']
+  have howes : c'.owes = ow := by rw [hc']
   have hsettings6 : receiveSettings c6 = receiveSettings c5 := by
     unfold receiveSettings
     rw [htext]
@@ -432,14 +439,27 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     by rw [hc', htext]; exact hhas5, by rw [hc', htext]; exact hwindow5,
     by rw [hc']; exact hsettings6.trans hsettings5, ?_⟩
   · rcases hr with ho | hd
-    · left; rw [howes, h6owes, h5owes, ho]; rfl
+    · left; rw [howes]
+      rcases howesAll with h | ⟨u, -, h⟩
+      · exact h
+      · rw [h, h6owes, h5owes, ho]; rfl
     · right; rw [hdef]; exact hd
-  · rw [howes]; unfold tailOwes
+  · rw [howes]
+    rcases howesAll with h | ⟨u, -, h⟩
+    · exact h
+    rw [h]; unfold tailOwes
     rw [hsend] at hf
     cases hfc : c6.send.fin with
     | None => exact absurd hfc hf
     | _ => simp
-  · rw [howes]; unfold tailOwes
+  · rw [howes]
+    rcases howesAll with h | ⟨u, hu, h⟩
+    · exact h
+    obtain ⟨u', hu', huv⟩ := TcpLayerTopDataFast.conn_unsent_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c6
+    rw [hu] at hu'; obtain rfl := ok_inj hu'
+    rw [h]; unfold tailOwes
     rw [hsend, hbuffer] at hlt
     change c6.incarnation.send.next.val - c6.incarnation.send.una.val < c6.send_buffer.len.val at hlt
     have hpos : u.val > 0 := by rw [huv]; omega
@@ -484,9 +504,9 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
@@ -584,8 +604,8 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
@@ -658,7 +678,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     w_esh, hedge, -, -, -, -, -, -, o_os, -, -, -, w_fin, hroom, -, w_ex⟩ :=
     hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, -, -, w_gpos⟩ := w_ex
-  obtain ⟨c5, c6, -, hk, -, hx, -, hncl⟩ := goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
+  obtain ⟨c5, c6, -, hk, -, hx, htIn, htOut⟩ := goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata
     samp hsamp
   obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, -, -, -, -, -, -, -, -, -, -, -,
@@ -676,9 +696,14 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   simp only [stageRuns] at b_elen
   simp only [h5recv] at b_nge b_edge b_irs
   have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := h5st.trans_eq b_st
-  obtain ⟨u, -, hc'⟩ := hncl (by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
-  have finalState : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state :=
-    h6st.trans_eq (by rw [hc'])
+  obtain ⟨ao, ow, hc'⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
+    have hcl6 : c6.state ≠ .Closed := by
+      rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+    cases hin : rxInWin c arv.segment
+    · exact ⟨true, true, htOut hin⟩
+    · obtain ⟨u, -, h⟩ := (htIn hin).2 hcl6
+      exact ⟨_, _, h⟩
+  have finalState : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state := h6st.trans_eq (by rw [hc'])
   have e_recv : c'.recv = c6.recv := by rw [hc']
   have e_buffer : c'.recv_buffer = c6.recv_buffer := by rw [hc']
   have e_early : c'.early = c6.early := by rw [hc']

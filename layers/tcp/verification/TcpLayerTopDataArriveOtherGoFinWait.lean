@@ -71,6 +71,9 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hst, hverd, geom, hiu, hna, harm⟩ := hcase
+  have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
+  have hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true :=
+    fun h _ => hce_back h
   have ht : TakesText c.state := by
     rcases hst with h0 | h0
     · exact Or.inr (Or.inl h0)
@@ -154,6 +157,9 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hfw1, hverd, geom, hiu, hadv, hnacked, hno_ent, hncut⟩ := hcase
+  have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
+  have hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true :=
+    fun h _ => hce_back h
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
@@ -186,7 +192,7 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false := by
     subst hbts
-    obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
+    obtain ⟨tailCong, tailSend, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
       hseg hrst hsyn hack hgo hrun hk hrfin geom hfin hverd hbytes
     intro q optUrg
     by_cases hfast : c.congestion.recovery = .Fast
