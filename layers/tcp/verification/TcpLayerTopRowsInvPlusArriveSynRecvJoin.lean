@@ -8,9 +8,14 @@ import TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
 import TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
 import TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
 import TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+<<<<<<< HEAD
 import TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
 import TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
 import TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
+=======
+import TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
+import TcpLayerTopRowsInvPlusArriveSynRecvGoReads
+>>>>>>> 9ccfc0264e
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
 
@@ -175,9 +180,11 @@ abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
 
 /-! ## The processed row's records -/
 
-/-- SORRY 1: the records of the processed SYN-RECEIVED row. -/
-theorem synRecvGoRowRecords : SynRecvGoRowRecords := by
-  sorry
+/-- Route 1: the records of the processed SYN-RECEIVED row (`TcpLayerTopRowsInvPlusArriveSynRecvGoRows`). -/
+theorem synRecvGoRowRecords : SynRecvGoRowRecords :=
+  TcpLayerTopRowsInvPlusArriveSynRecvGoRows.goRowRecords_of
+    TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.goRowRecovery
+    TcpLayerTopRowsInvPlusArriveSynRecvGoReads.goRowReads
 
 /-! ## SYN,ACK unsent (`SND.MAX <= ISS`) -/
 
