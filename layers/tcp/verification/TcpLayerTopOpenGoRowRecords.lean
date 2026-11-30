@@ -8,7 +8,8 @@ import TcpLayerTopCloseArriveClosingHost
 import TcpLayerTopDataGeneralGoTakesText
 import TcpLayerTopDataEarlyAbove
 import TcpLayerTopCloseArriveClosingGoRest
-import TcpLayerTopDataGeneralGoSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsWalk
+import TcpLayerTopDataGeneralGoSameAckFieldsObservers
 import TcpLayerTopOpenGoReads
 import TcpLayerTopHandshakeSynRecvGoCong
 
@@ -835,7 +836,7 @@ theorem ack_issGuardCore (notAdv : c2.send.una = c.send.una)
     · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
     · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
         (hrec.2.1.closing_no_text e same) same
-  obtain ⟨-, -, -, -, -, guard⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
+  obtain ⟨-, -, -, -, -, guard, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
     (runsLaw laws) hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2
     lifted lo nadv
   have old := hrec.2.1.iss_guard (by
@@ -2968,6 +2969,8 @@ theorem go_rowReads
   rto_armed := hra
   syn_recv_lost st := absurd st st'.2.2
   isn_due_passive st := absurd st st'.2.2
+  syn_recv_unheld st := absurd st st'.2.2
+  syn_timers_quiet st := st.elim (fun e => absurd e st'.2.1) (fun e => absurd e st'.2.2)
   fw1_syn_cong := hfc
   recv_fin_state := hrfs
   syn_sent_timeout st := absurd st st'.2.1

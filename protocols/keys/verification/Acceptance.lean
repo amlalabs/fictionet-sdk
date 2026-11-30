@@ -1,6 +1,6 @@
 import RfcAcceptance
 import KeysChecks
-import KeysProperties
+import Keys.Facts.Core
 import KeysParse
 
 /-! # RFC acceptance: private keys
@@ -309,7 +309,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
     · intro g e; simp)
   (pin := 9948640854682383459)
 
-#rfc_coverage (spec := KeysProtoSpec)
+#rfc_coverage (spec := Keys.Spec.ProtoSpec)
   Keys.CurveKeyMust => KeysParse.curve_private_key_rfc
   Keys.CurvePublicMust => KeysParse.one_asymmetric_key_rfc
   Keys.EcPointLengthOk => KeysParse.one_asymmetric_key_rfc

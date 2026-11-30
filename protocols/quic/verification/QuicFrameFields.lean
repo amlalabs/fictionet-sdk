@@ -1,5 +1,5 @@
 import QuicFrameRfc
-import QuicWire
+import Quic.Facts.Wire
 
 /-! # The fields of a frame read fit their formats
 

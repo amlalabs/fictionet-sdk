@@ -1,5 +1,5 @@
-import QuicProtoSpec
-import TlsProtoSpec
+import Quic.Witnesses.Fixtures
+import Tls.Witnesses.Fixtures
 
 /-!
 # TLS over QUIC (RFC 9001 sections 4.2, 4.4, 4.6.1, 4.8 and 8)

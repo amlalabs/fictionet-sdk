@@ -1,5 +1,5 @@
 import ModbusHeader
-import ModbusProtoSpec
+import Modbus.Facts.ProtoSpec
 import CodecMeaning.Pull
 
 open Aeneas Aeneas.Std Result

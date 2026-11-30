@@ -3,7 +3,7 @@ import TcpLayerTopRowReads
 import TcpLayerTopHandshakeSynSentAgreedEventCommon
 import TcpLayerTopDataGeneralRx
 import TcpLayerTopCloseArriveOpenFinRfc
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreNonProcess
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: `ProcRowOk` from the arm's facts
 

@@ -1,0 +1,216 @@
+import TcpLayerTopDataGeneralProcHost
+import TcpLayerTopDataGeneralGoTakesText
+import TcpLayerTopDataGeneralClassifyRun
+import TcpLayerTopDataGeneralOpenBranch
+import TcpLayerTopDataGeneralGoTextOpen
+import TcpLayerTopDataGeneralGoTextRecv
+import TcpLayerTopDataGeneralGoTextUrg
+import TcpLayerTopDataEarlyAbove
+import TcpLayerTopDataArriveAck
+import TcpLayerTopDataProcBurst
+import TcpLayerTopDataGeneralGoReads
+import TcpLayerTopDataUserHelpers
+import TcpLayerTopDataGeneralGoAckSeq
+import TcpLayerTopHandshakeReclaim
+import TcpLayerTopDataGeneralGoSyns
+import TcpLayerTopDataArrivePrep
+import TcpLayerTopFrameEvents
+import TcpLayerTopDataGeneralGoAckObs
+import TcpLayerTopHandshakeSynRecvSpecs
+import TcpLayerTopDataGeneralGoAckSndRow
+import TcpLayerTopDataGeneralEnvTrace
+
+import TcpLayerCalls
+import TcpLayerTopCloseArriveUntaken
+import TcpLayerTopDataGeneralGoTextZero
+import TcpLayerTopDataGeneralGoTextBounds
+import TcpLayerTopDataGeneralGoRecv
+
+/-! # TcpLayerTopDataGeneralGo: GoStep's receive tail on the slice -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopDataHostBurst
+open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+set_option autoImplicit false
+
+namespace TcpLayerTopDataGeneralGo
+
+section SliceHost
+
+open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
+
+open TcpLayerSackInv (boardOf)
+
+open TcpLayerTopDataRunsMem (boardSeqs)
+
+/-- `goStep_slice_recv` for every receive geometry the tail keeps ESTABLISHED
+(`TailGeometry`): the decision's queue also holds a retained FIN
+(`keptPeerFin`), whose history the log carries (`ValidTraceUntimed`), and
+`ArriveTextOpenPost` holds when no FIN is retained. -/
+theorem goStep_slice_recv_tail {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {tolPpm : Nat}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    -- the slice
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
+    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (history : TcpLayerArrive.KeptFin c →
+      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2) :
+    ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
+      StageKeep c c5 ∧
+      (c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
+        receiveSettings c5 = receiveSettings c) ∧
+      (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
+            (keptPeerFin c).toList) samp;
+        RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+        RcvSyncAt (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
+        RecvBufAt (bufLaw laws) c6 inc.agreed (inc.proto ++ [.received x])
+          (receivedStream (entries inc.log)).length ∧
+        RecvEarlyAt (bufLaw laws) (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
+        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        (¬ TcpLayerArrive.KeptFin c → ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c6 sg bytes) ∧
+        TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost c5 c6 sg ∧
+        TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6) ∧
+      (c6.state = .Closed → c' = c6) ∧
+      (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
+        c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
+  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
+  have hwf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
+    -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨c5, c6, h6, hk, hwindow, hx, -, hcl, hncl⟩ :=
+    go_slice_recv_tail config.receive_bytes key net (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
+      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hrecv hseg hdisc hce hce_back
+      hrst hsyn hack hgo hrun (hRows.syn_una_iss_sync at_ c hslot hft).2 hest hkf1 hrfin hgeometry
+      history hfin hverd hbytes hdata samp hsamp
+  exact ⟨c5, c6, h6, hk, hwindow, hx, hcl, hncl⟩
+
+/-- The ESTABLISHED, accepted, pre-FIN slice of `GoStep`, from `GoStep`'s own
+hypotheses on the host: the first half of its conclusion (`RecvOk` of the
+processed decision, with the CE mark taken when ECN is on and the
+out-of-order positions the text stage leaves), the text stage's receive-side
+clauses, and the end of the run (`aogw_go_tail`). The slot's row facts come
+from `RowsInv`; the branch is `hest`, `hrfin`, `hfin` and `hverd`; `hce_back`,
+`hbytes` and `hdata` are what `Tcp.take` furnishes and `GoStep` does
+not carry. -/
+theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    -- the slice
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2) :
+    ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
+      StageKeep c c5 ∧
+      (c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
+        receiveSettings c5 = receiveSettings c) ∧
+      (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)) samp;
+        RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+        RcvSyncAt (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
+        RecvBufAt (bufLaw laws) c6 inc.agreed (inc.proto ++ [.received x])
+          (receivedStream (entries inc.log)).length ∧
+        RecvEarlyAt (bufLaw laws) (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
+        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c6 sg bytes) ∧
+      (c6.state = .Closed → c' = c6) ∧
+      (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
+        c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
+  obtain ⟨c5, c6, h6, hk, hwindow, hx, hcl, hncl⟩ :=
+    goStep_slice_recv_tail (Secret := Unit) (cfgOf := fun _ => tcpLocalConfigOf config.receive_bytes key)
+      (secret := ()) (traceNet := net) (tolPpm := 0) hRows hslot hmatch0 env hrecv hseg hdisc hce
+      hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin hverd
+      hce_back hbytes hdata samp hsamp
+  have noFinKept : keptPeerFin c = none :=
+    (keptPeerFin_none_iff c).mpr (fun h => hnoKept (by
+      unfold TcpLayerArrive.KeptFin
+      exact ⟨h.2.1, h.2.2⟩))
+  rw [noFinKept] at hx
+  simp only [Option.toList, List.append_nil] at hx
+  obtain ⟨h1, h2, h3, h4, h5, h6', -, -⟩ := hx
+  exact ⟨c5, c6, h6, hk, hwindow, ⟨h1, h2, h3, h4, h5, h6' hnoKept⟩, hcl, hncl⟩
+
+end SliceHost
+
+end TcpLayerTopDataGeneralGo

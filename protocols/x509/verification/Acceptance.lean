@@ -5,7 +5,7 @@ import X509CodecPem
 import X509CodecFields
 import X509CodecNames
 import X509CodecPemParse
-import X509PathExamples
+import X509.Facts.PathExamples
 
 /-! # X.509: the RFC acceptance test
 

@@ -1621,6 +1621,30 @@ fn fin_wait_1_bare_is_false_ece_fin_at_iss_into_time_wait() {
     }
 }
 
+/// other_fin's ReactionStep at SND.UNA = ISS on an ACK that does not advance: ECN agreed in
+/// the passive open, CLOSE in SYN-RECEIVED, the peer's FIN with ECN-Echo and SEG.ACK = ISS (our
+/// SYN not acknowledged). `handle_ece` cuts before the ACK check (marker 0), so the quiet
+/// reaction records congestion while the log is not established (the arrival enters CLOSING).
+#[test]
+fn other_fin_nonadv_ece_fin_at_iss_records_congestion() {
+    for algorithm in ALGORITHMS {
+        let mut l = Link::fin_wait_1_at_iss(algorithm, true, false, 3);
+        let before = *l.row();
+        assert_eq!(before.ecn.reduced_until, 0);
+        let (seq, iss) = (l.peer, before.send.iss);
+        l.now += 1;
+        l.seg(seq, iss, FIN | ACK | ECE, &[], &[]);
+        let after = *l.row();
+        assert_eq!(after.state, State::Closing);
+        assert_eq!(after.send.una, after.send.iss, "our SYN still unacknowledged");
+        assert!(after.ecn.cwr_owed, "handle_ece cut");
+        let changed = after.congestion.cwnd != before.congestion.cwnd
+            || after.congestion.ssthresh != before.congestion.ssthresh
+            || after.ecn.reduced_until != before.ecn.reduced_until;
+        assert!(changed, "quietReaction records congestion");
+    }
+}
+
 /// Every start the searches use is reachable and has the facts the statements assume.
 #[test]
 fn starts_are_reachable() {

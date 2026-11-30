@@ -1,5 +1,6 @@
 import TcpLayerTopCloseUserRfc
-import TcpLayerTopRecoverable
+import TcpLayerTopRecoverableHostLists
+import TcpLayerTopRecoverablePorts
 
 /-! # `RecReads` pair/address consistency and `IncReopens` preservation across close/abort (Phase 3)
 

@@ -1,5 +1,5 @@
 import RfcRefines
-import LinkHostRules
+import Link.Facts.HostRules
 
 /-! # `rfc/link` read as core's `Rfc`, and a worked instance
 

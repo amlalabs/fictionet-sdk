@@ -4,7 +4,7 @@ import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowSackMerge
 import TcpLayerTopHandshakeConnOps
-import TcpLayerTopCloseArriveTwClassify
+import TcpLayerTopCloseArriveTwClassifyRel
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseArriveSpec
 import TcpLayerTopRowReadsFrame
@@ -679,7 +679,9 @@ theorem rowRecords_tw_preserved
   exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
     (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
-    old hst keeps.send keeps.congestion
+    (unheld := fun _ => synRecvUnheld_of_state notSynRecv)
+    (synTimers := fun _ => synTimersQuiet_of_state ⟨by rw [keeps.state]; exact conn.State.noConfusion,
+      notSynRecv⟩) old hst keeps.send keeps.congestion
     keeps.retrans (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
     hprobes keeps.ecn_ece (by rw [keeps.now]; exact hle) keeps.challenge
     (fun hss => absurd hss (by rw [keeps.state]; exact conn.State.noConfusion))
@@ -1242,6 +1244,12 @@ theorem rowReads_tw_reopen
     exact synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
   case isn_due_passive =>
     exact isnDuePassive_of_reopened (by rw [facts.reopen])
+  case syn_recv_unheld =>
+    exact synRecvUnheld_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF])
+  case syn_timers_quiet =>
+    exact synTimersQuiet_of_vals (by rw [facts.timers]; simp [conn.Timers.NONE])
+      (by rw [facts.timers]; simp [conn.Timers.NONE])
+      facts.probes_unanswered
   case seat_reads =>
     exact seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
       (by rw [facts.ecn]; simp [conn.EcnState.OFF]) (by

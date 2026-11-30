@@ -1,5 +1,5 @@
 import Ipv4Decode
-import IpEncodeUnique
+import Ip.Facts.EncodeUnique
 
 /-! # The fields of an accepted IPv4 header, in the meaning's terms
 

@@ -1,5 +1,5 @@
 import IpHostAuditR3Witnesses
-import IpPaths
+import Ip.Facts.Paths
 
 /-!
 # Witnesses for the reassembly rules of the IP reading (`RfcFormIpHost`)

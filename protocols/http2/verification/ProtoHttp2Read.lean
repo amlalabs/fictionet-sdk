@@ -1,7 +1,7 @@
 import ProtoHttp2Op
 import ProtoHttp2Emit
-import Http2Connection
-import Http2Wire
+import Http2.Facts.Connection
+import Http2.Facts.Wire
 
 /-! # What the reader decides about one frame, against RFC 9113
 

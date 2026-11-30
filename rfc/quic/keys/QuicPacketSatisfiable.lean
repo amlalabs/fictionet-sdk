@@ -1,6 +1,6 @@
 import QuicKeyProperties
-import QuicPacketRoundTrip
-import QuicSatisfiable
+import Quic.Facts.PacketRoundTrip
+import Quic.Witnesses.Fixtures
 import CryptoSpec.AeadValid
 
 /-!

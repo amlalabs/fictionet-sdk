@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeSynSentEstHost
 import TcpLayerTopHandshakeSynSentCrossingStep
-import TcpLayerTopDataGeneralGo
+import TcpLayerTopDataGeneralGoIdle
 import TcpLayerTopDataGeneralGoReact
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the row-level half of the host step
@@ -100,7 +100,7 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
   reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
     htime hact (toHostLog_reactCalls _ _) hfits hdispatch htr
   carried := rfl
-  agreed := fun hs => absurd (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hs)
+  agreed := fun hs => absurd hs
     (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
   syns := by
     rw [synAckInc_proto]

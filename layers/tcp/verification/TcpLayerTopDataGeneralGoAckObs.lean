@@ -1,7 +1,7 @@
 import TcpLayerTopDataRfcRx
 import TcpLayerTopDataGeneralGoLog
 import TcpLayerTopDataProcPos
-import TcpLayerTopDataProcBurstObs
+import TcpLayerTopDataProcBurstObsRto
 import TcpLayerTopFrameFields
 
 /-! # The protocol log after an ACK's burst (`TcpLayerTopDataGeneralGoAckObs`)

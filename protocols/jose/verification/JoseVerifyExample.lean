@@ -1,11 +1,12 @@
 module
 
-public import JoseSatisfiable
-import all JoseSatisfiable
-import all JoseRfc
-import all JoseBase64
+public import Jose.Witnesses.Fixtures
+import all Jose.Witnesses.Fixtures
+import all Jose.Spec.Rfc
+import all Jose.Facts.Base64
+import all Jose.Facts.Base64
 import all JsonProtoSpec.Base64
-import all JoseProtoSpec
+import all Jose.Facts.ProtoSpec
 import all JsonProtoSpec.Rfc
 import all JsonProtoSpec.Lexical
 import all JsonProtoSpec.Grammar

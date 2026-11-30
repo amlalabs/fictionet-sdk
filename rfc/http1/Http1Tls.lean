@@ -1,4 +1,4 @@
-import TlsProtoSpec
+import Tls.Facts.ProtoSpec
 
 /-! # HTTP over TLS (RFC 9112 9.7, 9.8)
 

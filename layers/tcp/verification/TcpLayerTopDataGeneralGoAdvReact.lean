@@ -1,6 +1,7 @@
 import TcpLayerTopDataGeneralGoReact
 import TcpLayerTopDataGeneralGoAdvRow
-import TcpLayerTopCloseArriveTwRfc
+import TcpLayerTopCloseArriveTwRfcValidTrace
+import TcpLayerTopDataGeneralGoHostTake
 
 /-! # The advancing ACK's processed arrival with its reaction entries (`TcpLayerTopDataGeneralGoAdvReact`)
 
@@ -158,7 +159,7 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
   (emitCwndRed = true →
     let p1 := proj tr ++ [Event.received x]
     ended p1 = false ∧ awaitingRstClose p1 = false ∧ pendingAbort a p1 = false ∧
-    lastAck a p1 = false ∧
+    (lastAck a p1 = true → ourFinAcked a p1 = false) ∧
     ((∃ c pc, optCong = some c ∧ congestionNow tr = some pc ∧ c.cwnd < pc.cwnd ∧
         isRecoveryDeflation a (tr ++ Entry.received x m ::
           (optEntry optRtt (Entry.rtt x.t) ++

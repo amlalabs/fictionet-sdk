@@ -1,7 +1,7 @@
 module
 
 public import FictionetProtoJose
-public import JoseProtoSpec
+public import Jose.Facts.ProtoSpec
 public import JoseJwkRfc
 
 /-!

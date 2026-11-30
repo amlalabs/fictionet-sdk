@@ -1,7 +1,7 @@
 import DnsResponderOverflow
 import DnsResponderUdp
-import DnsResponderData
-import DnsLiveness
+import Dns.Facts.ResponderData
+import Dns.Facts.Liveness
 
 /-! # The responder's runs, as `rfc/dns` sees them
 

@@ -1,8 +1,9 @@
 module
 
 public import AAuth.Machines
-public import JoseProtoSpec
-public import JoseRfc
+public import Jose.Facts.ProtoSpec
+public import Jose.Spec.Rfc
+public import Jose.Facts.Base64
 public import SignatureBase.Verification
 public import AAuth.SignatureProfile
 

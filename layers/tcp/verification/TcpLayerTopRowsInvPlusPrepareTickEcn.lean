@@ -1,0 +1,480 @@
+import TcpLayerTopRowsInvPlus
+import TcpLayerTopRowsInvPlusKit
+import TcpLayerTopRowsInvPlusSteps
+import TcpLayerTopRowsInvPlusTimers
+import TcpLayerTopRowsInvPlusReturns
+import TcpLayerTopRowsInvPlusSynEmit
+import TcpLayerTopRowsInvPlusSynRto
+import TcpLayerTopRowPathNative
+import TcpLayerTopTimersDeferred
+import TcpLayerTopTimersChosen
+import TcpLayerTopTimersReset
+import TcpLayerTopTimersProgressWrap
+import TcpLayerTopTimersColdReset
+import TcpLayerTopTimersRowDeferred
+import TcpLayerTopTimersOfferRow
+import TcpLayerTopTimersOfferRowInputs
+import TcpLayerTopTimersIdleRestart
+import TcpLayerTopTimersTickRtoOk
+import TcpLayerTopTimersTickRecordInputs
+import TcpLayerTopTimersTickResidual
+import TcpLayerTopTimersTickHeldFuture
+import TcpLayerTopTimersRowEmit
+import TcpLayerTopTimersRowEmitInputs
+import TcpLayerTopTimersEmitSent
+import TcpLayerTopTimersPrepareCompose
+import TcpLayerTopTimersFinished
+import TcpLayerTopPhases
+import TcpLayerTopTimersRowEmitResidualMinimalDefs
+
+/-! # TcpLayerTopRowsInvPlusPrepare: the row tick that releases the ECN hold -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv
+open TcpLayerTopRowsInvPlus
+open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
+  OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
+  AwaitedFresh SynRecvMaxLe)
+open TcpLayerTopRowPath (RowPathCong)
+open TcpLayerTopRowSack (RowSackCong)
+open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq
+  deferRow canArmDeferredFirst firstDeferredEvent)
+open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopRowsInvPlusPrepare
+
+section RowTickOfferAndPreparePlus
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+private theorem deferredRtoOrigin_snoc_timer_none (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (hdef : deferredRtoOrigin a tr = none) :
+    deferredRtoOrigin a (tr ++ [.timerExpired t]) = none := by
+  unfold deferredRtoOrigin at hdef ⊢
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only
+  rw [hdef]
+
+private theorem rtoAfter_snoc_timer_idle (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (heo : earliestOutstanding a (proj tr) = none)
+    (hdef : deferredRtoOrigin a tr = none) :
+    rtoAfter tcpEndpointConfig.rto a (tr ++ [.timerExpired t]) =
+      rtoAfter tcpEndpointConfig.rto a tr := by
+  have hp : proj (tr ++ [.timerExpired t]) = proj tr := by
+    unfold proj; rw [List.filterMap_append]; simp [Entry.event?]
+  have hdef' := deferredRtoOrigin_snoc_timer_none a tr t hdef
+  unfold rtoAfter
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only [rtoStep, earliestRtoPosition]
+  simp [hp, heo, hdef, hdef']
+
+/-- **100% Unconditional** `RowsInvPlus` upgrade of `tick_row_out_ecn_release_with_last`
+when `row.retrans.first_handoff = .None` (deriving `noRetry` directly from
+`TcpLayerTopTimersTickRecordInputs.ecnRelease_no_rto_of_rowsInvPlus`). -/
+theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
+    (rel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInvPlus mem laws config key s cs l)
+    (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
+    (clock : s.clock = now) (slot : SlotSome mem s at_ row)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row now)
+    (noHandoff : row.retrans.first_handoff = .None)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := if now > row.now then now else row.now } now = ok row1)
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
+    ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧
+      TcpLayerTopTimersTickRelOut.TickFrame mem s s' at_ ∧
+      ∃ cs',
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' ∧
+        RowsInvPlus mem laws config key s' cs' (l ++ es) ∧
+        NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
+        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        row1.generation = row.generation ∧ SlotSome mem s' at_ row1 ∧
+        (∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
+          ((row.state = .TimeWait ∧ cs' (slotRecordId at_ row) = pre ++ [inc]) ∨
+          (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
+            pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))]))) := by
+  have noRetry := TcpLayerTopTimersTickRecordInputs.ecnRelease_no_rto_of_rowsInvPlus
+    hRows slot (clock.symm ▸ release) noHandoff
+  obtain ⟨out, es, keptRel, atNow, own, timed, frame, cs', reads', rows', notBefore', due',
+    off, gen, slot1, lastLog⟩ :=
+    TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_last rel hR hRows.1 oldNotBefore
+      oldDue clock slot read release noHandoff
+      (fun inc hlast => by simpa only [clock] using noRetry inc hlast)
+      (TcpLayerTopTimersTickRecordInputs.ecnRelease_reads_of_rowsInvPlus hRows slot release noHandoff).1
+      (TcpLayerTopTimersTickRecordInputs.ecnRelease_reads_of_rowsInvPlus hRows slot release noHandoff).2
+      run tick
+  -- Extract field equalities of `row1` from `tick_ecn_shape`.
+  have hold0 := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
+    hRows.1 oldNotBefore oldDue slot
+  have hle : row.now.val ≤ ({ row with now := if now > row.now then now else row.now } : conn.Conn Bf Rn).now.val := by
+    change row.now.val ≤ (if now > row.now then now else row.now).val
+    split
+    · rename_i hg; have : row.now.val < now.val := hg; omega
+    · exact le_refl _
+  have hclk : ({ row with now := if now > row.now then now else row.now } : conn.Conn Bf Rn).now.val ≤ s.clock.val := by
+    change (if now > row.now then now else row.now).val ≤ s.clock.val
+    have := rel.clock_inv.row_now_le at_ row slot
+    split
+    · rw [clock]
+    · exact this
+  have hnow_le : row.now.val ≤ now.val := clock ▸ rel.clock_inv.row_now_le at_ row slot
+  obtain ⟨hft, rowI, r2, a', at', pt', wt', hk, hr2, hack_s, _, _, hrow1⟩ :=
+    TcpLayerTopTimersTickEcnShape.tick_ecn_shape
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (TcpLayerTopTimersTickNow.slotInv_now_bump hold0 hle hclk) clock.symm release noHandoff run
+  obtain ⟨mask, hm, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    { rowI with
+      incarnation.timers := { rowI.timers with retransmit := seq.FAR },
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
+  have hr2eq : r2 = { rowI with
+      incarnation.cold_mask := mask,
+      incarnation.timers := { rowI.timers with retransmit := seq.FAR },
+      incarnation.ecn := TcpLayerTier1.releasedEcn rowI } := ok_inj (hr2.symm.trans hm)
+  have hI_fields :
+      rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
+      rowI.send = row.send ∧ rowI.congestion = row.congestion ∧
+      rowI.send_cold = row.send_cold ∧ rowI.retrans = row.retrans ∧
+      rowI.karn = row.karn ∧ rowI.rtt = row.rtt ∧
+      rowI.incarnation.last_send = row.incarnation.last_send ∧
+      rowI.agreed = row.agreed ∧ rowI.ends = row.ends ∧
+      rowI.keep_alive_ms = row.keep_alive_ms ∧
+      rowI.probes_unanswered = row.probes_unanswered ∧
+      rowI.ecn = row.ecn ∧ rowI.challenge = row.challenge ∧
+      rowI.probe_answered = row.probe_answered ∧ rowI.recv = row.recv ∧
+      rowI.recv_cold = row.recv_cold ∧ rowI.sacked = row.sacked ∧
+      rowI.timers.ack = row.timers.ack ∧ rowI.opened = row.opened ∧ rowI.ack_owed = row.ack_owed ∧
+      rowI.last_ack_sent = row.last_ack_sent ∧
+      rowI.offer_timestamps = row.offer_timestamps := by
+    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨i_st, i_reop, i_now, i_send, i_cong, i_sc, i_ret, i_karn, i_rtt, i_ls,
+    i_ag, i_ends, i_ka, i_pu, i_ecn, i_chal, i_pa, i_recv, i_rc, i_sack, i_tack,
+    i_open, i_ack, i_la, i_ot⟩ := hI_fields
+  have i_buf : rowI.send_buffer = row.send_buffer := by
+    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    · rfl
+    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have i_isn : rowI.isn = row.isn := by
+    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    · rfl
+    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have g_isn : row1.isn = row.isn := by rw [hrow1, hr2eq]; exact i_isn
+  have g_st : row1.state = row.state := by rw [hrow1, hr2eq]; exact i_st
+  have g_reop : row1.reopen = row.reopen := by rw [hrow1, hr2eq]; exact i_reop
+  have g_now : row1.now = now := by rw [hrow1, hr2eq]; exact i_now
+  have g_send : row1.send = row.send := by rw [hrow1, hr2eq]; exact i_send
+  have g_cong : row1.congestion = row.congestion := by rw [hrow1, hr2eq]; exact i_cong
+  have g_sc : row1.send_cold = row.send_cold := by rw [hrow1, hr2eq]; exact i_sc
+  have g_ret : row1.retrans = row.retrans := by rw [hrow1, hr2eq]; exact i_ret
+  have g_karn : row1.karn = row.karn := by rw [hrow1, hr2eq]; exact i_karn
+  have g_rtt : row1.rtt = row.rtt := by rw [hrow1, hr2eq]; exact i_rtt
+  have g_ls : row1.incarnation.last_send = row.incarnation.last_send := by rw [hrow1, hr2eq]; exact i_ls
+  have g_ag : row1.agreed = row.agreed := by rw [hrow1, hr2eq]; exact i_ag
+  have g_ends : row1.ends = row.ends := by rw [hrow1, hr2eq]; exact i_ends
+  have g_ka : row1.keep_alive_ms = row.keep_alive_ms := by rw [hrow1, hr2eq]; exact i_ka
+  have g_pu : row1.probes_unanswered = row.probes_unanswered := by rw [hrow1, hr2eq]; exact i_pu
+  have g_ecn_ece : row1.ecn.ece_owed = row.ecn.ece_owed := by rw [hrow1, hr2eq]; exact congrArg (·.ece_owed) i_ecn
+  have g_ecn_hold : row1.ecn.timer_hold = false := by
+    rw [hrow1, hr2eq]
+    change (TcpLayerTier1.releasedEcn rowI).timer_hold = false
+    rfl
+  have g_tret : row1.timers.retransmit = seq.FAR := by rw [hrow1, hr2eq]
+  have g_chal : row1.challenge = row.challenge := by rw [hrow1, hr2eq]; exact i_chal
+  have g_pa : row1.probe_answered = row.probe_answered := by rw [hrow1, hr2eq]; exact i_pa
+  have g_recv : row1.recv = row.recv := by rw [hrow1, hr2eq]; exact i_recv
+  have g_rc : row1.recv_cold = row.recv_cold := by rw [hrow1, hr2eq]; exact i_rc
+  have g_sack : row1.sacked = row.sacked := by rw [hrow1, hr2eq]; exact i_sack
+  have g_open : row1.opened = row.opened := by rw [hrow1, hr2eq]; exact i_open
+  have g_la : row1.last_ack_sent = row.last_ack_sent := by rw [hrow1, hr2eq]; exact i_la
+  have g_buf : row1.send_buffer = row.send_buffer := by rw [hrow1, hr2eq]; exact i_buf
+  have g_ackm : row.ack_owed = true → row1.ack_owed = true :=
+    TcpLayerTopRowReads.tickAck_mono (by rw [hr2eq]; exact i_ack) hack_s (by rw [hrow1])
+  have g_offer : TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row := by
+    unfold TcpLayerUser.connSynTimestampOffer; rw [g_sc]; rw [hrow1, hr2eq]; dsimp only; rw [i_ot]
+  have g_fao : FinAckOwed row → FinAckOwed row1 := fun old => by
+    by_cases hd : r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
+    · rw [ite_eq_left hd] at hack_s
+      apply TcpLayerTopRowReads.finAckOwed_of_owed
+      rw [hrow1]; exact hack_s.1
+    · rw [ite_eq_right hd] at hack_s
+      have hr2_tack : r2.timers.ack = row.timers.ack := by rw [hr2eq]; exact i_tack
+      have hr2_ack : r2.ack_owed = row.ack_owed := by rw [hr2eq]; exact i_ack
+      refine TcpLayerTopRowReads.finAckOwed_of_same old g_st (congrArg (·.fin) g_recv) ?_ ?_
+      · rw [hrow1]; exact hack_s.2.trans hr2_tack
+      · intro ho; rw [hrow1]; exact hack_s.1.trans (hr2_ack.trans ho)
+  have g_ack_ss : ∀ inc, RowRecords (runsLaw laws) row inc →
+      row1.state = .SynSent → row1.timers.ack = seq.FAR := by
+    intro inc hr0 hss
+    have hss0 : row.state = .SynSent := g_st ▸ hss
+    have hr2_ack : r2.timers.ack = seq.FAR := by
+      rw [hr2eq]; exact i_tack.trans (hr0.2.1.syn_sent hss0).ack_far
+    have hnd : ¬ (r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val) := by
+      rw [hr2_ack]; exact fun h0 => Nat.lt_irrefl _ h0.2
+    rw [ite_eq_right hnd] at hack_s
+    rw [hrow1]
+    exact hack_s.2.trans hr2_ack
+  have hRecords' : RecordsInv laws s' cs' := by
+    refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_tickFrame hRows.2 frame slot slot1 off ?_
+    intro old
+    rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen]
+    obtain ⟨pre, inc, lastOld, cases⟩ := lastLog
+    have hlast_some : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [lastOld]; simp
+    have hr0 : RowRecords (runsLaw laws) row inc := old.last inc hlast_some
+    rw [lastOld] at old
+    rcases cases with ⟨htw, _⟩ | ⟨hntw, lastNew⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft_wf⟩ :=
+        hRows.1.slot_wf at_ row slot
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft_wf hft
+      rw [hlast_some] at last0
+      obtain rfl := Option.some.inj last0
+      have hfinite := release.2.2.2.1.2
+      rw [rmi0.tw_retransmit_clear htw] at hfinite
+      exact (Nat.lt_irrefl _ hfinite).elim
+    · rw [lastNew]
+      refine old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ => ?_)
+      set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))
+      have hinc'_ag : inc'.agreed = inc.agreed := rfl
+      have hinc'_ent : entries inc'.log = entries inc.log ++ [.timerExpired now.val] := by
+        show entries (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.timerExpired now.val)]).log = _
+        rw [TcpLayerTopFrame.appendOwn_entries]; rfl
+      have hinc'_proto : inc'.proto = inc.proto := by
+        change proj (entries inc'.log) = proj (entries inc.log)
+        rw [hinc'_ent]; unfold proj; rw [List.filterMap_append]; simp [Entry.event?]
+      obtain ⟨_, _, _, _, _, _, hsack_wf, _, _, _, _, _, _, _, _, hft_wf⟩ :=
+        hRows.1.slot_wf at_ row slot
+      obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft_wf hft
+      rw [hlast_some] at last0
+      obtain rfl := Option.some.inj last0
+      have huna_max_le : row.send.una.val ≤ row.send.max.val := unaNext.trans nextMax
+      have hnot_lt : ¬ row.send.una.val < row.send.max.val := release.2.2.2.2.1
+      have huna_max : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
+      have heo : earliestOutstanding inc.agreed inc.proto = none := by
+        rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row rmi0 hft issUna huna_max_le flightLe,
+          ite_eq_right hnot_lt]
+      have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo
+      have hdef0 : deferredRtoOrigin inc.agreed (entries inc.log) = none :=
+        (hr0.1.handoff_sync hft huna_max).2 noHandoff
+      have ⟨hrec0, hrd0, hpath0, _⟩ := hr0
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · -- `RowRecovery row1 inc'`
+        refine
+          { newreno_sync := fun _ hsyn => by
+              rw [g_send, g_cong]
+              rw [g_send] at hsyn
+              rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer]
+              simp only [heo', Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+              exact hrec0.newreno_sync hft hsyn
+            limited_sync := fun _ _ _ _ => by
+              rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.limitedSent_snoc_timer]
+              exact Nat.zero_le _
+            retrans_origin_sync := fun _ hfl => by
+              rw [g_send] at hfl; exact (hnot_lt hfl).elim
+            rto_sync := fun _ hsyn rp hrp => by
+              rw [g_send, g_cong]
+              rw [g_send] at hsyn
+              rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.rtoRecoveryPoint_snoc_timer] at hrp
+              simp only [heo', Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hrp
+              exact hrec0.rto_sync hft hsyn rp hrp
+            handoff_sync := fun _ _ => by
+              rw [g_ret, noHandoff]
+              refine ⟨(fun hd => nomatch hd), fun _ => ?_⟩
+              rw [hinc'_ag, hinc'_ent]
+              exact deferredRtoOrigin_snoc_timer_none inc.agreed (entries inc.log) now.val hdef0
+            syn_resent_timeout := fun hss hsyns => by
+              rw [hinc'_proto] at hsyns
+              rw [g_cong]
+              exact hrec0.syn_resent_timeout (g_st ▸ hss) hsyns
+            karn_before :=
+              TcpLayerTopRowRecovery.karnBefore_snoc hrec0.karn_before
+                (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
+                (congrArg (·.una) g_send) (congrArg (·.max) g_send)
+                hinc'_ag hinc'_ent (fun _ _ h => by cases h)
+            rto_est_sync := fun _ => by
+              rw [g_rtt, hinc'_ag, hinc'_ent, rtoAfter_snoc_timer_idle inc.agreed (entries inc.log) now.val heo hdef0]
+              exact hrec0.rto_est_sync hft
+            last_send_sync := fun _ t0 ht0 => by
+              unfold TcpLayerTopRowRecovery.lastTextSendAt at ht0
+              change ((txs inc'.proto).filter _).getLast?.map _ = some t0 at ht0
+              rw [hinc'_proto] at ht0
+              rw [g_ls]
+              exact hrec0.last_send_sync hft t0 ht0
+            karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
+              (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
+              (congrArg (·.una) g_send) (congrArg (·.max) g_send)
+              hinc'_ag hinc'_ent (fun _ _ h => by cases h)
+            deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
+              (by rw [g_ret]; exact noHandoff) g_tret
+              (by
+                rw [hinc'_ag, hinc'_ent]
+                exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer _ _ _
+                  (hrec0.deferred_origin hft).syn_prefix_sync)
+            una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret
+            flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
+              (fun hf => g_st ▸ hf) g_send (by rw [g_sc]) hinc'_ag ⟨_, hinc'_ent⟩
+            resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
+              (congrArg (·.iss) g_send) (congrArg (·.una) g_send) (congrArg (·.max) g_send) (by rw [g_sc]) (by rw [g_cong])
+              (Nat.le_of_eq (by rw [huna_max])) heo' hinc'_ag hinc'_ent (fun _ h => by cases h) }
+      · -- `RowReads row1 inc'`
+        refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.ackOwed, .timersAck, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
+          (by parts_by [g_st, g_ka, g_pu, g_ag, g_send, g_now, hnow_le, g_recv, g_rc, g_sc, g_ret, g_open, g_cong, g_pa, g_reop, g_offer, g_la, g_buf, g_rtt])
+          ([.ecnHold, .reducedUntil, .persist])
+          (by xparts_by [g_ret, g_chal, g_isn, g_sc, g_ecn_ece])
+          (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
+          (fun o ho => by
+            rcases List.mem_cons.mp ho with rfl | ho
+            · exact TcpLayerTopRowReads.RObs.challenge_of_append hinc'_ag _ hinc'_ent
+            · exact TcpLayerTopRowReads.RObs.kept_of_proto hinc'_ag hinc'_proto o ho)
+          TcpLayerTopRowReads.allStates
+          (TcpLayerTopRowReads.mem_allStates _) ?_
+        reads_rest
+        case fast_recover_lt_ru =>
+          -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and,
+          -- once our SYN is out, recover + 1 <= SND.MAX (`newreno_sync`); SYN-SENT and
+          -- SYN-RECEIVED rows have no fast recovery
+          refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+          intro fast
+          rw [g_cong] at fast
+          by_cases hss : row.state = .SynSent
+          · exact (hrd0.syn_sent hss).not_fast fast
+          by_cases hsr : row.state = .SynReceived
+          · exact (hrd0.syn_recv_fresh hsr).not_fast fast
+          have hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
+              row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
+            revert hft hss hsr hntw
+            cases row.state <;> simp [HasFourTuple]
+          have hsynSent : row.send.iss.val < row.send.max.val :=
+            TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows.1 hR slot hst hlast_some rmi0
+          have hle := hrd0.fast_una_le hft fast
+          have hnr := hrec0.newreno_sync hft hsynSent
+          cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+          | none => have := hnr.2 he; omega
+          | some e =>
+            have := (hnr.1 e he).2.2
+            have hu := congrArg UScalar.val huna_max
+            omega
+        case iss_guard =>
+          -- the release clears the hold and puts the marker at the data end
+          refine TcpLayerTopRowReads.issGuard_of_marker g_ecn_hold ?_
+          have hred : row1.ecn.reduced_until = TcpLayerTier1.eceDataEnd rowI.send := by
+            rw [hrow1, hr2eq]; rfl
+          have hs : rowI.send = row1.send := by rw [hrow1, hr2eq]
+          rw [hred, hs]
+        case syn_sent =>
+          intro hss
+          have hss0 : row.state = .SynSent := g_st ▸ hss
+          have sf0 := hrd0.syn_sent hss0
+          exact
+            { ack_far := g_ack_ss inc hr0 hss
+              unacked_zero := by rw [g_recv]; exact sf0.unacked_zero
+              urgent_clear := by rw [g_rc]; exact sf0.urgent_clear
+              no_kept_fin := by rw [g_recv, g_rc]; exact sf0.no_kept_fin
+              no_owed := by rw [hinc'_ag, hinc'_proto]; exact sf0.no_owed
+              ts_bytes_small := by rw [g_sc]; exact sf0.ts_bytes_small
+              ts_bytes_at_le := by rw [g_sc, g_now]; exact le_trans sf0.ts_bytes_at_le hnow_le
+              prev_loss_zero := by rw [g_sc]; exact sf0.prev_loss_zero
+              ece_clear := by rw [g_ecn_ece]; exact sf0.ece_clear
+              hold_clear := g_ecn_hold
+              early_far := by rw [g_rc]; exact sf0.early_far
+              bytes_zero := fun t => by rw [hinc'_proto]; exact sf0.bytes_zero t
+              stamps_off := by rw [g_ag]; exact sf0.stamps_off
+              probe_far := by rw [g_ret]; exact sf0.probe_far
+              our_syn := TcpLayerTopRowReads.ourSynIss_of_same sf0.our_syn
+                (congrArg (·.iss) g_send) (congrArg (·.max) g_send) (by rw [hinc'_proto])
+              ecn_off := by rw [g_ag]; exact sf0.ecn_off
+              active := by rw [g_open]; exact sf0.active
+              recover_iss := by rw [g_cong, g_send]; exact sf0.recover_iss
+              handoff_sent := by rw [g_send, g_ret]; exact sf0.handoff_sent
+              not_fast := by rw [g_cong]; exact sf0.not_fast
+              unsent_ts_offer := by rw [g_send, g_sc]; exact sf0.unsent_ts_offer }
+        case fin_ack_owed =>
+          exact g_fao hrd0.fin_ack_owed
+        case synack_ack =>
+          have hold := hrd0.synack_ack
+          exact TcpLayerTopRowReads.synAckAck_of_step hold g_st
+              (fun h => by rw [hinc'_ag, hinc'_proto] at h; exact h)
+              (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_ackm (congrArg (·.una) g_send)
+        case syn_recv_unheld =>
+          exact TcpLayerTopRowReads.synRecvUnheld_of_clear g_ecn_hold
+        case syn_timers_quiet =>
+          -- no ECN hold is released in SYN-SENT or SYN-RECEIVED: neither holds
+          rintro (st | st)
+          · have c := (hrd0.syn_sent (g_st ▸ st)).hold_clear
+            rw [release.2.2.2.2.2] at c; cases c
+          · have c := hrd0.syn_recv_unheld (g_st ▸ st)
+            rw [release.2.2.2.2.2] at c; cases c
+        case seat_reads =>
+          have seat := hrd0.seat_reads
+          intro state unseated due
+          rw [g_st] at state
+          rw [g_send] at unseated
+          rw [g_isn] at due
+          have clear := (seat state unseated due).2.2.1
+          rw [release.2.2.2.2.2] at clear
+          cases clear
+        case rto_armed =>
+          exact TcpLayerTopRowReads.rtoArmed_of_idle
+              (by rw [g_send]; exact Nat.le_of_not_lt release.2.2.2.2.1)
+      · -- `RowPathCong row1 inc'`
+        have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
+          unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
+        have ho : TcpLayerTopRowPath.rowOptions row1 = TcpLayerTopRowPath.rowOptions row := by
+          unfold TcpLayerTopRowPath.rowOptions; rw [g_ag]
+        exact
+          { path_sync := fun _ hntw rb k => by
+              rw [g_sc, hv, hinc'_proto]; rw [g_st] at hntw
+              exact hpath0.path_sync hft hntw rb k
+            mss_path := fun _ hntw hfar => by
+              rw [g_cong, ho, g_sc]; rw [g_st] at hntw; rw [g_sc] at hfar
+              exact hpath0.mss_path hft hntw hfar
+            path_floor := fun _ hntw => by
+              rw [g_sc]; rw [g_st] at hntw
+              exact hpath0.path_floor hft hntw }
+      · -- `RowSackCong (runsLaw laws) row1 inc'`
+        refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
+                 sack_right := fun _ blk hb => ?_
+                 sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
+                 sack_hist := fun _ blk hb => ?_ }
+        · rw [g_sack] at hrn
+          obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
+          exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
+          cases hb
+        · rw [g_sack] at hrn
+          obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
+          exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
+          cases hb
+  exact ⟨out, es, keptRel, atNow, own, timed, frame, cs', reads', ⟨rows', hRecords'⟩,
+    notBefore', due', off, gen, slot1, lastLog⟩
+
+end RowTickOfferAndPreparePlus
+
+#print axioms tick_row_out_ecn_release_plus
+
+end TcpLayerTopRowsInvPlusPrepare

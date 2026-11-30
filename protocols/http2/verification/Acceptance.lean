@@ -1,7 +1,7 @@
 import RfcAcceptance
 import ProtoHttp2Small
 import ProtoHttp2Emit
-import Http2Wire
+import Http2.Facts.Wire
 import ProtoHttp2Top
 
 /-! # RFC acceptance: HTTP/2 framing

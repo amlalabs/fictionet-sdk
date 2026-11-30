@@ -1,6 +1,6 @@
-import TcpLayerTopCloseArriveTwClassify
+import TcpLayerTopCloseArriveTwClassifyClassify
 import TcpLayerTopCloseArriveReopen
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreNonProcess
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopHandshakeRowSpecs
 import TcpLayerTopTimersTickCalmRel

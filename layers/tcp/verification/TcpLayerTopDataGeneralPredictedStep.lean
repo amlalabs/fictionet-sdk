@@ -1,6 +1,6 @@
 import TcpLayerTopDataGeneralPredicted
 import TcpLayerTopDataGeneralPredictedFall
-import TcpLayerTopDataGeneralGo
+import TcpLayerTopDataGeneralGoAckArm
 import TcpLayerTopDataGeneralRowWith
 
 /-! # `arrive_open` on an open row is the general path (`TcpLayerTopDataGeneralPredictedStep`)

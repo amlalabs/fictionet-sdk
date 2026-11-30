@@ -1,6 +1,6 @@
 import DnsResponderLift
 import DnsResponderError
-import DnsSpelling
+import Dns.Facts.Spelling
 
 /-! # What a reply must show to serve its query, against `rfc/dns`
 

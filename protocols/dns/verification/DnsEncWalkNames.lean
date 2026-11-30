@@ -1,6 +1,6 @@
 import DnsEncWalkDefs
 import DnsRData
-import DnsWork
+import Dns.Facts.Work
 
 set_option linter.unusedSimpArgs false
 

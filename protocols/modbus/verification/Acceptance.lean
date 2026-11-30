@@ -197,7 +197,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact not_error_of_ok hv (by decide))
-  (pin := 6656783016783048814)
+  (pin := 9236505634393704508)
 
 #rfc_acceptance ModbusRfc.encode_adu_encodes_rfc
   (witness := ⟨0#u16, 0#u16, 0#u8, sl [], trivial⟩)
@@ -255,7 +255,7 @@ open fictionet_proto_modbus ModbusRfcCheck
       (by unfold Modbus.Request.Valid Modbus.Request.FieldsValid; decide) .illegalDataAddress
       (by decide)
     simp at he)
-  (pin := 1867307515996703835)
+  (pin := 3637046358203430233)
 
 #rfc_acceptance ModbusRfc.encode_read_valid_rfc
   (witness := ⟨.Coils, ⟨be 0#u8 0#u8, be 0#u8 1#u8⟩, trivial⟩)
@@ -289,7 +289,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     rw [Result.ok.injEq] at ho
     subst ho
     exact absurd hm.1 (by decide))
-  (pin := 3632668718950781913)
+  (pin := 10635247819745604099)
 
 #rfc_acceptance ModbusRfc.encode_mask_write_response_rfc
   (witness := ⟨⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩, trivial⟩)
@@ -298,7 +298,7 @@ open fictionet_proto_modbus ModbusRfcCheck
     intro h
     obtain ⟨e, he, -⟩ := h ⟨be 0#u8 0#u8, be 0#u8 0#u8, be 0#u8 0#u8⟩
     simp at he)
-  (pin := 4537924299166325245)
+  (pin := 14117553348543749655)
 
 /- `decodeRequest` is covered for the function codes the crate reads:
 1-8, 11, 12, 15-17, 20, 22-24 and 43; Write File Record (21) has no reader
@@ -361,7 +361,7 @@ Not covered, with the reason:
       Modbus.unpackBits, Modbus.bitsOfByte, Modbus.ceil8])
   (pin := 4647248636888188946)
 
-#rfc_coverage (spec := ModbusProtoSpec)
+#rfc_coverage (spec := Modbus.Spec.ProtoSpec)
   Modbus.decodeFrame => ModbusRfc.frame_rfc
   Modbus.encodeAdu => ModbusRfc.encode_adu_rfc
   Modbus.Adu.WellFormed => ModbusRfc.encode_adu_rfc

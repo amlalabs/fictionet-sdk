@@ -1,6 +1,7 @@
 module
 
-public import QpackDecodeSpec.State
+public import Qpack.Spec.DecodeState
+public import Qpack.Facts.DecodeTable
 
 @[expose] public section
 

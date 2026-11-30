@@ -1,5 +1,5 @@
-import DnsProtoSpec
-import DomainNames
+import Dns.Facts.ProtoSpec
+import DomainNames.Facts.Part
 
 /-!
 # DNS names agree with the shared domain-name rules

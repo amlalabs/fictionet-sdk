@@ -1,5 +1,5 @@
-import ModbusProtoSpec
-import ModbusRoundTrip
+import Modbus.Witnesses.Fixtures
+import Modbus.Facts.RoundTrip
 
 open Wire
 

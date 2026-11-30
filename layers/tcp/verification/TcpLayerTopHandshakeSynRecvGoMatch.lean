@@ -1,14 +1,16 @@
 import TcpLayerTopHandshakeSynRecvGoFields
+import TcpLayerTopCloseArriveTextSpecOpenFrame
 import TcpLayerTopCloseArriveClosingGoMatch
 import TcpLayerTopDataGeneralGoProcAlive
 import TcpLayerTopHandshakeSynRecvGoTimers
 import TcpLayerTopHandshakeSynSentEstFields
 import TcpLayerTopDataProcSnd
-import TcpLayerTopDataProcBurstObs
+import TcpLayerTopDataProcBurstObsCwndReduced
 import TcpLayerTopTimersTickEcnRfc
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextZero
 import TcpLayerTopDataGeneralGoTextFin
+import TcpLayerTopCloseArriveTextSpecOpenTotal
 
 /-! # The match of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoMatch`)
 
@@ -219,6 +221,10 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   /-- No negative-advice reply is raised or cleared by the ACK. -/
   negative_advice_owed : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
   repair : c'.congestion.repair = c.congestion.repair
+  /-- The probe mark is kept (`accept_ack` and the receive tail do not touch it). -/
+  probe_seen : c'.retrans.probe_seen = c.retrans.probe_seen
+  /-- A peer FIN taken owes its ACK (`arrive_text_open_frame`). -/
+  fin_ack : c'.recv.fin = true → c'.ack_owed = true
 
 theorem SynRecvGoKeep.open_state {c c' : conn.Conn B E} {sg : arrive.Seg}
     (k : SynRecvGoKeep c c' sg false) :
@@ -343,7 +349,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   subst sameNext
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, hnagle2,
     hidle2, -, -, -, -, hopened2, -, -, -, -, hkam2, hutm2, -, -, -, hgen2, htos2, hhop2, -, -, -,
-    -, hset2, -, -, -, hnao2, -, -, -, -, -, -, -, hhas2, hlast2, afterAck⟩ := core
+    -, hset2, -, -, hps2, hnao2, -, -, -, -, -, -, -, hhas2, hlast2, afterAck⟩ := core
   dsimp only at afterAck
   -- The ACK stage keeps our FIN, and leaves FIN-WAIT-2 only from FIN-WAIT-1.
   have hfin2 : c2.send.fin = c.send.fin ∧
@@ -379,12 +385,32 @@ theorem synRecv_go_keep {M Rw Ow : Type}
         · rw [hs, e] at h2; cases h2
         · rw [hs, f] at h2; cases h2
   -- The receive tail.
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -,
-    frame, -, -, -, -, -, hfinal⟩ :=
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, -,
+    h5text, frame, -, -, -, -, -, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 hrecv2
       (fun _ => cms2)
+  have hfinAck : c'.recv.fin = true → c'.ack_owed = true := by
+    obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
+      TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
+        (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+    have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) (runsLaw laws)
+      (by rw [h5st]; exact h2) (h5sound cms2) (by rw [h5buf]; exact recvRing)
+      (by rw [h5early, h5recv, h5buf]; exact hruns) (by rw [h5recv]; exact nxtEdge)
+      (by rw [h5recv]; exact edge) hbytes h5text
+    intro hf
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received] at hf ⊢
+      rcases step.fin with ⟨-, r6⟩ | ⟨-, o6, -⟩
+      · change c6.recv.fin = true at hf
+        rw [r6, h5recv, hrfin] at hf
+        cases hf
+      · exact o6
+    · rw [outside]
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
     rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
     · rw [received]
@@ -479,7 +505,9 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       tos := kTos.trans htos2, hop_limit := kHop.trans hhop2, settings := kSet.trans hset2
       has_rx_ack_window := kHas.trans hhas2, last_rx_ack_window := kLast.trans hlast2
       negative_advice_owed := kNao.trans hnao2
-      repair := by rw [hc', frame, hc5s]; exact ackRepair }
+      repair := by rw [hc', frame, hc5s]; exact ackRepair
+      probe_seen := by rw [hc', frame, hc5s]; exact hps2
+      fin_ack := hfinAck }
 
 #print axioms synRecv_go_keep
 

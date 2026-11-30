@@ -1,7 +1,7 @@
 import RfcFormIpHost
 import RfcFormTcpHost
-import IpPmtu6Witnesses
-import IpPaths
+import Ip.Witnesses.HostPaths
+import Ip.Facts.Paths
 
 /-!
 # Witnesses: an owed ICMPv6 message that outgrew its path (`Whole.Step.outTooBig`)
