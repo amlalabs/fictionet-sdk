@@ -8502,7 +8502,8 @@ private theorem offer_tail_single_pass_plus
           inc, last, matched, _⟩ := bounds four
         obtain ⟨at_, before, fl⟩ := inv.rto_floor inc
           ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩ hfin
-        exact ⟨at_, before.trans (by rw [clockSettled, nextClock]; exact rowNowLe), by omega⟩
+        exact ⟨at_, before.trans (by rw [clockSettled, nextClock]; exact rowNowLe), (min_le_min_right seq.FAR.val
+          (Nat.add_le_add_left ((by decide : 1 ≤ 1000).trans (Nat.le_max_left 1000 _)) _)).trans fl⟩
       have hRtoPos : 1 ≤ row.rtt.rto.val := by
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlo, _⟩ := bounds four
