@@ -868,7 +868,7 @@ private theorem sent_cold_tail_spec {B E : Type}
   have hseen : ∀ (scFinal : conn.SendCold),
       ({ row2 with incarnation.send_cold := scFinal } : conn.Conn B E).incarnation.retrans.probe_seen =
         (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val
-          then true else row.incarnation.retrans.probe_seen) ∧
+          then true else row.incarnation.retrans.probe_seen) := by
     intro scFinal
     rw [hrow2_def]
     dsimp only [row1]
