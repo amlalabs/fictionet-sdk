@@ -4212,10 +4212,9 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hres := hfinish (fun f =>
     adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
-        have h2st : c2.state = c.state :=
-          TcpLayerTopDataGeneralGoTakesText.ack_go_state_kept (bufLaw laws) (runsLaw laws) env
-            hest.takesText hgo hlift hest.finKept
-        rcases hest.1 with he | he <;> simp [Fld.holds, hst', h2st, he]) hcubic f)
+        rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
+          hest.takesText hgo).takesText hest.takesText with e | e | e <;>
+          simp [Fld.holds, hst', e]) hcubic f)
   exact hres
 
 #print axioms est_adv_procOut_gen
@@ -4534,10 +4533,9 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [hes_eq]
     exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
-        have h2st : c2.state = c.state :=
-          TcpLayerTopDataGeneralGoTakesText.ack_go_state_kept (bufLaw laws) (runsLaw laws) env
-            hest.takesText hgo hlift hest.finKept
-        rcases hest.1 with he | he <;> simp [Fld.holds, hst', h2st, he]) hcubic f)
+        rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
+          hest.takesText hgo).takesText hest.takesText with e | e | e <;>
+          simp [Fld.holds, hst', e]) hcubic f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres
@@ -5259,7 +5257,7 @@ under RFC 9293 section 3.10.7.4's zero-window allowance (the run with `ce = fals
 abbrev EstAdvCutSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  TcpLayerTopDataGeneralGoTakesText.AdvKept c sg ∧
+  TcpLayerTopDataGeneralGoTakesText.AdvKept c sg ∧ TcpLayerTopDataGeneralGoTakesText.FinKept c sg ∧
     ((rxVerd c arv.segment = .accept ∧
         TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow) ∧
@@ -5320,7 +5318,7 @@ section 3.10.7.4's zero-window allowance (the run with `ce = false`). -/
 abbrev EstAdvEntrySlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  TcpLayerTopDataGeneralGoTakesText.AdvKept c sg ∧
+  TcpLayerTopDataGeneralGoTakesText.AdvKept c sg ∧ TcpLayerTopDataGeneralGoTakesText.FinKept c sg ∧
     ((rxVerd c arv.segment = .accept ∧
         TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow) ∧
@@ -5332,13 +5330,12 @@ abbrev EstAdvEntrySlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoEstAdvEntryStep : Prop := OtherGoKeptStepOf @EstAdvEntrySlice
 
-/-- The FIN-WAIT-1 arms of `DataQuietGoLeafResidual.other_go` at an accepted advancing ACK that
-leaves our FIN unacknowledged (RFC 9293 section 3.10.7.4, FIN-WAIT-1 STATE: "In addition to the
-processing for the ESTABLISHED state", the row enters FIN-WAIT-2 only once our FIN is
-acknowledged): ISS < SND.UNA < SEG.ACK, `finAckedBy` false, no SACK loss entry (`advEntered`) and
-no ECN-Echo cut; any text stops before a retained FIN's run or is absent (`TailGeometry`);
-accepted, or outside the window under RFC 9293 section 3.10.7.4's zero-window allowance (the run
-with `ce = false`). -/
+/-- The FIN-WAIT-1 arms of `DataQuietGoLeafResidual.other_go` at an advancing ACK (RFC 9293
+section 3.10.7.4, FIN-WAIT-1 STATE: "In addition to the processing for the ESTABLISHED state, if
+the FIN segment is now acknowledged, then enter FIN-WAIT-2"): ISS < SND.UNA < SEG.ACK, our FIN
+acknowledged or not, no SACK loss entry (`advEntered`) and no ECN-Echo cut; any text stops before
+a retained FIN's run or is absent (`TailGeometry`); accepted, or outside the window under RFC 9293
+section 3.10.7.4's zero-window allowance (the run with `ce = false`). -/
 abbrev FinWait1AdvSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
@@ -5347,7 +5344,6 @@ abbrev FinWait1AdvSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
         TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow) ∧
     c.send.iss.val < c.send.una.val ∧ c.send.una.val < ack.val ∧
-    TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack = false ∧
     ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
 
 /-- The `ProcOut` of a `FinWait1AdvSlice` step, with the premises of
@@ -5505,7 +5501,7 @@ structure DataQuietGoLeafResidual : Prop where
       -- Not an ESTABLISHED advancing ACK that takes the SACK entry
       -- (`EstAdvEntrySlice`, `OtherGoEstAdvEntryStep`):
       ¬ EstAdvEntrySlice laws c c2 c' arv sg ack →
-      -- Not a FIN-WAIT-1 advancing ACK that leaves our FIN unacknowledged
+      -- Not a FIN-WAIT-1 advancing ACK, our FIN acknowledged or not
       -- (`FinWait1AdvSlice`, `OtherGoFinWait1AdvStep`):
       ¬ FinWait1AdvSlice laws c c2 c' arv sg ack →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →

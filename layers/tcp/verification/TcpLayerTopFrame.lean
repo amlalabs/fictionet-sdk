@@ -683,6 +683,108 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
       rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
 
+/-- FIN-WAIT-1 to FIN-WAIT-2: an ACK covering our FIN (RFC 9293 section 3.10.7.4, FIN-WAIT-1
+STATE). -/
+def FinAckMove : conn.State → conn.State → Bool
+  | .FinWait1, .FinWait2 => true
+  | _, _ => false
+
+theorem states_of_finAckMove {s s' : conn.State} (h : FinAckMove s s' = true) :
+    s = .FinWait1 ∧ s' = .FinWait2 := by
+  cases s <;> cases s' <;> simp_all [FinAckMove]
+
+/-- Field `f` holds across FIN-WAIT-1 to FIN-WAIT-2 when every other part it reads is kept: a
+`stateBlind` field other than `state_sync` (the only one whose FIN-WAIT-2 test it reads). -/
+def Fld.finBlind (f : Fld) : Bool :=
+  f.stateBlind && decide (f ≠ .state_sync)
+
+theorem hasFourTuple_eq_of_finAck {s s' : conn.State} (hc : FinAckMove s s' = true) :
+    HasFourTuple s' = HasFourTuple s := by
+  cases s <;> cases s' <;> simp_all [FinAckMove, HasFourTuple]
+
+theorem timeWait_eq_of_finAck {s s' : conn.State} (hc : FinAckMove s s' = true) :
+    (s' = .TimeWait) = (s = .TimeWait) := by
+  cases s <;> cases s' <;> simp_all [FinAckMove]
+
+/-- A `finBlind` field holds after FIN-WAIT-1 to FIN-WAIT-2 (`FinAckMove`) that keeps every other
+part it reads. -/
+theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hb : f.finBlind = true) (hc : FinAckMove row.state row'.state = true)
+    (hs : ∀ p ∈ f.rowReads, p ≠ .state → p.Same row row')
+    (h : f.holds lwB lwE l nm row inc) : f.holds lwB lwE l nm row' inc := by
+  have hft := hasFourTuple_eq_of_finAck hc
+  have htw := timeWait_eq_of_finAck hc
+  obtain ⟨e1, e2⟩ := states_of_finAckMove hc
+  cases f
+  all_goals try exact absurd hb (by decide)
+  case listening_eq =>
+    dsimp only [Fld.holds] at h ⊢
+    rw [h, e1, e2]
+  case ecn_sync =>
+    have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide) (by decide)
+    have emax : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide) (by decide)
+    have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
+      TcpLayerTier1.eceDataEnd_congr efin emax
+    simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+      forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
+      not_false_eq_true, true_implies, true_and, and_true] at hs
+    simp only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs, hft, htw, ne_eq] at h ⊢
+    intro hf
+    obtain ⟨e1', e2', e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := h hf
+    exact ⟨e1', e2', e3, e4, e5, e6, e7, e8, e9, e10, fun g => e11 (g.imp id (fun h0 => by
+      rw [e2] at h0; cases h0))⟩
+  case cubic_sync =>
+    exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
+      (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
+      (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
+  all_goals
+    simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+      forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
+      not_false_eq_true, true_implies, true_and, and_true] at hs
+    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
+      rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
+
+/-- Field `f` needs its own proof across a FIN-WAIT-1 to FIN-WAIT-2 step that changes the parts
+`changed` and keeps the log observers `kept`: it is touched (`Fld.Touched`), or it reads the state
+and is not `finBlind`. -/
+def Fld.TouchedFin (f : Fld) (changed : List Part) (kept : List Obs) : Bool :=
+  f.Touched changed kept || (f.rowReads.contains .state && !f.finBlind)
+
+/-- `rowMatchesInc_frame` across FIN-WAIT-1 to FIN-WAIT-2 (`FinAckMove`): the step keeps every part
+outside `changed` but the state, and proves the fields `Fld.TouchedFin` leaves. -/
+theorem rowMatchesInc_frame_fin {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sfx : List (Ev Msg)}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (changed : List Part) (hrow : ∀ p, p ∉ changed → p ≠ .state → p.Same row row')
+    (hmove : FinAckMove row.state row'.state = true)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
+    (hrest : ∀ f : Fld, f.TouchedFin changed kept = true →
+      f.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx)) :
+    RowMatchesInc lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
+  refine rowMatchesInc_ofFields fun f => ?_
+  cases ht : f.TouchedFin changed kept with
+  | true => exact hrest f ht
+  | false =>
+    simp only [Fld.TouchedFin, Bool.or_eq_false_iff] at ht
+    obtain ⟨hu, hs⟩ := ht
+    have hlog' : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx :=
+      fun o ho => hlog o (Fld.untouched_log hu o ho)
+    have h1 := f.log_frame hm hb hlog' (rowMatchesInc_field hm f)
+    cases hst : f.rowReads.contains .state
+    · refine f.row_frame (fun p hp => hrow p (Fld.untouched_row hu p hp) ?_) h1
+      intro e
+      subst e
+      have : f.rowReads.contains .state = true := List.contains_iff_mem.mpr hp
+      rw [hst] at this
+      cases this
+    · rw [hst, Bool.true_and, Bool.not_eq_false'] at hs
+      exact f.state_frame_fin hs hmove
+        (fun p hp hne => hrow p (Fld.untouched_row hu p hp) hne) h1
+
 /-- The parts of `f`'s row reads that need case work. -/
 def Fld.rowOk (changed : List Part) (s s' : conn.State) (f : Fld) : Bool :=
   f.rowReads.all (fun p => decide (p ∉ changed)) ||
