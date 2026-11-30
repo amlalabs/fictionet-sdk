@@ -263,7 +263,7 @@ theorem advance_una_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Option (U3
     (h : arrive.Conn.advance_una iR iM eR eM x ack stamps = ok d) :
     d.send.window = x.send.window ∧ d.send.fin = x.send.fin ∧ d.idle = x.idle ∧ d.state = x.state ∧
       d.recv = x.recv ∧ d.agreed = x.agreed ∧ d.send.max = x.send.max :=
-  advance_una_inner_keeps iR iM eR eM x d ack stamps false h
+  advance_una_inner_keeps iR iM eR eM { x with recovery_exit := none } d ack stamps false h
 
 end keeps
 

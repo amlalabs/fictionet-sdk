@@ -583,6 +583,105 @@ def ArriveTextOpenPost {B E : Type}
       incarnation.cold_mask := c.cold_mask }
     c' seg bytes pos
 
+/-- The urgent step of `arrive_text` (`note_urgent` when URG is set, the row itself
+when not) on a row before the peer's FIN: it changes only RCV.UP, the reports, the cold
+receive state and the cold mask (keeping the deferred bit), as RFC 9293 section 3.10.7.4
+(sixth check) reads it. -/
+theorem arrive_urgent_stage_spec {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (seg : arrive.Seg)
+    (hwf_rx : RingWf lwB c.recv_buffer) (hnext_lt : c.recv.next.val < 2 ^ 62)
+    (hnofin_row : c.recv.fin = false) :
+    let urg_on := ((seg.flags &&& arrive.URG) != 0#u8)
+    let cons := c.recv.next.val - c.recv_buffer.len.val
+    let up := lifted c.recv.next.val ((seg.seq.val + seg.urgent.val) % 4294967296)
+    let newUrg := if urg_on then max c.recv.urgent.val up else c.recv.urgent.val
+    let notify := urg_on && decide (cons < up) && ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))
+    ∃ c1,
+    (if ((seg.flags &&& arrive.URG) != 0#u8) = true then
+      arrive.Conn.note_urgent bR bM eR eM c seg c.recv.next else ok c) = ok c1 ∧
+    c1 = { c with
+      incarnation.recv := { c.recv with urgent := c1.recv.urgent }
+      reports := c1.reports
+      incarnation.recv_cold := c1.recv_cold
+      incarnation.cold_mask := c1.cold_mask } ∧
+    c1.recv_cold.early_last = c.recv_cold.early_last ∧
+    c1.recv_cold.sack_recent = c.recv_cold.sack_recent ∧
+    c1.recv_cold.sack_recent_len = c.recv_cold.sack_recent_len ∧
+    (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+    c1.recv.urgent.val = newUrg ∧
+    (urg_on = true → c1.recv_cold.consumed.val = cons) ∧
+    (urg_on = false → c1.recv_cold.consumed = c.recv_cold.consumed) ∧
+    c1.recv_cold.urgent_signaled = (notify || c.recv_cold.urgent_signaled) ∧
+    (notify = true →
+      c1.reports = { c.reports with urgent := true, urgent_remaining := c1.reports.urgent_remaining, pending := true } ∧
+      c1.reports.urgent_remaining.val = newUrg - cons) ∧
+    (notify = false → c1.reports = c.reports) := by
+  intro urg_on cons up newUrg notify
+  by_cases hu : urg_on = true
+  · simp only [urg_on] at hu
+    simp only [hu, ↓reduceIte]
+    obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, hrep_t, hrep_f⟩ :=
+      arrive_note_urgent_exact_spec bR bM eR eM c seg c.recv.next
+        (by have := hwf_rx.1; have := hwf_rx.2.1; omega) hnext_lt
+    obtain ⟨c1', hc1', -, hdef1, -⟩ :=
+      arrive_note_urgent_spec bR bM eR eM c seg c.recv.next
+        (by have := hwf_rx.1; have := hwf_rx.2.1; omega) hnext_lt
+    have heq1 : c1 = c1' := TcpLayerArrive.ok_inj (hc1.symm.trans hc1')
+    have hel1 : c1.recv_cold.early_last = c.recv_cold.early_last ∧
+        c1.recv_cold.sack_recent = c.recv_cold.sack_recent ∧
+        c1.recv_cold.sack_recent_len = c.recv_cold.sack_recent_len := by
+      unfold arrive.Conn.note_urgent at hc1
+      simp only [lift, bind_ok] at hc1
+      obtain ⟨h_u, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
+      obtain ⟨i2, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
+      obtain ⟨up_u, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
+      obtain ⟨i5, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
+      split at hc1
+      · split at hc1
+        · obtain ⟨i6, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
+          obtain ⟨c1'', hc1'', hc1''eq, -⟩ := refresh_cold_mask_spec bR bM eR eM
+            { c with
+              incarnation.recv := { c.recv with urgent := i5 }
+              reports := { c.reports with urgent := true, urgent_remaining := i6, pending := true }
+              incarnation.recv_cold := { c.recv_cold with consumed := i2, urgent_signaled := true } }
+          have h := TcpLayerArrive.ok_inj (hc1''.symm.trans hc1)
+          rw [← h, hc1''eq]; exact ⟨rfl, rfl, rfl⟩
+        · have h := TcpLayerArrive.ok_inj hc1
+          rw [← h]; exact ⟨rfl, rfl, rfl⟩
+      · have h := TcpLayerArrive.ok_inj hc1
+        rw [← h]; exact ⟨rfl, rfl, rfl⟩
+    have hnot_eq : (decide (cons < up) && ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = notify := by
+      simp [notify, urg_on, hu]
+    have hcons_eq : c.recv.next.val - (c.recv_buffer.len.val + if c.recv.fin = true then 1 else 0) = cons := by
+      simp [cons, hnofin_row]
+    refine ⟨c1, hc1, hc1eq, hel1.1, hel1.2.1, hel1.2.2, (by rw [heq1]; exact hdef1),
+      (by rw [hurg1]; simp [newUrg, urg_on, hu, up]),
+      (fun _ => by rw [hcons1, hcons_eq]),
+      (fun hf => by dsimp only [urg_on] at hf; rw [hu] at hf; cases hf),
+      (by rw [hsig1, hcons_eq, hnot_eq]),
+      (fun ht => by
+        have ht' : (decide (c.recv.next.val - (c.recv_buffer.len.val + if c.recv.fin = true then 1 else 0) < up) &&
+            (!c.recv_cold.urgent_signaled || decide (c.recv.urgent.val < up))) = true := by
+          rw [hcons_eq, hnot_eq]; exact ht
+        obtain ⟨hr1, hr2⟩ := hrep_t ht'
+        exact ⟨hr1, by rw [hr2, hcons_eq]; simp [newUrg, urg_on, hu, up]⟩),
+      (fun hf => by
+        have hf' : (decide (c.recv.next.val - (c.recv_buffer.len.val + if c.recv.fin = true then 1 else 0) < up) &&
+            (!c.recv_cold.urgent_signaled || decide (c.recv.urgent.val < up))) = false := by
+          rw [hcons_eq, hnot_eq]; exact hf
+        exact hrep_f hf')⟩
+  · have huf : urg_on = false := Bool.eq_false_iff.mpr hu
+    simp only [urg_on] at huf; simp only [huf, Bool.false_eq_true, ↓reduceIte]
+    have hnf : notify = false := by simp [notify, urg_on, huf]
+    refine ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, (by simp [newUrg, urg_on, huf]),
+      (fun ht => by dsimp only [urg_on] at ht; rw [huf] at ht; cases ht),
+      (fun _ => rfl), (by simp [hnf]),
+      (fun ht => by rw [hnf] at ht; cases ht), (fun _ => rfl)⟩
+
+#print axioms arrive_urgent_stage_spec
+
 /-- Exact byte + board + urgent specification of `arrive.Conn.arrive_text` for a
 pre-FIN open data row (`Established | FinWait1 | FinWait2`, `c.recv.fin = false`)
 on a no-FIN segment (`(seg.flags &&& arrive.FIN) = 0#u8`). -/
@@ -688,67 +787,8 @@ theorem arrive_text_nofin_open_bytes_with_fin_frame {B E : Type}
         (notify = true →
           c1.reports = { c.reports with urgent := true, urgent_remaining := c1.reports.urgent_remaining, pending := true } ∧
           c1.reports.urgent_remaining.val = newUrg - cons) ∧
-        (notify = false → c1.reports = c.reports) := by
-      by_cases hu : urg_on = true
-      · simp only [urg_on] at hu
-        simp only [hu, ↓reduceIte]
-        obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, hrep_t, hrep_f⟩ :=
-          arrive_note_urgent_exact_spec bR bM eR eM c seg c.recv.next
-            (by have := hwf_rx.1; have := hwf_rx.2.1; omega) hnext_lt
-        obtain ⟨c1', hc1', -, hdef1, -⟩ :=
-          arrive_note_urgent_spec bR bM eR eM c seg c.recv.next
-            (by have := hwf_rx.1; have := hwf_rx.2.1; omega) hnext_lt
-        have heq1 : c1 = c1' := TcpLayerArrive.ok_inj (hc1.symm.trans hc1')
-        have hel1 : c1.recv_cold.early_last = c.recv_cold.early_last ∧
-            c1.recv_cold.sack_recent = c.recv_cold.sack_recent ∧
-            c1.recv_cold.sack_recent_len = c.recv_cold.sack_recent_len := by
-          unfold arrive.Conn.note_urgent at hc1
-          simp only [lift, bind_ok] at hc1
-          obtain ⟨h_u, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-          obtain ⟨i2, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-          obtain ⟨up_u, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-          obtain ⟨i5, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-          split at hc1
-          · split at hc1
-            · obtain ⟨i6, _, hc1⟩ := TcpLayerArrive.bind_ok_inv hc1
-              obtain ⟨c1'', hc1'', hc1''eq, -⟩ := refresh_cold_mask_spec bR bM eR eM
-                { c with
-                  incarnation.recv := { c.recv with urgent := i5 }
-                  reports := { c.reports with urgent := true, urgent_remaining := i6, pending := true }
-                  incarnation.recv_cold := { c.recv_cold with consumed := i2, urgent_signaled := true } }
-              have h := TcpLayerArrive.ok_inj (hc1''.symm.trans hc1)
-              rw [← h, hc1''eq]; exact ⟨rfl, rfl, rfl⟩
-            · have h := TcpLayerArrive.ok_inj hc1
-              rw [← h]; exact ⟨rfl, rfl, rfl⟩
-          · have h := TcpLayerArrive.ok_inj hc1
-            rw [← h]; exact ⟨rfl, rfl, rfl⟩
-        have hnot_eq : (decide (cons < up) && ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = notify := by
-          simp [notify, urg_on, hu]
-        have hcons_eq : c.recv.next.val - (c.recv_buffer.len.val + if c.recv.fin = true then 1 else 0) = cons := by
-          simp [cons, hnofin_row]
-        refine ⟨c1, hc1, hc1eq, hel1.1, hel1.2.1, hel1.2.2, (by rw [heq1]; exact hdef1),
-          (by rw [hurg1]; simp [newUrg, urg_on, hu, up]),
-          (fun _ => by rw [hcons1, hcons_eq]),
-          (fun hf => by dsimp only [urg_on] at hf; rw [hu] at hf; cases hf),
-          (by rw [hsig1, hcons_eq, hnot_eq]),
-          (fun ht => by
-            have ht' : (decide (c.recv.next.val - (c.recv_buffer.len.val + if c.recv.fin = true then 1 else 0) < up) &&
-                (!c.recv_cold.urgent_signaled || decide (c.recv.urgent.val < up))) = true := by
-              rw [hcons_eq, hnot_eq]; exact ht
-            obtain ⟨hr1, hr2⟩ := hrep_t ht'
-            exact ⟨hr1, by rw [hr2, hcons_eq]; simp [newUrg, urg_on, hu, up]⟩),
-          (fun hf => by
-            have hf' : (decide (c.recv.next.val - (c.recv_buffer.len.val + if c.recv.fin = true then 1 else 0) < up) &&
-                (!c.recv_cold.urgent_signaled || decide (c.recv.urgent.val < up))) = false := by
-              rw [hcons_eq, hnot_eq]; exact hf
-            exact hrep_f hf')⟩
-      · have huf : urg_on = false := Bool.eq_false_iff.mpr hu
-        simp only [urg_on] at huf; simp only [huf, Bool.false_eq_true, ↓reduceIte]
-        have hnf : notify = false := by simp [notify, urg_on, huf]
-        refine ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, (by simp [newUrg, urg_on, huf]),
-          (fun ht => by dsimp only [urg_on] at ht; rw [huf] at ht; cases ht),
-          (fun _ => rfl), (by simp [hnf]),
-          (fun ht => by rw [hnf] at ht; cases ht), (fun _ => rfl)⟩
+        (notify = false → c1.reports = c.reports) :=
+      arrive_urgent_stage_spec lwB c seg hwf_rx hnext_lt hnofin_row
     obtain ⟨c1, hc1, hc1eq, hel1, hsr1, hsrl1, hdef1, hurg1, hcons1_t, hcons1_f, hsig1, hrep1_t, hrep1_f⟩ := hurg
     have hc1_early_fin : c1.recv_cold.early_fin = c.recv_cold.early_fin := by
       split at hc1

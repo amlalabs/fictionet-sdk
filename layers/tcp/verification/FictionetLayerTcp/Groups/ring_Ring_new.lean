@@ -64,6 +64,7 @@ def conn.Conn.closed
   ok
     {
       incarnation := i,
+      recovery_exit := none,
       settings := conn.Settings.DEFAULT,
       owes := false,
       changed := false,
