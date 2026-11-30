@@ -2128,7 +2128,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (by rcases hest with e | e | e <;> simp [IsOpenDataState, e]) arv hingress
   have hlocal : m.localAddress = net.localAddress :=
     hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm
-  obtain ⟨c5, c6, -, -, hearly, hout⟩ := TcpLayerTopDataGeneralGoReact.goStep_slice_react (hkiss := hkiss) (s' := s')
+  obtain ⟨c5, c6, -, -, hearly, hout⟩ := TcpLayerTopDataGeneralGoReact.goStep_slice_react (s' := s')
+    (hcompat := TcpLayerTopDataGeneralGo.crossingAckCompatible_of_textIss hRows hslot env hmatch0 hest hkiss)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hkf1 hrfin hgeometry history hfin hverd hurgp hnoadv hce_back hbytes
     hdata hnet m hlocal hret none

@@ -184,52 +184,6 @@ private theorem entry_time_le_proj {tr : List (Entry Msg)} {t : Nat}
     (ht : ∀ e ∈ tr, e.time ≤ t) : ∀ ev ∈ proj tr, ev.time ≤ t :=
   TcpLayerTopHandshakeReclaim.entry_time_le_of_proj ht
 
-/-- An ACK that first settles crossed SYN options agrees with both sides'
-offers already present in the trace. -/
-def CrossingAckCompatible (a : Agreed) (p : List Event) (x : Rx) : Prop :=
-  crossingSyns p = true → crossingOptionsSettled p = false →
-  crossingAckSeen (p ++ [.received x]) = true →
-  (windowScaleSeen p = false → a.rcvShift = 0 ∧ a.sndShift = 0) ∧
-    ((!((peerSyns p).any (fun o => !o.tsValues.isEmpty) &&
-        (ourSyns p).any (fun o => !o.tsValues.isEmpty))) = true → a.tsOk = false)
-
-private theorem crossingAckCompatible_of_settled {a : Agreed} {p : List Event} {x : Rx}
-    (settled : crossingSyns p = true → crossingOptionsSettled p = true) :
-    CrossingAckCompatible a p x := by
-  intro crossed unsettled _
-  rw [settled crossed] at unsettled
-  cases unsettled
-
-/-- Append a processed non-SYN receive that can first settle crossed SYN options. -/
-theorem validTraceUntimed_snoc_process_open_compatible {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
-    {tolPpm : Nat} {a : Agreed} {p : List Event} {x : Rx}
-    (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a p)
-    (hend : ended p = false)
-    (hnar : awaitingRstClose p = false)
-    (hnpa : pendingAbort a p = false)
-    (hla : lastAck a p = true → ourFinAcked a p = false)
-    (hntw : timeWait a p = false)
-    (hports : ConnectionPortsOk (p ++ [.received x]))
-    (hcap_none : (cfgOf secret).maxSndWndCap = none)
-    (htime : ∀ last, p.getLast? = some last → last.time ≤ x.t)
-    (hno_syn : x.seg.header.flags.syn = false)
-    (hcompat : CrossingAckCompatible a p x)
-    (hrecv : RecvOk net (cfgOf secret) a p x) :
-    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.received x]) := by
-  have agreed := TcpLayerTopCloseArriveTwRfc.agreedOk_snoc_tw_nonSyn hno_syn
-    (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed hvalid) hcompat
-  have event : EventOk net (cfgOf secret) a (p, .received x) :=
-    ⟨agreed, hend,
-      (fun h => by rw [hnar] at h; cases h),
-      (fun h => by rw [hnpa] at h; cases h),
-      (fun h acked => by rw [hla h] at acked; cases acked),
-      (fun h => by rw [hntw] at h; cases h),
-      hrecv⟩
-  exact TcpLayerTopDataRfcRx.validTraceUntimed_snoc_received hvalid hports
-    (fun cap someCap => by rw [hcap_none] at someCap; cases someCap) htime event
-
-#print axioms validTraceUntimed_snoc_process_open_compatible
 
 /-- The log step of a processed arrival on an open row: the record's log
 `p` with the received segment appended stays a valid trace when the
