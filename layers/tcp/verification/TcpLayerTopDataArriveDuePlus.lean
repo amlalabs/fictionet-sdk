@@ -838,20 +838,6 @@ private theorem rowRecords_open_ecn_release
           · exact TcpLayerTopRowReads.RObs.kept_of_proto hagreed hproto o ho)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
-    case fast_recover_lt_ru =>
-      -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
-      -- recover + 1 <= SND.MAX (`newreno_sync`), so the row is not in fast recovery
-      refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
-      intro fast
-      rw [hcong1] at fast
-      have hle := old.2.1.fast_una_le hft fast
-      have hnr := old.1.newreno_sync hft hsynSent
-      cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
-      | none => have := hnr.2 he; omega
-      | some e =>
-        have := (hnr.1 e he).2.2
-        have hu := congrArg UScalar.val huna
-        omega
       case iss_guard =>
         -- the release clears the hold and puts the marker at the data end
         refine TcpLayerTopRowReads.issGuard_of_marker (by rw [hrow1, hr2eq]; rfl) ?_
@@ -888,6 +874,19 @@ private theorem rowRecords_open_ecn_release
         exact synRecvFresh_of_not_synRecv hnotSr1
       case rto_armed =>
         exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna)
+      -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
+      -- recover + 1 <= SND.MAX (`newreno_sync`), so the row is not in fast recovery
+      refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+      intro fast
+      rw [hcong1] at fast
+      have hle := old.2.1.fast_una_le hft fast
+      have hnr := old.1.newreno_sync hft hsynSent
+      cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+      | none => have := hnr.2 he; omega
+      | some e =>
+        have := (hnr.1 e he).2.2
+        have hu := congrArg UScalar.val huna
+        omega
     have hpath1 : RowPathCong row1 inc' :=
       old.2.2.1.of_append (RowPathCong.same_state hst1)
         (by rw [hrow1, hr2eq]; exact enEq) (congrArg (·.path_mss) hsc1)
@@ -1524,20 +1523,6 @@ private theorem rowRecords_open_deferred_backoff
         · exact TcpLayerTopRowReads.RObs.kept_of_proto hagreed hproto o ho)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
-  case fast_recover_lt_ru =>
-    -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
-    -- recover + 1 <= SND.MAX (`newreno_sync`), so the row is not in fast recovery
-    refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
-    intro fast
-    rw [hwf.congestion] at fast
-    have hle := old.2.1.fast_una_le hft fast
-    have hnr := old.1.newreno_sync hft hsynSent
-    cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
-    | none => have := hnr.2 he; omega
-    | some e =>
-      have := (hnr.1 e he).2.2
-      have hu := congrArg UScalar.val huna
-      omega
     case iss_guard =>
       -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1
       refine TcpLayerTopRowReads.issGuard_of_max (by rw [hwf.ecn]) ?_
@@ -1556,6 +1541,19 @@ private theorem rowRecords_open_deferred_backoff
       exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna)
+    -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
+    -- recover + 1 <= SND.MAX (`newreno_sync`), so the row is not in fast recovery
+    refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+    intro fast
+    rw [hwf.congestion] at fast
+    have hle := old.2.1.fast_una_le hft fast
+    have hnr := old.1.newreno_sync hft hsynSent
+    cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+    | none => have := hnr.2 he; omega
+    | some e =>
+      have := (hnr.1 e he).2.2
+      have hu := congrArg UScalar.val huna
+      omega
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)
       (congrArg (·.network) hwf.ends)
@@ -2544,7 +2542,10 @@ private theorem deferred_backoff_step_plus
       hm0 ⟨hrec, hRowsPlus.reads hslot hlast, hRowsPlus.path hslot hlast, hRowsPlus.sack hslot hlast⟩
       hopen huna
       (TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
-        (by unfold IsOpenDataState at hopen; cases hs : row.state <;> rw [hs] at hopen <;> simp_all) hlast hm0)
+        (by
+          have hO := hopen
+          generalize row.state = st at hO ⊢
+          cases st <;> first | exact False.elim hO | simp) hlast hm0)
       hdef hle hwf hfh1 hus1 hrtoCountAfter hest1 hmss12 hprobe_seen1 hlast_send1
       hprobe_since1 hisn1 armed
   have hoffCs : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := fun n hn => by
@@ -3006,7 +3007,10 @@ theorem open_data_due_tick_plus
                   rw [srd]; simp⟩
               have hrowRec1 := rowRecords_open_ecn_release inv hrm0 hrec0 openRow hbrEcn hfh
                 (TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot steppedRows steppedReads steppedSlot
-                  (by unfold IsOpenDataState at openRow; cases hs : row.state <;> rw [hs] at openRow <;> simp_all) hlast hrm0)
+                  (by
+                    have hO := openRow
+                    generalize row.state = st at hO ⊢
+                    cases st <;> first | exact False.elim hO | simp) hlast hrm0)
                 hrun0
               have hRecs1 : RecordsInv laws after cs' :=
                 recordsInv_of_slotUpdate steppedRec hup' steppedSlot off (fun _ => by

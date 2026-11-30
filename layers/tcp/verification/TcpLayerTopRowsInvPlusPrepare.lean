@@ -5265,7 +5265,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     have hlast_some : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [lastOld]; simp
     have hr0 : RowRecords (runsLaw laws) row inc := old.last inc hlast_some
     rw [lastOld] at old
-    rcases cases with ⟨htw, _⟩ | ⟨_, lastNew⟩
+    rcases cases with ⟨htw, _⟩ | ⟨hntw, lastNew⟩
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft_wf⟩ :=
         hRows.1.slot_wf at_ row slot
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -5374,7 +5374,30 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           (TcpLayerTopRowReads.mem_allStates _) ?_
         reads_rest
         case fast_recover_lt_ru =>
-          sorry
+          -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and,
+          -- once our SYN is out, recover + 1 <= SND.MAX (`newreno_sync`); SYN-SENT and
+          -- SYN-RECEIVED rows have no fast recovery
+          refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+          intro fast
+          rw [g_cong] at fast
+          by_cases hss : row.state = .SynSent
+          · exact (hrd0.syn_sent hss).not_fast fast
+          by_cases hsr : row.state = .SynReceived
+          · exact (hrd0.syn_recv_fresh hsr).not_fast fast
+          have hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
+              row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
+            revert hft hss hsr hntw
+            cases row.state <;> simp [HasFourTuple]
+          have hsynSent : row.send.iss.val < row.send.max.val :=
+            TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows.1 hR slot hst hlast_some rmi0
+          have hle := hrd0.fast_una_le hft fast
+          have hnr := hrec0.newreno_sync hft hsynSent
+          cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+          | none => have := hnr.2 he; omega
+          | some e =>
+            have := (hnr.1 e he).2.2
+            have hu := congrArg UScalar.val huna_max
+            omega
         case iss_guard =>
           -- the release clears the hold and puts the marker at the data end
           refine TcpLayerTopRowReads.issGuard_of_marker g_ecn_hold ?_
