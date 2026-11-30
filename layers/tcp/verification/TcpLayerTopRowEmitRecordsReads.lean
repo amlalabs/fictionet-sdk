@@ -219,6 +219,23 @@ theorem adoptedZero_iff_window {Bf Rn : Type}
     · intro hz
       rw [hz]; rfl
 
+/-- No keep-alive is counted on a log whose SYN is unacknowledged (`keepAliveForm` needs our SYN
+acknowledged). -/
+private theorem keepAlivesUnanswered_of_synAcked_false (a : Agreed) (p : List Event)
+    (hacked : (sndState a p).synAcked = false) :
+    keepAlivesUnanswered a p = 0 := by
+  induction p using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton p e ih =>
+    have before : (sndState a p).synAcked = false := by
+      cases h : (sndState a p).synAcked
+      · rfl
+      · rw [SendStream.sndState_synAcked_append a p [e] h] at hacked
+        contradiction
+    unfold keepAlivesUnanswered at ih ⊢
+    rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, ih before]
+    cases e <;> simp [keepAliveForm, before]
+
 /-- A segment sent that is not a non-ECN-setup SYN keeps `ecnMayMark`. -/
 theorem ecnMayMark_snoc_setup (p : List Event) (t : Tx) (hn : t.seg.isNonEcnSetup = false)
     (h : ecnMayMark p = true) : ecnMayMark (p ++ [.sent t]) = true := by
@@ -460,6 +477,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hsst := ?hsst)
     (hmss_pos := ?hmss_pos)
     (hrst := ?hrst)
+    (hsyn_timers := ?hsyn_timers)
     (hseat := ?hseat)
     (hcong_keep := ?hcong_keep)
     (hfw1_keep := ?hfw1_keep)
@@ -468,6 +486,73 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hplan_sr := hplan_sr)
     (hseq_le := C.ready.plan_facts.seq_le_max)
     (hleaves := hleaves)
+  case hsyn_timers =>
+    intro st'
+    -- the old row was in the same SYN state (`state_step` moves only to FIN-WAIT-1 or LAST-ACK)
+    have hst : row.incarnation.state = row'.incarnation.state := by
+      rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+      · exact e.symm
+      all_goals
+        change row'.incarnation.state = _ ∨ row'.incarnation.state = _ at st'
+        rw [e] at st'; simp at st'
+    have st : row.state = .SynSent ∨ row.state = .SynReceived := by
+      change row.incarnation.state = _ ∨ row.incarnation.state = _
+      rw [hst]; exact st'
+    obtain ⟨a0, -, q0⟩ := h.syn_timers_quiet st
+    refine ⟨?_, ?_, ?_⟩
+    · -- the delayed ACK: cleared by an ACK, else kept
+      by_cases hackb : (s'.built.plan.flags &&& arrive.ACK) = 0#u8
+      · exact (hpost.ack_clear hackb).2.2.1.trans a0
+      · exact (hpost.ack_set hackb).2.2.1
+    · -- persist: the emit leaves something outstanding (the SYN, or what was outstanding)
+      apply hpost.persist_eq.1
+      right
+      intro hmu
+      obtain ⟨huna_max, _, f0, _, _⟩ := emit_quiet C hmu.symm
+      have unaIss : row.incarnation.send.una = row.incarnation.send.iss :=
+        (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot hft).1 st
+      have hmaxIss : row.incarnation.send.max = row.incarnation.send.iss :=
+        huna_max.symm.trans unaIss
+      have hnextIss : row.incarnation.send.next = row.incarnation.send.iss := by
+        apply UScalar.eq_of_val_eq
+        have e1 := congrArg UScalar.val hmaxIss
+        omega
+      have ntw : row.incarnation.state ≠ .TimeWait := by
+        rcases st with e | e <;> (change row.incarnation.state = _ at e; rw [e]; decide)
+      have hbit := C.ready.unsent_syn hnextIss hmaxIss ntw
+      have hs := TcpLayerTopTimersRowEmitActive.synMask_testBit s'.built.plan.flags
+      rw [f0, hbit, TcpLayerTopTimersDeferred.zero_and_u8] at hs
+      simp at hs
+    · -- probes: none counted in a SYN state
+      rcases st' with ss' | sr'
+      · have ss : row.incarnation.state = .SynSent := hst.trans ss'
+        have only := hflags.synSent_only ss
+        obtain ⟨hseqI, _, _⟩ := hflags.syn_at_iss only.2.2
+        have hnext := hflags.synSent_next_iss ss
+        have notBelow : ¬ (s'.built.plan.seq.val < row.incarnation.send.next.val ∧
+            s'.built.plan.text = 0#u64 ∧ (s'.built.plan.flags &&& arrive.FIN) = 0#u8) := by
+          intro c
+          have := c.1
+          rw [hseqI, hnext] at this
+          exact Nat.lt_irrefl _ this
+        rw [hpost.probes_unanswered_eq]
+        split
+        · rw [ite_eq_right notBelow]; exact q0
+        · exact q0
+      · have four' : HasFourTuple row'.state := by
+          change HasFourTuple row'.incarnation.state; rw [sr']; trivial
+        have hp : phase (Inc.appendOwn inc [.entry (.sent _ _)]).agreed
+            (Inc.appendOwn inc [.entry (.sent _ _)]).proto = .synReceived := by
+          simpa only [rowPhase, sr'] using C.hrm'.phase_eq
+        have peer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hp
+        have hacked := TcpLayerTopHandshakeSynRecvDuePlus.synRecv_established_false C.hrm' sr'
+        unfold established at hacked
+        simp only [peer, Bool.true_and] at hacked
+        have probes := (C.hrm'.alive_sync four').1
+        rw [keepAlivesUnanswered_of_synAcked_false _ _ hacked] at probes
+        apply UScalar.eq_of_val_eq
+        have z : (0#u8 : U8).val = 0 := rfl
+        rw [z]; omega
   case hrst =>
     show seg.header.flags.rst = false
     rw [hrst_bit]; exact hflags.no_rst
