@@ -449,6 +449,16 @@ def FastUnaLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.congestion.recovery = .Fast →
     row.send.una.val ≤ row.congestion.recover.val
 
+/-- In fast recovery with ECN on, `recover` is below `reduced_until`: an entry to fast
+recovery sets `recover` to SND.MAX - 1 and, with ECN on, `reduced_until` to SND.MAX
+(`enter_sack_recovery` and the third duplicate ACK, arrive.rs); while fast recovery
+lasts `handle_ece` does not cut (its guard holds, SND.UNA <= `recover` <
+`reduced_until`), and the steps that set `reduced_until` otherwise (RTO, zero-window
+probe timeout) leave fast recovery. -/
+def FastRecoverLtRu {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → row.agreed.ecn = conn.Ecn.On → row.congestion.recovery = .Fast →
+    row.congestion.recover.val < row.ecn.reduced_until.val
+
 /-- cwnd and ssthresh are at most the largest advertised window, 65535 * 2^14
 octets (`LARGEST_WINDOW`, congestion.rs): every raise of cwnd is capped there
 (`open_ack`, `recovery_ack`, `duplicate_ack`, the CUBIC steps), ssthresh starts
@@ -524,6 +534,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   isn_due_passive : IsnDuePassive row
   syn_sent_timeout : SynSentTimeoutCwnd row
   mss_pos : MssPos row
+  fast_recover_lt_ru : FastRecoverLtRu row
 
 section
 variable {Bf Rn : Type}
@@ -573,6 +584,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fin_past_iss four := absurd four h
   fast_una_le four := absurd four h
   cwnd_le_largest four := absurd four h
+  fast_recover_lt_ru four := absurd four h
   iss_guard st := absurd (show HasFourTuple row.state by
     rcases st with st | st | st | st <;> rw [st] <;> trivial) h
   syn_sent_timeout st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
@@ -1657,6 +1669,52 @@ theorem mssPos_of_kept {row row' : conn.Conn Bf Rn} (old : MssPos row)
 theorem mssPos_of_same {row row' : conn.Conn Bf Rn} (old : MssPos row)
     (state : row'.state = row.state) (cong : row'.congestion = row.congestion) : MssPos row' :=
   mssPos_of_kept old (fun h => state ▸ h) (by rw [cong])
+
+/-! ## `fast_recover_lt_ru` -/
+
+/-- A row outside fast recovery. -/
+theorem fastRecoverLtRu_of_not_fast {row : conn.Conn Bf Rn}
+    (h : row.congestion.recovery ≠ .Fast) : FastRecoverLtRu row :=
+  fun _ _ fast => absurd fast h
+
+/-- A row with ECN off. -/
+theorem fastRecoverLtRu_of_off {row : conn.Conn Bf Rn} (h : row.agreed.ecn ≠ conn.Ecn.On) :
+    FastRecoverLtRu row :=
+  fun _ on _ => absurd on h
+
+/-- A row with `recover` below `reduced_until`. -/
+theorem fastRecoverLtRu_of_lt {row : conn.Conn Bf Rn}
+    (h : row.congestion.recover.val < row.ecn.reduced_until.val) : FastRecoverLtRu row :=
+  fun _ _ _ => h
+
+/-- A step that keeps the state, the agreed ECN, the recovery phase, `recover` and
+`reduced_until`. -/
+theorem fastRecoverLtRu_of_kept {row row' : conn.Conn Bf Rn} (old : FastRecoverLtRu row)
+    (state : row'.state = row.state) (ecn : row'.agreed.ecn = row.agreed.ecn)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (ru : row'.ecn.reduced_until = row.ecn.reduced_until) : FastRecoverLtRu row' := by
+  intro four on fast
+  rw [recover, ru]
+  exact old (state ▸ four) (ecn ▸ on) (recovery ▸ fast)
+
+/-- A step that keeps the state, the Agreed, the congestion state and `reduced_until`. -/
+theorem fastRecoverLtRu_of_same {row row' : conn.Conn Bf Rn} (old : FastRecoverLtRu row)
+    (state : row'.state = row.state) (agreed : row'.agreed = row.agreed)
+    (cong : row'.congestion = row.congestion)
+    (ru : row'.ecn.reduced_until = row.ecn.reduced_until) : FastRecoverLtRu row' :=
+  fastRecoverLtRu_of_kept old state (by rw [agreed]) (by rw [cong]) (by rw [cong]) ru
+
+/-- A SYN-SENT row: `SynSentFresh` has no fast recovery. -/
+theorem fastRecoverLtRu_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state = .SynSent → SynSentFresh row inc) (st : row.state = .SynSent) :
+    FastRecoverLtRu row :=
+  fastRecoverLtRu_of_not_fast (h st).not_fast
+
+/-- A SYN-RECEIVED row: `SynRecvCong` has no fast recovery. -/
+theorem fastRecoverLtRu_of_synRecv {row : conn.Conn Bf Rn} (h : SynRecvFresh row)
+    (st : row.state = .SynReceived) : FastRecoverLtRu row :=
+  fastRecoverLtRu_of_not_fast (h st).not_fast
 
 /-! ## `cwnd_le_largest` -/
 

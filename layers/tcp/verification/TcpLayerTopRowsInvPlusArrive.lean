@@ -3558,6 +3558,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   case fin_past_iss =>
     exact finPastIss_of_not_sent (fun at' h => by
       change row'.send.fin = conn.Fin.Sent at' at h; rw [hsfin0] at h; cases h)
+  case fast_recover_lt_ru =>
+    exact fastRecoverLtRu_of_not_fast (by rw [congRecovery]; intro h; cases h)
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [congRecovery]; intro h; cases h)
   case cwnd_le_largest =>

@@ -807,7 +807,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -1021,6 +1021,12 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     intro four
     rw [congestion]
     exact old.mss_pos four0
+  · -- CLOSE keeps the agreement, the congestion state and the ECN state
+    intro _ on fast
+    rw [agreedRow] at on
+    rw [congestion] at fast
+    rw [congestion, ecn]
+    exact old.fast_recover_lt_ru four0 on fast
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log

@@ -2464,7 +2464,8 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
          after.send_cold.path_mss = before.send_cold.path_mss ∧
          after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at ∧
          after.send_cold.ts_bytes = before.send_cold.ts_bytes ∧
-         after.send_cold.ts_offset = before.send_cold.ts_offset)) := by
+         after.send_cold.ts_offset = before.send_cold.ts_offset ∧
+         after.ecn = TcpLayerArrive.sackEntryEcn before.agreed.ecn before.ecn before.send.max)) := by
   let old := row.incarnation
   obtain ⟨edge, edgeRun, _⟩ := runs_lost_edge_total eR eM lwE row.sacked old.send.una.val old.send.max.val
     board ceiling old.congestion.mss congestionOk.1
@@ -2641,14 +2642,15 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
         recoverySynLen_congr (d := recovering) (c := row) rfl,
         recoveryFinLen_congr (d := recovering) (c := row) rfl] at bound
       exact ⟨pos, bound⟩
-    · change clearedCold.urgent = old.send_cold.urgent ∧
-        clearedCold.urgent_active = old.send_cold.urgent_active ∧
-        clearedCold.path_mss = old.send_cold.path_mss ∧
-        clearedCold.ts_bytes_at = old.send_cold.ts_bytes_at ∧
-        clearedCold.ts_bytes = old.send_cold.ts_bytes ∧
-        clearedCold.ts_offset = old.send_cold.ts_offset
-      unfold clearedCold
-      split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · have h6 : clearedCold.urgent = old.send_cold.urgent ∧
+          clearedCold.urgent_active = old.send_cold.urgent_active ∧
+          clearedCold.path_mss = old.send_cold.path_mss ∧
+          clearedCold.ts_bytes_at = old.send_cold.ts_bytes_at ∧
+          clearedCold.ts_bytes = old.send_cold.ts_bytes ∧
+          clearedCold.ts_offset = old.send_cold.ts_offset := by
+        unfold clearedCold
+        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨h6.1, h6.2.1, h6.2.2.1, h6.2.2.2.1, h6.2.2.2.2.1, h6.2.2.2.2.2, rfl⟩
 
 /-- A successful native SACK check changes the row exactly when the recovery
 point permits a new episode and the first outstanding octet is lost. -/
@@ -2708,7 +2710,8 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
       next.resend = .First ∧ TcpProtoSpec.SackRecovery.isLost
         (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
         row.congestion.mss.val row.send.una.val = true ∧
-      next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val := by
+      next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val ∧
+      next.ecn = TcpLayerArrive.sackEntryEcn row.agreed.ecn row.ecn row.send.max := by
   obtain ⟨out, edge, edgeRun, outRun, shape, _, _, _, _, _, _, _, stops, enters⟩ :=
     enter_sack_recovery_total iR iM eR eM lwE row ece ended mask board floor ceiling congestionOk
   rw [run] at outRun
@@ -2731,7 +2734,7 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
   exact ⟨conditions.1, conditions.2.1, conditions.2.2.1, (enters allowed).1,
     (enters allowed).2.1, TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
       row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart conditions.2.2.2,
-    by rw [shape], boundary⟩
+    by rw [shape], boundary, (enters allowed).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
 
 /-- **The episode budget of a SACK recovery entry** (RFC 6675 section 5 entering loss
 recovery, RFC 5681 section 4.3 "half the number of outstanding segments"): when the native

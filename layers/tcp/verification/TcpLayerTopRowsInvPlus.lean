@@ -103,6 +103,10 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   cwnd_le_largest : sv.congestion.cwnd.val ≤ 1073725440 ∧ sv.congestion.ssthresh.val ≤ 1073725440
   /-- SMSS is positive (`RowReads.mss_pos`). -/
   mss_pos : 0 < sv.congestion.mss.val
+  /-- In fast recovery with ECN on, `recover` is below `reduced_until`
+  (`RowReads.fast_recover_lt_ru`). -/
+  fast_recover_lt_ru : sv.agreed.ecn = conn.Ecn.On → sv.congestion.recovery = .Fast →
+    sv.congestion.recover.val < sv.ecn.reduced_until.val
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

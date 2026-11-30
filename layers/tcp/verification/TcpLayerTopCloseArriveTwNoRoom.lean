@@ -842,6 +842,7 @@ structure RestoreRow {Bf Rn : Type} (row c : conn.Conn Bf Rn) : Prop where
   ends : c.ends = row.ends
   send_cold : c.send_cold = row.send_cold
   congestion : c.congestion = row.congestion
+  reduced_until : c.ecn.reduced_until = row.ecn.reduced_until
   rtt : c.rtt = row.rtt
   idle : c.idle = row.idle
   send_buffer : c.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize }
@@ -917,6 +918,7 @@ theorem restoreRow_of {B E : Type}
       ends := pres.ends
       send_cold := pres.send_cold
       congestion := pres.congestion
+      reduced_until := pres.ecn_red
       rtt := pres.rtt
       idle := ?_
       send_buffer := ?_
@@ -1884,6 +1886,9 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
     exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq R.congestion
   case mss_pos =>
     exact mssPos_of_same old.mss_pos hst_eq R.congestion
+  case fast_recover_lt_ru =>
+    exact fastRecoverLtRu_of_same old.fast_recover_lt_ru hst_eq R.agreed R.congestion
+      R.reduced_until
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>

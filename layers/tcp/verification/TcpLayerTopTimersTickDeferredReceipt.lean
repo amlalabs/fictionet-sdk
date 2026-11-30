@@ -4186,6 +4186,8 @@ private theorem deferred_backoff_rowRecords
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hsynSent : row.state ≠ .SynSent → row.state ≠ .SynReceived →
+      row.send.iss.val < row.send.max.val)
     (hdef : row.retrans.first_handoff = .Deferred)
     (horig : DeferredOriginFacts row inc)
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
@@ -4408,6 +4410,22 @@ private theorem deferred_backoff_rowRecords
       rw [hdef] at none
       cases none
     case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna)
+    case fast_recover_lt_ru =>
+      -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
+      -- recover + 1 <= SND.MAX (`newreno_sync`); SYN-SENT and SYN-RECEIVED have none
+      refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+      rw [hwf.congestion]
+      intro fast
+      by_cases h1 : row.state = .SynSent
+      · exact (hrd0.syn_sent h1).not_fast fast
+      by_cases h2 : row.state = .SynReceived
+      · exact (hrd0.syn_recv_fresh h2).not_fast fast
+      have hle := hrd0.fast_una_le hft fast
+      have hnr := hrec0.newreno_sync hft (hsynSent h1 h2)
+      have hu := congrArg UScalar.val huna
+      cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+      | none => have := hnr.2 he; omega
+      | some e => have := (hnr.1 e he).2.2; omega
     case iss_guard =>
       -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1
       refine TcpLayerTopRowReads.issGuard_of_max g_hold ?_
@@ -5127,7 +5145,11 @@ private theorem deferred_backoff_branch
     have hkeep : RecordsInv laws s cs → RecordsInv laws installed cs' := fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_after hstep hold
         (deferred_backoff_rowRecords (na := na) (rep := rep) ((hold at_ row hslot).last inc hlast)
-          hm hft hntw hiss huna hdef horig htr0 hS.slot_wf.2.2.2.2.2.2.1 hwf hle hretr.1 hretr.2.1
+          hm hft hntw hiss huna
+          (fun h1 h2 => TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
+            (by simpa [TcpLayerTopRowReads.syncedStates] using
+              TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
+          hdef horig htr0 hS.slot_wf.2.2.2.2.2.2.1 hwf hle hretr.1 hretr.2.1
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls hisn1 harmed)
         (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log

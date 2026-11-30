@@ -190,6 +190,12 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     states_rest
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_send rd.fin_past_iss (fun _ => four) send
+    case fast_recover_lt_ru =>
+      exact fun _ on fast => by
+        rw [agreed] at on
+        rw [congestion] at fast
+        rw [congestion, ecn]
+        exact rd.fast_recover_lt_ru four on fast
     case fast_una_le =>
       exact fun _ fast => by
         rw [congestion] at fast
