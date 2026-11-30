@@ -1799,7 +1799,7 @@ theorem sendOk_and_validExtra_of_validTraceUntimed
     SendOk net (tcpLocalConfigOf rb key) a p tx ∧
     ((∀ cap, (tcpLocalConfigOf rb key).maxSndWndCap = some cap →
         (sndState a (p ++ [.sent tx])).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
-     ((txs (p ++ [.sent tx])).any
+     (a.tsOk = true → (txs (p ++ [.sent tx])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
         TsClockOk (tcpLocalConfigOf rb key).clock 0 (bytesSent (p ++ [.sent tx])) mslMs) ∧
      (!(ourSyns (p ++ [.sent tx])).isEmpty = true →

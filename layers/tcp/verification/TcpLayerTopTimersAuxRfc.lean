@@ -101,8 +101,8 @@ theorem validTraceUntimed_snoc_cwndReduced {Secret : Type}
     rw [List.filterMap_append]
     simpa using hPorts
   · intro cap hc; rw [sndState_snoc_cwndReduced]; exact hCap cap hc
-  · intro hany; rw [txs_snoc_cwndReduced] at hany
-    have h1 := hTsClk hany
+  · intro hag hany; rw [txs_snoc_cwndReduced] at hany
+    have h1 := hTsClk hag hany
     have hfn : bytesSent (p ++ [.cwndReduced t]) = bytesSent p := by
       funext t0; exact bytesSent_snoc_cwndReduced p t t0
     rw [hfn]; exact h1

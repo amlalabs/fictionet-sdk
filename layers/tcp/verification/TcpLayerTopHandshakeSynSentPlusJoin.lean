@@ -3605,7 +3605,8 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
   have hinit : x.seg.isInitialSyn = true := by
     show spec.isInitialSyn = true
     simp [Segment.isInitialSyn, specSynOn, specAckOff]
-  have readsAfter := TcpLayerTopHandshakeSynSentCrossingArrive.crossing_hostReads (m := m) a'
+  have readsAfter := TcpLayerTopHandshakeSynSentCrossingArrive.crossing_hostReads (m := m)
+    (hzero := fresh0.bytes_zero) a'
     reads matchedSeat.in_names listSeat pairNetwork hostTimes noPeer
     (Or.inr ⟨actOpening, listensFalse, actOpen⟩)
     matchedSeat.not_ended matchedSeat.not_awaiting_rst matchedSeat.not_pending_abort
@@ -3693,7 +3694,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       simp [hla, hra] at hn
     · subst hn; rfl
     · subst hn; rfl
-  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn
+  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fresh0.bytes_zero)
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m traceOld matchedSeat.no_pending_obl noPeer
     (Or.inr actOpening) matchedSeat.not_ended matchedSeat.not_awaiting_rst

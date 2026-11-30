@@ -795,11 +795,11 @@ theorem validTrace_take {Secret : Type} {cfgOf : Secret → LocalConfig}
     have := maxWnd_prefix a (tr.drop n) (tr.take n)
     rw [hsplit] at this
     exact ⟨Nat.le_trans this hle, hcapb⟩
-  · intro h
+  · intro hag h
     have hs : (txs (tr.take n)).Sublist (txs tr) := hsub.filterMap _
     rw [List.any_eq_true] at h
     obtain ⟨t, ht, hq⟩ := h
-    have hfull := hts (List.any_eq_true.2 ⟨t, hs.subset ht, hq⟩)
+    have hfull := hts hag (List.any_eq_true.2 ⟨t, hs.subset ht, hq⟩)
     rw [← hsplit] at hfull
     exact tsClockOk_prefix _ _ hfull
   · intro h

@@ -577,6 +577,109 @@ theorem emit_syn_una_iss {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {
     show row.incarnation.send.una.val = row.incarnation.send.iss.val
     omega
 
+/-- `RowMatchesInc.ts_sync` across `Layer.emit`, for any events appended to the
+calls log: `ts_sync_after_emit` fed from the sent row (`SentPost.ts_sent`), the
+held-below byte room (`HeldBelow`) and the SYN-SENT stamps (`hstamps_ss`). -/
+theorem ts_sync_of_emit {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {tx : Tx} {more : SendMore} {end1 : U64} (l2 : List (CallsEv Msg))
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len)
+    (hnow : row.now = s'.clock)
+    (hcore : SentCorePreserved row row')
+    (hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1)
+    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hxt : tx.t = s'.clock.val)
+    (hno_rst : tx.seg.header.flags.rst = false)
+    (hdlen : tx.seg.data.length = s'.built.plan.text.val)
+    (hack_iff : tx.seg.header.flags.ack = true ↔ (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8)
+    (hack_val : tx.seg.header.flags.ack = true → tx.seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val)
+    (hheld : HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row s'.built.plan)
+    (hstamps_ss : row.state = .SynSent → row.agreed.stamps = .Off) :
+    Fld.holds (bufLaw laws) (runsLaw laws) l2 nm row'
+      (Inc.appendOwn inc [.entry (.sent tx more)]) .ts_sync := by
+  have hft : HasFourTuple row.state := ready.live
+  dsimp only [Fld.holds]
+  intro hft2 hst2
+  have hst0 : row.incarnation.agreed.stamps = conn.Stamps.On := by
+    have h := hst2
+    change row'.incarnation.agreed.stamps = .On at h
+    rw [hcore.agreed_eq] at h; exact h
+  obtain ⟨hsome0, htb0, _, _, _, _, htc0⟩ := hrm0.ts_sync hft hst0
+  have hnss : row.state ≠ .SynSent := fun hss => by
+    have h := hstamps_ss hss
+    change row.incarnation.agreed.stamps = .Off at h
+    rw [hst0] at h; cases h
+  obtain ⟨tc, htc⟩ := Option.isSome_iff_exists.mp (hsome0 hnss)
+  have hspan0 := (htc0 tc htc).2.2.2.2.2
+  have hroom := hheld.2.2.2.1 (ready.cold_tx_sound (by simp [coldTx, hst0])) hst0
+  obtain ⟨hon, hoff⟩ := hpost.ts_sent
+  have hnow' : row.now = s'.clock := hnow
+  refine TcpLayerTopTimersRowEmitActive.ts_sync_after_emit hft hrm0 hcore hno_rst
+    (by rw [hxt, hnow']) ?_ ?_ ?_ ?_ hft2 hst2
+  · intro ha
+    exact ⟨hack_val ha, (hpost.ack_set (hack_iff.mp ha)).2.1⟩
+  · intro ha
+    have hflag : (s'.built.plan.flags &&& arrive.ACK) = 0#u8 := by
+      by_contra hne; rw [hack_iff.mpr hne] at ha; cases ha
+    exact (hpost.ack_clear hflag).2.1
+  · by_cases ha : (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8
+    · obtain ⟨_, hlas, _, _, _, _, h1g, _⟩ := hpost.ack_set ha
+      show row'.incarnation.recv.edge.val - row'.incarnation.last_ack_sent.val ≤ 1073741824
+      rw [hlas]; exact h1g
+    · obtain ⟨_, hlas, _, _, hedge⟩ := hpost.ack_clear (Classical.not_not.mp ha)
+      show row'.incarnation.recv.edge.val - row'.incarnation.last_ack_sent.val ≤ 1073741824
+      rw [hlas, hedge]; exact hspan0
+  · intro _
+    show row'.incarnation.send_cold.ts_bytes.val < 2147483648 ∧
+      (0 < tx.seg.data.length →
+        (row.incarnation.send_cold.ts_bytes_at.val < row.now.val →
+          row'.incarnation.send_cold.ts_bytes_at = row.now ∧
+          tx.seg.data.length ≤ row'.incarnation.send_cold.ts_bytes.val) ∧
+        (row.now.val ≤ row.incarnation.send_cold.ts_bytes_at.val →
+          row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at ∧
+          row.incarnation.send_cold.ts_bytes.val + tx.seg.data.length ≤
+            row'.incarnation.send_cold.ts_bytes.val)) ∧
+      (tx.seg.data.length = 0 →
+        row'.incarnation.send_cold.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
+        row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at)
+    rw [hdlen, hnow']
+    have htb0' : row.incarnation.send_cold.ts_bytes.val < 2147483648 := htb0
+    by_cases hp : 0 < s'.built.plan.text.val
+    · obtain ⟨hlt, hge⟩ := hon hst0 hp
+      have hr := hroom hp
+      rw [hnow'] at hr
+      have hcast : (UScalar.cast UScalarTy.U32 s'.built.plan.text).val = s'.built.plan.text.val := by
+        rw [UScalar.cast_val_eq]
+        exact Nat.mod_eq_of_lt (by split_ifs at hr <;> simp [UScalarTy.numBits] <;> omega)
+      by_cases hat : row.incarnation.send_cold.ts_bytes_at.val < s'.clock.val
+      · obtain ⟨ha', hb'⟩ := hlt hat
+        simp only [hat, ↓reduceIte] at hr
+        refine ⟨by rw [hb', hcast]; omega, fun _ => ⟨fun _ => ⟨ha', by rw [hb', hcast]⟩,
+          fun hle => absurd hat (by omega)⟩, fun h0 => absurd hp (by omega)⟩
+      · obtain ⟨ha', hb'⟩ := hge (by omega)
+        simp only [hat, ↓reduceIte] at hr
+        have hsat : (core.num.U32.saturating_add row.incarnation.send_cold.ts_bytes
+            (UScalar.cast UScalarTy.U32 s'.built.plan.text)).val =
+            row.incarnation.send_cold.ts_bytes.val + s'.built.plan.text.val := by
+          rw [core.num.U32.saturating_add_val_eq, hcast]
+          have hm : UScalar.max UScalarTy.U32 = 4294967295 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
+          rw [hm]
+          omega
+        refine ⟨by rw [hb', hsat]; omega, fun _ => ⟨fun h => absurd h hat, fun _ => ⟨ha', by rw [hb', hsat]⟩⟩,
+          fun h0 => absurd hp (by omega)⟩
+    · have h0 : s'.built.plan.text = 0#u64 := UScalar.eq_of_val_eq (by
+        have : (0#u64).val = 0 := rfl
+        rw [this]; omega)
+      obtain ⟨hb', ha'⟩ := hoff (Or.inr h0)
+      exact ⟨by rw [hb']; exact htb0', fun h => absurd h hp, fun _ => ⟨hb', ha'⟩⟩
+
 /-- **Full `RowMatchesInc` frame producer across `Layer.emit`** via
 `TcpLayerTopFrame.rowMatchesInc_frame` (ZERO 61-field constructors): discharges 45 of the 62
 fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agreed_sync`,
@@ -1051,80 +1154,8 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     exact old
   case ecn_sync => exact hecn
   case ts_sync =>
-    dsimp only [Fld.holds]
-    intro hft2 hst2
-    have hst0 : row.incarnation.agreed.stamps = conn.Stamps.On := by
-      have h := hst2
-      change row'.incarnation.agreed.stamps = .On at h
-      rw [hcore.agreed_eq] at h; exact h
-    obtain ⟨hsome0, htb0, _, _, _, _, htc0⟩ := hrm0.ts_sync hft hst0
-    have hnss : row.state ≠ .SynSent := fun hss => by
-      have h := hstamps_ss hss
-      change row.incarnation.agreed.stamps = .Off at h
-      rw [hst0] at h; cases h
-    obtain ⟨tc, htc⟩ := Option.isSome_iff_exists.mp (hsome0 hnss)
-    have hspan0 := (htc0 tc htc).2.2.2.2.2
-    have hroom := hheld.2.2.2.1 (ready.cold_tx_sound (by simp [coldTx, hst0])) hst0
-    obtain ⟨hon, hoff⟩ := hpost.ts_sent
-    have hnow' : row.now = s'.clock := hnow
-    refine TcpLayerTopTimersRowEmitActive.ts_sync_after_emit hft hrm0 hcore hno_rst
-      (by rw [hxt, hnow']) ?_ ?_ ?_ ?_ hft2 hst2
-    · intro ha
-      exact ⟨hack_val ha, (hpost.ack_set (hack_iff.mp ha)).2.1⟩
-    · intro ha
-      have hflag : (s'.built.plan.flags &&& arrive.ACK) = 0#u8 := by
-        by_contra hne; rw [hack_iff.mpr hne] at ha; cases ha
-      exact (hpost.ack_clear hflag).2.1
-    · by_cases ha : (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8
-      · obtain ⟨_, hlas, _, _, _, _, h1g, _⟩ := hpost.ack_set ha
-        show row'.incarnation.recv.edge.val - row'.incarnation.last_ack_sent.val ≤ 1073741824
-        rw [hlas]; exact h1g
-      · obtain ⟨_, hlas, _, _, hedge⟩ := hpost.ack_clear (Classical.not_not.mp ha)
-        show row'.incarnation.recv.edge.val - row'.incarnation.last_ack_sent.val ≤ 1073741824
-        rw [hlas, hedge]; exact hspan0
-    · intro _
-      show row'.incarnation.send_cold.ts_bytes.val < 2147483648 ∧
-        (0 < tx.seg.data.length →
-          (row.incarnation.send_cold.ts_bytes_at.val < row.now.val →
-            row'.incarnation.send_cold.ts_bytes_at = row.now ∧
-            tx.seg.data.length ≤ row'.incarnation.send_cold.ts_bytes.val) ∧
-          (row.now.val ≤ row.incarnation.send_cold.ts_bytes_at.val →
-            row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at ∧
-            row.incarnation.send_cold.ts_bytes.val + tx.seg.data.length ≤
-              row'.incarnation.send_cold.ts_bytes.val)) ∧
-        (tx.seg.data.length = 0 →
-          row'.incarnation.send_cold.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
-          row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at)
-      rw [hdlen, hnow']
-      have htb0' : row.incarnation.send_cold.ts_bytes.val < 2147483648 := htb0
-      by_cases hp : 0 < s'.built.plan.text.val
-      · obtain ⟨hlt, hge⟩ := hon hst0 hp
-        have hr := hroom hp
-        rw [hnow'] at hr
-        have hcast : (UScalar.cast UScalarTy.U32 s'.built.plan.text).val = s'.built.plan.text.val := by
-          rw [UScalar.cast_val_eq]
-          exact Nat.mod_eq_of_lt (by split_ifs at hr <;> simp [UScalarTy.numBits] <;> omega)
-        by_cases hat : row.incarnation.send_cold.ts_bytes_at.val < s'.clock.val
-        · obtain ⟨ha', hb'⟩ := hlt hat
-          simp only [hat, ↓reduceIte] at hr
-          refine ⟨by rw [hb', hcast]; omega, fun _ => ⟨fun _ => ⟨ha', by rw [hb', hcast]⟩,
-            fun hle => absurd hat (by omega)⟩, fun h0 => absurd hp (by omega)⟩
-        · obtain ⟨ha', hb'⟩ := hge (by omega)
-          simp only [hat, ↓reduceIte] at hr
-          have hsat : (core.num.U32.saturating_add row.incarnation.send_cold.ts_bytes
-              (UScalar.cast UScalarTy.U32 s'.built.plan.text)).val =
-              row.incarnation.send_cold.ts_bytes.val + s'.built.plan.text.val := by
-            rw [core.num.U32.saturating_add_val_eq, hcast]
-            have hm : UScalar.max UScalarTy.U32 = 4294967295 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
-            rw [hm]
-            omega
-          refine ⟨by rw [hb', hsat]; omega, fun _ => ⟨fun h => absurd h hat, fun _ => ⟨ha', by rw [hb', hsat]⟩⟩,
-            fun h0 => absurd hp (by omega)⟩
-      · have h0 : s'.built.plan.text = 0#u64 := UScalar.eq_of_val_eq (by
-          have : (0#u64).val = 0 := rfl
-          rw [this]; omega)
-        obtain ⟨hb', ha'⟩ := hoff (Or.inr h0)
-        exact ⟨by rw [hb']; exact htb0', fun h => absurd h hp, fun _ => ⟨hb', ha'⟩⟩
+    exact ts_sync_of_emit (l ++ evs) ready hnow hcore hpost hrm0 hxt hno_rst hdlen hack_iff hack_val
+      hheld hstamps_ss
   case alive_sync =>
     have hnow' : row.now = s'.clock := hnow
     have a_iss : row.send.iss.val = row.incarnation.send.iss.val := rfl
