@@ -1204,6 +1204,13 @@ impl Apps<'_> {
     }
 }
 
+/// The fragment identification of UDP item `i`'s datagram (IPv4 keeps
+/// its low 16 bits).
+#[must_use]
+pub const fn udp_fragment_id(scenario: &Scenario, i: usize) -> u32 {
+    (scenario.seed as u32) ^ (i as u32).wrapping_mul(0x9e37)
+}
+
 /// Round 14: where an inbound UDP datagram addressed `to` goes: its IP
 /// destination and its link destination.
 #[must_use]
@@ -1323,7 +1330,7 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
         let packet = frames::ip_packet(src, dst, 17, &datagram, frames::Ip4::default());
         return (vec![(0, ip_frame_for(to_subject, &packet))], payload, None);
     };
-    let id = (scenario.seed as u32) ^ (i as u32).wrapping_mul(0x9e37);
+    let id = udp_fragment_id(scenario, i);
     let mut pieces = frames::cut(&datagram, plan.size);
     let mut alternative = None;
     let mut overlap_at = None;

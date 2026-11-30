@@ -9,7 +9,7 @@
 
 use super::frames::Checksum;
 use super::plan::{Act, Forge, Icmp, Net, Open, Scenario, To, Udp, UdpItem};
-use super::world::{Outcome, SubjectSide, stream_rule, udp_port};
+use super::world::{Outcome, SubjectSide, stream_rule, udp_fragment_id, udp_port};
 use crate::app::Mode;
 use crate::link::Direction;
 use crate::stack::{AckDelay, TcpSetting, TcpState};
@@ -806,6 +806,22 @@ fn dad_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
     }
 }
 
+/// Round 14: whether UDP item `i`'s first fragment (offset zero) reached
+/// the stack under test (the link may have lost it).
+fn fragment_zero_delivered(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
+    let id = udp_fragment_id(s, i);
+    let id = if v6 { id } else { id & 0xffff };
+    out.events
+        .iter()
+        .filter(|e| !e.sent && e.direction == Direction::In)
+        .any(|e| {
+            wire::parse(&e.frame).is_some_and(|f| match f.packet {
+                Packet::Ip(ip) => ip.fragment.is_some_and(|(off, _, x)| off == 0 && x == id),
+                _ => false,
+            })
+        })
+}
+
 /// Round 14: the ICMP Time Exceeded (code 1, fragment reassembly time
 /// exceeded) the stack under test sent quoting UDP item `i`'s first
 /// fragment.
@@ -964,6 +980,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         && m.min(pieces - 1) > 0
                         && out.elapsed >= item.at + held
                         && !near
+                        && fragment_zero_delivered(s, out, i, v6)
                         && !time_exceeded_for(s, out, i, v6)
                     {
                         j.findings.push(finding(
@@ -2207,8 +2224,33 @@ mod tests {
             *size = 1000;
         }
         let (s, mut out) = udp_only(udp);
-        assert!(rules(&s, &out).contains(&"reassembly-time-exceeded"));
+        assert!(
+            rules(&s, &out).is_empty(),
+            "control: fragment zero never reached the stack under test"
+        );
         let port = udp_port(&s, 0);
+        let datagram = super::super::frames::udp(
+            (peer_ip(false), 9),
+            (subject_ip(false), port),
+            &[0; 1000],
+            Checksum::Right,
+        );
+        let first = super::super::frames::fragments(
+            peer_ip(false),
+            subject_ip(false),
+            17,
+            udp_fragment_id(&s, 0),
+            &super::super::frames::cut(&datagram, 256),
+        )
+        .remove(0);
+        out.events.push(crate::monitor::Event {
+            time_us: 2_000_100,
+            direction: Direction::In,
+            sent: false,
+            frame: super::super::frames::ethernet([4; 6], [2; 6], &first),
+            dropped: false,
+        });
+        assert!(rules(&s, &out).contains(&"reassembly-time-exceeded"));
         let quoted = super::super::frames::ip_packet(
             peer_ip(false),
             subject_ip(false),
@@ -2236,7 +2278,7 @@ mod tests {
             dropped: false,
         });
         assert!(rules(&s, &out).is_empty(), "control: Time Exceeded sent");
-        out.events.clear();
+        out.events.pop();
         out.elapsed = 100_000_000;
         assert!(
             rules(&s, &out).is_empty(),

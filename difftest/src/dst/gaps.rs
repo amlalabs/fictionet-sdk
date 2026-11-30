@@ -215,7 +215,12 @@ fn window_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec
             let d = e.wrapping_sub(e0);
             let mss = eff_snd_mss(s, c.v6, a.peer_mss, t.options_len);
             let need = (buff / 2).min(mss);
-            if u64::from(d) + u64::from(gran - 1) < need {
+            // The window that kept the edge where it was, and the most the
+            // reduction RCV.BUFF - RCV.USER - RCV.WND can be (RCV.USER >=
+            // 0): under the step, the edge stays.
+            let kept = if lt(t.ack, e0) { e0.wrapping_sub(t.ack) } else { 0 };
+            let reduction = buff.saturating_sub(u64::from(kept));
+            if reduction + u64::from(gran - 1) < need {
                 push(
                     found,
                     "receiver-sws",
@@ -223,8 +228,8 @@ fn window_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec
                     Level::Must,
                     i,
                     format!(
-                        "at {} us: the right edge moved {e0} -> {e} ({d} octets) with RCV.BUFF {buff} and Eff.snd.MSS {mss}: under min(RCV.BUFF/2, Eff.snd.MSS) = {need}",
-                        g.at
+                        "at {} us: the right edge moved {e0} -> {e} ({d} octets) with ACK {}: the reduction RCV.BUFF {buff} - RCV.USER - {kept} is at most {reduction}, under min(RCV.BUFF/2, Eff.snd.MSS {mss}) = {need}",
+                        g.at, t.ack
                     ),
                 );
             }
@@ -418,7 +423,12 @@ fn mss_rules(s: &Scenario, i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
 )]
 fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Finding>) {
     let c = &s.conns[i];
-    let smss = a.peer_mss.map_or_else(|| default_mss(c.v6), u64::from);
+    // The sender's SMSS is at most the peer's MSS, or the largest segment
+    // it sent where a floor (Linux's 48 octets, `MIN_SND_MSS`) lifts it.
+    let mut smss = a
+        .peer_mss
+        .map_or_else(|| default_mss(c.v6), u64::from)
+        .max(crate::monitor::MIN_SND_MSS);
     let mut una: Option<u32> = None;
     let mut nxt: Option<u32> = None;
     let mut acks = 0u64;
@@ -466,6 +476,7 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
             return;
         }
         nxt = Some(end);
+        smss = smss.max(t.payload.len() as u64);
         let Some(u) = una else { continue };
         let flight = u64::from(end.wrapping_sub(u));
         if acks == 0 {
@@ -965,6 +976,16 @@ mod tests {
         ok.push(seg(&s, 2000, false, 1101, 1, A, 60_000, 1460, None));
         ok.push(seg(&s, 2000, true, 1, 2561, A, 64_000, 0, None));
         assert!(found(&s, ok).is_empty(), "control");
+        // Control (18997024): a buffer larger than the unscaled field
+        // offers 65,535 octets; its edge follows each octet taken.
+        let mut s = plain();
+        s.conns[0].tcp.rx_bytes = 238_202;
+        let mut big = handshake(&s, Some(1460));
+        big.push(seg(&s, 1000, false, 1001, 1, A, 60_000, 1, None));
+        big.push(seg(&s, 1000, true, 1, 1002, A, 65_535, 0, None));
+        big.push(seg(&s, 2000, false, 1002, 1, A, 60_000, 1, None));
+        big.push(seg(&s, 2000, true, 1, 1003, A, 65_535, 0, None));
+        assert!(found(&s, big).is_empty(), "control: the field's cap");
     }
 
     #[test]
