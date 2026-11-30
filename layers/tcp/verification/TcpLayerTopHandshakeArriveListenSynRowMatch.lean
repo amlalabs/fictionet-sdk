@@ -691,6 +691,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
       receive_mss_ok := fun _ => h2_rmss
       early_fin_below_edge := fun _ _ => Or.inl marker
+      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto']; simp [ourSyns, txs, Event.tx?])
       syn_unacked_fin_sent := fun _ _ closed => by
         rw [h1_st] at closed
         rcases closed with h | h <;> cases h
