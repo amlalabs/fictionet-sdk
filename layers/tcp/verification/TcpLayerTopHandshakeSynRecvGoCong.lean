@@ -682,7 +682,8 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
         c2.ecn.timer_hold = false ∧
           (c2.congestion.cwnd.val ≤ c2.congestion.mss.val →
             (TcpLayerTier1.eceDataEnd x.send).val ≤ c2.ecn.reduced_until.val)) ∧
-      (c2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true) := by
+      (c2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true) ∧
+      c2.congestion = x.congestion ∧ c2.ecn = x.ecn := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -797,6 +798,18 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
         (congrArg conn.Sending.iss send2).trans s1Iss,
         (by rw [← s1Cong]; exact frame2.2.2.2.2.1), guard2, (by rw [sacked2, send2]; exact s1Board)⟩
   obtain ⟨s2Mss, s2Rec, s2Cold, s2Una, s2Max, s2State, s2Iss, s2Cwnd, s2Guard, s2Board⟩ := hself2
+  -- SND.UNA = ISS: the ECN-Echo stage keeps the congestion and ECN state (`handle_ece_syn_unacked`)
+  have s2Keep : self2.congestion = x.congestion ∧ self2.ecn = x.ecn := by
+    cases hb : (b2 && b3)
+    · rw [hb] at h2
+      simp only [Bool.false_eq_true, ↓reduceIte] at h2
+      rw [← TcpLayerArrive.ok_inj h2]
+      exact ⟨s1Cong, s1EcnS⟩
+    · rw [hb] at h2
+      simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
+      rw [TcpLayerTopCloseArriveAckSpec.handle_ece_syn_unacked h2
+        (s1Una.trans (hui.trans s1Iss.symm))]
+      exact ⟨s1Cong, s1EcnS⟩
   have hu2 : self2.send.una.val = x.send.una.val := congrArg UScalar.val s2Una
   have hm2 : self2.send.max.val = x.send.max.val := congrArg UScalar.val s2Max
   have hi2 : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss
@@ -888,7 +901,8 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     apply eceEpoch
     rw [← ep5, ← ep6, ← ep7, ← e8.2]
     exact active
-  refine ⟨?_, ?_, ?_, ?_, ?_, fun h0 g => ?_, epochFinal⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, fun h0 g => ?_, epochFinal, by rw [keep.1]; exact s2Keep.1,
+    by rw [keep.2.2.1]; exact s2Keep.2⟩
   · rw [keep.1]; exact s2Mss
   · rw [keep.1]; exact s2Rec
   · rw [keep.1]; exact s2Cwnd
@@ -903,7 +917,8 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
 SYN-RECEIVED left** (SND.UNA = ISS, SND.MAX <= ISS + 2, SEG.ACK <= SND.UNA):
 `arrive_ack_with` runs `accept_ack` alone (no `ack_of_syn`), which keeps SMSS,
 the recovery flag, the previous loss window's end and Limited Transmit's octets
-and does not raise cwnd (`accept_ack_iss_dup_cong`). The non-advancing twin of `fw1_iss_ack_cong`. -/
+and does not raise cwnd (`accept_ack_iss_dup_cong`); with `handle_ece` returning at
+SND.UNA = ISS it keeps the congestion and ECN state. The non-advancing twin of `fw1_iss_ack_cong`. -/
 theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
@@ -927,7 +942,8 @@ theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
         c2.ecn.timer_hold = false ∧
           (c2.congestion.cwnd.val ≤ c2.congestion.mss.val →
             (TcpLayerTier1.eceDataEnd c.send).val ≤ c2.ecn.reduced_until.val)) ∧
-      (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
+      (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
+      c2.congestion = c.congestion ∧ c2.ecn = c.ecn := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   obtain ⟨low, lowRun, lowVal⟩ :=
     TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
