@@ -1321,6 +1321,9 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
 -- Route 8 of the carried SYN-RECEIVED arrival (idle / user-timeout close).
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
+-- The carried SYN-RECEIVED arrival after an R2 give-up tick.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2
 
 -- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
 @[default_target]
