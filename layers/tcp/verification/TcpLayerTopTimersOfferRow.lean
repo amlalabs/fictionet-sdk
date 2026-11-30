@@ -757,12 +757,13 @@ private theorem plan_ack_not_occupies (row : conn.Conn B E) (plan : output.Plan)
   · cases ok_inj h
 
 /-- A planned segment that uses no sequence space and starts at SND.MAX, or is the keep-alive
-one octet below SND.NXT with SND.MAX = SND.UNA. -/
+one octet below SND.NXT with SND.MAX = SND.UNA; either is a bare `ACK`. -/
 def QuietAt (r : conn.Conn B E) (plan : output.Plan) : Prop :=
   ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false ∧
   (plan.seq = r.incarnation.send.max ∨
     (plan.seq.val + 1 = r.incarnation.send.next.val ∧
-      r.incarnation.send.max = r.incarnation.send.una))
+      r.incarnation.send.max = r.incarnation.send.una)) ∧
+  plan.flags = arrive.ACK
 
 private theorem plan_ack_quietAt (row : conn.Conn B E) (plan : output.Plan)
     (h : output.Conn.plan_ack bR bM eR eM row = ok (some plan)) : QuietAt row plan := by
@@ -770,7 +771,7 @@ private theorem plan_ack_quietAt (row : conn.Conn B E) (plan : output.Plan)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
   · obtain rfl := Option.some.inj (ok_inj h)
-    exact ⟨ack_not_occupies, Or.inl rfl⟩
+    exact ⟨ack_not_occupies, Or.inl rfl, rfl⟩
   · cases ok_inj h
 
 private theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool}
@@ -783,7 +784,7 @@ private theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool}
     exact hka.1.2
   obtain ⟨hle, hv⟩ := TcpLayerScoreboard.sub_ok _ _ _ hi
   have h1 : (1#u64 : U64).val = 1 := rfl
-  exact ⟨ack_not_occupies, Or.inr ⟨by dsimp only; omega, hmu⟩⟩
+  exact ⟨ack_not_occupies, Or.inr ⟨by dsimp only; omega, hmu⟩, rfl⟩
 
 private theorem first_hole_ge (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (frm mx h_start h_end : U64)
     (h : assemble.Runs.first_hole eR eM r frm mx = ok (h_start, h_end)) :
@@ -1207,19 +1208,28 @@ theorem plan_segment_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
   · have hq := h.1
     rw [hocc] at hq; cases hq
 
-/-- Every planned segment starts at or above SND.UNA, or is the keep-alive at SND.UNA - 1. -/
+/-- Every planned segment starts at or above SND.UNA, or is the keep-alive at SND.UNA - 1: one
+octet below SND.NXT with SND.MAX = SND.UNA, no text, and the flags a bare `ACK`. -/
 theorem plan_segment_seq_ge (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (plan : output.Plan)
     (hIssUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
     (hUnaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (hNextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan)) :
-    row.incarnation.send.una.val ≤ plan.seq.val ∨ plan.seq.val + 1 = row.incarnation.send.una.val := by
-  rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext hNextMax hp with h | ⟨_, h | ⟨h1, h2⟩⟩
+    row.incarnation.send.una.val ≤ plan.seq.val ∨
+      (plan.seq.val + 1 = row.incarnation.send.next.val ∧
+        row.incarnation.send.max = row.incarnation.send.una ∧
+        plan.text.val = 0 ∧ plan.flags = arrive.ACK) := by
+  rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext hNextMax hp with
+    h | ⟨hq, h | ⟨h1, h2⟩, hf⟩
   · exact Or.inl h
   · left; rw [h]; omega
   · right
-    have h2v : row.incarnation.send.max.val = row.incarnation.send.una.val := congrArg UScalar.val h2
+    refine ⟨h1, h2, ?_, hf⟩
+    rw [Bool.or_eq_false_iff] at hq
+    have h0 := hq.1
+    simp only [decide_eq_false_iff_not, gt_iff_lt, not_lt] at h0
+    have h0' : plan.text.val ≤ 0 := h0
     omega
 
 end Helpers
