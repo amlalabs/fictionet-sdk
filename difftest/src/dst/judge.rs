@@ -1147,8 +1147,15 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                     && (t.dport, t.sport) == sp
                     && t.has(flag::RST)
             });
+            // An answer comes within a round trip of the link (both ways,
+            // with its jitter and hold) and 20 ms of processing.
+            let round_trip = 2 * (s.chaos.delay_us + s.chaos.jitter_us + s.chaos.hold_us) + 20_000;
             let answer = segs.iter().find(|(t_at, d, sent, _, t)| {
-                *sent && *d == side && *t_at >= at && (t.sport, t.dport) == sp
+                *sent
+                    && *d == side
+                    && *t_at >= at
+                    && *t_at <= at + round_trip
+                    && (t.sport, t.dport) == sp
             });
             match answer {
                 _ if reset => j.notes.push("time-wait-ended-by-rst"),
@@ -1186,7 +1193,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                     item.clone(),
                     format!("at {t_at} us: RST answering a SYN at {at} us in TIME-WAIT"),
                 )),
-                Some((t_at, ..)) if *t_at <= at + 1_000_000 => j.notes.push("time-wait-syn-acked"),
+                Some(_) => j.notes.push("time-wait-syn-acked"),
                 // RFC 6191 2: "Otherwise, silently drop the incoming SYN
                 // segment, thus leaving the previous incarnation of the
                 // connection in the TIME-WAIT state."
@@ -1197,7 +1204,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                     Level::Should,
                     who(side),
                     item.clone(),
-                    format!("nothing sent within 1 s of a SYN at {at} us in TIME-WAIT"),
+                    format!("nothing sent within {round_trip} us of a SYN at {at} us in TIME-WAIT"),
                 )),
             }
         }
@@ -1757,6 +1764,21 @@ mod tests {
         };
         assert!(reply(flag::SYN | flag::ACK, 501).contains(&"time-wait-reopen-old"));
         assert!(reply(flag::RST, 0).contains(&"time-wait-syn-reset"));
+        // 11002575 (smol>smol): a RST 275 ms after the SYN, past any round
+        // trip, answers something else.
+        let late = vec![ev(
+            &s,
+            275_100,
+            Direction::Out,
+            true,
+            9000,
+            0,
+            flag::RST,
+            0,
+            &[],
+        )];
+        let found = rules(&s, &outcome(&s, late, log.clone()));
+        assert!(!found.contains(&"time-wait-syn-reset"), "{found:?}");
         let acked = reply(flag::ACK, 3000);
         assert!(
             !acked.iter().any(|r| r.starts_with("time-wait")),
