@@ -484,9 +484,14 @@ theorem rmi_snoc_status_or_setting
           by rw [hpres.last_ack_sent, hpres.recv]; exact q6⟩
       agreed_sync := fun hft hns => by rw [hproto, hpres.agreed, hpres.ends]; exact hrm.agreed_sync (hst ▸ hft) (hst ▸ hns)
       our_syns_ws := fun hcr => by rw [hproto] at hcr ⊢; exact hrm.our_syns_ws hcr
+      syn_unacked_syn_acks := fun hft hu hns hcr => by
+        rw [hproto] at hcr ⊢; rw [hpres.agreed]; exact hrm.syn_unacked_syn_acks (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hns) hcr
       owed_sync := fun hft => by rw [hproto, hpres.ack_owed, hpres.recv, hpres.send]; exact hrm.owed_sync (hst ▸ hft)
       receive_mss_ok := fun hft => by rw [hpres.agreed]; exact hrm.receive_mss_ok (hst ▸ hft)
       path_room := fun e he => by rw [hproto] at he; exact hrm.path_room e he
+      early_fin_below_edge := fun hft hrf => by
+        simpa only [hpres.recv, hpres.recv_cold, hst] using
+          hrm.early_fin_below_edge (hst ▸ hft) (hpres.recv ▸ hrf)
       syn_unacked_fin_sent := fun hft hu hfw => by rw [hpres.send]; exact hrm.syn_unacked_fin_sent (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hfw)
       syn_unacked_no_text := fun hft hu hfw => by rw [hpres.send_buffer]; exact hrm.syn_unacked_no_text (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hfw)
       syn_ack_peer_sync := fun hft hst' hu => by rw [hproto, hpres.recv]; exact hrm.syn_ack_peer_sync (hst ▸ hft) (hst ▸ hst') (hpres.send ▸ hu)

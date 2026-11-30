@@ -2051,6 +2051,21 @@ structure RowMatchesInc {Bf Rn : Type}
   CLOSING is entered only from FIN-WAIT-1. -/
   syn_unacked_fin_sent : HasFourTuple row.state → row.send.una = row.send.iss →
     (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued
+  /-- Until the peer's FIN is taken, a FIN kept ahead of RCV.NXT lies below the
+  right window edge: `hold_fin` keeps one only inside the window, the edge never
+  falls, and a new incarnation starts with none kept (RFC 9293 section 3.10.7.4);
+  in SYN-SENT no segment is held. -/
+  early_fin_below_edge : HasFourTuple row.state → row.recv.fin = false →
+    row.recv_cold.early_fin = seq.FAR ∨
+      (row.state ≠ .SynSent ∧ row.recv_cold.early_fin.val < row.recv.edge.val)
+  /-- Outside SYN-SENT and before our SYN is acknowledged, without crossing SYNs every SYN
+  of ours is a `<SYN,ACK>` (SYN-RECEIVED is entered from SYN-SENT only by a crossing `<SYN>`,
+  RFC 9293 section 3.10.7.3), and it carries a Window Scale option exactly when scaling is
+  agreed on the row (RFC 7323 section 2.2: the `<SYN,ACK>` answers the peer's offer). -/
+  syn_unacked_syn_acks : HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → TcpProtoSpec.crossingSyns inc.proto = false →
+    ∀ s ∈ TcpProtoSpec.ourSyns inc.proto, s.isSynAck = true ∧
+      (s.wsValues.isEmpty = true ↔ row.agreed.scaling = conn.Scaling.Off)
 
 /-- Crossing SYNs include a processed peer SYN. -/
 theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}

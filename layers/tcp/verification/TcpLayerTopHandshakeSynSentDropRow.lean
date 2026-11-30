@@ -306,6 +306,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       our_syns_ws := fun hcr => by
         rw [hproto, crossingSyns_snoc_np hne] at hcr
         rw [hproto, ourSyns_snoc_rx]; exact hm.our_syns_ws hcr
+      syn_unacked_syn_acks := fun _ _ hns => absurd hss hns
       crossing_offers := fun h he hcr hst => by
         have hcas : crossingAckSeen (inc.proto ++ [.received x]) = crossingAckSeen inc.proto :=
           TcpProtoSpec.Progress.crossingAckSeen_snoc_np _ x hne
@@ -367,6 +368,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         rcases List.mem_append.mp he with he | he
         · exact hm.path_room e he t n hpe
         · rw [List.mem_singleton] at he; subst he; rcases hpe with h | h <;> cases h
+      early_fin_below_edge := fun h => hm.early_fin_below_edge h
       syn_unacked_fin_sent := fun _ _ h => by
         rcases h with h | h
         · exact absurd (show row.state = .FinWait1 from h) (by rw [hss]; intro h0; cases h0)

@@ -1614,12 +1614,13 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
 theorem adv_open_fields {P : Fld → Prop}
     (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync) (h4 : P .alive_sync)
     (h5 : P .tw_retransmit_clear) (h6 : P .settings_reads) (h7 : P .crossing_offers)
-    (h8 : P .kept_fin_backed) (h9 : P .syn_recv_crossing_offer) (cubic : P .cubic_sync) :
+    (h8 : P .kept_fin_backed) (h9 : P .syn_recv_crossing_offer) (cubic : P .cubic_sync)
+    (h10 : P .early_fin_below_edge) :
     ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
       f ≠ .receive_mss_ok → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
       f ≠ .syn_recv_reopened → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
-      f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_unacked_fin_sent → f ≠ .syn_ack_peer_sync →
+      f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_unacked_fin_sent → f ≠ .syn_unacked_syn_acks → f ≠ .syn_ack_peer_sync →
       f ≠ .tw_una_max → f ≠ .unsent_syn_no_syns → f ≠ .ecn_setup_syn_ack →
       f ≠ .syn_probe_unanswered →
       f ≠ .sent_le_now → f ≠ .fin_sent_iff → f ≠ .no_abort_call → f ≠ .fin_called_iff →
@@ -1919,6 +1920,10 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
       hfin hverd hce_back hbytes
     hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
+  have hefin := TcpLayerTopDataGeneralGoProcFields.adv_early_fin_below_edge hRows hslot hmatch0 env
+    hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
+      hfin hverd hce_back hbytes
+    hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
   have hco : Fld.crossing_offers.holds (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
         advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -1943,6 +1948,13 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       (procInc inc (Entry.received x m ::
         (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv]))) :=
     hkept _ _ _
+  have hefin' : Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws)
+      (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
+        advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
+      (slotRecordId at_ c') c'
+      (procInc inc (Entry.received x m ::
+        (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv]))) :=
+    hefin _ _ _
   have hsrco : Fld.syn_recv_crossing_offer.holds (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
         advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -1961,7 +1973,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       view.2.2.2.2.1 view.2.2.2.2.2.1 hAlgorithm (by rw [view.2.1, iss2]) hc'una huna'
   have hres := hfinish (fun f => by
     rw [hes_eq]
-    exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept' hsrco hcubic f)
+    exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept' hsrco hcubic hefin' f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres
@@ -2063,13 +2075,13 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       f ≠ .sent_before → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
       f ≠ .syn_recv_reopened → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
-      f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_unacked_fin_sent → f ≠ .syn_ack_peer_sync →
+      f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_unacked_fin_sent → f ≠ .syn_unacked_syn_acks → f ≠ .syn_ack_peer_sync →
       f ≠ .tw_una_max →
       f ≠ .unsent_syn_no_syns → f ≠ .ecn_setup_syn_ack → f ≠ .syn_probe_unanswered →
       f ≠ .receive_mss_ok → f ≠ .path_room → f ≠ .our_syns_ws →
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
-      f ≠ .kept_fin_backed → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
+      f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer →
       f.holds (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair x m ::

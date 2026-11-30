@@ -2189,6 +2189,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hrnext : row'.recv.next.val = row'.recv.irs.val + 1)
     (hurg : row'.recv.urgent = row'.recv.next)
     (hrfin : row'.recv.fin = false) (hkf : keptPeerFin row' = none)
+    (hefar : row'.recv_cold.early_fin = seq.FAR)
     (hlen0 : row'.recv_buffer.len = 0#usize) (hearly : row'.early.len = 0#usize)
     (hsig : row'.recv_cold.urgent_signaled = false)
     (hunack : row'.recv.unacknowledged = 0#u8) (hackt : row'.timers.ack = seq.FAR)
@@ -2249,7 +2250,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -2396,6 +2398,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     simp at hcr
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_recv_crossing_offer hm hst
       (Or.inr hsettled) hoffer
+  · exact fun _ _ => Or.inl hefar
+  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_unacked_syn_acks hnp hact hinit hv
 
 private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3869,6 +3873,10 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hstart hup0
     hv hnoNew issAfter unaAfter maxAfter finAfter hbuf (nextAfter.trans issAfter.symm) hirs
     hrnext urgentAfter (rfinAfter.trans rfin0) hkf
+    (by
+      show after.incarnation.recv_cold.early_fin = _
+      have erEq : rowSeat.incarnation.recv_cold = row.incarnation.recv_cold := sb.recv_cold_eq
+      rw [efinN, erEq, fresh0.early_far])
     (by show after.recv_buffer.len = _; rw [rbufAfter]; exact rbuf0)
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans urgentClearSeat) (unackN.trans unackZeroSeat) (ackTimerAfter.trans ackFarSeat)

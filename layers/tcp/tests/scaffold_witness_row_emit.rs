@@ -20,7 +20,8 @@
 mod witness_common;
 
 use fictionet_layer_tcp::{
-    Bound, Ecn, Ends, FAR, Fin, FirstHandoff, Recovery, Sack, Stamps, State, Syns, lift_seq,
+    Bound, Ecn, Ends, FAR, Fin, FirstHandoff, Recovery, Sack, Scaling, Stamps, State, Syns,
+    lift_seq,
 };
 use fictionet_proto_tcp::segment::{self, Network, Permitted};
 use witness_common::*;
@@ -51,6 +52,8 @@ struct Memo {
     last_tsval: Option<u32>,
     emits: usize,
     syn_acks_ts: Option<bool>,
+    initial_syn: bool,
+    syn_acks_ws: Option<bool>,
     hits: std::collections::BTreeMap<&'static str, usize>,
 }
 
@@ -225,6 +228,33 @@ fn check(pre: &Pre, h: &Host, net: &Network, seg: &[u8], now: u64, memo: &mut Me
                 }
             }
         }
+    }
+    // syn_ack_ws: without crossing SYNs, each SYN,ACK of ours carries window
+    // scale exactly when scaling is agreed on the row, and it stays agreed.
+    if syn && !ack {
+        memo.initial_syn = true;
+    }
+    if syn && ack && !memo.initial_syn {
+        let has = o.window_scale.is_some();
+        assert_eq!(
+            has,
+            matches!(p.agreed.scaling, Scaling::On),
+            "{l}: syn_ack_ws"
+        );
+        memo.syn_acks_ws = Some(has);
+    }
+    if let (Some(w), false) = (memo.syn_acks_ws, memo.initial_syn) {
+        assert_eq!(
+            w,
+            matches!(p.agreed.scaling, Scaling::On),
+            "{l}: syn_ack_ws kept"
+        );
+        assert_eq!(
+            w,
+            matches!(q.agreed.scaling, Scaling::On),
+            "{l}: syn_ack_ws kept'"
+        );
+        memo.hit("syn_ack_ws kept");
     }
     if let (Sack::On, Some(first)) = (q.agreed.sack, memo.first_syn) {
         assert!(first.2, "{l}: agreed_sack_sync (our SYN offered SACK)");

@@ -337,7 +337,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       rcases Nat.eq_zero_or_pos s'.built.plan.text.val with ht | ht
       · omega
       · have := hend_le ht; omega
-  have hseq_ka := hplanF.2.2.2 (runsLaw laws) f_iss_una f_una_nxt ready.next_max
+  have hseq_ka := hplanF.2.2.2.1 (runsLaw laws) f_iss_una f_una_nxt ready.next_max
   have hseq_ge : row.incarnation.send.una.val ≤ s'.built.plan.seq.val ∨
       s'.built.plan.seq.val + 1 = row.incarnation.send.una.val := by
     rcases hseq_ka with h | ⟨h1, h2, -, -⟩
@@ -545,6 +545,30 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hon' : row.incarnation.agreed.sack = conn.Sack.On := hon
     rw [hsp, hbit1, hon']
     simp
+  have hsyn_ws : seg.isSynAck = true →
+      (seg.wsValues.isEmpty = true ↔ row.agreed.scaling = conn.Scaling.Off) := by
+    intro hsa
+    have hsa2 : seg.header.flags.syn = true ∧ seg.header.flags.ack = true :=
+      Bool.and_eq_true _ _ |>.mp hsa
+    have hsyn_t : seg.isSyn = true := hsa2.1
+    have hack_t : seg.header.flags.ack = true := hsa2.2
+    have hbit1 : s'.built.plan.flags.val.testBit 1 = true := by
+      unfold Segment.isSyn at hsyn_t
+      rwa [hsyn] at hsyn_t
+    have hbit4 : s'.built.plan.flags.val.testBit 4 = true := by rw [← hack_bit]; exact hack_t
+    have hor : s'.built.plan.flags = arrive.SYN ∨ s'.built.plan.flags = arrive.SYN ||| arrive.ACK := by
+      rw [hff.syn_flags hbit1]
+      cases row.incarnation.state <;> simp
+    have hbits : s'.built.plan.flags.val.testBit 5 = false ∧
+        s'.built.plan.flags.val.testBit 6 = false ∧ s'.built.plan.flags.val.testBit 7 = false := by
+      rcases hor with e | e <;> rw [e]
+      · unfold arrive.SYN; decide
+      · rw [UScalar.val_or]; unfold arrive.SYN arrive.ACK; decide
+    obtain ⟨_, hws, _⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built
+      hd.len out out' seg ready hspan hbits.1 hbits.2.1 hbits.2.2 hwr hencs
+    rw [hws, hbit1, hbit4]
+    change _ ↔ row.incarnation.agreed.scaling = conn.Scaling.Off
+    cases row.incarnation.agreed.scaling <;> simp [TcpLayerTopTimersRowEmitActive.scalingIsOn]
   have hsss : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_sent_syns := by
     dsimp only [Fld.holds]
     intro hss'
@@ -599,13 +623,13 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 :=
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
       hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hack_iff hack hmin.win_le
-      hseq_ge hend_span hsr_fin_buf hfin_resent_at hmin.early_fin_bound
+      hseq_ge hend_span hsr_fin_buf hfin_resent_at (fun hrf => (hrm0.early_fin_below_edge hft hrf).imp id And.right)
       htr0 hht_le hvu' hsent_obl hsyn_ack_ts
       (TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrec
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
-        hack_iff) hecn hsyn_sack hsss hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
-      hplanF.2 hreads.iss_guard hreads.fin_past_iss
+        hack_iff) hecn hsyn_sack hsyn_ws hsss hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
+      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hreads.iss_guard hreads.fin_past_iss
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
       hmin.touched_res

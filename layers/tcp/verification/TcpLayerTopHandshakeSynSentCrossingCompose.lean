@@ -894,6 +894,7 @@ theorem crossingRowOk_of
     fx.no_owed hsa0 hrs hpass hstart hup0 hv hnoNew issAfter unaAfter maxAfter finAfter hbuf
     (nextAfter.trans issAfter.symm) hwin hmw hwl1 hwl2 hirs hrnext urgentAfter
     (rfinAfter.trans rfin0) hkf
+    (by show after.incarnation.recv_cold.early_fin = _; rw [efinN, fx.early_far])
     (by show after.recv_buffer.len = _; rw [rbufAfter]; exact rbuf0)
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans fx.urgent_clear) (unackN.trans fx.unacked_zero) (ackTimerAfter.trans fx.ack_far)
