@@ -502,7 +502,8 @@ theorem synAck_rtt_off
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
-            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) := by
+            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
+      (rtt = none → stampedBy c seg = false → ¬ KarnSelected c ack) := by
   have hgood := good
   simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
   have hissAck : c.send.iss.val < ack.val := Nat.lt_of_not_le hgood.1
@@ -519,13 +520,15 @@ theorem synAck_rtt_off
         RttProofs.sample
           { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
             retransmitted := false, timestamp_disambiguated := false },
-        valid, rfl, ⟨sel.2.2, Or.inl rfl⟩, rfl, hsome sel⟩, fun r hr => ?_, fun hn => by cases hn⟩
+        valid, rfl, ⟨sel.2.2, Or.inl rfl⟩, rfl, hsome sel⟩, fun r hr => ?_, fun hn => by cases hn,
+        fun hn => by cases hn⟩
     obtain rfl := (Option.some.inj hr).symm
     obtain ⟨hacks, i, s, n, hi, hget, hss, hcov, hdt, honce⟩ :=
       synAck_karn_witness (a' := a') hm hst sent maxBound una noProc hact hackf hackw hackv htime sel
     exact ⟨hacks, Or.inl ⟨i, s, n, hi, hget, hss, hcov, hdt, honce⟩⟩
   · exact ⟨none, Or.inl ⟨rfl, hnone sel⟩, fun r hr => (by cases hr),
-      fun _ => synAck_karn_none hm hst sent maxBound una stampsOff noProc htr hts hackv htime ht sel⟩
+      fun _ => synAck_karn_none hm hst sent maxBound una stampsOff noProc htr hts hackv htime ht sel,
+      fun _ _ => sel⟩
 
 end RttOff
 
@@ -695,7 +698,8 @@ theorem synAck_rtt_on
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
-            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) := by
+            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
+      (rtt = none → stampedBy c seg = false → ¬ KarnSelected c ack) := by
   have hgood := good
   simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
   have hissAck : c.send.iss.val < ack.val := Nat.lt_of_not_le hgood.1
@@ -730,7 +734,7 @@ theorem synAck_rtt_on
             acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
             retransmitted := false, timestamp_disambiguated := true },
         valid, rfl, ⟨Nat.zero_le _, Or.inl rfl⟩, ?_, hsome v echo hst' hlt⟩,
-      fun r hr => ?_, fun hn => by cases hn⟩
+      fun r hr => ?_, fun hn => by cases hn, fun hn => by cases hn⟩
     · change (core.num.U32.wrapping_sub tv echo).val - 0 = _
       rw [Nat.sub_zero]
     · obtain rfl := (Option.some.inj hr).symm
@@ -738,7 +742,8 @@ theorem synAck_rtt_on
   · have hnoS : synAckSample c seg tv = none := by
       unfold synAckSample
       simp only [hon, hst', hlt, ↓reduceIte]
-    refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_⟩
+    refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_,
+      fun _ hoff => by rw [hon] at hoff; cases hoff⟩
     dsimp only
     intro _ _ _ _ _ _ _ hposs _
     have htake : (entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1) =
@@ -812,7 +817,8 @@ theorem synAck_rtt
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
-            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) := by
+            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
+      (rtt = none → stampedBy c seg = false → ¬ KarnSelected c ack) := by
   cases hon : stampedBy c seg
   · exact synAck_rtt_off hm hst sent maxBound una stampsOff noProc htr good h hdata valid bounded
       hon ha hact hackf hackw htime ht
@@ -912,11 +918,32 @@ theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   intro _ _ c _ _ net _ _ m _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
     bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
-  obtain ⟨rtt, hobs, hsome, hnone⟩ :=
+  obtain ⟨rtt, hobs, hsome, hnone, hsel⟩ :=
     synAck_rtt (m := m) hm hst sent maxBound una stampsOff noProc htr good hf hdata valid bounded
       ha hact hackf hackw htime ht htv hsamp htsOk
       (fun _ _ _ hst' recent => synAck_echo htr offset ports hst' htsHead htime recent)
-  exact ⟨rtt, hobs, hsome, hnone,
+  -- An active marker on the SYN-SENT row times our SYN: SEG.ACK reaches it and it was set by a
+  -- send in the log, so no later than now; with no sample it was not active.
+  have karnIdle : rtt = none → stampedBy c seg = false → c.incarnation.karn.active = false := by
+    intro hn hoff
+    cases hact : c.incarnation.karn.active
+    · rfl
+    · exfalso
+      apply hsel hn hoff
+      have hgood := good
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
+      have four : HasFourTuple c.state := by rw [hst]; trivial
+      obtain ⟨_, seqMax, i, s, n, hi, hget, hts, -⟩ := (hm.karn_sync four).1 hact
+      have hle := ht _ (List.mem_of_getElem? hget)
+      have hle' : s.t ≤ x.t := hle
+      refine ⟨hact, ?_, ?_⟩
+      · have hissAck : c.send.iss.val < ack.val := Nat.lt_of_not_le hgood.1
+        change c.incarnation.karn.seq.val ≤ c.incarnation.send.max.val at seqMax
+        change c.incarnation.send.iss.val < ack.val at hissAck
+        change c.incarnation.send.max.val ≤ c.incarnation.send.iss.val + 1 at maxBound
+        omega
+      · omega
+  exact ⟨rtt, hobs, hsome, hnone, karnIdle,
     synAck_smss_le_cap config.receive_bytes key net hm hst records.2.2.1 hroute hnet
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
 

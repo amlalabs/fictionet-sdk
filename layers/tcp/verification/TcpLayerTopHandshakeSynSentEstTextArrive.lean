@@ -683,7 +683,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     fun cap hcap => by simp [tcpLocalConfigOf] at hcap
   -- The reactions.
   obtain ⟨dataRtt, hdata, _⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
-  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
+  obtain ⟨rtt, hobs, hrttSome, hrttNone, hkarnIdle, hcgSmss⟩ :=
     react (m := m) (a' := a') (x := x) (after := offered)
       (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rowR) matchedC state
       sent maxBound una fxc noProc traceOld pairNetwork
@@ -895,7 +895,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-          maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe
+          maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hkarnIdle
           (by show offered.incarnation.recv.fin = false; rw [o_recv]; exact rfin0)
           (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
             (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata
@@ -1432,7 +1432,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       finSet htext65 hfinIn noProc phaseEq hfin0 hrs hsa0 hac ⟨syn, hlastSyn, hsynWin⟩ rfl
       specAckOn specSynOn specFinOn htaken rfl hdlen (fun j hj => hdataX j hj) hackw specSeq hw
       specWindow.symm validNew hest fx.ack_far fx.unacked_zero fx.no_owed
-  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
+  obtain ⟨rtt, hobs, hrttSome, hrttNone, hkarnIdle, hcgSmss⟩ :=
     react (m := m) (a' := a') (x := x) (after := offered)
       (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rowR) matchedC state
       sent maxBound una fxc noProc traceOld pairNetwork
@@ -1542,7 +1542,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-          maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
+          maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hkarnIdle hfinO
           (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
             (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
