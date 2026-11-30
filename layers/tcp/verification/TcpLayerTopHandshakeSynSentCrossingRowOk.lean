@@ -312,6 +312,75 @@ theorem crossing_resent_end {B E : Type}
 
 #print axioms crossing_resent_end
 
+/-- `agree` keeps the resend owed. -/
+theorem agree_resend {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (stamps : Option (U32 × U32)) (sack : fictionet_proto_tcp.segment.Permitted) (shift : U8)
+    (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack shift = ok c') :
+    c'.incarnation.resend = c.incarnation.resend := by
+  unfold arrive.Conn.agree at h
+  obtain ⟨ours, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨i, i1, s⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b0, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, hts, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b1, -, h⟩ := bind_ok_inv h
+  obtain ⟨s2, -, h⟩ := bind_ok_inv h
+  obtain ⟨i3, -, h⟩ := bind_ok_inv h
+  obtain ⟨b3, -, h⟩ := bind_ok_inv h
+  obtain ⟨repair, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨s3, b4⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b5, -, h⟩ := bind_ok_inv h
+  obtain ⟨cg, -, h⟩ := bind_ok_inv h
+  obtain ⟨cg1, -, h⟩ := bind_ok_inv h
+  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
+  rfl
+
+/-- The crossing keeps the resend owed: `heard` and `agree` keep it, and the crossing row does
+not write it. -/
+theorem crossing_resend {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    after.incarnation.resend = row.incarnation.resend := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
+      positive hshift
+  rw [harr] at harr'
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
+  have fres := agree_resend bR bM eR eM _ _ _ _ _ _ _ hagree
+  obtain ⟨d, hd, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec bR bM eR eM
+    { ({ row with now := clock } : conn.Conn B E) with owes := true } clock
+  rw [hheard] at hd
+  obtain rfl := ok_inj hd
+  cases hid : row.incarnation.idle with
+  | Off =>
+    have e := hoff hid
+    subst e
+    simp [*]
+  | On =>
+    obtain ⟨tm, e, -⟩ := hon hid
+    subst e
+    simp [*]
+
+#print axioms crossing_resend
+
 /-! ## The kept log reads -/
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc receiveState_none_of_noProc)

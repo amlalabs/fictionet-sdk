@@ -261,7 +261,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
 /-- The end of the emitted segment's sequence space from its SYN and FIN bits. -/
-private theorem emit_end_val (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_end_val (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     end1.val = s'.built.plan.seq.val + s'.built.plan.text.val +
       (if s'.built.plan.flags.val.testBit 1 then 1 else 0) +
       (if s'.built.plan.flags.val.testBit 0 then 1 else 0) := by
@@ -270,7 +270,7 @@ private theorem emit_end_val (C : EmitRecCtx mem laws config key s' s'' cs l at_
   exact hev
 
 /-- The emitted segment's sequence space is the plan's: from SND of the plan up to `end1`. -/
-private theorem emit_segLen (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_segLen (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     tx.seg.segLen + s'.built.plan.seq.val = end1.val := by
   have htxseg : tx.seg = seg := by rw [C.htx]
   rw [emit_end_val C, htxseg]
@@ -279,7 +279,7 @@ private theorem emit_segLen (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
   split_ifs <;> omega
 
 /-- The SND fields of the old row its slot invariant bounds. -/
-private theorem emit_send_wf (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_send_wf (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.next.val ∧
       row.send.next.val ≤ row.send.max.val ∧ row.send.max.val < seq.LIMIT.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
@@ -288,12 +288,12 @@ private theorem emit_send_wf (C : EmitRecCtx mem laws config key s' s'' cs l at_
   exact ⟨h1, h2, h3, h4, h5⟩
 
 /-- The old row's reads. -/
-private theorem emit_old_reads (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_old_reads (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     RowReads row inc :=
   C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
 
 /-- A row whose SYN is unacknowledged is in SYN-SENT, SYN-RECEIVED, FIN-WAIT-1 or CLOSING. -/
-private theorem emit_syn_unacked_state (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_syn_unacked_state (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (hui : row.send.una = row.send.iss) :
     row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨
       row.state = .Closing :=
@@ -302,7 +302,7 @@ private theorem emit_syn_unacked_state (C : EmitRecCtx mem laws config key s' s'
 /-- **NewReno's `recover` on a row whose SYN has not gone** (SND.MAX = ISS): it is the ISS.
 SYN-SENT has it (`SynSentFresh.recover_iss`), a seated SYN-RECEIVED row too (`SynRecvCong.recover_unsent`); a FIN-WAIT-1 or CLOSING row has sent its FIN, so
 SND.MAX is past ISS. -/
-private theorem emit_recover_unsent (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_recover_unsent (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (hmi : row.send.max = row.send.iss) :
     row.congestion.recover = row.send.iss := by
   have hR := emit_old_reads C
@@ -425,7 +425,7 @@ theorem emit_newreno_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
 /-! ## `flight_cover` -/
 
 /-- A FIN already sent goes again at the same position: an emit keeps `Fin.Sent`. -/
-private theorem emit_fin_kept (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_fin_kept (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (p : U64) (hp : row.send.fin = .Sent p) : row'.send.fin = .Sent p := by
   have hfe := C.hpost.fin_eq
   rw [finMask_testBit] at hfe
@@ -482,11 +482,75 @@ private theorem emit_fin_kept (C : EmitRecCtx mem laws config key s' s'' cs l at
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt64, hpos]
 
 /-- `Conn::sent` does not lower `largest_flight_segment` and raises it to the segment's text. -/
-private theorem emit_largest (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_largest (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     row.send_cold.largest_flight_segment.val ≤ row'.send_cold.largest_flight_segment.val ∧
       (0 < s'.built.plan.text.val →
         s'.built.plan.text.val ≤ row'.send_cold.largest_flight_segment.val) :=
   sent_largest _ _ _ _ s'.clock row row' s'.built C.hsent
+
+/-- An emit that occupies sequence space is a stream send (no RST, no keep-alive). -/
+theorem emit_stream (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (occ : ¬ end1 = s'.built.plan.seq) :
+    streamSend inc.agreed (proj (entries inc.log)) tx.seg = true := by
+  have htxseg : tx.seg = seg := by rw [C.htx]
+  have hend := emit_end_val C
+  have hflags : PlanFlagFacts row s'.built.plan := C.hplan.1
+  have hoccv : end1.val ≠ s'.built.plan.seq.val := fun e => occ (UScalar.eq_of_val_eq e)
+  obtain ⟨hiu, hun, hnm, hlim, hspan⟩ := emit_send_wf C
+  have hseq_le : s'.built.plan.seq.val ≤ row.send.max.val := C.ready.plan_facts.seq_le_max
+  -- a stream send: no RST, no keep-alive
+  obtain ⟨_, _, hrst_bit, _⟩ :=
+    TcpLayerTopTimersRowEmitInputs.emit_ports_from_pair
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row s'.built hd.len out out' seg inc.pair C.ready C.hspan
+      ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩ (C.hrm0.pair_eq C.hfour) C.hwr C.hencs
+  have hno_rst : seg.header.flags.rst = false := hrst_bit.trans hflags.no_rst
+  unfold streamSend
+  rw [htxseg, hno_rst]
+  have kaf : keepAliveForm (sndState inc.agreed (proj (entries inc.log))) seg = false := by
+    unfold keepAliveForm
+    cases hs : seg.header.flags.syn
+    · cases hf : seg.header.flags.fin
+      · have hb1 : s'.built.plan.flags.val.testBit 1 = false := by rw [← C.hsyn, hs]
+        have hb0 : s'.built.plan.flags.val.testBit 0 = false := by rw [← C.hfin, hf]
+        rw [hb1, hb0] at hend
+        simp only [Bool.false_eq_true, ↓reduceIte] at hend
+        have tpos : 0 < s'.built.plan.text.val := by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+        obtain ⟨hspan_u, _, _⟩ := C.hspan tpos
+        have issLt : row.send.iss.val < row.send.max.val :=
+          TcpLayerTopTimersRowEmitResidual.prepared_text_has_iss C.ready tpos
+        obtain ⟨_, huna0, hnxt0, _⟩ := C.hrm0.snd_sync C.hfour issLt
+        have hlast : (((sndState inc.agreed (proj (entries inc.log))).una ==
+            (sndState inc.agreed (proj (entries inc.log))).nxt) &&
+            (seg.header.seq == (sndState inc.agreed (proj (entries inc.log))).nxt - 1)) =
+            false := by
+          show (((sndState inc.agreed inc.proto).una == (sndState inc.agreed inc.proto).nxt) &&
+            (seg.header.seq == (sndState inc.agreed inc.proto).nxt - 1)) = false
+          rw [huna0, hnxt0, C.hseq]
+          by_cases hsm : s'.built.plan.seq.val = row.send.max.val
+          · rw [hsm, ofNat_ne_sub_one']; simp
+          · have hne : (UInt32.ofNat row.send.una.val == UInt32.ofNat row.send.max.val) =
+                false := by
+              apply beq_eq_false_iff_ne.mpr
+              intro e
+              have e2 := congrArg UInt32.toNat e
+              simp only [UInt32.toNat_ofNat'] at e2
+              have hp : (2 : Nat) ^ 32 = 4294967296 := rfl
+              rw [hp] at e2
+              ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+            rw [hne]; simp
+        cases hb : ((sndState inc.agreed (proj (entries inc.log))).una ==
+            (sndState inc.agreed (proj (entries inc.log))).nxt)
+        · simp [hb]
+        · have hh : (seg.header.seq == (sndState inc.agreed (proj (entries inc.log))).nxt - 1) =
+              false := by
+            rw [hb] at hlast; simpa using hlast
+          simp [hh]
+      · simp
+    · simp
+  rw [kaf]; rfl
+
 
 theorem emit_flight_cover (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
@@ -512,59 +576,7 @@ theorem emit_flight_cover (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
     rw [hm]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
   · have hoccv : end1.val ≠ s'.built.plan.seq.val := fun e => occ (UScalar.eq_of_val_eq e)
     have hseg_ge : s'.built.plan.seq.val ≤ end1.val := by rw [hend]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
-    -- a stream send: no RST, no keep-alive
-    obtain ⟨_, _, hrst_bit, _⟩ :=
-      TcpLayerTopTimersRowEmitInputs.emit_ports_from_pair
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row s'.built hd.len out out' seg inc.pair C.ready C.hspan
-        ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩ (C.hrm0.pair_eq C.hfour) C.hwr C.hencs
-    have hno_rst : seg.header.flags.rst = false := hrst_bit.trans hflags.no_rst
-    have hstream : streamSend inc.agreed (proj (entries inc.log)) tx.seg = true := by
-      unfold streamSend
-      rw [htxseg, hno_rst]
-      have kaf : keepAliveForm (sndState inc.agreed (proj (entries inc.log))) seg = false := by
-        unfold keepAliveForm
-        cases hs : seg.header.flags.syn
-        · cases hf : seg.header.flags.fin
-          · have hb1 : s'.built.plan.flags.val.testBit 1 = false := by rw [← C.hsyn, hs]
-            have hb0 : s'.built.plan.flags.val.testBit 0 = false := by rw [← C.hfin, hf]
-            rw [hb1, hb0] at hend
-            simp only [Bool.false_eq_true, ↓reduceIte] at hend
-            have tpos : 0 < s'.built.plan.text.val := by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
-            obtain ⟨hspan_u, _, _⟩ := C.hspan tpos
-            have issLt : row.send.iss.val < row.send.max.val :=
-              TcpLayerTopTimersRowEmitResidual.prepared_text_has_iss C.ready tpos
-            obtain ⟨_, huna0, hnxt0, _⟩ := C.hrm0.snd_sync C.hfour issLt
-            have hlast : (((sndState inc.agreed (proj (entries inc.log))).una ==
-                (sndState inc.agreed (proj (entries inc.log))).nxt) &&
-                (seg.header.seq == (sndState inc.agreed (proj (entries inc.log))).nxt - 1)) =
-                false := by
-              show (((sndState inc.agreed inc.proto).una == (sndState inc.agreed inc.proto).nxt) &&
-                (seg.header.seq == (sndState inc.agreed inc.proto).nxt - 1)) = false
-              rw [huna0, hnxt0, C.hseq]
-              by_cases hsm : s'.built.plan.seq.val = row.send.max.val
-              · rw [hsm, ofNat_ne_sub_one']; simp
-              · have hne : (UInt32.ofNat row.send.una.val == UInt32.ofNat row.send.max.val) =
-                    false := by
-                  apply beq_eq_false_iff_ne.mpr
-                  intro e
-                  have e2 := congrArg UInt32.toNat e
-                  simp only [UInt32.toNat_ofNat'] at e2
-                  have hp : (2 : Nat) ^ 32 = 4294967296 := rfl
-                  rw [hp] at e2
-                  ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
-                rw [hne]; simp
-            cases hb : ((sndState inc.agreed (proj (entries inc.log))).una ==
-                (sndState inc.agreed (proj (entries inc.log))).nxt)
-            · simp [hb]
-            · have hh : (seg.header.seq == (sndState inc.agreed (proj (entries inc.log))).nxt - 1) =
-                  false := by
-                rw [hb] at hlast; simpa using hlast
-              simp [hh]
-          · simp
-        · simp
-      rw [kaf]; rfl
+    have hstream := emit_stream C occ
     refine TcpLayerTopRowRecovery.flightCover_sent (σ := s'.built.plan.seq.val) h.flight_cover
       (fun _ => C.hfour) hiss (Nat.le_of_eq (congrArg (·.val) hu.symm)) (emit_fin_kept C) hlg rfl
       hent hstream (by rw [htxseg]; exact C.hseq) hseq_le ?_
