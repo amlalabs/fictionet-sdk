@@ -53,17 +53,11 @@ theorem challengeCountSince_agreed {M : Type} (lcfg : LocalConfig) (a a' : Agree
 theorem effProbeAny_agreed_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     effProbeAny a p = effProbeAny a' p := by
   unfold effProbeAny
-  have key : ∀ pe ∈ withPrefix p,
-      (match pe.2 with | .sent x => isEffProbe a pe.1 x.seg | _ => false) =
-        (match pe.2 with | .sent x => isEffProbe a' pe.1 x.seg | _ => false) := by
-    rintro ⟨q, e⟩ hm
-    cases e <;> first
-      | rfl
-      | simp only [TcpLayerTopAgreedSameUserCommon.effectiveProbe_same a a'
-          (TcpLayerTopAgreedSameUserCommon.same_mem_withPrefix h hm).1]
   rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
-  exact ⟨fun ⟨pe, hm, hx⟩ => ⟨pe, hm, by rw [key pe hm] at hx; exact hx⟩,
-    fun ⟨pe, hm, hx⟩ => ⟨pe, hm, by rw [← key pe hm] at hx; exact hx⟩⟩
+  constructor <;> rintro ⟨⟨q, e⟩, hm, hx⟩ <;> refine ⟨⟨q, e⟩, hm, ?_⟩ <;>
+    have e1 := TcpLayerTopAgreedSameUserCommon.effectiveProbe_same a a'
+      (TcpLayerTopAgreedSameUserCommon.same_mem_withPrefix h hm).1 <;>
+    cases e <;> simp_all
 
 /-- RFC 3168 section 6.1.1: an ECN-setup crossing SYN,ACK keeps ECN marking allowed (it joins
 the peer's SYNs, `peerSyns_snoc_crossing`, and is no non-ECN-setup SYN). -/
@@ -374,6 +368,10 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
         (init ++ [crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
             rs.queued) segIn.ip]))
+      (inc' := crossingInc inc
+        (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))
+        (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+          rs.queued) segIn.ip)
       (x := crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)
       (m := segIn.ip)
