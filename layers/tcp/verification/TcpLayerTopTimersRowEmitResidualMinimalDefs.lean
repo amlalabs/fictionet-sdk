@@ -535,8 +535,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
         TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
       le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true
   -- 4. First passive `<SYN,ACK>` / reopen initial `<SYN>` clauses:
-  hprev_syn_ack_ts : ∀ first, (txs inc.proto).find? (fun u => u.seg.isSynAck) = some first →
-    (!first.seg.tsValues.isEmpty) = inc.agreed.tsOk
   hfirst_syn_ack_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
     seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, peerInitialSyn inc.proto = some syn →

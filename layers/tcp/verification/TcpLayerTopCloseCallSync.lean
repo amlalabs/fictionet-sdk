@@ -718,6 +718,12 @@ theorem call_close_sync
         · exact Or.inl h
         · refine Or.inr ⟨?_, h⟩
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
+      syn_ack_ts_stamps := fun _ s0 hf => by
+        rw [hinc1_proto, ourSyns_snoc_closeRequested] at hf
+        obtain ⟨h1, h2⟩ := hm.syn_ack_ts_stamps hft_r s0 hf
+        rw [hr1_eq']
+        refine ⟨?_, h2⟩
+        rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
       syn_unacked_fin_sent := fun _ huna hfw => by
         rw [hr1_eq'] at huna hfw
         exfalso
