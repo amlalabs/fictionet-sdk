@@ -729,7 +729,7 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
         (reactEntry_urgent_react optUrg x.t fun e he => (hrsx e he).1)
       rto_est := est
-      karn_settle := fun off cleared act => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
+      karn_settle := fun off cleared act _ _ => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
         obtain ⟨e, he, hsettled⟩ := hsettle off cleared act
         exact ⟨e, List.mem_append_right _ he, hsettled⟩) }
   · intro e he

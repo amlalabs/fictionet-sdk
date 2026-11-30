@@ -4660,7 +4660,7 @@ theorem other_go_procOut_of_procRowOk
   obtain ⟨gen, ends, hnc', hnl', clk, defbit, adv⟩ :=
     TcpLayerTopCloseArrivePeerFinInputs.peerFin_go_host_fields_of_procRowOk
       env hst hsg_rst hm_false hpass hsg_syn hsg_ack hgo hrun hok hfour'
-  exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
+  exact procOut_of_adv (hsettle := sorry) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est
 

@@ -1084,6 +1084,7 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c)
     (hsome : ∀ n, optUrg = some n → UrgentSet c c' n)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
       (∃ r, optRtt = some r) ∨
         ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
     let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
@@ -1167,8 +1168,8 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
         (burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1)
       rto_est := est
-      karn_settle := fun off cleared act => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
-        rcases hsettle off cleared act with ⟨r, hr⟩ | ⟨e, he, hsettled⟩
+      karn_settle := fun off cleared act adv cov => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
+        rcases hsettle off cleared act adv cov with ⟨r, hr⟩ | ⟨e, he, hsettled⟩
         · refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
           show Entry.rtt x.t r ∈ burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
           rw [hr]
@@ -1300,6 +1301,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           burstEs c.now.val optRtt optUrg optCong emitCwndRed)
         rs)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
       ∃ r, optRtt = some r) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1345,7 +1347,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends (by rw [state]; intro h; cases h) (by rw [state]; intro h; cases h) clk defbit
-    adv (fun hn => (hnone hn).2) hsome (hsettle := fun off cl act => Or.inl (hsettle off cl act))
+    adv (fun hn => (hnone hn).2) hsome (hsettle := fun off cl act adv cov => Or.inl (hsettle off cl act adv cov))
     hok est
 
 #print axioms goStep_adv_react
@@ -1582,7 +1584,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_adv_react (s' := s') hrel hR hRows hslot
     hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd
     hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hfresh
-    optRtt optCong emitCwndRed hreact rs hrs hstep hsettle
+    optRtt optCong emitCwndRed hreact rs hrs hstep (fun off cl act _ _ => hsettle off cl act)
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hnp, himp⟩ := hread

@@ -140,6 +140,54 @@ theorem w_rtt_native_of {c : conn.Conn B E} {stamps : Option (U32 × U32)} {ack 
   obtain rfl := TcpLayerArrive.ok_inj htv'
   exact rttOf_of_advancing hadv
 
+/-- **The settle fact of a step whose RTT reaction is the run's own** (RFC 6298 section 3,
+Karn's algorithm): when the processed row `c'` advanced SND.UNA to the lifted ACK `ack` past the
+end of the segment an active marker times, with Timestamps off, the run took Karn's sample
+(`arrive.rs` `sample_karn`), so the receive's RTT reaction `rttOf` is a sample. The timed send
+went no later than the row's clock (`karn_sync`, the log's times). -/
+theorem settle_of_rttOf {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
+    {stamps : Option (U32 × U32)} {ack : U64} {tv : U32} {optRtt : Option Nat}
+    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
+    (hstamps : c'.agreed.stamps = c.agreed.stamps)
+    (huna : c.send.una.val < c'.send.una.val → c'.send.una = ack)
+    (hrtt : optRtt = rttOf c stamps ack tv) :
+    c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
+      ∃ r, optRtt = some r := by
+  intro hoff _ hact adv hcov
+  have e := huna adv
+  rw [e] at adv hcov
+  have hoffc : c.agreed.stamps = .Off := by rw [← hstamps]; exact hoff
+  obtain ⟨-, -, i, s0, n0, -, hent, hst, -⟩ := (hmatch0.karn_sync hft).1 hact
+  have hsent : c.karn.sent_at.val ≤ c.now.val := by
+    rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
+  rw [hrtt, rttOf_of_advancing adv]
+  simp only [ackRttSample, hoffc, hact, hcov, hsent, and_self, ↓reduceIte, Option.map_some]
+  exact ⟨_, rfl⟩
+
+/-- The old log's entries are no later than the row's clock (the host's times, `clock_inv`). -/
+theorem entries_time_le_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now) :
+    ∀ y ∈ entries inc.log, y.time ≤ c.now.val := by
+  have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+    intro ev hev te hte
+    have h1 := hrel.clock_inv.host_time_le ev hev te hte
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+    rw [hnow]; omega
+  exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
+    (by rw [hcs_nm]; simp)
+
 private theorem ofNat32_lifted (base s : Nat) (hge : 4294967296 ≤ base) (hs : s < 4294967296) :
     UInt32.ofNat (lifted base s) = UInt32.ofNat s := by
   apply UInt32.toNat.inj
