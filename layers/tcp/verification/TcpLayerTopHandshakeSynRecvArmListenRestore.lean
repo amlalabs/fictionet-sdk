@@ -5,6 +5,7 @@ import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopTimersTickCloseTw
 import TcpLayerTopHandshakeSynRecvArmOtherRx
+import TcpLayerTopRowsInvPlusReturns
 
 /-! # A SYN-RECEIVED row reopened from TIME-WAIT back to TIME-WAIT: the arrival's obligation
 
@@ -30,7 +31,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvArmListenBase
 open TcpLayerTopHandshakeSynRecvArmListenTimes
 open TcpLayerTopHandshakeSynRecvEndNextResumed
-open TcpLayerTopTimersTickFrame (SlotUpdate rel_of_slot_update slotInv_host)
+open TcpLayerTopTimersTickFrame (SlotUpdate rel_of_slot_update_with_records slotInv_host)
 open TcpLayerTopTimersTickTake (raiseFlags)
 
 set_option autoImplicit false
@@ -43,8 +44,9 @@ open TcpLayerArrive (ok_inj)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A SYN-RECEIVED row reopened from TIME-WAIT whose `toListen` arrival
-returns it to TIME-WAIT meets the arrival's obligation. -/
-theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+returns it to TIME-WAIT meets the arrival's obligation, naming its witness
+(`TimeWaitTakenRecords`). -/
+theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -94,7 +96,7 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     (hrow : arrive.Conn.restore_time_wait_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } eff = ok c') :
-    TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key s l h now b := by
+    TcpLayerTopCloseArriveCommon.TimeWaitTakenRecords mem laws config key s cs l h now b := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hb, hfits, hret, hdisp, hxt⟩ := arm_inputs F hR hRows hft hm hbelow_eq hloc_eq hretRoute
     hx_arr hx_bytes hx_t
@@ -151,7 +153,7 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
   let event := TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip
   let middle : Tcp M Bf Rn Rw Ow :=
     { s2 with rows := back2 (some restored), reports_owed := row.reports.pending || s2.reports_owed }
-  obtain ⟨related, atRestore, onRestore⟩ :=
+  obtain ⟨related, atRestore, onRestore, recs⟩ :=
     TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_restore_step_rel (b := b) (s' := middle) sv mask present
       hrel hR hRows hNB hDue hslot hsr hftw hcs_nm hm hx_act hxt hb hfits
       hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start F.owed_len F.key_eq F.turn hrep F.advice_owed
@@ -159,6 +161,8 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) (F.back_at _) noProbe hmask
       (fun pre prev hcs => ⟨rxs_dropLast_time_le (htimes pre prev hcs),
         lastKeepAliveTime_dropLast_le (htimes pre prev hcs)⟩) hcold
+      (fun _ _ hL old => TcpLayerTopRowsInvPlusReturns.rowRecords_restored_of_rows hRows hslot hsr
+        hftw present hL old.saved hn rfl)
   change TcpTopRel mem laws config key middle (l ++ [event]) (h ++ [.below b]) at related
   have run := hrow
   unfold arrive.Conn.restore_time_wait_at at run
@@ -173,7 +177,7 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
   · rw [expired, bind_ok] at run
     have same : c' = restored := (ok_inj run).symm
     subst c'
-    exact ⟨middle, [event], htake_arr _ _ htk, related, atRestore, onRestore⟩
+    exact ⟨middle, [event], htake_arr _ _ htk, related, recs, atRestore, onRestore⟩
   · rw [expired, bind_ok] at run
     have shape : c' = TcpLayerTopCloseSpec.closedRow
         { restored with reports := { restored.reports with close := .Normal, pending := true } } :=
@@ -188,7 +192,7 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       simp only [time, Nat.lt_irrefl, ↓reduceIte]
       exact shape
     have due := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff restored eff).mp expired
-    obtain ⟨cs1, reads1, rows1, nb1, due1⟩ := related.witness
+    obtain ⟨cs1, reads1, rows1, nb1, due1, rec1⟩ := recs
     have slotRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row middle.rows at_ =
         ok (some restored) := F.back_at restored
     have slot1 : SlotSome mem middle at_ restored := by
@@ -197,7 +201,8 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       rw [show middle.rows = back2 (some restored) from rfl, F.back_count]; exact cnt
     obtain ⟨stored, writeClose, readClose, mutateClose⟩ := laws.rows.1 middle.rows at_
     obtain rfl : stored = some restored := ok_inj (readClose.symm.trans slotRead)
-    obtain ⟨suffix, afterClose, atClose, _, _, _, _, _, _, _, _, _, _, _, onClose⟩ :=
+    obtain ⟨suffix, afterClose, atClose, _, _, _, closed1, _, cs2, reads2, rows2, nb2, due2, off2,
+      onClose⟩ :=
       TcpLayerTopTimersTickCloseTw.close_expired_time_wait_frame related reads1 rows1 nb1 due1
         F.clock2 slot1 mutateClose shapeAtClock
         ⟨due.1, due.2.imp (fun finite => ⟨finite.2, finite.1⟩) id⟩
@@ -236,12 +241,20 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       change c'.reports.pending || s2.reports_owed = true
       rw [pending]; rfl
     have keepAdvice : virtual.advice_owed = final.advice_owed := advKept
-    have framed := rel_of_slot_update afterClose vslot updated (fun _ => reports)
+    obtain ⟨framed, rowsF, nbF, dueF⟩ := rel_of_slot_update_with_records afterClose reads2 rows2
+      nb2 due2 vslot updated (fun _ => reports)
       (fun owes => keepAdvice.symm.trans owes) rfl rfl rfl rfl rfl rfl rfl rfl
       (fun _ old => old)
-      (fun _ _ _ prior => slotInv_host prior rfl (fun _ => reports) (fun owes => keepAdvice.symm.trans owes))
-    refine ⟨final, [event] ++ suffix, htake_arr _ _ htk, ?_, ?_, ?_⟩
+      (fun prior => slotInv_host prior rfl (fun _ => reports) (fun owes => keepAdvice.symm.trans owes))
+    refine ⟨final, [event] ++ suffix, htake_arr _ _ htk, ?_, ?_, ?_, ?_⟩
     · simpa only [List.append_assoc] using framed
+    · -- The slot is CLOSED after the close: the other rows keep their records.
+      rw [← List.append_assoc]
+      exact ⟨cs2, reads2, rowsF, nbF, dueF, fun hold =>
+        TcpLayerTopRowsInvPlus.recordsInv_gone (rec1 hold)
+          ((F.back_count c').trans (F.back_count restored).symm)
+          (fun j hj => (F.back_other c' j hj).trans (F.back_other restored j hj).symm)
+          slot1 (F.back_at c') (by rw [closed1]; exact id) off2⟩
     · intro e member t time
       rcases List.mem_append.mp member with arrived | closed
       · exact atRestore e arrived t time
@@ -250,6 +263,61 @@ theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     · intro recoverable
       rw [← hxt, hx_t] at onRestore recoverable
       simpa only [List.append_assoc, ← hxt, hx_t] using onClose (onRestore recoverable)
+
+/-- `arm_toListen_restore_records` without the witness. -/
+theorem arm_toListen_restore_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hsr : row.state = .SynReceived)
+    (hftw : row.reopen.from_tw = true)
+    {init : List (Inc Msg)} {inc : Inc Msg}
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    -- The layer's record of the arrival.
+    (hbelow_eq : tcpReading.below (downs h) (.record b) =
+      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
+    (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now b = ok (.Done, s'))
+    -- The reset ring: when it is full, the row would owe no reset.
+    (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
+    -- The row's step and the classifier's `toListenRestore` outcome on it.
+    {c' : conn.Conn Bf Rn}
+    (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+        ok (.None, c'))
+    {x : Rx} (hx_arr : x.arrival = (arrOf srcA dstA segIn seg).arrival)
+    (hx_bytes : x.bytes = segIn.bytes) (hx_t : x.t = eff.val) (hx_act : x.d.action = .toListen)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      inc.agreed (entries inc.log) x)
+    (hrecv : ∀ net, network inc.pair = some net →
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hrow : arrive.Conn.restore_time_wait_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } eff = ok c') :
+    TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key s l h now b :=
+  (arm_toListen_restore_records F hrel hR hRows hNB hDue hslot hsr hftw hcs_nm hm hbelow_eq hloc_eq
+    hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow).toTaken
 
 /-- The taken step supplies the public arrival obligation. -/
 theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -308,6 +376,7 @@ theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     hftw init inc hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr c' hopen x hx_arr
     hx_bytes hx_t hx_act hchallenge hrecv hrow).toArriveObl
 
+#print axioms arm_toListen_restore_records
 #print axioms arm_toListen_restore
 
 end TcpLayerTopHandshakeSynRecvArmListenRestore

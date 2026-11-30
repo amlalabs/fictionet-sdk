@@ -2046,7 +2046,7 @@ theorem peerFin_est_bare_adv_reno_reaction_ok {M Bf Rn Rw Ow : Type}
   have hrb := open_go_records_bundle (now := c.now) (bts := bts) (arv := arv) (m := m) (sg := sg)
     hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
   exact TcpLayerTopDataGeneralGoAdvCong.adv_reaction_ok_open
-    (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hopen_ack
+    (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hopen_ack.toShape
     (hrb.smss_cap hestL hrr (arv.ce && ecnOn c) (sampOf c sg.stamps ack tv)
       (rttOf c sg.stamps ack tv) none [])
     hss0.2.1 hss0.2.2.1 env.una_le_max (by have := env.flight_le; omega)
@@ -2112,7 +2112,7 @@ structure PeerFinGoInputsResidual : Prop where
       m.localAddress = inc.pair.localSocket.address →
       arv.segment.header.dstPort = inc.pair.localSocket.port →
       arv.segment.header.srcPort = inc.pair.remoteSocket.port →
-      (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+      arv.returnRoute = none →
       rxVerd c arv.segment ≠ .rejectSendAck → rxVerd c arv.segment ≠ .dropMissingTs →
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
@@ -2299,7 +2299,7 @@ structure PeerFinGoInputsResidual : Prop where
       m.localAddress = inc.pair.localSocket.address →
       arv.segment.header.dstPort = inc.pair.localSocket.port →
       arv.segment.header.srcPort = inc.pair.remoteSocket.port →
-      (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+      arv.returnRoute = none →
       rxVerd c arv.segment = .accept →
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
@@ -2388,7 +2388,7 @@ structure PeerFinGoInputsResidual : Prop where
       m.localAddress = inc.pair.localSocket.address →
       arv.segment.header.dstPort = inc.pair.localSocket.port →
       arv.segment.header.srcPort = inc.pair.remoteSocket.port →
-      (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+      arv.returnRoute = none →
       rxVerd c arv.segment = .accept →
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
@@ -2481,7 +2481,7 @@ structure PeerFinGoInputsResidual : Prop where
       m.localAddress = inc.pair.localSocket.address →
       arv.segment.header.dstPort = inc.pair.localSocket.port →
       arv.segment.header.srcPort = inc.pair.remoteSocket.port →
-      (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+      arv.returnRoute = none →
       rxVerd c arv.segment ≠ .rejectSendAck → rxVerd c arv.segment ≠ .dropMissingTs →
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
       arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
@@ -2757,7 +2757,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
   · obtain ⟨hcw_st, hrfin⟩ := hcw
     obtain ⟨optCong, emitCwndRed, rs, hreact, hrs, hstep, hok, hest⟩ :=
       res.closeWait_dup hrel hR hRows hNB hDue hslot hcw_st hrfin hcs_nm hmatch0 hrec env offers hnow
-        hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack
+        hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack
         hfin hchecks hingress hact hgo hrun hlift hlo hhi htv hclk howed hstart hlen hkey hturn
         hrepo hadvo hdm hda hcnt hother hat
     obtain ⟨_, _, _, _, _, _, hgen, hends, hncl', hnl', hnow', hdef', hadv', hrq, hcompat, -,
@@ -2823,7 +2823,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
           obtain ⟨optCong, emitCwndRed, rs, hreact, hrs, hstep, hok, hest⟩ :=
             res.est_bare_same_ack hrel hR hRows hNB hDue hslot hest_st hfresh hnoKept hroom hcs_nm
               hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc
-              hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift
+              hrr hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun hlift
               hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
           exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] none none none optCong
             emitCwndRed rs hrq
@@ -2838,7 +2838,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
           obtain ⟨optCong, emitCwndRed, rs, hreact, hrs, hstep, hok, hest⟩ :=
             res.bare_in_order_fw hrel hR hRows hNB hDue hslot hst3 hold_est hfresh hnoKept hroom
               hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst
-              hsrc hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun
+              hsrc hrr hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo hrun
               hlift hlo hhi htv hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt
               hother hat
           exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
@@ -2849,7 +2849,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
     · obtain ⟨q, optUrg, optCong, emitCwndRed, rs, hrq, hurg_ok, hurg_new, hreact, hrs, hstep,
           hrep_none, hurg_set, hfour', hok, hest⟩ :=
         res.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
-          hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
+          hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin
           hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
           hturn hrepo hadvo hdm hda hcnt hother hat
       have hcompat := peerFin_crossingAckCompatible

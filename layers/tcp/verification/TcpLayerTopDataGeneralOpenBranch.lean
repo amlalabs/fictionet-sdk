@@ -1026,7 +1026,7 @@ acceptable segment or one with the zero-window allowance (RFC 9293 §3.10.7.4, f
 reply and the final row is the text stage's row but for the ACK owed (an unacceptable segment
 owes an ACK) and `owes`; an ACK owed or our FIN queued or sent raises `owes`, and an unacceptable
 segment leaves the ACK owed and `owes` raised. -/
-theorem aogw_go_tail_shape {B E : Type}
+theorem aogw_go_tail_shape_full {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
@@ -1061,7 +1061,8 @@ theorem aogw_go_tail_shape {B E : Type}
         (c6.send.fin ≠ .None → c'.owes = true) ∧
         (isAcc = false → c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
         ((c6.owes = true ∨
-            c6.send.next.val - c6.send.una.val < c6.send_buffer.len.val) → c'.owes = true)) := by
+            c6.send.next.val - c6.send.una.val < c6.send_buffer.len.val) → c'.owes = true)) ∧
+      (c6.state = .Closed → reply = .None ∧ c' = c6) := by
   have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
   unfold arrive.Conn.arrive_open_general_with at h
   rw [has_rst, bind_ok, ite_f hr, hunsent] at h
@@ -1127,7 +1128,7 @@ theorem aogw_go_tail_shape {B E : Type}
     · rw [ite_t hc] at hes; exact (ok_inj hes).symm
   subst hes'
   refine ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW', hacc, hc3, fun hA hS => ?_, fun hA => ?_,
-    fun hA hce he => ?_, fun hce => ?_, hc6, fun hncl6 => ?_⟩
+    fun hA hce he => ?_, fun hce => ?_, hc6, fun hncl6 => ?_, fun hcl6 => ?_⟩
   · rw [ite_t hA] at hc4
     obtain ⟨⟨s1, b10⟩, hsb, hc4⟩ := bind_ok_inv hc4
     obtain ⟨rfl, rfl⟩ := stamps_match_eq c3 s1 b10 hsb
@@ -1242,8 +1243,196 @@ theorem aogw_go_tail_shape {B E : Type}
               omega
             simp [hpos]
     · exact absurd (hb10.mp hb) hncl7
+  · -- The text stage closed the row: no ACK is owed for it and the row is returned as it is.
+    have k7 : c7 = c6 := by
+      cases hA : isAcc
+      · rw [ite_f hA] at hc7
+        obtain ⟨⟨s1, b10⟩, hs1, hc7⟩ := bind_ok_inv hc7
+        obtain ⟨rfl, hb10⟩ := state_match_eq c6 s1 b10 hs1
+        try simp only [uncurry_apply_pair] at hc7
+        obtain ⟨b11, hb11, hc7⟩ := bind_ok_inv hc7
+        obtain rfl := ok_inj hc7
+        cases b10
+        · exact absurd (hb10.mpr hcl6) (by simp)
+        · rw [ite_t rfl] at hb11
+          obtain rfl := ok_inj hb11
+          rfl
+      · rw [ite_t hA] at hc7
+        exact (ok_inj hc7).symm
+    subst k7
+    obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv hrest
+    try simp only [uncurry_apply_pair] at h
+    obtain ⟨rfl, hb10⟩ := state_match_eq c7 s1 b10 hs1
+    cases hb : b10
+    · exact absurd (hb10.mpr hcl6) (by rw [hb]; simp)
+    · rw [hb] at hb10 h
+      try rw [ite_t (rfl : true = true)] at h
+      have e := Prod.mk.inj (ok_inj h)
+      exact ⟨e.1.symm, e.2.symm⟩
+
+#print axioms aogw_go_tail_shape_full
+
+/-- `aogw_go_tail_shape_full` without its CLOSED clause. -/
+theorem aogw_go_tail_shape {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' c2 : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = false)
+    (hpass : ChecksPass iR iM eR eM c sg)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
+    ∃ L W isAcc c3 c4 c5 c6,
+      arrive.segment_length sg = ok L ∧
+      conn.Conn.receive_window iR iM eR eM c = ok W ∧
+      arrive.acceptable c.recv.next W sg.seq L = ok isAcc ∧
+      alive.Conn.heard iR iM eR eM c2 c2.now = ok c3 ∧
+      (isAcc = true → c3.agreed.stamps = .On →
+        arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4) ∧
+      ((isAcc = true → c3.agreed.stamps = .Off) → c4 = c3) ∧
+      (isAcc = true → ce = true → c4.agreed.ecn = .On →
+        conn.Conn.refresh_cold_mask iR iM eR eM
+          { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5) ∧
+      ((isAcc = true → ce = true → c4.agreed.ecn = .Off) →
+        c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) ∧
+      arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
+      (c6.state ≠ .Closed → reply = .None ∧
+        c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } ∧
+        (c6.incarnation.ack_owed = true →
+          c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+        (c6.send.fin ≠ .None → c'.owes = true) ∧
+        (isAcc = false → c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+        ((c6.owes = true ∨
+            c6.send.next.val - c6.send.una.val < c6.send_buffer.len.val) → c'.owes = true)) := by
+  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, -⟩ :=
+    aogw_go_tail_shape_full iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hm hpass hsyn hya hgo
+  exact ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩
 
 #print axioms aogw_go_tail_shape
+
+/-- The run of a segment the receive test does not accept ignores the CE mark: native
+`arrive_open_general_with` honors CE only under `ce & is_acc` (RFC 3168 section 6.1.5: "the TCP
+data receiver SHOULD ignore the CE codepoint on out-of-window packets"), so the run with `ce`
+is the run with `false`. -/
+theorem aogw_ce_untaken {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    {L W : U64}
+    (hL : arrive.segment_length sg = ok L)
+    (hW : conn.Conn.receive_window iR iM eR eM c = ok W)
+    (hacc : arrive.acceptable c.recv.next W sg.seq L = ok false) :
+    arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len false := by
+  -- `receive_window` reads RCV.NXT and the window edge, not the Timestamps setting.
+  have hWs : ∀ st, conn.Conn.receive_window iR iM eR eM
+      { c with incarnation := { c.incarnation with
+        agreed := { c.incarnation.agreed with stamps := st } } } = ok W := by
+    intro st
+    obtain ⟨W1, h1, h1v⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM
+      { c with incarnation := { c.incarnation with
+        agreed := { c.incarnation.agreed with stamps := st } } }
+    obtain ⟨W0, h0, h0v⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+    rw [hW] at h0
+    obtain rfl := ok_inj h0
+    rw [h1]
+    congr 1
+    exact UScalar.eq_of_val_eq (by rw [h1v, h0v])
+  unfold arrive.Conn.arrive_open_general_with
+  cases hs : c.incarnation.agreed.stamps <;>
+    simp only [hs, hL, hWs, hacc, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and]
+
+#print axioms aogw_ce_untaken
+
+/-- `aogw_go_tail` for any verdict of the receive test (`aogw_go_tail_shape`'s stages, guarded
+by `isAcc`): an acceptable segment ends as `aogw_go_tail` reads it; one the zero-window allowance
+let through ends, unless the text closed the row, with no reply in the text stage's row with an
+ACK owed and `owes` raised. -/
+theorem aogw_go_tail_any {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' c2 : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = false)
+    (hpass : ChecksPass iR iM eR eM c sg)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
+    ∃ L W isAcc c3 c4 c5 c6,
+      arrive.segment_length sg = ok L ∧
+      conn.Conn.receive_window iR iM eR eM c = ok W ∧
+      arrive.acceptable c.recv.next W sg.seq L = ok isAcc ∧
+      alive.Conn.heard iR iM eR eM c2 c2.now = ok c3 ∧
+      (isAcc = true → c3.agreed.stamps = .On →
+        arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4) ∧
+      ((isAcc = true → c3.agreed.stamps = .Off) → c4 = c3) ∧
+      (isAcc = true → ce = true → c4.agreed.ecn = .On →
+        conn.Conn.refresh_cold_mask iR iM eR eM
+          { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5) ∧
+      ((isAcc = true → ce = true → c4.agreed.ecn = .Off) →
+        c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) ∧
+      arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
+      (isAcc = true → reply = .None ∧
+        (c6.state = .Closed → c' = c6) ∧
+        (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
+          c' = { c6 with owes := c6.owes || tailOwes c6 u })) ∧
+      (isAcc = false → reply = .None ∧
+        (c6.state ≠ .Closed → c' = { c6 with incarnation.ack_owed := true, owes := true }) ∧
+        (c6.state = .Closed → c' = c6)) := by
+  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail,
+    hclosed⟩ :=
+    aogw_go_tail_shape_full iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hm hpass hsyn hya hgo
+  refine ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, ?_, ?_⟩
+  · intro hA
+    obtain ⟨L', W', isAcc', c3', c4', c5', c6', hL', hW', hacc', hc3', hc4a', hc4b', hc5a', hc5b',
+      hc6', htail'⟩ := aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 h hr hm hpass
+        hsyn hya hgo
+    rw [hL] at hL'; obtain rfl := ok_inj hL'
+    rw [hW] at hW'; obtain rfl := ok_inj hW'
+    rw [hacc] at hacc'; obtain rfl := ok_inj hacc'
+    rw [hc3] at hc3'; obtain rfl := ok_inj hc3'
+    have e4 : c4' = c4 := by
+      cases hs : c3.agreed.stamps
+      · rw [hc4b' (fun _ => hs), hc4b (fun _ => hs)]
+      · have a := hc4a' hA hs
+        rw [hc4a hA hs] at a
+        exact (ok_inj a).symm
+    subst e4
+    have e5 : c5' = c5 := by
+      by_cases hce : ce = true ∧ c4'.agreed.ecn = .On
+      · have a := hc5a' hA hce.1 hce.2
+        rw [hc5a hA hce.1 hce.2] at a
+        exact (ok_inj a).symm
+      · have hoff : ce = true → c4'.agreed.ecn = .Off := by
+          intro hc
+          cases he : c4'.agreed.ecn
+          · rfl
+          · exact absurd ⟨hc, he⟩ hce
+        rw [hc5b' hoff, hc5b (fun _ => hoff)]
+    subst e5
+    rw [hc6] at hc6'; obtain rfl := ok_inj hc6'
+    exact htail' hA
+  · intro hA
+    by_cases hcl : c6.state = .Closed
+    · exact ⟨(hclosed hcl).1, fun h => absurd hcl h, fun _ => (hclosed hcl).2⟩
+    obtain ⟨hrep, hc'eq, -, -, hacked, -⟩ := htail hcl
+    obtain ⟨hao, hows⟩ := hacked hA
+    refine ⟨hrep, fun _ => ?_, fun h => absurd h hcl⟩
+    have e := hc'eq
+    rw [hao, hows] at e
+    exact e
+
+#print axioms aogw_go_tail_any
 
 end GoTail
 

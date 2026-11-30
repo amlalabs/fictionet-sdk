@@ -189,9 +189,9 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce')
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce' = true)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce' = true)
     (m : RecvMore)
     (samp : Option UInt32)
     (hsamp : ∀ q sample, samp = some sample →
@@ -232,7 +232,6 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   have hphase : phase inc.agreed inc.proto = .synchronized := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rcases hest with e | e | e <;> rw [e]
   have hact : x.d.action = .process := by rw [hx]; rfl
-  have haccept : x.d.verdict = .accept := by rw [hx]; exact hverd
   have hno_syn : x.seg.header.flags.syn = false := by rw [hx]; exact hsyn
   have hsame_una := sndState_una_snoc_rx_at_una inc.agreed inc.proto x
     (by rw [hx, env.snd_una]; exact hnoadv)
@@ -241,9 +240,23 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, hlistening, hclose_call, habort_call⟩ :=
     TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed tcpEndpointConfig
       (entries inc.log) x m hact hno_syn hmatch0.not_ended
-  obtain ⟨hended, hawaiting, habort, howed⟩ :=
-    TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
-      hact haccept hphase hmatch0.not_ended
+  -- the arrival owes no <RST>: accepted, the owed replies are kept; outside the window, an ACK
+  -- is owed (`ended_and_owed_snoc_process_outside`)
+  obtain ⟨hended, hawaiting, habort, howed⟩ : ended (inc.proto ++ [.received x]) = false ∧
+      awaitingRstClose (inc.proto ++ [.received x]) = false ∧
+      pendingAbort inc.agreed (inc.proto ++ [.received x]) = false ∧
+      ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc.agreed (inc.proto ++ [.received x]) := by
+    rcases hverd with hacc | ⟨hout, -⟩
+    · obtain ⟨a1, a2, a3, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open
+        inc.agreed inc.proto x hact (by rw [hx]; exact hacc) hphase hmatch0.not_ended
+      exact ⟨a1, a2, a3, by rw [a4]; exact hmatch0.no_owed_rst⟩
+    · obtain ⟨a1, a2, a3, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside
+        inc.agreed inc.proto x hact (by rw [hx]; exact hout) hphase hmatch0.not_ended
+      refine ⟨a1, a2, a3, fun o ho => ?_⟩
+      rw [a4, List.mem_append] at ho
+      rcases ho with ho | ho
+      · exact hmatch0.no_owed_rst o ho
+      · simp at ho
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hsyn_acked : c'.send.una ≠ c'.send.iss := by
     intro he
@@ -276,7 +289,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rfl
   have hnss : c.state ≠ .SynSent := by rcases hest with e | e | e <;> rw [e] <;> intro impossible <;> cases impossible
   -- the receive run (`goStep_slice_recv_tail`): its text stage, the urgent part and the frame
-  obtain ⟨_, text, _, stage, _, textFacts, _, tail⟩ :=
+  obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
       hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, urgentPost, frame⟩ := textFacts
@@ -284,8 +297,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   have stateText : text.state = c.state := by
     rw [shape]
     exact stage.2.2.2.1
-  obtain ⟨unsent, _, rowEq⟩ := tail (by
-    rw [stateText]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest)
+  have rowEq := tail_any_frame tailIn tailOut
   have finalSettings : c'.settings = c.settings := by
     rw [rowEq]
     change text.settings = c.settings
@@ -308,7 +320,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest hrfin
         stage urgentPost (by rw [hx]; exact hseg) (by rw [hx]; exact hurgp) hact
-        (by rw [hx]; exact phase_synchronized_of_established t_est) (by rw [hx]; rfl) tail
+        (by rw [hx]; exact phase_synchronized_of_established t_est) (by rw [hx]; rfl)
+        (fun _ => tail_any_frame tailIn tailOut)
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
       rcvUpOffset inc.agreed (inc.proto ++ [.received x]) := by
@@ -358,8 +371,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   by_cases hr : f = .no_owed_rst
   · subst f
     change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
-    rw [hproto, hagreed, howed]
-    exact hmatch0.no_owed_rst
+    rw [hproto, hagreed]
+    exact howed
   by_cases he : f = .not_ended
   · subst f
     change ended inc'.proto = false

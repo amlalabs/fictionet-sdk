@@ -567,8 +567,31 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
+-- Phase 3 (close): class D on an advancing ACK (classD_adv_out) and its lowering-record pieces.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassDAdv
+-- Phase 3 (close): class D of CloseGoInputs, the ECN-Echo cut outside fast recovery.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassD
+-- Phase 3 (close): class S of CloseGoInputs (SND.UNA = ISS on CLOSING).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassS
+-- Phase 3 (close): class B on an ACK of nothing new (classB_nonadv_out).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassBNonadv
+-- Phase 3 (close): the advancing SACK entry of a CLOSE-WAIT / CLOSING / LAST-ACK row (entry_out).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoEntry
+-- Phase 3 (close): CloseGoInputs by ACK class.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoInputs
 -- Phase 2 (data): other_go's ESTABLISHED SACK entry on an ACK of nothing new (otherGoEstSackEntryStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoSackEntry
+-- Phase 2 (data): other_go's ESTABLISHED zero-window allowance arrivals (otherGoEstZeroWindowStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoZeroWindow
+-- Phase 2 (data): other_go's FIN-WAIT-1 / FIN-WAIT-2 ACK of nothing new (otherGoFinWaitSameStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoFinWait
+-- Phase 2 (data): the empty FIN-WAIT-2 slices of other_go (finWait2_vacuous).
+@[default_target] lean_lib TcpLayerTopDataArriveQuietFw2
+-- Phase 2 (data): other_go's ESTABLISHED advancing ACK with an ECN-Echo cut (otherGoEstAdvCutStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoEceCut
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoEntry
+-- Phase 2/3: AdvReactionOk of every advancing ACK at the peer-FIN pinned witnesses, any open state (adv_reaction_ok_pinned_any).
+@[default_target] lean_lib TcpLayerTopAdvReactionPinned
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -2299,6 +2322,69 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynSent
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
+
+-- The carried arms of the matched SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvArms
+
+-- Route 4 (unsent, due, R2) of the carried SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
+
+-- The carried unsent SYN-RECEIVED arrival (routes 5 and 7 of the Join module).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
+
+-- Route 8 of the carried SYN-RECEIVED arrival (idle / user-timeout close).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
+
+-- The carried SYN-RECEIVED arrival after an R2 give-up tick.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2
+
+-- Route 10 of the carried SYN-RECEIVED arrival (R2, passive return to LISTEN).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
+
+-- Route 14 of the carried SYN-RECEIVED arrival (SYN,ACK sent, quiet).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
+
+-- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
+
+-- Route 15 of the carried SYN-RECEIVED arrival (crossing SYN,ACK), part 1: the row records.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+
+-- The processed SYN-RECEIVED row's records (route 1).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
+
+-- The marked crossing SYN,ACK over the carried relation (CrossingTakenPlus).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
+
+-- Route 15 of the carried SYN-RECEIVED arrival (SYN,ACK sent, crossing awaited).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
+
+-- Route 1 of the carried SYN-RECEIVED arrival: the records of the processed row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoRows
+
+-- Route 1: the loss-recovery record of the processed SYN-RECEIVED row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
+
+-- Route 1: the row reads of the processed SYN-RECEIVED row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoReads
+
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveMatched

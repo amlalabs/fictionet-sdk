@@ -989,7 +989,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     -- the timer hold is never cleared
     have hkeep : c.ecn.timer_hold = true → c2.ecn.timer_hold = true := by
       intro hh
-      obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, -,
+      obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, ⟨-, e1iss⟩,
           hecev, hcall, hskip, hframe, -, -, -, -, -, hdup0, hnodup0, hk30, -⟩ :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk (runsLaw laws) env.sacked
           huna_lim env.cong env.state hgo hlift' hle
@@ -997,7 +997,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       obtain ⟨fmss, -, -, -, -, -, -⟩ := hframe
       obtain ⟨-, -, -, c24, -, -⟩ :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece (sg := sg) e1ecn e1tim e1cong
-          e1una e1max e1fin e1now e1rtt hecev hcall hskip
+          e1una e1max e1fin e1now e1rtt e1iss hecev hcall hskip
       have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [fmss]; exact env.cong.1
       have h32 : s3.ecn.timer_hold = s2.ecn.timer_hold := by
         by_cases hB : ack = c.send.una ∧ sg.text = 0#usize ∧

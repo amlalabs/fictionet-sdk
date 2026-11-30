@@ -50,6 +50,25 @@ def OpenAck (od nw : congestion.Congestion) (una next : Nat) : Prop :=
   ((nw.round_end = od.round_end ∧ (od.ssthresh.val ≤ od.cwnd.val → nw.cwnd = od.cwnd)) ∨
     (nw.round_end.val = next ∧ od.round_end.val ≤ una))
 
+/-- The shape of the congestion record an advancing ACK outside fast recovery leaves of the row's
+state `od`: SMSS kept, ssthresh not raised, cwnd at most one SMSS above the old, and either
+`round_end` kept with no growth in congestion avoidance, `round_end` moved to SND.NXT with cwnd
+not raised (the ECN-Echo cut of `handle_ece`, RFC 3168 section 6.1.2, before
+`advance_una_inner`), or `round_end` moved to SND.NXT past SND.UNA (`congestion.open_ack`). -/
+def AdvShape (od nw : congestion.Congestion) (una next : Nat) : Prop :=
+  nw.mss = od.mss ∧ nw.ssthresh.val ≤ od.ssthresh.val ∧ nw.cwnd.val ≤ od.cwnd.val + od.mss.val ∧
+  ((nw.round_end = od.round_end ∧ (od.ssthresh.val ≤ od.cwnd.val → nw.cwnd.val ≤ od.cwnd.val)) ∨
+    (nw.round_end.val = next ∧ nw.cwnd.val ≤ od.cwnd.val) ∨
+    (nw.round_end.val = next ∧ od.round_end.val ≤ una))
+
+theorem OpenAck.toShape {od nw : congestion.Congestion} {una next : Nat}
+    (h : OpenAck od nw una next) : AdvShape od nw una next := by
+  obtain ⟨heq, -, hgrow, hround⟩ := h
+  refine ⟨by rw [heq], by rw [heq], hgrow, ?_⟩
+  rcases hround with ⟨hre, hca⟩ | hmv
+  · exact Or.inl ⟨hre, fun h => Nat.le_of_eq (congrArg UScalar.val (hca h))⟩
+  · exact Or.inr (Or.inr hmv)
+
 theorem open_ack_step {c c' : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack c bytes una next = ok c') : OpenAck c c' una.val next.val := by
   unfold congestion.open_ack at h
@@ -774,7 +793,7 @@ theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : acksNew inc.agreed inc.proto x = true)
     (hcubic_off : cubicOn (entries inc.log) = false)
-    (hopen : OpenAck c.congestion nw una next)
+    (hopen : AdvShape c.congestion nw una next)
     (hcap : c.congestion.mss.val ≤ smssCap lcfg net inc.agreed
       (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)) :
     let cv : CongestionVars := ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩
@@ -795,9 +814,7 @@ theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
     cases h : (lossEpisode inc.agreed (entries inc.log)).1
     · rfl
     · exact absurd (Or.inr (by rw [h]; rfl)) hnot
-  obtain ⟨heq, -, hgrow, -⟩ := hopen
-  have hss : nw.ssthresh = c.congestion.ssthresh := by rw [heq]
-  have hms : nw.mss = c.congestion.mss := by rw [heq]
+  obtain ⟨hms, hss, hgrow, -⟩ := hopen
   have hnow : congestionNow tr3 = some pc := by
     show congestionNow (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg) = _
     rw [congestionNow_head]; exact hpc
@@ -808,7 +825,7 @@ theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
   · rw [hnow]
     exact TcpLayerTopDataProcTail.congestionStepOk_of_open_ack (headEs_react _ _ _)
       (headEs_noCong _ _ _) hnew hep hrec
-      (by show nw.ssthresh.val ≤ pc.ssthresh; rw [hss, hpss])
+      (by show nw.ssthresh.val ≤ pc.ssthresh; rw [hpss]; exact hss)
       (Or.inl hcw) (by simp [hcubic_off])
   · change nw.mss.val ≤ _
     rwa [hms]
@@ -1075,7 +1092,7 @@ theorem avoid_tail (n L0 L i y re re' Mx Mx' : Nat) (F G : Nat → Nat) (hL : L 
     (old : (re ≤ y → (((List.range n).filter (fun k => decide (i < k ∧ k ≤ n - 1))).map G).sum = 0) ∧
       (y < re → (((List.range n).filter (fun k => decide (i < k ∧ k ≤ n - 1))).map G).sum ≤ Mx))
     (hM : Mx ≤ Mx')
-    (hcase : (re' = re ∧ F L0 = 0) ∨ (re ≤ y ∧ y < re' ∧ F L0 ≤ Mx')) :
+    (hcase : (re' = re ∧ F L0 = 0) ∨ (re ≤ y ∧ y < re' ∧ F L0 ≤ Mx') ∨ (y < re' ∧ F L0 = 0)) :
     (re' ≤ y → (((List.range L).filter (fun k => decide (i < k ∧ k ≤ L - 1))).map F).sum = 0) ∧
       (y < re' → (((List.range L).filter (fun k => decide (i < k ∧ k ≤ L - 1))).map F).sum ≤
         Mx') := by
@@ -1093,11 +1110,16 @@ theorem avoid_tail (n L0 L i y re re' Mx Mx' : Nat) (F G : Nat → Nat) (hL : L 
       (fun k h1 h2 => hz k h1 h2)
   rw [hsplit]
   obtain ⟨o1, o2⟩ := old
-  rcases hcase with ⟨hre, hF⟩ | ⟨h1, h2, hF⟩
+  rcases hcase with ⟨hre, hF⟩ | ⟨h1, h2, hF⟩ | ⟨h1, hF⟩
   · rw [hF, Nat.add_zero, hre]
     refine ⟨o1, fun h => Nat.le_trans (o2 h) hM⟩
   · rw [o1 h1, Nat.zero_add]
     exact ⟨fun h => absurd h (by omega), fun _ => hF⟩
+  · rw [hF, Nat.add_zero]
+    refine ⟨fun h => absurd h (by omega), fun _ => ?_⟩
+    by_cases hr : re ≤ y
+    · rw [o1 hr]; exact Nat.zero_le _
+    · exact Nat.le_trans (o2 (by omega)) hM
 
 theorem maxSmss_append_le {M : Type} (tr es : List (Entry M)) (i : Nat) :
     maxSmssInRange tr i (tr.length - 1) ≤ maxSmssInRange (tr ++ es) i ((tr ++ es).length - 1) := by
@@ -1138,7 +1160,7 @@ theorem adv_avoid_old {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
     (nw : congestion.Congestion) (x : Rx) (m : RecvMore) (t : Nat) (optRtt optUrg : Option Nat)
     (pc : CongestionVars) (hpc : congestionNow (entries inc.log) = some pc)
     (hpcw : pc.cwnd = c.congestion.cwnd.val) (hpss : pc.ssthresh = c.congestion.ssthresh.val)
-    (hopen : OpenAck c.congestion nw c.send.una.val c.send.max.val)
+    (hopen : AdvShape c.congestion nw c.send.una.val c.send.max.val)
     (avoid : rowAvoidanceHistory c inc)
     {i : Nat} {s : Tx} {n : SendMore} {y : Nat}
     (hi : i < (entries inc.log).length) (hget : (entries inc.log)[i]? = some (.sent s n))
@@ -1163,8 +1185,7 @@ theorem adv_avoid_old {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
   set tr := entries inc.log with htr
   set hs : List (Entry Msg) := headEs t optRtt optUrg with hhs
   have old := avoid i s n hi hget hss y hy1 hy2 hocc
-  obtain ⟨heq, -, hgrow, hround⟩ := hopen
-  have hms' : nw.mss = c.congestion.mss := by rw [heq]
+  obtain ⟨hms', -, hgrow, hround⟩ := hopen
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
   -- the record's term
@@ -1209,15 +1230,20 @@ theorem adv_avoid_old {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
         (tr ++ Entry.received x m :: hs).length = tr ++ Entry.received x m :: hs :=
       List.take_left' rfl
     simp only [hgetL, htakeL, hnow0, hcub0]
-    rcases hround with ⟨hre, hca⟩ | ⟨hre, hre0⟩
+    rcases hround with ⟨hre, hca⟩ | ⟨hre, hcw⟩ | ⟨hre, hre0⟩
     · left
       refine ⟨congrArg UScalar.val hre, ?_⟩
       split_ifs with hc
       · rw [hpss, hpcw] at hc
-        rw [hpcw, show cv.cwnd = nw.cwnd.val from rfl, hca hc.2.1]
-        exact Nat.sub_self _
+        rw [hpcw, show cv.cwnd = nw.cwnd.val from rfl]
+        exact Nat.sub_eq_zero_of_le (hca hc.2.1)
       · rfl
-    · right
+    · refine Or.inr (Or.inr ⟨by omega, ?_⟩)
+      split_ifs with hc
+      · rw [hpcw, show cv.cwnd = nw.cwnd.val from rfl]
+        exact Nat.sub_eq_zero_of_le hcw
+      · rfl
+    · refine Or.inr (Or.inl ?_)
       refine ⟨by omega, by omega, ?_⟩
       refine Nat.le_trans ?_ (smss_le_maxSmss_last _ t cv i (by rw [hlen0]; omega))
       split_ifs with hc
@@ -1414,7 +1440,7 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
       · rw [hpcw, show cv.cwnd = c'.congestion.cwnd.val from rfl, hca hssC]
         exact Nat.sub_self _
       · rfl
-    · right
+    · refine Or.inr (Or.inl ?_)
       refine ⟨by omega, by rw [hre]; exact hcy2, ?_⟩
       refine Nat.le_trans ?_ (smss_le_maxSmss_last _ t cv i' (by rw [hlen0]; omega))
       split_ifs
@@ -1620,12 +1646,12 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨view, -, -, -, est2, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨-, vsend, -, -, -, -, -, -, -, -, -, -, -, vst, -⟩ := view
   obtain ⟨tagr, tecn, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -1738,10 +1764,10 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
       hact haccept hphase hm.not_ended
   obtain ⟨-, -, harm, -⟩ := TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
-    hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes
+    hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   obtain ⟨-, -, -, ⟨hmono, hcap, hedge'⟩, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail
     lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin
-    hverd hbytes
+    (Or.inl hverd) hbytes
   have hq3 : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t cv] : List (Entry Msg)),
       Quiet3 e := by
     intro e he
@@ -1878,7 +1904,7 @@ theorem adv_record_ca {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful e
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
-    (hopen : OpenAck c.congestion nw c.send.una.val c.send.max.val)
+    (hopen : AdvShape c.congestion nw c.send.una.val c.send.max.val)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
     (hle : c.send.una.val ≤ c.send.max.val)
@@ -1997,7 +2023,7 @@ theorem adv_reaction_ok_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : acksNew inc.agreed inc.proto x = true)
     (hcubic_off : cubicOn (entries inc.log) = false)
-    (hopen : OpenAck c.congestion nw c.send.una.val c.send.max.val)
+    (hopen : AdvShape c.congestion nw c.send.una.val c.send.max.val)
     (hcap : c.congestion.mss.val ≤ smssCap lcfg net inc.agreed
       (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
