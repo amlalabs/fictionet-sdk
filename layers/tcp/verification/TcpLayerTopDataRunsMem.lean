@@ -1541,6 +1541,10 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
           early_fin := c'.recv_cold.early_fin },
         recv_buffer := c'.recv_buffer, early := c'.early } ∧
       (c'.recv_cold.early_fin = c.recv_cold.early_fin ∨ c'.recv_cold.early_fin = seq.FAR) ∧
+      -- The FIN's backing run keeps its octets while the FIN stays kept.
+      (∀ held ∈ boardOf (lwE.view c.early.rows) c.early.len, held.2 = c.recv_cold.early_fin.val →
+        c'.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
+          inBoard (boardOf (lwE.view c'.early.rows) c'.early.len) p) ∧
       RingWf lwB c'.recv_buffer ∧
       (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
       c'.recv_buffer.start = c.recv_buffer.start ∧
@@ -1579,7 +1583,8 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
   rw [hoff, bind_ok, hwin, bind_ok, hrm, bind_ok, hroom, bind_ok, hfin, bind_ok, hlim, bind_ok]
   by_cases hge : offset >= lim
   · simp only [hge, ↓reduceIte]
-    refine ⟨{ c with incarnation.ack_owed := true }, rfl, rfl, Or.inl rfl, hwf_buf, rfl, rfl, rfl, rfl, hinv_early, rfl,
+    refine ⟨{ c with incarnation.ack_owed := true }, rfl, rfl, Or.inl rfl,
+      fun held hm _ _ p h1 h2 => ⟨held, hm, h1, h2⟩, hwf_buf, rfl, rfl, rfl, rfl, hinv_early, rfl,
       fun _ hp => Or.inl hp, fun p hp => ?_⟩
     dsimp only at hp ⊢; rw [ite_eq_left_of_eq_true _ _ (eq_true hp)]
   · have hlt : offset.val < lim.val := by have : ¬ lim.val ≤ offset.val := hge; omega
@@ -1631,6 +1636,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
       cases o' with
       | none =>
         refine ⟨{ c with incarnation.ack_owed := true, early := r' }, rfl, rfl, Or.inl rfl,
+          (fun held hm => by simp [boardOf, hz] at hm),
           hwf_buf, rfl, rfl, rfl, rfl, hinv_r, hcap_r,
           fun p hp => Or.inl (by dsimp only at hp; rwa [hnone rfl, hz] at hp), fun p hp => ?_⟩
         dsimp only at hp ⊢; rw [hnone rfl, hz] at hp; rw [ite_eq_left_of_eq_true _ _ (eq_true hp)]
@@ -1655,6 +1661,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         have hc1_early : c1.early = r' := by rw [hc1eq]
         refine ⟨c', rfl, by rw [hc'eq]; dsimp only [c2]; rw [hc1eq],
           Or.inl (by rw [hc'eq]; change c1.recv_cold.early_fin = _; rw [hc1eq]),
+          (fun held hm => by simp [boardOf, hz] at hm),
           by rw [hc'eq]; exact hr1_wf, by rw [hc'eq]; rw [hr1_cap, hc1_buf],
           by rw [hc'eq]; rw [hr1_st, hc1_buf], by rw [hc'eq]; rw [hr1_len, hc1_buf],
           by rw [hc'eq]; rw [hr1_rb, hc1_buf],
@@ -1706,6 +1713,9 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
           (∀ p, inBoard (boardOf (lwE.view r1.rows) r1.len) p →
             inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
               (position.val ≤ p ∧ p < position.val + cnt.val)) →
+          (∀ held ∈ boardOf (lwE.view c.early.rows) c.early.len, held.2 = c.recv_cold.early_fin.val →
+            base.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
+              inBoard (boardOf (lwE.view r1.rows) r1.len) p) →
           ∃ c',
             (match added with
              | none => ok { base with early := r1 }
@@ -1725,6 +1735,9 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
                 early_fin := c'.recv_cold.early_fin },
               recv_buffer := c'.recv_buffer, early := c'.early } ∧
             (c'.recv_cold.early_fin = c.recv_cold.early_fin ∨ c'.recv_cold.early_fin = seq.FAR) ∧
+            (∀ held ∈ boardOf (lwE.view c.early.rows) c.early.len, held.2 = c.recv_cold.early_fin.val →
+              c'.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
+                inBoard (boardOf (lwE.view c'.early.rows) c'.early.len) p) ∧
             RingWf lwB c'.recv_buffer ∧
             (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
             c'.recv_buffer.start = c.recv_buffer.start ∧
@@ -1742,7 +1755,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
                ringByteAt lwB c'.recv_buffer k =
                  if inBoard b0 p then ringByteAt lwB c.recv_buffer k
                  else UInt8.ofNat (bytes.val.getD (at_.val + (p - position.val)) 0#u8).val)) := by
-        intro base r1 added hbase hcold marker hinv_r1 hcap_r1 hidx_r1 hsub_r1
+        intro base r1 added hbase hcold marker hinv_r1 hcap_r1 hidx_r1 hsub_r1 hback_r1
         have hbuf : base.recv_buffer = c1.recv_buffer := by rw [hbase]
         have hsub_window (p : Nat) (hp : inBoard (boardOf (lwE.view r1.rows) r1.len) p) :
             inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
@@ -1780,7 +1793,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
               rw [hs_get (p - position.val) (by omega)]
         cases added with
         | none =>
-          refine ⟨{ base with early := r1 }, rfl, ?_, marker, ?_, ?_, ?_, ?_, ?_,
+          refine ⟨{ base with early := r1 }, rfl, ?_, marker, hback_r1, ?_, ?_, ?_, ?_, ?_,
             hinv_r1, hcap_r1, hsub_window, ?_⟩
           · rw [hbase, hcold, hc1eq]
           · rw [hbuf]; exact hwf1
@@ -1806,7 +1819,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
               rw [hc'eq, hc3eq]
               dsimp only [c2]
               rw [hbase, hcold, hc1eq],
-            by rw [hc'eq, hc3eq]; exact marker,
+            by rw [hc'eq, hc3eq]; exact marker, by rw [hc'eq, hc3eq]; exact hback_r1,
             by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hwf1, by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hcap1,
             by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hst1, by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hlen1,
             by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hrb1, by rw [hc'eq, hc3eq]; exact hinv_r1,
@@ -1819,14 +1832,16 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
       | some idx =>
         simp only [bind_ok, uncurry_apply_pair]
         refine hfin_evict c1 r' (some idx) rfl (by cases c1; rfl)
-          (Or.inl (by rw [hc1eq])) hinv_r (by rw [hcap_r, hc1_early]) hidx_r ?_
-        intro p hp
-        have hm := (hsome idx rfl p).mp hp
-        rw [hc1_early, hi2v] at hm
-        exact hm.imp_right (fun h => ⟨h.1, by omega⟩)
+          (Or.inl (by rw [hc1eq])) hinv_r (by rw [hcap_r, hc1_early]) hidx_r ?_ ?_
+        · intro p hp
+          have hm := (hsome idx rfl p).mp hp
+          rw [hc1_early, hi2v] at hm
+          exact hm.imp_right (fun h => ⟨h.1, by omega⟩)
+        · intro held hm _ _ p h1 h2
+          exact (hsome idx rfl p).mpr (Or.inl (by rw [hc1_early]; exact ⟨held, hm, h1, h2⟩))
       | none =>
         have hr_pos : 0 < r'.len.val := by rw [hnone_len rfl, hc1_early]; exact hlen_pos
-        obtain ⟨i4_sub, removed, ev, hi4_v, -, hev, hev_eq⟩ :=
+        obtain ⟨i4_sub, removed, ev, hi4_v, hremoved, hev, hev_eq⟩ :=
           evict_highest_kept_fin_spec (bR := bR) (bM := bM) lwE
             { c1 with early := r' } hr_pos hinv_r.len_le
         have hev_early : ev.early = { r' with len := i4_sub } := by rw [hev_eq]
@@ -1860,6 +1875,35 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
           simp only [List.length_take] at hj
           refine ⟨j, by simp only [List.length_take]; omega, ?_⟩
           simp only [List.getElem_take]
+        -- The FIN's backing run is not the evicted one while the FIN stays kept.
+        have hback_drop : ∀ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+            held.2 = c.recv_cold.early_fin.val → ev.recv_cold.early_fin ≠ seq.FAR →
+            held ∈ boardOf (lwE.view r'.rows) i4_sub := by
+          intro held hm hend hne
+          rw [← hc1_early, ← hnone rfl] at hm
+          simp only [boardOf, List.mem_map] at hm ⊢
+          obtain ⟨x, hx, rfl⟩ := hm
+          refine ⟨x, ?_, rfl⟩
+          rw [List.mem_iff_getElem] at hx ⊢
+          obtain ⟨j, hj, rfl⟩ := hx
+          simp only [List.length_take] at hj
+          by_cases hjl : j = i4_sub.val
+          · exfalso
+            apply hne
+            obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (Slice.index_usize_spec (lwE.view r'.rows) i4_sub
+              (by have := hinv_r.len_le; omega))
+            rw [hremoved] at hrem
+            obtain rfl := ok_inj hrem
+            have hfe : removed.«end» = c1.recv_cold.early_fin := by
+              apply UScalar.eq_of_val_eq
+              rw [hremv]
+              simp only [List.getElem_take] at hend
+              have hc1fin : c1.recv_cold.early_fin = c.recv_cold.early_fin := by rw [hc1eq]
+              rw [hc1fin, ← hend]
+              simp only [hjl]
+            rw [hev_eq]
+            simp only [hfe, ↓reduceIte]
+          · exact ⟨j, by simp only [List.length_take]; omega, by simp only [List.getElem_take]⟩
         obtain ⟨added1, r2, hadd2, hinv_r2, hcap_r2, hnone2, hsome2⟩ :=
           runs_add_at_mem_spec lwE { r' with len := i4_sub } position i2 lo hi hinv_drop
             hlo (by omega)
@@ -1873,9 +1917,13 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
           exact hfin_evict ev r2' none hev_frame hev_cold evictedMarker hinv_r2
             (by rw [hcap_r2]; show (lwE.view r'.rows).length = _; rw [hcap_r, hc1_early]) hidx_r2
             (fun p hp => Or.inl (hsub_drop p (by rwa [hnone2 rfl] at hp)))
+            (fun held hm hend hne p h1 h2 => by
+              rw [hnone2 rfl]; exact ⟨held, hback_drop held hm hend hne, h1, h2⟩)
         | some idx =>
           refine hfin_evict ev r2' (some idx) hev_frame hev_cold evictedMarker hinv_r2
             (by rw [hcap_r2]; show (lwE.view r'.rows).length = _; rw [hcap_r, hc1_early]) hidx_r2 ?_
+            (fun held hm hend hne p h1 h2 => (hsome2 idx rfl p).mpr
+              (Or.inl ⟨held, hback_drop held hm hend hne, h1, h2⟩))
           intro p hp
           rcases (hsome2 idx rfl p).mp hp with hd | ⟨hp1, hp2⟩
           · exact Or.inl (hsub_drop p hd)

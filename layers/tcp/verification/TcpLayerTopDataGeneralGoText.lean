@@ -25,6 +25,7 @@ import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopDataGeneralGoTextZero
 import TcpLayerTopDataGeneralGoTextBounds
 import TcpLayerTopDataGeneralGoStage
+import TcpLayerTopDataEarlyAbove
 
 /-! # TcpLayerTopDataGeneralGo: the text stage of the slice -/
 
@@ -126,7 +127,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val :=
     TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hft)
   rcases hgeometry with hnoKept | ⟨kept, position, textPosition, lifted, textLifted,
-    inOrder, hasText, cap⟩ | third
+    inOrder, hasText, cap⟩ | third | fourth
   · have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
       change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
         c5.recv_cold.early_fin.val < c5.recv.edge.val)
@@ -243,6 +244,72 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         incarnation.recv_cold := rc
         incarnation.cold_mask := cm } := ⟨_, _, _, _, shape⟩
     rfl
+  · -- Text off RCV.NXT on a row with a retained FIN: RCV.NXT stays, the text is held below
+    -- the FIN or not at all, an ACK is owed, and the FIN stays with its run or is forgotten.
+    obtain ⟨kept, hasText, off⟩ := fourth
+    have keptC5 : TcpLayerArrive.KeptFin c5 := by
+      change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+        c5.recv_cold.early_fin.val < c5.recv.edge.val
+      rw [h5recv, stageFin]
+      exact kept
+    obtain ⟨c6', hc6', hpost, -, offPost⟩ :=
+      TcpLayerTopDataProcText.arrive_text_open_bytes_marker lwB lwE c5 sg bytes
+        h5st (by rw [h5recv]; exact hrfin) hsyn0 hfin0
+        (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
+        (by rw [stageRing, h5recv]; exact hroom)
+        (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
+        (by rw [stageRuns, h5recv]; exact hnot) hbytes (Or.inr (by rw [h5recv]; exact off))
+    rw [hc6] at hc6'
+    obtain rfl := TcpLayerArrive.ok_inj hc6'
+    obtain ⟨n6, ack6, unack6, marker6, newBelow, backing6⟩ := offPost keptC5
+    obtain ⟨b_wf, b_slen, b_elen, b_runs, b_nge, b_nle, b_edge, b_irs, -, -, -, b_room,
+      b_next_clear, -, -⟩ := TcpLayerTopDataGeneralGoTextBounds.text_open_bounds lwB lwE hpost hroom5
+    have geometry : TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry lwB lwE c5 c6 :=
+      ⟨b_nge, b_nle, b_edge, b_irs, b_wf, b_slen, b_elen, b_room, b_runs,
+        TcpLayerTopDataEarlyAbove.above_of_runs b_runs b_next_clear⟩
+    dsimp only [ArriveTextOpenPost] at hpost
+    obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
+    dsimp only [TakeTextBytesPost] at htake
+    obtain ⟨-, -, -, -, -, -, -, -, -, deferred, ackMono, rt, tw, per, idle, wake, -⟩ := htake
+    have e6 : c6.recv.edge = c.recv.edge := by rw [heq]; dsimp only; rw [h5recv]
+    have backed6 : (TcpLayerTopInv.keptPeerFin c6).isSome = true →
+        ∃ held ∈ boardOf (lwE.view c6.early.rows) c6.early.len,
+          held.2 = c6.recv_cold.early_fin.val := by
+      intro filled
+      have k6 := keptFin_of_isSome filled
+      have same6 : c6.recv_cold.early_fin = c5.recv_cold.early_fin := by
+        rcases marker6 with e | e
+        · exact e
+        · exfalso
+          have hk := k6.2
+          rw [e, e6] at hk
+          have : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+          omega
+      obtain ⟨held, member, finish⟩ := hm.kept_fin_backed hft (isSome_of_keptFin hrfin kept)
+      have member5 : held ∈ boardOf (lwE.view c5.early.rows) c5.early.len := by
+        rw [stageRuns]; exact member
+      have finish5 : held.2 = c5.recv_cold.early_fin.val := by rw [stageFin]; exact finish
+      have nonempty := TcpLayerTopDataEarlyAbove.apart_lt _ hruns.apart held member
+      have stays : c6.recv_cold.early_fin ≠ seq.FAR := by
+        intro e
+        have hk := k6.2
+        rw [e, e6] at hk
+        have : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+        omega
+      obtain ⟨r, hr, r1, r2⟩ := backing6 held member5 finish5 stays (held.2 - 1) (by omega) (by omega)
+      refine ⟨r, hr, ?_⟩
+      rw [same6, ← finish5]
+      by_contra hne
+      have past : held.2 < r.2 := by omega
+      rcases Classical.em (inBoard (boardOf (lwE.view c5.early.rows) c5.early.len) held.2)
+        with h0 | h0
+      · exact TcpLayerTopDataRunsMem.run_end_not_inBoard (by rw [stageRuns]; exact hruns.apart)
+          member5 h0
+      · have := newBelow held.2 ⟨r, hr, by omega, past⟩ h0
+        omega
+    refine ⟨heq, by rw [n6, h5recv], by rw [n6, h5recv]; exact hle, e6,
+      fun _ => by rw [n6, h5recv], fun _ h => ack6 h, ackMono, rt, tw, per, idle, wake,
+      deferred, geometry, backed6, fun _ => by rw [unack6]; exact Nat.le_succ _⟩
 
 end TextStage
 

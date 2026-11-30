@@ -209,7 +209,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       (c6.timers.ack ≠ seq.FAR → 0 < c6.recv.unacknowledged.val) ∧
       (c6.recv.next ≠ c5.recv.next → c6.ack_owed = true ∨ c6.timers.ack ≠ c5.timers.ack) := by
     rcases hgeometry with hnoKept | ⟨kept, position, textPosition, liftedStart, textStart,
-      inOrder, hasText, cap⟩ | third
+      inOrder, hasText, cap⟩ | third | fourth
     · have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
         change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
           c5.recv_cold.early_fin.val < c5.recv.edge.val)
@@ -261,6 +261,23 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       have next6 : c6.recv.next = c5.recv.next := by rw [shape]
       exact ⟨st6, fun h => by rw [ack6]; exact h, Or.inl tack6,
         fun h => by rw [unack6]; exact hU5 (by rw [← tack6]; exact h), fun h => absurd next6 h⟩
+    · -- A retained FIN and text off RCV.NXT: the row stays in its state.
+      obtain ⟨kept, -, off⟩ := fourth
+      obtain ⟨c6', hc6', hpost, -, -⟩ := TcpLayerTopDataProcText.arrive_text_open_bytes_marker lwB lwE
+        c5 sg bytes (h5st.takesText hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
+        (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
+        (by rw [stageRing, h5recv]; exact hroom)
+        (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
+        (by rw [stageRuns, h5recv]; exact hnot) hbytes (Or.inr (by rw [h5recv]; exact off))
+      rw [hc6] at hc6'
+      obtain rfl := TcpLayerArrive.ok_inj hc6'
+      dsimp only [ArriveTextOpenPost] at hpost
+      obtain ⟨heq, -⟩ := hpost
+      have h6st : c6.state = c5.state := by rw [heq]
+      obtain ⟨-, -, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM (h5st.takesText hest)
+        (Or.inr ⟨by rw [h5recv]; exact hrfin, by rw [h5recv]; exact Nat.le_of_lt hedge⟩)
+        hfin' hU5 hc6 h6st
+      exact ⟨h6st, a3, a4, a5, a6⟩
   obtain ⟨ao, ow, rfl, howes, hao⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } ∧
       (ao = true → ow = true) ∧ (c6.ack_owed = true → ao = true) := by
     have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq h6st).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
