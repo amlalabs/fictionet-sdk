@@ -630,7 +630,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
       hrfin hgeometry hfin hverd hbytes
-  have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
+  have hft' : HasFourTuple c'.state := by rw [t_st]; exact ((TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env (Or.inl hest) hgo).takesText (Or.inl hest)).hasFourTuple
   obtain ⟨view, t_rtt, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
@@ -820,7 +820,11 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hres := hfinish (fun f => by
     rw [hes_eq]
     exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
-      (by simp [Fld.holds, hst', hest]) hcubic f)
+      (by
+        have h2st : c2.state = c.state :=
+          (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
+            (Or.inl hest) hgo).eq_of_ne (by rw [hest]; intro e; cases e)
+        simp [Fld.holds, hst', h2st, hest]) hcubic f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres
@@ -1181,7 +1185,7 @@ theorem est_quiet_cut_step_and_latch
       hrun hestT hkf1 hrfin hgeometry hfin hverd hbytes
   exact est_quiet_cut_step_and_latch_tail (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hnet hrr hest hsyn hack hfin hnoadv hgo vsend vcong tagr tecn
-    sameTimer est2 hquietc hrecKept hcut
+    sameTimer (est2.eq_of_ne (by rw [hest]; intro e; cases e)) hquietc hrecKept hcut
 
 #print axioms est_quiet_cut_step_and_latch
 

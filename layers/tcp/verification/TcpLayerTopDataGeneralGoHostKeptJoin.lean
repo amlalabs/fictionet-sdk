@@ -186,7 +186,7 @@ theorem go_kept_join_send_cong {B E : Type}
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨closed, -, -, -, -, -, -, -, -, -, sent, congested, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin lwB lwE h5recv (h5st.trans hest) stageRing
+    TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin lwB lwE h5recv ((h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest) stageRing
       stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask lwB lwE env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)

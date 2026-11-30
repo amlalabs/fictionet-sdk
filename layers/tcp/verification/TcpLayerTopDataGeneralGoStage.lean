@@ -69,15 +69,15 @@ theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true �
   · exact h1 rfl
 
 /-- What the steps of the `Go` tail before the text keep of a row that takes
-text (the ACK check not acknowledging a FIN-WAIT-1 row's FIN): the receiving side, the urgent bookkeeping the text stage reads, the
-state, the agreement, the generation, the ends, the clock, the reports, the
+text: the receiving side, the urgent bookkeeping the text stage reads, the
+state up to the FIN-WAIT-1 to FIN-WAIT-2 move of an ACK covering our FIN (`AckMove`), the agreement, the generation, the ends, the clock, the reports, the
 deferred bit, the negative advice owed, `owes`, the reset owed, the
 retransmission limits and the timestamp offset. -/
 def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.recv = c.recv ∧
   c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
   c'.recv_cold.consumed = c.recv_cold.consumed ∧
-  c'.state = c.state ∧ c'.agreed = c.agreed ∧
+  TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state ∧ c'.agreed = c.agreed ∧
   c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now ∧ c'.reports = c.reports ∧
   (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
   c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
@@ -107,7 +107,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (env : OpenEnv lwB lwE c a p rs) (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool}
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) (_hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
     (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
     (hc4a : c3.agreed.stamps = .On → arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
     (hc4b : c3.agreed.stamps = .Off → c4 = c3)
@@ -116,7 +116,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
     (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) :
     StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
-      receiveSettings c5 = receiveSettings c ∧ c5.karn = c2.karn := by
+      receiveSettings c5 = receiveSettings c ∧ c5.karn = c2.karn ∧ c5.state = c2.state := by
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -140,23 +140,28 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     _, -, -, -, -, -, h_opened2, -, -, -, hreset2, _, _, -, -, -, hgen2,
     _, _, -, hrc2, _, -, hsettings2, hr2_2,
     hr2s_2, -, hadv2, -, -, -, -, htso2, -, -, hhas2, hwindow2, hfa⟩ := hin hrange
-  have hfa' : c2.state = c.state ∧ c2.reports = c.reports ∧ c2.owes = c.owes :=
-    bool_cases (fun h => ⟨(hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1, (hfa.1 h).2.2.1⟩) (fun h =>
-      have hh := (hfa.2 h).2.2.2 (hkf1.not_finWait1 hlift h)
-        (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest)
-        (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_lastAck hest)
-      ⟨hh.2.1, hh.2.2.2.2.1, hh.2.2.1⟩)
+  have hfa' : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c2.state ∧
+      c2.reports = c.reports ∧ c2.owes = c.owes :=
+    bool_cases (fun h => ⟨Or.inl (hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1, (hfa.1 h).2.2.1⟩) (fun h => by
+      by_cases hs : c.state = .FinWait1
+      · have hh := (hfa.2 h).1 hs
+        exact ⟨Or.inr ⟨hs, hh.2.1⟩, hh.2.2.2.2.2.1, hh.2.2.2.1⟩
+      · have hh := (hfa.2 h).2.2.2 hs
+          (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest)
+          (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_lastAck hest)
+        exact ⟨Or.inl hh.2.1, hh.2.2.2.2.1, hh.2.2.1⟩)
   have hst2 := hfa'.1
   have hdef2' : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    rw [hdef2, hst2]
-    rcases hest with e | e | e <;> rw [e]
+    rw [hdef2]
+    rcases hst2.takesText hest with e | e | e <;> rw [e]
   -- `heard`.
   have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM c c2 sg sack sack_len hgo
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
-  have h3 : c3.recv = c.recv ∧ c3.recv_cold = c.recv_cold ∧ c3.state = c.state ∧
+  have h3 : c3.recv = c.recv ∧ c3.recv_cold = c.recv_cold ∧
+      TcpLayerTopDataGeneralGoTakesText.AckMove c.state c3.state ∧
       c3.agreed = c.agreed ∧ c3.generation = c.generation ∧ c3.ends = c.ends ∧ c3.now = c.now ∧
       c3.reports = c.reports ∧
       (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -168,13 +173,13 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     exact ⟨hrecv2, hrc2, hst2, hagr2, hgen2, hends2, hnow2, hfa'.2.1, hdef2',
       hadv2, hfa'.2.2, hreset2, hsettings2, hr2_2, hr2s_2, htso2⟩
   have hk3 : StageKeep c c3 ∧ c3.has_rx_ack_window = true ∧ c3.last_rx_ack_window = sg.window ∧
-      receiveSettings c3 = receiveSettings c ∧ c3.karn = c2.karn := by
+      receiveSettings c3 = receiveSettings c ∧ c3.karn = c2.karn ∧ c3.state = c2.state := by
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h3
     refine ⟨⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
       a16, by rw [hc3eq]; exact storage.1, by rw [hc3eq]; exact storage.2, by rw [a2],
       by rw [hc3eq]; exact repair⟩,
       by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_,
-      by rw [hc3eq]⟩
+      by rw [hc3eq], by rw [hc3eq]⟩
     rw [hc3eq]
     change receiveSettings c2 = receiveSettings c
     unfold receiveSettings
@@ -182,7 +187,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       conn.Conn.tos, conn.Conn.hop_limit, hsettings2, h_opened2]
   -- The Timestamps step.
   have hk4 : StageKeep c c4 ∧ c4.has_rx_ack_window = true ∧ c4.last_rx_ack_window = sg.window ∧
-      receiveSettings c4 = receiveSettings c ∧ c4.karn = c2.karn := by
+      receiveSettings c4 = receiveSettings c ∧ c4.karn = c2.karn ∧ c4.state = c2.state := by
     cases hs : c3.agreed.stamps
     · rw [hc4b hs]; exact hk3
     · have hrun := hc4a hs
@@ -233,10 +238,10 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
         { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
     (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) :
     StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
-      receiveSettings c5 = receiveSettings c := by
-  obtain ⟨hk, hseen, hwindow, hset, _⟩ :=
+      receiveSettings c5 = receiveSettings c ∧ c5.state = c2.state := by
+  obtain ⟨hk, hseen, hwindow, hset, -, hst⟩ :=
     go_stage_rx_with_karn lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b
-  exact ⟨hk, hseen, hwindow, hset⟩
+  exact ⟨hk, hseen, hwindow, hset, hst⟩
 
 /-- `go_stage_rx_with_karn` for a segment the receive test did not accept but
 the zero-window allowance let through (RFC 9293 section 3.10.7.4, first check:
@@ -263,7 +268,7 @@ theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have htail : tailEcn c3 sg = tailEcn c2 sg := by unfold tailEcn; rw [hagr, hecn]
   have hlast : (c3.agreed = c2.agreed) ∧ tailEcn c3 sg = tailEcn c2 sg := ⟨hagr, htail⟩
   cases hs : c3.agreed.stamps
-  · obtain ⟨hk, h1, h2, h3, h4⟩ := go_stage_rx_with_karn lwB lwE env (Or.inl hest) (ce := false)
+  · obtain ⟨hk, h1, h2, h3, h4, -⟩ := go_stage_rx_with_karn lwB lwE env (Or.inl hest) (ce := false)
       (c4 := c3) hgo (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hc3 (fun h => by rw [hs] at h; cases h) (fun _ => rfl)
       (fun h => by cases h) (fun _ => rfl)
     exact ⟨hk, h1, h2, h3, h4, hlast⟩
@@ -294,7 +299,7 @@ theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     obtain ⟨c4, hc4, hform⟩ :=
       TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
         (eM := eM) c3 sg hlim
-    obtain ⟨hk, h1, h2, h3, h4⟩ := go_stage_rx_with_karn lwB lwE env (Or.inl hest) (ce := false)
+    obtain ⟨hk, h1, h2, h3, h4, -⟩ := go_stage_rx_with_karn lwB lwE env (Or.inl hest) (ce := false)
       (c4 := c4) hgo (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hc3 (fun _ => hc4) (fun h => by rw [hs] at h; cases h)
       (fun h => by cases h) (fun _ => rfl)
     -- `note_timestamp` writes only TS.Recent and its time, which `StageKeep` does not read.

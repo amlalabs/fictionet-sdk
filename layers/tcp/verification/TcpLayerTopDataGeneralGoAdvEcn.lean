@@ -1193,7 +1193,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     adv_ecn_walk lwB lwE (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong
       env.rtt_valid env.rtt_bounded env.flight_le env.next_lim env.send_shift
       (by rcases hest.1 with he | he <;> rw [he] <;> intro no <;> cases no) env.iss_le_una hgo hlift hadv range.2
-  have w6 := timing (by rw [est2]; rcases hest.1 with he | he <;> rw [he] <;> intro no <;> cases no)
+  have w6 := timing (by rcases est2.takesText hest.takesText with e | e | e <;> rw [e] <;> intro no <;> cases no)
   have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 c' := by
     unfold TcpLayerTopCloseSpec.connRtoU64; rw [sameRtt]
   have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val =
@@ -1261,7 +1261,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2]) finKept
     (hiu.trans_le env.una_le_max)
     ?_ hoff ?_ ?_ ?_ hrto' ?_ (by rw [vsend, iss2])
-    (by rw [vst, est2]; rcases hest.1 with he | he <;> rw [he] <;> intro impossible <;> cases impossible) (fun _ => hdeU)
+    (by rw [vst]; rcases est2.takesText hest.takesText with e | e | e <;> rw [e] <;> intro impossible <;> cases impossible) (fun _ => hdeU)
     (adv_noNew_of_row hm hft (Or.inl hestL) hnew hquiet hcw)
   · -- ECN-Echo owed
     rw [tc4, hcex, hfl, w1]

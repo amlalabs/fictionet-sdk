@@ -82,7 +82,8 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     ackView c' = ackView c2 ∧ c'.rtt = c2.rtt ∧ c'.now = c2.now ∧
-      c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = c.state ∧
+      c'.timers.retransmit = c2.timers.retransmit ∧
+      TcpLayerTopDataGeneralGoTakesText.AckMove c.state c2.state ∧
       c'.karn = c2.karn ∧ c'.agreed.stamps = c2.agreed.stamps := by
   let view := fun x : conn.Conn B E =>
     (ackView x, x.rtt, x.now, x.timers.retransmit, x.state, x.karn, x.agreed.stamps)
@@ -199,11 +200,11 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨heq, -, -, -, -, -, -, retransmit, timeWait, persist, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
+    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask lwB lwE env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
-  have h6st : c6.state = c.state := by rw [heq]; exact h5st
+  have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
   have v6 : view c6 = view c5 := by
     have base : ackView c6 = ackView c5 := by
       unfold ackView
@@ -217,7 +218,7 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     have stamps : c6.agreed.stamps = c5.agreed.stamps := by rw [heq]
     dsimp only [view]
     rw [base, rtt, now, retransmit, state, karn, stamps]
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
+  obtain ⟨u, -, rfl⟩ := hncl (by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have v7 : view { c6 with owes := c6.owes || tailOwes c6 u } = view c6 := rfl
   have retained : view { c6 with owes := c6.owes || tailOwes c6 u } = view c2 := by
     rw [v7, v6, v5, v4, v3]
@@ -227,7 +228,7 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
   obtain ⟨retransmit, rest⟩ := Prod.mk.inj rest
   obtain ⟨state, rest⟩ := Prod.mk.inj rest
   obtain ⟨karn, stamps⟩ := Prod.mk.inj rest
-  exact ⟨base, rtt, now, retransmit, state.symm.trans h6st, karn, stamps⟩
+  exact ⟨base, rtt, now, retransmit, h6st.trans_eq state.symm, karn, stamps⟩
 
 #print axioms go_slice_ack_view_with_retransmit
 
