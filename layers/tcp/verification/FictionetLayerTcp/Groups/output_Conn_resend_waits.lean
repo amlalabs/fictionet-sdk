@@ -23,8 +23,8 @@ public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_ACK
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.arrive_Conn_offered_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Built
@@ -270,7 +270,7 @@ def output.Conn.sent
       let c ←
         if i5 != 0#u8
         then
-          arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
+          arrive.Conn.offered_syn coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             {
@@ -288,7 +288,7 @@ def output.Conn.sent
                       recv :=
                         { self4.incarnation.recv with unacknowledged := 0#u8 }
                   }
-            }
+            } built.window
         else
           arrive.Conn.offered coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
