@@ -736,12 +736,12 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
         rw [heq] at hfin hready ⊢
         exact (hdue.fin_queued_progress i row inc hrow hfin).imp_left hready
-      fin_queued_ready := fun i row' inc ha hfin hum hlen => by
+      fin_queued_ready := fun i row' inc ha hfin hum hlen hfree => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         have hready := walkRow_ready b row
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hfin hum hlen hready ⊢
-        exact hready (hdue.fin_queued_ready i row inc hrow hfin hum hlen)
+        rw [heq] at hfin hum hlen hfree hready ⊢
+        exact hready (hdue.fin_queued_ready i row inc hrow hfin hum hlen hfree)
       pending_reset_tracked := fun i row' hs hne => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
         rw [walkRow_reset] at hne
@@ -3883,10 +3883,10 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
             (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
               change seq.FAR.val ≤ s1.clock.val + max 1000 r0.rtt.rto.val; rw [hs1_clk]; omega)))
         · exact Or.inl (hready_defer armed)
-      fin_queued_ready := fun j r' inc ha hfin huna hbuf => by
+      fin_queued_ready := fun j r' inc ha hfin huna hbuf hfree => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hdue.fin_queued_ready j r0 inc ha0 hfin huna hbuf
+        · exact hdue.fin_queued_ready j r0 inc ha0 hfin huna hbuf hfree
         · exact hready_defer armed
       unsent_progress := fun j r' inc ha hft hns hbuf huna => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
@@ -8493,13 +8493,26 @@ private theorem offer_tail_single_pass_plus
         obtain ⟨at_, before, fl⟩ := inv.persist_floor inc
           ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩ hfin
         exact ⟨at_, before.trans (by rw [clockSettled, nextClock]; exact rowNowLe), fl⟩
+      have hRtFloor : row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR →
+          ∃ armedAt, armedAt ≤ (effNow (stepped s now) now).val ∧
+            min (armedAt + 1) seq.FAR.val ≤ row.timers.retransmit.val := by
+        intro _ hfin
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+          inc, last, matched, _⟩ := bounds four
+        obtain ⟨at_, before, fl⟩ := inv.rto_floor inc
+          ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩ hfin
+        exact ⟨at_, before.trans (by rw [clockSettled, nextClock]; exact rowNowLe), (min_le_min_right seq.FAR.val
+          (Nat.add_le_add_left ((by decide : 1 ≤ 1000).trans (Nat.le_max_left 1000 _)) _)).trans fl⟩
       have hRtoPos : 1 ≤ row.rtt.rto.val := by
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlo, _⟩ := bounds four
         omega
       obtain ⟨persist, wake, hHold, hSettled, hFloor, hArmed, _, _, hWake, hRmi⟩ :=
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
-          owes noReset hSynFalse rfl hp hPrevFloor hRtoPos
+          owes noReset hSynFalse rfl hp hPrevFloor hRtFloor hRtoPos (by
+            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+            exact ⟨(bounds four).2.2.1, (bounds four).2.2.2.1⟩)
       rw [clockSettled] at hHold hFloor hArmed hWake
       let nextRow : conn.Conn Bf Rn :=
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
@@ -9689,7 +9702,7 @@ private theorem sent_finish_after_cold_plus {B E : Type}
     (ht : (do
       let unsent ← conn.Conn.unsent bR bM eR eM self6
       let (i27, tc2) ←
-        if (unsent = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+        if (unsent = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
           if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
           else ok (self6.incarnation.timers.persist, tc1)
         else
@@ -9809,7 +9822,7 @@ private theorem sent_finish_syn_fin_cold_plus {B E : Type}
         else ok c_tup
       let unsent ← conn.Conn.unsent bR bM eR eM self6
       let (i27, tc2) ←
-        if (unsent = 0#u64) || (self6.incarnation.send.next != self6.incarnation.send.una) then
+        if (unsent = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
           if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
           else ok (self6.incarnation.timers.persist, tc1)
         else
@@ -9888,7 +9901,7 @@ private theorem sent_finish_syn_fin_cold_plus {B E : Type}
   exact sent_finish_after_cold_plus bR bM eR eM c self6 c1 now idle tc1 hs6_p.1 hs6_p.2.1 hs6_p.2.2 ht
 
 private theorem sent_close_arm_cms {B E : Type}
-    (c self5 s7 : conn.Conn B E) (pl : output.Plan) (end1 now rto pers0 : U64) (tc2 b2 : Bool)
+    (c self5 s7 : conn.Conn B E) (pl : output.Plan) (end1 now rto pers0 : U64) (tc2 : Bool)
     (hcms7 : pl.text = 0#u64 → ColdMaskSound s7) :
     ∃ (i49 : U64) (rl2 : conn.RetransLimits) (es2 : conn.EcnState) (b14 : Bool),
       (if (end1 != pl.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
@@ -9929,9 +9942,8 @@ private theorem sent_close_arm_cms {B E : Type}
           es4, b16)
       else do
         let (i50, b16) ←
-          if (((((end1 != pl.seq) && (pl.seq = self5.incarnation.send.una)) &&
-            (pl.seq < c.incarnation.send.max)) && (self5.incarnation.send.window > 0#u64)) &&
-            (¬ self5.incarnation.ecn.timer_hold)) && b2
+          if ((end1 != pl.seq) && (pl.seq = self5.incarnation.send.una)) &&
+            (pl.seq < c.incarnation.send.max)
           then
             if core.num.U64.saturating_add now rto > s7.incarnation.timers.retransmit then
               ok (core.num.U64.saturating_add now rto, true)
@@ -10158,12 +10170,6 @@ theorem sent_preserves_path_and_cmss {B E : Type}
         exact hs4_p
     · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs5)
       exact hs4_p
-  -- the recovery read (N14's fast-retransmit guard) returns the same recovery
-  obtain ⟨⟨r1p, b2p⟩, hrbp, hsent⟩ := bind_ok_inv hsent; simp only [uncurry_apply_pair] at hsent
-  have hr1p : r1p = self5.incarnation.congestion.recovery := by
-    cases hr : self5.incarnation.congestion.recovery <;> rw [hr] at hrbp <;>
-      exact (Prod.mk.inj (ok_inj hrbp)).1.symm
-  subst hr1p
   -- Step 6: step through the 57-field tuple block with `step_bind*_ok` (zero `simp` on 57-tuples!).
   split at hsent
   · obtain ⟨rto, hrto, _⟩ := TcpLayerTopHandshakeConnSpecs.rto_ms_spec bR bM eR eM self5
@@ -10206,7 +10212,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
       have hsent := step_bind2_ok rfl rfl hsent
       let s6_ls : conn.Conn B E := { self6 with incarnation := { self6.incarnation with last_send := now } }
       obtain ⟨i49', rl2, es2, b14', harm_eq, hcms_arm⟩ :=
-        sent_close_arm_cms c self5 s6_ls b.plan end1 now rto pers0 b14 b2p (fun h0 => (hnot_zero h0).elim)
+        sent_close_arm_cms c self5 s6_ls b.plan end1 now rto pers0 b14 (fun h0 => (hnot_zero h0).elim)
       have hsent := step_bind2_ok harm_eq rfl hsent
       have hsent := step_bind_ok rfl rfl hsent
       exact sent_finish_syn_fin_cold_plus bR bM eR eM c
@@ -10219,7 +10225,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
         hs6_p.1 hs6_p.2.1 hs6_p.2.2 hcms_arm hsent
     · have hsent := step_bind2_ok rfl rfl hsent
       obtain ⟨i49', rl2, es2, b14', harm_eq, hcms_arm⟩ :=
-        sent_close_arm_cms c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0 b2p
+        sent_close_arm_cms c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0
           (fun _ => hs5_p.2.2.2)
       have hsent := step_bind2_ok harm_eq rfl hsent
       have hsent := step_bind_ok rfl rfl hsent

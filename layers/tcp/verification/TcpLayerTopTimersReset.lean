@@ -1588,10 +1588,10 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
               change seq.FAR.val ≤ s1.clock.val + max 1000 r0.rtt.rto.val; rw [hs1_clk]; omega)))
         · exact Or.inl (hready_defer armed)
-      fin_queued_ready := fun j r' inc ha hfin huna hbuf => by
+      fin_queued_ready := fun j r' inc ha hfin huna hbuf hfree => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hdue.fin_queued_ready j r0 inc ha0 hfin huna hbuf
+        · exact hdue.fin_queued_ready j r0 inc ha0 hfin huna hbuf hfree
         · exact hready_defer armed
       unsent_progress := fun j r' inc ha hft hns hbuf huna => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha

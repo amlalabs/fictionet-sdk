@@ -195,7 +195,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         · exact absurd hl (by rw [hst]; intro h; cases h)
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl rfl), fun _ => Or.inl (Or.inl rfl)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
-    fin_queued_ready := fun _ _ _ => Or.inl rfl
+    fin_queued_ready := fun _ _ _ _ => Or.inl rfl
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl rfl)
     pending_reset_tracked := fun _ => rfl
     pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h

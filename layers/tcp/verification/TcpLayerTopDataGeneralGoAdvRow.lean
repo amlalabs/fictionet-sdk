@@ -1757,7 +1757,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     zwp_armed := fun b hb hlen =>
       ⟨fun he => Or.inl (Or.inl (t_len (by rw [he]; omega))), h_zwp_rto⟩
     fin_queued_progress := fun hq => Or.inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))
-    fin_queued_ready := fun hq _ _ => Or.inl (t_finq (by rw [hq]; intro hh; cases hh))
+    fin_queued_ready := fun hq _ _ _ => Or.inl (t_finq (by rw [hq]; intro hh; cases hh))
     unsent_progress := fun _ _ hlen he => Or.inl (Or.inl (t_len (by
       have e : c'.send.una.val = c'.send.max.val := by rw [he]
       omega)))

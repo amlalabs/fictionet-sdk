@@ -2775,7 +2775,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           clockProgress (by rw [← finalNow]; exact nowLe) nowLe).imp id Or.inl
       zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl sendReady, fun _ => Or.inl sendReady⟩
       fin_queued_progress := fun _ => Or.inl sendReady
-      fin_queued_ready := fun _ _ _ => sendReady
+      fin_queued_ready := fun _ _ _ _ => sendReady
       unsent_progress := fun _ _ _ _ => Or.inl sendReady
       pending_reset_tracked := fun _ => owes
       pending_report_pullable := fun impossible => (impossible clear).elim
