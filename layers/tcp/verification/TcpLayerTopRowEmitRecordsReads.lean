@@ -452,7 +452,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hiss_guard := ?hiss_guard)
     (hsst := ?hsst)
     (hmss_pos := ?hmss_pos)
-    (hrst := by rw [hrst_bit]; exact hflags.no_rst)
+    (hrst := ?hrst)
     (hseat := ?hseat)
     (hcong_keep := ?hcong_keep)
     (hfw1_keep := ?hfw1_keep)
@@ -461,6 +461,9 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hplan_sr := hplan_sr)
     (hseq_le := C.ready.plan_facts.seq_le_max)
     (hleaves := hleaves)
+  case hrst =>
+    show seg.header.flags.rst = false
+    rw [hrst_bit]; exact hflags.no_rst
   case htx_no_ect_synRecv =>
     intro hsr
     obtain ⟨s0, now0, hp⟩ := C.hprepare

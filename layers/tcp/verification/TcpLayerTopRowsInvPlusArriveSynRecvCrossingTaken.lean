@@ -224,7 +224,7 @@ theorem rowReads_crossing
     change row.send.max.val = row.send.iss.val at e
     omega
   case syn_recv_fresh =>
-    exact synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl
+    exact synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl (fun h => h)
   case syn_recv_lost =>
     exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
