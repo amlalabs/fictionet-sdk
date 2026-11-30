@@ -77,12 +77,12 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
@@ -95,16 +95,16 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           arv.segment.header.srcPort c.now.val - v.2)
     (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
-  obtain ⟨_, text, _, stage, _, textFacts, _, tail⟩ :=
+  obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
-      hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
+      hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
   obtain ⟨shape, _, _, backed⟩ := frame
-  have stateText : text.state = .Established := by
+  have stateText : text.state = c.state := by
     rw [shape]
-    exact stage.2.2.2.1.trans hest
-  obtain ⟨_, _, rowEq⟩ := tail (by rw [stateText]; intro impossible; cases impossible)
+    exact stage.2.2.2.1
+  have rowEq := TcpLayerTopDataGeneralGo.tail_any_frame tailIn tailOut
   intro _ present
   rw [rowEq] at present ⊢
   exact backed present
@@ -150,31 +150,62 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
+    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val) (hun_nx : c.send.una.val ≤ c.send.next.val)
-    (hact : x.d.action = .process) (haccept : x.d.verdict = .accept)
+    (hact : x.d.action = .process) (hxv : x.d.verdict = rxVerd c x.seg)
+    (hxn : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.owed_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hft : HasFourTuple c.state := hest.hasFourTuple
   have hphase : phase inc.agreed inc.proto = .synchronized := by
-    rw [hm.phase_eq]; unfold rowPhase; rw [hest]
-  obtain ⟨-, -, -, howed⟩ :=
-    TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
-      hact haccept hphase hm.not_ended
+    rw [hm.phase_eq]; unfold rowPhase; rcases hest.1 with he | he <;> rw [he]
+  -- accepted, the owed replies are kept; outside the window an ACK of RCV.NXT is owed
+  have howedAll : ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed (inc.proto ++ [.received x]),
+      r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto ∨
+        (rxInWin c x.seg = false ∧ r = .ack x.d.rcvNxt) := by
+    rcases hverd with hacc | ⟨hout, -⟩
+    · obtain ⟨-, -, -, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open
+        inc.agreed inc.proto x hact (hxv.trans hacc) hphase hm.not_ended
+      intro r hr
+      rw [a4] at hr
+      exact Or.inl hr
+    · obtain ⟨-, -, -, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside
+        inc.agreed inc.proto x hact (hxv.trans hout) hphase hm.not_ended
+      intro r hr
+      rw [a4, List.mem_append, List.mem_singleton] at hr
+      rcases hr with hr | hr
+      · exact Or.inl hr
+      · exact Or.inr ⟨rxInWin_of_outside hout, hr⟩
   obtain ⟨-, -, -, ⟨hmono, hcap, hedge'⟩, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
-    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
+    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   have harm : c.ack_owed = true → c'.ack_owed = true :=
     (TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
-      hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes).2.2.1
+      hle hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes).2.2.1
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   dsimp only [Fld.holds]
   intro _ r hr
   have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   rw [hagrI, TcpLayerTopDataGeneralGoAckObs.proto_procInc,
-    TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hr
+    TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws] at hr
+  rcases howedAll r hr with hr | ⟨hout, rfl⟩
+  swap
+  · -- outside the window: the run owes the ACK, and the zero window keeps RCV.NXT
+    have hao := (TcpLayerTopDataGeneralGo.go_slice_untaken_owed lwB lwE env hm hwf hruns hroom hle
+      hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd
+      hbytes hout).1
+    have hw0 : rxRcvWnd c = 0 := by
+      rcases hverd with hacc | ⟨-, -, hw0, -⟩
+      · rw [rxInWin_of_accept hacc] at hout; cases hout
+      · exact hw0
+    unfold rxRcvWnd at hw0
+    have hnext : c'.recv.next = c.recv.next := UScalar.eq_of_val_eq (by omega)
+    refine Or.inl ⟨_, rfl, hao, ?_, ?_⟩
+    · rw [hxn, hnext]; unfold le32; simp
+    · rw [hxn, hnext, hedge']
+      simp [hw0]
   rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, -, hedge32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
   · refine Or.inl ⟨n, rfl, harm ha, ?_⟩
     rw [hedge']

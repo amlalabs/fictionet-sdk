@@ -141,7 +141,7 @@ theorem go_slice_persist_wake {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (clock : U64) (prior : PersistWake clock c) :
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
@@ -194,7 +194,7 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
     TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c' := by
   obtain ⟨view, rtt, now, retransmit, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -213,7 +213,8 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst step result
   have actual := armed advancing outstanding
-    (by rw [established, hest]; intro h; cases h) (by rw [established, hest]; intro h; cases h)
+    (by rw [established, hest]; intro h; cases h)
+    (by rw [established, hest]; intro h; cases h)
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
@@ -247,16 +248,16 @@ theorem go_slice_advancing_retransmit_armed_geometry {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (outstanding : ack.val < c.send.max.val) :
     TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c' := by
   obtain ⟨view, rtt, now, retransmit, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -275,7 +276,8 @@ theorem go_slice_advancing_retransmit_armed_geometry {B E : Type}
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst step result
   have actual := armed advancing outstanding
-    (by rw [established, hest]; intro h; cases h) (by rw [established, hest]; intro h; cases h)
+    (by rw [established]; exact hest.takesText.ne_closed)
+    (by rw [established]; exact hest.takesText.ne_timeWait)
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
@@ -311,7 +313,7 @@ theorem go_slice_hold_source {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     TcpLayerTopCloseArriveAckSpec.AckHoldSource c c' := by
   obtain ⟨view, rtt, now, retransmit, established, _⟩ :=
@@ -377,13 +379,13 @@ theorem go_slice_ack_view {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     ackView c' = ackView c2 := by
   exact (go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-    hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes).1
+    hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes).1
 
 #print axioms go_slice_ack_view
 

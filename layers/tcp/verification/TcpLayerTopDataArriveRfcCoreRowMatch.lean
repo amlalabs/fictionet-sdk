@@ -170,6 +170,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rcases he with he | rfl
         · exact hm.path_room e he t n hpm
         · rcases hpm with h | h <;> cases h
+      syn_unacked_fin_sent := fun hft' huna hfw => by
+        rw [hsend]
+        exact hm.syn_unacked_fin_sent (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hfw)
       syn_unacked_no_text := fun hft' huna hfw => by
         rw [hsendBuf]
         exact hm.syn_unacked_no_text (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hfw)

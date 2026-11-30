@@ -1608,12 +1608,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// RFC 3168 sections 5 and 6.1.2: handles an incoming ECN-Echo ACK.
     /// Reduces `cwnd` and `ssthresh` at most once per window of data; when
     /// `cwnd <= SMSS`, resets the retransmit timer and holds new data until
-    /// it expires (`EceTimerOk`).
+    /// it expires (`EceTimerOk`). Does nothing while our SYN is
+    /// unacknowledged (SND.UNA = ISS): no packet we sent before then was
+    /// ECN-Capable (RFC 3168 section 6.1.1), so ECN-Echo reports nothing
+    /// about our data.
     #[cold]
     #[inline(never)]
     const fn handle_ece(&mut self) {
         let data_end = self.incarnation.send.data_end();
-        if (self.incarnation.send.una < self.incarnation.ecn.reduced_until)
+        let syn_unacked = self.incarnation.send.una == self.incarnation.send.iss;
+        if syn_unacked
+            | (self.incarnation.send.una < self.incarnation.ecn.reduced_until)
             | (data_end <= self.incarnation.ecn.reduced_until)
         {
             return;

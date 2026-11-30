@@ -594,7 +594,9 @@ impl Seen {
         let c = &self.before;
         c.agreed.ecn == Ecn::On
             && self.arrival.ece
-            && !(c.send.una < c.ecn.reduced_until || data_end(c) <= c.ecn.reduced_until)
+            && !(c.send.una == c.send.iss
+                || c.send.una < c.ecn.reduced_until
+                || data_end(c) <= c.ecn.reduced_until)
     }
     /// `repairs`: a running episode whose recovery point the ACK covers.
     fn repairs(&self) -> bool {
@@ -1307,9 +1309,9 @@ fn fin_wait_1_bare_leaf_2_cong_sync() {
     );
 }
 
-/// `peerFinLeaf_finWait1_bare` (PF:11445): AdvReactionOk at SND.UNA = ISS. FALSE: R2 (ECN
-/// agreed in the passive open, the FIN acknowledging our SYN and FIN with ECN-Echo: the
-/// marker is still 0, so `eceCut` holds, and the arrival enters TIME-WAIT).
+/// `peerFinLeaf_finWait1_bare` (PF:11445): AdvReactionOk at SND.UNA = ISS. `handle_ece` runs
+/// while SND.UNA = ISS and does not cut (RFC 3168 section 6.1.1): no clause fails, and the
+/// `pinCwndRed` arm (a cut) is not reached.
 #[test]
 fn fin_wait_1_bare_adv_reaction() {
     let f = search(
@@ -1320,10 +1322,11 @@ fn fin_wait_1_bare_adv_reaction() {
         |s| bare_in(s, State::FinWait1) && s.before.send.una == s.before.send.iss,
         check_adv_reaction,
     );
-    f.assert(
-        "finWait1_bare",
-        &["R2 emitCwndRed = true but the arrival enters TIME-WAIT (timeWait p1 = true)"],
-        &["advancing", "pinCwndRed"],
+    f.assert("finWait1_bare", &[], &["advancing"]);
+    assert_eq!(
+        f.hits.get("pinCwndRed"),
+        None,
+        "finWait1_bare: a cut at SND.UNA = ISS"
     );
 }
 
@@ -1603,11 +1606,12 @@ fn other_fin_3_is_false_ece_text_fin_into_time_wait() {
     }
 }
 
-/// R2 at SND.UNA = ISS (finWait1_bare): ECN agreed in the passive open, CLOSE in
-/// SYN-RECEIVED, the peer's FIN with ECN-Echo acknowledges our SYN and FIN. The marker is 0,
-/// so `eceCut` holds; the arrival enters TIME-WAIT.
+/// finWait1_bare at SND.UNA = ISS: ECN agreed in the passive open, CLOSE in SYN-RECEIVED, the
+/// peer's FIN with ECN-Echo acknowledges our SYN and FIN. `handle_ece` runs while SND.UNA = ISS,
+/// so it does not cut (RFC 3168 section 6.1.1: nothing we sent was ECN-Capable); the arrival
+/// enters TIME-WAIT.
 #[test]
-fn fin_wait_1_bare_is_false_ece_fin_at_iss_into_time_wait() {
+fn fin_wait_1_bare_ece_fin_at_iss_into_time_wait_no_cut() {
     for algorithm in ALGORITHMS {
         let mut l = Link::fin_wait_1_at_iss(algorithm, true, false, 3);
         let before = *l.row();
@@ -1617,16 +1621,19 @@ fn fin_wait_1_bare_is_false_ece_fin_at_iss_into_time_wait() {
         l.seg(seq, max, FIN | ACK | ECE, &[], &[]);
         let after = *l.row();
         assert_eq!(after.state, State::TimeWait);
-        assert!(after.ecn.cwr_owed, "handle_ece cut");
+        assert!(!after.ecn.cwr_owed, "no handle_ece cut at SND.UNA = ISS");
+        assert_eq!(after.ecn.reduced_until, before.ecn.reduced_until);
+        assert!(after.congestion.ssthresh >= before.congestion.ssthresh);
     }
 }
 
 /// other_fin's ReactionStep at SND.UNA = ISS on an ACK that does not advance: ECN agreed in
 /// the passive open, CLOSE in SYN-RECEIVED, the peer's FIN with ECN-Echo and SEG.ACK = ISS (our
-/// SYN not acknowledged). `handle_ece` cuts before the ACK check (marker 0), so the quiet
-/// reaction records congestion while the log is not established (the arrival enters CLOSING).
+/// SYN not acknowledged). We have sent no ECT packet before our SYN is acknowledged (RFC 3168
+/// section 6.1.1), so the ECN-Echo reports nothing about our data: `handle_ece` records no
+/// congestion (the arrival enters CLOSING).
 #[test]
-fn other_fin_nonadv_ece_fin_at_iss_records_congestion() {
+fn other_fin_nonadv_ece_fin_at_iss_records_no_congestion() {
     for algorithm in ALGORITHMS {
         let mut l = Link::fin_wait_1_at_iss(algorithm, true, false, 3);
         let before = *l.row();
@@ -1636,12 +1643,18 @@ fn other_fin_nonadv_ece_fin_at_iss_records_congestion() {
         l.seg(seq, iss, FIN | ACK | ECE, &[], &[]);
         let after = *l.row();
         assert_eq!(after.state, State::Closing);
-        assert_eq!(after.send.una, after.send.iss, "our SYN still unacknowledged");
-        assert!(after.ecn.cwr_owed, "handle_ece cut");
-        let changed = after.congestion.cwnd != before.congestion.cwnd
-            || after.congestion.ssthresh != before.congestion.ssthresh
-            || after.ecn.reduced_until != before.ecn.reduced_until;
-        assert!(changed, "quietReaction records congestion");
+        assert_eq!(
+            after.send.una, after.send.iss,
+            "our SYN still unacknowledged"
+        );
+        assert!(
+            !after.ecn.cwr_owed,
+            "no ECN-Echo cut before our SYN is acknowledged"
+        );
+        assert_eq!(after.congestion.cwnd, before.congestion.cwnd);
+        assert_eq!(after.congestion.ssthresh, before.congestion.ssthresh);
+        assert_eq!(after.ecn.reduced_until, before.ecn.reduced_until);
+        assert_eq!(after.ecn.timer_hold, before.ecn.timer_hold);
     }
 }
 

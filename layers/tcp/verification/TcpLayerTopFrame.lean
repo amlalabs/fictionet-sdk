@@ -464,7 +464,7 @@ def Fld.all : List Fld :=
     .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
-    .syn_recv_crossing_offer]
+    .syn_recv_crossing_offer, .syn_unacked_fin_sent]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
@@ -480,6 +480,7 @@ def Fld.offIn : Fld → conn.State → Bool
     | .FinWait1 | .FinWait2 | .Closing | .LastAck | .TimeWait => false
     | _ => true
   | .syn_unacked_no_text, s => match s with | .FinWait1 => false | _ => true
+  | .syn_unacked_fin_sent, s => match s with | .FinWait1 | .Closing => false | _ => true
   | .syn_ack_peer_sync, s => match s with | .SynReceived | .FinWait1 => false | _ => true
   | .tw_una_max, s | .tw_retransmit_clear, s => match s with | .TimeWait => false | _ => true
   | .cubic_sync, s => match s with | .Closed | .Listen | .TimeWait => true | _ => false
@@ -487,7 +488,7 @@ def Fld.offIn : Fld → conn.State → Bool
 
 /-- Field `f` says nothing once our SYN is acknowledged. -/
 def Fld.offAcked : Fld → Bool
-  | .unsent_syn_no_syns | .syn_unacked_no_text | .syn_ack_peer_sync | .ecn_setup_syn_ack
+  | .unsent_syn_no_syns | .syn_unacked_no_text | .syn_unacked_fin_sent | .syn_ack_peer_sync | .ecn_setup_syn_ack
   | .syn_probe_unanswered => true
   | _ => false
 
@@ -580,6 +581,7 @@ theorem Fld.offAcked_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   all_goals try exact absurd h Bool.false_ne_true
   case unsent_syn_no_syns => intro _ hmx; omega
   case syn_unacked_no_text => intro _ he; exact absurd he hne
+  case syn_unacked_fin_sent => intro _ he; exact absurd he hne
   case syn_ack_peer_sync => intro _ _ he; exact absurd he hne
   case ecn_setup_syn_ack => intro _ _ he; exact absurd he hne
   case syn_probe_unanswered => intro _ he; exact absurd he hne

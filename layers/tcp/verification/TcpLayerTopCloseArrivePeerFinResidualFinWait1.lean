@@ -422,7 +422,10 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
     c2.congestion.recover = c.congestion.recover ∧
     (ack.val ≤ c.send.iss.val + 1 →
-      c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
+      c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
+    ((ack.val ≤ c.send.iss.val + 1 ∨
+        ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val ≤ c.send.iss.val + 1) →
+      c2.congestion.cwnd.val ≤ c.congestion.cwnd.val) := by
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
   have wf0 := slotWf_of_rowsInv hRows hslot
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
@@ -436,7 +439,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   have hcong := (hrec.2.1.fw1_syn_cong (Or.inl hfw1) hui).1
   -- SND.MAX <= ISS + 2: no text queued (`syn_unacked_no_text`), the FIN octet at most
   have hmax2 := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hmatch0 hfw1 hui
-  obtain ⟨hmss, hdup, hnf2, hprev, hepoch⟩ :=
+  obtain ⟨hmss, hdup, hnf2, hprev, hepoch, hcwnd⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
       hfw1 hui board sendRing congestion issCycle maxLimit shift rttConfig rtt flight
       hcong.not_fast hcong.prev_loss_zero hmax2 hlift hpos hlo hhi hadv
@@ -461,7 +464,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       h | ⟨-, -, hfast, -⟩
     · rw [hcr]; exact h
     · rw [← hcr] at hfast; exact absurd hfast hnf2
-  exact ⟨hmax2, hmss, hdup, hnf2, hprev, hrecover, hepoch⟩
+  exact ⟨hmax2, hmss, hdup, hnf2, hprev, hrecover, hepoch, hcwnd⟩
 
 #print axioms peerFin_fw1_iss_ack
 
@@ -982,7 +985,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         cases hf : c.send.fin with
         | Sent at' =>
           obtain ⟨hua, hmx⟩ := hflight at' hf
-          exact TcpLayerTopCloseArriveClosingGoReplies.ackedStreamOffset_eq_of_finSent
+          exact TcpLayerTopDataSend.ackedStreamOffset_eq_of_finSent
             (bufLaw laws) (runsLaw laws) htr0 hmatch0 hft hf hiu hua ((hfinpos at' hf).1 hua) hmx
             env.flight_le
         | None =>
@@ -1708,7 +1711,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hadv := hadv_iss hui
       have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
       by_cases hai : ack.val ≤ c.send.iss.val + 1
-      · obtain ⟨-, -, -, -, -, -, epoch⟩ :=
+      · obtain ⟨-, -, -, -, -, -, epoch, -⟩ :=
           peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo1 hhi1 hadv
         have c2Active : c2.cc.cubic.epoch_active = true := by rwa [htk.cc] at active
         have sync := hmatch0.cubic_sync (by rw [hfw1]; trivial) (by rw [hfw1]; exact nofun)

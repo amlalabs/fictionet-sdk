@@ -32,8 +32,10 @@ import TcpLayerTopCloseArrivePeerFinResidualLeaf
 import TcpLayerTopDataArriveOtherGoKeptQuiet
 import TcpLayerTopDataArriveOtherGoCloseWait
 import TcpLayerTopDataArriveOtherGoSackEntry
+import TcpLayerTopDataArriveOtherGoZeroWindow
 import TcpLayerTopDataArriveOtherGoFinWait
 import TcpLayerTopDataArriveOtherGoEceCut
+import TcpLayerTopDataArriveOtherGoEntry
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
@@ -1798,9 +1800,13 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
         TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
         TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
         TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
         TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
-          TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds)
+        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
+        TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
+        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds)
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf)
       heldExpiry hTickDefPlus)
     hp4Hz

@@ -581,12 +581,17 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoInputs
 -- Phase 2 (data): other_go's ESTABLISHED SACK entry on an ACK of nothing new (otherGoEstSackEntryStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoSackEntry
+-- Phase 2 (data): other_go's ESTABLISHED zero-window allowance arrivals (otherGoEstZeroWindowStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoZeroWindow
 -- Phase 2 (data): other_go's FIN-WAIT-1 / FIN-WAIT-2 ACK of nothing new (otherGoFinWaitSameStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoFinWait
 -- Phase 2 (data): the empty FIN-WAIT-2 slices of other_go (finWait2_vacuous).
 @[default_target] lean_lib TcpLayerTopDataArriveQuietFw2
 -- Phase 2 (data): other_go's ESTABLISHED advancing ACK with an ECN-Echo cut (otherGoEstAdvCutStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEceCut
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoEntry
+-- Phase 2/3: AdvReactionOk of every advancing ACK at the peer-FIN pinned witnesses, any open state (adv_reaction_ok_pinned_any).
+@[default_target] lean_lib TcpLayerTopAdvReactionPinned
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -2131,6 +2136,9 @@ lean_lib TcpLayerTopTimersRowEmitResidualReopens
 
 -- TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures
 lean_lib TcpLayerTopTimersRowEmitResidualMinimalDefs
+
+-- TcpLayerTopTimersRowEmitResidual: the urgent pointer of an emitted segment (hurg_active)
+lean_lib TcpLayerTopTimersRowEmitResidualUrgent
 
 -- TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual
 lean_lib TcpLayerTopTimersRowEmitResidualAssembly

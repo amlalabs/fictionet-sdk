@@ -119,7 +119,7 @@ theorem go_slice_rto_range {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (synAcked : c.send.iss.val < c.send.una.val)
     (config : c.rtt_config =
@@ -149,10 +149,10 @@ theorem go_slice_rto_range {B E : Type}
     have impossible := (outside (by omega)).1
     cases impossible
   by_cases advancing : c.send.una.val < ack.val
-  · have established : c.state = .Established := by
-      by_contra h
-      exact hkf1.not_advancing lift h advancing
-    have observation := (observations established synAcked advancing rfl).2
+  · have hstate : c.state = .Established ∨ c.state = .FinWait1 :=
+      hkf1.adv_state lift hest advancing
+    have observation := ((TcpLayerTopDataGeneralGoTakesText.advKept_ack_adv lwB lwE env hgo
+      ⟨hstate, hkf1⟩ lift range synAcked).1 advancing).2
     exact rto_range_of_ack_observation (sg := sg) observation config floor cap
   · rw [(TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 lift range
       advancing).1.1]
@@ -204,7 +204,7 @@ theorem go_slice_full_ece_rto_floor {B E : Type}
       min (t + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val := by
   obtain ⟨view, sameRtt, sameNow, sameTimer, _, _, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -226,7 +226,7 @@ theorem go_slice_full_ece_rto_floor {B E : Type}
     rw [sameNow, rtoSame, sameTimer]
     exact native
   have range := go_slice_rto_range lwB lwE env hm hwf hruns hroom hle hedge
-    hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes synAcked config floor cap
+    hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes synAcked config floor cap
   have far : 60000 ≤ seq.FAR.val := by
     unfold seq.FAR
     decide
@@ -296,9 +296,9 @@ theorem go_slice_advancing_karn_received {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val)
@@ -309,10 +309,10 @@ theorem go_slice_advancing_karn_received {B E : Type}
     Fld.karn_sync.holds lwB lwE l' nm c' (procInc inc (.received x m :: es)) := by
   obtain ⟨frame, _, _, _, _, marker, stamps⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   obtain ⟨_, _, _, una, maxSeq, _, _, _, agreed, _, karn⟩ :=
     advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
-  have four : HasFourTuple c.state := by rw [hest]; trivial
+  have four : HasFourTuple c.state := hest.hasFourTuple
   exact advancing_ack_karn_received lwB lwE hm four (karn synAcked).1 marker una
     (Nat.le_of_lt advancing) maxSeq (by rw [stamps, agreed]) inactive reaction
 
@@ -344,9 +344,9 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val)
@@ -361,16 +361,16 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
         TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c' := by
   obtain ⟨frame, _, finalNow, _, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   obtain ⟨inRange, afterNow, iss, una, maxSeq, _, _, _, _⟩ :=
     advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
   have send : c'.send = c2.send := congrArg (fun fields => fields.2.1) frame
-  have four : HasFourTuple c2.state := by rw [established, hest]; trivial
+  have four : HasFourTuple c2.state := by rw [established]; exact hest.hasFourTuple
   have iss2 : c2.send.iss = c.send.iss := by rw [← send]; exact iss
   have max2 : c2.send.max = c.send.max := by rw [← send]; exact maxSeq
   have una2 : c2.send.una.val = ack.val := by rw [← send]; exact una
   have observed := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE
-    env hm (Or.inl hest) synAcked shift hseg hsyn hack arrival process hgo rfl four
+    env hm hest.takesText synAcked shift hseg hsyn hack arrival process hgo rfl four
     (by rw [iss2, max2]; omega)
   have history :
       sndState (procInc inc (Entry.received x m :: es)).agreed
@@ -414,7 +414,7 @@ theorem advancing_ack_send_fields {B E : Type}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
-    (established : c.state = .Established)
+    (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (advancing : c.send.una.val < ack.val)
@@ -445,7 +445,7 @@ theorem advancing_ack_send_fields {B E : Type}
     simp only [advancing, ↓reduceIte]
     congr 1
     omega
-  have four : HasFourTuple c.state := by rw [established]; trivial
+  have four : HasFourTuple c.state := established.hasFourTuple
   have syn : c.send.iss.val < c.send.max.val := by have := env.iss_le_una; omega
   have maxFar : c.send.max.val < seq.FAR.val :=
     Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
@@ -476,7 +476,7 @@ theorem advancing_ack_sent_before {B E : Type}
       inc.agreed (entries inc.log) inc.start.isReopened)
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
-    (established : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg) (synAcked : c.send.iss.val < c.send.una.val)
     (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (decode : SegRel seg arv.segment)
     (noSyn : arv.segment.header.flags.syn = false)
@@ -490,7 +490,7 @@ theorem advancing_ack_sent_before {B E : Type}
       (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
       (at'.val < c.send.una.val → c.send_buffer.len.val = 0)) :
     Fld.holds lwB lwE l' nm' row (procInc inc [Entry.received x m]) .sent_before := by
-  have four : HasFourTuple c.state := by rw [established]; trivial
+  have four : HasFourTuple c.state := established.hasFourTuple
   obtain ⟨inFlight, _, iss, una, maxSeq, _, length, _⟩ :=
     advancing_ack_send_readback lwB lwE env established run lifted advancing frame
   have synSent : c.send.iss.val < c.send.max.val := by omega
@@ -505,7 +505,7 @@ theorem advancing_ack_sent_before {B E : Type}
   · dsimp only [Fld.holds]
     intro rowFour
     have sent := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE env
-      matched (Or.inl established) synAcked shift decode noSyn isAck arrival process run send rowFour
+      matched established.takesText synAcked shift decode noSyn isAck arrival process run send rowFour
       (by rw [iss, maxSeq]; exact synSent)
     have observed : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
       have next := sent.2.1
