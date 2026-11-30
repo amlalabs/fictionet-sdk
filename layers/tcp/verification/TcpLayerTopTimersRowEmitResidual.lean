@@ -459,7 +459,6 @@ private theorem plan_ecn_hold_flag_facts {B E : Type}
       split at h
       · rename_i hsb
         obtain rfl : fin = true := ((Bool.and_eq_true _ _).mp hsb).2
-        simp only [lift, bind_ok] at h
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
         exact ⟨or_bit2_false (or_bit2_false ack_bit2_false psh_bit2_false) fin_bit2_false,
           or_bit_false (or_bit_false ack_bit1_false psh_bit1_false) fin_bit1_false, (fun _ => rfl),
