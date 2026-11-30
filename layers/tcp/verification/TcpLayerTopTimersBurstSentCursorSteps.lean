@@ -865,6 +865,70 @@ private theorem resent_frame {B E : Type}
           rw [resend] at impossible
           cases impossible
 
+/-- `Conn::resent` keeps the largest flight segment and the Limited Transmit count and credit. -/
+private theorem resent_cold_counts {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (start text prevMax : U64)
+    (h : output.Conn.resent iR iM eR eM c start text prevMax = ok c') :
+    c'.incarnation.send_cold.largest_flight_segment = c.incarnation.send_cold.largest_flight_segment ∧
+    c'.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
+    c'.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit := by
+  unfold output.Conn.resent at h
+  split at h
+  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    split at h
+    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩)
+
+/-- The first send step keeps the largest flight segment and the Limited Transmit count and
+credit. -/
+theorem sent_resent_cold {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c self1 : conn.Conn B E) (built : output.Built) (plan : output.Plan)
+    (r0 : conn.Resend) (b0 : Bool) (hr0_eq : r0 = c.incarnation.resend)
+    (hs1 : (if b0 = true then ok ({ c with incarnation.resend := r0 }, built.plan)
+      else do
+        let self2 ←
+          if built.plan.text > 0#u64 then
+            output.Conn.resent iR iM eR eM { c with incarnation.resend := r0 }
+              built.plan.seq built.plan.text c.incarnation.send.max
+          else do
+            let kept ← output.Conn.resend_waits iR iM eR eM { c with incarnation.resend := r0 } built.plan
+            if kept then ok { c with incarnation.resend := r0 }
+            else
+              output.Conn.resent iR iM eR eM { c with incarnation.resend := r0 }
+                built.plan.seq built.plan.text c.incarnation.send.max
+        ok (self2, built.plan)) = ok (self1, plan)) :
+    self1.incarnation.send_cold.largest_flight_segment = c.incarnation.send_cold.largest_flight_segment ∧
+    self1.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
+    self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit := by
+  cases b0 with
+  | true =>
+    simp only [↓reduceIte] at hs1
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
+    exact ⟨rfl, rfl, rfl⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hs1
+    obtain ⟨self2, selected, hs1⟩ := bind_ok_inv hs1
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
+    have same : { c with incarnation.resend := r0 } = c := by rw [hr0_eq]
+    rw [same] at selected
+    split at selected
+    · exact resent_cold_counts iR iM eR eM _ _ _ _ _ selected
+    · obtain ⟨kept, _, result⟩ := bind_ok_inv selected
+      cases kept
+      · exact resent_cold_counts iR iM eR eM _ _ _ _ _ result
+      · obtain rfl := ok_inj result
+        exact ⟨rfl, rfl, rfl⟩
+
 /-- The first send step either holds a resend for an owed ACK or updates the resend cursor. -/
 theorem sent_resent_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

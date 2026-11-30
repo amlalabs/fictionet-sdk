@@ -235,6 +235,7 @@ theorem rowRecords_open_ecn_release
       case iss_guard =>
         -- the release clears the hold and puts the marker at the data end
         refine TcpLayerTopRowReads.issGuard_of_marker (by rw [hrow1, hr2eq]; rfl) ?_
+          (fun _ _ hm _ => by have h' := congrArg UScalar.val hm; rw [hmax1, hiss1] at h'; omega)
         have hred : row1.ecn.reduced_until = TcpLayerTier1.eceDataEnd rowI.send := by
           rw [hrow1, hr2eq]; rfl
         have hsend1 : row1.send = rowI.send := by rw [hrow1, hr2eq]

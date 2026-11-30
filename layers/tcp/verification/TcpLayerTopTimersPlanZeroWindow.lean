@@ -829,27 +829,24 @@ theorem plan_zero_window (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
 
 #print axioms plan_zero_window
 
-/-- **The zero-window probe at SND.UNA.** With the named input that the
-persist timer is reached only with SND.NXT = SND.UNA (the body of the
-`RowReads` clause `persist_rewound` on a row with a four-tuple), every text
-segment planned into a zero send window is one octet at SND.UNA: the
-zero-window probe of RFC 9293 section 3.8.6.1. -/
+/-- **The zero-window probe at SND.UNA.** Every text segment planned into a zero send window is
+one octet at SND.UNA: the zero-window probe of RFC 9293 section 3.8.6.1. The persist probe goes
+only with SND.MAX = SND.UNA (`plan_new`, `plan_owed`), so with SND.UNA <= SND.NXT <= SND.MAX it
+is at SND.UNA. -/
 theorem plan_zero_window_probe (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     {p : output.Planned}
     (h : output.Conn.plan iR iM eR eM row = ok p)
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
-    (hrewound : row.incarnation.timers.persist.val ≤ row.now.val →
-      row.incarnation.send.next = row.incarnation.send.una) :
+    (hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val) :
     ∀ pl, p = output.Planned.Segment pl → 0 < pl.text.val →
       pl.text.val = 1 ∧ pl.seq = row.incarnation.send.una := by
   intro pl hpl hpos
-  obtain ⟨h1, h2, ⟨h3, -⟩ | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
-  · obtain ⟨r, hr, hriff⟩ := TcpLayerTopTimersPlan.reached_exists row.incarnation.timers.persist row.now
-    rw [h3] at hr
-    have hreach := hriff.mp (ok_inj hr).symm
-    exact ⟨h1, h2.trans (hrewound hreach.1)⟩
+  obtain ⟨h1, h2, ⟨_, h3⟩ | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
+  · refine ⟨h1, h2.trans (UScalar.eq_of_val_eq ?_)⟩
+    have := congrArg UScalar.val h3
+    omega
   · exact ⟨h1, h2.trans h3⟩
 
 #print axioms plan_zero_window_probe

@@ -449,7 +449,7 @@ def output.Conn.sent
             self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, timer_changed)
-      let (i49, rl2, es2, b14) ←
+      let (i49, s7, rl2, es2, b14) ←
         if («end» != plan.seq) && ((self5.incarnation.timers.retransmit =
           seq.FAR) || (self.incarnation.send.max = self5.incarnation.send.una))
         then
@@ -471,7 +471,8 @@ def output.Conn.sent
             else
               do
               let (i52, i53, b16) ←
-                if («at» = seq.FAR) || es1.timer_hold
+                if ((«at» = seq.FAR) || es1.timer_hold) &&
+                  (self.incarnation.send.max = s5.una)
                 then ok (now, 0#u8, false)
                 else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
               ok (i52, i53, fh, b16, es1)
@@ -492,7 +493,7 @@ def output.Conn.sent
             if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at»)
             then ok (at1, true)
             else ok («at», timer_changed2)
-          ok (i52,
+          ok (i52, s5,
             {
               rl1
                 with
@@ -514,9 +515,9 @@ def output.Conn.sent
               then ok (at1, true)
               else ok («at», timer_changed2)
             else ok («at», timer_changed2)
-          ok (i50, rl1, es1, b15)
+          ok (i50, s5, rl1, es1, b15)
       ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-        i49, i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o3, i40, i41, a3,
+        i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, tc1, o3, i40, i41, a3,
         i42, i43, i44, i45, i46, o4, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, o5,
         s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, b14)
     else

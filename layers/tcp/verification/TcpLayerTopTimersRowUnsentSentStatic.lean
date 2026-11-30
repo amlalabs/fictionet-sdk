@@ -219,7 +219,7 @@ private theorem sent_static_tup {B E : Type}
             self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, tc5)
-      let (i49, rl2, es2, b14) ←
+      let (i49, s7, rl2, es2, b14) ←
         if (end1 != plan.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
             (row.incarnation.send.max = self5.incarnation.send.una)) then do
           let (fh, first_deferred) ←
@@ -232,7 +232,7 @@ private theorem sent_static_tup {B E : Type}
               ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
             else do
               let (i52, i53, b16) ←
-                if («at» = seq.FAR) || es1.timer_hold then ok (now, 0#u8, false)
+                if ((«at» = seq.FAR) || es1.timer_hold) && (row.incarnation.send.max = s5.una) then ok (now, 0#u8, false)
                 else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
               ok (i52, i53, fh, b16, es1)
           let (es4, at1) ←
@@ -242,7 +242,7 @@ private theorem sent_static_tup {B E : Type}
             else ok (es3, core.num.U64.saturating_add now rto)
           let (i52, b16) ←
             if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true) else ok («at», timer_changed2)
-          ok (i52, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
+          ok (i52, s5, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
             es4, b16)
         else do
           let (i50, b15) ←
@@ -253,9 +253,9 @@ private theorem sent_static_tup {B E : Type}
               then ok (core.num.U64.saturating_add now rto, true)
               else ok («at», timer_changed2)
             else ok («at», timer_changed2)
-          ok (i50, rl1, es1, b15)
+          ok (i50, s5, rl1, es1, b15)
       ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-        i49, i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41, a3,
+        i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, tc1, o2, i40, i41, a3,
         i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, rexB, s6,
         b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, b14)
     else
@@ -359,14 +359,15 @@ private theorem sent_static_tup {B E : Type}
       · obtain rfl := ok_inj htup1; exact ⟨self5, _, h5_s, rfl⟩
     obtain ⟨self5a, tc_a, h5a_s, rfl⟩ := hs5a
     split at htup
-    · obtain ⟨⟨i49, rl2, es2, b14⟩, hblk, htup⟩ := bind_ok_inv htup
+    · obtain ⟨⟨i49, s7, rl2, es2, b14⟩, hblk, htup⟩ := bind_ok_inv htup
       simp only [uncurry_apply_pair] at htup
       obtain rfl := ok_inj htup
       obtain ⟨⟨fh, first_deferred⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
       obtain ⟨⟨i50, i51, fh1, b15, es3⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
       obtain ⟨⟨es4, at1⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
       obtain ⟨⟨i52, b16⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
-      obtain ⟨rfl, hrl2⟩ := Prod.mk.inj (ok_inj hblk)
+      obtain ⟨rfl, hs7⟩ := Prod.mk.inj (ok_inj hblk)
+      obtain ⟨rfl, hrl2⟩ := Prod.mk.inj hs7
       obtain ⟨rfl, hes2⟩ := Prod.mk.inj hrl2
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hes2
       exact ⟨{ self5a with incarnation := { self5a.incarnation with
@@ -375,11 +376,12 @@ private theorem sent_static_tup {B E : Type}
           una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
         ecn := es4 } }, b16, h5a_s, rfl⟩
     · -- no first rearm: the fast-retransmit rearm (N14) moves only the retransmit deadline
-      obtain ⟨⟨i49, rl2, es2, b14⟩, hblk, htup⟩ := bind_ok_inv htup
+      obtain ⟨⟨i49, s7, rl2, es2, b14⟩, hblk, htup⟩ := bind_ok_inv htup
       simp only [uncurry_apply_pair] at htup
       obtain rfl := ok_inj htup
       obtain ⟨⟨i50, b16⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
-      obtain ⟨rfl, hrl2⟩ := Prod.mk.inj (ok_inj hblk)
+      obtain ⟨rfl, hs7⟩ := Prod.mk.inj (ok_inj hblk)
+      obtain ⟨rfl, hrl2⟩ := Prod.mk.inj hs7
       obtain ⟨rfl, hes2⟩ := Prod.mk.inj hrl2
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hes2
       exact ⟨{ self5a with incarnation := { self5a.incarnation with

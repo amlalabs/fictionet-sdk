@@ -99,7 +99,7 @@ theorem plan_row_flag_facts {B E : Type}
       rw [TcpLayerSegmentOut.build_facts bR bM eR eM { cur with now := clk } chosen out hb]
       exact ⟨⟨hf.no_rst, hf.syn_at_iss, hf.tw_ack_only, hf.synSent_only, hf.fin_queued_at_next, hf.fin_sent_at_ge,
         hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags, hf.ack_unless_syn,
-        hf.synRecv_fin_empty, hf.fin_sent_fresh⟩,
+        hf.synRecv_fin_empty, hf.fin_sent_fresh, hf.synSent_next_iss⟩,
         heldBelow_now_mono clk hclk hheld⟩
   unfold plan_row at hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
@@ -157,7 +157,8 @@ theorem plan_row_flag_facts {B E : Type}
            fun h1 => by rw [hrest_eqs.1]; exact hpl_f.syn_flags h1,
            hpl_f.ack_unless_syn,
            fun hsr h0 => by rw [hrest_eqs.2.2.2]; exact hpl_f.synRecv_fin_empty (hrest_eqs.1.symm.trans hsr) h0,
-           fun h0 at0 hs => by rw [hrest_eqs.2.1] at hs ⊢; exact hpl_f.fin_sent_fresh h0 at0 hs⟩
+           fun h0 at0 hs => by rw [hrest_eqs.2.1] at hs ⊢; exact hpl_f.fin_sent_fresh h0 at0 hs,
+           fun hss => by rw [hrest_eqs.2.1]; exact hpl_f.synSent_next_iss (hrest_eqs.1.symm.trans hss)⟩
         by_cases retry : again = true
         case' neg => rw [ite_eq_right retry] at hrun
         case' pos =>
@@ -199,7 +200,8 @@ theorem plan_row_flag_facts {B E : Type}
                   exact hrest_f.syn_flags h1,
                 hrest_f.ack_unless_syn,
                 fun hsr h0 => by rw [hsh] at hsr ⊢; exact hrest_f.synRecv_fin_empty hsr h0,
-                fun h0 at0 hs => by rw [hsh] at hs ⊢; exact hrest_f.fin_sent_fresh h0 at0 hs⟩
+                fun h0 at0 hs => by rw [hsh] at hs ⊢; exact hrest_f.fin_sent_fresh h0 at0 hs,
+                fun hss => by rw [hsh] at hss ⊢; exact hrest_f.synSent_next_iss hss⟩
                 (by rw [hsh]; exact hrest_h) hrun (by exact clk_ge hclkE)
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun
@@ -555,7 +557,7 @@ theorem ready_text_no_rst_bit {B E : Type}
     (ready : PreparedRowReady bR bM eR eM c b len)
     (hpos : 0 < b.plan.text.val) :
     b.plan.flags.val.testBit 2 = false := by
-  obtain ⟨src, _, hp⟩ := ready.plan_origin hpos
+  obtain ⟨src, _, _, hp⟩ := ready.plan_origin hpos
   exact plan_no_rst_bit bR bM eR eM src b.plan hp
 
 /-- **Once our FIN is acknowledged no first hand-off can be armed.** A planned segment

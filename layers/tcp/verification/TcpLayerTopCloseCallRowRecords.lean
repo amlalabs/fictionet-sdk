@@ -408,7 +408,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
   · intro st
     exact TcpLayerTopRowReads.synRecvFresh_of_kept old.syn_recv_fresh (st.trans (sr' st).symm)
-      congestion agreedRow (by rw [sendCold]) earlyFin st
+      congestion agreedRow (by rw [sendCold]) earlyFin iss smax isnEq st
   · intro _ hold lt
     rw [ecn] at hold
     rw [una, smax] at lt
@@ -471,13 +471,16 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       · exact absurd hu (estUna h)
       · rw [state, h] at st
         simp [TcpLayerTopCloseSpec.finQueuedState] at st
-    obtain ⟨h1, h2⟩ := old.iss_guard st0 hu
-    refine ⟨by rw [ecn]; exact h1, fun hc => ?_⟩
-    rw [congestion] at hc
-    have h3 := h2 hc
-    rw [TcpLayerTier1.eceDataEnd_of_fin_none finNone] at h3
-    rw [ecn, TcpLayerTier1.eceDataEnd_of_fin_queued finQ, smax]
-    exact h3
+    obtain ⟨h1, h2, h2w⟩ := old.iss_guard st0 hu
+    refine ⟨by rw [ecn]; exact h1, fun hc => ?_, fun hm hc => ?_⟩
+    · rw [congestion] at hc
+      have h3 := h2 hc
+      rw [TcpLayerTier1.eceDataEnd_of_fin_none finNone] at h3
+      rw [ecn, TcpLayerTier1.eceDataEnd_of_fin_queued finQ, smax]
+      exact h3
+    · rw [congestion] at hc
+      rw [ecn, iss]
+      exact h2w (by rw [← smax, ← iss]; exact hm) hc
   · -- CLOSE keeps ISS, SND.MAX, the ISS choice and how the row was opened
     intro st hmax due
     rw [smax, iss] at hmax
