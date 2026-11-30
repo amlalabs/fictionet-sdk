@@ -560,6 +560,12 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
                 if !t.has(flag::SYN) {
                     established = true;
                     acked = t.ack;
+                    // This side's own ACK says what it took (a probe, a
+                    // segment the window here did not show).
+                    if lt(rcv_nxt, t.ack) {
+                        rcv_nxt = t.ack;
+                        held.retain(|(_, y)| lt(rcv_nxt, *y));
+                    }
                 }
             }
             continue;
@@ -608,7 +614,12 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
         // RFC 2018 4: the first SACK block of the ACK an out-of-order
         // arrival draws holds the arrival (MUST); a receiver that sends
         // SACK options sends them whenever permitted (SHOULD).
-        if above && a.sack {
+        // Alone at its instant: of arrivals processed together, which
+        // one an ACK answers is not on the wire (19005044).
+        let alone = !segs
+            .iter()
+            .any(|h| !h.out && h.at == g.at && !h.t.payload.is_empty() && h.t.seq != t.seq);
+        if above && a.sack && alone {
             // Only an arrival whose next event is this side's ACK: with
             // other arrivals between, the ACK answers the last of them
             // (18997117).
@@ -906,7 +917,11 @@ pub fn round14_rules(s: &Scenario, out: &Outcome) -> Vec<Finding> {
             if !rewritten {
                 cwnd_rules(s, i, inc, a, &mut found);
                 ack_rules(s, i, inc, a, &mut found);
-                fast_rules(i, inc, &mut found);
+                // A link that duplicates frames makes copies of an ACK
+                // that no sender can tell from duplicate ACKs (19004019).
+                if s.chaos.dup_ppm == 0 {
+                    fast_rules(i, inc, &mut found);
+                }
             }
             // A listener a SYN flood took answers with SYN cookies, which
             // carry no Window Scale without Timestamps (RFC 4987 3.6;
@@ -936,6 +951,7 @@ mod tests {
         s.events.clear();
         s.udp.clear();
         s.mtu = 1500;
+        s.chaos.dup_ppm = 0;
         let c = &mut s.conns[0];
         c.v6 = false;
         c.open = Open::SubjectConnects;
@@ -1435,5 +1451,46 @@ mod tests {
         ev.push(seg_opts(&s, 1000, true, 1, 1001, A, 64_000, 0, &o));
         ev.push(seg_opts(&s, 1000, true, 1, 1001, A, 64_000, 0, &o));
         assert!(!found(&s, ev).contains(&"sack-first-block"));
+    }
+
+    #[test]
+    fn link_copies_of_an_ack_are_no_duplicate_acks() {
+        // 19004019 (ours>ours): a reordering link delivered two copies of
+        // an ACK after the segment it preceded; with the next ACK they
+        // read as three duplicates.
+        let mut s = plain();
+        s.chaos.dup_ppm = 400_000;
+        let mut ev = handshake(&s, Some(1460));
+        ev.push(seg(&s, 200, true, 1, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 300, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 300, true, 1461, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 400, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 401, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 402, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 1_000_300, true, 1461, 1001, A, 64_000, 1460, None));
+        assert!(!found(&s, ev).contains(&"no-fast-retransmit"));
+    }
+
+    #[test]
+    fn an_ack_says_what_this_side_took() {
+        // 19004424 (ours>smol): a tiny window; data this rule's window did
+        // not show was taken, and the next segment is in order.
+        let mut s = plain();
+        s.conns[0].tcp.rx_bytes = 114;
+        let sp = [2, 4, 5, 0xb4, 4, 2, 1, 1];
+        let ev = vec![
+            seg_opts(&s, 0, true, 0, 0, S, 114, 0, &sp),
+            seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &sp),
+            seg(&s, 100, true, 1, 1001, A, 0, 0, None),
+            seg(&s, 200, false, 1001, 1, A, 60_000, 114, None),
+            seg(&s, 200, true, 1, 1115, A, 114, 0, None),
+            seg(&s, 300, false, 1115, 1, A, 60_000, 114, None),
+            seg(&s, 300, true, 1, 1229, A, 114, 0, None),
+        ];
+        let f = found(&s, ev);
+        assert!(
+            !f.contains(&"sack-missing") && !f.contains(&"ack-not-prompt"),
+            "{f:?}"
+        );
     }
 }
