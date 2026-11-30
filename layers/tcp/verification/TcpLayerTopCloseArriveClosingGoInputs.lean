@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveClosingGoClasses
+import TcpLayerTopCloseArriveClosingGoEntry
 import TcpLayerTopEceCutReaction
 
 /-! # `CloseGoInputs` by ACK class (`TcpLayerTopCloseArriveClosingGoInputs`, SCAFFOLD)
@@ -103,23 +104,24 @@ theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 /-- An advancing ACK that takes the SACK entry (`advEntered`: from outside fast recovery, class C,
 or after a full ACK in it, class B); `rr` is the entry's loss reaction `entryReaction`. -/
 theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
-    (hadv : c.send.una.val < ack.val) (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
-  sorry
+    (hadv : c.send.una.val < ack.val) (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
+    (hsack : SackArg c decoded sack sack_len) :
+    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
+  TcpLayerTopCloseArriveClosingGoEntry.entry_out H hiu hadv hent hsack
 
 /-- Class C: an advancing ACK entering fast recovery (the SACK entry). -/
-theorem classC_out (H : CTX) (hC : ClassC c c2 sg ack) :
+theorem classC_out (H : CTX) (hC : ClassC c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
-  entry_out H hC.1 hC.2.2.2 ⟨hC.2.2.1, fun h0 => hC.2.1 h0.1⟩
+  entry_out H hC.1 hC.2.2.2 ⟨hC.2.2.1, fun h0 => hC.2.1 h0.1⟩ hsack
 
 /-- Class B: in fast recovery, by the ACK: advancing without a SACK entry (`classB_adv_out`, with a
 cut `classB_adv_cut_out`), advancing into a SACK entry after a full ACK (`entry_out`), or of
 nothing new (`classB_nonadv_out`). -/
-theorem classB_out (H : CTX) (hB : ClassB c c2 sg ack) :
+theorem classB_out (H : CTX) (hB : ClassB c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
-    · exact entry_out H hB.1 hadv hent
+    · exact entry_out H hB.1 hadv hent hsack
     by_cases hcut : eceCut c sg
     · exact classB_adv_cut_out H hB.1 hB.2 hadv hent hcut
     · exact classB_adv_out H hB.1 (close_go_retransmit_armed H) hB.2 hadv hent hcut
@@ -149,10 +151,10 @@ theorem out_holds (H : CTX) (hsack : SackArg c decoded sack sack_len) : ∃ optR
     have h1 : c.send.una.val ≠ c.send.iss.val := fun h2 => hS (UScalar.eq_of_val_eq h2)
     omega
   by_cases hB : c.congestion.recovery = .Fast
-  · exact classB_out H ⟨hiu, hB⟩
+  · exact classB_out H ⟨hiu, hB⟩ hsack
   by_cases hent : c2.congestion.recovery = .Fast
   · by_cases hadv : c.send.una.val < ack.val
-    · exact classC_out H ⟨hiu, hB, hent, hadv⟩
+    · exact classC_out H ⟨hiu, hB, hent, hadv⟩ hsack
     · exact classE3_out H ⟨hiu, hB, hent, hadv⟩ hsack
   by_cases hD : eceCut c sg
   · exact classD_out H ⟨hiu, hB, hent, hD⟩
