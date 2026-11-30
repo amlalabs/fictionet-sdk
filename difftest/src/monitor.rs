@@ -233,6 +233,9 @@ struct Side {
     syn_tsval: Option<u32>,
     /// The highest right edge of the SACK blocks delivered to this side.
     heard_sack_edge: Option<u32>,
+    /// Pure duplicate ACKs delivered to this side since its SND.UNA last
+    /// moved (RFC 5681 2).
+    dupacks: u32,
 }
 
 /// The data a side sent after an idle time (RFC 5681 4.1 restart window).
@@ -1403,9 +1406,24 @@ impl Monitor {
             }
             let una = side.heard_una;
             let advanced = una.is_none_or(|u| seq_lt(u, t.ack));
+            // The third duplicate ACK (RFC 5681 2: data outstanding, no
+            // data, no SYN or FIN, the same ACK and window): what is resent next is fast
+            // retransmit's (3.2), and a timer series restarts after it
+            // (DST round 13, 18008716: 0, 0.85 s on the third, 1.85 s).
+            let duplicate = !advanced
+                && side.snd_max.is_some_and(|m| seq_lt(t.ack, m))
+                && t.payload.is_empty()
+                && !t.has(flag::SYN)
+                && !t.has(flag::FIN)
+                && side.latest_edge == Some(edge);
+            let third_dupack = duplicate && {
+                side.dupacks += 1;
+                side.dupacks == 3
+            };
             if advanced {
                 side.heard_una = Some(t.ack);
                 side.loss_window = None;
+                side.dupacks = 0;
             }
             // A window that opens again (past the edge last given) ends a
             // series of zero-window probes as much as a new maximum does.
@@ -1426,7 +1444,7 @@ impl Monitor {
             if new_sack {
                 side.heard_sack_edge = sack_edge;
             }
-            if advanced || widened || reopened || new_sack {
+            if advanced || widened || reopened || new_sack || third_dupack {
                 side.generation += 1;
             }
             if side
@@ -2825,5 +2843,56 @@ mod tests {
         };
         assert_eq!(owed(false), 1, "control");
         assert_eq!(owed(true), 0);
+    }
+
+    #[test]
+    fn a_resend_on_the_third_duplicate_ack_starts_a_new_backoff_series() {
+        // DST round 13, 18008716 (ours>ours): a segment is lost; three pure
+        // duplicate ACKs (no SACK) arrive and it is resent at once (fast
+        // retransmit, RFC 5681 3.2); the timer's resend comes 1 s after
+        // that: 0, 0.85, 1.85 s is no backoff series.
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 767];
+        let subject = ip.src;
+        let back_t = Tcp {
+            sport: t.dport,
+            dport: t.sport,
+            seq: 500,
+            ack: t.seq,
+            flags: flag::ACK,
+            payload: Vec::new(),
+            ..t.clone()
+        };
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(back_t.clone()),
+            ..ip
+        };
+        let syn_ack = Tcp {
+            seq: 499,
+            flags: flag::SYN | flag::ACK,
+            ..back_t.clone()
+        };
+        let sends = |dupacks: i64| {
+            let mut monitor = Monitor::default();
+            monitor.delivered(-10, &back, &syn_ack);
+            monitor.delivered(-5, &back, &back_t);
+            monitor.sent_tcp(0, Direction::Out, &ip, &t);
+            for k in 0..dupacks {
+                monitor.delivered(800_000 + k * 10_000, &back, &back_t);
+            }
+            monitor.sent_tcp(848_688, Direction::Out, &ip, &t);
+            monitor.sent_tcp(1_848_138, Direction::Out, &ip, &t);
+            monitor.flat_backoff(subject)
+        };
+        assert_eq!(
+            sends(2),
+            vec![(300, vec![0, 848_688, 1_848_138])],
+            "control: two duplicate ACKs start no fast retransmit"
+        );
+        assert_eq!(sends(3), Vec::new());
     }
 }
