@@ -156,10 +156,7 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨hfw1, hverd, geom, hiu, hadv, hnacked, hno_ent, hncut⟩ := hcase
-  have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
-  have hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true :=
-    fun h _ => hce_back h
+  obtain ⟨hfw1, hverdCase, hiu, hadv, hnacked, hno_ent, hncut⟩ := hcase
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
@@ -178,32 +175,36 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
   have hret_imp : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := by
     rw [hrr]; intro h0; cases h0
   obtain ⟨hseg, hbytes, _, _⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  -- The run, CE mark and verdict: accepted, or the zero-window allowance with the run at
+  -- `ce = false` (`TcpLayerTopDataArriveQuietResidual.run_ce_false`).
+  obtain ⟨ce0, hrun0, hce0, hceB0, hverd, geom⟩ := TcpLayerTopDataArriveQuietResidual.run_of_verdict_case
+    env hseg hrst hsyn hack hce hce_back hact hgo hrun hverdCase
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
+        (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false := by
     subst hbts
     obtain ⟨tailCong, tailSend, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-      hseg hrst hsyn hack hgo hrun hk hrfin geom hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun0 hk hrfin geom hfin hverd hbytes
     intro q optUrg
     by_cases hfast : c.congestion.recovery = .Fast
-    · exact TcpLayerTopCloseArriveClosingGoClasses.adv_fast_reaction_ok_any hrel hR hRows hslot
+    · exact TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot
         hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
         hlift hadv htv hfast hno_ent
-    exact TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any optUrg hrel hR hRows hslot
+    exact TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot
       hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
       hlift hadv htv hfast hno_ent hncut
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc
-    hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
-    geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun hlift hadv htv hno_ent hncut hs_le hc_le
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
+    geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun0 hlift hadv htv hno_ent hncut hs_le hc_le
     hreact
-  exact ⟨ce && ecnOn c, _, _, _, _, _, hout⟩
+  exact ⟨ce0 && ecnOn c, _, _, _, _, _, hout⟩
 
 #print axioms otherGoFinWait1AdvStep_holds
 

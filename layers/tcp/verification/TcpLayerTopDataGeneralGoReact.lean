@@ -795,6 +795,23 @@ theorem lossSuffix_reaction (before after : conn.Conn B E) (t : Nat) (reduced : 
       rw [he]
       exact ⟨Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), rfl⟩
 
+/-- The loss reaction holds no RTT sample. -/
+theorem lossSuffix_nortt (c c2 : conn.Conn B E) (t : Nat) (reduced : Bool) :
+    ∀ e ∈ lossSuffix c c2 t reduced, e.isRtt = false := by
+  intro e he
+  unfold lossSuffix at he
+  rcases List.mem_cons.mp he with rfl | he
+  · rfl
+  rcases List.mem_append.mp he with he | he
+  · rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
+    rw [he]
+    rfl
+  · cases reduced
+    · rw [TcpLayerTopDataProcBurst.optCwnd_false] at he; cases he
+    · rw [TcpLayerTopDataProcBurst.optCwnd_true, List.mem_singleton] at he
+      rw [he]
+      rfl
+
 /-- An ACK that advances no data lifts at or below SND.UNA. The wire
 value of SND.UNA lifts to SND.UNA itself. -/
 theorem same_ack_lift (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
