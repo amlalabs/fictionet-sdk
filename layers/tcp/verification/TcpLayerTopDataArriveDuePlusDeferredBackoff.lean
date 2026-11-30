@@ -228,7 +228,7 @@ private theorem rowRecords_open_deferred_backoff
           hwf.now, hle, hwf.congestion, hwf.agreed, hwf.send_cold, hwf.recv, hwf.recv_cold,
           hwf.send_buffer, hwf.probes_unanswered, hwf.last_ack_sent, hwf.settings,
           TcpLayerUser.connSynTimestampOffer])
-      [.ecnHold, .reducedUntil]
+      [.ecnHold, .reducedUntil, .persist]
       (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
@@ -255,6 +255,10 @@ private theorem rowRecords_open_deferred_backoff
       exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna)
+    case syn_recv_unheld =>
+      exact synRecvUnheld_of_state hnotSr1
+    case syn_timers_quiet =>
+      exact synTimersQuiet_of_state ⟨hnotSs1, hnotSr1⟩
     -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
     -- recover + 1 <= SND.MAX (`newreno_sync`), so the row is not in fast recovery
     refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_

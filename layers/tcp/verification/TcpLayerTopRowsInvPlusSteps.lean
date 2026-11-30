@@ -239,7 +239,7 @@ theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
           inc0.agreed inc0.proto ∧
         FinishedAckOkCalls (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) nm0
           inc0.agreed inc0.proto))
-    (hnew : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' d)
+    (hnew : LastRecords (runsLaw laws) row (init ++ [inc]) → RowRecords (runsLaw laws) row' d)
     (saved : SavedEst row' (init ++ [endInc inc x m, d])) :
     RowsInvPlus mem laws config key s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
@@ -253,7 +253,7 @@ theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       (init ++ [endInc inc x m]) ++ [d] := by
     unfold endCs; simp
   rw [hcs]
-  exact LastRecords.snoc (hnew old.snoc_last) (by
+  exact LastRecords.snoc (hnew old) (by
     have e : (init ++ [endInc inc x m]) ++ [d] = init ++ [endInc inc x m, d] := by simp
     rw [e]; exact saved)
 

@@ -231,7 +231,8 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   congestion_wf : CongestionWf after.congestion after.cc.cubic
   sacked_eq : after.sacked = { row.sacked with len := 0#usize, dropped := 0#u64 }
   persist_eq : after.timers.persist = seq.FAR ∨
-    after.timers.persist = now ∨ after.timers.persist = row.timers.persist
+    (after.timers.persist = now ∧ row.send.una ≠ row.send.iss) ∨
+    after.timers.persist = row.timers.persist
   wake_eq : after.timers.wake.val = min after.timers.retransmit.val
     (min after.timers.ack.val (min after.timers.time_wait.val
       (min after.timers.persist.val after.timers.idle.val)))

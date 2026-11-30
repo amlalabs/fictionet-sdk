@@ -192,6 +192,13 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     have hret0 : row0.timers.retransmit = seq.FAR := by tauto
     obtain ⟨_, h2⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))
     rw [← h2]; exact hret0
+  have hper' : row'.timers.persist = seq.FAR := by
+    obtain ⟨row0, hfields, _⟩ :=
+      TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff href
+    have hrun := hfields.1
+    have hper0 : row0.timers.persist = seq.FAR := by tauto
+    obtain ⟨_, h2⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))
+    rw [← h2]; exact hper0
   have hrec : TcpLayerTopRowRecovery.RowRecovery row_ts inc :=
     { newreno_sync := fun _ hlt => by
         change row'.send.iss.val < row'.send.max.val at hlt
@@ -259,6 +266,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF]) hr'_wide
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
+    case syn_timers_quiet =>
+      exact TcpLayerTopRowReads.synTimersQuiet_of_vals hr'_ta hper' hr'_prb
     case ecn_off_quiet =>
       exact TcpLayerTopRowReads.ecnOffQuiet_of_clear (by change row'.ecn.ece_owed = false; rw [hr'_ecn]; simp [conn.EcnState.OFF])
     case challenge_sync =>

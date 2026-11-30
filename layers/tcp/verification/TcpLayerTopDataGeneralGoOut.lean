@@ -169,10 +169,10 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (toHostLog (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest))
     (Function.update cs (slotRecordId at_ row) (init ++ [inc']))
   carried : inc'.carried = inc.carried
-  /-- On a synchronized connection the arrival negotiates nothing: the record
-  keeps its `Agreed` (a SYN-SENT row's `<SYN,ACK>` fixes it). -/
-  agreed : TcpProtoSpec.phase inc.agreed inc.proto = TcpProtoSpec.Phase.synchronized →
-    inc'.agreed = inc.agreed
+  /-- Once the peer's SYN is processed (SYN-RECEIVED or synchronized) the arrival
+  negotiates nothing: the record keeps its `Agreed` (a SYN-SENT row's `<SYN,ACK>`
+  fixes it). -/
+  agreed : (TcpProtoSpec.peerSyn inc.proto).isSome = true → inc'.agreed = inc.agreed
   syns : TcpProtoSpec.crossingSyns inc'.proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧

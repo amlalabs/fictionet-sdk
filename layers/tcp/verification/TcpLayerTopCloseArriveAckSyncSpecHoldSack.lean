@@ -247,6 +247,42 @@ theorem arrive_ack_with_hold_sack
 
 #print axioms arrive_ack_with_hold_sack
 
+/-- **A full ACK leaves the retransmission timer off unless the ECN timer hold keeps it**
+(RFC 6298 section 5.2; arrive.rs `advance_una_inner`, `after_ack`), for `accept_ack` itself: the
+row it is given may be the one `ack_of_syn` left a SYN-RECEIVED row in. -/
+theorem accept_ack_full_idle_far
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    {step : arrive.Step} {c' : conn.Conn B E}
+    (run : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c')) :
+    c.send.una.val < ack.val → ack = c.send.max → c'.ecn.timer_hold = false →
+      c'.timers.retransmit = seq.FAR := by
+  obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage⟩ :=
+    accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
+      hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+      hvalid hbound hflight_usize
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans acc))
+  exact (ack_hold_sack_of_stage iR iM eR eM (x := c) rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin rfl
+    (fun a => (nonadv a).2.2.2.2.2.1) stage after).2.2.2.2.1
+
+#print axioms accept_ack_full_idle_far
+
 end SyncAck
 
 end TcpLayerTopCloseArriveAckSyncSpec
