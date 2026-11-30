@@ -218,6 +218,9 @@ struct Side {
     /// a new ISN (a SYN,ACK answering a forged or replayed SYN): the
     /// other side may still be on that connection.
     before: Option<(u32, wire::TcpOptions)>,
+    /// A SYN of this side on its ISN carried a TSopt (a crossed SYN may,
+    /// and its SYN,ACK not: RFC 7323 3.2 lets the other side send TSopt).
+    syn_ts: bool,
 }
 
 /// The data a side sent after an idle time (RFC 5681 4.1 restart window).
@@ -563,20 +566,21 @@ impl Monitor {
             );
         }
         // The peer's SYN this segment acknowledges: an ACK nearer the ISN
-        // of the peer's SYN before its latest is on that connection.
-        let peer_syn = self.sides.get(&reverse(&key)).and_then(|s| {
+        // of the peer's SYN before its latest is on that connection. With
+        // it, whether a SYN of the peer's on that ISN carried a TSopt.
+        let (peer_syn, peer_syn_ts) = self.sides.get(&reverse(&key)).map_or((None, false), |s| {
             match (t.has(flag::ACK), s.isn, &s.before) {
                 (true, Some(isn), Some((old, options)))
                     if t.ack.wrapping_sub(old.wrapping_add(1))
                         < t.ack.wrapping_sub(isn.wrapping_add(1)) =>
                 {
-                    Some(options.clone())
+                    (Some(options.clone()), options.timestamps.is_some())
                 }
-                _ => s.syn.clone(),
+                _ => (s.syn.clone(), s.syn_ts),
             }
         });
         let own_syn = self.sides.get(&key).and_then(|s| s.syn.clone());
-        self.options_rules(now, who, t, own_syn.as_ref(), peer_syn.as_ref());
+        self.options_rules(now, who, t, own_syn.as_ref(), peer_syn.as_ref(), peer_syn_ts);
         self.mss_rule(now, who, ip, t, peer_syn.as_ref());
         self.window_rule(now, who, key, t);
         self.ack_rules(now, who, key, t);
@@ -906,6 +910,7 @@ impl Monitor {
         side.syn_resent |= resent;
         side.syn_flags = t.flags & flag::ACK;
         side.syn = Some(t.options.clone());
+        side.syn_ts |= t.options.timestamps.is_some();
         side.isn = Some(t.seq);
         side.snd_max = Some(t.seq.wrapping_add(1));
         side.initial_open = true;
@@ -923,6 +928,7 @@ impl Monitor {
         t: &Tcp,
         own: Option<&wire::TcpOptions>,
         peer: Option<&wire::TcpOptions>,
+        peer_syn_ts: bool,
     ) {
         let (Some(own), Some(peer)) = (own, peer) else {
             return;
@@ -940,7 +946,7 @@ impl Monitor {
             ),
             // RFC 7323 5.2: a RST SHOULD carry TSopt when the segment that
             // caused it did, negotiated or not.
-            (false, true, false) if peer.timestamps.is_none() => self.flag(
+            (false, true, false) if !peer_syn_ts => self.flag(
                 "ts-not-negotiated",
                 who,
                 now,
@@ -1919,6 +1925,61 @@ mod tests {
         };
         assert!(!rules(501).contains(&"ts-not-negotiated"), "{:?}", rules(501));
         assert!(rules(7_000_001).contains(&"ts-not-negotiated"));
+    }
+
+    #[test]
+    fn a_tsopt_after_a_crossed_syn_with_one_is_allowed() {
+        // Round 12, 12014324 (smol>ours): a simultaneous open; the other
+        // side's SYN carries a TSopt, its SYN,ACK (same ISN) none. RFC 7323
+        // 3.2: a TCP "MAY send a TSopt in other segments only if it
+        // received a TSopt in the initial <SYN> or <SYN,ACK> segment".
+        let (mut syn, ip) = syn_packet();
+        syn.options.timestamps = Some((10, 0));
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let rules = |their_syn_ts: bool| {
+            let mut theirs = Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: 500,
+                flags: flag::SYN,
+                ..syn.clone()
+            };
+            theirs.options.timestamps = their_syn_ts.then_some((5, 0));
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::In, &back, &theirs);
+            monitor.sent_tcp(1, Direction::Out, &ip, &syn);
+            let mut syn_ack = syn.clone();
+            syn_ack.flags = flag::SYN | flag::ACK;
+            syn_ack.ack = 501;
+            syn_ack.options.timestamps = Some((11, 5));
+            monitor.sent_tcp(2, Direction::Out, &ip, &syn_ack);
+            theirs.flags = flag::SYN | flag::ACK;
+            theirs.ack = syn.seq + 1;
+            theirs.options.timestamps = None;
+            monitor.sent_tcp(3, Direction::In, &back, &theirs);
+            let ack = Tcp {
+                seq: syn.seq + 1,
+                ack: 501,
+                flags: flag::ACK,
+                options: wire::TcpOptions {
+                    timestamps: Some((12, 5)),
+                    ..wire::TcpOptions::default()
+                },
+                ..syn.clone()
+            };
+            monitor.sent_tcp(4, Direction::Out, &ip, &ack);
+            monitor
+                .violations
+                .iter()
+                .map(|v| v.rule)
+                .collect::<Vec<_>>()
+        };
+        assert!(!rules(true).contains(&"ts-not-negotiated"), "{:?}", rules(true));
+        assert!(rules(false).contains(&"ts-not-negotiated"));
     }
 
     #[test]
