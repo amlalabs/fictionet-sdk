@@ -569,6 +569,7 @@ theorem rowRecords_of_held_future
       (isnDue := fun o => TcpLayerTopRowReads.isnDuePassive_of_same o hstate (by rw [hsend])
         (by rw [hsend]) hisn hopened hftw)
       (fastRu := fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o hstate hagreed hcong hred)
+      (synRecvIsn := fun _ => hisn)
       hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa (by rw [protoEq]; rfl)

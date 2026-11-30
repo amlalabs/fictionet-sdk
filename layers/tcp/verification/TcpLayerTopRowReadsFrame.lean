@@ -213,7 +213,8 @@ def Clause.rowReads : Clause → List Part
   | .closing_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .synack_ack => [.state, .sendUna, .sendIss, .sendMax, .ackOwed]
   | .seat_reads => [.state, .sendMax, .sendIss, .congestion]
-  | .syn_recv_fresh => [.state, .congestion, .agreed, .sendColdLoss, .recvColdFin]
+  | .syn_recv_fresh => [.state, .congestion, .agreed, .sendColdLoss, .recvColdFin, .sendIss,
+      .sendMax]
   | .rto_armed => [.state, .sendUna, .sendMax, .timersRetransmit, .rtt, .now]
   | .syn_recv_lost => [.state, .congestion, .sendNext, .sendIss, .sendMax]
   | .fw1_syn_cong => [.state, .sendUna, .sendIss, .congestion, .agreed, .sendColdLoss, .sendNext]
@@ -235,7 +236,7 @@ def Clause.xReads : Clause → List XPart
   | .syn_sent => [.firstHandoff, .activeTsOffer, .eceOwed, .ecnHold]
   | .probe_sync | .syn_unseen => [.probeSeen]
   | .seat_reads => [.isn, .firstHandoff, .reducedUntil, .ecnHold]
-  | .isn_due_passive => [.isn]
+  | .isn_due_passive | .syn_recv_fresh => [.isn]
   | .rto_armed => [.ecnHold]
   | .iss_guard => [.ecnHold, .reducedUntil]
   | .fast_recover_lt_ru => [.reducedUntil]
@@ -683,9 +684,13 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
   case syn_recv_fresh =>
     have eag : row'.agreed = row.agreed := hs .agreed (by decide)
     have econg : row'.congestion = row.congestion := hs .congestion (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+    have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
+    have eisn : row'.isn = row.isn := hx .isn (by decide)
     exact synRecvFresh_of_same h (hs .state (by decide)) (by rw [econg]) (by rw [eag])
       (by rw [econg]) (hs .sendColdLoss (by decide)).2.2.2.2.2.2 (by rw [econg])
-      (hs .recvColdFin (by decide))
+      (hs .recvColdFin (by decide)) (fun old hm hd => by
+        rw [eiss, emax] at hm; rw [eisn] at hd; rw [econg, eiss]; exact old hm hd)
   case rto_armed =>
     have ertt : row'.rtt = row.rtt := hs .rtt (by decide)
     exact rtoArmed_of_same h (hs .state (by decide)) (hx .ecnHold (by decide))

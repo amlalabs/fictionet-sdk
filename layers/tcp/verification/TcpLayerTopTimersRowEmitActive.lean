@@ -5241,7 +5241,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
-        row'.congestion.cwnd = row.congestion.cwnd)
+        row'.congestion.cwnd = row.congestion.cwnd ∧
+        row'.congestion.recover = row.congestion.recover)
     -- a FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged was FIN-WAIT-1, CLOSING or
     -- SYN-RECEIVED (CLOSE after the SYN,ACK: the FIN goes at SND.UNA = ISS), sends with its
     -- congestion state kept, a SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by
@@ -5476,9 +5477,9 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       seat_reads := hseat
       syn_recv_fresh := fun hsr' => by
         have hsr0 := hst_synRecv hsr'
-        obtain ⟨hmss, hprev, hcw⟩ := hcong_keep hsr'
+        obtain ⟨hmss, hprev, hcw, hrec⟩ := hcong_keep hsr'
         have h0 := hrr0.syn_recv_fresh hsr0
-        refine ⟨?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
         · change row'.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
           rw [hcore.agreed_eq]
           exact hmss.trans h0.mss_eq
@@ -5488,12 +5489,28 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         · rw [hprev]; exact h0.prev_loss_zero
         · rw [hcw, hmss]; exact h0.iw_cap
         · rw [show row'.recv_cold = row.recv_cold from hcore.recv_cold_eq]; exact h0.early_far
+        · intro hm hd
+          have hmv := congrArg UScalar.val hm
+          have hmx := hcur.max_val
+          have hiv : row'.incarnation.send.iss.val = row.incarnation.send.iss.val :=
+            congrArg UScalar.val hcore.send_iss_eq
+          have hmax0 : row.send.max = row.send.iss := by
+            apply UScalar.eq_of_val_eq
+            change row.incarnation.send.max.val = row.incarnation.send.iss.val
+            change row'.incarnation.send.max.val = row'.incarnation.send.iss.val at hmv
+            have hil : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := hiss_le_max
+            omega
+          have hd0 : row.isn ≠ conn.Isn.Due := by
+            intro e; apply hd; change row'.incarnation.isn = _; rw [hcore.isn_eq]; exact e
+          change row'.incarnation.congestion.recover = row'.incarnation.send.iss
+          rw [hrec, hcore.send_iss_eq]
+          exact h0.recover_unsent hmax0 hd0
       rto_armed := hrto
       syn_recv_lost := fun hsr' => by
         -- RFC 5681 section 3.1: a second SYN,ACK goes only after the RTO pulled SND.NXT
         -- back to ISS, which the old row's `syn_recv_lost` reads as one SMSS
         have hsr0 := hst_synRecv hsr'
-        obtain ⟨hmss, -, hcw⟩ := hcong_keep hsr'
+        obtain ⟨hmss, -, hcw, -⟩ := hcong_keep hsr'
         have old := hrr0.syn_recv_lost hsr0
         have hnis := hno_init_syn_in_synRecv hsr0
         rw [hproto2]

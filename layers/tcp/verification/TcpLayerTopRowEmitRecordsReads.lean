@@ -1265,7 +1265,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     have hpl0 := (h.syn_recv_fresh hsr).prev_loss_zero
     have nt := sent_noText_fields _ _ _ _ s'.clock row row' s'.built C.hsent
       (hflags.synRecv_no_text hsr) hpl0
-    exact ⟨by rw [hcong], nt.2.2.2.2.2, by rw [hcong]⟩
+    exact ⟨by rw [hcong], nt.2.2.2.2.2, by rw [hcong], by rw [hcong]⟩
   case hfw1_keep =>
     -- a FIN-WAIT-1 or CLOSING row at SND.UNA = ISS was FIN-WAIT-1, CLOSING or SYN-RECEIVED
     -- (`RowsInv.syn_una_iss_sync`; SYN-SENT sends no FIN); no text goes before the SYN is
