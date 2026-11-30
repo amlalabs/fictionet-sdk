@@ -735,7 +735,7 @@ private theorem sent_cold_preserves {B E : Type}
         sc0.urgent_active = r2.incarnation.send_cold.urgent_active ∧
         sc0.prev_loss_end = r2.incarnation.send_cold.prev_loss_end := by
       obtain ⟨t0, ht0, htf, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
-        r2.incarnation.send_cold r2.incarnation.send.una pl.seq prev_max end1
+        r2.incarnation.send_cold r2.incarnation.send.una r2.incarnation.send.iss pl.seq prev_max end1
         r2.incarnation.send.window (pl.flags &&& arrive.SYN) _
       obtain rfl := ok_inj (ht0.symm.trans hsc0)
       exact ⟨by rw [htf], by rw [htf], by rw [htf], by rw [htf]⟩

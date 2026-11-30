@@ -285,21 +285,21 @@ theorem sent_zwp_spec {B E : Type}
     simp [hsyn, hb]
 
 def timerResentEndAfter (cold : conn.SendCold)
-    (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) : Nat :=
+    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) : Nat :=
   if inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
-    (0 < window.val ∨ synFlags ≠ 0#u8) ∧ seqNo.val ≤ max una.val cold.timer_resent_end.val
+    (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss) ∧ seqNo.val ≤ max una.val cold.timer_resent_end.val
   then max cold.timer_resent_end.val (min endSeq.val prevMax.val)
   else cold.timer_resent_end.val
 
 /-- An outstanding position below the resulting end was recorded earlier or
 covered by the new contiguous timer retransmission. -/
 theorem timerResentEndAfter_covers (cold : conn.SendCold)
-    (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool)
+    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool)
     (offset : Nat) (huna : una.val ≤ offset) (hmax : offset < prevMax.val) :
-    offset < timerResentEndAfter cold una seqNo prevMax endSeq window synFlags inTimeout ↔
+    offset < timerResentEndAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout ↔
       offset < cold.timer_resent_end.val ∨
         (inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
-         (0 < window.val ∨ synFlags ≠ 0#u8) ∧
+         (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss) ∧
          seqNo.val ≤ max una.val cold.timer_resent_end.val ∧ seqNo.val ≤ offset ∧
          offset < endSeq.val) := by
   unfold timerResentEndAfter
@@ -325,25 +325,25 @@ theorem timerResentEndAfter_covers (cold : conn.SendCold)
 /-- The end reads the earlier cold state only through its timer resend end. -/
 theorem timerResentEndAfter_congr {cold cold' : conn.SendCold}
     (same : cold.timer_resent_end.val = cold'.timer_resent_end.val)
-    (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
-    timerResentEndAfter cold una seqNo prevMax endSeq window synFlags inTimeout =
-      timerResentEndAfter cold' una seqNo prevMax endSeq window synFlags inTimeout := by
+    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
+    timerResentEndAfter cold una iss seqNo prevMax endSeq window synFlags inTimeout =
+      timerResentEndAfter cold' una iss seqNo prevMax endSeq window synFlags inTimeout := by
   unfold timerResentEndAfter
   rw [same]
 
 /-- A segment that uses no sequence space leaves the end where it was. -/
-theorem timerResentEndAfter_empty (cold : conn.SendCold) (una seqNo prevMax window : U64)
+theorem timerResentEndAfter_empty (cold : conn.SendCold) (una iss seqNo prevMax window : U64)
     (synFlags : U8) (inTimeout : Bool) :
-    timerResentEndAfter cold una seqNo prevMax seqNo window synFlags inTimeout =
+    timerResentEndAfter cold una iss seqNo prevMax seqNo window synFlags inTimeout =
       cold.timer_resent_end.val := by
   unfold timerResentEndAfter
   rw [ite_eq_right (fun h => Nat.lt_irrefl _ h.2.2.1)]
 
 theorem timer_resent_end_spec (cold : conn.SendCold)
-    (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
+    (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
     ∃ cold',
       (if (((inTimeout && decide (seqNo < prevMax)) && decide (endSeq > seqNo)) &&
-          (decide (window > 0#u64) || (synFlags != 0#u8))) = true then do
+          ((decide (window > 0#u64) || (synFlags != 0#u8)) || decide (una = iss))) = true then do
         let frontier ← seq.max64 una cold.timer_resent_end
         let resentEnd ← if seqNo <= frontier then do
             let cappedEnd ← seq.min64 endSeq prevMax
@@ -352,14 +352,14 @@ theorem timer_resent_end_spec (cold : conn.SendCold)
         ok { cold with timer_resent_end := resentEnd }
       else ok cold) = ok cold' ∧
       cold' = { cold with timer_resent_end := cold'.timer_resent_end } ∧
-      cold'.timer_resent_end.val = timerResentEndAfter cold una seqNo prevMax endSeq window
+      cold'.timer_resent_end.val = timerResentEndAfter cold una iss seqNo prevMax endSeq window
         synFlags inTimeout := by
   unfold timerResentEndAfter
   have base :
       (((inTimeout && decide (seqNo < prevMax)) && decide (endSeq > seqNo)) &&
-          (decide (window > 0#u64) || (synFlags != 0#u8))) = true ↔
+          ((decide (window > 0#u64) || (synFlags != 0#u8)) || decide (una = iss))) = true ↔
         inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
-          (0 < window.val ∨ synFlags ≠ 0#u8) := by
+          (0 < window.val ∨ synFlags ≠ 0#u8 ∨ una = iss) := by
     have hne : (synFlags != 0#u8) = true ↔ synFlags ≠ 0#u8 := by simp
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
       UScalar.lt_equiv, uscalar_gt_iff, hne]
@@ -431,7 +431,8 @@ def sentColdTail
   let i3 ← lift (plan.flags &&& arrive.SYN)
   let sc ←
     if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
-      ((self2.incarnation.send.window > 0#u64) || (i3 != 0#u8))
+      (((self2.incarnation.send.window > 0#u64) || (i3 != 0#u8)) ||
+      (self2.incarnation.send.una = self2.incarnation.send.iss))
     then
       do
       let i4 ← seq.max64 self2.incarnation.send.una self2.incarnation.send_cold.timer_resent_end
@@ -664,7 +665,7 @@ private theorem sent_cold_tail_spec {B E : Type}
         row'.incarnation.send_cold.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
         row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at) ∧
       row'.incarnation.send_cold.timer_resent_end.val =
-        timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prev_max endSeq row.incarnation.send.window
+        timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
           (plan.flags &&& arrive.SYN)
           (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) ∧
       row'.incarnation.retrans.probe_seen =
@@ -773,7 +774,7 @@ private theorem sent_cold_tail_spec {B E : Type}
     (by dsimp only [rec2Timeout]; cases row2.incarnation.congestion.recovery <;> rfl)
   simp only [uncurry_apply_pair, lift, bind_ok]
   obtain ⟨timed, timedRun, timedFrame, timedEnd⟩ := timer_resent_end_spec row2.incarnation.send_cold
-    row2.incarnation.send.una plan.seq prev_max endSeq row2.incarnation.send.window (plan.flags &&& arrive.SYN) rec2Timeout
+    row2.incarnation.send.una row2.incarnation.send.iss plan.seq prev_max endSeq row2.incarnation.send.window (plan.flags &&& arrive.SYN) rec2Timeout
   rw [timedRun, bind_ok]
   set rec2Fast : Bool := match row2.incarnation.congestion.recovery with | .Fast => true | _ => false
   apply bind_exists_of_ok rec2Fast
@@ -793,7 +794,7 @@ private theorem sent_cold_tail_spec {B E : Type}
     rw [hrow2_def]
     exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   have hsc_end : sc.timer_resent_end.val =
-      timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prev_max endSeq row.incarnation.send.window
+      timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
         (plan.flags &&& arrive.SYN)
         (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
     have hsc : sc.timer_resent_end = timed.timer_resent_end := by
@@ -1019,7 +1020,7 @@ theorem sent_cold_spec {B E : Type}
         row'.incarnation.send_cold.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
         row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at) ∧
       row'.incarnation.send_cold.timer_resent_end.val =
-        timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prev_max endSeq row.incarnation.send.window
+        timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
           (plan.flags &&& arrive.SYN)
           (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
   -- The initial window's count (`COLD_IW`) changes only `send_cold.iw_sent`; with
@@ -1062,7 +1063,7 @@ theorem sent_cold_spec {B E : Type}
           row'.incarnation.send_cold.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
           row'.incarnation.send_cold.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at) ∧
         row'.incarnation.send_cold.timer_resent_end.val =
-        timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prev_max endSeq row.incarnation.send.window
+        timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
           (plan.flags &&& arrive.SYN)
           (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false)) := by
     intro sc hb hba hend
@@ -1212,13 +1213,13 @@ theorem sent_cold_timer_end_readback {B E : Type}
       if row.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8 ∧
           row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 then
         row.incarnation.send_cold.timer_resent_end.val
-      else timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq
+      else timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq
         prev_max endSeq row.incarnation.send.window (plan.flags &&& arrive.SYN)
         (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
   have tailEnd : ∀ (c c' : conn.Conn B E),
       sentColdTail bR bM eR eM c plan prev_max endSeq now = ok c' →
       c'.incarnation.send_cold.timer_resent_end.val =
-        timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una plan.seq prev_max endSeq c.incarnation.send.window
+        timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una c.incarnation.send.iss plan.seq prev_max endSeq c.incarnation.send.window
           (plan.flags &&& arrive.SYN)
           (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
     intro c c' h
@@ -1259,7 +1260,7 @@ theorem sent_cold_timer_end {B E : Type}
     (tx : row.incarnation.cold_mask &&& conn.COLD_TX ≠ 0#u8)
     (run : output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now = ok row') :
     row'.incarnation.send_cold.timer_resent_end.val =
-      timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prev_max endSeq row.incarnation.send.window
+      timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
         (plan.flags &&& arrive.SYN)
         (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
   simpa only [tx, and_false, ↓reduceIte] using

@@ -79,7 +79,7 @@ private theorem sent_cold_syn_fields {B E : Type}
     obtain ⟨⟨r, b1⟩, _, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
-      self2.incarnation.send_cold self2.incarnation.send.una pl.seq pm endSeq
+      self2.incarnation.send_cold self2.incarnation.send.una self2.incarnation.send.iss pl.seq pm endSeq
       self2.incarnation.send.window (pl.flags &&& arrive.SYN) b1
     rw [timedRun, bind_ok] at run
     have t1 : timed.ts_bytes = self2.incarnation.send_cold.ts_bytes :=
