@@ -71,7 +71,7 @@ theorem go_slice_cold_kept {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.send_cold = c2.send_cold ∧ c'.agreed = c2.agreed ∧
       c'.has_rx_ack_window = c2.has_rx_ack_window ∧
@@ -153,10 +153,14 @@ theorem go_slice_cold_kept {B E : Type}
   rw [hmin] at hruns
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
-  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
+  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 ∨
+      (c6.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ sg.text.val < 2 ^ 62) := by
+    rcases hfin with h | ⟨hu, hk⟩
+    · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact h))
+    · refine Or.inr ⟨?_, hk, Nat.lt_of_le_of_lt hseg.text_le (by decide)⟩
+      rw [← TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ]; exact hu
   obtain ⟨heq, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
+    TcpLayerTopDataGeneralGo.go_text_stage_any lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
       ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2.1)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
   have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
@@ -1217,7 +1221,7 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
     (hack : x.seg.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
-    (hfin : x.seg.header.flags.fin = false)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin)
     (vsend : c'.send = c2.send) (vcong : c'.congestion = c2.congestion) (vends : c'.ends = c2.ends)
     (vcold : c'.send_cold = c2.send_cold) (vagr : c'.agreed = c2.agreed)
     (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
@@ -1298,15 +1302,15 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
     constructor
     · intro dup
       have test := dup
-      rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack iss synced hsyn hfin] at test
+      rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack iss synced hsyn hfin.false_wip] at test
       simp only [Bool.and_eq_true, beq_iff_eq] at test
       have ack := test.1.2.trans env.snd_una
       have iff := TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff lwB lwE env hm hft
-        hseg hiu hact hack hsyn hfin ack
+        hseg hiu hact hack hsyn hfin.false_wip ack
       exact ⟨same.mp ack, iff.mp dup⟩
     · rintro ⟨positionEq, tests⟩
       exact (TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff lwB lwE env hm hft
-        hseg hiu hact hack hsyn hfin (same.mpr positionEq)).mpr tests
+        hseg hiu hact hack hsyn hfin.false_wip (same.mpr positionEq)).mpr tests
   have hrow : c2.congestion.mss = c.congestion.mss ∧
       c2.congestion.recover = c.congestion.recover ∧
       c2.congestion.recovery = c.congestion.recovery ∧
@@ -1449,7 +1453,7 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process)
@@ -2758,7 +2762,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process)
@@ -2819,12 +2823,12 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   have hfl' : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-      (by rw [← hfl']; exact hfin)
+      (by rw [← hfl']; exact hfin.false_wip)
   have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by simp [hfin0]
   obtain ⟨_, before, same, hbu, hbm, hbi, -, -, -, hframeB, hiffB, hout⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_decision lwB lwE env hest hkf1 hgo hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
   rw [same.mp hak] at hout
-  have hdupT := TcpLayerTopDataGeneralGoReact.same_ack_duplicate_test hseg hfin hbu hbm hbi hiu ht hfl
+  have hdupT := TcpLayerTopDataGeneralGoReact.same_ack_duplicate_test hseg hfin.false_wip hbu hbm hbi hiu ht hfl
   obtain ⟨-, -, -, hfirst, -⟩ := hout
   obtain ⟨-, -, -, hlf, hrecovery, hrecover, hmssB, -⟩ := hfirst hdupT (hiffB.mpr hgd)
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, hround2, hcold2, huna2, hmax2, -, hhas2,
@@ -2844,7 +2848,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
   have hisdup : isDuplicateAck inc.agreed inc.proto x = true :=
-    (TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hfin hak).mpr
+    (TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hfin.false_wip hak).mpr
       ⟨ht, hfinB, hfl, gh, gl⟩
   have h43 : self4 = self3 := by
     rcases hentry4 with h | ⟨enone, -⟩
@@ -2904,7 +2908,7 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
     (hiu : c.send.iss.val < c.send.una.val)
@@ -2929,7 +2933,7 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
   have hfl' : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-      (by rw [← hfl']; exact hfin)
+      (by rw [← hfl']; exact hfin.false_wip)
   have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by simp [hfin0]
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, -, -, huna2, hmax2, hkeep2, hhas2,
     hlast2, hdupC, -, hentry4, hc2cold, hc2cong, _⟩ :=
