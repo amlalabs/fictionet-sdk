@@ -2114,6 +2114,9 @@ lean_lib TcpLayerTopTimersRowEmitResidualReopens
 -- TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures
 lean_lib TcpLayerTopTimersRowEmitResidualMinimalDefs
 
+-- TcpLayerTopTimersRowEmitResidual: spent ACK credit leaves no owed acknowledgment (hack_allow prerequisite)
+lean_lib TcpLayerTopTimersRowEmitResidualAckAllow
+
 -- TcpLayerTopTimersRowEmitResidual: the urgent pointer of an emitted segment (hurg_active)
 lean_lib TcpLayerTopTimersRowEmitResidualUrgent
 
