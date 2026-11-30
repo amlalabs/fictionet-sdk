@@ -72,6 +72,8 @@ structure SynRecvGoCongNative (c c' : conn.Conn Bf Rn) : Prop where
   epoch : c'.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true
   /-- `open_ack`, CUBIC's new ACK and `handle_ece` keep `recover`. -/
   recover : c'.congestion.recover = c.congestion.recover
+  /-- The ACK of everything sent leaves no recovery (`open_ack`, CUBIC's new ACK, the ECE path). -/
+  recovery_none : c'.congestion.recovery = .None
   /-- `handle_ece` lowers ssthresh at most; `open_ack` and CUBIC's new ACK keep it. -/
   ssthresh_le : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val
 
@@ -238,7 +240,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
       (ack.val ≤ x.send.iss.val + 1 → c2.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
         (c2.cc.cubic.epoch_active = true → x.cc.cubic.epoch_active = true)) ∧
-      c2.congestion.recover = x.congestion.recover ∧
+      c2.congestion.recover = x.congestion.recover ∧ c2.congestion.recovery = .None ∧
       c2.congestion.ssthresh.val ≤ x.congestion.ssthresh.val := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
@@ -387,12 +389,10 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
         rcases hcg with h | ⟨-, h⟩
         · have e := (open_ack_step h).1
           exact ⟨congrArg congestion.Congestion.duplicate_acks e,
-            congrArg congestion.Congestion.recovery e, congrArg congestion.Congestion.recover e,
-            congrArg congestion.Congestion.ssthresh e⟩
+            congrArg congestion.Congestion.recovery e, by rw [e], by rw [e]⟩
         · unfold CubicShape at h
           exact ⟨congrArg congestion.Congestion.duplicate_acks h.1,
-            congrArg congestion.Congestion.recovery h.1, congrArg congestion.Congestion.recover h.1,
-            congrArg congestion.Congestion.ssthresh h.1⟩
+            congrArg congestion.Congestion.recovery h.1, by rw [h.1], by rw [h.1]⟩
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [hc3, cc_step_mss hcg]; exact s2Mss
       · rw [hc3]; exact hdr.1
@@ -489,13 +489,14 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
   have e8 := after_ack_opened_cc hgo (s7State.imp_right Or.inl)
   have keep : CcKeep self3 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8.1
   have epoch := e8.2.trans (e7.2.2.trans (e6.2.2.trans e5.2.2))
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [keep.1]; exact s3Mss
   · rw [keep.1]; exact s3Dup
   · rw [keep.1, s3Rec]; intro h; cases h
   · rw [keep.2.1]; exact s3Prev
   · intro hai; rw [keep.1, epoch]; exact s3Cwnd hai
   · rw [keep.1]; exact s3Recover
+  · rw [keep.1]; exact s3Rec
   · rw [keep.1]; exact s3Ss
 
 #print axioms accept_ack_opened_cong
@@ -1363,7 +1364,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     have h := hfull
     change ack.val = c.send.max.val at h
     omega
-  obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd, n2recover, n2ss⟩ :=
+  obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd, n2recover, n2none, n2ss⟩ :=
     accept_ack_opened_cong (bufLaw laws) (runsLaw laws) (x := opened) hgo' board unaLimit
       congestion openedState mask sendRing issCycle (issUna.trans_lt unaLimit) issUna
       (Nat.le_of_lt maxLimit) rttConfig rtt flight advancing hin2
@@ -1431,7 +1432,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     rw [e_final.2.2, show c6.cc.cubic = c5.cc.cubic from by
       unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
       rw [frame], hc5s]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [e_cong]; exact n2mss
   · rw [e_cong]; exact n2dup
   · rw [e_cong]; exact n2rec
@@ -1440,6 +1441,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
   · rw [epoch]
     exact (n2cwnd hack1).2
   · rw [e_cong]; exact n2recover
+  · rw [e_cong]; exact n2none
   · rw [e_cong]; exact n2ss
 
 #print axioms synRecv_go_cong_native
