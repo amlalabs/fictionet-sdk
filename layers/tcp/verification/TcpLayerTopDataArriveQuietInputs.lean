@@ -1074,13 +1074,13 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (harr_x : x.arrival = arv) (hact_x : x.d.action = .process) (hxt : x.t = c.now.val)
-    (hes : ∀ e ∈ es, ReactEntry e) :
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
@@ -1998,7 +1998,6 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hingress : Lookup.discardsIngress arv = false)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
@@ -2060,7 +2059,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m ::
           (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))))
-    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     ∃ u : Option Nat, (arv.segment.header.flags.urg = false → u = none) ∧
       ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now)

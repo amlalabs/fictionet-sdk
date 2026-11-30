@@ -298,7 +298,6 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hnet : network inc.pair = some net)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
@@ -437,7 +436,6 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     -- the slice
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
@@ -473,7 +471,8 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        rs) :
+        rs)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -588,7 +587,6 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     -- the slice
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
@@ -632,7 +630,8 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        rs) :
+        rs)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -1283,7 +1282,6 @@ private theorem same_ack_tail_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -1321,7 +1319,6 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -1409,7 +1406,6 @@ theorem same_ack_karn_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)

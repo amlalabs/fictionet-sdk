@@ -92,7 +92,6 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     (hingress : Lookup.discardsIngress arv = false)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
@@ -113,6 +112,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       DuplicateFirstGuard c sg.window))
     (hentered : c2.congestion.recovery ≠ c.congestion.recovery)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     :
     let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++

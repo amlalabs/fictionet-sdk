@@ -78,7 +78,6 @@ theorem goStep_slice_recv_tail {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     -- the slice
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
@@ -110,7 +109,8 @@ theorem goStep_slice_recv_tail {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         RecvBufAt (bufLaw laws) c6 inc.agreed (inc.proto ++ [.received x])
           (receivedStream (entries inc.log)).length ∧
         RecvEarlyAt (bufLaw laws) (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        (TcpLayerTopDataGeneralGoTakesText.TextIss c →
+          established inc.agreed (inc.proto ++ [.received x]) = true) ∧
         (¬ TcpLayerArrive.KeptFin c → ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c6 sg bytes) ∧
         TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost c5 c6 sg ∧
         TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6) ∧
@@ -163,7 +163,6 @@ theorem goStep_slice_recv_tail_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     -- the slice
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
@@ -271,7 +270,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   rw [noFinKept] at hx
   simp only [Option.toList, List.append_nil] at hx
   obtain ⟨h1, h2, h3, h4, h5, h6', -, -⟩ := hx
-  exact ⟨c5, c6, h6, hk, hwindow, ⟨h1, h2, h3, h4, h5, h6' hnoKept⟩,
+  exact ⟨c5, c6, h6, hk, hwindow, ⟨h1, h2, h3, h4, h5 hkiss, h6' hnoKept⟩,
     (hcl (rxInWin_of_accept hverd)).1, (hcl (rxInWin_of_accept hverd)).2⟩
 
 end SliceHost
