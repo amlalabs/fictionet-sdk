@@ -634,7 +634,9 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        rs) :
+        rs)
+    (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -726,7 +728,10 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       agreed := fun _ => rfl
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
         (reactEntry_urgent_react optUrg x.t fun e he => (hrsx e he).1)
-      rto_est := est }
+      rto_est := est
+      karn_settle := fun off cleared act => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
+        obtain ⟨e, he, hsettled⟩ := hsettle off cleared act
+        exact ⟨e, List.mem_append_right _ he, hsettled⟩) }
   · intro e he
     rcases List.mem_append.mp he with he | he
     · obtain ⟨n, -, rfl⟩ := hurRest e he

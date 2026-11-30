@@ -78,7 +78,9 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckRest (slotRecordId at_ row) x.t rtt cg)
       at_ after (synAckInc inc a' x m rtt cg none))
-    (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg none)) :
+    (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg none))
+    (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
+      ∃ r, rtt = some r) :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l t at_ row after init inc x m
       (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none where
   time := hxt
@@ -132,6 +134,16 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
         | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
       · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
       · simp at he
+  karn_settle := by
+    intro off cleared act es hes
+    obtain ⟨r, hr⟩ := hsettle off cleared act
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+      TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
+    have h2 := List.append_cancel_left hes
+    injection h2 with _ h3
+    subst h3
+    refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
+    simp [TcpLayerTopHandshakeEstRxTrace.estTail, hr]
 
 end TcpLayerTopHandshakeSynSentEstOut
 

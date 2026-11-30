@@ -1404,10 +1404,36 @@ omit hrel hNB hDue hrun in
 /-- Karn's clause after the ACK stage (`karnUnsampled_frame`, `ack_karn`): the marker
 is the old one while active, SND.UNA does not go down, SND.MAX and the agreement are
 kept, and the arrival and its reactions are no sends. -/
-theorem ack_karnUnsampled
+theorem ack_karnUnsampled (k : TailKeep c2 c')
     (segment : SegRel sg arv.segment) (ackFlag : arv.segment.header.flags.ack = true) :
     KarnUnsampled c2 inc' := by
-  sorry
+  have hagreed := go_agreed henv hout
+  have nosend : ∀ e ∈ Entry.received x m :: es, ∀ z n, e ≠ .sent z n := by
+    intro e he z n
+    rcases List.mem_cons.mp he with rfl | he
+    · intro h; cases h
+    · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+        intro h <;> cases h
+  obtain ⟨-, -, -, hag2, -, -, -, smax, -⟩ :=
+    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
+  have stamps : c2.agreed.stamps = c.agreed.stamps := by rw [hag2]
+  obtain ⟨karnKeep, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  have old := hrec.1.karn_unsampled
+  by_cases act : c.karn.active = true
+  · by_cases act2 : c2.karn.active = true
+    · exact karnUnsampled_frame old (fun _ => hst.four) stamps (fun _ => karnKeep act2) unaLe
+        (Nat.le_of_eq (by rw [smax])) hagreed hlog nosend
+    · intro f off
+      have off' : c'.agreed.stamps = .Off := by rw [k.agreed]; exact off
+      have cleared : c'.karn.active = false := by rw [k.karn]; simpa using act2
+      obtain ⟨e, he, hsettled⟩ := hout.karn_settle off' cleared act es hlog
+      refine karnUnsampled_of_settle (row' := c2) (inc := inc) (es := .received x m :: es) hlog
+        nosend ⟨e, List.mem_cons_of_mem _ he, ?_⟩ f off
+      rcases hsettled with ⟨t, r, rfl⟩ | ⟨t, y, rfl⟩
+      · exact Or.inl ⟨t, r, rfl⟩
+      · exact Or.inr (Or.inl ⟨t, y, rfl⟩)
+  · exact karnUnsampled_of_old_idle old (fun _ => hst.four) stamps
+      (fun _ _ => by simpa using act) hagreed hlog nosend
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun x hx es hlog hes in
 /-- The RTO estimate after the ACK stage: the processed row's (`ProcOut.rto_est`, the run's
@@ -3093,7 +3119,7 @@ theorem ack_recovery (k : TailKeep c2 c')
   obtain ⟨n, lim, orig, rto⟩ :=
     ack_syncs hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       k.cong segment notSyn ackFlag
-  exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnUnsampled hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
+  exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnUnsampled hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment ackFlag,
     ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hRows hslot hst henv hack hfar,
     ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag⟩
 
