@@ -32,6 +32,7 @@ import TcpLayerTopDataArriveOtherGoKeptQuiet
 import TcpLayerTopDataArriveOtherGoCloseWait
 import TcpLayerTopDataArriveOtherGoSackEntry
 import TcpLayerTopDataArriveOtherGoFinWait
+import TcpLayerTopDataArriveOtherGoEceCut
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
@@ -1850,12 +1851,16 @@ theorem tcp_meets_rfc_discharged
           TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
           TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
           TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
-          TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds))
+          TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
+          TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
+          TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds))
       dataQuietLeaf TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
       TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
       TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
       TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
       TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
+      TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
+      TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
@@ -1871,7 +1876,9 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
         TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
         TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
-        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds)
+        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
+        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
+        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds)
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf)
       closeGoInputs matchedArriveRecords)
     hp4Hz
