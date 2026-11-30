@@ -1989,15 +1989,15 @@ theorem plan_held_not_synReceived {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
   · obtain ⟨⟨f, b⟩, _, h1⟩ := bind_ok_inv held
     change (if b = true then _ else _) = ok output.Planned.Held at h1
     by_cases hb : b = true
-    · rw [if_pos hb] at h1
+    · rw [ite_eq_left hb] at h1
       by_cases hl : row.send_buffer.len = 0#usize
-      · rw [if_pos hl] at h1
+      · rw [ite_eq_left hl] at h1
         obtain ⟨_, _, h2⟩ := bind_ok_inv h1
         cases ok_inj h2
-      · rw [if_neg hl] at h1
+      · rw [ite_eq_right hl] at h1
         obtain ⟨res, _, run⟩ := bind_ok_inv h1
         exact neverHeld res run
-    · rw [if_neg hb] at h1
+    · rw [ite_eq_right hb] at h1
       obtain ⟨res, _, run⟩ := bind_ok_inv h1
       exact neverHeld res run
 
