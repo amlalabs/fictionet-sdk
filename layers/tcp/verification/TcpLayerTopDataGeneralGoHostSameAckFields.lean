@@ -76,6 +76,34 @@ theorem same_ack_send_fields {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     rw [hentries, hsend_stream, t_fin_eq, t_una, t_iss, htext_start, t_send_buf]
     exact hmatch0.send_buf_bytes hft
 
+/-- **A row whose SYN is unacknowledged (SND.UNA = ISS) has an unestablished log**: with
+SND.MAX past ISS the log's send state reads the row's (`snd_sync`: `synAcked` is ISS < SND.UNA);
+with SND.MAX = ISS the log holds no SYN of ours (`unsent_syn_no_syns`). RFC 9293 section 3.10.4:
+the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left. -/
+theorem una_iss_not_established {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hft : HasFourTuple c.state) (hui : c.send.una = c.send.iss) :
+    established inc.agreed inc.proto = false := by
+  have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
+  by_cases hmax : c.send.iss.val < c.send.max.val
+  · have hs := (hm.snd_sync hft hmax).2.2.2.1
+    unfold established
+    rw [hs, decide_eq_false (by omega)]
+    simp
+  · have heq : c.send.max.val = c.send.iss.val := by have := env.una_le_max; omega
+    have hsa := TcpProtoSpec.sndState_synAcked_false_of_ourSyns_nil inc.agreed _
+      (hm.unsent_syn_no_syns hft heq).1
+    unfold established
+    rw [hsa]
+    simp
+
+#print axioms una_iss_not_established
+
 open TcpLayerTopDataGeneralGoLog (procInc) in
 open TcpLayerTopFrame (Fld) in
 theorem same_ack_agreed_rto_fields {M Bf Rn Rw Ow : Type}
@@ -84,7 +112,9 @@ theorem same_ack_agreed_rto_fields {M Bf Rn Rw Ow : Type}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
-    (hest_old : established inc.agreed inc.proto = true) (hno_syn : x.seg.header.flags.syn = false)
+    (hest_or : established inc.agreed inc.proto = true ∨
+      established inc.agreed (inc.proto ++ [.received x]) = false)
+    (hno_syn : x.seg.header.flags.syn = false)
     (t_agr : c'.agreed = c.agreed) (t_ends : c'.ends = c.ends) (t_rtt : c'.rtt = c.rtt) :
     let inc' := procInc inc [Entry.received x m]
     Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .agreed_sync ∧
@@ -104,15 +134,22 @@ theorem same_ack_agreed_rto_fields {M Bf Rn Rw Ow : Type}
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
   have rtoEq : rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log) =
       rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) := by
-    rw [hentries, hagreed,
-      TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ hest_old trivial]
+    rcases hest_or with hest_old | hun
+    · rw [hentries, hagreed,
+        TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ hest_old trivial]
+    · rw [hentries, hagreed]
+      exact TcpLayerTopHandshakePreEstRxTrace.rtoAfter_snoc_rx_not_est _ _ _ _ _ hun
   refine ⟨?_, ?_, ?_⟩
   · dsimp only [Fld.holds]
-    intro _ _
+    intro _ hestN
     rw [t_agr, t_ends, hagreed, hproto]
     obtain ⟨hmss, hrcv, hsnd, hts, hpaws, hsettled⟩ :=
       hmatch0.agreed_sync hft hnss
-    refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun _ hc => ?_⟩
+    refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun hestA hc => ?_⟩
+    have hest_old : established inc.agreed inc.proto = true := by
+      rcases hest_or with h0 | hun
+      · exact h0
+      · rw [hun] at hestA; cases hestA
     rw [hcrossing] at hc
     have ho := hsettled hest_old hc
     unfold crossingOptionsSettled at ho ⊢
@@ -170,32 +207,33 @@ theorem same_ack_last_send_rto {Bf Rn : Type}
 
 #print axioms same_ack_last_send_rto
 
-/-- `same_ack_last_send_rto` on the ESTABLISHED slice: the row's SYN is acknowledged, so the
-log is established. -/
+/-- `same_ack_last_send_rto` on a row that takes text: past our SYN the log is established;
+at SND.UNA = ISS it is not, before or after the arrival, and the field holds vacuously. -/
 theorem same_ack_last_send_rto_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {laws : TcpStorageLaws mem} {l l' : List (CallsEv Msg)}
     {at_ : Usize} {nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs : ReceiveState}
     {x : Rx} {m : RecvMore}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
-    (hiu : c.state ≠ .Established → c.send.iss.val < c.send.una.val)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
     (hagreed : inc'.agreed = inc.agreed)
     (hproto : inc'.proto = inc.proto ++ [.received x])
-    (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false) :
+    (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
+    (hno_syn : x.seg.header.flags.syn = false) :
     TcpLayerTopFrame.Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
-  have hsa : c.send.iss.val < c.send.una.val := by
-    have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
-    have hle0 := env.iss_le_una
-    by_contra hge
-    by_cases hE : c.state = .Established
-    · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-      rcases hne heq with h | h | h | h <;> rw [hE] at h <;> cases h
-    · exact hge (hiu hE)
+  -- SND.UNA = ISS (the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left): the log stays
+  -- unestablished across the arrival, so the field holds vacuously.
+  by_cases hsa : ¬ c.send.iss.val < c.send.una.val
+  · have hui : c.send.una = c.send.iss :=
+      UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    intro _ hestN
+    rw [hagreed, hproto, TcpLayerTopDataProcRetransObs.established_snoc_rx_noadv _ _ _ hno_syn
+      (by rw [env.snd_una]; exact hnoadv), una_iss_not_established hmatch0 env hft hui] at hestN
+    cases hestN
+  have hsa : c.send.iss.val < c.send.una.val := Classical.not_not.mp hsa
   have hest_old : established inc.agreed inc.proto = true := by
     have hs := (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hsa env.una_le_max)).2.2.2.1
     unfold established

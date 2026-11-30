@@ -387,7 +387,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     (procInc inc [Entry.received x m])
     ((TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg)))
-    (fun e he => Or.inl (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he)) hest1
+    (fun e he => Or.inl (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
   have hsplit : inc' = Inc.appendOwn (procInc inc [Entry.received x m])
       ((TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map Ev.entry) := by
     rw [hinc']; exact procInc_cons_split inc _ _
@@ -702,7 +702,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     (procInc inc [Entry.received x m])
     ((TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c)).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c))
-    (fun e he => Or.inl (lossSuffix_quiet c c' c.now.val (ecnOn c) e he)) hest1
+    (fun e he => Or.inl (lossSuffix_quiet c c' c.now.val (ecnOn c) e he))
   have hsplit : inc' = Inc.appendOwn (procInc inc [Entry.received x m])
       ((TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c)).map Ev.entry) := by
     rw [hinc']; exact procInc_cons_split inc _ _
