@@ -712,6 +712,12 @@ theorem call_close_sync
         rcases he with he | rfl
         · exact hm.path_room e he t0 n0 hpm
         · rcases hpm with h0 | h0 <;> cases h0
+      syn_unacked_fin_sent := fun _ huna hfw => by
+        rw [hr1_eq'] at huna hfw
+        exfalso
+        have h0 := (hrows.syn_una_iss_sync nm.row r hslI hft_r).2 huna
+        rcases hsync_st with hst | hst | hst <;>
+          simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 hfw
       syn_unacked_no_text := fun _ huna hfw => by
         rw [hr1_eq'] at huna hfw
         exfalso

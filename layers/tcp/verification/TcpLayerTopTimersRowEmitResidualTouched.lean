@@ -1291,6 +1291,20 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       rcases (hRows.syn_una_iss_sync at_ row hslot hft).2 hui' with h | h | h | h <;>
         (change row.incarnation.state = _ at h; rw [e1] at h; cases h)
     · change row'.incarnation.state = .FinWait1 at hfw1'; rw [e2] at hfw1'; cases hfw1'
+  case syn_unacked_fin_sent =>
+    intro _ hui' hst'
+    dsimp only [conn.Conn.send] at hui' ⊢
+    rw [hcore.send_una_eq, hcore.send_iss_eq] at hui'
+    rw [hpost.fin_eq]
+    split
+    · intro h; cases h
+    · rename_i hnf
+      have hs := hpost.state_eq
+      simp only [hnf, Bool.false_eq_true, ↓reduceIte] at hs
+      have hst : row.state = .FinWait1 ∨ row.state = .Closing := by
+        change row.incarnation.state = _ ∨ row.incarnation.state = _
+        rw [← hs]; exact hst'
+      exact hrm0.syn_unacked_fin_sent hft hui' hst
   case syn_ack_peer_sync =>
     intro _ hst' hui'
     dsimp only [conn.Conn.send, conn.Conn.recv] at hui' ⊢
