@@ -273,7 +273,7 @@ theorem accept_ack_full_idle_far
     (run : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c')) :
     c.send.una.val < ack.val → ack = c.send.max → c'.ecn.timer_hold = false →
       c'.timers.retransmit = seq.FAR := by
-  obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage⟩ :=
+  obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage, -⟩ :=
     accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
       hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
       hvalid hbound hflight_usize
