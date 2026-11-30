@@ -1171,7 +1171,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       hwfA.2.2.2.2.2.2.1.len_le
     have hc3 := hheld.2.2.1 (runsLaw laws) f_iss_una f_una_nxt f_nxt_max
     have hc5 := hheld.2.2.2.2.1 (runsLaw laws) hlen
-    have hc6 := hheld.2.2.2.2.2
+    have hc6 := hheld.2.2.2.2.2.1
     have hsle : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
     -- The native keep-alive test of `idle_sent` (alive.rs).
     have hshape : s'.built.plan.seq.val < row.incarnation.send.next.val ∧ s'.built.plan.text = 0#u64 ∧

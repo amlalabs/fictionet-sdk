@@ -168,8 +168,9 @@ theorem plan_row_flag_facts {B E : Type}
       split at hrun
       · simp only [lift, bind_ok] at hrun
         split at hrun
-        · obtain ⟨⟨allow, checked⟩, hchk, hrun⟩ := bind_ok_inv hrun; simp only [uncurry_apply_pair] at hrun
-          obtain ⟨actualAllow, actual, actualRun, _, allowed⟩ :=
+        · rename_i hseq_lt _
+          obtain ⟨⟨allow, checked⟩, hchk, hrun⟩ := bind_ok_inv hrun; simp only [uncurry_apply_pair] at hrun
+          obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
             TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec bR bM eR eM restarted now
           obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans hchk))
           subst actualAllow; subst sameRow
@@ -213,7 +214,16 @@ theorem plan_row_flag_facts {B E : Type}
             | some ack =>
               obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
               exact finishBuild _ clk ack (plan_ack_flag_facts bR bM eR eM _ ack hAck)
-                (plan_ack_held_below bR bM eR eM _ ack hAck) hrun (by exact clk_ge hclkE)
+                (plan_ack_held_below bR bM eR eM _ ack hAck (fun hsr hmax huna hun hnm => by
+                  have hden : checked = { restarted with incarnation.resend := conn.Resend.No } := (denied rfl).2
+                  rw [hden] at hsr hmax huna hun hnm
+                  have hb1 := hrest_h.2.2.2.2.2.2 hsr hmax huna hun hnm
+                  have hseq_iss := (hrest_f.syn_at_iss hb1).1
+                  have hlt : pl.seq.val < restarted.incarnation.send.max.val := by
+                    simpa [UScalar.lt_equiv] using hseq_lt
+                  have h1 : pl.seq.val = restarted.incarnation.send.iss.val := congrArg UScalar.val hseq_iss
+                  have h2 : restarted.incarnation.send.max.val = restarted.incarnation.send.iss.val := congrArg UScalar.val hmax
+                  omega)) hrun (by exact clk_ge hclkE)
         · obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
           exact finishBuild _ clk pl hrest_f hrest_h hrun (by exact clk_ge hclkE)
       · obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
