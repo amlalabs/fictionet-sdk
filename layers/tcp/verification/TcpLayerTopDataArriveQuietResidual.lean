@@ -5514,19 +5514,18 @@ abbrev EstQuietCutSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 def OtherGoEstQuietCutStep : Prop := OtherGoKeptStepOf @EstQuietCutSlice
 
 /-- The arms of `DataQuietGoLeafResidual.other_go` at an ACK of nothing new (SEG.ACK at most
-SND.UNA) on a row that takes text (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2) past our SYN (ISS <
+SND.UNA; on FIN-WAIT-2 every ACK is one, SND.UNA = SND.MAX) on a row that takes text (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2) past our SYN (ISS <
 SND.UNA): accepted with any text stopping before a retained FIN's run or absent
 (`TailGeometry`), or outside the window under RFC 9293 section 3.10.7.4's zero-window allowance;
-any recovery state and URG; an ECN-Echo cut on ESTABLISHED only. -/
+any recovery state, URG and ECN-Echo. -/
 abbrev TakesTextQuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c _c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   TcpLayerTopDataGeneralGoTakesText.TakesText c.state ∧ c.send.iss.val < c.send.una.val ∧
-    ¬ c.send.una.val < ack.val ∧
+    (¬ c.send.una.val < ack.val ∨ c.state = .FinWait2) ∧
     ((rxVerd c arv.segment = .accept ∧
         TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
-      rxVerd c arv.segment = .outsideWindow) ∧
-    (c.state = .Established ∨ ¬ eceCut c sg)
+      rxVerd c arv.segment = .outsideWindow)
 
 /-- The `ProcOut` of a `TakesTextQuietSlice` step, with the premises of
 `DataQuietGoLeafResidual.other_go` (proved in

@@ -228,7 +228,8 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     subst hbts
     obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_procOut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-      hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin hest hrfin geom
+      hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
+      (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
       (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun' guard hrecKept hsentKept hcut hs_le hc_le
       (fun u _ => same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack
         hgo hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
@@ -304,7 +305,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
 `TailGeometry` or outside the window under the zero-window allowance (the run with `ce = false`,
 `run_ce_false`; a zero window holds no retained FIN). The row keeps its state and the peer's FIN
 is not taken (`textAckKept_of_not_advancing`, `takesText_recv_fin`); by ACK class: an ECN-Echo
-cut (ESTABLISHED; `est_quiet_cut_procOut`), the third duplicate ACK, a SACK entry, or a quiet
+cut (`est_quiet_cut_procOut`), the third duplicate ACK, a SACK entry, or a quiet
 ACK keeping the recovery state (an ACK below SND.UNA always keeps it: `same_ack_congestion`). -/
 theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
@@ -312,7 +313,17 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨ht, hiu, hna, hverdCase, hcutEst⟩ := hcase
+  obtain ⟨ht, hiu, hna0, hverdCase⟩ := hcase
+  -- FIN-WAIT-2 has SND.UNA = SND.MAX (`finWait2_una_eq_max`), so its ACKs never advance.
+  have hna : ¬ c.send.una.val < ack.val := by
+    rcases hna0 with h0 | hfw2
+    · exact h0
+    · obtain ⟨hum, -, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot
+        hcs_nm hmatch0 hfw2
+      obtain ⟨ack', hlift', _, hack_le⟩ := open_go_ack_lift env hgo
+      rw [hlift] at hlift'
+      obtain rfl := TcpLayerArrive.ok_inj hlift'
+      rw [hum]; omega
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hrfin : c.recv.fin = false :=
     TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot hmatch0
@@ -387,9 +398,8 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
         ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
           TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
         c2.congestion.recovery = c.congestion.recovery))
-  · -- A quiet ACK with an ECN-Echo cut (ESTABLISHED; outside fast recovery: `not_eceCut_of_fast`).
+  · -- A quiet ACK with an ECN-Echo cut (outside fast recovery: `not_eceCut_of_fast`).
     obtain ⟨hcut, whichAck0⟩ := hquietCut
-    have hest : c.state = .Established := hcutEst.resolve_right (fun h0 => h0 hcut)
     have whichAck : ack.val < c.send.una.val ∨
         (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
           ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
@@ -404,7 +414,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
     subst hbts
     obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_procOut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-      hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin hest hrfin geom
+      hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1 hrfin geom
       (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 guard hrecKept hsentKept hcut hs_le hc_le
       (fun u _ => same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack
         hgo hrun0 ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
