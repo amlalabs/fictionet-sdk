@@ -1001,7 +1001,8 @@ private theorem u32_sub_toNat {x y : Nat} (hle : y ≤ x) (hlt : x - y < 2 ^ 32)
   simp only [UInt32.toNat_ofNat']
   omega
 
-/-- **A segment with text at SND.MAX past cwnd is Limited Transmit**, with no resend owed: it was
+/-- **A segment with text at SND.MAX past cwnd is Limited Transmit**, whatever resend is owed
+(`plan_text_at_max`: a resend owed plans below SND.MAX or falls back to `plan_new`): it was
 planned (`PreparedRowReady.plan_source`) on this row before the restart after idle, whose cwnd is
 no larger, and of the planner's sources (`PlanKind`) only Limited Transmit sends new text at
 SND.MAX with the flight at or above cwnd and data outstanding: the SYN carries no text, sendable
@@ -1011,8 +1012,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     (htext : 0 < s'.built.plan.text.val) (hseqMax : s'.built.plan.seq = row.incarnation.send.max)
     (hcw : row.incarnation.congestion.cwnd.val ≤
       row.incarnation.send.max.val - row.incarnation.send.una.val)
-    (hfl : row.incarnation.send.una.val < row.incarnation.send.max.val)
-    (noResend : row.incarnation.resend = .No) :
+    (hfl : row.incarnation.send.una.val < row.incarnation.send.max.val) :
     row.incarnation.send_cold.limited_credit ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 := by
   obtain ⟨src, srcEq, srcLe, srcPlan⟩ := C.ready.plan_source htext
@@ -1024,18 +1024,25 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send_cold) srcEq; exact e
   have emask : src.incarnation.cold_mask = row.incarnation.cold_mask :=
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.cold_mask) srcEq; exact e
+  have esack : src.sacked = row.sacked :=
+    by have e := congrArg (fun r : conn.Conn Bf Rn => r.sacked) srcEq; exact e
+  have estate : src.incarnation.state = row.incarnation.state :=
+    by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.state) srcEq; exact e
   have issUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := C.ready.iss_una
   have issNext : row.incarnation.send.iss.val ≤ row.incarnation.send.next.val := C.ready.iss_next
   have nextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := C.ready.next_max
   have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
   have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
   obtain ⟨_, _, unaNext, _, _, _, _⟩ := hwf
-  have cursor := TcpLayerTopTimersBurstSent.plan_gives_cursor _ _ _ _ src s'.built.plan
+  have lost := TcpLayerTopInv.hlost_of_rowsInv C.hRowsP.1 C.hslot
+  obtain ⟨atNext, kind⟩ := TcpLayerTopTimersBurstSent.plan_text_at_max _ _ _ _ src s'.built.plan
     (fun _ => by rw [esend]; exact issUna) (fun _ => by rw [esend]; exact issNext)
     (fun _ _ => by rw [esend]; exact unaNext) (fun _ => by rw [esend]; exact nextMax)
     (fun _ => by rw [esend]; exact unaMax)
-    (fun _ _ hl => by rw [eresend, noResend] at hl; cases hl) srcPlan
-  obtain ⟨atNext, kind⟩ := cursor (by rw [eresend]; exact noResend) (Or.inl htext)
+    (fun _ _ hl => by
+      rw [eresend] at hl
+      rw [esack, esend]
+      exact lost hl) srcPlan htext (by rw [esend]; exact hseqMax)
   have nextIsMax : row.incarnation.send.next.val = row.incarnation.send.max.val := by
     have e := congrArg UScalar.val (atNext.symm.trans hseqMax)
     rw [esend] at e
@@ -1061,19 +1068,12 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     · rw [← ecold]; exact limited.2.1
     · rw [← emask]; exact cold
 
-/-- **`RowRecovery.limited_sync` across the emit**, from the two planner-side facts it reads:
-a segment with text at SND.MAX past cwnd with data outstanding is Limited Transmit (credit left and
-a cold bit set) when a resend is owed (`lt`; with none owed, `emit_limited_credit`), and with nothing outstanding and a duplicate ACK counted cwnd is not zero
-(`idle`). -/
+/-- **`RowRecovery.limited_sync` across the emit**, from the one fact it reads that no invariant
+carries yet: with nothing outstanding and a duplicate ACK counted, cwnd is not zero (`idle`). A
+segment with text at SND.MAX past cwnd with data outstanding is Limited Transmit
+(`emit_limited_credit`). -/
 theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc)
-    (lt : 0 < s'.built.plan.text.val → s'.built.plan.seq = row.incarnation.send.max →
-      row.incarnation.congestion.cwnd.val ≤
-        row.incarnation.send.max.val - row.incarnation.send.una.val →
-      row.incarnation.send.una.val < row.incarnation.send.max.val →
-      row.incarnation.resend ≠ .No →
-      row.incarnation.send_cold.limited_credit ≠ 0#u8 ∧
-        (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
     (idle : row.incarnation.send.una = row.incarnation.send.max →
       1 ≤ dupAcks inc.agreed (entries inc.log) → 0 < row.incarnation.congestion.cwnd.val)
  :
@@ -1177,9 +1177,7 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       obtain ⟨hcr, hm⟩ : row.incarnation.send_cold.limited_credit ≠ 0#u8 ∧
           (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠
             0#u8 := by
-        by_cases noResend : row.incarnation.resend = .No
-        · exact emit_limited_credit C htext hseqMax hcw' hfl noResend
-        · exact lt htext hseqMax hcw' hfl noResend
+        exact emit_limited_credit C htext hseqMax hcw' hfl
       have sp := spend hcr htext hseqMax hcw' hm
       -- the Limited Transmit octets are new octets, at most SND.MAX
       have hsn_le : sentNew inc.agreed (entries inc.log) ≤ row.incarnation.send.max.val :=
