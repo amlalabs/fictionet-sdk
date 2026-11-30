@@ -542,7 +542,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         · rw [ite_eq_right notBelow]; exact q0
         · exact q0
       · have four' : HasFourTuple row'.state := by
-          change HasFourTuple row'.state; rw [sr']; trivial
+          rw [sr']; trivial
         have hp := C.hrm'.phase_eq
         simp only [rowPhase, sr'] at hp
         have peer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hp
