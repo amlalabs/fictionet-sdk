@@ -495,9 +495,9 @@ theorem est_adv_cut_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv 
 
 /-! ## `ProcOut` -/
 
-/-- **`ProcOut` + `ContainsEstimate` of an advancing ACK with an ECN-Echo cut on a row the ACK
-keeps in its state** (`AdvKept`: ESTABLISHED, or FIN-WAIT-1 leaving our FIN unacknowledged),
-outside fast recovery and with no SACK entry (`est_adv_procOut_no_cut` with the cut's burst: the
+/-- **`ProcOut` + `ContainsEstimate` of an advancing ACK with an ECN-Echo cut on an `AdvKept`
+row** (ESTABLISHED, or FIN-WAIT-1, entering FIN-WAIT-2 when the ACK covers our FIN: the state
+field reads the ACK check's row through `ack_go_move`), outside fast recovery and with no SACK entry (`est_adv_procOut_no_cut` with the cut's burst: the
 congestion record then `cwndReduced`). `cong_sync` from `est_adv_cong_sync_any` and
 `cong_sync_snoc_cwndReduced`, `ecn_sync` from `adv_ecn_sync_slice_any`, `cubic_sync` from
 `est_adv_cut_cubic_sync`; the rest as without a cut. -/
@@ -561,8 +561,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        true)
-    (hfk : TcpLayerTopDataGeneralGoTakesText.FinKept c sg := by assumption) :
+        true) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
         (keptPeerFin c).toList
@@ -852,10 +851,9 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     rw [hes_eq]
     exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
-        have h2st : c2.state = c.state :=
-          TcpLayerTopDataGeneralGoTakesText.ack_go_state_kept (bufLaw laws) (runsLaw laws) env
-            hest.takesText hgo hlift hfk
-        rcases hest.1 with he | he <;> simp [Fld.holds, hst', h2st, he]) hcubic f)
+        rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
+          hest.takesText hgo).takesText hest.takesText with e | e | e <;>
+          simp [Fld.holds, hst', e]) hcubic f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres
