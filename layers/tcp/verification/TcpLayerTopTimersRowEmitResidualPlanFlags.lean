@@ -722,7 +722,10 @@ def HeldBelow {B E : Type}
     c.incarnation.send.iss.val ≤ c.incarnation.send.una.val →
     c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
     c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
-    c.incarnation.send.una.val ≤ pl.seq.val ∨ pl.seq.val + 1 = c.incarnation.send.una.val)
+    c.incarnation.send.una.val ≤ pl.seq.val ∨
+      (pl.seq.val + 1 = c.incarnation.send.next.val ∧
+        c.incarnation.send.max = c.incarnation.send.una ∧
+        pl.text.val = 0 ∧ pl.flags = arrive.ACK))
 
 private theorem quiet_not_occ {pl : output.Plan} (t : pl.text = 0#u64)
     (f : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8)
