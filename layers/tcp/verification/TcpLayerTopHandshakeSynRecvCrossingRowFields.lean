@@ -148,7 +148,7 @@ theorem crossingNeeds_eq :
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
-        .syn_recv_crossing_offer] := by
+        .syn_recv_crossing_offer, .syn_unacked_syn_acks] := by
   decide
 
 end
@@ -281,6 +281,41 @@ theorem f_our_syns_ws (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB
   rw [crossingSyns_snoc_nonProcess _ _ L.ne] at hc
   rw [TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received]
   exact hm.our_syns_ws hc
+
+/-- A crossing SYN,ACK comes after crossed initial SYNs (`crossingSynAckTests` finds both). -/
+theorem crossingSyns_of_crossingSynAck {p : List Event} {y : Rx} (h : crossingSynAck p y = true) :
+    crossingSyns p = true := by
+  unfold crossingSynAck crossingSynAckTests at h
+  unfold crossingSyns
+  cases ho : (txs p).find? (·.seg.isInitialSyn) with
+  | none => rw [ho] at h; simp at h
+  | some o =>
+    cases ht : (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) with
+    | none => rw [ho, ht] at h; simp at h
+    | some t =>
+      have ho' := List.find?_some ho
+      have hom := List.mem_of_find?_eq_some ho
+      have ht' := List.find?_some ht
+      have htm := List.mem_of_find?_eq_some ht
+      rw [Bool.and_eq_true]
+      refine ⟨?_, List.any_eq_true.mpr ⟨t, htm, ht'⟩⟩
+      apply List.any_eq_true.mpr
+      refine ⟨o.seg, ?_, ho'⟩
+      unfold ourSyns
+      rw [List.mem_filter]
+      refine ⟨List.mem_map_of_mem hom, ?_⟩
+      unfold Segment.isInitialSyn at ho'
+      unfold Segment.isSyn
+      simp only [Bool.and_eq_true] at ho'
+      exact ho'.1
+
+theorem f_syn_unacked_syn_acks (L : CrossingLogFacts inc a' x rs) :
+    Fld.syn_unacked_syn_acks.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_proto]
+  intro _ _ _ hc
+  rw [crossingSyns_snoc_nonProcess _ _ L.ne, crossingSyns_of_crossingSynAck L.cross] at hc
+  cases hc
 
 theorem f_cong_sync (L : CrossingLogFacts inc a' x rs) (hest : established inc.agreed inc.proto = false) :
     Fld.cong_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
@@ -681,7 +716,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -713,6 +748,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_crossing_offers L hm F hest
   · intro _ hcr
     exact (hcr rfl).elim
+  · exact f_syn_unacked_syn_acks L
 
 end
 

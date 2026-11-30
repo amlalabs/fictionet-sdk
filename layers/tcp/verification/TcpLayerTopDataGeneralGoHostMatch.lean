@@ -131,7 +131,8 @@ private theorem goSlice_fld_exhaust (f : Fld)
     (h55 : f ≠ .settings_sync) (h56 : f ≠ .urgent_sync) (h57 : f ≠ .last_send_rto)
     (h58 : f ≠ .kept_fin_backed) (h59 : f ≠ .tw_retransmit_clear) (h60 : f ≠ .settings_reads)
     (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) (hcubic : f ≠ .cubic_sync)
-    (h63 : f ≠ .syn_unacked_fin_sent) :
+    (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
+    (h65 : f ≠ .syn_unacked_syn_acks) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)
@@ -292,7 +293,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
       hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, urgentPost, frame⟩ := textFacts
-  obtain ⟨shape, _, _, backed⟩ := frame
+  obtain ⟨shape, _, _, backed, mark6⟩ := frame
   have stateText : text.state = c.state := by
     rw [shape]
     exact stage.2.2.2.1
@@ -570,7 +571,30 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   · subst f
     intro _ h _
     exact (hsyn_acked h).elim
+  by_cases hefin : f = .early_fin_below_edge
+  · subst f
+    intro _ hrf
+    obtain ⟨s_recv, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, s_fin, -⟩ := stage
+    have e6 : text.recv.edge = c.recv.edge := by
+      rw [shape]; dsimp only; rw [s_recv]
+    have f6 : text.recv.fin = c.recv.fin := by
+      rw [shape]; dsimp only; rw [s_recv]
+    rw [rowEq] at hrf ⊢
+    change text.recv.fin = false at hrf
+    change text.recv_cold.early_fin = seq.FAR ∨
+      (text.state ≠ .SynSent ∧ text.recv_cold.early_fin.val < text.recv.edge.val)
+    rw [f6] at hrf
+    rcases mark6 with m | m
+    · rw [m, s_fin]
+      rcases hmatch0.early_fin_below_edge hft hrf with h | ⟨_, h⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨(by rw [stateText]; exact hnss), (by rw [e6]; exact h)⟩
+    · exact Or.inl m
   by_cases hsyn_fin : f = .syn_unacked_fin_sent
+  · subst f
+    intro _ h _
+    exact (hsyn_acked h).elim
+  by_cases hsyn_acks : f = .syn_unacked_syn_acks
   · subst f
     intro _ h _
     exact (hsyn_acked h).elim
@@ -674,7 +698,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks).elim
 
 #print axioms go_slice_match_fields
 

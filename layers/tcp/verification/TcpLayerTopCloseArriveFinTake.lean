@@ -1204,7 +1204,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     ∃ c0 c' : conn.Conn B E,
       arrive.Conn.arrive_text iR iM eR eM c (finFree sg) bytes = ok c0 ∧
       TcpLayerTopDataProcText.ArriveTextOpenPost lwB lwE c c0 (finFree sg) bytes ∧
-      ¬ TcpLayerArrive.KeptFin c0 ∧
+      (¬ TcpLayerArrive.KeptFin c0 ∧ TcpLayerTopDataProcText.MarkerKept c c0) ∧
       arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c' ∧
       ((∃ x, arrive.Conn.arrive_fin iR iM eR eM x = ok c' ∧
           x.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
@@ -1244,7 +1244,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       (by rw [finFree_syn]; exact hsyn)
   have hfin0 : ((finFree sg).flags &&& arrive.FIN) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin _) (finFree_fin sg)
-  obtain ⟨c0, hrun0, hpost0, hnk0⟩ :=
+  obtain ⟨c0, hrun0, hpost0, hnk0, mark0⟩ :=
     TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c (finFree sg) bytes
       hstate hfresh hsyn0 hfin0 hwf_rx hinv_early hwin_le_rm hnext_le_edge hedge_lt hnot_at_next
       hseg hnk
@@ -1439,7 +1439,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     ⟨X, hts, hXn, hXlt, hXe, hXf, hXs, hXT, hBytes, hXK, hXu0, hXu1⟩
   · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hao hstate0
       hfresh0 hedge0 hst0 hle0 hedge_lt hnk0 hlen0 hfin hfit hwT hwF
-    refine ⟨c0, c', hrun0c, hpost0, hnk0, hlast Y whole c' hts hc', ?_⟩
+    refine ⟨c0, c', hrun0c, hpost0, ⟨hnk0, mark0⟩, hlast Y whole c' hts hc', ?_⟩
     rcases hcases with ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ | hB | ⟨hne, hheld⟩
     · exact Or.inl ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, textFrame_ack heq0 a9,
         by rw [a9]; exact bytes0, finTakeKeep_ack keep0 a9, Or.inl ⟨by rw [a9], by rw [a9]⟩⟩
@@ -1455,7 +1455,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       hXf (by omega)
     have hstateX : X.state = .Established ∨ X.state = .FinWait1 ∨ X.state = .FinWait2 := by
       rw [hXs]; exact hstate
-    refine ⟨c0, c', hrun0c, hpost0, hnk0,
+    refine ⟨c0, c', hrun0c, hpost0, ⟨hnk0, mark0⟩,
       hlast X true c' hts ((finStep_whole iR iM eR eM X sg pos hfin).trans htl), Or.inl ?_⟩
     exact ⟨X, hfr, hXn, hXlt, hXe, hXf, hXs,
       (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM _ _ hfr).1,

@@ -398,6 +398,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       our_syns_ws := matched.our_syns_ws
       path_room := matched.path_room
       crossing_offers := fun four => by rw [listening] at four; simp [HasFourTuple] at four
+      syn_unacked_syn_acks := fun four => by rw [listening] at four; simp [HasFourTuple] at four
       settings_sync := by
         simp only [conn.Conn.nagle, conn.Conn.keep_alive_ms, conn.Conn.user_timeout_ms,
           conn.Conn.tos, conn.Conn.hop_limit, sameSettings, sameOpen]
@@ -428,6 +429,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       ecn_sync := ?_
       owed_sync := ?_
       receive_mss_ok := ?_
+      early_fin_below_edge := ?_
       syn_unacked_fin_sent := ?_
       syn_unacked_no_text := ?_
       syn_ack_peer_sync := ?_

@@ -577,6 +577,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
          rfl, rfl, rfl, rfl,
          fun hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest⟩
       our_syns_ws := fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+      syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
       crossing_offers := fun _ _ hcr => by
         rw [hproto'] at hcr
         simp [crossingSyns, ourSyns, txs, Event.tx?] at hcr
@@ -672,6 +673,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         obtain rfl := List.mem_singleton.mp member
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
       receive_mss_ok := fun _ => h2_rmss
+      early_fin_below_edge := fun _ _ => Or.inl marker
       syn_unacked_fin_sent := fun _ _ closed => by
         rw [h1_st] at closed
         rcases closed with h | h <;> cases h

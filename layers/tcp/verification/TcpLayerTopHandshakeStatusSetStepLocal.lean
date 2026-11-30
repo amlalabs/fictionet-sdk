@@ -263,9 +263,14 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         owed_sync := fun hft r hr => by
           rw [hpres.ack_owed, hpres.recv, hpres.send]; exact hm0.owed_sync (hst_eq ▸ hft) r hr
         receive_mss_ok := fun hft => by rw [hpres.agreed]; exact hm0.receive_mss_ok (hst_eq ▸ hft)
+        early_fin_below_edge := fun hft hrf => by
+          simpa only [hpres.recv, hpres.recv_cold, hst_eq] using
+            hm0.early_fin_below_edge (hst_eq ▸ hft) (hpres.recv ▸ hrf)
         syn_unacked_fin_sent := fun hft huna hfw => by
           rw [hpres.send]
           exact hm0.syn_unacked_fin_sent (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)
+        syn_unacked_syn_acks := fun hft huna hns hnc => by
+          rw [hpres.agreed]; exact hm0.syn_unacked_syn_acks (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hns) hnc
         syn_unacked_no_text := fun hft huna hfw => by
           rw [hpres.send_buffer]
           exact hm0.syn_unacked_no_text (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)
