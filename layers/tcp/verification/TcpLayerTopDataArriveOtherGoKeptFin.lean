@@ -242,7 +242,7 @@ theorem est_adv_kept_join_reaction_ok
     (Or.inl hverd) hbytes hlift hadv htv hf hno_ent hcut q optUrg
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
-private theorem sat_unack_bounds (x : U8) :
+theorem sat_unack_bounds (x : U8) :
     x.val ≤ (core.num.U8.saturating_add x 1#u8).val ∧
       (core.num.U8.saturating_add x 1#u8).val ≤ x.val + 1 := by
   have cap : UScalar.max UScalarTy.U8 = 255 :=
