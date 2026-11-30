@@ -123,7 +123,7 @@ theorem rowRecords_tick_calm
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now
       (fun _ => a2) (by simpa [keepAliveDeadline, userTimeoutDeadline] using hidle) hI'
-    obtain ⟨row2, hstep, a', at', pt', wt', hack_s, _, _, hrow1⟩ := hcf rfl
+    obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, _, hrow1⟩ := hcf rfl
     subst hrow1
     have hI_fields :
         rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
@@ -158,13 +158,27 @@ theorem rowRecords_tick_calm
       rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
       · rfl
       · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    have i_per : rowI.timers.persist = row.timers.persist := by
+      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      · rfl
+      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have noRto : ¬ (rowI.timers.retransmit.val ≤ now.val ∧
         rowI.timers.retransmit.val < seq.FAR.val) := by
       rw [i_tret]; exact hret
     rw [ite_eq_right noRto] at hstep
     subst row2
     refine ⟨i_st, i_reop, by rw [i_now]; exact hle, fun inc hr0 => ?_⟩
-    refine rowRecords_of_same_fields (hhold := fun h => by rw [i_ecn]; exact h) hr0 i_st (by rw [i_now]; exact hle)
+    refine rowRecords_of_same_fields (hhold := fun h => by rw [i_ecn]; exact h)
+      (hsynTimers := fun o st => by
+        -- the calm tick stops or keeps the delayed ACK and the persist deadline
+        obtain ⟨a0, p0, q0⟩ := o (by rw [← i_st]; exact st)
+        refine ⟨?_, ?_, i_pu.trans q0⟩
+        · by_cases hd : rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val
+          · rw [ite_eq_left hd] at hack_s; exact hack_s.2
+          · rw [ite_eq_right hd] at hack_s; exact hack_s.2.trans (i_tack.trans a0)
+        · split at hpers_s
+          · exact hpers_s
+          · exact hpers_s.trans (i_per.trans p0)) hr0 i_st (by rw [i_now]; exact hle)
       i_send i_cong i_sc i_ret i_karn i_rtt i_ls i_ag i_ends i_ka i_pu
       (congrArg (·.enabled) i_ecn) (congrArg (·.ece_owed) i_ecn) i_chal i_pa i_recv i_rc i_sack
       (fun hss => ?_) (fun hss => ?_) i_open (congrArg (·.from_tw) i_reop)

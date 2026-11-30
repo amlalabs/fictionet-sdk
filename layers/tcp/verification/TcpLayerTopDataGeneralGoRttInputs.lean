@@ -433,9 +433,9 @@ theorem karn_covered_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   intro off cleared wasActive
   obtain ⟨frame, -, -, -, -, marker, stamps⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom
-      hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes
+      hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   obtain ⟨ackMax, -, -, -, -, -, -, -, agreed, -⟩ :=
-    TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback lwB lwE env hest hgo hlift hadv frame
+    TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback lwB lwE env (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hgo hlift hadv frame
   have offBefore : c.agreed.stamps = .Off := by rw [← agreed, ← stamps]; exact off
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]

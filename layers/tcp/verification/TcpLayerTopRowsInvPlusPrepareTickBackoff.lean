@@ -279,7 +279,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   have slot := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present
   obtain ⟨four, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hrto_run, _, _, _, hrow_eq,
-    karn, hdeadline, _, _, unaSince, _, _, _, keptAck, _, _, _, ecn, congestion, loss,
+    karn, hdeadline, _, _, unaSince, _, _, ackOr, keptAck, _, _, _, ecn, congestion, loss,
     fields, owes, handled, kept⟩ :=
     TcpLayerTopTimersTickRtoShape.tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -623,7 +623,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val heq.symm)
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
-        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil])
+        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist])
         (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
@@ -669,6 +669,20 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         exact TcpLayerTopRowReads.seatReads_of_sent hmax_ne_iss_row
       case isn_due_passive =>
         exact TcpLayerTopRowReads.isnDuePassive_of_sent hmax_ne_iss_row
+      case syn_recv_unheld =>
+        exact TcpLayerTopRowReads.synRecvUnheld_of_clear ecn.2.1
+      case syn_timers_quiet =>
+        -- the expiry stops or keeps the delayed ACK, keeps the probes, and arms persist only
+        -- once the SYN is acknowledged
+        intro st
+        have sr : r.state = .SynSent ∨ r.state = .SynReceived := state ▸ st
+        obtain ⟨a0, p0, q0⟩ := hrd0.syn_timers_quiet sr
+        refine ⟨ackOr.elim id (fun e => e.trans a0), ?_,
+          (kept .probesUnanswered (by decide)).trans q0⟩
+        rcases fields.persist_eq with far | ⟨_, ne⟩ | same
+        · exact far
+        · exact absurd ((rows.1.syn_una_iss_sync i r present four).1 sr) ne
+        · exact same.trans p0
       case syn_recv_fresh =>
         have hold := hrd0.syn_recv_fresh
         -- RFC 6298 section 5.5: the backoff keeps SMSS, leaves timeout recovery or none,

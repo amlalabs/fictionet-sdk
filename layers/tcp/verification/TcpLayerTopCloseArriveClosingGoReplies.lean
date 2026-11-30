@@ -35,9 +35,6 @@ log `procInc inc (.received x m :: es)`:
   read against the log with the receive appended (`zwp_of_probeSync`) once
   our SYN is acknowledged, and both sides false while SND.UNA = ISS.
 * `noSynAck_of_synAcked`: `hnoSynAck` once ISS < SND.UNA <= SND.NXT.
-* `ackedStreamOffset_eq_of_finSent`: the acknowledged stream offset of a log
-  whose FIN is sent and not acknowledged, SND.UNA - ISS - 1 (the sibling of
-  `TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin`).
 * `close_go_urgent_sync`: `urgent_sync`, our FIN queued or in flight.
 -/
 
@@ -474,74 +471,6 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- **The acknowledged stream offset of a record whose row has sent its FIN,
-not yet acknowledged**: SND.UNA - ISS - 1 once the SYN is acknowledged, the
-sibling of `TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin`. The FIN sits
-just past the text (`hat`, RFC 9293 section 3.10.4: "queue this until all
-preceding SENDs have been segmentized, then form a FIN segment") and SND.MAX
-just past the FIN (`hmax`); the log's SND.NXT is ISS + 1 + the octets sent
-+ 1, so its SND.UNA, read against SND.MAX, is ISS + (SND.UNA - ISS). -/
-theorem ackedStreamOffset_eq_of_finSent
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {last : Inc Msg} {net : Network}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      last.agreed (entries last.log) last.start.isReopened)
-    (hm : RowMatchesInc lwB lwE l nm row last)
-    (hft : HasFourTuple row.state) {at' : U64} (hfin : row.send.fin = .Sent at')
-    (hsa : row.send.iss.val < row.send.una.val)
-    (hunacked : row.send.una.val ≤ at'.val)
-    (hat : at'.val = textStart row + row.send_buffer.len.val)
-    (hmax : at'.val + 1 = row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826) :
-    ackedStreamOffset last.agreed last.proto = row.send.una.val - (row.send.iss.val + 1) := by
-  have hofin : ourFinSeq last.proto = some (UInt32.ofNat at'.val) := (hm.fin_sent_iff hft).1 at' hfin
-  have hts : textStart row = row.send.una.val := by unfold textStart; omega
-  have hwr := hm.written_eq hft
-  rw [Nat.max_eq_left (by omega : textStart row ≤ row.send.max.val)] at hwr
-  have hsb : (sendStream (entries last.log)).length =
-      textStart row - (row.send.iss.val + 1) + row.send_buffer.len.val := by
-    have h0 := (hm.send_buf_bytes hft).1
-    rw [hfin] at h0
-    simpa only [show ¬ at'.val < row.send.una.val by omega, ↓reduceIte, Nat.sub_zero] using h0
-  have hwr_eq : written (entries last.log) = (sendStream (entries last.log)).length := rfl
-  have hlp : proj (entries last.log) = last.proto := rfl
-  have hss := hm.snd_sync hft (by omega)
-  dsimp only at hss
-  rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries last.log)
-      htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
-    ⟨hiss0, -, -, -⟩ | ⟨s, U, -, hi, hU⟩
-  · rw [hlp] at hiss0
-    have h1 := hss.1
-    rw [hiss0] at h1
-    cases h1
-  · rw [hlp] at hi hU
-    have hnxt_eq : (sndState last.agreed last.proto).nxt =
-        s + UInt32.ofNat (1 + sentNew last.agreed (entries last.log) + 1) := by
-      have := hi.nxt; rw [hofin] at this; simpa using this
-    have huLe : U ≤ 1 + sentNew last.agreed (entries last.log) + 1 := by
-      have := hi.uLe; rw [hofin] at this; simpa using this
-    have hspan := hi.span
-    have hdiff_sub : ((sndState last.agreed last.proto).nxt -
-        (sndState last.agreed last.proto).una).toNat =
-        1 + sentNew last.agreed (entries last.log) + 1 - U := by
-      rw [hnxt_eq, hi.una]
-      exact TcpProtoSpec.SendStream.sub_pos_le s huLe (by omega)
-    have hdiff_row : ((sndState last.agreed last.proto).nxt -
-        (sndState last.agreed last.proto).una).toNat = row.send.max.val - row.send.una.val := by
-      rw [hss.2.2.1, hss.2.1, UInt32.toNat_sub, TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32]
-      have h1 : row.send.max.val % 4294967296 =
-          (row.send.una.val + (row.send.max.val - row.send.una.val)) % 4294967296 := by
-        congr 1; omega
-      omega
-    have hU_val : U = row.send.una.val - row.send.iss.val := by omega
-    have hsyn : (sndState last.agreed last.proto).synAcked = true := by
-      rw [hss.2.2.2.1]; exact decide_eq_true hsa
-    rw [hsyn] at hU
-    simp only [↓reduceIte] at hU
-    omega
-
-#print axioms ackedStreamOffset_eq_of_finSent
 
 /-- **`urgent_sync` of the processed CLOSING or LAST-ACK row**, our FIN queued
 or sent and not acknowledged (RFC 9293 section 3.7.5: the urgent pointer
@@ -600,7 +529,7 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       cases hf : c.send.fin with
       | Sent at' =>
         obtain ⟨hua, hmx⟩ := hfin_flight at' hf
-        exact ackedStreamOffset_eq_of_finSent lwB lwE htr hm hft hf hiu hua ((hfinpos at' hf).1 hua)
+        exact TcpLayerTopDataSend.ackedStreamOffset_eq_of_finSent lwB lwE htr hm hft hf hiu hua ((hfinpos at' hf).1 hua)
           hmx env.flight_le
       | None =>
         have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inl hf)

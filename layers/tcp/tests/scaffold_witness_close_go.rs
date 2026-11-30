@@ -1056,16 +1056,14 @@ fn class_b_ece_in_fast_recovery_is_no_cut() {
 }
 
 /// `classS_cut_out`: ECN agreed, SND.UNA = ISS in CLOSING (the class S row of
-/// `class_s_ack_of_our_syn_in_closing`), before the retransmission timeout:
-/// the reduced window starts at 0, so an ECN-Echo on an ACK of nothing (ISS),
-/// of the SYN (ISS + 1) or of SYN and FIN (ISS + 2, TIME-WAIT) cuts once:
-/// CWR owed, reduced_until to the data end (SND.MAX - 1 = ISS + 1, the FIN
-/// sent), cwnd not above the old one and at least one SMSS, ssthresh not
-/// raised, no fast recovery. A second ECN-Echo on the same window (ISS + 1)
-/// is no cut. After the timeout the reduced window is SND.MAX, so an
-/// ECN-Echo there is no cut (eceCut false: class S without a cut).
+/// `class_s_ack_of_our_syn_in_closing`), before and after the retransmission
+/// timeout: an ECN-Echo on an ACK of nothing (ISS), of the SYN (ISS + 1) or of
+/// SYN and FIN (ISS + 2, TIME-WAIT) is no cut. `handle_ece` runs before
+/// SND.UNA moves, while SND.UNA = ISS, and nothing we sent before our SYN was
+/// acknowledged was ECN-Capable (RFC 3168 section 6.1.1): no CWR owed,
+/// reduced_until, cwnd and ssthresh kept, no fast recovery.
 #[test]
-fn class_s_ece_at_iss_cuts_once() {
+fn class_s_ece_at_iss_never_cuts() {
     for after_rto in [false, true] {
         for k in 0..3u64 {
             let (mut b, iss, seq, now) = closing_at_iss(true, after_rto);
@@ -1088,43 +1086,13 @@ fn class_s_ece_at_iss_cuts_once() {
             assert_eq!(after.inc.send.una, iss + k, "{l}");
             let (g0, g) = (r.congestion, after.inc.congestion);
             assert_ne!(g.recovery, Recovery::Fast, "{l}");
-            assert!(g.ssthresh <= g0.ssthresh, "{l}");
-            assert!(g.cwnd >= g.mss, "{l}");
-            if after_rto {
-                assert_eq!(r.ecn.reduced_until, r.send.max, "{l}: timeout marker");
-                assert_eq!(
-                    after.inc.ecn.reduced_until, r.ecn.reduced_until,
-                    "{l}: no cut"
-                );
-                assert_eq!(g.ssthresh, g0.ssthresh, "{l}");
-                continue;
-            }
-            assert!(
-                r.ecn.reduced_until <= r.send.una && r.ecn.reduced_until < iss + 1,
-                "{l}: guard fails before the ACK"
+            assert_eq!(after.inc.ecn.cwr_owed, r.ecn.cwr_owed, "{l}: no cut");
+            assert_eq!(
+                after.inc.ecn.reduced_until, r.ecn.reduced_until,
+                "{l}: no cut"
             );
-            assert!(after.inc.ecn.cwr_owed && !r.ecn.cwr_owed, "{l}: the cut");
-            assert_eq!(after.inc.ecn.reduced_until, iss + 1, "{l}: data end");
-            assert!(g.cwnd <= g0.cwnd, "{l}");
-            if k < 2 {
-                let _ = drain(&mut b, now);
-                let mid = snap(&b);
-                let _ = b.take(
-                    &A_TO_B,
-                    &peer(seq, wire(iss + 1), F_ACK | F_ECE),
-                    Syns::Taken,
-                    now + 1,
-                );
-                let again = snap(&b);
-                assert_eq!(
-                    again.inc.ecn.reduced_until, mid.inc.ecn.reduced_until,
-                    "{l}: one cut per window"
-                );
-                assert_eq!(
-                    again.inc.congestion.ssthresh, mid.inc.congestion.ssthresh,
-                    "{l}"
-                );
-            }
+            assert_eq!(g.ssthresh, g0.ssthresh, "{l}");
+            assert!(g.cwnd >= g0.cwnd, "{l}");
         }
     }
 }

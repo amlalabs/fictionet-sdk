@@ -9,7 +9,6 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
@@ -130,35 +129,24 @@ def user.Conn.consume
     let i2 ← 2#u64 * offered
     if i2 <= cap
     then
-      let room ←
-        conn.Conn.room coreconvertAsRefBSliceU8Inst
+      let next ←
+        conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           { self1 with incarnation := { self1.incarnation with state := s } }
-      let i3 ← room >>> self1.incarnation.agreed.receive_shift
+      let i3 ← next >>> self1.incarnation.agreed.receive_shift
       let i4 ← seq.min64 i3 65535#u64
       let scaled ← i4 <<< self1.incarnation.agreed.receive_shift
       if scaled > offered
       then
-        let i5 ←
-          conn.Conn.update_step coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self1 with incarnation := { self1.incarnation with state := s } }
-        let i6 ← offered + i5
-        if room >= i6
-        then
-          ok
-            {
-              self1
-                with
-                incarnation :=
-                  { self1.incarnation with state := s, ack_owed := true },
-                owes := true
-            }
-        else
-          ok
-            { self1 with incarnation := { self1.incarnation with state := s } }
+        ok
+          {
+            self1
+              with
+              incarnation :=
+                { self1.incarnation with state := s, ack_owed := true },
+              owes := true
+          }
       else
         ok { self1 with incarnation := { self1.incarnation with state := s } }
     else ok { self1 with incarnation := { self1.incarnation with state := s } }

@@ -210,7 +210,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
-    hkarn_false, hdeadline, _, _, huna_since, _, _, _, hack_mono, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, _, _, hackOr, hack_mono, _, _, _,
     hecn, hcong, hlossWin, fields, _, hack_or_owed, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -417,6 +417,19 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
     case isn_due_passive =>
       exact TcpLayerTopRowReads.isnDuePassive_of_sent
         (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)
+    case syn_recv_unheld =>
+      exact TcpLayerTopRowReads.synRecvUnheld_of_clear hecn.2.1
+    case syn_timers_quiet =>
+      -- the SYN,ACK expiry stops or keeps the delayed ACK, keeps the probes, and arms persist
+      -- only once the SYN is acknowledged
+      intro _
+      obtain ⟨ack0, per0, prb0⟩ := old.2.1.syn_timers_quiet (Or.inr hsr)
+      refine ⟨hackOr.elim id (fun e => e.trans ack0), ?_,
+        (keptParts .probesUnanswered (by decide)).trans prb0⟩
+      rcases fields.persist_eq with far | ⟨_, ne⟩ | same
+      · exact far
+      · exact absurd hunaEqIss ne
+      · exact same.trans per0
     case syn_recv_fresh =>
       exact fun _ => by
         have h0 := old.2.1.syn_recv_fresh hsr

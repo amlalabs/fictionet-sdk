@@ -416,6 +416,25 @@ def IsnDuePassive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
     row.isn = .Due →
     row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true
 
+/-- A SYN-RECEIVED row holds no new data for an ECN timer (RFC 3168 section 6.1.2):
+only `handle_ece` sets the hold, in `accept_ack` (src/arrive.rs), which a SYN-RECEIVED
+row reaches only after `ack_of_syn` has moved it out of SYN-RECEIVED; `accept_syn`
+opens LISTEN's row with the hold clear, the TIME-WAIT reopen clears the ECN state,
+and SYN-SENT never holds (`SynSentFresh.hold_clear`). -/
+def SynRecvUnheld {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → row.ecn.timer_hold = false
+
+/-- A row whose SYN or SYN,ACK handshake is open runs no delayed-ACK or persist timer and has
+no keep-alive probe unanswered: `start_sending` (`connect`, `accept_syn`) stops every timer and
+`start_idle` zeroes the probes; only `text_taken_delayed` arms the delayed ACK (ESTABLISHED and
+the FIN-WAITs), `arm_persist` runs only for a `Planned::Held` plan (never in SYN-SENT or
+SYN-RECEIVED), `Conn::sent` arms persist only at SND.NXT = SND.UNA, where these states send
+their SYN or SYN,ACK, `expire` arms it only once the SYN is acknowledged, and `idle_sent`
+counts a probe only below SND.NXT, where these states send nothing (src/output.rs). -/
+def SynTimersQuiet {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynSent ∨ row.state = .SynReceived →
+    row.timers.ack = seq.FAR ∧ row.timers.persist = seq.FAR ∧ row.probes_unanswered = 0#u8
+
 /-- Outside an ECN timer hold, a four-tuple row with data outstanding has its
 retransmission timer armed, or a clock at which arming the timer saturates at
 FAR (`now.saturating_add(rto)`, with the RTO floor of 1 s). -/
@@ -555,6 +574,8 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   syn_sent_timeout : SynSentTimeoutCwnd row
   mss_pos : MssPos row
   fast_recover_lt_ru : FastRecoverLtRu row
+  syn_recv_unheld : SynRecvUnheld row
+  syn_timers_quiet : SynTimersQuiet row
 
 section
 variable {Bf Rn : Type}
@@ -594,6 +615,9 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   seat_reads st := absurd (show HasFourTuple row.state by
     rcases st with st | st <;> rw [st] <;> trivial) h
   isn_due_passive st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  syn_recv_unheld st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  syn_timers_quiet st := absurd (show HasFourTuple row.state by
+    rcases st with st | st <;> rw [st] <;> trivial) h
   syn_recv_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   rto_armed four := absurd four h
   syn_recv_lost st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
@@ -958,6 +982,46 @@ theorem seatReads_of_armed {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
   rw [max, iss] at hm
   rw [isn] at due
   exact absurd hm (seated due st)
+
+/-! ## `syn_recv_unheld` -/
+
+theorem synRecvUnheld_of_state {row : conn.Conn Bf Rn} (h : row.state ≠ .SynReceived) :
+    SynRecvUnheld row := fun st => absurd st h
+
+theorem synRecvUnheld_of_clear {row : conn.Conn Bf Rn} (h : row.ecn.timer_hold = false) :
+    SynRecvUnheld row := fun _ => h
+
+/-- A step that keeps the state and the hold. -/
+theorem synRecvUnheld_of_same {row row' : conn.Conn Bf Rn} (old : SynRecvUnheld row)
+    (state : row'.state = row.state) (hold : row'.ecn.timer_hold = row.ecn.timer_hold) :
+    SynRecvUnheld row' := fun st => by
+  rw [hold]; exact old (state ▸ st)
+
+/-- A step that keeps the state and only clears the hold. -/
+theorem synRecvUnheld_of_mono {row row' : conn.Conn Bf Rn} (old : SynRecvUnheld row)
+    (state : row'.state = row.state)
+    (hold : row'.ecn.timer_hold = true → row.ecn.timer_hold = true) :
+    SynRecvUnheld row' := fun st => by
+  cases h : row'.ecn.timer_hold
+  · rfl
+  · have := old (state ▸ st); rw [hold h] at this; cases this
+
+/-! ## `syn_timers_quiet` -/
+
+theorem synTimersQuiet_of_state {row : conn.Conn Bf Rn}
+    (h : row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) : SynTimersQuiet row :=
+  fun st => by rcases st with st | st; exact absurd st h.1; exact absurd st h.2
+
+theorem synTimersQuiet_of_vals {row : conn.Conn Bf Rn} (ack : row.timers.ack = seq.FAR)
+    (persist : row.timers.persist = seq.FAR) (probes : row.probes_unanswered = 0#u8) :
+    SynTimersQuiet row := fun _ => ⟨ack, persist, probes⟩
+
+/-- A step that keeps the state, the delayed-ACK and persist deadlines and the probes. -/
+theorem synTimersQuiet_of_same {row row' : conn.Conn Bf Rn} (old : SynTimersQuiet row)
+    (state : row'.state = row.state) (ack : row'.timers.ack = row.timers.ack)
+    (persist : row'.timers.persist = row.timers.persist)
+    (probes : row'.probes_unanswered = row.probes_unanswered) : SynTimersQuiet row' := fun st => by
+  rw [ack, persist, probes]; exact old (state ▸ st)
 
 /-! ## `isn_due_passive` -/
 
@@ -2730,6 +2794,7 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.seatReads_of_armed
 #print axioms TcpLayerTopRowReads.seatReads_of_not_four
 #print axioms TcpLayerTopRowReads.isnDuePassive_of_same
+#print axioms TcpLayerTopRowReads.synRecvUnheld_of_same
 #print axioms TcpLayerTopRowReads.synRecvFresh_of_same
 #print axioms TcpLayerTopRowReads.synRecvFresh_of_kept
 #print axioms TcpLayerTopRowReads.rtoArmed_of_mono

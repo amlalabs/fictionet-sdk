@@ -185,7 +185,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       ((burstEs t o u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++
         pinReaction c c2 c' ack sg c.now.val).filter Entry.isCongestion).length ≤ 1 :=
     fun hcc hiu' hact _ _ _ => pin_single (fun hA hE => by
-      have h0 := peerFin_adv_entry_epoch hR hcs_nm hmatch0 env hopen hiu' hgo hlift hA hE
+      have h0 := peerFin_adv_entry_epoch hR hcs_nm hmatch0 env (open_data_state6 hopen) hiu' hgo hlift hA hE
       rw [← hcc, hact] at h0
       cases h0)
   generalize pinReaction c c2 c' ack sg c.now.val = rs at hstep hcong' hrs hrs_nortt hpin hpinE hsingle0
@@ -247,7 +247,7 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   -- The ACK stage's sample and Karn marker, kept by the `<FIN>` tail (`FinTailKeep`).
   obtain ⟨-, -, -, -, -, -, -, -, hagr2, -, hobs⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback (row := c2)
-      (bufLaw laws) (runsLaw laws) env hest hgo hlift hadv rfl
+      (bufLaw laws) (runsLaw laws) env (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hgo hlift hadv rfl
   -- `rto_sync`: the run's own sample (`rttOf`), then reactions without a sample
   -- (`advancing_ack_rto_sync`); the containment is the old row's `RowRecovery.rto_est_sync`.
   obtain ⟨hrto', hrtoEst'⟩ : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
