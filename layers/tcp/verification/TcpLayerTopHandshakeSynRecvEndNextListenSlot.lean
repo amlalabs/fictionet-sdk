@@ -7,6 +7,8 @@ import TcpLayerTopCloseReports
 import TcpLayerTopDataRfcReactTrace
 import TcpLayerTopTimersTickReturnReads
 import TcpLayerTopTimersTickReads
+import TcpLayerTopRecoverableEndpointFinish
+import TcpLayerTopRecoverableTags
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the step's facts
 

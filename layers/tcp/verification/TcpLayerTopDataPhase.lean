@@ -1,6 +1,6 @@
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopDataArrivePrep
-import TcpLayerTopDataGeneralGoSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsHost
 import TcpLayerTopDataPhaseSelect
 import TcpLayerTopDataTakeFast
 import TcpLayerTopDataRecv
@@ -203,6 +203,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
     (hmay : eceCut c sg → ecnMayMark inc.proto = true)
     -- the quiet branch: no SACK entry into fast recovery, and the round count kept
     (hrecKept : c2.congestion.recovery = c.congestion.recovery)
+    (hcwL : c.congestion.cwnd.val ≤ 1073725440)
     (hsentKept : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hstep : ∀ q (optUrg : Option Nat),
       TcpLayerTopDataGeneralGoReact.ReactionStep config.receive_bytes key (TcpSegmentRfc.netOf netR)
@@ -260,7 +261,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
       hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet hfar hroute hgo hrun
       hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
       (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
-      hce_back hnet m hlocal hret samp hsamp hfits hfresh (fun _ => hquietc) hmay hrecKept hsentKept hstep
+      hce_back hnet m hlocal hret samp hsamp hfits hfresh (fun _ => hquietc) hmay hrecKept hcwL hsentKept hstep
       hx hinc' hl' hb hlatch hoff hclock halive hretrans hrtimer_armed contained
   exact ⟨at_, _, _, take, by simpa only [prelude, ↓reduceIte, List.append_nil] using related,
     atTime, by simpa only [prelude, ↓reduceIte, List.append_nil, t, r] using onTime⟩

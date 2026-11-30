@@ -1,5 +1,5 @@
 import FictionetProtoIp
-import IpProtoSpec
+import Ip.Facts.ProtoSpec
 
 /-! # The contents of the IPv4 options against RFC 791 3.1
 

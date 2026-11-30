@@ -2,7 +2,7 @@ import TcpLayerTopDataGeneralPredictedOpen
 import TcpLayerTopDataGeneralPredictedOpenAck
 import TcpLayerTopDataGeneralPredicted
 import TcpLayerTopDataTakeFastDecode
-import TcpLayerTopCloseArriveUnaSpec
+import TcpLayerTopCloseArriveUnaSpecInner
 import TcpLayerTopDataArriveText
 
 /-! # `Tcp::take`'s header-predicted writers write `arrive_open`'s row (`TcpLayerTopDataTakeFastRow`)
@@ -304,6 +304,7 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
                   incarnation.idle := i17,
                   incarnation.has_rx_ack_window := true,
                   incarnation.last_rx_ack_window := window,
+                  recovery_exit := none,
                   now := i35,
                   incarnation.agreed := a,
                   incarnation.send :=
@@ -460,10 +461,10 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-      { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw } }
+      { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw }, recovery_exit := none }
       c1.recv.next c1.send.una off = ok y := by
     rw [← update_window_eq_scaled _ _ _ _
-      { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw } }
+      { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw }, recovery_exit := none }
       _ _ off seg.window hoff]; exact hy
   have hupd := update_window_scaled_recv_buffer _ _ _ _ _ _ r _ _ _ hupd_g
   refine bind_ok_of _ (ite_ok _ _) ?_
@@ -736,7 +737,7 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
         -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
         -, -, -, -, -, -, -, hrep, -⟩ :=
       TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec _ _ _ _ lwB lwE
-        { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw } }
+        { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw }, recovery_exit := none }
         ack seg.stamps false (by rw [hc1]; exact hcms) (by rw [hc1]; exact hsend_buf)
         (by rw [hc1]; exact hsacked) (by rw [hc1]; exact hiss_lo)
         (by rw [hc1]; show row.send.iss.val < seq.LIMIT.val; omega)

@@ -1,6 +1,7 @@
 import IpLayerV4Base
 import IpLayerV6Icmp
-import IpIcmpExtRecvWitnesses
+import Ip.Witnesses.Icmp6Report
+import Ip.Witnesses.WireSpec
 
 /-! # The IP layer hands an ICMP error with an RFC 4884 extension to UDP
 

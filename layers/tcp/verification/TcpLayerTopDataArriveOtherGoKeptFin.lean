@@ -1,6 +1,12 @@
 import TcpLayerTopCloseArriveClosingGoSyn
 import TcpLayerTopCloseArriveClosingGoTiming
-import TcpLayerTopCloseArrivePeerFinResidual
+import TcpLayerTopCloseArrivePeerFinResidualTimers
+import TcpLayerTopCloseArrivePeerFinResidualRowMatch
+import TcpLayerTopCloseArrivePeerFinResidualEcn
+import TcpLayerTopCloseArrivePeerFinResidualBareFields
+import TcpLayerTopCloseArrivePeerFinResidualAdvAck
+import TcpLayerTopCloseArrivePeerFinResidualLeafFields
+import TcpLayerTopDataGeneralGoHostKeptJoin
 
 /-! # Text that reaches a retained FIN on an ESTABLISHED row (`TcpLayerTopDataArriveOtherGoKeptFin`)
 
@@ -344,14 +350,14 @@ theorem kept_join_step
   obtain ⟨hc5shape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a (fun h => hc5b (fun hc => h hA hc))
-  obtain ⟨hkeep, -⟩ := TcpLayerTopDataGeneralGo.go_stage_rx (bufLaw laws) (runsLaw laws) env hest
-    hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
+  obtain ⟨hkeep, -⟩ := TcpLayerTopDataGeneralGo.go_stage_rx (bufLaw laws) (runsLaw laws) env (Or.inl hest)
+    hgo (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, stageSig, -, h5st, -, -, -, -, stageRep, -, -, -, -, -, -, -, -,
     stageRing, stageRuns, stageFin, -⟩ := hkeep
   obtain ⟨closed, consumed, next6, empty6, edge6, irs6, owed6, -, -, -, -, -, beforeFin, received,
     ring6, afterFin, finish, atFin, shapeBefore, _, _, shape6, -, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin (bufLaw laws) (runsLaw laws)
-      h5recv h5st stageRing stageRuns stageFin
+      h5recv (h5st.trans hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask (bufLaw laws) (runsLaw laws) env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf.1 hwf.2.2.2.2.2.2.2.1 hedge' hrfin hkept lifted textLifted inOrder newText hfin0
@@ -366,7 +372,7 @@ theorem kept_join_step
     (congrArg (fun x : conn.Conn Bf Rn => x.recv.fin) bfShape).trans
       (by change c5.recv.fin = false; rw [h5recv]; exact hrfin)
   have bfState : beforeFin.state = .Established :=
-    (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact h5st)
+    (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact h5st.trans hest)
   obtain ⟨af, afRun, -, afSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -663,14 +669,14 @@ theorem kept_join_timers
     rw [h5pr, h4pr]
     exact (alive_heard_probes_unanswered (mem := mem) hc3).1 (hidle2.trans hon0)
   -- The text stage takes the retained FIN (`go_text_stage_joins_retained_fin`).
-  obtain ⟨hkeep, -⟩ := TcpLayerTopDataGeneralGo.go_stage_rx (bufLaw laws) (runsLaw laws) env hest
-    hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
+  obtain ⟨hkeep, -⟩ := TcpLayerTopDataGeneralGo.go_stage_rx (bufLaw laws) (runsLaw laws) env (Or.inl hest)
+    hgo (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -,
     stageRing, stageRuns, stageFin, -⟩ := hkeep
   obtain ⟨closed, -, -, -, -, -, owed6, -, -, -, -, -, beforeFin, -, -, afterFin, finish, atFin,
     shapeBefore, _, tm, shape6, tmRt, tmTw, tmP, tmI, tmWake⟩ :=
     TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin (bufLaw laws) (runsLaw laws)
-      h5recv h5st stageRing stageRuns stageFin
+      h5recv (h5st.trans hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask (bufLaw laws) (runsLaw laws) env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf.1 hwf.2.2.2.2.2.2.2.1 hedge' hrfin hkept lifted textLifted inOrder newText hfin0
@@ -685,7 +691,7 @@ theorem kept_join_timers
     (congrArg (fun x : conn.Conn Bf Rn => x.recv.fin) bfShape).trans
       (by change c5.recv.fin = false; rw [h5recv]; exact hrfin)
   have bfState : beforeFin.state = .Established :=
-    (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact h5st)
+    (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact h5st.trans hest)
   have hidB : beforeFin.idle = c5.idle :=
     (congrArg (fun x : conn.Conn Bf Rn => x.idle) bfShape).trans rfl
   -- `arrive_fin` on ESTABLISHED: CLOSE-WAIT, idle Off kept, idle On rearmed.
@@ -1491,7 +1497,8 @@ theorem peerFin_est_kept_adv_procRowOk
     intro hft' hlt
     have h0 := peerFin_bare_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hcs_nm hmatch0 env
       (Or.inl hest) hiu hseg hsyn hack rfl rfl hgo htk.send hft' hlt
-    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+      TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
     exact h0
   have huna_rx : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
     have h1 := (hsnd (by rw [hcw_st]; trivial) (by rw [g_iss, g_max]; exact hiss_max)).2.1
@@ -1622,7 +1629,8 @@ theorem peerFin_est_kept_adv_procRowOk
       dsimp only [Fld.holds] at hsnd ⊢
       intro h1 h2
       have h := hsnd h1 h2
-      rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes] at h
+      rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+        TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes] at h
     have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw' hiu' hum'
     exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp (bufLaw laws) (runsLaw laws) env.state
       env.cold env.send_buf env.sacked env.iss_lo
@@ -1678,9 +1686,13 @@ theorem peerFin_est_kept_adv_procRowOk
     rw [hes_eq] at hrto0
     rw [hes_eq]
     exact peerFin_adv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
+      (hfiniss := hrec.2.1.fin_past_iss)
+      (hcv := by show c'.congestion.cwnd.val = _; rw [htk.congestion])
+      (hfinmax := TcpLayerTopCloseArrivePeerFinResidual.open_fin_lt_max hR hRows hslot hcs_nm hmatch0
+        hrec.2.1.recv_fin_state env.state)
       env hmatch0 (Or.inl hest) hseg hsyn hgo (fun _ => hc2tw) htk.agreed htk.send htk.rtt htail
       (fun _ => hrt_k) (Or.inl hiu) rfl rfl rfl hlift hadv huna_rx hrb.ecn_off_quiet
-      hrb.ecn_may_mark hrto0 hno_ent
+      hrb.ecn_may_mark hrto0 hno_ent (by rw [hcw_st]; intro h0; cases h0)
   have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     obtain ⟨tailCong, tailSend, -⟩ :=
@@ -1741,7 +1753,7 @@ theorem peerFin_est_kept_adv_procRowOk
       exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
-    (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
+    (fun _ _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1
@@ -1788,7 +1800,7 @@ theorem otherGoKeptJoinAdv : OtherGoKeptStepOf @KeptJoinSlice := by
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
-    hlift hclk _ _ _ _ _ _ _ _ _ _ _ _
+    hlift _ hclk _ _ _ _ _ _ _ _ _ _ _ _
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c

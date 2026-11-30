@@ -1072,6 +1072,7 @@ def Tcp.take
                                         max_window := i37, fin := f
                                     }
                               },
+                            recovery_exit := none,
                             now := i35,
                             recv_buffer := r
                         } row.incarnation.recv.next row.incarnation.send.una

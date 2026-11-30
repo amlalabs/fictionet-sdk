@@ -1,5 +1,5 @@
 import DnsEncBackWalk
-import DnsProfiles
+import Dns.Facts.Profiles
 
 /-! # The encoder's pass over RDATA, read backwards, per format
 

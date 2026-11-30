@@ -1278,6 +1278,28 @@ private theorem reopen_row_settings
   · intro enabled
     exact (congrArg (fun settings => settings.keepAlive.2) configuredRead).trans (keepMs enabled)
 
+/-- The log a TIME-WAIT reopen carries (the old settings calls and the new `<SYN>`) records no
+congestion window reduction (RFC 3168 section 6.1.2): settings calls and a receive are none of
+the reduction entries `lastReductionOffset` scans for. -/
+private theorem reopenCarried_lastReductionOffset {M : Type} (a : Agreed) (old : List (Ev M))
+    (y : Rx) (m : RecvMore) :
+    lastReductionOffset a (entries (reopenCarried old y m)) = none := by
+  rw [reopenCarried_entries, TcpLayerTopCloseArriveTwRfc.lastReductionOffset_snoc_received]
+  have settingsOnly : ∀ q : List (Entry M), (∀ e ∈ q, e.setting = true) →
+      lastReductionOffset a q = none := by
+    intro q hq
+    induction q using List.reverseRecOn with
+    | nil => rfl
+    | append_singleton q e ih =>
+      have he : e.setting = true := hq e (by simp)
+      unfold lastReductionOffset
+      rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+      simp only [List.foldl_cons, List.foldl_nil]
+      cases e with
+      | user t c => exact ih (fun x hx => hq x (List.mem_append_left _ hx))
+      | _ => simp [Entry.setting] at he
+  exact settingsOnly _ (fun e he => (List.mem_filter.mp he).2)
+
 private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1315,6 +1337,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     (hflags : segSpec.header.flags = Flags.ofNat seg.flags.val)
     (hrep : TcpSegmentRfc.Rep decoded.options segSpec.options)
     (hseq_eq : segSpec.header.seq = UInt32.ofNat seg.seq.val)
+    (hwin_eq : segSpec.header.window = UInt16.ofNat seg.window.val)
     (hno_new : NoPendingEndpointObligations (Message := Msg) tcpEndpointConfig aNew
       (entries (reopenCarried inc.log y_syn m)) true)
     (howed_new : owedReplies aNew [.received y_syn] = [.synAck])
@@ -1375,6 +1398,14 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     rw [hcyc]
     simp only [UInt32.toNat_add, UInt32.toNat_ofNat]
     change (4294967296 + seg.seq.val + 1) % 2 ^ 32 = (seg.seq.val % 2 ^ 32 + 1 % 2 ^ 32) % 2 ^ 32
+    omega
+  have hirs_seq : y_syn.seg.header.seq = UInt32.ofNat c'.recv.irs.val := by
+    show y_syn.seg.header.seq = UInt32.ofNat c'.incarnation.recv.irs.val
+    rw [hrf.recv_irs, hy_seg, hseq_eq]
+    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    apply UInt32.toNat_inj.mp
+    rw [hcyc]
+    simp only [UInt32.toNat_ofNat']
     omega
   refine
     { in_names := by rw [hid_eq]; exact hnm_in'
@@ -1468,7 +1499,34 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       fin_sent_iff := fun _ => ⟨(fun _ h => by rw [hrf.send_fin] at h; cases h),
         (fun _ => by rw [hproto_eq]; simp [ourFinSeq, txs, Event.tx?])⟩
       snd_sync := fun _ hlt => by rw [hrf.send_iss, hrf.send_max] at hlt; omega
-      unsent_syn_no_syns := fun _ _ => by rw [hproto_eq]; exact hos_new
+      unsent_syn_no_syns := fun _ _ => by
+        rw [hproto_eq, hps_new]
+        refine ⟨hos_new, ?_, ?_⟩
+        swap
+        · -- the reopen takes the peer SYN passively: WL1 = IRS, WL2 = ISS = CYCLE (ISS not
+          -- seated yet), the SYN's sequence number is IRS
+          intro p hp _
+          obtain rfl := Option.some.inj hp
+          refine ⟨?_, ?_, hirs_seq⟩
+          · apply UScalar.eq_of_val_eq
+            show c'.incarnation.send.wl1.val = c'.incarnation.recv.irs.val
+            rw [hrf.send_wl1, hrf.recv_irs]
+          · show UInt32.ofNat c'.incarnation.send.wl2.val =
+              initialWl2 y_syn (UInt32.ofNat c'.incarnation.send.iss.val)
+            unfold initialWl2
+            rw [hy_passive, hrf.send_wl2, hrf.send_iss]
+            rfl
+        show c'.send.max_window.val = peerWindow y_syn.seg 0
+        have hsyn_y : y_syn.seg.isSyn = true := by
+          have h := hy_initial
+          unfold Segment.isInitialSyn at h
+          simp only [Bool.and_eq_true] at h
+          exact h.1
+        unfold peerWindow
+        simp only [hsyn_y, ↓reduceIte]
+        rw [hrf.send_max_window, hy_seg, hwin_eq, UInt16.toNat_ofNat']
+        have hwin_lt : seg.window.val < 65536 := seg.window.hBounds
+        omega
       rcv_sync := fun _ _ => by
         rw [hproto_eq, hrcv_new, hrf.recv_fin]
         refine ⟨{ next := y_syn.seg.header.seq + 1, queued := [], fin := none, finDone := false },
@@ -1561,7 +1619,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       ecn_sync := fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una,
           TcpLayerTier1.eceDataEnd_of_fin_none hrf.send_fin, hrf.send_max]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [ectEver, hno_sent]
         · simp [ecnMayMark, hno_sent]
         · simp [ecnRequired, hno_sent]
@@ -1593,6 +1651,9 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           cases mark
         · simp [conn.EcnState.OFF, seq.CYCLE]
         · simp [conn.EcnState.OFF]
+        · intro _ off hoff
+          rw [reopenCarried_lastReductionOffset] at hoff
+          cases hoff
       owed_sync := fun _ reply member => by
         rw [hproto_eq, howed_new] at member
         obtain rfl := List.mem_singleton.mp member
@@ -1818,7 +1879,7 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
       have := hrf.edge_diff; omega
     refine ⟨by rw [hrf.send_iss], by rw [hrf.send_iss, hrf.send_una], by rw [hrf.send_una, hrf.send_next],
       by rw [hrf.send_next, hrf.send_max], by rw [hrf.send_max, hcyc, hlim]; omega,
-      by rw [hrf.send_max, hrf.send_una]; omega, by rw [hrf.send_window]; omega, by rw [hrf.send_max_window]; decide,
+      by rw [hrf.send_max, hrf.send_una]; omega, by rw [hrf.send_window]; omega, by rw [hrf.send_max_window]; omega,
       hsndsh_le, hrf.agreed_recv_shift_le,
       by rw [hrf.recv_irs]; omega, by rw [hrf.recv_irs, hrf.recv_next]; omega, hrf.edge_ge,
       hedge_diff', hrf.edge_scaled, hrf.edge_lim, hrf.rtt_cfg_valid, hrf.rtt_bounded, hrf.rto_ge, hrf.rto_le,
@@ -2047,7 +2108,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨hcan, room⟩ :=
     hcan_all decoded seg ⟨proto, dg, src, dst, net, bytes, sy, hb_eq, haddr, hnet, hbytes, hdec, hseg, hsy, hign, hfind⟩
   obtain ⟨segSpec, hrec_net, _, hrep, _, hfl_d, hseq_d, _, _, _, hstmp_d,
-    hfl_s, hseq_s, _, _, hsrcp_s, hdstp_s⟩ := decode_received_ok_spec_facts hdec hseg
+    hfl_s, hseq_s, _, hwin_s, hsrcp_s, hdstp_s⟩ := decode_received_ok_spec_facts hdec hseg
   have hign_seg : syn_ignored seg.flags sy net = ok false := by rw [hseg_fl]; exact hign
   obtain ⟨hdis_f, hloc_f⟩ := syn_ignored_false_facts hsy hign_seg hfl_s
   obtain ⟨incomingSyn, _, _, _, _, _⟩ := canReopenTw_flags_facts hcan hfl_s
@@ -2365,7 +2426,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
     rw [hid_c', hcs'_nm]; simp
   have hrmi_new : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' cNew :=
     rmi_reopen_new hRows hact htw htp02 hreop_ok hnm_in' hnet_ver rfl rfl rfl rfl rfl hisInit_s
-      rfl rfl hstmp_d hfl_s hrep hseq_s
+      rfl rfl hstmp_d hfl_s hrep hseq_s hwin_s
       hno_new howed_new hend_new hnrst_new hpab_new hph_new hest_new hos_new hps_new hrcv_new
   have hslotWf_new : SlotWf laws config cs' l' i c' :=
     slotWf_reopen_new hRows hact htw htp02 hreop_ok hlast_c' hrmi_new
@@ -2922,7 +2983,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
             rw [hdl_ent, sendKept, reducedKept]
             exact ⟨fun reduced => ⟨oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
               (oldEcn.2.2.2.2.2.2.2.2.1 (Or.inr reduced)).imp fun _ h => ⟨h.1, h.2.2 reduced⟩⟩,
-              oldEcn.2.2.2.2.2.2.2.2.2⟩,
+              oldEcn.2.2.2.2.2.2.2.2.2.1,
+              fun g => oldEcn.2.2.2.2.2.2.2.2.2.2 (Or.inl (by rw [agreedKept] at g; exact g))⟩,
           by rw [hdl_ent, hdl_proto, sendKept, sendColdKept]; exact hrmi.urgent_sync h4t,
           by rw [rttKept]; exact (by
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, bounded, _⟩ := connected h4t
@@ -3111,10 +3173,10 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
             (fun h => h.imp id (fun h' => h'.imp id (fun h'' => by
               change seq.FAR.val ≤ now1.val + _
               omega)))
-      fin_queued_ready := fun j r' c0 hact' hfq huna empty => by
+      fin_queued_ready := fun j r' c0 hact' hfq huna empty hfree => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_fin] at hfq; cases hfq
-        · exact hDue.fin_queued_ready j r' c0 hact0 hfq huna empty
+        · exact hDue.fin_queued_ready j r' c0 hact0 hfq huna empty hfree
       unsent_progress := fun j r' c0 hact' hft hns nonempty huna => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_buffer] at nonempty; simp at nonempty
@@ -3255,7 +3317,13 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
         _ _ _ _ _ _ hreop_ok)
       (TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_syn_window _ _ _ _ (bufLaw laws)
         _ _ _ _ _ _ hreop_ok)
-      rfl rfl⟩, ?_, honTime⟩
+      rfl rfl (by
+        intro z
+        have zv : c'.agreed.send_mss.val = 0 := congrArg UScalar.val z
+        rw [hrf.agreed_send_mss, htp02.settings] at zv
+        have room' := room
+        unfold reopenSendRoom at room'
+        omega)⟩, ?_, honTime⟩
   intro x hx t' ht'
   rw [List.mem_singleton] at hx; subst hx
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,

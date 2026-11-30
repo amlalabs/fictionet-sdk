@@ -1,6 +1,6 @@
 import RfcRefines
 import RfcFormLinkStation
-import LinkSatisfiable
+import Link.Witnesses.Fixtures
 
 /-! # `rfc/link`'s host, station and Neighbor Discovery together, for a layer of calls
 

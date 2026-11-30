@@ -1,6 +1,7 @@
 import Asn1Codec
-import Asn1Properties.Header
-import X509ProtoSpec
+import Asn1.Spec.Header
+import Asn1.Facts.ProtoSpec
+import X509.Facts.ProtoSpec
 import FictionetProtoX509.Groups.x509_is_time
 
 /-!

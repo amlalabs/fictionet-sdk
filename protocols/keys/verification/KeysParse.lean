@@ -1,7 +1,8 @@
 import Library
 import FictionetProtoKeys
-import KeysProtoSpec
-import KeysProperties
+import Keys.Spec.ProtoSpec
+import Asn1.Facts.ProtoSpec
+import Keys.Facts.Core
 import KeysChecks
 import Asn1HeaderSteps
 

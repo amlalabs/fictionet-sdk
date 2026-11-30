@@ -4,6 +4,7 @@ import TcpLayerTopHandshakeSynRecvRstObs
 import TcpLayerTopHandshakeSynRecvRstRx
 import TcpLayerTopHandshakeSynRecvRstTrace
 import TcpLayerTopCloseArriveOpenFinRfc
+import TcpLayerTopDataArriveRfcCoreEndpoint
 
 /-! # Event classes of the frame (`TcpLayerTopFrameEvents`)
 

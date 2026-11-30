@@ -6,6 +6,7 @@ import TcpLayerTopDataArriveRst
 import TcpLayerTopTimersTickRelOut
 import TcpLayerTopDataTick
 import TcpLayerTopDataGeneralGoAckInputs
+import TcpLayerTopDataGeneralGoTake
 
 /-! # Phase 3 (close): incoming peer `<FIN>` on an open data row (`peerFin`)
 

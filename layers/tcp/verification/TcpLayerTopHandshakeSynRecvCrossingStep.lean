@@ -200,7 +200,7 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   exact ⟨crossingAgreed inc.agreed c', hlog,
     TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm F hRel hRows hNB hDue hslot
       hsr hcs_nm hm env hseg hrep hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross aw.active
-      reads.awaited_fresh reads.awaited_quiet⟩
+      reads.awaited_quiet⟩
 
 #print axioms synRecvCrossing_step
 

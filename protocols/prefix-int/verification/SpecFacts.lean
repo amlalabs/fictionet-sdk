@@ -1,6 +1,6 @@
 module
 
-public import PrefixIntProtoSpec
+public import PrefixInt.Facts.ProtoSpec
 
 /-! # Facts about the spec alone
 

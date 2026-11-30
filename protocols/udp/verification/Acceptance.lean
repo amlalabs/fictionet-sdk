@@ -450,7 +450,7 @@ optional spec, `UdpTunnelExtSpec`, listed below as optional, not implemented.
   protocols with control feedback. These bind the transported protocol.
 Should cover: the package of a tunnel protocol that enables zero-checksum
 mode, once one exists. -/
-#rfc_coverage (spec := UdpProtoSpec)
+#rfc_coverage (spec := Udp.Spec.ProtoSpec)
   Udp.decodeHeader => UdpRfc.parse_rfc
   Udp.parseHeader => UdpRfc.read_rfc
   Udp.headerBytes => UdpRfc.write_rfc
@@ -585,7 +585,7 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
 /-! The tunnel protocol's own requirements and keepalive recommendations
 (`UdpTunnelExtSpec`), covered over `datagram::zero_checksum_permitted`,
 `datagram::may_omit_checksum` and `datagram::write_recommended`. -/
-#rfc_coverage (spec := UdpTunnelExtSpec)
+#rfc_coverage (spec := Udp.Spec.TunnelExt)
   Udp.TunnelRequirements => UdpTunnelCodec.tunnel_requirements_permitted_rfc
   Udp.TunnelRecommendations => UdpTunnelCodec.tunnel_recommendations_keepalive_rfc
 

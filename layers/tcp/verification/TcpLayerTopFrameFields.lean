@@ -220,9 +220,13 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
         wl1 = UInt32.ofNat row.send.wl1.val ∧
         wl2 = UInt32.ofNat row.send.wl2.val ∧
-        st.effWnd = row.send.window.val)
+        st.effWnd = row.send.window.val) ∧
+    (row.state ≠ .TimeWait → WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss
+      (peerSyn inc.proto) st.wnd)
   | .unsent_syn_no_syns => HasFourTuple row.state → row.send.max.val = row.send.iss.val →
-    TcpProtoSpec.ourSyns inc.proto = []
+    TcpProtoSpec.ourSyns inc.proto = [] ∧
+      row.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
+      WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss (peerSyn inc.proto) none
   | .rcv_sync => HasFourTuple row.state → row.state ≠ .SynSent →
     ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
       rs.next = UInt32.ofNat row.recv.next.val ∧
@@ -371,7 +375,9 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
         ((TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off)) ∧
-    row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send
+    row.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send ∧
+    MarkerCovers (row.agreed.ecn = .On ∨ row.state = .SynSent) inc.agreed (entries inc.log)
+      (TcpLayerTier1.eceDataEnd row.send).val row.send.iss.val row.ecn.reduced_until.val
   | .owed_sync => HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧

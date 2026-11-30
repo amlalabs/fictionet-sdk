@@ -1,7 +1,7 @@
 import FictionetLayerTcp
 import TcpProtoSpec.Endpoint
 import TcpLayerScoreboard
-import SocketsSpec
+import Sockets.Spec.Core
 
 /-! # The user's calls on a row, against `rfc/sockets` and `rfc/tcp`
 

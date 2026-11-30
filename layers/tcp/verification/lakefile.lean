@@ -95,6 +95,9 @@ package layerTcp where
 -- Whole-step facts of a processed open row past the ACK stage (Agreed kept, four-tuple, match, records).
 @[default_target] lean_lib TcpLayerTopOpenGoFacts
 
+-- SCAFFOLD (rebuild/scaffold-open-go-row-records only): OpenGoRowRecords top-down.
+@[default_target] lean_lib TcpLayerTopOpenGoRowRecords
+
 -- The receive tail of a processed open row past the ACK stage (ESTABLISHED / FIN-WAIT, CLOSE-WAIT / CLOSING / LAST-ACK).
 @[default_target] lean_lib TcpLayerTopOpenGoTail
 
@@ -138,8 +141,66 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlusTimers
 -- RowsInvPlus over the R2 return to TIME-WAIT, its ECN release and the reincarnating slot frame.
 @[default_target] lean_lib TcpLayerTopRowsInvPlusReturns
--- RowsInvPlus over the 9 non-data host & lifecycle transitions (unblocked, release, refused, pull, deferred, status, set, open_passive, open_active).
-@[default_target] lean_lib TcpLayerTopRowsInvPlusHost
+-- TcpLayerTopRowsInvPlusHost: shared same-host-log, refused-call and fresh-slot lifts
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostCommon
+
+-- TcpLayerTopRowsInvPlusHost: unblocked, release and refused
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostUnblocked
+
+-- TcpLayerTopRowsInvPlusHost: pull: the rows witness after a pull up, pull_core_plus and pull_step_plus
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostPullUp
+
+-- TcpLayerTopRowsInvPlusHost: pull with the same host log
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostPullSame
+
+-- TcpLayerTopRowsInvPlusHost: deferred, with the lowerDeferred first-handoff arming
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostDeferred
+
+-- TcpLayerTopRowsInvPlusHost: SettingRecordsKept and the setting's changed parts
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostSettingKept
+
+-- TcpLayerTopRowsInvPlusHost: the records fields of apply_setting and RowRecords from RowStepOk
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostSettingFields
+
+-- TcpLayerTopRowsInvPlusHost: the implementation-local setting step
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostLocalSetting
+
+-- TcpLayerTopRowsInvPlusHost: the observers and RowMatchesInc after a STATUS or setting entry
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostStatusObservers
+
+-- TcpLayerTopRowsInvPlusHost: the STATUS or setting step on one connection
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostStepConn
+
+-- TcpLayerTopRowsInvPlusHost: call_status over TcpTopInvPlus
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostStatus
+
+-- TcpLayerTopRowsInvPlusHost: call_set over TcpTopInvPlus
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostSet
+
+-- TcpLayerTopRowsInvPlusHost: flushing a row's owed reset
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostFlushReset
+
+-- TcpLayerTopRowsInvPlusHost: call_open_passive refused with the port in use
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostPassiveRefused
+
+-- TcpLayerTopRowsInvPlusHost: the records fields and RowRecords of an active open
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostActiveFields
+
+-- TcpLayerTopRowsInvPlusHost: TcpTopInvPlus after splicing in a fresh opened row
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostFreshSplice
+
+-- TcpLayerTopRowsInvPlusHost: the fresh passive open
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostFreshPassive
+
+-- TcpLayerTopRowsInvPlusHost: call_open_passive over TcpTopInvPlus
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostPassive
+
+-- TcpLayerTopRowsInvPlusHost: the fresh active open
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostFreshActive
+
+-- TcpLayerTopRowsInvPlusHost: call_open_active over TcpTopInvPlus
+@[default_target] lean_lib TcpLayerTopRowsInvPlusHostActive
+
 @[default_target] lean_lib TcpLayerTopChallengeCount
 @[default_target] lean_lib TcpLayerTopRowReads
 -- Producers and frames for the awaited crossing row reads.
@@ -194,11 +255,32 @@ package layerTcp where
 -- Phase 3 (close): shared helpers for call_close and call_abort.
 @[default_target] lean_lib TcpLayerTopCloseHelpers
 
--- Phase 3 (close): full HostQ.Close (stale + live, early close + synchronized FIN queue).
-@[default_target] lean_lib TcpLayerTopCloseCall
+-- TcpLayerTopCloseCall: prefix and head list facts, peer SYNs, listening and the timer wake
+@[default_target] lean_lib TcpLayerTopCloseCallLists
 
--- Phase 3 (close): full HostQ.Abort (stale + live, with and without ABORT RST).
-@[default_target] lean_lib TcpLayerTopCloseAbort
+-- TcpLayerTopCloseCall: the Entry observers a .user t .close entry keeps
+@[default_target] lean_lib TcpLayerTopCloseCallObservers
+
+-- TcpLayerTopCloseCall: the row records over a live CLOSE
+@[default_target] lean_lib TcpLayerTopCloseCallRowRecords
+
+-- TcpLayerTopCloseCall: call_close on a synchronized row
+@[default_target] lean_lib TcpLayerTopCloseCallSync
+
+-- TcpLayerTopCloseCall: call_close with the records, in every state
+@[default_target] lean_lib TcpLayerTopCloseCallRecords
+
+-- TcpLayerTopCloseAbort: peer SYNs, listening, the timer wake, the abort's sends and the prefix facts
+@[default_target] lean_lib TcpLayerTopCloseAbortHelpers
+
+-- TcpLayerTopCloseAbort: call_abort on a TIME-WAIT row whose timer expired
+@[default_target] lean_lib TcpLayerTopCloseAbortTwExpired
+
+-- TcpLayerTopCloseAbort: call_abort when the abort sends nothing
+@[default_target] lean_lib TcpLayerTopCloseAbortNoSends
+
+-- TcpLayerTopCloseAbort: call_abort with the records, in every state
+@[default_target] lean_lib TcpLayerTopCloseAbortRecords
 
 -- Phase 3 (close): per-function *_spec lemmas for Phase 3 arrival (TIME-WAIT reopen, dup FIN, after_ack, arrive_fin).
 @[default_target] lean_lib TcpLayerTopCloseArriveSpec
@@ -218,14 +300,126 @@ package layerTcp where
 -- Phase 3 (close): total 2H Aeneas *_spec lemmas for CC (NewReno/CUBIC) helpers.
 @[default_target] lean_lib TcpLayerTopCloseArriveCcSpec
 
--- Phase 3 (close): total 2H Aeneas *_spec lemmas for advance_una/duplicate helpers.
-@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpec
+-- TcpLayerTopCloseArriveUnaSpec: machine-integer, slice and set_retransmit totality helpers
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecTotals
 
--- Phase 3 (close): total 2H Aeneas *_spec lemma for arrive_ack_with on synced states.
-@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpec
+-- TcpLayerTopCloseArriveUnaSpec: ring.Ring.consume totality, RingWf and the ringByteAt shift
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecRing
 
--- Phase 3 (close): total 2H Aeneas *_spec lemmas for arrive_text on open states.
-@[default_target] lean_lib TcpLayerTopCloseArriveTextSpec
+-- TcpLayerTopCloseArriveUnaSpec: SACK scoreboard total specs (prune_below, lost_edge, pipe, first_hole, begin_data)
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecScoreboard
+
+-- TcpLayerTopCloseArriveUnaSpec: SACK recovery, recovery_acked and recovery_ack total specs
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecRecovery
+
+-- TcpLayerTopCloseArriveUnaSpec: advance_una_cubic, advance_una_cold and the Karn sample
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecCold
+
+-- TcpLayerTopCloseArriveUnaSpec: ColdMaskSound and coldRx from the row fields
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecColdMask
+
+-- TcpLayerTopCloseArriveUnaSpec: advance_una_inner: total spec with timers and its timer, Karn and SYN corollaries
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecInner
+
+-- TcpLayerTopCloseArriveUnaSpec: duplicate's parts: successive-loss cap, entering SACK recovery, limited transmit
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecDupCaps
+
+-- TcpLayerTopCloseArriveUnaSpec: duplicate_total_spec
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpecDuplicate
+
+-- TcpLayerTopCloseArriveAckSyncSpec: cold-mask, retransmit, RTT and sender frame facts after the ACK check
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecFrames
+
+-- TcpLayerTopCloseArriveAckSyncSpec: the ACK stages (duplicate, SACK, advancing, Karn, timers, probe answer, stall) and their specs
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecStages
+
+-- TcpLayerTopCloseArriveAckSyncSpec: accept_ack_stage_core: the ACK stage of accept_ack on a synchronized row
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecCore
+
+-- TcpLayerTopCloseArriveAckSyncSpec: accept_ack_sync_detail_spec and the take and total specs of arrive_ack_with on it (one module: the total specs restate its match)
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecSync
+
+-- TcpLayerTopCloseArriveAckSyncSpec: held and ECE deadlines, advancing timers and Karn kept through arrive_ack_with
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecDeadlines
+
+-- TcpLayerTopCloseArriveAckSyncSpec: retransmit, persist and hold-source specs of the synchronized ACK
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecRetransmit
+
+-- TcpLayerTopCloseArriveAckSyncSpec: stage detail, non-advancing Karn and SACK stage specs of arrive_ack_with
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecStageDetail
+
+-- TcpLayerTopCloseArriveAckSyncSpec: the retransmit deadline at FAR
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecFar
+
+-- TcpLayerTopCloseArriveAckSyncSpec: the SACK hold through the ACK stage
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecHoldSack
+
+-- TcpLayerTopCloseArriveAckSyncSpec: SYN observation and advancing Karn specs
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpecObservation
+
+-- TcpLayerTopCloseArriveTextSpec: the receive frame and storage of an open FIN arrival and joining the held FIN
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecFinFrame
+
+-- TcpLayerTopCloseArriveTextSpec: machine-integer, slice and ring wrap and extend helpers
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecHelpers
+
+-- TcpLayerTopCloseArriveTextSpec: Ring.copy_at, Ring.write_at and Ring.write total specs
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecRingWrite
+
+-- TcpLayerTopCloseArriveTextSpec: note_urgent, record_sack_recent, text_taken and runs_reached total specs
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecTextOps
+
+-- TcpLayerTopCloseArriveTextSpec: TextHostFrame, TextTimerFrame and TakenTimers
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecFrames
+
+-- TcpLayerTopCloseArriveTextSpec: join_early_held total spec and readback
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecJoin
+
+-- TcpLayerTopCloseArriveTextSpec: write_uncovered total spec
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecWriteUncovered
+
+-- TcpLayerTopCloseArriveTextSpec: the receive window, the connection's room and hold_early
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecHoldEarly
+
+-- TcpLayerTopCloseArriveTextSpec: take_text reaching a backed FIN
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecBackedFin
+
+-- TcpLayerTopCloseArriveTextSpec: take_text total spec
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecTakeText
+
+-- TcpLayerTopCloseArriveTextSpec: take_text split at the FIN
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecFinSplit
+
+-- TcpLayerTopCloseArriveTextSpec: take_text split at a kept FIN
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecKeptFinSplit
+
+-- TcpLayerTopCloseArriveTextSpec: tail frames, OpenTailState, OpenTextStep and KeepTextStep
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecTextSteps
+
+-- TcpLayerTopCloseArriveTextSpec: an in-order take_text with a kept FIN in an open frame
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecInorderKept
+
+-- TcpLayerTopCloseArriveTextSpec: arrive_text in order keeps a pending FIN
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecPendingFin
+
+-- TcpLayerTopCloseArriveTextSpec: take_text in an open frame
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecTakeOpen
+
+-- TcpLayerTopCloseArriveTextSpec: the FIN hold mask
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecHoldFinMask
+
+-- TcpLayerTopCloseArriveTextSpec: arrive_text reaching a backed FIN
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecBackedArrive
+
+-- TcpLayerTopCloseArriveTextSpec: arrive_text on an open row: total spec with timers and frame
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecOpenTotal
+
+-- TcpLayerTopCloseArriveTextSpec: arrive_text on a non-receiving row
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecNonReceiving
+
+-- TcpLayerTopCloseArriveTextSpec: arrive_text in an open frame and the ESTABLISHED timer mask
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpecOpenFrame
+
 @[default_target] lean_lib TcpLayerTopCloseArriveTotal
 @[default_target] lean_lib TcpLayerTopCloseArriveWalk
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTotal
@@ -245,15 +439,60 @@ package layerTcp where
 -- Phase 3 (close): RFC 6191 §2 TIME-WAIT reopen arrival (arrive_phase3_reopen).
 @[default_target] lean_lib TcpLayerTopCloseArriveReopen
 
--- Phase 3 (close): pure TcpProtoSpec endpoint & HostReads lemmas for non-reopen TIME-WAIT arrivals.
-@[default_target] lean_lib TcpLayerTopCloseArriveTwRfc
+-- TcpLayerTopCloseArriveTwRfc: SentAcksBounded: InWindowOk, effectiveRcvWnd and its preservation
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfcSentAcks
+
+-- TcpLayerTopCloseArriveTwRfc: the protocol state a non-reopen TIME-WAIT arrival keeps
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfcState
+
+-- TcpLayerTopCloseArriveTwRfc: ValidTraceUntimed and agreedOk after a TIME-WAIT arrival
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfcValidTrace
+
+-- TcpLayerTopCloseArriveTwRfc: the shared helpers and the core of EndpointTraceUntimed on tr ++ [.received x m]
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfcEndpointCore
+
+-- TcpLayerTopCloseArriveTwRfc: EndpointTraceUntimed when the row stays in TIME-WAIT
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfcEndpointStay
+
+-- TcpLayerTopCloseArriveTwRfc: EndpointTraceUntimed when the arrival resets the row
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfcEndpointReset
+
+-- TcpLayerTopCloseArriveTwRfc: HostReads after a received entry on a connection
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfcHostReads
+
+-- TcpLayerTopCloseArriveTwRfc: AckDeadlinesOkCalls and the FIN after a TIME-WAIT stay or reset
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfcAckFin
 
 -- Phase 3 (close): pure RFC helpers & total Aeneas *_spec lemmas for non-reopen TIME-WAIT arrivals.
 @[default_target] lean_lib TcpLayerTopCloseReceiveState
 @[default_target] lean_lib TcpLayerTopCloseArriveTwSpec
 
--- Phase 3 (close): non-reopen TIME-WAIT execution & branch classification.
-@[default_target] lean_lib TcpLayerTopCloseArriveTwClassify
+-- TcpLayerTopCloseArriveTwClassify: classifier facts and RFC helpers for a TIME-WAIT arrival
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyFacts
+
+-- TcpLayerTopCloseArriveTwClassify: TwLiveStep and Tcp.take_general on a non-reopen TIME-WAIT row
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyLiveStep
+
+-- TcpLayerTopCloseArriveTwClassify: the stay and reset post-state structures and the branch environment
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyRel
+
+-- TcpLayerTopCloseArriveTwClassify: the rejected-segment branch
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyRej
+
+-- TcpLayerTopCloseArriveTwClassify: the RST branch
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyRst
+
+-- TcpLayerTopCloseArriveTwClassify: the ACK branch on Timestamps and the Timestamps of a non-processed segment
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyAckTs
+
+-- TcpLayerTopCloseArriveTwClassify: the out-of-window branch
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyMiss
+
+-- TcpLayerTopCloseArriveTwClassify: the PAWS verdict and the CE reduction
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyPaws
+
+-- TcpLayerTopCloseArriveTwClassify: the stay and ACK branches and tw_branch_classify (one module: they share the private eceOn_snoc_received)
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassifyClassify
 
 -- Phase 3 (close): non-reopen TIME-WAIT arrival (arrive_phase3_timeWait).
 @[default_target] lean_lib TcpLayerTopCloseArriveDue
@@ -330,6 +569,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
 -- Phase 3 (close): CloseGoInputs by ACK class.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoInputs
+-- Phase 2 (data): other_go's ESTABLISHED SACK entry on an ACK of nothing new (otherGoEstSackEntryStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoSackEntry
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -358,8 +599,44 @@ package layerTcp where
 -- Phase 4: Tcp::deferred_chosen and Tcp::earliest with nothing deferred.
 @[default_target] lean_lib TcpLayerTopTimersChosen
 
--- Recoverability of the host log: the delete step through HostReads (shared by Phases 1-4).
-@[default_target] lean_lib TcpLayerTopRecoverable
+-- TcpLayerTopRecoverable: the deletion entry: closeEv, extendLast and total
+@[default_target] lean_lib TcpLayerTopRecoverableEntry
+
+-- TcpLayerTopRecoverable: lists of host events: names, subLog and the close origin
+@[default_target] lean_lib TcpLayerTopRecoverableHostLists
+
+-- TcpLayerTopRecoverable: connection logs: entries, incAt, the current key, and EvOk reading cs only through the records held
+@[default_target] lean_lib TcpLayerTopRecoverableConnLogs
+
+-- TcpLayerTopRecoverable: the delete step through HostReads
+@[default_target] lean_lib TcpLayerTopRecoverableStep
+
+-- TcpLayerTopRecoverable: IncReopens, ports and the local address for extending the last incarnation
+@[default_target] lean_lib TcpLayerTopRecoverableExtend
+
+-- TcpLayerTopRecoverable: HostReads of entries, ports and local address
+@[default_target] lean_lib TcpLayerTopRecoverablePorts
+
+-- TcpLayerTopRecoverable: the synchronized-state abort RST: construction and the observers it keeps
+@[default_target] lean_lib TcpLayerTopRecoverableAbortSeg
+
+-- TcpLayerTopRecoverable: endpoint finishing: EndpointTraceUntimed and no pending obligations after a normal close, a report or an abort RST (one module: they share private helpers)
+@[default_target] lean_lib TcpLayerTopRecoverableEndpointFinish
+
+-- TcpLayerTopRecoverable: the reclaim, report and sent tags and entry times from HostReads
+@[default_target] lean_lib TcpLayerTopRecoverableTags
+
+-- TcpLayerTopRecoverable: HostReads after a reclaimed, abort RST or closed-normally report entry
+@[default_target] lean_lib TcpLayerTopRecoverableHostReadsFinish
+
+-- TcpLayerTopRecoverable: finishing one live record
+@[default_target] lean_lib TcpLayerTopRecoverableFinishOne
+
+-- TcpLayerTopRecoverable: the master Recoverable theorem from the relation
+@[default_target] lean_lib TcpLayerTopRecoverableRecoverable
+
+-- TcpLayerTopRecoverable: OnTime and Recoverable step lemmas for phases 1 to 4
+@[default_target] lean_lib TcpLayerTopRecoverableOnTime
 
 -- Invariant-independent RFC endpoint-trace and HostReads snoc preservation lemmas (shared by Phases 2-3).
 @[default_target] lean_lib TcpLayerTopDataRfc
@@ -387,21 +664,195 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
-@[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+-- TcpLayerTopHandshakeStatusSet: trace and IncReopens observers after appending .entry (.user t c) for STATUS or a setting
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetObservers
+
+-- TcpLayerTopHandshakeStatusSet: ACK deadlines, latest times and entry times over appended calls
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetTimes
+
+-- TcpLayerTopHandshakeStatusSet: the exact arm_idle postcondition
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetArmIdle
+
+-- TcpLayerTopHandshakeStatusSet: SettingWf, the setting reads and the per-setting steps
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetSetting
+
+-- TcpLayerTopHandshakeStatusSet: the invariant-preservation spec of conn.Conn.apply_setting and the refreshed cold mask
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetApplySetting
+
+-- TcpLayerTopHandshakeStatusSet: SettingsMatch, RowStepOk and the observations of a setting
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetRowStep
+
+-- TcpLayerTopHandshakeStatusSet: the TcpTopRel step that updates one live slot with SettingPreserves
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetStepConn
+
+-- TcpLayerTopHandshakeStatusSet: the TcpTopRel step for implementation-local Set calls
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetStepLocal
+
+-- TcpLayerTopHandshakeStatusSet: Phase1Handshake.call_status
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetStatus
+
+-- TcpLayerTopHandshakeStatusSet: Phase1Handshake.call_set
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetSet
+
+-- TcpLayerTopHandshakeStatusSet: the challenge-ACK policy settings
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSetChallenge
+
 @[default_target] lean_lib TcpLayerTopHandshakeRecovery
 @[default_target] lean_lib TcpLayerTopHandshakeOpenListen
-@[default_target] lean_lib TcpLayerTopHandshakeOpen
+-- TcpLayerTopHandshakeOpen: Ends, Bound, Owed, ColdMaskSound and the refusal specs of OPEN
+@[default_target] lean_lib TcpLayerTopHandshakeOpenHelpers
+
+-- TcpLayerTopHandshakeOpen: eraseFirstAbort list helpers
+@[default_target] lean_lib TcpLayerTopHandshakeOpenEraseAbort
+
+-- TcpLayerTopHandshakeOpen: the Timestamps offset and TcpTopRel after setting it
+@[default_target] lean_lib TcpLayerTopHandshakeOpenTsOffset
+
+-- TcpLayerTopHandshakeOpen: Tcp.flush_row_reset on a CLOSED row with Reset.Owed
+@[default_target] lean_lib TcpLayerTopHandshakeOpenFlushReset
+
+-- TcpLayerTopHandshakeOpen: OPEN passive refused with the port in use
+@[default_target] lean_lib TcpLayerTopHandshakeOpenPassiveRefused
+
+-- TcpLayerTopHandshakeOpen: the fresh passive OPEN on a CLOSED slot without a reset
+@[default_target] lean_lib TcpLayerTopHandshakeOpenFreshPassive
+
+-- TcpLayerTopHandshakeOpen: the complete CallObl for OpenPassive
+@[default_target] lean_lib TcpLayerTopHandshakeOpenPassive
+
+-- TcpLayerTopHandshakeOpen: the fresh active OPEN on a CLOSED slot without a reset
+@[default_target] lean_lib TcpLayerTopHandshakeOpenFreshActive
+
+-- TcpLayerTopHandshakeOpen: the complete CallObl for OpenActive
+@[default_target] lean_lib TcpLayerTopHandshakeOpenActive
+
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
 @[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
-@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
-@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+-- TcpLayerTopHandshakeIcmpSpecs: Usize casts and the octet and ErroredSharedASliceU8 specs of the quoted header
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecsErrored
+
+-- TcpLayerTopHandshakeIcmpSpecs: quoted_ends_spec, the icmpQuotedPair and quotedSeq bridge and the quote's disposition
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecsQuoted
+
+-- TcpLayerTopHandshakeIcmpSpecs: path_mtu_spec: the Path MTU window, the floor and the legacy plateau
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecsPathMtu
+
+-- TcpLayerTopHandshakeIcmpSpecs: icmp_reading_spec, the Path MTU feedback and icmp_error_spec
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecsReading
+
+-- TcpLayerTopHandshakeIcmpSpecs: seqInFlight from lift_seq, the hard close and abort_syn_sent_spec
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecsFlightAbort
+
+-- TcpLayerTopHandshakeIcmpSpecs: the upsertReport coalescing spec for .icmp
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecsUpsert
+
+-- TcpLayerTopHandshakeIcmpSpecs: the two-event HostReads extension for a live incarnation
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecsHostReads
+
+-- TcpLayerTopHandshakeArriveIcmp: Tcp.report's quoted four-tuple and sequence number as icmpQuotedPair and quotedSeq
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpQuoted
+
+-- TcpLayerTopHandshakeArriveIcmp: entry times, caSum, IncReopens and HostCalls helpers for two appended entries
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpHelpers
+
+-- TcpLayerTopHandshakeArriveIcmp: trace observers after a lone matched .icmp entry
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpObservers
+
+-- TcpLayerTopHandshakeArriveIcmp: EndpointTraceUntimed and no pending obligations after a quiet ICMP entry
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpQuietTrace
+
+-- TcpLayerTopHandshakeArriveIcmp: the host's readings after an ICMP entry on an existing connection
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpHostReads
+
+-- TcpLayerTopHandshakeArriveIcmp: the row records over a matched ICMP note
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpNote
+
+-- TcpLayerTopHandshakeArriveIcmp: case 1/3: a matched ICMP error the row keeps without a report
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpMatchedQuiet
+
+-- TcpLayerTopHandshakeArriveIcmp: case 4: a matched ICMP error with reports on
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpReportOn
+
+-- TcpLayerTopHandshakeArriveIcmp: case 2b: a matched TooBig lowering congestion.mss on an established row
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpPathMtu
+
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpNoMatch
-@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+-- TcpLayerTopHandshakeArriveIcmpEnd: the shape of a hard ICMP close on a passive or active opening and its binding conflicts
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndShapes
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: withPrefix after a snoc and IncReopens after appended quiet entries
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndLists
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: the trace, batch entries and IncReopens of a hard ICMP error on an opening row
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndOpening
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: the host reads, call frame, closed record, pending reports and kept slots after the error, and the passive opening's settled and listen slots
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndHardReads
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: the active opening: the closed slot and the native step
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndActiveSlot
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: the cold mask and the SYN observers after a closed entry
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndClosed
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: case 5: a hard ICMP error in SYN-SENT in flight (user.Conn.abort)
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndAbortSynSent
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: the clocked ICMP report and the quoted Path MTU header
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndReport
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: the native effect of a selected TooBig and the congestion record after the path reduction
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndPathEffect
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: loss episode, congestion history and counters, cong_sync and CUBIC bounds after the path reduction
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndPathCong
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: the ECN observers, window, ecn_sync and karn_sync after the path reduction
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndPathEcn
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: OnTime, kept, frame, lifecycle, queue and the due, row and not-before checks after the path reduction
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndPathChecks
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: the row records of the path cut and the branch without a reduction
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndPathRecords
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndTooBig
+
+-- TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_records and arrive_icmp_plus
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEndRecords
+
 @[default_target] lean_lib TcpLayerTopHandshakeListenSynTrace
 @[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
-@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSyn
+-- TcpLayerTopHandshakeArriveListenSyn: local flag, settings, stream and RTO helpers for an accepted SYN
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynHelpers
+
+-- TcpLayerTopHandshakeArriveListenSyn: stepping Tcp.arrive for LISTEN + SYN to SYN-RECEIVED
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynStep
+
+-- TcpLayerTopHandshakeArriveListenSyn: the new row's well-formedness and NotBeforeInv
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynRowWf
+
+-- TcpLayerTopHandshakeArriveListenSyn: RowMatchesInc for LISTEN + SYN to SYN-RECEIVED
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynRowMatch
+
+-- TcpLayerTopHandshakeArriveListenSyn: Kept, ClockInv, HostQueueInv, HostReads, At and OnTime
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynHost
+
+-- TcpLayerTopHandshakeArriveListenSyn: the complete ArriveObl for LISTEN + SYN to SYN-RECEIVED
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynAccept
+
+-- TcpLayerTopHandshakeArriveListenSyn: a listener's reply to a SYN with a zero MSS, and the listener kept
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynZeroMss
+
+-- TcpLayerTopHandshakeArriveListenSyn: the listener's Timestamps settings across a passive open
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynTimestamps
+
+-- TcpLayerTopHandshakeArriveListenSyn: the decoded LISTEN + SYN arrival with the records
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSynDecoded
+
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
 -- Phase 1: take_general for a LISTEN or SYN-SENT row (no settling).
@@ -517,8 +968,23 @@ package layerTcp where
 -- Phase 2 Data: arrival preparation (datagram/reading bridge, dispatch, fast checksum, clock step, controlOnly).
 @[default_target] lean_lib TcpLayerTopDataArrivePrep
 
--- Phase 2 Data: RFC-to-row preservation core for synchronized non-FIN arrivals.
-@[default_target] lean_lib TcpLayerTopDataArriveRfcCore
+-- TcpLayerTopDataArriveRfcCore: list and serial helpers, the extended ACK check, receiveState and recvOctets invariants
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCoreLists
+
+-- TcpLayerTopDataArriveRfcCore: observers unchanged by a non-process arrival (IsNonProcessReply)
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCoreNonProcess
+
+-- TcpLayerTopDataArriveRfcCore: endpoint-level observers of Entry.received and pending endpoint obligations
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCoreEndpoint
+
+-- TcpLayerTopDataArriveRfcCore: ValidTraceUntimed and EndpointTraceUntimed for a non-process open arrival
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCoreTraces
+
+-- TcpLayerTopDataArriveRfcCore: RowMatchesInc kept by a non-process open-row arrival
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCoreRowMatch
+
+-- TcpLayerTopDataArriveRfcCore: the TcpTopRel, At and OnTime step for a non-process open-row arrival
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCoreStep
 
 -- Phase 2 Data: accepted in-order RST closing an open data row.
 @[default_target] lean_lib TcpLayerTopDataArriveRst
@@ -554,8 +1020,20 @@ package layerTcp where
 -- Phase 2 Data: pure TcpProtoSpec RecvOk, PAWS/TS, and ValidTraceUntimed bridge for synchronized open-row arrivals.
 @[default_target] lean_lib TcpLayerTopDataProcRecvOk
 
--- Phase 2 Data: pure TcpProtoSpec observer snoc lemmas for reaction, loss, and ECN burst entries.
-@[default_target] lean_lib TcpLayerTopDataProcBurstObs
+-- TcpLayerTopDataProcBurstObs: lastCall after a snoc of an entry that is not a call
+@[default_target] lean_lib TcpLayerTopDataProcBurstObsLastCall
+
+-- TcpLayerTopDataProcBurstObs: protocol and endpoint observers for .cwndReduced
+@[default_target] lean_lib TcpLayerTopDataProcBurstObsCwndReduced
+
+-- TcpLayerTopDataProcBurstObs: observers for the non-wire reaction entries (.rtt, .congestion, .report)
+@[default_target] lean_lib TcpLayerTopDataProcBurstObsNonWire
+
+-- TcpLayerTopDataProcBurstObs: observers for .lossDetected
+@[default_target] lean_lib TcpLayerTopDataProcBurstObsLoss
+
+-- TcpLayerTopDataProcBurstObs: rtoAfter, ackAllowance and keepAlives snoc lemmas on established rows
+@[default_target] lean_lib TcpLayerTopDataProcBurstObsRto
 
 -- Phase 2 Data: pure TcpProtoSpec burst-tail, lastTrigger, and CongestionStepOk helpers.
 @[default_target] lean_lib TcpLayerTopDataProcTail
@@ -606,8 +1084,42 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopTimersBurst
 -- Phase 4: row-level burst monotonicity and strict decrease (tick, plan_row, sent).
 @[default_target] lean_lib TcpLayerTopTimersBurstRows
--- Phase 4: PlanFacts, sent_burst_lt, and Clauses 5–6 (prepare + emit / unsent).
-@[default_target] lean_lib TcpLayerTopTimersBurstSent
+-- TcpLayerTopTimersBurstSent: timer, arithmetic and flag-bit helpers
+@[default_target] lean_lib TcpLayerTopTimersBurstSentBits
+
+-- TcpLayerTopTimersBurstSent: PlanFacts, PlanKind and PlanCursor
+@[default_target] lean_lib TcpLayerTopTimersBurstSentPlanFacts
+
+-- TcpLayerTopTimersBurstSent: the classification of output.Conn.plan: the facts of every plan and the plan walk
+@[default_target] lean_lib TcpLayerTopTimersBurstSentPlan
+
+-- TcpLayerTopTimersBurstSent: the fields after a FIN, Karn's state and the cold tail sent keeps
+@[default_target] lean_lib TcpLayerTopTimersBurstSentSentFields
+
+-- TcpLayerTopTimersBurstSent: textColdTail: the cold transmit state of a text send
+@[default_target] lean_lib TcpLayerTopTimersBurstSentColdTail
+
+-- TcpLayerTopTimersBurstSent: the tuple step of sent: its timer facts and the sender cursor through it
+@[default_target] lean_lib TcpLayerTopTimersBurstSentSentTup
+
+-- TcpLayerTopTimersBurstSent: the sender cursor through the other steps of sent
+@[default_target] lean_lib TcpLayerTopTimersBurstSentCursorSteps
+
+-- TcpLayerTopTimersBurstSent: SentCursor, the cold end of sent and the state sent finishes in
+@[default_target] lean_lib TcpLayerTopTimersBurstSentSentCursor
+
+-- TcpLayerTopTimersBurstSent: the walk prefix of sent: last send and retry fields
+@[default_target] lean_lib TcpLayerTopTimersBurstSentSentWalkPrefix
+
+-- TcpLayerTopTimersBurstSent: sent_walk
+@[default_target] lean_lib TcpLayerTopTimersBurstSentSentWalk
+
+-- TcpLayerTopTimersBurstSent: the burst, the cursor, the FIN frame and the retransmit timer after sent
+@[default_target] lean_lib TcpLayerTopTimersBurstSentSentFacts
+
+-- TcpLayerTopTimersBurstSent: a SYN-only send: the row fields a SYN-SENT row's reads name
+@[default_target] lean_lib TcpLayerTopTimersBurstSentSynOnly
+
 -- Phase 4: step_clock, deferred, offer_reset, and Prepared.Reset emit/unsent.
 @[default_target] lean_lib TcpLayerTopTimersReset
 -- Phase 4: timerRowDeferred discharge (prepare selects Prepared.Row at_ -> Layer.deferred).
@@ -775,23 +1287,166 @@ package layerTcp where
 -- Phase 2 Data: the .process arrival step, host side.
 @[default_target] lean_lib TcpLayerTopDataGeneralProcHost
 
--- Phase 2 Data: the processed row of an open-row arrival (ProcOut, GoStep statement).
-@[default_target] lean_lib TcpLayerTopDataGeneralGo
+-- TcpLayerTopDataGeneralGo: the statement: ProcOut, the arrival step from it, SegRel from the decode, GoStep
+@[default_target] lean_lib TcpLayerTopDataGeneralGoOut
 
--- Phase 2 Data: the same-ACK slice of GoStep from the host take call.
-@[default_target] lean_lib TcpLayerTopDataGeneralGoHost
+-- TcpLayerTopDataGeneralGo: the ESTABLISHED accepted pre-FIN slice: the decision, the receive stage and the mask
+@[default_target] lean_lib TcpLayerTopDataGeneralGoStage
+
+-- TcpLayerTopDataGeneralGo: the text stage of the slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoText
+
+-- TcpLayerTopDataGeneralGo: the receive tail of the slice (open and zero window)
+@[default_target] lean_lib TcpLayerTopDataGeneralGoRecv
+
+-- TcpLayerTopDataGeneralGo: the urgent report and the slice's row
+@[default_target] lean_lib TcpLayerTopDataGeneralGoUrgent
+
+-- TcpLayerTopDataGeneralGo: GoStep's receive tail on the slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoRecvHost
+
+-- TcpLayerTopDataGeneralGo: the third duplicate ACK: history, recovery, loss trigger and fast retransmit
+@[default_target] lean_lib TcpLayerTopDataGeneralGoDuplicate
+
+-- TcpLayerTopDataGeneralGo: Karn's state on the slice: third duplicate, write-back and RTT reactions
+@[default_target] lean_lib TcpLayerTopDataGeneralGoKarn
+
+-- TcpLayerTopDataGeneralGo: the ACK deadlines of the slice's record
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAcks
+
+-- TcpLayerTopDataGeneralGo: the slice's endpoint log and host reading with SEG.ACK = SND.UNA, and GoStep on the slice for ProcRowOk (one module: the urgent steps restate the reads' match)
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSliceOut
+
+-- TcpLayerTopDataGeneralGo: the slice with the ports and the dispatch proved
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTake
+
+-- TcpLayerTopDataGeneralGo: the Timestamps frame through the text stage (tsKeep)
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTsFrame
+
+-- TcpLayerTopDataGeneralGo: ts_sync on the slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTsSync
+
+-- TcpLayerTopDataGeneralGo: IdleView and IdleClauses
+@[default_target] lean_lib TcpLayerTopDataGeneralGoIdle
+
+-- TcpLayerTopDataGeneralGo: the slice keeps the idle clauses: go_slice_keep and the timers
+@[default_target] lean_lib TcpLayerTopDataGeneralGoKeep
+
+-- TcpLayerTopDataGeneralGo: AckKeep through the text stage and the reset paths
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckArm
+
+-- TcpLayerTopDataGeneralGo: the ACK deadline armed on the slice and at the host
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSliceArm
+
+-- TcpLayerTopDataGeneralGo: the retransmission deadline and hold source armed at the host
+@[default_target] lean_lib TcpLayerTopDataGeneralGoRtoArmed
+
+-- TcpLayerTopDataGeneralGoHost: the host's take call: the tick, the write of the open row, the go row and the route
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostTake
+
+-- TcpLayerTopDataGeneralGoHost: ackView, the slice's ACK view with the retransmission state, and AckIdleFrame
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostAckView
+
+-- TcpLayerTopDataGeneralGoHost: the send state and congestion after joining kept text
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostKeptJoin
+
+-- TcpLayerTopDataGeneralGoHost: the persist wake, the retransmission deadline armed and the hold source on the slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostPersist
+
+-- TcpLayerTopDataGeneralGoHost: the send state and history an advancing ACK leaves, and its Karn and Timestamps samples
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostAckRead
+
+-- TcpLayerTopDataGeneralGoHost: the Timestamps clock, the RTT measurement and the RTT observation on the slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostRtt
+
+-- TcpLayerTopDataGeneralGoHost: the RTO range and floor, rto_sync, Karn, the unacked RTO and the send fields of an advancing ACK
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostRto
+
+-- TcpLayerTopDataGeneralGoHost: ColdMaskSound on the slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostColdMask
+
+-- TcpLayerTopDataGeneralGoHost: the slot's sequence bounds, owed replies and slot_wf on the slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostSlot
+
+-- TcpLayerTopDataGeneralGoHost: the send, agreed and RTO fields and the last send on a same-ACK slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostSameAckFields
+
+-- TcpLayerTopDataGeneralGoHost: the RowMatchesInc fields of the slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostMatch
+
+-- TcpLayerTopDataGeneralGoHost: take_general on the slice with urgent data
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostUrgent
+
+-- TcpLayerTopDataGeneralGoHost: the silent drop of a RST segment: the row and the step
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHostSilentDrop
+
 -- Phase 2 Data: the same-ACK slice with retrans_timer_ge_lastSend proved and the other open fields named.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoSameAck
 -- Phase 2 Data: the same-ACK slice's processed arrival with its reaction entries after the receive.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoReact
--- Phase 2 Data: a congestion record (and cwndReduced) as the reaction after the same-ACK receive.
-@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCong
+-- TcpLayerTopDataGeneralGoReactCong: no pending endpoint obligations after reactions, and the congestion burst
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongNoPending
+
+-- TcpLayerTopDataGeneralGoReactCong: a duplicate ACK that starts no fast retransmit, from the code
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongDupQuiet
+
+-- TcpLayerTopDataGeneralGoReactCong: RowFrame, RoundKeep, SackRoundRead, RoundRepair and ColdFrame
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongFrames
+
+-- TcpLayerTopDataGeneralGoReactCong: the duplicate ACK's frame with the window changed or the same, and the fast round
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongDupWindow
+
+-- TcpLayerTopDataGeneralGoReactCong: the SACK entry into fast recovery (RFC 6675 section 5)
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongSackEntry
+
+-- TcpLayerTopDataGeneralGoReactCong: the congestion state through the steps of the ACK check
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongAckCong
+
+-- TcpLayerTopDataGeneralGoReactCong: same_ack_congestion: the congestion state after the ACK check on the same-ACK slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongSameAckCongestion
+
+-- TcpLayerTopDataGeneralGoReactCong: the congestion record after the same-ACK receive against the RFC rule
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongSameAckStep
+
+-- TcpLayerTopDataGeneralGoReactCong: the record's bounds from the actual ACK check
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongRecordBounds
+
+-- TcpLayerTopDataGeneralGoReactCong: the duplicate ACK test against the log
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongDupIff
+
+-- TcpLayerTopDataGeneralGoReactCong: the SACK entry step on the same-ACK slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactCongSackEntryStep
+
 -- Phase 2 Data: cong_sync of the processed row on the same-ACK slice.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckCong
 -- Phase 2 Data: the same-ACK slice with its reaction entries after the receive.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckReact
--- Phase 2 Data: the ECN, owed, keep-alive and stall fields of the processed row on the same-ACK slice.
-@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFields
+-- TcpLayerTopDataGeneralGoSameAckFields: the receive tail's ECN state
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsTail
+
+-- TcpLayerTopDataGeneralGoSameAckFields: the ACK check's ECN state and retransmission timer (EcnKeep through the same-ACK walk)
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsWalk
+
+-- TcpLayerTopDataGeneralGoSameAckFields: the handle_ece block, guard and cut, and SameAckFirst
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsCut
+
+-- TcpLayerTopDataGeneralGoSameAckFields: the processed row's ECN state on the same-ACK slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsRow
+
+-- TcpLayerTopDataGeneralGoSameAckFields: reduction-offset, SYN and quiet-reaction observers over a same-ACK receive
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsObservers
+
+-- TcpLayerTopDataGeneralGoSameAckFields: ecn_sync over a same-ACK receive and its quiet reaction
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsSpec
+
+-- TcpLayerTopDataGeneralGoSameAckFields: ecn_sync on the same-ACK slice (slice, quiet and loss)
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsSlice
+
+-- TcpLayerTopDataGeneralGoSameAckFields: owed_sync on the same-ACK slice
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsOwed
+
+-- TcpLayerTopDataGeneralGoSameAckFields: the same-ACK host step with the reaction the run records
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFieldsHost
 
 -- Phase 2 Data: the advancing-ACK slice of GoStep (the receive tail and the processed row).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTail
@@ -1084,6 +1739,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopFrameHost
 @[default_target] lean_lib TcpLayerTopFrameHostDue
 @[default_target] lean_lib TcpLayerTopFrameHostDueClauses
+-- The per-row clauses of SlotInv and RowsInv, kept by a step that keeps what they read.
+@[default_target] lean_lib TcpLayerTopSlotRowFrame
+-- The per-slot clauses of HostQueueInv, split into row reads and host reads.
+@[default_target] lean_lib TcpLayerTopHostQueueFrame
 
 -- Phase 2 Data: Conn::arrive_open's header-predicted branches (in-order data at SND.UNA,
 -- and a pure ACK that advances SND.UNA) answer the reply and row of the general path.
@@ -1156,6 +1815,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
+@[default_target] lean_lib TcpLayerTopReducedWindowCut
+@[default_target] lean_lib TcpLayerTopEceCutReaction
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTail
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRow
@@ -1208,7 +1869,47 @@ package layerTcp where
 @[default_target]
 lean_lib TcpLayerTopTimersTickRecordInputs
 
-@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceipt
+-- TcpLayerTopTimersTickDeferredReceipt: DeferredOriginFacts and DeferredHostInputs
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptFacts
+
+-- TcpLayerTopTimersTickDeferredReceipt: probes, RTO stall and count for a waiting deferred handoff
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptStall
+
+-- TcpLayerTopTimersTickDeferredReceipt: the R2 conditions, the close and the return to LISTEN of a deferred handoff
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptR2
+
+-- TcpLayerTopTimersTickDeferredReceipt: the backoff entries and rto_sync of a deferred handoff
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptBackoffRfc
+
+-- TcpLayerTopTimersTickDeferredReceipt: the unified native tick shape for unheld and heldExpiry
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptShape
+
+-- TcpLayerTopTimersTickDeferredReceipt: the records each retransmit_timeout branch keeps
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptKeep
+
+-- TcpLayerTopTimersTickDeferredReceipt: the R2 abort branch
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptR2Abort
+
+-- TcpLayerTopTimersTickDeferredReceipt: the return-to-LISTEN branch
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptReturnListen
+
+-- TcpLayerTopTimersTickDeferredReceipt: the return-to-TIME-WAIT branch
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptReturnTw
+
+-- TcpLayerTopTimersTickDeferredReceipt: the waiting row fields and the backoff log they keep
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptWaiting
+
+-- TcpLayerTopTimersTickDeferredReceipt: RowMatchesInc after a deferred backoff
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptBackoffRmi
+
+-- TcpLayerTopTimersTickDeferredReceipt: RowRecords after a deferred backoff
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptBackoffRecords
+
+-- TcpLayerTopTimersTickDeferredReceipt: the backoff branch
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptBackoff
+
+-- TcpLayerTopTimersTickDeferredReceipt: the ready receipt and the exported unheld, heldExpiry and TickDeferredReceipt constructors
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceiptReceipts
 
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuiet
@@ -1219,7 +1920,42 @@ lean_lib TcpLayerTopDataArriveQuietInputs
 @[default_target]
 lean_lib TcpLayerTopTimersPrepareCompose
 
-@[default_target] lean_lib TcpLayerTopTimersRowUnsent
+-- TcpLayerTopTimersRowUnsent: if-then-else on a proved condition
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentIfs
+
+-- TcpLayerTopTimersRowUnsent: HostLinkMtuZero kept by every step of the timer pass
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentLinkMtuZero
+
+-- TcpLayerTopTimersRowUnsent: the cold IP fields and the origin of prepare_row
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentPrepareOrigin
+
+-- TcpLayerTopTimersRowUnsent: write total from a built segment
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentWriteTotal
+
+-- TcpLayerTopTimersRowUnsent: output.Conn.sent total from a built segment: resend_waits, resent, the tail, the rearm and every step (one module: the steps restate each other's matches)
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentSent
+
+-- TcpLayerTopTimersRowUnsent: the planned text fits the unsent bytes
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentTextBound
+
+-- TcpLayerTopTimersRowUnsent: the plan source through the offer and the choose loops, and prepare_row_buf_bound
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentPlanSource
+
+-- TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentSynNoSynAck
+
+-- TcpLayerTopTimersRowUnsent: the unsent row is written
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentRowWritten
+
+-- TcpLayerTopTimersRowUnsent: what sent keeps of the static send state
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentSentStatic
+
+-- TcpLayerTopTimersRowUnsent: UnsentSentCond and TcpTopRel kept by an unsent row (one module: they share the net notation's match)
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentUnsentRel
+
+-- TcpLayerTopTimersRowUnsent: timerRowUnsent_of_cond
+@[default_target] lean_lib TcpLayerTopTimersRowUnsentTimerRowUnsent
+
 @[default_target] lean_lib TcpLayerTopTimersTickResidual
 @[default_target] lean_lib TcpLayerTopTimersIdleRestart
 
@@ -1247,10 +1983,141 @@ lean_lib TcpLayerTopTimersRowUnsentCond
 
 
 @[default_target]
-lean_lib TcpLayerTopRowsInvPlusPrepare
+-- TcpLayerTopRowsInvPlusPrepare: witness-preserving helpers, step_clock, clear_deferred and Layer.unblocked
+lean_lib TcpLayerTopRowsInvPlusPrepareStepClock
+
+-- TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset
+lean_lib TcpLayerTopRowsInvPlusPrepareResetWrite
+
+-- TcpLayerTopRowsInvPlusPrepare: the queued and pending reset lifecycle: deferred, emit, unsent, prepare
+lean_lib TcpLayerTopRowsInvPlusPrepareReset
+
+-- TcpLayerTopRowsInvPlusPrepare: offer_reset and the offer tail's reset or quiet case
+lean_lib TcpLayerTopRowsInvPlusPrepareOfferReset
+
+-- TcpLayerTopRowsInvPlusPrepare: RowRecords from the same row fields
+lean_lib TcpLayerTopRowsInvPlusPrepareSameFields
+
+-- TcpLayerTopRowsInvPlusPrepare: Layer.deferred on a prepared row: the deferred row with reads
+lean_lib TcpLayerTopRowsInvPlusPrepareDeferredRow
+
+-- TcpLayerTopRowsInvPlusPrepare: the observers after a lowerDeferred entry
+lean_lib TcpLayerTopRowsInvPlusPrepareLowerDeferred
+
+-- TcpLayerTopRowsInvPlusPrepare: the unconditional Layer.deferred on Prepared.Row
+lean_lib TcpLayerTopRowsInvPlusPrepareDeferredPlus
+
+-- TcpLayerTopRowsInvPlusPrepare: the calm row tick
+lean_lib TcpLayerTopRowsInvPlusPrepareTickCalm
+
+-- TcpLayerTopRowsInvPlusPrepare: the row tick that releases the ECN hold
+lean_lib TcpLayerTopRowsInvPlusPrepareTickEcn
+
+-- TcpLayerTopRowsInvPlusPrepare: the row tick that backs off the retransmission
+lean_lib TcpLayerTopRowsInvPlusPrepareTickBackoff
+
+-- TcpLayerTopRowsInvPlusPrepare: the tick receipts: TickRowRecordsPlus and TickDeferredReceiptPlus
+lean_lib TcpLayerTopRowsInvPlusPrepareReceipts
+
+-- TcpLayerTopRowsInvPlusPrepare: the due row tick and the offer after it
+lean_lib TcpLayerTopRowsInvPlusPrepareTickDue
+
+-- TcpLayerTopRowsInvPlusPrepare: RowRecords after seating the SYN's ISS
+lean_lib TcpLayerTopRowsInvPlusPrepareSeat
+
+-- TcpLayerTopRowsInvPlusPrepare: OfferRowPlusInputs
+lean_lib TcpLayerTopRowsInvPlusPrepareOfferInputs
+
+-- TcpLayerTopRowsInvPlusPrepare: RowRecords and the receipt after an idle restart
+lean_lib TcpLayerTopRowsInvPlusPrepareIdleRestart
+
+-- TcpLayerTopRowsInvPlusPrepare: the planned row of the offer tail
+lean_lib TcpLayerTopRowsInvPlusPrepareOfferTailPlan
+
+-- TcpLayerTopRowsInvPlusPrepare: the congestion-control update and the slot update in the connection set
+lean_lib TcpLayerTopRowsInvPlusPrepareSlotUpdate
+
+-- TcpLayerTopRowsInvPlusPrepare: offer_tail_single_pass_plus
+lean_lib TcpLayerTopRowsInvPlusPrepareOfferTail
+
+-- TcpLayerTopRowsInvPlusPrepare: offerTail and Tcp.offer records
+lean_lib TcpLayerTopRowsInvPlusPrepareOfferRows
+
+-- TcpLayerTopRowsInvPlusPrepare: Layer.prepare records
+lean_lib TcpLayerTopRowsInvPlusPreparePrepareRecords
+
+-- TcpLayerTopRowsInvPlusPrepare: what output.Conn.sent keeps of the path and the congestion state
+lean_lib TcpLayerTopRowsInvPlusPrepareSent
+
+-- TcpLayerTopRowsInvPlusPrepare: the row-emit residual structures and the four-tuple facts
+lean_lib TcpLayerTopRowsInvPlusPrepareEmitDefs
+
+-- TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row
+lean_lib TcpLayerTopRowsInvPlusPrepareTimerRowEmit
+
+-- TcpLayerTopRowsInvPlusPrepare: PrepareStepPlus, Phase4TimersPlus and the live producer bridges
+lean_lib TcpLayerTopRowsInvPlusPreparePhase4
 
 @[default_target]
-lean_lib TcpLayerTopTimersRowEmitResidual
+-- TcpLayerTopTimersRowEmitResidual: PlanFlagFacts and the flag-bit lemmas
+lean_lib TcpLayerTopTimersRowEmitResidualBits
+
+-- TcpLayerTopTimersRowEmitResidual: the flag facts and no_rst_bit of every plan (ACK, again, limited transmit, new, resend, SYN, open)
+lean_lib TcpLayerTopTimersRowEmitResidualPlanFlags
+
+-- TcpLayerTopTimersRowEmitResidual: the flag facts of the planned row, the offer, the choose loops and prepare_row
+lean_lib TcpLayerTopTimersRowEmitResidualRowFlags
+
+-- TcpLayerTopTimersRowEmitResidual: the TOS and ECT bits prepare_row writes
+lean_lib TcpLayerTopTimersRowEmitResidualTos
+
+-- TcpLayerTopTimersRowEmitResidual: SentPost, the extended post-state of output.Conn.sent, and sent_post_spec (one module: the spec restates SentPost's matches)
+lean_lib TcpLayerTopTimersRowEmitResidualSentPostSpec
+
+-- TcpLayerTopTimersRowEmitResidual: ChangedRows after the emit
+lean_lib TcpLayerTopTimersRowEmitResidualChangedRows
+
+-- TcpLayerTopTimersRowEmitResidual: TIME-WAIT anchor, keep-alive and user-timeout deadlines, SND state and owed replies after a sent entry
+lean_lib TcpLayerTopTimersRowEmitResidualDeadlines
+
+-- TcpLayerTopTimersRowEmitResidual: ChangedNotBefore after the emit
+lean_lib TcpLayerTopTimersRowEmitResidualChangedNotBefore
+
+-- TcpLayerTopTimersRowEmitResidual: ChangedDue after the emit
+lean_lib TcpLayerTopTimersRowEmitResidualChangedDue
+
+-- TcpLayerTopTimersRowEmitResidual: the unconditional post_slot discharge
+lean_lib TcpLayerTopTimersRowEmitResidualPostSlot
+
+-- TcpLayerTopTimersRowEmitResidual: the observers an emit keeps (Obs.Kept)
+lean_lib TcpLayerTopTimersRowEmitResidualObsKept
+
+-- TcpLayerTopTimersRowEmitResidual: rtoAfter, lastSend, reopens, rto_sync and last_send_rto after the emit
+lean_lib TcpLayerTopTimersRowEmitResidualRtoFields
+
+-- TcpLayerTopTimersRowEmitResidual: the row's ECN state after the emit of a prepared row
+lean_lib TcpLayerTopTimersRowEmitResidualRowEcn
+
+-- TcpLayerTopTimersRowEmitResidual: rcv_sync and no owed RST after the emit
+lean_lib TcpLayerTopTimersRowEmitResidualRcvSync
+
+-- TcpLayerTopTimersRowEmitResidual: EmitTouchedResidual: the touched fields the emit leaves to its caller
+lean_lib TcpLayerTopTimersRowEmitResidualTouchedDefs
+
+-- TcpLayerTopTimersRowEmitResidual: RowMatchesInc after the emit from the minimal residual
+lean_lib TcpLayerTopTimersRowEmitResidualTouched
+
+-- TcpLayerTopTimersRowEmitResidual: the SYN,ACK Timestamps readback
+lean_lib TcpLayerTopTimersRowEmitResidualSynAckTs
+
+-- TcpLayerTopTimersRowEmitResidual: IncReopens after the emit
+lean_lib TcpLayerTopTimersRowEmitResidualReopens
+
+-- TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures
+lean_lib TcpLayerTopTimersRowEmitResidualMinimalDefs
+
+-- TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual
+lean_lib TcpLayerTopTimersRowEmitResidualAssembly
 
 @[default_target]
 lean_lib TcpLayerTopCloseArriveDuePlus
@@ -1263,11 +2130,119 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 
 
 
+-- The receive queue of a peer FIN segment on an open row (other_fin, ReceiveQueueOk).
 @[default_target]
-lean_lib TcpLayerTopCloseArrivePeerFinResidual
+lean_lib TcpLayerTopCloseArrivePeerFinQueue
 
 @[default_target]
-lean_lib TcpLayerTopHandshakeSynRecvDuePlus
+-- TcpLayerTopCloseArrivePeerFinResidual: the 13 ACK-stage slot_wf clauses, the send window, send_max_le_buf and fin_wf
+lean_lib TcpLayerTopCloseArrivePeerFinResidualSlotRows
+
+-- TcpLayerTopCloseArrivePeerFinResidual: the timer and clock clauses (NotBeforeInv, ColdMaskSound, slot_wf timers) after the ACK stage
+lean_lib TcpLayerTopCloseArrivePeerFinResidualTimers
+
+-- TcpLayerTopCloseArrivePeerFinResidual: Timestamps sync and the receive fields of the duplicate and bare in-order FIN
+lean_lib TcpLayerTopCloseArrivePeerFinResidualRecvFields
+
+-- TcpLayerTopCloseArrivePeerFinResidual: the PeerFinOpenFields bundle, sent_before and the send buffer
+lean_lib TcpLayerTopCloseArrivePeerFinResidualOpenFields
+
+-- TcpLayerTopCloseArrivePeerFinResidual: burst entry and reaction list lemmas
+lean_lib TcpLayerTopCloseArrivePeerFinResidualBurstLists
+
+-- TcpLayerTopCloseArrivePeerFinResidual: CUBIC sync, RowMatchesInc, ECN hold clock, retransmit armed and ProcRowOk from a match
+lean_lib TcpLayerTopCloseArrivePeerFinResidualRowMatch
+
+-- TcpLayerTopCloseArrivePeerFinResidual: the pinned reaction, congestion and cwnd-reduction values of the leaf
+lean_lib TcpLayerTopCloseArrivePeerFinResidualPin
+
+-- TcpLayerTopCloseArrivePeerFinResidual: the ECN state on an accepted peer FIN (tail, advancing, entry and non-advancing)
+lean_lib TcpLayerTopCloseArrivePeerFinResidualEcn
+
+-- TcpLayerTopCloseArrivePeerFinResidual: the non-advancing ACK bundle: AdvReactionOk, RTO, Karn and urgent fields
+lean_lib TcpLayerTopCloseArrivePeerFinResidualNonAdv
+
+-- TcpLayerTopCloseArrivePeerFinResidual: owed ACK, Timestamps, probes and outstanding data on a bare in-order FIN
+lean_lib TcpLayerTopCloseArrivePeerFinResidualBareFields
+
+-- TcpLayerTopCloseArrivePeerFinResidual: FIN-WAIT-2 to TIME-WAIT: ProcRowOk
+lean_lib TcpLayerTopCloseArrivePeerFinResidualFinWait2
+
+-- TcpLayerTopCloseArrivePeerFinResidual: advancing ACK stage facts: sequence ranges, ACK stage, entry epoch
+lean_lib TcpLayerTopCloseArrivePeerFinResidualAdvAck
+
+-- TcpLayerTopCloseArrivePeerFinResidual: CLOSE-WAIT duplicate FIN: owed sync, Timestamps and probes, ProcRowOk
+lean_lib TcpLayerTopCloseArrivePeerFinResidualCloseWaitDup
+
+-- TcpLayerTopCloseArrivePeerFinResidual: Fld.cong_sync and ReactionStep on a bare ESTABLISHED FIN
+lean_lib TcpLayerTopCloseArrivePeerFinResidualCongSync
+
+-- TcpLayerTopCloseArrivePeerFinResidual: ESTABLISHED bare in-order FIN on an advancing ACK: ProcRowOk
+lean_lib TcpLayerTopCloseArrivePeerFinResidualEstBareAdv
+
+-- TcpLayerTopCloseArrivePeerFinResidual: the RTO estimate after a general peer FIN receive (other_fin)
+lean_lib TcpLayerTopCloseArrivePeerFinResidualRtoEst
+
+-- TcpLayerTopCloseArrivePeerFinResidual: ESTABLISHED bare in-order FIN on a non-advancing ACK: ProcRowOk
+lean_lib TcpLayerTopCloseArrivePeerFinResidualEstBareNonAdv
+
+-- TcpLayerTopCloseArrivePeerFinResidual: FIN-WAIT-1 to CLOSING or TIME-WAIT: state sync and ProcRowOk
+lean_lib TcpLayerTopCloseArrivePeerFinResidualFinWait1
+
+-- TcpLayerTopCloseArrivePeerFinResidual: the PeerFinGoLeafResidual fields the slices leave open
+lean_lib TcpLayerTopCloseArrivePeerFinResidualLeafFields
+
+-- TcpLayerTopCloseArrivePeerFinResidual: the drop-in assembly of PeerFinGoInputsResidual from the leaf residual
+lean_lib TcpLayerTopCloseArrivePeerFinResidualLeaf
+
+@[default_target]
+lean_lib TcpLayerTopDataGeneralGoAdvSackStep
+
+@[default_target]
+-- TcpLayerTopHandshakeSynRecvDuePlus: TcpRowsEquiv transfer and the RowsInvPlus observer discharges in SYN-RECEIVED
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusObservers
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: RowRecords and LastRecords across a SYN-RECEIVED calm tick
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusCalmTick
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: RowRecords across a SYN-RECEIVED RTO backoff
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusRtoBackoff
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: SavedTwRecords: the R2 return to TIME-WAIT
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusSavedTw
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: RowRecords across an unsent TickEcnRelease
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusEcnRelease
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: the six-branch sent SYN-RECEIVED due-tick dispatcher
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusSentDue
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: the unsent SYN-RECEIVED native ticks: quiet, ECN release, deferred retry
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusUnsentSteps
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: the unsent SYN-RECEIVED due-tick dispatcher
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusUnsentDue
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: SynRecvProcArmTakenPlus and its discharge from the go step
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusArmTaken
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: SYN-RECEIVED from a taken outcome
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusOutcomeTaken
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: SynRecvDuePlusInputs and the selected due tick
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusInputs
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: arrive_synRecv_due_sent_plus and the due arrival
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusSelected
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: the unsent quiet route and calm arrival
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusUnsentQuiet
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: the unsent arrivals: deferred waiting, deferred R2, held future, paced, calm owed
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusUnsentArrive
+
+-- TcpLayerTopHandshakeSynRecvDuePlus: connected_synRecv_plus
+lean_lib TcpLayerTopHandshakeSynRecvDuePlusConnected
 
 @[default_target]
 lean_lib TcpLayerTopTimersRowEmitActive
@@ -1279,7 +2254,32 @@ lean_lib TcpLayerTopHandshakeSynRecvGoCong
 lean_lib TcpLayerTopHandshakeSynRecvGoReact
 
 @[default_target]
-lean_lib TcpLayerTopDataArriveDuePlus
+-- TcpLayerTopDataArriveDuePlus: open-data state, far-deadline and record-id helpers
+lean_lib TcpLayerTopDataArriveDuePlusHelpers
+
+-- TcpLayerTopDataArriveDuePlus: open-data RowRecords across a calm due tick
+lean_lib TcpLayerTopDataArriveDuePlusCalmTick
+
+-- TcpLayerTopDataArriveDuePlus: open-data RowRecords across an RTO backoff
+lean_lib TcpLayerTopDataArriveDuePlusRtoBackoff
+
+-- TcpLayerTopDataArriveDuePlus: open-data RowRecords across an ECN release
+lean_lib TcpLayerTopDataArriveDuePlusEcnRelease
+
+-- TcpLayerTopDataArriveDuePlus: WaitingRowFields, the idle bounds and RowMatchesInc of a waiting deferred backoff
+lean_lib TcpLayerTopDataArriveDuePlusWaiting
+
+-- TcpLayerTopDataArriveDuePlus: the deferred waiting RTO backoff keeping TcpTopInvPlus
+lean_lib TcpLayerTopDataArriveDuePlusDeferredBackoff
+
+-- TcpLayerTopDataArriveDuePlus: the open-data due tick over TcpTopInvPlus
+lean_lib TcpLayerTopDataArriveDuePlusDueTick
+
+-- TcpLayerTopDataArriveDuePlus: dataStillDue_plus and open_data_kept_arm_plus
+lean_lib TcpLayerTopDataArriveDuePlusStillDue
+
+-- TcpLayerTopDataArriveDuePlus: dataDue_plus from the residuals
+lean_lib TcpLayerTopDataArriveDuePlusTop
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveOpenData

@@ -1,5 +1,5 @@
 import FictionetEngineDns
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import Queue
 
 /-! # DNS engine idle connection closing against `rfc/dns`

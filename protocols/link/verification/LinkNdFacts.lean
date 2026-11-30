@@ -1,4 +1,4 @@
-import LinkProtoSpec
+import Link.Facts.Core
 
 namespace LinkNdFacts
 

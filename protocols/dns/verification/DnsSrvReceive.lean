@@ -1,5 +1,5 @@
 import FictionetProtoDns
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import Library
 
 /-! # RDATA layouts on receipt: the translated table against the spec

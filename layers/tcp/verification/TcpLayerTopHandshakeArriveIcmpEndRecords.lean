@@ -1,0 +1,760 @@
+import TcpLayerTopDataGeneralProcHost
+import TcpLayerTopTimersTickCloseRow
+import TcpLayerTopRowReadsFrame
+import TcpLayerTopHandshakeArriveIcmpQuoted
+import TcpLayerTopHandshakeArriveIcmpMatchedQuiet
+import TcpLayerTopHandshakeArriveIcmpReportOn
+import TcpLayerTopClosePullStep
+import TcpLayerTopDataReclaim
+import TcpLayerTopCloseArriveReopenRfc
+import TcpLayerTopHandshakeSynRecvCloseBlocked
+import TcpLayerTopHandshakeSynRecvCloseStep
+import TcpLayerTopHandshakeSynRecvBoundLocal
+import TcpLayerTopTimersTickReturnListenLog
+import TcpLayerTopHandshakeIcmpNoMatch
+import TcpLayerTopHandshakeArriveIcmpNoReduce
+import TcpLayerTopTimersTickReturnListenSlot
+import TcpLayerTopRowPathNative
+import TcpLayerTopRowsInvPlusSteps
+import TcpLayerTopDataHostBurst
+import TcpLayerTopDataGeneralGoReadsAppend
+import TcpLayerTopHandshakeHostLog
+import TcpLayerTopCloseArriveOpenFinRfc
+import TcpLayerTopDataGeneralGoReactCongFrames
+import TcpLayerTopDataProcTail
+import TcpLayerTopRouteFree
+import TcpLayerTopTimersTickRecordInputs
+import TcpLayerTopTimersTickShared
+import TcpLayerTopHandshakeArriveIcmpEndActiveSlot
+import TcpLayerTopHandshakeArriveIcmpEndReport
+import TcpLayerTopHandshakeArriveIcmpEndTooBig
+
+/-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_records and arrive_icmp_plus -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopHandshakeSpecs
+open TcpLayerTopHandshakeRowSpecs
+open TcpLayerTopHandshakeConnSpecs
+open TcpLayerTopHandshakeHostSpecs
+open TcpLayerTopHandshakeArriveBase
+open TcpLayerTopHandshakeHostLog
+open TcpLayerTopHandshakeSynSentSpecs
+open TcpLayerTopHandshakeArriveDispatch
+open TcpLayerTopHandshakeUserTrace
+open TcpLayerTopHandshakeReclaim
+open TcpLayerTopHandshakeIcmpTrace
+open TcpLayerTopHandshakeIcmpSpecs
+open TcpLayerTopHandshakeArriveIcmp
+open TcpLayerTopRecoverable
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeArriveIcmpEnd
+open TcpLayerScoreboard (ok_inj)
+
+theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (hRel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
+    (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
+    (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
+      (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := fun s' hrep => by
+    simp only [tcpTakes,
+      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
+      hclk, bind_ok, uncurry_apply_pair, s1]
+    rw [hrep, bind_ok]
+  have hnoop : Tcp.report mem s1 e = ok s1 →
+      ((tcpErroredOf e).protocol = 6 →
+        ∀ pair, icmpQuotedPair (tcpErroredOf e) = some pair →
+          ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+            pair ∉ (held cs (toHostLog l)).tcbs) →
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
+        (.Upward (.Error p e)) := by
+    intro hrep unmatched
+    have harr := harr_of s1 hrep
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
+    obtain ⟨hRel', hAt, hOT, hwit⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))])
+      now eff ev hRel heff
+      rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h0 => by simp [ev] at h0)
+      (append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1 unmatched)
+      (by simp [ev, CallsEv.below, tookBelow, tcpReading])
+      (by simp [ev, CallsEv.above, tookAbove])
+      (by simp [ev, CallsEv.up, ups])
+      (by simp [ev, CallsEv.down, downs]) hreadsW hrows hnbW hdueW
+    exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_rowsKept
+      ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h0 => by cases h0),
+        (fun _ h0 => by cases h0)⟩⟩
+  by_cases hpr : e.protocol != 6#u8
+  · refine hnoop (by unfold Tcp.report; simp only [hpr, ↓reduceIte]) ?_
+    intro hproto
+    have hsix : e.protocol = 6#u8 := UScalar.eq_of_val_eq (by simpa [tcpErroredOf] using hproto)
+    simp [hsix] at hpr
+  · have hpr6 : e.protocol = 6#u8 := UScalar.eq_of_val_eq (by simp at hpr; exact hpr)
+    have hproto6 : (tcpErroredOf e).protocol = 6 := by simp [tcpErroredOf, hpr6]
+    obtain ⟨bs, hbs, hbs_shape, hbs_read, hbs_bounds⟩ := errored_bytes_spec e
+    by_cases hlen2 : Slice.len bs < 2#usize
+    · refine hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2]) ?_
+      intro _ _ pair
+      have hlt : (Slice.len bs).val < 2 := hlen2
+      have hshort : ¬ 2 ≤ (tcpErroredOf e).control.bytes.length := by
+        rw [← hbs_read]
+        simpa [tcpOcts, Slice.len_val, Slice.length] using Nat.not_le_of_lt hlt
+      simp [icmpQuotedPair, hshort] at pair
+    · have hbs_ge2 : 2 ≤ bs.val.length := by
+        have : ¬ (Slice.len bs).val < (2#usize).val := hlen2
+        rw [Slice.len_val, Slice.length] at this; simp at this; omega
+      obtain ⟨quoted, hquoted, hq_val⟩ := errored_quoted_spec e
+      by_cases hlen8 : Slice.len quoted < 8#usize
+      · have hshort : (tcpErroredOf e).quoted.length < 8 := by
+          obtain ⟨quote, hquote, hquote_read⟩ := errored_quoted_readback e
+          have heq := ok_inj (hquote.symm.trans hquoted)
+          rw [heq] at hquote_read
+          rw [← hquote_read]
+          have hlt : (Slice.len quoted).val < 8 := hlen8
+          simpa [Slice.len_val, Slice.length, tcpOcts] using hlt
+        have report := fun s' => report_discards_incomplete_tcp_quote mem s' e hshort
+        refine TcpLayerTopRowsInvPlus.arriveOblRecords_of_rowsKept
+          (arrive_icmp_unmatched_with now p e hRel ?_ (fun _ => (report _).1) hreadsW hrows hnbW hdueW)
+        apply append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1
+        intro _ _ pair
+        rw [(report s).2] at pair
+        cases pair
+      · have hq_ge8 : 8 ≤ quoted.val.length := by
+          have : ¬ (Slice.len quoted).val < (8#usize).val := hlen8
+          rw [Slice.len_val, Slice.length] at this; simp at this; omega
+        obtain ⟨orig, horig, horig_read, horig_full⟩ := errored_original_header_spec_full e
+        obtain ⟨oqe, hqe, hqe_short, hqe_family, hqe_spec⟩ := TcpLayerTopHandshakeIcmpSpecs.quoted_ends_spec orig
+        cases hoqe : oqe with
+        | none =>
+          rw [hoqe] at hqe
+          refine hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8, horig, hqe]) ?_
+          intro _ _ pair
+          have hshort := hqe_short hoqe
+          have hprojected : (tcpErroredOf e).originalHeader.length <
+              if byteAt (tcpErroredOf e).originalHeader 0 / 16 = 6 then 40 else 20 := by
+            rw [← horig_read]
+            simpa [tcpOcts] using hshort
+          rw [icmp_quote_pair_of_short_original _ hprojected] at pair
+          cases pair
+        | some sd =>
+          rcases sd with ⟨src, dst⟩
+          rw [hoqe] at hqe
+          obtain ⟨net, hnet, hquoteFamily⟩ := hqe_family src dst hoqe
+          · have hv6_res := errored_ipv6_spec e
+            let v6 : Bool := (tcpErroredOf e).ipv6
+            let b : Bool := quotedNetworkIpv6 net
+            by_cases hv6b : v6 != b
+            · refine hnoop (by
+                unfold Tcp.report
+                cases net <;>
+                  simp only [v6, b, quotedNetworkIpv6, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
+                    horig, hqe, uncurry_apply_pair, hnet, hv6_res, hv6b] at hv6b ⊢
+                all_goals rw [ite_eq_left hv6b]) ?_
+              intro _ _ pair
+              have hbad : (tcpErroredOf e).ipv6 ≠
+                  decide (byteAt (tcpErroredOf e).originalHeader 0 / 16 = 6) := by
+                rw [← horig_read, hquoteFamily]
+                exact bne_iff_ne.mp hv6b
+              simp [icmpQuotedPair, hbad] at pair
+            · have hv6_eq_b : v6 = b := by simp at hv6b; exact hv6b
+              obtain ⟨b0, hb0, hv0⟩ := ok_of_spec (Slice.index_usize_spec quoted 0#usize (by simp [Slice.length]; omega))
+              obtain ⟨b1, hb1, hv1⟩ := ok_of_spec (Slice.index_usize_spec quoted 1#usize (by simp [Slice.length]; omega))
+              obtain ⟨b2, hb2, hv2⟩ := ok_of_spec (Slice.index_usize_spec quoted 2#usize (by simp [Slice.length]; omega))
+              obtain ⟨b3, hb3, hv3⟩ := ok_of_spec (Slice.index_usize_spec quoted 3#usize (by simp [Slice.length]; omega))
+              obtain ⟨b4, hb4, hv4⟩ := ok_of_spec (Slice.index_usize_spec quoted 4#usize (by simp [Slice.length]; omega))
+              obtain ⟨b5, hb5, hv5⟩ := ok_of_spec (Slice.index_usize_spec quoted 5#usize (by simp [Slice.length]; omega))
+              obtain ⟨b6, hb6, hv6_⟩ := ok_of_spec (Slice.index_usize_spec quoted 6#usize (by simp [Slice.length]; omega))
+              obtain ⟨b7, hb7, hv7⟩ := ok_of_spec (Slice.index_usize_spec quoted 7#usize (by simp [Slice.length]; omega))
+              obtain ⟨i7, hi7_eq, hi7_val⟩ := quoted_be16_val b0 b1
+              obtain ⟨i13, hi13_eq, hi13_val⟩ := quoted_be16_val b2 b3
+              obtain ⟨qseq, hqseq_eq, hqseq_val⟩ := quoted_be32_val b4 b5 b6 b7
+              let ends : conn.Ends := { network := net, local_port := i7, remote_port := i13 }
+              obtain ⟨cnt, hcnt, _⟩ := hrows.count_ok
+              obtain ⟨o2, hconn, hconn_some, hnone⟩ := connection_spec laws.rows s1 cnt hcnt ends
+              obtain ⟨hqe_len, hqe_v4, hqe_v6⟩ := hqe_spec src dst net hoqe hnet
+              obtain ⟨qtl, qihl, hqt_eq, quotedPathHeader⟩ :=
+                quoted_path_mtu_header orig v6 (by omega)
+              have hrep_prefix : Tcp.report mem s1 e =
+                  (match o2 with
+                  | none => ok s1
+                  | some at_ => do
+                    let message ← fictionet_interface_datagrams.ErroredSharedASliceU8.message e
+                    let (o3, row_mut_back) ← mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows at_
+                    match o3 with
+                    | none => ok { s1 with rows := row_mut_back none }
+                    | some row => do
+                      let (effect, row1) ← icmp.Conn.icmp_error_with_quote
+                        mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                        mem.coreconvertAsRefSelf_RunsSliceRunInst
+                        mem.coreconvertAsMutSelf_RunsSliceRunInst
+                        row message v6 qseq qtl qihl
+                      let abort ← match effect with | .Kept => ok false | .Abort => ok true
+                      let (row2, returnedToListen) ←
+                        if abort then do
+                          let (returned, row) ← icmp.Conn.hard_icmp_close
+                            mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                            mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                            mem.coreconvertAsRefSelf_RunsSliceRunInst
+                            mem.coreconvertAsMutSelf_RunsSliceRunInst
+                            row1
+                          ok (row, returned)
+                        else ok (row1, false)
+                      let s2 := { s1 with rows := row_mut_back (some row2) }
+                      let settled ←
+                        if returnedToListen then do
+                          let (_, s3) ← Tcp.settle_listen mem s2 at_
+                          ok s3
+                        else ok s2
+                      if row2.reports.pending then ok { settled with reports_owed := true }
+                      else ok settled) := by
+                unfold Tcp.report
+                simp only [lift, bind_ok] at hi7_eq hi13_eq hqseq_eq hqt_eq
+                obtain ⟨v1, h1, hi7_eq⟩ := TcpLayerScoreboard.bind_ok_inv hi7_eq
+                obtain rfl := ok_inj hi7_eq
+                obtain ⟨v2, h2, hi13_eq⟩ := TcpLayerScoreboard.bind_ok_inv hi13_eq
+                obtain rfl := ok_inj hi13_eq
+                obtain ⟨v3, h3, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
+                obtain ⟨v4, h4, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
+                obtain ⟨v5, h5, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
+                obtain rfl := ok_inj hqseq_eq
+                cases net <;>
+                · simp only [v6, b, quotedNetworkIpv6, ends, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
+                    horig, hqe, uncurry_apply_pair, hnet, hv6_res, hv6b] at hv6b hconn hqt_eq ⊢
+                  simp only [hv6b, Bool.false_eq_true, ↓reduceIte, hqt_eq, bind_ok, uncurry_apply_pair,
+                    hb0, lift, h1, hb1, hb2, h2, hb3, hb4, h3, hb5, h4, hb6, h5, hb7, hconn]
+                  cases o2 <;> rfl
+              have hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length := by
+                rw [← hbs_read]
+                simpa [tcpOcts] using hbs_ge2
+              obtain ⟨hqpair, hqseq_spec⟩ := icmp_quoted_pair_and_seq e quoted orig src dst net v6 i7 i13 qseq
+                hcontrol hq_ge8 hq_val horig_full hqe_len hqe_v4 hqe_v6 rfl
+                hv6_eq_b (hv6_eq_b.trans hquoteFamily.symm)
+                (by rw [hi7_val, hv0, hv1]; rfl) (by rw [hi13_val, hv2, hv3]; rfl)
+                (by rw [hqseq_val, hv4, hv5, hv6_, hv7]; rfl)
+              cases o2 with
+              | none =>
+                exact hnoop hrep_prefix (fun _ pair hq cs hr => by rw [hqpair] at hq; cases hq; exact TcpLayerTopHandshakeIcmpNoMatch.icmp_unmatched_of_no_connection hRel hRel.open_first (fun j r hs => hnone rfl j r hs) cs hr)
+              | some at_ =>
+                dsimp only at hrep_prefix
+                obtain ⟨row, hslot1, hft, hends_eq⟩ := hconn_some at_ rfl
+                have hslot : SlotSome mem s at_ row := hslot1
+                have sentSyn : row.send.una.val < row.send.max.val →
+                    row.state = .SynSent → row.send.max ≠ row.send.iss := by
+                  intro inFlight state maxEq
+                  have unaEq := (hrows.syn_una_iss_sync at_ row hslot hft).1 (Or.inl state)
+                  rw [unaEq, maxEq] at inFlight
+                  exact (Nat.lt_irrefl _ inFlight).elim
+                obtain ⟨msg, hmsg, hmsg_eq⟩ := errored_message_spec e
+                obtain ⟨hkind_eq, hcode_eq⟩ := hmsg_eq (hbs_bounds hbs_ge2)
+                have hqpair_row : icmpQuotedPair (tcpErroredOf e) = some (endsToPair row.ends) := by
+                  rw [hends_eq]; exact hqpair
+                have ⟨n_cnt, hcnt', hat_lt, hrow_at⟩ := hslot
+                obtain ⟨o3, row_mut_back, ho3_eq, hrmut⟩ := laws.rows.1 s.rows at_
+                have ho3_some : o3 = some row := ok_inj (ho3_eq.symm.trans hrow_at)
+                subst ho3_some
+                have hback_of : ∀ r_new : conn.Conn Bf Rn,
+                    mem.fictionet_corelayerRowsSelf_RowsConnInst.count (row_mut_back (some r_new)) =
+                      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+                    ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (row_mut_back (some r_new)) j =
+                      if j = at_ then ok (some r_new) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+                  fun r_new => laws.rows.2.1 s.rows at_ row row_mut_back hrmut r_new
+                have hwf_i := hrows.slot_wf at_ row hslot
+                have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+                have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+                have huna_lt : row.send.una.val < 2 ^ 62 := by
+                  have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega
+                obtain ⟨said, eff_i, row1, hreading, hicmp, hcases⟩ := icmp_error_with_quote_spec
+                  mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                  mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                  mem.coreconvertAsRefSelf_RunsSliceRunInst
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst
+                  row msg v6 qseq qtl qihl huna_lt
+                rw [hmsg, bind_ok, show s1.rows = s.rows from rfl, hrmut, bind_ok] at hrep_prefix
+                simp only [uncurry_apply_pair, hicmp, bind_ok] at hrep_prefix
+                rcases hcases with ⟨heffect, hrow1, hignored⟩ | hcases
+                · simp only [heffect, hrow1, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hrep_prefix
+                  let s' : Tcp M Bf Rn Rw Ow :=
+                    if row.reports.pending then { s1 with rows := row_mut_back (some row), reports_owed := true }
+                    else { s1 with rows := row_mut_back (some row) }
+                  have hrep_ok : Tcp.report mem s1 e = ok s' := by
+                    dsimp only [s']; cases hp : row.reports.pending <;> simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
+                  refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 row.changed row.soft_error
+                    hRel hreadsW hrows hnbW hdueW heff (harr_of s' hrep_ok) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading ?_ ?_
+                  · rcases hignored with hquench | ⟨pos, hlift, houtside⟩
+                    · exact Or.inl ⟨hquench, rfl, rfl⟩
+                    · exact Or.inr (Or.inl ⟨qseq, pos, hqseq_spec, hlift, houtside, rfl, rfl⟩)
+                  · have rowFrame : ({ row with changed := row.changed, incarnation.soft_error := row.soft_error } :
+                        conn.Conn Bf Rn) = row := by cases row; rfl
+                    refine ⟨by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
+                      by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
+                      by dsimp [s']; split <;> rfl, by dsimp [s']; split; exact Or.inl rfl; exact Or.inr rfl,
+                      by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
+                      by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> exact (hback_of row).1, fun j => ?_⟩
+                    rw [rowFrame]
+                    dsimp [s']; split <;> exact (hback_of row).2 j
+                · rcases hcases with ⟨pos, hlift, huna_le, hpos_lt, hcases⟩
+                  by_cases ordinary : said = .Hard ∨ said = .Soft
+                  · have disposition : (eff_i, row1) = icmpQuoteDisposition row msg v6 said := by
+                      rcases ordinary with hs | hs <;> simpa only [hs] using hcases
+                    by_cases opensHard : said = .Hard ∧ (row.state = .SynSent ∨ row.state = .SynReceived)
+                    · have hardReading : icmp.reading msg v6 = ok .Hard := opensHard.1 ▸ hreading
+                      have openState := opensHard.2
+                      by_cases opened : row.opened = .Active
+                      · have reset := hrows.live_no_reset at_ row hslot (by
+                          rcases openState with state | state <;> rw [state] <;> intro impossible <;> cases impossible)
+                        obtain ⟨rs, mask, nativeReport, nativeClose, _, sound, deferred⟩ :=
+                          icmp_opening_hard_active_result
+                            mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                            mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                            mem.coreconvertAsRefSelf_RunsSliceRunInst
+                            mem.coreconvertAsMutSelf_RunsSliceRunInst
+                            row msg v6 qseq qtl qihl pos hardReading hlift ⟨huna_le, hpos_lt⟩
+                            openState opened reset
+                        obtain ⟨abort, marked⟩ := Prod.mk.inj (ok_inj (hicmp.symm.trans nativeReport))
+                        let closed : conn.Conn Bf Rn :=
+                          { synSentAbortedRow (icmpQuoteDisposition row msg v6 .Hard).2 rs with
+                            incarnation.cold_mask := mask }
+                        let writeback : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some closed) }
+                        let final : Tcp M Bf Rn Rw Ow :=
+                          if closed.reports.pending then { writeback with reports_owed := true } else writeback
+                        have reportRun : Tcp.report mem s1 e = ok final := by
+                          simp only [abort, marked, bind_ok, uncurry_apply_pair, ↓reduceIte,
+                            Bool.false_eq_true, nativeClose] at hrep_prefix
+                          rw [hrep_prefix]
+                          change (if closed.reports.pending = true then
+                            ok { writeback with reports_owed := true } else ok writeback) = ok final
+                          by_cases pending : closed.reports.pending = true <;>
+                            simp only [final, pending, Bool.false_eq_true, ↓reduceIte]
+                        have write := hback_of closed
+                        have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ closed := by
+                          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+                          all_goals dsimp [final, writeback]; split
+                          all_goals first
+                            | rfl
+                            | exact write.1
+                            | intro j different; simpa only [different, ↓reduceIte] using write.2 j
+                            | simpa only [↓reduceIte] using write.2 at_
+                        have reportFlag : s1.reports_owed = true → final.reports_owed = true := by
+                          intro flag
+                          dsimp [final, writeback]
+                          split <;> first | rfl | exact flag
+                        have adviceFlag : s1.advice_owed = true → final.advice_owed = true := by
+                          intro flag
+                          dsimp [final, writeback]
+                          split <;> exact flag
+                        have selectedReport : closed.reports.pending = true → final.reports_owed = true := by
+                          intro pending
+                          simp [final, writeback, pending]
+                        have opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
+                            row.state = .SynReceived := by
+                          rcases openState with sent | received
+                          · have una := (hrows.syn_una_iss_sync at_ row hslot hft).1 (Or.inl sent)
+                            refine Or.inl ⟨sent, ?_⟩
+                            rw [← una]
+                            exact Nat.lt_of_le_of_lt huna_le hpos_lt
+                          · exact Or.inr received
+                        apply arrive_icmp_clocked_report now eff p e hRel hreadsW hrows hnbW hdueW hclk heff
+                          reportRun
+                        dsimp only
+                        intro clockedRel clockedReads clockedRows clockedTimers clockedDue
+                        have clockedSlot : SlotSome mem s1 at_ row := hslot
+                        obtain ⟨clockedInc, last, rowMatch, _⟩ :=
+                          slot_tcb_inc clockedRows clockedSlot hft
+                        have active : ActiveRowInc mem laws s1 cs _ at_ row clockedInc :=
+                          ⟨clockedSlot, fun hclosed => by rw [hclosed] at hft; exact hft, last, rowMatch⟩
+                        obtain ⟨relation, eventsAt, timely, records⟩ := active_hard_icmp_native_step (b := .Upward (.Error p e))
+                          clockedRel clockedReads clockedRows clockedTimers clockedDue active opening opened
+                          update reportFlag adviceFlag selectedReport msg v6 (tcpErroredOf e)
+                          hardReading rfl hkind_eq.symm hcode_eq.symm hproto6 hqpair_row qseq pos hqseq_spec
+                          hlift ⟨huna_le, hpos_lt⟩ rfl rs mask rfl sound deferred
+                        have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
+                          change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+                          rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
+                        exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
+                      · have passive : row.opened = .Passive := by
+                          cases role : row.opened
+                          · exact (opened role).elim
+                          · rfl
+                        obtain ⟨oldInc, _, oldMatch, _⟩ := slot_tcb_inc hrows hslot hft
+                        have received : row.state = .SynReceived := by
+                          rcases openState with sent | received
+                          · exact (opened (syn_sent_opened_active oldMatch sent)).elim
+                          · exact received
+                        obtain ⟨rs, mask, nativeReport, _, clean, saved, nativeClose, sound, deferred⟩ :=
+                          icmp_opening_hard_passive_result
+                            mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                            mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                            mem.coreconvertAsRefSelf_RunsSliceRunInst
+                            mem.coreconvertAsMutSelf_RunsSliceRunInst
+                            row msg v6 qseq qtl qihl pos hardReading hlift ⟨huna_le, hpos_lt⟩
+                            received passive
+                        obtain ⟨abort, marked⟩ := Prod.mk.inj (ok_inj (hicmp.symm.trans nativeReport))
+                        let noted := (icmpQuoteDisposition row msg v6 .Hard).2
+                        let listener : conn.Conn Bf Rn :=
+                          { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
+                            incarnation.cold_mask := mask }
+                        let writeback : Tcp M Bf Rn Rw Ow :=
+                          { s1 with rows := row_mut_back (some listener) }
+                        obtain ⟨midSlot, conflictIff⟩ :=
+                          passive_hard_icmp_writeback_conflict (laws := laws) (s := s1)
+                            (listener := listener) hslot hrmut rfl rfl
+                        have settled := settle_hard_icmp_listener_spec laws writeback at_ noted rs mask midSlot
+                        have reportAfter (conflict : Bool) (s2 : Tcp M Bf Rn Rw Ow)
+                            (run : Tcp.settle_listen mem writeback at_ = ok (conflict, s2)) :
+                            Tcp.report mem s1 e = ok
+                              (if listener.reports.pending then { s2 with reports_owed := true } else s2) := by
+                          simp only [abort, marked, bind_ok, uncurry_apply_pair, ↓reduceIte,
+                            nativeClose] at hrep_prefix
+                          rw [hrep_prefix]
+                          change (do
+                            let settled ← (do let (_, t) ← Tcp.settle_listen mem writeback at_; ok t)
+                            if listener.reports.pending then ok { settled with reports_owed := true }
+                            else ok settled) = _
+                          rw [run]
+                          simp only [bind_ok, uncurry_apply_pair]
+                          cases pending : listener.reports.pending <;> simp [pending]
+                        have finish (conflict : Bool) (s2 : Tcp M Bf Rn Rw Ow) (after : conn.Conn Bf Rn)
+                            (run : Tcp.settle_listen mem writeback at_ = ok (conflict, s2))
+                            (written : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 s2 at_ after)
+                            (flags : s2.reports_owed = s1.reports_owed ∧ s2.advice_owed = s1.advice_owed)
+                            (frame : after.generation = row.generation ∧ after.ends = row.ends ∧
+                              after.bound = row.bound ∧ after.reset = row.reset ∧
+                              (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+                              after.reports = listener.reports ∧
+                              after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
+                            (outcome : (TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s1 at_
+                                row.ends.local_port row.bound ∧ after.state = .Closed) ∨
+                              (¬ TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s1 at_
+                                row.ends.local_port row.bound ∧ after.state = .Listen))
+                            (shape : after = listener ∨
+                              arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                                mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                                mem.coreconvertAsRefSelf_RunsSliceRunInst
+                                mem.coreconvertAsMutSelf_RunsSliceRunInst listener = ok after) :
+                            TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
+                              (.Upward (.Error p e)) := by
+                          let final := if listener.reports.pending then { s2 with reports_owed := true } else s2
+                          obtain ⟨generation, ends, bound, reset, afterDeferred, afterReports, advice⟩ := frame
+                          have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ after := by
+                            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+                            all_goals dsimp [final]; split
+                            all_goals first
+                              | exact written.clock | exact written.owed | exact written.owed_start
+                              | exact written.owed_len | exact written.key_eq | exact written.turn
+                              | exact written.deferred_mask | exact written.deferred_at
+                              | exact written.count | exact written.other | exact written.at_row
+                          have reportFlag : s1.reports_owed = true → final.reports_owed = true := by
+                            intro owed
+                            dsimp [final]
+                            split <;> first | rfl | exact flags.1.trans owed
+                          have adviceFlag : s1.advice_owed = true → final.advice_owed = true := by
+                            intro owed
+                            dsimp [final]
+                            split <;> exact flags.2.trans owed
+                          have noReport : final.reports_owed = false → after.reports.pending = false := by
+                            intro off
+                            rw [afterReports]
+                            cases state : listener.reports.pending
+                            · rfl
+                            · simp [final, state] at off
+                          apply arrive_icmp_clocked_report now eff p e hRel hreadsW hrows hnbW hdueW hclk heff
+                            (reportAfter conflict s2 run)
+                          dsimp only
+                          intro clockedRel reads rows timers due
+                          have clockedSlot : SlotSome mem s1 at_ row := hslot
+                          obtain ⟨inc, last, matched, _⟩ := slot_tcb_inc rows clockedSlot hft
+                          have active : ActiveRowInc mem laws s1 cs _ at_ row inc :=
+                            ⟨clockedSlot, fun hclosed => by rw [hclosed] at hft; exact hft, last, matched⟩
+                          have noAdvice : final.advice_owed = false → after.retrans.negative_advice_owed = false := by
+                            intro off
+                            have beforeOff : s1.advice_owed = false := by
+                              cases old : s1.advice_owed
+                              · rfl
+                              · rw [off] at adviceFlag
+                                cases adviceFlag old
+                            rw [advice]
+                            exact clockedRel.host_queue.advice_owed_sound beforeOff at_ row clockedSlot
+                          have reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports :=
+                            afterReports
+                          obtain ⟨_, _, _, pendingBefore, _⟩ := clockedRel.host_queue.pending_reports_match
+                          have pending : after.reports.pending = true ↔ rowPendingReports after ≠ [] := by
+                            cases setting : row.settings.reports
+                            case Off =>
+                              have kept : after.reports = row.reports := by
+                                rw [reports]
+                                simp [icmpQuoteDisposition, setting]
+                              unfold rowPendingReports
+                              rw [kept]
+                              exact pendingBefore at_ row clockedSlot
+                            case On =>
+                              let tag : conn.IcmpReport := ⟨true, v6, msg.kind, msg.code⟩
+                              have added : after.reports = { row.reports with icmp := tag, pending := true } := by
+                                rw [reports]
+                                simp [icmpQuoteDisposition, setting, tag]
+                              have nonempty : rowPendingReports after ≠ [] := by
+                                intro empty
+                                have member : Report.icmp v6 msg.kind.val msg.code.val ∈ rowPendingReports after := by
+                                  unfold rowPendingReports
+                                  rw [added]
+                                  exact (rowPendingReports_replace_icmp row tag rfl _).mpr (Or.inl rfl)
+                                rw [empty] at member
+                                exact List.not_mem_nil member
+                              rw [show after.reports.pending = true from congrArg conn.Reports.pending added]
+                              exact ⟨fun _ => nonempty, fun _ => rfl⟩
+                          have entryTime := inc_entries_time_le reads matched.in_names
+                            (List.mem_of_getLast? last) clockedRel.clock_inv.host_time_le
+                          obtain ⟨pair, hard, notTooBig, flight, mtu⟩ :=
+                            opening_hard_icmp_model_inputs reads rows active hft msg v6 (tcpErroredOf e)
+                              hardReading rfl hkind_eq.symm hcode_eq.symm hqpair_row qseq pos hqseq_spec
+                              hlift ⟨huna_le, hpos_lt⟩
+                          have beforeSlot := TcpLayerTopTimersTickSlot.slotInv_of_invs
+                            clockedRel.clock_inv clockedRel.host_queue rows timers due clockedSlot
+                          obtain ⟨relation, eventsAt, timely, records⟩ :=
+                            passive_hard_icmp_rel_of_settled_slot (b := .Upward (.Error p e))
+                              clockedRel reads rows timers due active received passive update reportFlag adviceFlag
+                              generation ends bound reset afterDeferred outcome pending msg v6 (tcpErroredOf e)
+                              rfl hkind_eq.symm hcode_eq.symm reports hproto6 pair hard notTooBig flight rfl
+                              entryTime (mtu s1.clock.val true) (by
+                                dsimp only
+                                intro cs' lastListen
+                                rw [update.clock]
+                                rcases shape with rfl | closeRun
+                                · exact passive_hard_icmp_listen_slot_inv beforeSlot received msg v6 rs mask
+                                    ⟨clean, saved⟩ (lastListen rfl) noReport noAdvice sound
+                                    (passive_hard_icmp_listen_readback reads rows active received passive
+                                      msg v6 (tcpErroredOf e) rs mask)
+                                · exact passive_hard_icmp_closed_slot_inv beforeSlot hft msg v6 rs mask
+                                    closeRun sound noReport noAdvice)
+                          have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
+                            change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+                            rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
+                          exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
+                        have written := hback_of listener
+                        rcases settled with ⟨blocked, back, closed, closeMut, settle, closeRun, state, _, reports⟩ |
+                          ⟨free, settle⟩
+                        · let final : Tcp M Bf Rn Rw Ow := { writeback with rows := back (some closed) }
+                          have readback := laws.rows.2.1 writeback.rows at_ listener back closeMut closed
+                          have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ closed := by
+                            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, readback.1.trans written.1, ?_, ?_⟩
+                            · intro j other
+                              have same := readback.2 j
+                              simp only [other, ↓reduceIte] at same
+                              exact same.trans (by simpa only [other, ↓reduceIte] using written.2 j)
+                            · simpa only [↓reduceIte] using readback.2 at_
+                          refine finish true final closed settle update ⟨rfl, rfl⟩ ?_
+                            (Or.inl ⟨conflictIff.mp blocked, state⟩) (Or.inr closeRun)
+                          obtain ⟨_, selected, _, run, shape, deferred, _⟩ :=
+                            TcpLayerTopTimersTickRow.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                              mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+                              mem.coreconvertAsMutSelf_RunsSliceRunInst listener
+                          have same := ok_inj (closeRun.symm.trans run)
+                          rw [same, shape]
+                          exact ⟨rfl, rfl, rfl, rfl, by rwa [shape] at deferred, rfl, rfl⟩
+                        · have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 writeback at_ listener := by
+                            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, written.1, ?_, ?_⟩
+                            · intro j other
+                              simpa only [other, ↓reduceIte] using written.2 j
+                            · simpa only [↓reduceIte] using written.2 at_
+                          exact finish false writeback listener settle update ⟨rfl, rfl⟩
+                            ⟨rfl, rfl, rfl, rfl, deferred, rfl, rfl⟩
+                            (Or.inr ⟨fun h => free (conflictIff.mpr h), rfl⟩) (Or.inl rfl)
+                    · let notice := { row.reports with
+                          icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
+                          pending := true }
+                      let reports := match row.settings.reports with
+                        | .Off => row.reports
+                        | .On => notice
+                      have kept : (eff_i, row1) = (icmp.Effect.Kept,
+                          { row with changed := true, reports := reports, incarnation.soft_error := some msg }) := by
+                        rw [disposition, icmp_quote_disposition_kept row msg v6 said ordinary opensHard]
+                        unfold icmpQuoteDisposition reports notice
+                        cases row.settings.reports <;> rfl
+                      obtain ⟨heffect, hrow1⟩ := Prod.mk.inj kept
+                      have ordinaryNotTooBig : ∀ mtu, said ≠ .TooBig mtu := by
+                        intro mtu
+                        rcases ordinary with hs | hs <;> simp [hs]
+                      have hnq : !(!v6 && msg.kind.val == 4) = true := by
+                        obtain ⟨read, hr, nq, _, _⟩ := icmp_reading_spec msg v6
+                        have same : read = said := ok_inj (hr.symm.trans hreading)
+                        subst read
+                        exact nq (by rcases ordinary with hs | hs <;> simp [hs])
+                      have keptRun (r : conn.Conn Bf Rn) (shape : row1 = r) :
+                          Tcp.report mem s1 e = ok (if r.reports.pending then
+                            { s1 with rows := row_mut_back (some r), reports_owed := true }
+                            else { s1 with rows := row_mut_back (some r) }) := by
+                        simp only [heffect, shape, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hrep_prefix
+                        cases hp : r.reports.pending <;>
+                          simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
+                      cases settings : row.settings.reports
+                      · let r : conn.Conn Bf Rn := { row with changed := true, incarnation.soft_error := some msg }
+                        let s' : Tcp M Bf Rn Rw Ow := if r.reports.pending then
+                          { s1 with rows := row_mut_back (some r), reports_owed := true }
+                          else { s1 with rows := row_mut_back (some r) }
+                        have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
+                        refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 true (some msg)
+                          hRel hreadsW hrows hnbW hdueW heff (harr_of s' (keptRun r shape)) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq
+                          hreading (Or.inr (Or.inr (Or.inl ⟨ordinary, settings, rfl, rfl⟩))) ?_
+                        refine ⟨by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
+                          by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
+                          by dsimp [s']; split <;> rfl, by dsimp [s']; split; exact Or.inl rfl; exact Or.inr rfl,
+                          by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
+                          by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> exact (hback_of r).1,
+                          fun j => by dsimp [s']; split <;> exact (hback_of r).2 j⟩
+                      · let r : conn.Conn Bf Rn :=
+                          { row with changed := true, reports := notice, incarnation.soft_error := some msg }
+                        let s' : Tcp M Bf Rn Rw Ow := { s1 with rows := row_mut_back (some r), reports_owed := true }
+                        have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
+                        have hrep : Tcp.report mem s1 e = ok s' := keptRun r shape
+                        refine arrive_icmp_report_on now eff p e at_ row msg v6 (qseq, pos) (qseq, pos) hRel hreadsW hrows hnbW hdueW heff
+                          (harr_of s' hrep) hslot hft
+                          (sentSyn (Nat.lt_of_le_of_lt huna_le hpos_lt)) hproto6 hqpair_row hqseq_spec rfl hkind_eq
+                          hcode_eq hreading ordinaryNotTooBig hnq hlift huna_le hpos_lt
+                          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+                            (hback_of r).1, (hback_of r).2⟩
+                  · cases said with
+                    | Quench => simp at hcases
+                    | Hard => exact (ordinary (Or.inl rfl)).elim
+                    | Soft => exact (ordinary (Or.inr rfl)).elim
+                    | TooBig mtu =>
+                      obtain ⟨effectKept, reduced, path, _, capped⟩ := hcases
+                      have legacyQuote (ipv4 : v6 = false) :
+                          qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
+                          qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16) := by
+                        rw [← horig_read]
+                        exact quotedPathHeader ipv4
+                      have selectedIPv4 (ipv4 : v6 = false) :
+                          quotedNetworkIpv6 row.ends.network = false := by
+                        rw [hends_eq]
+                        change b = false
+                        exact hv6_eq_b.symm.trans ipv4
+                      have legacySelection (ipv4 : v6 = false) (zero : mtu = 0#u32) :=
+                        path_mtu_legacy_plateau _ _ _ _ (selectedIPv4 ipv4) (zero ▸ path)
+                      have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
+                      have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
+                      let final : Tcp M Bf Rn Rw Ow :=
+                        if row.reports.pending then
+                          { s1 with rows := row_mut_back (some row1), reports_owed := true }
+                        else { s1 with rows := row_mut_back (some row1) }
+                      have reportRun : Tcp.report mem s1 e = ok final := by
+                        simp only [effectKept, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+                          ↓reduceIte, nativeEffect.2.1] at hrep_prefix
+                        cases pending : row.reports.pending <;>
+                          simpa only [final, pending, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
+                      have selectedFamily : quotedNetworkIpv6 row.ends.network = v6 := by
+                        rw [hends_eq]
+                        change b = v6
+                        exact hv6_eq_b.symm
+                      have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
+                          TcpLayerTopRowPath.RowPathCong row1 inc := by
+                        split at capped
+                        · obtain ⟨_, _, rfl⟩ := capped
+                          exact matched.of_same (TcpLayerTopRowPath.RowPathCong.same_state rfl)
+                            rfl rfl rfl rfl (fun _ => rfl)
+                        · rwa [capped]
+                      have originalComplete : 4 ≤ (tcpErroredOf e).originalHeader.length := by
+                        rw [← horig_read]
+                        simpa only [tcpOcts, List.length_map] using Nat.le_trans (by decide : 4 ≤ 20) hqe_len
+                      have quoteBounds : e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length := by
+                        by_contra invalid
+                        rw [hq_val, ite_eq_right invalid] at hq_ge8
+                        simp at hq_ge8
+                      have controlBounds :
+                          e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length := by
+                        exact ⟨(horig_full hqe_len).1.trans quoteBounds.1, quoteBounds.2⟩
+                      by_cases below : if v6 then mtu < icmp.MTU_MIN_V6
+                          else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4
+                      · have unchanged := path_mtu_below_floor
+                          mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                          mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                          mem.coreconvertAsRefSelf_RunsSliceRunInst
+                          mem.coreconvertAsMutSelf_RunsSliceRunInst
+                          row mtu qtl qihl
+                          (by rw [selectedFamily]; exact below)
+                        have reducedEq : reduced = row := ok_inj (path.symm.trans unchanged)
+                        have rowEq : row1 = row := by
+                          rw [reducedEq] at capped
+                          simpa using capped
+                        have notSoft : (tcpErroredOf e).soft = false := by
+                          obtain ⟨said, read, _, _, isMtu⟩ := icmp_reading_spec msg v6
+                          have kind := isMtu mtu (ok_inj (read.symm.trans hreading))
+                          rcases kind with ⟨hv6, kind⟩ | ⟨hv6, kind, code⟩
+                          · simp [IcmpError.soft, hv6, ← hkind_eq, kind]
+                          · simp [IcmpError.soft, hv6, ← hkind_eq, ← hcode_eq, kind, code]
+                        have noFeedback : ∀ a pre limit, (tcpErroredOf e).pathMtuFeedback a pre limit = none := by
+                          intro a pre limit
+                          have native := icmp_reading_mtu_wire e msg v6 mtu hmsg controlBounds hreading
+                          cases family : v6
+                          · have rejected : mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4 := by
+                              simpa only [family, Bool.false_eq_true, ↓reduceIte] using below
+                            have wire : be16At (tcpErroredOf e).control.bytes 6 = mtu.val := by
+                              simpa only [family, Bool.false_eq_true, ↓reduceIte] using native.symm
+                            apply icmpPathMtuFeedback_ipv4_explicit_none _ _ _ _ family
+                            · rw [wire]
+                              intro value
+                              exact rejected.1 (UScalar.eq_of_val_eq value)
+                            · left
+                              rw [wire]
+                              have belowNative := rejected.2
+                              change mtu.val < icmp.MTU_MIN_V4.val at belowNative
+                              rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at belowNative
+                              exact belowNative
+                          · have rejected : mtu < icmp.MTU_MIN_V6 := by simpa only [family, ↓reduceIte] using below
+                            have wire : be32At (tcpErroredOf e).control.bytes 4 = mtu.val := by
+                              simpa only [family, ↓reduceIte] using native.symm
+                            apply icmpPathMtuFeedback_ipv6_none _ _ _ _ family
+                            left
+                            rw [wire]
+                            change mtu.val < icmp.MTU_MIN_V6.val at rejected
+                            rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at rejected
+                            exact rejected
+                        refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 row.changed row.soft_error
+                          hRel hreadsW hrows hnbW hdueW heff (harr_of final reportRun) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading
+                          (Or.inr (Or.inr (Or.inr ⟨notSoft, noFeedback, rfl, rfl⟩))) ?_
+                        have rowFrame : ({ row with changed := row.changed, incarnation.soft_error := row.soft_error } :
+                            conn.Conn Bf Rn) = row := by cases row; rfl
+                        dsimp only [final]
+                        rw [rowEq, rowFrame]
+                        split
+                        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
+                            (hback_of row).1, (hback_of row).2⟩
+                        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl,
+                            (hback_of row).1, (hback_of row).2⟩
+                      · exact arrive_icmp_too_big_records now eff p e hRel hreadsW hrows hnbW hdueW hrec heff
+                          harr_of hproto6 at_ row reduced row1 row_mut_back hslot hft hqpair_row qseq hqseq_spec
+                          msg hmsg hback_of mtu qtl qihl pos hlift huna_le hpos_lt hreading path capped
+                          legacyQuote selectedIPv4 reportRun selectedFamily originalComplete controlBounds below
+
+/-- **The ICMP arrival over the carried relation.** Every ICMP error the layer is
+passed up reaches a state related by `TcpTopInvPlus`: the arrival at the carried
+witness, whose every reached state is a records step from it. -/
+theorem arrive_icmp_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
+    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e)) := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := carried.witness_records
+  exact TcpLayerTopArriveOver.ArriveOblOver.mono
+    (fun _ _ _ hr => TcpLayerTopRowsInvPlus.TcpTopInvPlus.of_step hr.1 hr.2 records)
+    (arrive_icmp_records now p e carried.toRel reads rows notBefore due records)
+
+#print axioms arrive_icmp_records
+
+#print axioms arrive_icmp_plus
+
+end TcpLayerTopHandshakeArriveIcmpEnd

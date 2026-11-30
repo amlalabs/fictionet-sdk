@@ -1,5 +1,5 @@
 import Http3Rfc.PutInt
-import Http3ProtoSpec
+import Http3.Facts.ProtoSpec
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

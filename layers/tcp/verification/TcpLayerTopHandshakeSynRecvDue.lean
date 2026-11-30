@@ -2715,7 +2715,7 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
   have wire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept wireSegment) := by
     cases net <;> exact received
   obtain ⟨_, _, _, offset, _⟩ := TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts hdec
-  obtain ⟨observedSeg, readSeg, seqField, ackField, flagsField, _, _, _, textField, stampsField⟩ :=
+  obtain ⟨observedSeg, readSeg, seqField, ackField, flagsField, windowField, _, _, textField, stampsField⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes offset
   rw [hseg] at readSeg; obtain rfl := Result.ok_injective readSeg
   have wireFlags : wireSegment.header.flags = Flags.ofNat seg.flags.val := by rw [header, flagsField]
@@ -2956,18 +2956,9 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
           have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
               synHdrSize (current.settings.offer_timestamps && seg.stamps.isSome))) = false := by
             rw [stampsPresent]; exact usable
-          have nonzeroMss : acceptedRow.agreed.send_mss ≠ 0#u64 := by
-            intro zero
-            obtain ⟨m, decodedMss, small⟩ :=
-              TcpLayerDispatch.accept_syn_zero _ _ _ _ row1 acceptedRow _ _ _ seg ends eff acceptRun zero
-            rw [decodedMss] at usableStampMss
-            have rejectedMss : m.val + 20 ≤ synHdrSize (current.settings.offer_timestamps && seg.stamps.isSome) := by
-              rcases small with atZero | ⟨under, offer, stamp⟩
-              · rw [atZero]
-                cases stampsOn : current.settings.offer_timestamps && seg.stamps.isSome <;> decide
-              · change current.settings.offer_timestamps = true at offer
-                rw [offer, stamp]; simpa [synHdrSize, fixedHeaderLen] using under
-            simp [rejectedMss] at usableStampMss
+          have nonzeroMss : acceptedRow.agreed.send_mss ≠ 0#u64 :=
+            TcpLayerTopHandshakeArriveListenSyn.accept_syn_send_mss_ne_zero _ _ _ _ row1 acceptedRow _ _ _ seg ends eff acceptRun
+              usableStampMss
           have listened : listen bR bM eR eM row1 after.key decoded.options.mss
               decoded.options.window_scale decoded.options.sack_permitted seg ends eff = ok (.None, stamped) := by
             rw [(TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM row1 after.key decoded.options.mss
@@ -3044,8 +3035,8 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
               mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal hmeta.1 hmeta.2.2
               hmeta.2.1
               inputAdmitted notGroup localUnicast below eff offsetTs final acceptedRow seg ends effective
-              seqField flagsField stampsMap endsLocal endsRemote (by cases net <;> exact endsNet)
-              offsetRun acceptRun rfl rfl rfl rfl rfl rfl rfl rfl rfl hafter_clk sameCount
+              seqField flagsField stampsMap windowField endsLocal endsRemote (by cases net <;> exact endsNet)
+              offsetRun acceptRun nonzeroMss rfl rfl rfl rfl rfl rfl rfl rfl rfl hafter_clk sameCount
               (by rw [rowReads slot, ite_eq_left rfl]) (fun j other => by rw [rowReads j, ite_eq_right other])
               readsAfter rowsAfter nbAfter dueAfter
           rw [suffixClock] at atSuf onSuf

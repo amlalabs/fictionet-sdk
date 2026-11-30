@@ -2309,7 +2309,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     -- RFC 5681 section 3.1: the window the accepted row opens with is the initial window of
     -- its SMSS, which is the send MSS, with no recovery
     (c'.congestion.mss = c'.agreed.send_mss ∧ c'.congestion.recovery = .None ∧
-      c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val) ∧
+      c'.congestion.cwnd.val = TcpProtoSpec.initialWindow c'.congestion.mss.val ∧
+      c'.congestion.ssthresh.val = 65535 * 2 ^ 14) ∧
     c'.cc.cubic.epoch_active = false := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
@@ -2403,7 +2404,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   let accepted : conn.Conn B E :=
     { s2 with
       incarnation.agreed := a, incarnation.state := .SynReceived,
-      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9 } }
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM accepted
   have hcms_m := refresh_cold_mask_sound bR bM eR eM accepted m hm
   rw [hm, bind_ok] at h
@@ -2456,7 +2457,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     by rw [s2_rtt]; exact s1_rlo,
     by rw [s2_rtt]; exact s1_rhi,
     s2_cgwf,
-    by show (0#u64 : U64).val ≤ 1073725440; decide,
+    by show i9.val ≤ 1073725440; omega,
     by show i9.val ≤ 1073741824; omega,
     by show edge'.val - s2.recv.next.val ≤ 1073741824; rw [s2_rcv]; exact hedge_diff,
     hedge_lim,
@@ -2551,14 +2552,28 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   · -- `agree` opens the congestion state with the send MSS and the initial window; the
     -- writes after it touch neither the congestion state nor the send MSS
     obtain ⟨s2', ⟨agreeRun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-        congMss, -, congRecovery, -, -, -, -⟩, -, ⟨congWindow, -⟩, -⟩ :=
+        congMss, -, congRecovery, -, -, -, -⟩, -, ⟨-, -, congWindow⟩, -, congSs⟩ :=
       TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM s1_pre mss ws seg.stamps sack_perm
         shift shiftBound
     have same : s2' = s2 := ok_inj (agreeRun.symm.trans hs2)
-    rw [same] at congMss congRecovery congWindow
+    rw [same] at congMss congRecovery congWindow congSs
+    -- `agree` runs before the row leaves LISTEN (user.rs `accept_syn`), so not on a SYN-SENT
+    -- row whose SYN was resent: the window opens at the initial window
+    obtain ⟨s1', s1Run, s1State, -⟩ :=
+      TcpLayerTopHandshakeConnOps.start_sending_spec bR bM eR eM lw prepared
+    obtain rfl := ok_inj (s1Run.symm.trans hs1)
+    have notResent : ¬ (s1_pre.incarnation.state = .SynSent ∧
+        s1_pre.incarnation.congestion.recovery = .Timeout) := by
+      intro h0
+      have st : s1'.state = .SynSent := h0.1
+      rw [s1State] at st
+      change c.state = .SynSent at st
+      rw [hlis] at st
+      cases st
     show s2.congestion.mss = a.send_mss ∧ s2.congestion.recovery = .None ∧
-      s2.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow s2.congestion.mss.val
-    exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow⟩
+      s2.congestion.cwnd.val = TcpProtoSpec.initialWindow s2.congestion.mss.val ∧
+      s2.congestion.ssthresh.val = 65535 * 2 ^ 14
+    exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow notResent, congSs⟩
   · change s2.cc.cubic.epoch_active = false
     rw [s2_cc]
     exact initialEpoch

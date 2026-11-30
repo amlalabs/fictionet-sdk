@@ -1,7 +1,7 @@
 import DnsEncCheck
 import DnsEncLogic
 import DnsEncWrite
-import DnsSpelling
+import Dns.Facts.Spelling
 
 /-! # The whole-message encoder against the RFC spec
 

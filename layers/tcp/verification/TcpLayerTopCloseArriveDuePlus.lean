@@ -337,8 +337,8 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
       (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
-      (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl (fun _ _ _ h l => ⟨h, l⟩))
-      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) rfl rfl
+      (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl id (fun _ _ _ h l => ⟨h, l⟩))
+      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) id rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
@@ -347,8 +347,8 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
         rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
         (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
         (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
-        (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl (fun _ _ _ h l => ⟨h, l⟩))
-        (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) rfl rfl
+        (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl id (fun _ _ _ h l => ⟨h, l⟩))
+        (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) id rfl rfl
 
 /-- **`LastRecords` across the calm-tick branch of `Conn::tick` on any `IsCloseOrOpenState` row.** -/
 theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
@@ -389,6 +389,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     (hco : IsCloseOrOpenState row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (huna : row.send.una = row.send.max)
+    (hsynSent : row.send.iss.val < row.send.max.val)
     (hnoHandoff : row.retrans.first_handoff = .None)
     (hsackInv : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
     (hle_now : row.now.val ≤ now.val)
@@ -510,9 +511,36 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       exact TcpLayerTopRowReads.mem_syncedStates hco.ne_closed hco.ne_timeWait hco.ne_listen
         hco.ne_synReceived hco.ne_synSent) ?_
     states_rest
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_send old.2.1.fin_past_iss (fun f => hstate ▸ f) hsend
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_same old.2.1.fast_una_le hstate hcong
         (congrArg (·.una) hsend)
+    case fast_recover_lt_ru =>
+      -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
+      -- recover + 1 <= SND.MAX (`newreno_sync`), so the row is not in fast recovery
+      refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+      intro fast
+      rw [hcong] at fast
+      have hft : HasFourTuple row.state := hco.four
+      have hle := old.2.1.fast_una_le hft fast
+      have hnr := old.1.newreno_sync hft hsynSent
+      cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+      | none => have := hnr.2 he; omega
+      | some e =>
+        have := (hnr.1 e he).2.2
+        have hu := congrArg UScalar.val huna
+        omega
+    case cwnd_le_largest =>
+      exact TcpLayerTopRowReads.cwndLeLargest_of_same old.2.1.cwnd_le_largest hstate hcong
+    case mss_pos =>
+      exact TcpLayerTopRowReads.mssPos_of_same old.2.1.mss_pos hstate hcong
+    case iss_guard =>
+      -- the release clears the hold and puts the reduction marker at the data end
+      refine TcpLayerTopRowReads.issGuard_of_marker (by rw [hrow1, hr2]; rfl) ?_
+      have hred : row1.ecn.reduced_until = TcpLayerTier1.eceDataEnd rowI.send := by
+        rw [hrow1, hr2]; rfl
+      rw [hred, hsend, f10]
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes
         hstate hka hprobes
@@ -592,6 +620,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     (hst1 : row1.state = row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (huna : row.send.una = row.send.max)
+    (hsynSent : row.send.iss.val < row.send.max.val)
     (hnoHandoff : row.retrans.first_handoff = .None)
     (hsackInv : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
     (hle_now : row.now.val ≤ now.val)
@@ -610,7 +639,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
       incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } }) :
     LastRecords lwE row1 (pre ++ [extendLast inc (.entry (.timerExpired now.val))]) :=
   LastRecords.snoc
-    (rowRecords_close_open_ecn_release matched old hco hiss huna hnoHandoff hsackInv
+    (rowRecords_close_open_ecn_release matched old hco hiss huna hsynSent hnoHandoff hsackInv
       hle_now hk hr2 hack_s hrow1)
     (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
 
@@ -845,9 +874,28 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       exact TcpLayerTopRowReads.mem_syncedStates hco.ne_closed hco.ne_timeWait hco.ne_listen
         hco.ne_synReceived hco.ne_synSent) ?_
     states_rest
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
+        (keptParts .sendFin (by decide)) hiss hsmax
+    case iss_guard =>
+      -- the RTO clears the hold and puts the reduction marker at SND.MAX
+      exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+    case fast_recover_lt_ru =>
+      exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case mss_pos =>
+      -- the RTO keeps SMSS (`CongestionBackoff`)
+      exact fun _ => by rw [hcong.1]; exact old.2.1.mss_pos hft
+    case cwnd_le_largest =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr0⟩ := hinv.slot_wf
+      obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
+        hfr0 hft
+      exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 fl0
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -1370,7 +1418,8 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               off, hgen1, currentSlot, pre, inc, hcs_last, hlastLog⟩ :=
               TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_last
                 hRel hR hRows hNB hDue rfl hslot hmut release marker
-                (hinputs.2.2 release marker) hrun_bumped htick
+                (hinputs.2.2.1 release marker) (hinputs.2.2.2 release marker).1
+                (hinputs.2.2.2 release marker).2 hrun_bumped htick
             obtain ⟨_, _, _, _, _, _, cur, curSlot', closedIff, stateOf⟩ := id out
             have hcurEq : cur = row1 := slot_row_eq curSlot' currentSlot
             subst cur
@@ -1409,7 +1458,14 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             have hlastRec1 : LastRecords (runsLaw laws) row1 (cs' (slotRecordId slot row1)) := by
               rw [recordId_of_generation hgen1, hcs'_eq]
               exact lastRecords_close_open_ecn_release matched0 ((hRec slot row hslot).last inc hlast)
-                hco hstate1 (hpre.iss hft) hunaEq marker hsackInv hle_now hk hr2_eq hack_s hrow1_eq
+                hco hstate1 (hpre.iss hft) hunaEq
+                (TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot (by
+                  rcases hco with h | h | h
+                  · unfold IsOpenDataState at h
+                    cases hs : row.state <;> rw [hs] at h <;> simp_all
+                  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+                  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))) hlast matched0)
+                marker hsackInv hle_now hk hr2_eq hack_s hrow1_eq
             have hrec' : RecordsInv laws after cs' := by
               intro j r' hslot'
               by_cases hji : j = slot
@@ -2359,7 +2415,7 @@ theorem peerFinKeptPlus_of_goPlus
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
       goPlus (m := m) rel1 reads1 rows1 nb1 due1 curSlot
         hopen1 hcs_eq hmatch hrec1 env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
-        hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
+        hloc_port hrem_port (by simp [arv, dgArrival])
         hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact
         hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
     have hb : tcpReading.below (downs h) (.record b) =

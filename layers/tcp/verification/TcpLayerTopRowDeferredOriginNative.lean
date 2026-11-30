@@ -37,7 +37,7 @@ theorem synAcked_false_iff_una_eq_iss {Secret : Type} {cfgOf : Secret → LocalC
     · intro _; exact hsyn
     · intro _
       have hmax : row.send.max.val = row.send.iss.val := by rw [← huna, hsyn]
-      have hnosyn := hrm.unsent_syn_no_syns hft hmax
+      have hnosyn := (hrm.unsent_syn_no_syns hft hmax).1
       have hiss_n := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil
         inc.agreed inc.proto hnosyn
       exact (TcpProtoSpec.SendStream.noIss_inv inc.proto htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
@@ -71,7 +71,7 @@ theorem zeroWindowRegime_iff_window_zero {l : List (CallsEv Msg)} {nm : Nat}
     rw [hsnd.2.2.2.1]; exact decide_eq_true hlt
   have hwnd := TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked inc.agreed inc.proto hack
   obtain ⟨⟨wl1, wl2, wnd⟩, hw⟩ := Option.isSome_iff_exists.mp hwnd
-  have heff := (hsnd.2.2.2.2.2 hntw wl1 wl2 wnd hw).2.2
+  have heff := (hsnd.2.2.2.2.2.1 hntw wl1 wl2 wnd hw).2.2
   unfold zeroWindowRegime adoptedZero effectiveWindow
   dsimp only
   rw [hack, hw]

@@ -1,0 +1,314 @@
+import TcpLayerTopRowReadsFrame
+import TcpLayerTopTimersTickRtoOk
+import TcpLayerTopRowDeferredOriginNative
+import TcpLayerTopRowRecovery
+import TcpLayerTopRowsInvPlusTimers
+import TcpLayerTopRowsInvPlusReturns
+import TcpLayerTopTimersTickDeferredReceiptBackoffRfc
+import TcpLayerTopTimersTickDeferredReceiptWaiting
+
+/-! # TcpLayerTopTimersTickDeferredReceipt: RowMatchesInc after a deferred backoff -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopFrame
+open TcpLayerTopRowRecovery (RowRecovery)
+open TcpLayerTopTimersTickSlot
+open TcpLayerTopTimersTickFrame
+open TcpLayerTopTimersTickTake
+open TcpLayerTopTimersTickHost
+open TcpLayerTopTimersTickLogParts (awaitsAt_append_conns names_subset_append)
+open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose idleKept_fields ne_closed_of_ft
+  ne_listen_of_ft)
+open TcpLayerTopTimersTickCalmTail (slotInv_tick_tail tick_ack_cases)
+open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEvs_prs closeEntry_time
+  closeEntry_quiet toHostLog_closeEvs)
+open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEntries
+  tick_close_rel_with_timing)
+open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
+open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldTx_close_row coldRx_close_row
+  ringWf_cleared runsInv_cleared)
+open TcpLayerTopTimersTickCloseR2Row (idle_kept_shape coldMaskSound_r2_cleared
+  coldMaskSound_clearLimitedTransmit tick_tail_closed)
+open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries
+  proj_timerCloseEntries endpointTraceUntimed_and_noPending_append_timer_close
+  validTraceUntimed_snoc_closed)
+open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
+  endpointTraceUntimed_and_noPending_snoc_aux)
+open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
+open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due idleKept_more)
+open TcpLayerTopTimersTickRtoRmiLog
+open TcpLayerTopTimersTickRtoRmiQuiet
+open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
+  marked_restore_saved)
+open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
+open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
+open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
+  retEntries_time proj_retEntries proto_endInc)
+open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
+open TcpLayerTopTimersTickReturnListenClose (closedOf)
+open TcpLayerTopTimersTickReturnListenLog (listenAfter)
+open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
+open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot saved_ends_of_slot)
+open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row tick_ecn_deferred_due
+  ended_of_nextStart_listen)
+open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
+open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue
+  TickHeldDeferred DeferredDeadlineDue SelectedTickReceipt TickDeferredReceipt
+  backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
+  karn_sync_backoff reopenBody_backoff)
+open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due backToListen_same
+  tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
+open TcpLayerTopTimersTickReturnOut (tick_frame_of_run)
+open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
+open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
+open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
+open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
+open TcpLayerTopHandshakeSynRecvSettle (ListenConflict settle_listen_keep_spec
+  settle_listen_close_spec)
+open TcpLayerScoreboard (ok_inj)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersTickDeferredReceipt
+
+section UnifiedBranches
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+theorem deferred_backoff_rmi
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {l : List (CallsEv Msg)} {nm : Nat} {p}
+    {row rowI row1 marked : conn.Conn Bf Rn} {inc : Inc Msg}
+    {rtt' : fictionet_core.rtt.Tcp} {deadline now : U64}
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hbounds : HasFourTuple row.state → RowBounds row)
+    (hcongClean : HasFourTuple row.state → established inc.agreed inc.proto = true →
+      dupAcks inc.agreed (entries inc.log) = 0 ∧
+      inRecovery inc.agreed (entries inc.log) = false ∧
+      (lossEpisode inc.agreed (entries inc.log)).1 = none)
+    (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hlim : row.send.max.val < seq.LIMIT.val)
+    (hdef : row.retrans.first_handoff = .Deferred)
+    (hle : row.now.val ≤ now.val) (hpair : p = inc.pair)
+    (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    (htr0 : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened)
+    (hno' : NoPendingEndpointObligations tcpEndpointConfig
+      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).agreed
+      (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)
+      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).start.isReopened)
+    (hproto' : (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).proto = inc.proto)
+    (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
+    (hrtoVal : rtt'.rto.val = min 60000 (2 * row.rtt.rto.val))
+    (hssVal : rtt'.short_syn_timeout = (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)))
+    (hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ (waitingBackoffEntries row now).map (closeEv nm p)) nm row1
+      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)) := by
+  let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
+  let rep : Bool := na && !row.retrans.r1_advised &&
+    (match row.settings.reports with | .On => true | .Off => false)
+  let entriesB : List (Entry Msg) := waitingBackoffEntries row now
+  have hwb : waitingBackoffEntries row now = rtoBackoffEntries now.val none false na rep := rfl
+  have hentriesB : entriesB = rtoBackoffEntries now.val none false na rep := rfl
+  let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
+  have hkept : ∀ o ∈ waitingBackoffKept,
+      o.Kept nm l inc (l ++ entriesB.map (closeEv nm inc.pair)) (entriesB.map Ev.entry) := by
+    rw [hentriesB]
+    exact waiting_backoff_log_kept nm l inc now.val none false na rep (by
+      simpa only [appendOwn_agreed, appendOwn_start, appendOwn_entries, entries_map_entry,
+        hwb] using hno')
+  have hpartsSame := waiting_parts_same hwf hle
+  rw [hpair]
+  refine rowMatchesInc_frame hm hbounds waitingChangedParts hpartsSame waitingBackoffKept hkept ?_
+  frame_rest
+  case listen_sync => exact listen_sync_backoff hft hwf.state
+  case syn_recv_listen_carried =>
+    simp only [Fld.holds, hwf.state, hwf.opened, hwf.reopen, hwf.bound, hwf.ends,
+      appendOwn_agreed, appendOwn_start, appendOwn_log]
+    intro hsr hop hnr
+    have hph : phase inc.agreed inc.proto ≠ .start := by
+      rw [hm.phase_eq]; simp [rowPhase, hsr]
+    have hlc : listenCarried inc.agreed (inc.log ++ (waitingBackoffEntries row now).map Ev.entry) =
+        listenCarried inc.agreed inc.log := by
+      rw [hwb]
+      exact listenCarried_append inc.agreed _ inc.log hph
+        (fun _ member => backoff_listenQuiet _ member)
+    have hawaits : awaitsAt nm (toHostLog (l ++ (waitingBackoffEntries row now).map (closeEv nm inc.pair))) =
+        awaitsAt nm (toHostLog l) := by
+      rw [toHostLog_append, toHostLog_closeEvs]
+      apply awaitsAt_append_conns
+      intro tag member
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 member
+      rw [hwb] at he
+      rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
+    obtain ⟨s1, s2, s3, s4, s5, s6, s7⟩ := hm.syn_recv_listen_carried hsr hop hnr
+    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rwa [hlc]
+    · rwa [hlc]
+    · rwa [hlc]
+    · rwa [hawaits]
+    · rwa [hlc]
+    · intro Secret cfgOf secret net a h1 h2 h3
+      rw [hlc]
+      exact s7 Secret cfgOf secret net a h1 h2 h3
+  case tw_una_max =>
+    intro htw'; rw [hwf.state] at htw'; exact (hntw htw').elim
+  case last_send_rto =>
+    intro four _ y _ _ hout _
+    have heo0 : earliestOutstanding inc.agreed inc.proto = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm (hwf.state ▸ four) hiss huna
+    change outstanding (sndState inc.agreed inc'.proto) y = true at hout
+    rw [hproto', not_outstanding_of_earliest_none inc.agreed inc.proto y heo0] at hout
+    cases hout
+  case cong_sync =>
+    simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
+      hwf.state, hwf.send, hwf.congestion, hwf.cc, hwf.send_cold, hwf.resend,
+      hwf.agreed, hwf.ends, hwf.has_rx_ack_window, hwf.last_rx_ack_window]
+    intro four hest
+    have hest0 : established inc.agreed inc.proto = true := by
+      change established inc.agreed inc'.proto = true at hest; rwa [hproto'] at hest
+    obtain ⟨hdup0, hir0, hle0⟩ := hcongClean four hest0
+    have prev := hm.cong_sync four hest0
+    unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at prev ⊢
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, hwf.send, hwf.send_cold]
+    obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, _, _⟩ := prev
+    have heo0 : earliestOutstanding inc.agreed inc.proto = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm four hiss huna
+    have hdup' : dupAcks inc.agreed (entries inc.log ++ entriesB) = 0 := by
+      rw [hentriesB]; exact dupAcks_backoff inc.agreed (entries inc.log) now.val none false na rep
+    have hir' : inRecovery inc.agreed (entries inc.log ++ entriesB) = false := by
+      rw [hentriesB]; exact inRecovery_backoff inc.agreed (entries inc.log) now.val none false na rep
+    have hloss' : lossEpisode inc.agreed (entries inc.log ++ entriesB) =
+        lossEpisode inc.agreed (entries inc.log) := by
+      rw [hentriesB, lossEpisode_backoff inc.agreed (entries inc.log) now.val none false na rep]
+      cases hp : lossEpisode inc.agreed (entries inc.log) with
+      | mk fst snd => rw [hp] at hle0; dsimp only at hle0; subst hle0; simp [prevAfterTimeout, hp]
+    have hrtorec' : rtoRecoveryPoint inc.agreed (entries inc.log ++ entriesB) =
+        rtoRecoveryPoint inc.agreed (entries inc.log) := by
+      rw [hentriesB, rtoRecoveryPoint_backoff inc.agreed (entries inc.log) now.val none false na rep]
+      change (if (earliestOutstanding inc.agreed inc.proto).isSome then _ else _) = _
+      rw [heo0]; rfl
+    have hcongNow' : congestionNow (entries inc.log ++ entriesB) = congestionNow (entries inc.log) := by
+      rw [hentriesB]; exact congestionNow_backoff (entries inc.log) now.val none false na rep
+    refine ⟨(by rw [hcongNow']; exact c1), c2, c3,
+      (by rw [hdup', ← hdup0]; exact c4), (by rw [hdup', ← hdup0]; exact c5),
+      (by rw [hir', hloss', ← hir0]; exact c6), (by rw [hir', hloss', ← hir0]; exact c7),
+      (fun ep hep => by rw [hloss', hle0] at hep; cases hep),
+      (by rw [hrtorec']; exact c9),
+      (by change row.has_rx_ack_window = true ↔ ((rxs inc'.proto).filter _).isEmpty = false; rw [hproto']; exact c10),
+      (by intro r hr; change ((rxs inc'.proto).filter _).getLast? = some r at hr; rw [hproto'] at hr; exact c11 r hr),
+      (by rw [hloss']; exact c12),
+      (fun _ _ _ _ _ _ y hy1 hy2 _ => by rw [huna] at hy1; omega),
+      rowRepairHistory_after_timer (entries inc.log)
+        (TcpLayerTopTimersTickRtoRmiLog.backoffRest now.val none false na rep) now.val
+        (by rw [appendOwn_entries, entries_map_entry, hwb];
+            exact congrArg _ (rtoBackoffEntries_eq now.val none false na rep))
+        (fun e he x m h => by
+          subst h
+          rcases restKind_of_mem he with ⟨_, h⟩ | h | h | h <;> cases h)⟩
+  case cubic_sync =>
+    intro _ _ active
+    have cubic : row1.cc.cubic = row.cc.cubic := congrArg (·.cubic) hwf.cc
+    rw [cubic] at active
+    have old := hm.cubic_sync hft hntw active
+    have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
+    have logEq : cubicCaBounds inc.agreed (entries inc.log ++ waitingBackoffEntries row now) =
+        cubicCaBounds inc.agreed (entries inc.log) := by
+      rw [hwb]
+      exact TcpLayerTopTimersTickRtoRmiLog.cubicCaBounds_quiet_backoff _ _ _ _ _
+        (by rw [heo]; rfl)
+    rw [show inc'.proto = inc.proto from hproto', appendOwn_agreed, appendOwn_entries,
+      entries_map_entry, logEq, hwf.settings, hwf.congestion, hwf.send, cubic]
+    exact old
+  case ecn_sync =>
+    simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
+      hwf.state, hwf.agreed, hwf.ecn, hwf.send]
+    intro four
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _, _⟩ := hm.ecn_sync four
+    have markerBound := TcpLayerTier1.waitingFirstReducedUntil_le_ceiling
+      row.send (decide (row.send.una = row.send.iss))
+    have hprotoEq : (Inc.appendOwn inc (List.map Ev.entry (waitingBackoffEntries row now))).proto = inc.proto := hproto'
+    rw [hprotoEq]
+    refine ⟨e1, e2, e3, e4, e5, e6,
+      fun _ => by rw [hwb]; exact reducedThisWindow_backoff inc.agreed (entries inc.log) now.val none false na rep,
+      ?_, by
+        rw [hwb]
+        exact reductionWindow_at_sent
+          ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
+            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound
+          (waitingBackoff_marker_covers row hiss (by rw [huna]) hlim)⟩
+    intro _ i x m hi _ _ _ _ _ _ _ hnoTe
+    have hilt : i < (entries inc.log).length := by
+      by_contra hge
+      have hmem' : Entry.received x m ∈ entriesB := by
+        have := List.getElem?_append_right (Nat.not_lt.mp hge) (l₁ := entries inc.log) (l₂ := entriesB)
+        rw [this] at hi; exact List.mem_of_getElem? hi
+      rw [hentriesB] at hmem'
+      rcases mem_backoff hmem' with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
+    have hne := hnoTe (entries inc.log).length hilt
+      (by rw [List.length_append, hwb, rtoBackoffEntries_eq]; simp)
+      (.timerExpired now.val)
+      (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb, rtoBackoffEntries_eq]; rfl)
+    simp [Entry.ecnHoldExpiry?] at hne
+  case owed_sync =>
+    simp only [Fld.holds, hwf.state, hwf.send, hwf.recv]
+    intro four r0 hr0
+    have hprotoEq : inc'.proto = inc.proto := hproto'
+    rw [hprotoEq] at hr0
+    rcases hm.owed_sync four r0 hr0 with ⟨n, rfl, ha, hle'⟩ | ⟨rfl, ha⟩ | ⟨rfl, hnx⟩
+    · exact Or.inl ⟨n, rfl, hwf.ack_owed_mono ha, hle'⟩
+    · exact Or.inr (Or.inl ⟨rfl, hwf.ack_owed_mono ha⟩)
+    · exact Or.inr (Or.inr ⟨rfl, hnx⟩)
+  case alive_sync =>
+    simp only [Fld.holds, hwf.state, hwf.send, hwf.probe_answered, hwf.idle,
+      hwf.probes_unanswered, hwf.last_heard]
+    intro four
+    have hprotoEq : inc'.proto = inc.proto := hproto'
+    rw [hprotoEq]
+    obtain ⟨c1, c2, c3⟩ := hm.alive_sync four
+    refine ⟨c1, fun hon => ?_, c3⟩
+    obtain ⟨d1, d2, d3⟩ := c2 hon
+    exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩
+  case ack_allowance_sync =>
+    simp only [Fld.holds, hwf.state, hwf.agreed, hwf.recv, hwf.recv_cold, hwf.recv_buffer]
+    intro four hns
+    have hprotoEq : inc'.proto = inc.proto := hproto'
+    rw [hprotoEq]
+    obtain ⟨a1, a2, a3⟩ := hm.ack_allowance_sync four hns
+    refine ⟨a1, a2, fun ha => ?_⟩
+    rcases hwf.ack_owed_imp ha with ho | hf
+    · exact a3 ho
+    · exact Or.inl (le_trans (hm.ack_timer_unacked four hns hf) a1)
+  case ack_timer_unacked =>
+    exact ack_timer_unacked_backoff hm hwf.state
+      (show row1.recv.unacknowledged = row.recv.unacknowledged by rw [hwf.recv])
+      hwf.timers_ack_cases
+  case tw_retransmit_clear =>
+    intro htw'; rw [hwf.state] at htw'; exact (hntw htw').elim
+  case retrans_sync =>
+    intro _ hlt; rw [hwf.send, huna] at hlt; exact (Nat.lt_irrefl _ hlt).elim
+  case rto_sync =>
+    rw [hwb]
+    exact deferred_rto_sync_backoff hm hwf.state hiss huna hdef hrec horig htr0
+      (by rw [hwf.rtt, hrtoVal]) (by rw [hwf.rtt, hssVal]) na rep
+  case retrans_timer_ge_lastSend =>
+    intro _ _ hlt; rw [hwf.send, huna] at hlt; exact (Nat.lt_irrefl _ hlt).elim
+  case karn_sync =>
+    simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
+      hwf.state, hwf.send, hwf.agreed, hwf.karn]
+    intro four
+    obtain ⟨k1, _⟩ := hm.karn_sync four
+    refine ⟨(fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega),
+      (fun _ _ _ _ _ _ _ _ _ _ hy1 hy2 _ => by rw [huna] at hy1; omega)⟩
+
+end UnifiedBranches
+
+end TcpLayerTopTimersTickDeferredReceipt

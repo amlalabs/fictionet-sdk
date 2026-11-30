@@ -1,5 +1,5 @@
 import FictionetProtoUdp
-import UdpTunnelExtSpec
+import Udp.Spec.TunnelExt
 import UdpContext
 
 /-! # UDP zero-checksum tunnel contract and keepalive recommendations

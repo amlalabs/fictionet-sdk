@@ -1147,14 +1147,57 @@ theorem plan_resend_sack_rfc
     pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
     c.incarnation.send.una.val ≤ pl.seq.val ∧
     pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val ∧
+    ((c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
+        c.incarnation.send.una.val < c.incarnation.send.max.val ∧
+        c.incarnation.congestion.recovery = .None ∧
+        pl.seq = c.incarnation.send.una ∧ pl.text.val = 1) ∨
     (0 < c.sacked.len.val →
       ∀ frm h_start h_end,
         frm.val = max c.incarnation.send.una.val (min c.incarnation.send_cold.rxt.val c.incarnation.send.max.val) →
         assemble.first_hole (lw.view c.sacked.rows) c.sacked.len frm c.incarnation.send.max =
           ok (h_start, h_end) →
         h_start.val < h_end.val →
-        pl.seq = h_start ∧ pl.seq.val + pl.text.val ≤ h_end.val) := by
+        pl.seq = h_start ∧ pl.seq.val + pl.text.val ≤ h_end.val)) := by
+  have hdm_bound : ∀ (c' : conn.Conn B E) (dm : U64), c'.agreed = c.agreed →
+      output.Conn.data_mss iR iM eR eM c' = ok dm → dm.val ≤ c.incarnation.agreed.send_mss.val := by
+    intro c' dm hag hdm
+    have hsm : c'.incarnation.agreed.send_mss = c.incarnation.agreed.send_mss := congrArg (·.send_mss) hag
+    rw [← hsm]
+    unfold output.Conn.data_mss at hdm
+    simp only [lift, bind_ok] at hdm
+    split at hdm
+    · obtain rfl := ok_inj hdm; exact Nat.le_refl _
+    · unfold output.Conn.data_mss_cold at hdm
+      obtain ⟨_, _, hdm⟩ := bind_ok_inv hdm
+      simp only [lift, bind_ok] at hdm
+      split at hdm
+      · obtain rfl := ok_inj hdm; exact Nat.le_refl _
+      · obtain ⟨_, _, hdm⟩ := bind_ok_inv hdm
+        obtain ⟨extra, _, hdm⟩ := bind_ok_inv hdm
+        have := sub0_val hdm; omega
   unfold output.Conn.plan_first at h
+  obtain ⟨⟨r0, b0⟩, hr0, h⟩ := bind_ok_inv h
+  obtain ⟨u0, -, h⟩ := bind_ok_inv h
+  obtain ⟨d0, hd0, h⟩ := bind_ok_inv h
+  split at h
+  · -- The zero-window probe: one octet at SND.UNA.
+    rename_i hc
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain rfl := Option.some.inj (ok_inj h)
+    have hd_le := hdm_bound _ d0 rfl hd0
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨⟨⟨hw, hn⟩, hum'⟩, hb0⟩, _⟩, hdpos⟩ := hc
+    have hrec : c.incarnation.congestion.recovery = .None := by
+      cases hrc : c.incarnation.congestion.recovery
+      · rfl
+      all_goals (rw [hrc] at hr0; simp at hr0; obtain ⟨_, hb⟩ := hr0; subst hb; cases hb0)
+    have hd1 : 0 < d0.val := hdpos
+    have hum'' : c.incarnation.send.una.val < c.incarnation.send.max.val := hum'
+    refine ⟨?_, Nat.le_refl _, ?_, Or.inl ⟨hw, hn, hum'', hrec, rfl, rfl⟩⟩
+    · show (1#u64).val ≤ _
+      simp; omega
+    · show c.incarnation.send.una.val + (1#u64).val ≤ _
+      simp; omega
   obtain ⟨m, hm, h⟩ := bind_ok_inv h
   have hmv := min64_val hm
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
@@ -1215,7 +1258,7 @@ theorem plan_resend_sack_rfc
       obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
       have havv := min64_val hav
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
-      refine ⟨by omega, by omega, by omega, ?_⟩
+      refine ⟨by omega, by omega, by omega, Or.inr ?_⟩
       intro _ frm' hs' he' hfrm' hhole' _
       have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
       subst hfrm_eq
@@ -1229,7 +1272,7 @@ theorem plan_resend_sack_rfc
       obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
       have havv := min64_val hav
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
-      refine ⟨by omega, Nat.le_refl _, by omega, ?_⟩
+      refine ⟨by omega, Nat.le_refl _, by omega, Or.inr ?_⟩
       intro hlen_pos frm' hs' he' hfrm' hhole' hlt'
       have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
       subst hfrm_eq
@@ -1275,7 +1318,9 @@ theorem retransmit_timeout_clears_sack_rfc
      ((c'.incarnation.state = conn.State.Closed ∧ c'.reports.close = conn.CloseReport.Aborted) ∨
       (c'.incarnation.karn.active = false ∧
        c'.incarnation.ecn.timer_hold = false ∧
-       c'.incarnation.resend = conn.Resend.No ∧
+       (c'.incarnation.resend = conn.Resend.No ∨
+         (c'.incarnation.resend = conn.Resend.First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
+           c.incarnation.send.window = 0#u64)) ∧
        c'.incarnation.send.next = (if c.incarnation.send.una = c.incarnation.send.iss then c.incarnation.send.iss else c.incarnation.send.una) ∧
        (¬ (c.incarnation.send.una ≠ c.incarnation.send.iss ∧ c.incarnation.send.window = 0#u64) →
          c.incarnation.agreed.ecn = conn.Ecn.On →
@@ -1399,16 +1444,25 @@ theorem retransmit_timeout_clears_sack_rfc
       obtain ⟨rtt', -, h⟩ := bind_ok_inv h
       obtain ⟨next', hnext', h⟩ := bind_ok_inv h
       obtain ⟨i2, -, h⟩ := bind_ok_inv h
-      obtain ⟨t1, -, h⟩ := bind_ok_inv h
+      obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
       obtain ⟨rto, -, h⟩ := bind_ok_inv h
       obtain ⟨i4, -, h⟩ := bind_ok_inv h
       have hc' := ok_inj h
+      have hres : t1 = conn.Resend.No ∨ (t1 = conn.Resend.First ∧
+          c.incarnation.send.una ≠ c.incarnation.send.iss ∧ c.incarnation.send.window = 0#u64) := by
+        split at ht1
+        · rename_i hcz
+          obtain rfl := ok_inj ht1
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hcz
+          exact Or.inr ⟨rfl, hcz.1.1, hcz.1.2⟩
+        · obtain rfl := ok_inj ht1
+          exact Or.inl rfl
       have hnext_eq : next' = (if c.incarnation.send.una = c.incarnation.send.iss then c.incarnation.send.iss else c.incarnation.send.una) := by
         rw [hm] at hnext'
         dsimp only at hnext'
         by_cases hs : c.incarnation.send.una = c.incarnation.send.iss <;> simp [hs] at hnext' ⊢ <;> exact hnext'.symm
       rw [← hc', hm, ← he']
-      refine Or.inr (Or.inl ⟨rfl, Or.inr ⟨rfl, rfl, rfl, hnext_eq, ?_⟩⟩)
+      refine Or.inr (Or.inl ⟨rfl, Or.inr ⟨rfl, rfl, hres, hnext_eq, ?_⟩⟩)
       intro hnot_zwp hecn_on
       have hzwp_f : ¬ (decide ¬(c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.window = 0#u64)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -2724,11 +2778,6 @@ private theorem crossing_syn_ack_ecn
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
     obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_inv h

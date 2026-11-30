@@ -1,4 +1,4 @@
-import TcpLayerTopHandshakeArriveListenSyn
+import TcpLayerTopHandshakeArriveListenSynAccept
 import TcpLayerTopRowsInvPlusArrive
 
 /-! # Phase 3 (close): the accepted SYN, for any native run that produces its step facts
@@ -52,6 +52,26 @@ private theorem ended_of_mem_init_linked' {b : Option (Conn Msg)} :
         simp only [List.cons_append, List.map_cons, Linked] at hlk
         exact ended_of_mem_init_linked' (b2 :: rest2) last hlk.2 d hr
 
+
+/-- The accepted row has nothing in flight: SND.UNA = SND.MAX. -/
+theorem accept_syn_una_max {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sp : fictionet_proto_tcp.segment.Permitted} {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
+    (hacc : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := eff } mss ws sp sg ends eff = ok row') :
+    row'.send.una = row'.send.max := by
+  obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, -, una, -, maxEq, -⟩ :=
+    accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) { row with now := eff } mss ws sp sg ends eff
+  rw [hacc] at accepted
+  have same : row' = actual := ok_inj accepted
+  rw [same]
+  exact una.trans maxEq.symm
 
 /-- The listener's accepted SYN, from the facts of the native step: the
 host relation after the received record. The proof of
@@ -113,6 +133,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (hsg_seq : sg.seq = decoded.fields.sequence)
     (hsg_flags : sg.flags = decoded.fields.flags)
     (hsg_stamps : sg.stamps = (decoded.options.timestamps.map fun t => (t.value, t.echo)))
+    (hsg_window : sg.window = decoded.fields.window)
     (hhel : ends.local_port = decoded.fields.destination_port)
     (hher : ends.remote_port = decoded.fields.source_port)
     (hhen : ends.network = swapNet net)
@@ -122,6 +143,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff = ok row')
+    (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (finalOwed : s2.owed = s.owed) (finalOwedStart : s2.owed_start = s.owed_start)
     (finalOwedLen : s2.owed_len = s.owed_len)
     (finalKey : s2.key = s.key) (finalTurn : s2.turn = s.turn) (finalReports : s2.reports_owed = s.reports_owed)
@@ -212,7 +234,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         cases hp
     refine ⟨unaddressed, ?_⟩
     cases e with
-    | entry x => cases x <;> simp_all [Ev.addressed, Ev.ends]
+    | entry x => clear hmss0; cases x <;> simp_all [Ev.addressed, Ev.ends]
     | dropped _ _ _ => simp [Ev.addressed] at unaddressed
     | reset _ _ _ => simp [Ev.addressed] at unaddressed
   have hclean : ListenClean l (slotRecordId at_ row) row.bound inc :=
@@ -328,7 +350,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     have matched :=
       accept_syn_rowMatchesInc_core (mem := mem) (laws := laws) (config := config)
         (key := key) (arr := arr) hrm_old hclean hlis hnet_of
-        hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hacc
+        hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hsg_window hacc
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
         pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff
@@ -679,19 +701,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     dueInv_after_listen_syn hdue hact_cases hslot2_cases hr'_owes hr'_rst
       matchedFinalRow.no_pending_obl hproto' (needsAck_listen_syn agreed' rx rfl rfl)
       finalClock hclk_le finalReports
-      (by
-        obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, -, una, -, maxEq, -⟩ :=
-          accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst
-            (bufLaw laws) { row with now := eff } decoded.options.mss
-            decoded.options.window_scale decoded.options.sack_permitted sg ends eff
-        rw [hacc] at accepted
-        have same : row' = actual := ok_inj accepted
-        change row'.send.una = row'.send.max
-        rw [same]
-        exact una.trans maxEq.symm)
+      (by exact accept_syn_una_max (row := row) (row' := row') laws hacc)
   have hRel2 : TcpTopRel mem laws config key s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
       hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)),
@@ -724,7 +734,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   exact TcpLayerTopRowsInvPlusArrive.recordsInv_accept_syn (init := init) old hrows finalCount
     finalOther hslot hlis
     finalSelected (by simp [cs', nm]) (fun n ne named => by simp [cs', nm, ne, named])
-    hacc marker probe hent_ok hclean.1 receivedLog hproto' (fun _ => ece) window challengeZero
+    hacc hmss0 marker probe hent_ok hclean.1 receivedLog hproto' (fun _ => ece) window challengeZero
 
 #print axioms listen_syn_accept_rel
 

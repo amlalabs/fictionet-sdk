@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngineReplyLookup
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 
 /-! # What a reply's header decides: `reply::classify_header`, read against `rfc/dns`
 

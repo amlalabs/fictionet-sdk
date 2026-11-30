@@ -1,5 +1,5 @@
 import FictionetEngineDns
-import DnsProtoSpec
+import Dns.Facts.ProtoSpec
 import DnsEngineNames
 
 /-! # The responder's name tests and QTYPE selection against `rfc/dns`

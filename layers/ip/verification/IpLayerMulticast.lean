@@ -1,6 +1,6 @@
 import FictionetLayerIp
-import IpMulticastSpec
-import IpProtoSpec
+import Ip.Facts.Multicast
+import Ip.Facts.ProtoSpec
 import Ipv4Write
 import Ipv6Write
 import IcmpChecksum

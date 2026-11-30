@@ -1,5 +1,5 @@
 import ProtoHttp2Model
-import Http2ProtoSpec
+import Http2.Facts.Core
 import CodecMeaning.Checksum
 
 /-! # The frame header a sender writes (RFC 9113 §4.1)

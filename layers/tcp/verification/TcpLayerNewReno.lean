@@ -156,7 +156,8 @@ acknowledgment is `recovery_ack_full_rfc`. -/
 theorem recovery_ack_sack_rfc (c c' : congestion.Congestion) (bytes ack : U64)
     (hrepair : c.repair = .Sack) (hpartial : ¬ c.recover.val < ack.val)
     (h : congestion.recovery_ack c bytes ack = ok c') :
-    c'.cwnd.val = min (UScalar.max .U64) (c.cwnd.val + c.mss.val) ∧ c'.ssthresh = c.ssthresh ∧
+    c'.cwnd.val = min (min (UScalar.max .U64) (c.cwnd.val + c.mss.val)) 1073725440 ∧
+    c'.ssthresh = c.ssthresh ∧
     c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
     c'.recovery = c.recovery ∧ c'.duplicate_acks.val = 0 ∧ c'.round_end = c.round_end := by
   unfold congestion.recovery_ack at h
@@ -165,8 +166,16 @@ theorem recovery_ack_sack_rfc (c c' : congestion.Congestion) (bytes ack : U64)
     exact absurd hgt hpartial
   · simp only [hrepair, bind_ok, ↓reduceIte] at h
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    obtain ⟨lw, hlw, h⟩ := bind_ok_inv h
+    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
-    exact ⟨sat_add_ok_val hi, rfl, rfl, rfl, hrepair.symm, rfl, rfl, rfl⟩
+    have hlw0 : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
+      unfold congestion.LARGEST_WINDOW; rfl
+    rw [hlw0] at hlw
+    have hlwv : lw.val = 1073725440 := by rw [← ok_inj hlw]; rfl
+    refine ⟨?_, rfl, rfl, rfl, hrepair.symm, rfl, rfl, rfl⟩
+    show i2.val = _
+    rw [min64_val hi2, sat_add_ok_val hi, hlwv]
 
 /-- `sack_window c flight pipe` sets cwnd to the smaller of cwnd and
 ssthresh plus the octets of `flight` that are not in `pipe`, and changes
@@ -233,7 +242,8 @@ theorem new_ack_sack_rfc (c c' : congestion.Congestion) (bytes una ack next : U6
     (hfast : c.recovery = .Fast) (hrepair : c.repair = .Sack)
     (hpartial : ¬ c.recover.val < ack.val)
     (h : congestion.new_ack c bytes una ack next = ok c') :
-    c'.cwnd.val = min (UScalar.max .U64) (c.cwnd.val + c.mss.val) ∧ c'.ssthresh = c.ssthresh ∧
+    c'.cwnd.val = min (min (UScalar.max .U64) (c.cwnd.val + c.mss.val)) 1073725440 ∧
+    c'.ssthresh = c.ssthresh ∧
     c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
     c'.recovery = .Fast ∧ c'.duplicate_acks.val = 0 ∧ c'.round_end = c.round_end := by
   rw [new_ack_fast c bytes una ack next hfast] at h
@@ -253,7 +263,10 @@ with SND.NXT at `next`.
   stay, an ACK of no octets leaves cwnd, slow start (`cwnd < ssthresh`)
   grows cwnd by equation (2) on every ACK, and congestion avoidance grows it
   by equation (2) once per round: while `una` is below `round_end` (SND.NXT
-  at the last raise) cwnd stays, and a raise moves `round_end` to `next`. -/
+  at the last raise) cwnd stays, and a raise moves `round_end` to `next`.
+  Growth stops at the largest advertised window, 65535 * 2^14 octets (RFC
+  5681 §3.1 bounds each increase from above; Linux caps with
+  `snd_cwnd_clamp`). -/
 theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
     (hno : c.cwnd.val + min bytes.val c.mss.val ≤ UScalar.max .U64)
     (h : congestion.new_ack c bytes una ack next = ok c') :
@@ -265,11 +278,13 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
       c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
       (bytes.val = 0 → c'.cwnd = c.cwnd) ∧
       (0 < bytes.val → c.cwnd.val < c.ssthresh.val →
-        TcpProtoSpec.NewReno.Equation2Ok c.cwnd.val bytes.val c.mss.val c'.cwnd.val) ∧
+        c'.cwnd.val =
+          min (TcpProtoSpec.NewReno.equation2 c.cwnd.val bytes.val c.mss.val) 1073725440) ∧
       (0 < bytes.val → c.ssthresh.val ≤ c.cwnd.val →
         (una.val < c.round_end.val → c'.cwnd = c.cwnd ∧ c'.round_end = c.round_end) ∧
         (c.round_end.val ≤ una.val →
-          TcpProtoSpec.NewReno.Equation2Ok c.cwnd.val bytes.val c.mss.val c'.cwnd.val ∧
+          c'.cwnd.val =
+            min (TcpProtoSpec.NewReno.equation2 c.cwnd.val bytes.val c.mss.val) 1073725440 ∧
           c'.round_end = next))) := by
   unfold congestion.new_ack at h
   cases hr : c.recovery with
@@ -287,7 +302,9 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
       intro r' hr'; rw [← hr']
     rw [hcc _ hr] at h
     unfold congestion.open_ack at h
-    unfold TcpProtoSpec.NewReno.Equation2Ok TcpProtoSpec.NewReno.equation2
+    unfold TcpProtoSpec.NewReno.equation2
+    have hlw : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
+      unfold congestion.LARGEST_WINDOW; rfl
     split at h
     · rename_i h0
       have h0' : bytes.val = 0 := by rw [h0]; rfl
@@ -300,12 +317,16 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
         have hss' : c.cwnd.val < c.ssthresh.val := hss
         obtain ⟨i, hi, h⟩ := bind_ok_inv h
         obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+        rw [hlw, bind_ok] at h
+        obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
         rw [← ok_inj h]
         have hmin := min64_val hi
         have hadd := sat_add_ok_val hi1
+        have hcap := min64_val hi3
+        have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
         refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ _ => ?_,
           fun _ hle => absurd hss' (by omega)⟩
-        show i1.val = c.cwnd.val + min bytes.val c.mss.val
+        show i3.val = min (c.cwnd.val + min bytes.val c.mss.val) 1073725440
         omega
       · rename_i hss
         have hss' : ¬ c.cwnd.val < c.ssthresh.val := hss
@@ -319,12 +340,16 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
           have hlt' : ¬ una.val < c.round_end.val := hlt
           obtain ⟨i, hi, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+          rw [hlw, bind_ok] at h
+          obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
           rw [← ok_inj h]
           have hmin := min64_val hi
           have hadd := sat_add_ok_val hi1
+          have hcap := min64_val hi3
+          have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => absurd hl hss',
             fun _ _ => ⟨fun hl => absurd hl hlt', fun _ => ⟨?_, rfl⟩⟩⟩
-          show i1.val = c.cwnd.val + min bytes.val c.mss.val
+          show i3.val = min (c.cwnd.val + min bytes.val c.mss.val) 1073725440
           omega
 
 section Conn
@@ -601,7 +626,8 @@ theorem cubic_new_ack_sack_newreno_rfc (c c' : congestion.Congestion)
     (hfast : c.recovery = .Fast) (hrepair : c.repair = .Sack)
     (hpartial : ¬ c.recover.val < ack.val)
     (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb')) :
-    c'.cwnd.val = min (UScalar.max .U64) (c.cwnd.val + c.mss.val) ∧ c'.ssthresh = c.ssthresh ∧
+    c'.cwnd.val = min (min (UScalar.max .U64) (c.cwnd.val + c.mss.val)) 1073725440 ∧
+    c'.ssthresh = c.ssthresh ∧
     c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
     c'.recovery = .Fast ∧ c'.duplicate_acks.val = 0 ∧ c'.round_end = c.round_end ∧
     cb' = { cb with epoch_active := false } := by

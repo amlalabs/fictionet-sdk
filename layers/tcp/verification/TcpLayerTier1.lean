@@ -395,7 +395,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv_cold.sack_recent
       c.incarnation.recv_cold.sack_recent_len
       c.incarnation.recv_cold.early_fin c.incarnation.cc
-      c.incarnation.tw_at_far c.settings c.owes c.changed
+      c.incarnation.tw_at_far c.recovery_exit c.settings c.owes c.changed
       c.now c.bound c.reset c.generation c.reports c.reopen
       c.sacked c.send_buffer c.recv_buffer c.early at_ i
 
@@ -2788,10 +2788,12 @@ private theorem hold_preserves_iss {B E : Type}
     · rw [← ok_inj hc1]
     · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
       split at hc1
-      · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
-        simp only [lift, bind_ok] at hc1
-        rw [← ok_inj hc1]
       · rw [← ok_inj hc1]
+      · split at hc1
+        · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
+          simp only [lift, bind_ok] at hc1
+          rw [← ok_inj hc1]
+        · rw [← ok_inj hc1]
 
 private theorem check_retrans_r1_r2_preserves_iss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

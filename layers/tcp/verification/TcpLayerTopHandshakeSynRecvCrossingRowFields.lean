@@ -76,12 +76,6 @@ def finalRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U64) (k : Took) : con
       recv_cold := { row.incarnation.recv_cold with ts_recent_at := k.tsat }
       send_cold := { row.incarnation.send_cold with crossing := .Settled } } }
 
-/-- `crossing_syn_ack` turns Timestamps on: our SYN offered them, they are off,
-the SYN,ACK carries a TSopt. -/
-def TsOn {Bf Rn : Type} (row : conn.Conn Bf Rn) (x : Rx) : Prop :=
-  TcpLayerUser.connSynTimestampOffer row = true ∧ row.agreed.stamps = .Off ∧
-    (!x.seg.tsValues.isEmpty) = true
-
 /-- `crossing_syn_ack` turns window scaling on: it is off, the SYN,ACK carries
 a Window Scale option. -/
 def WsOn {Bf Rn : Type} (row : conn.Conn Bf Rn) (x : Rx) : Prop :=
@@ -109,10 +103,7 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   sent : row.send.iss.val < row.send.max.val
   una : row.send.una = row.send.iss
   now : row.now.val ≤ eff.val
-  ts_on : TsOn row x → k.st = .On ∧ k.tsat = eff ∧ k.kact = false ∧
-    k.sm.val = row.agreed.send_mss.val - 12 ∧ k.cmss.val = row.congestion.mss.val - 12 ∧
-    x.d.tsVal = some (UInt32.ofNat k.ts.val)
-  ts_off : ¬ TsOn row x → k.st = row.agreed.stamps ∧ k.ts = row.incarnation.ts_recent ∧
+  ts_keep : k.st = row.agreed.stamps ∧ k.ts = row.incarnation.ts_recent ∧
     k.tsat = row.recv_cold.ts_recent_at ∧ k.kact = row.karn.active ∧
     k.sm = row.agreed.send_mss ∧ k.cmss = row.congestion.mss
   ws_on : WsOn row x → k.sc = .On ∧ k.ss.val ≤ 14 ∧ k.rsh.val ≤ 14 ∧
@@ -151,7 +142,7 @@ def crossingNeeds : List Fld :=
 theorem crossingNeeds_eq :
     crossingNeeds =
       [.no_owed_rst, .syn_recv_passive, .syn_recv_listen_carried, .agreed_scaling_sync,
-        .agreed_sack_sync, .repair_sack_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
+        .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
@@ -240,6 +231,16 @@ theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatche
       rw [hws, Bool.or_false]
       exact old
 
+/-- `snd_sync`: the arrival is not processed, so the send state and the
+peer's initial SYN are as before, and the row's send side is untouched. -/
+theorem f_snd_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
+    Fld.snd_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) := by
+  have hsnd := (crossingKept_keptTo (nm := nm) (l := l) (m := m) L .snd (by decide)).1
+  simp only [Fld.holds]
+  rw [hsnd, crossingInc_proto, peerSyn_snoc_nonProcess _ _ L.ne]
+  exact hm.snd_sync
+
 theorem f_unsent_syn_no_syns (F : RowFacts lwB row x eff k) :
     Fld.unsent_syn_no_syns.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
@@ -264,13 +265,9 @@ theorem f_agreed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB
     have hsm' : (finalRow row eff k).agreed.send_mss = k.sm := rfl
     have hst' : (finalRow row eff k).agreed.stamps = k.st := rfl
     rw [hnet, hsm', hst', ha_mss]
-    by_cases hT : TsOn row x
-    · obtain ⟨hs, -, -, hsm, -⟩ := F.ts_on hT
-      rw [hs, hsm]
-      exact Nat.sub_le_sub_right (Nat.le_trans a1 (Nat.sub_le _ _)) 12
-    · obtain ⟨hs, -, -, -, hsm, -⟩ := F.ts_off hT
-      rw [hs, hsm]
-      exact a1
+    obtain ⟨hs, -, -, -, hsm, -⟩ := F.ts_keep
+    rw [hs, hsm]
+    exact a1
   · rw [L.established', hest] at h
     cases h
 
@@ -371,8 +368,7 @@ theorem f_ack_allowance_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatches
   · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
 
 theorem f_crossing_offers (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
-    (F : RowFacts lwB row x eff k) (hest : established inc.agreed inc.proto = false)
-    (hours : TsOn row x → (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true) :
+    (F : RowFacts lwB row x eff k) (hest : established inc.agreed inc.proto = false) :
     Fld.crossing_offers.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
@@ -391,23 +387,16 @@ theorem f_crossing_offers (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc
   obtain ⟨o1, o2⟩ := hm.crossing_offers hft hest hcs0 hset0
   rw [TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received, L.peerSyns', List.any_append]
   refine ⟨o1, fun hon => ?_⟩
-  by_cases hT : TsOn row x
-  · refine ⟨?_, hours hT⟩
-    have hx : ([x.seg].any fun s => !s.tsValues.isEmpty) = true := by simpa using hT.2.2
-    rw [hx, Bool.or_true]
-  · obtain ⟨hs, -⟩ := F.ts_off hT
-    have hon' : row.agreed.stamps = .On := by rw [← hs]; exact hon
-    obtain ⟨p1, p2⟩ := o2 hon'
-    exact ⟨by rw [p1, Bool.true_or], p2⟩
+  obtain ⟨hs, -⟩ := F.ts_keep
+  have hon' : row.agreed.stamps = .On := by rw [← hs]; exact hon
+  obtain ⟨p1, p2⟩ := o2 hon'
+  exact ⟨by rw [p1, Bool.true_or], p2⟩
 
-/-- `ts_sync`: Timestamps on before the SYN,ACK keep the timestamp state
-(the SYN,ACK is not processed, so it records no TS.Recent, RFC 7323 section
-4.3); turned on by it, the state starts at its TSval (RFC 7323 section 3.2:
-a crossed SYN,ACK supplies the handshake timestamp), with Last.ACK.sent at
-RCV.NXT = IRS + 1 and no data sent yet. -/
+/-- `ts_sync`: the crossed SYN,ACK leaves Timestamps as the peer's SYN
+decided them (RFC 7323 section 3.2); on, the timestamp state stays (the
+SYN,ACK is not processed, so it records no TS.Recent, RFC 7323 section 4.3). -/
 theorem f_ts_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k)
-    (ha_ts : a'.tsOk = (match k.st with | .On => true | .Off => false))
     (ha_paws : a'.pawsEnabled = true)
     (hts_now : tsOkNow inc.agreed inc.proto = TcpLayerTopDataGeneralRx.rxTsOn { row with now := eff })
     (hts_some : TcpLayerTopDataGeneralRx.rxTsOn { row with now := eff } = true →
@@ -415,96 +404,37 @@ theorem f_ts_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE
     (hts_sync : TcpLayerTopDataGeneralRx.rxTsOn { row with now := eff } = true →
       ∀ tc, tsState inc.agreed inc.proto = some tc →
         TcpLayerTopDataGeneralRx.TsSync { row with now := eff } tc)
-    (hinv : x.d.invalidate = TcpLayerTopDataGeneralRx.rxInv { row with now := eff } x.seg)
-    (hxt : x.t = eff.val) (hseq : x.seg.header.seq = UInt32.ofNat row.recv.irs.val)
-    (hrst : x.seg.header.flags.rst = false)
-    (hwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
-    (hfresh : TsOn row x → row.last_ack_sent = row.recv.next ∧
-      row.recv.next.val = row.recv.irs.val + 1 ∧ (∀ t, bytesSent inc.proto t = 0) ∧
-      row.send_cold.ts_bytes.val < 2147483648 ∧ row.send_cold.ts_bytes_at.val ≤ row.now.val ∧
-      tsState inc.agreed inc.proto = none ∧
-      (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true) :
+    (hinv : x.d.invalidate = TcpLayerTopDataGeneralRx.rxInv { row with now := eff } x.seg) :
     Fld.ts_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro hft hon
   have hnow := F.now
-  by_cases hT : TsOn row x
-  · -- Turned on by the SYN,ACK.
-    obtain ⟨hst, hat, -, -, -, htv⟩ := F.ts_on hT
-    obtain ⟨hlas, hnx, hb0, hbs, hbat, hnone, hours⟩ := hfresh hT
-    have hnone' : tsState a' inc.proto = none := by
-      rw [← TcpLayerTopAgreedSameBase.tsState_agreed_same _ _ _ L.same]; exact hnone
-    have hne_ours : (ourSyns inc.proto).isEmpty = false := by
-      cases h : (ourSyns inc.proto) with
-      | nil => rw [h] at hours; cases hours
-      | cons _ _ => rfl
-    have htok : tsOkNow a' (inc.proto ++ [.received x]) = true := by
-      unfold tsOkNow handshakeSeen
-      rw [peerSyn_snoc_nonProcess _ _ L.ne, L.peer, TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received,
-        L.peerSyns', List.any_append, ha_ts, hst, hours, hne_ours]
-      have h := hT.2.2
-      simp at h
-      simp [h]
-    have hsa : (peerSyns inc.proto).any (·.isSynAck) = false := by
-      have h := TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns inc.proto x
-      rw [L.cross] at h
-      simp only [Bool.true_eq, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at h
-      exact h.2
-    have hhs : isHandshakeSyn inc.proto x = true := by
-      unfold isHandshakeSyn
-      rw [L.cross, hrst, L.synAck, hsa]
-      simp
-    have hpn : peerSyn inc.proto ≠ none := Option.ne_none_iff_isSome.mpr L.peer
-    have htsx : tsState a' (inc.proto ++ [.received x]) = tsInitFrom x := by
-      rw [TcpLayerTopDataGeneralRx.tsState_snoc_received, hnone']
-      unfold rxEffect
-      simp [hpn, htok, hhs, L.cross, hrst]
-    rw [htsx]
-    have hb' : ∀ t, bytesSent (inc.proto ++ [.received x]) t = 0 := fun t => by
-      rw [bytesSent_snoc_rx, hb0]
-    refine ⟨fun _ => by simp [tsInitFrom, htv], hbs, by show row.send_cold.ts_bytes_at.val ≤ eff.val; omega,
-      fun t => by simp [hb'], by simp [hb'], fun t _ => by simp [hb'], ?_⟩
-    intro tc htc
-    unfold tsInitFrom at htc
-    rw [htv] at htc
-    simp only [Option.map_some, Option.some.injEq] at htc
-    subst htc
-    have e1 : row.last_ack_sent.val = row.recv.next.val := by rw [hlas]
-    refine ⟨rfl, ?_, ?_, (fun hv => by cases hv), ?_, ?_⟩
-    · show x.seg.header.seq + 1 = UInt32.ofNat row.last_ack_sent.val
-      rw [hseq, e1, hnx, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ]
-    · show x.t = k.tsat.val
-      rw [hxt, hat]
-    · show row.last_ack_sent.val ≤ row.recv.next.val
-      omega
-    · show row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824
-      omega
-  · -- On before it: the SYN,ACK is not processed.
-    obtain ⟨hs, hts, hat, -, -, -⟩ := F.ts_off hT
-    have hon0 : row.agreed.stamps = .On := by rw [← hs]; exact hon
-    obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := hm.ts_sync hft hon0
-    have hon1 : TcpLayerTopDataGeneralRx.rxTsOn { row with now := eff } = true := by
-      show (match row.agreed.stamps with | .On => true | .Off => false) = true
-      rw [hon0]
-    have hsame_ts : tsState a' inc.proto = tsState inc.agreed inc.proto :=
-      (TcpLayerTopAgreedSameBase.tsState_agreed_same _ _ _ L.same).symm
-    refine ⟨fun _ => TcpLayerTopDataArriveRfcCore.tsState_isSome_snoc_nonProcess _ _ _ L.ne
-        (by rw [hsame_ts]; exact p1 (by rw [F.state]; intro h; cases h)),
-      p2, by show row.send_cold.ts_bytes_at.val ≤ eff.val; omega,
-      fun t0 => by simp only [bytesSent_snoc_rx]; exact p4 t0,
-      by simp only [bytesSent_snoc_rx]; exact p5,
-      fun t0 ht0 => by simp only [bytesSent_snoc_rx]; exact p6 t0 ht0, ?_⟩
-    intro tc htc
-    obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (p1 (by rw [F.state]; intro h; cases h))
-    obtain ⟨-, -, -, -, q5, q6⟩ := p7 tc0 htc0
-    have hT' := TcpLayerTopDataGeneralRx.tsState_snoc_open_stay a' inc.proto { row with now := eff }
-      (finalRow row eff k) x L.peer ha_paws
-      (by rw [← TcpLayerTopAgreedSameRttFns.tsOkNow_same' _ _ L.same]; exact hts_now)
-      (fun h => by rw [hsame_ts]; exact hts_some h)
-      (fun h tc1 htc1 => by rw [hsame_ts] at htc1; exact hts_sync h tc1 htc1)
-      hinv L.ne hts rfl hat (Nat.le_refl _) hon1 tc htc
-    exact ⟨hT'.1, hT'.2.1, hT'.2.2.1, hT'.2.2.2, q5, q6⟩
+  -- On before it: the SYN,ACK is not processed.
+  obtain ⟨hs, hts, hat, -, -, -⟩ := F.ts_keep
+  have hon0 : row.agreed.stamps = .On := by rw [← hs]; exact hon
+  obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := hm.ts_sync hft hon0
+  have hon1 : TcpLayerTopDataGeneralRx.rxTsOn { row with now := eff } = true := by
+    show (match row.agreed.stamps with | .On => true | .Off => false) = true
+    rw [hon0]
+  have hsame_ts : tsState a' inc.proto = tsState inc.agreed inc.proto :=
+    (TcpLayerTopAgreedSameBase.tsState_agreed_same _ _ _ L.same).symm
+  refine ⟨fun _ => TcpLayerTopDataArriveRfcCore.tsState_isSome_snoc_nonProcess _ _ _ L.ne
+      (by rw [hsame_ts]; exact p1 (by rw [F.state]; intro h; cases h)),
+    p2, by show row.send_cold.ts_bytes_at.val ≤ eff.val; omega,
+    fun t0 => by simp only [bytesSent_snoc_rx]; exact p4 t0,
+    by simp only [bytesSent_snoc_rx]; exact p5,
+    fun t0 ht0 => by simp only [bytesSent_snoc_rx]; exact p6 t0 ht0, ?_⟩
+  intro tc htc
+  obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (p1 (by rw [F.state]; intro h; cases h))
+  obtain ⟨-, -, -, -, q5, q6⟩ := p7 tc0 htc0
+  have hT' := TcpLayerTopDataGeneralRx.tsState_snoc_open_stay a' inc.proto { row with now := eff }
+    (finalRow row eff k) x L.peer ha_paws
+    (by rw [← TcpLayerTopAgreedSameRttFns.tsOkNow_same' _ _ L.same]; exact hts_now)
+    (fun h => by rw [hsame_ts]; exact hts_some h)
+    (fun h tc1 htc1 => by rw [hsame_ts] at htc1; exact hts_sync h tc1 htc1)
+    hinv L.ne hts rfl hat (Nat.le_refl _) hon1 tc htc
+  exact ⟨hT'.1, hT'.2.1, hT'.2.2.1, hT'.2.2.2, q5, q6⟩
 
 /-- `ecn_sync`: the SYN,ACK takes no CE mark and is not processed, so CWR and
 the reaction history stay; it adds a peer SYN, which can only clear the
@@ -577,7 +507,15 @@ theorem f_ecn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lw
       exact h'
   rw [hect, hece, hcwr, hred]
   refine ⟨h1to4.1, h1to4.2.1, h1to4.2.2.1, h1to4.2.2.2, e5, e6, e7, ?_,
-    reductionWindow_keep reduction offset sent acked rfl rfl rfl rfl⟩
+    reductionWindow_keep reduction offset sent acked rfl rfl rfl rfl (fun g => by
+      -- ECN on after the SYN,ACK was on before it (a non-ECN-setup one turns it off)
+      rcases g with he | hs
+      · left
+        have he1 : k.ecn = .On := he
+        cases hn : x.seg.isNonEcnSetup
+        · rw [← (F.ecn_keep hn).1]; exact he1
+        · rw [(F.ecn_off hn).1] at he1; cases he1
+      · exact Or.inr hs) rfl⟩
   intro hntw i x0 m0 hi hpr hec hmay0 hred0 c hc hcw hnote
   have hlti : i < (entries inc.log).length := by
     by_contra hge
@@ -657,16 +595,7 @@ theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries]
   intro hft
   have hS := L.same_entries
-  by_cases hT : TsOn row x
-  · obtain ⟨hst, -, hka, -⟩ := F.ts_on hT
-    refine ⟨fun h => ?_, fun h => ?_⟩
-    · have h' : k.kact = true := h
-      rw [hka] at h'
-      cases h'
-    · have h' : k.st = .Off := h
-      rw [hst] at h'
-      cases h'
-  obtain ⟨hst, -, -, hka, -⟩ := F.ts_off hT
+  obtain ⟨hst, -, -, hka, -⟩ := F.ts_keep
   obtain ⟨hk1, hk2⟩ := hm.karn_sync hft
   have hkact : (finalRow row eff k).karn.active = row.karn.active := hka
   have hstamps : (finalRow row eff k).agreed.stamps = row.agreed.stamps := hst
@@ -730,18 +659,11 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
       ∀ tc, tsState inc.agreed inc.proto = some tc →
         TcpLayerTopDataGeneralRx.TsSync { row with now := eff } tc)
     (hinv : x.d.invalidate = TcpLayerTopDataGeneralRx.rxInv { row with now := eff } x.seg)
-    (hxt : x.t = eff.val) (hseq : x.seg.header.seq = UInt32.ofNat row.recv.irs.val)
-    (hrst : x.seg.header.flags.rst = false)
     (hwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hspan : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hce : x.d.ceHonored = false)
     (hmay : ecnMayMark (inc.proto ++ [.received x]) = true → ecnMayMark inc.proto = true)
-    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false)
-    (hfresh : TsOn row x → row.last_ack_sent = row.recv.next ∧
-      row.recv.next.val = row.recv.irs.val + 1 ∧ (∀ t, bytesSent inc.proto t = 0) ∧
-      row.send_cold.ts_bytes.val < 2147483648 ∧ row.send_cold.ts_bytes_at.val ≤ row.now.val ∧
-      tsState inc.agreed inc.proto = none ∧
-      (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true) :
+    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
     RowMatchesInc lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   refine rowMatchesInc_step hm crossingChanged (finalRow_parts row eff k F.now) ⟨rfl, rfl⟩
@@ -757,17 +679,18 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
   · exact f_agreed_scaling_sync L hm F
   · exact f_agreed_sack_sync (eff := eff) (k := k) L hm
   · exact hm.repair_sack_sync
+  · exact f_snd_sync L hm
   · exact f_unsent_syn_no_syns F
   · exact f_agreed_sync L hm F ha_mss ha_r ha_s ha_ts ha_paws hest
   · exact f_our_syns_ws L hm
-  · exact f_ts_sync L hm F ha_ts ha_paws hts_now hts_some hts_sync hinv hxt hseq hrst hwin hfresh
+  · exact f_ts_sync L hm F ha_paws hts_now hts_some hts_sync hinv
   · exact f_cong_sync L hest
   · intro _ _ active
     change row.cc.cubic.epoch_active = true at active
@@ -785,7 +708,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_retrans_sync L hm (Nat.le_of_eq (by rw [F.una])) hspan
   · exact f_last_send_rto L hest
   · exact f_karn_sync L hm F
-  · exact f_crossing_offers L hm F hest (fun h => (hfresh h).2.2.2.2.2.2)
+  · exact f_crossing_offers L hm F hest
   · intro _ hcr
     exact (hcr rfl).elim
 

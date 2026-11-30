@@ -1,8 +1,9 @@
 import FictionetEngineDns
 import DnsEngineConfig
 import DnsEngineNames
-import DnsProtoSpec
-import DnsResolver
+import Dns.Witnesses.Fixtures
+import Dns.Spec.Resolver
+import Dns.Facts.ProtoSpec
 
 /-! # DNS engine server selection, RTT sampling, port/ID freshness and work bounds
 
