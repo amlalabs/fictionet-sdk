@@ -1318,6 +1318,9 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 -- The carried unsent SYN-RECEIVED arrival (routes 5 and 7 of the Join module).
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
+-- Route 8 of the carried SYN-RECEIVED arrival (idle / user-timeout close).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
 
 -- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
 @[default_target]
