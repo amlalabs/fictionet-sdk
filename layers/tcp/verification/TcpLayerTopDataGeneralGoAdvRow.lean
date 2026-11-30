@@ -1016,6 +1016,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     t_st.trans (TcpLayerTopDataGeneralGoTakesText.ack_go_state (bufLaw laws) (runsLaw laws) env hest.takesText hgo hlift)
   have ht' : TcpLayerTopDataGeneralGoTakesText.TakesText c'.state := by
     rw [t_stA]; exact TcpLayerTopDataGeneralGoTakesText.takesText_ackedState hest.takesText
+  have hft' : HasFourTuple c'.state := ht'.hasFourTuple
   have k_now : c'.now = c.now := t_now.trans a_now
   have k_una : c'.send.una = ack := by rw [t_send]; exact a_una'
   have k_iss : c'.send.iss = c.send.iss := by rw [t_send]; exact a_iss
@@ -1107,8 +1108,13 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
     obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
     have h := advancing_ack_sent_before (l' := l') (nm' := slotRecordId at_ c') (x := x) (m := m)
-      (bufLaw laws) (runsLaw laws) htr env hmatch0 hest hUnaX hseg hsyn hack
-      harr_x hact_x hgo hlift hadv frame o_fin
+      (bufLaw laws) (runsLaw laws) htr env hmatch0 hest hUnaX hgo hlift hadv frame o_fin (fun hui => by
+        have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq hui
+        have hfw : c.state = .FinWait1 := by
+          rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 heq with h0 | h0 | h0 | h0 <;>
+            rcases hest.1 with h1 | h1 <;> rw [h1] at h0 <;> first | exact h1 | cases h0
+        have h0 := congrArg UScalar.val (hmatch0.syn_unacked_no_text hft heq hfw)
+        rw [h0]; rfl)
     dsimp only [Fld.holds] at h ⊢
     intro hft' y hlo hhi
     have h1 := h hft' y hlo hhi
@@ -1199,7 +1205,6 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   obtain ⟨-, o_ours, o_fin, o_bytes, -⟩ :=
     TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
   have k_sfin : c'.send.fin = c.send.fin := by rw [t_send]; exact a_sfin
-  have hft' : HasFourTuple c'.state := ht'.hasFourTuple
   have hSettings := t_settings
   simp only [receiveSettings, Prod.mk.injEq] at hSettings
   obtain ⟨hNagle, hCubic, hR2, hUserTimeout, hKeepAlive, hReports, hTos, hHop, hOpened⟩ :=
