@@ -1,4 +1,4 @@
-import TcpLayerTopDataGeneralGoSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsCut
 import TcpLayerTopDataSend
 
 /-! # A cut comes in a window not yet reduced (`TcpLayerTopReducedWindowCut`)

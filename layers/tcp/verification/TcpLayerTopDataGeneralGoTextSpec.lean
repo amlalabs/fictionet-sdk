@@ -1,4 +1,4 @@
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreNonProcess
 import TcpLayerTopDataProcPos
 import TcpLayerTopDataRunsMem
 import TcpLayerTopCloseArriveSyncSpec

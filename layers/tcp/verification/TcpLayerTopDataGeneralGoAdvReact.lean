@@ -1,6 +1,7 @@
 import TcpLayerTopDataGeneralGoReact
 import TcpLayerTopDataGeneralGoAdvRow
-import TcpLayerTopCloseArriveTwRfc
+import TcpLayerTopCloseArriveTwRfcValidTrace
+import TcpLayerTopDataGeneralGoHostTake
 
 /-! # The advancing ACK's processed arrival with its reaction entries (`TcpLayerTopDataGeneralGoAdvReact`)
 

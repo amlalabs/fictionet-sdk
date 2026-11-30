@@ -6,7 +6,8 @@ import TcpLayerTopHandshakeHostReadsSwap
 import TcpLayerTopHandshakeSynSentZeroMss
 import TcpLayerTopHandshakeSynSentFolded
 import TcpLayerTopCloseArriveClosingGoStep
-import TcpLayerTopDataGeneralGo
+import TcpLayerTopDataGeneralGoTake
+import TcpLayerTopDataGeneralGoAckArm
 import RfcFormTcpHeldReadings
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the arrival

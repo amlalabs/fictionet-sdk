@@ -4,7 +4,7 @@ import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowSackMerge
 import TcpLayerTopHandshakeConnOps
-import TcpLayerTopCloseArriveTwClassify
+import TcpLayerTopCloseArriveTwClassifyRel
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseArriveSpec
 import TcpLayerTopRowReadsFrame

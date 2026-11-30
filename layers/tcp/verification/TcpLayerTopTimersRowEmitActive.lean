@@ -3,7 +3,7 @@ import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopTimersSendRfc
 import TcpLayerTopTimersEmitRow
 import TcpLayerTopTimersEmitSent
-import TcpLayerTopTimersBurstSent
+import TcpLayerTopTimersBurstSentSentCursor
 import TcpLayerTopRowReads
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowReadsSynRecvMax

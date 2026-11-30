@@ -1,11 +1,12 @@
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersDeferred
-import TcpLayerTopTimersBurstSent
+import TcpLayerTopTimersBurstSentPlan
+import TcpLayerTopTimersBurstSentSentFacts
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersSendEndpoint
-import TcpLayerTopHandshakeIcmpSpecs
+import TcpLayerTopHandshakeIcmpSpecsPathMtu
 
 /-!
 # Phase 4 (`TcpLayerTopTimersBurstHost`): `write_ok_of_built`, `offer_burst_le`,

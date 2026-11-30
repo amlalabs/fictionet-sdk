@@ -5,7 +5,7 @@ import TcpLayerTopTimersTickRow
 import TcpLayerTopHandshakeSynRecvResumed
 import TcpLayerTopDataRfcRx
 import TcpLayerTopDataReclaimCore
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreEndpoint
 
 /-! # A record's log ends with a `toListen` arrival: the ended log's facts
 

@@ -1,0 +1,211 @@
+import TcpLayerTopTimersProgressWrap
+import TcpLayerTopCloseArriveDeferredControl
+import TcpLayerTopDataArriveQuietInputs
+import TcpLayerTopDataArriveDueClose
+import TcpLayerTopDataCloseDueCompose
+import TcpLayerTopCloseArriveOpenDueClose
+import TcpLayerTopTimersTickResidual
+import TcpLayerTopTimersTickHeldFuture
+import TcpLayerTopHandshakeSynSentDuePlus
+import TcpLayerTopTimersTickRelCalm
+import TcpLayerTopTimersTickEcnRel
+import TcpLayerTopTimersTickEcnShape
+import TcpLayerTopTimersTickDeferredReceiptWaiting
+import TcpLayerTopTimersTickRtoOk
+import TcpLayerTopTimersTickRtoShape
+import TcpLayerTopTimersTickCloseIdle
+import TcpLayerTopTimersTickCloseR2
+import TcpLayerTopRowsInvPlusTimers
+import TcpLayerTopRowsInvPlusClose
+import TcpLayerTopRowSack
+import TcpLayerTopRowPath
+import TcpLayerTopRowReads
+import TcpLayerTopRowRecovery
+import TcpLayerTopDataArriveDuePlusHelpers
+
+/-! # TcpLayerTopDataArriveDuePlus: open-data RowRecords across a calm due tick -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopRowsInvPlus
+open TcpLayerTopRowsInvPlusSteps
+open TcpLayerTopRowsInvPlusTimers
+open TcpLayerTopRowRecovery
+open TcpLayerTopRowReads
+open TcpLayerTopRowPath
+open TcpLayerTopRowSack
+open TcpLayerTopTimersChosen
+open TcpLayerTopTimersTickSlot
+open TcpLayerTopTimersTickCalmIdle
+open TcpLayerTopTimersTickCalmTail
+open TcpLayerTopTimersTickRtoShape
+open TcpLayerTopAssembly
+open TcpLayerTopFrame
+open TcpLayerTopTimersTickTake
+open TcpLayerTopTimersTickRelOut
+open TcpLayerTopTimersTickRto
+open TcpLayerTopTimersRtoRfc
+open TcpLayerTopTimersTickRtoCond
+open TcpLayerTopTimersTickRtoRmiLog
+open TcpLayerTopTimersTickRtoRmiQuiet
+open TcpLayerTopTimersTickRtoOk
+open TcpLayerTopTimersTickEcnShape
+open TcpLayerTopTimersTickEcnRel
+open TcpLayerTopTimersTickHeldFuture
+open TcpLayerTopTimersTickDeferredReceipt
+open TcpLayerTopTimersTickResidual
+open TcpLayerTopTimersTickCloseLog
+open TcpLayerTopCloseArriveCommon
+open TcpLayerTopDataArriveDueClose
+open TcpLayerTopDataArriveDueKeep
+open TcpLayerTopDataCloseDueCompose
+open TcpLayerTopDataArriveQuietInputs
+open TcpLayerTopCloseArriveDeferredControl
+open TcpLayerScoreboard (ok_inj)
+set_option autoImplicit false
+
+namespace TcpLayerTopDataArriveDuePlus
+
+/-! ## Section 1: Open-data `RowRecords` across every due-tick branch -/
+
+section OpenDueTickPlus
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- `RowRecords` across the calm-tick branch of `Conn::tick` on an open data row. -/
+theorem rowRecords_open_calm_tick
+    {row rowI row1 : conn.Conn Bf Rn} {inc : Inc Msg}
+    {now : U64} {a' : Bool} {at' pt' wt' : U64}
+    (old : RowRecords (runsLaw laws) row inc)
+    (openRow : IsOpenDataState row.state)
+    (hle_now : row.now.val ≤ now.val)
+    (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
+      rowI now)
+    (hack_s : if rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val
+      then a' = true ∧ at' = seq.FAR
+      else a' = rowI.ack_owed ∧ at' = rowI.timers.ack)
+    (hrow1 : row1 = { rowI with
+      incarnation.ack_owed := a',
+      incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
+    RowRecords (runsLaw laws) row1 inc := by
+  have hnotSs : row1.state ≠ .SynSent := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · exact isOpenDataState_ne_synSent openRow
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synSent openRow
+  have hnotSr : row1.state ≠ .SynReceived := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · exact isOpenDataState_ne_synReceived openRow
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synReceived openRow
+  have rowRec_of : ∀ (stEq : row1.state = row.state) (sendEq : row1.send = row.send)
+      (recEq : row1.congestion.recover = row.congestion.recover)
+      (limEq : row1.send_cold.limited_sent = row.send_cold.limited_sent)
+      (retEq : row1.retrans = row.retrans)
+      (karnEq : row1.karn = row.karn) (rttEq : row1.rtt = row.rtt)
+      (lastEq : row1.incarnation.last_send = row.incarnation.last_send)
+      (kaEq : row1.keep_alive_ms = row.keep_alive_ms)
+      (prEq : row1.probes_unanswered = row.probes_unanswered)
+      (paEq : row1.probe_answered = row.probe_answered)
+      (agEq : row1.agreed = row.agreed) (ecnEq : row1.ecn = row.ecn)
+      (chEq : row1.challenge = row.challenge) (pmEq : row1.send_cold.path_mss = row.send_cold.path_mss)
+      (lfsEq : row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
+      (cmEq : row1.congestion.mss = row.congestion.mss) (enEq : row1.ends.network = row.ends.network)
+      (skEq : row1.sacked = row.sacked) (rcEq : row1.congestion.recovery = row.congestion.recovery)
+      (rfinEq : row1.recv.fin = row.recv.fin)
+      (r2stEq : rowI.state = row.state) (r2finEq : rowI.recv.fin = row.recv.fin)
+      (r2ackEq : rowI.timers.ack = row.timers.ack) (r2owedEq : rowI.ack_owed = row.ack_owed)
+      (hnow1 : row.now.val ≤ row1.now.val)
+      (rtEq : row1.timers.retransmit = row.timers.retransmit)
+      (cgEq : row1.congestion = row.congestion) (scEq : row1.send_cold = row.send_cold),
+      RowRecords (runsLaw laws) row1 inc := by
+    intro stEq sendEq recEq limEq retEq karnEq rttEq lastEq kaEq prEq paEq agEq ecnEq chEq
+      pmEq lfsEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 rtEq cgEq scEq
+    have trEq : row1.send_cold.timer_resent_end = row.send_cold.timer_resent_end :=
+      congrArg (·.timer_resent_end) scEq
+    have hissEq : row1.send.iss = row.send.iss := congrArg (·.iss) sendEq
+    have hunaEq : row1.send.una = row.send.una := congrArg (·.una) sendEq
+    have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · refine old.1.append_quiet (es := []) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq recEq
+        limEq (congrArg (·.una_since) retEq) (congrArg (·.retransmissions) retEq)
+        (congrArg (·.first_handoff) retEq) rfl (by simp) (fun _ h => by cases h)
+        (fun h => absurd h hnotSs) rcEq
+        (fun k => by
+          intro four off act
+          rw [congrArg (·.stamps) agEq] at off
+          rw [karnEq] at act
+          rw [karnEq, hunaEq, hmaxEq]
+          exact k (stEq ▸ four) off act)
+        (fun e => rtoEst_of_same e (fun four => stEq ▸ four) rttEq rfl)
+        (fun l => lastSendLe_of_same l (fun four => stEq ▸ four) lastEq rfl)
+        (fun k => by
+          intro four off act
+          rw [congrArg (·.stamps) agEq] at off
+          rw [karnEq] at act
+          rw [karnEq, hunaEq, hmaxEq]
+          exact k (stEq ▸ four) off act)
+        (fun o => o.append_quiet (es := []) stEq sendEq rtEq
+          (congrArg (·.timer_hold) ecnEq) (congrArg (·.first_handoff) retEq)
+          (congrArg (·.probe_since) retEq) rfl (by simp) (fun _ h => by cases h))
+        (fun u => u.of_same (fun four => stEq ▸ four) hunaEq hmaxEq
+          (congrArg (·.first_handoff) retEq) (congrArg (·.una_since) retEq) rtEq)
+        (fun fc => flightCover_of_same fc (fun four => stEq ▸ four) sendEq lfsEq rfl
+          ⟨[], (List.append_nil _).symm⟩)
+        trEq
+    · -- `RowReads row1 inc`
+      -- the tick moves the delayed-ACK timer and `ack_owed`; the parts below with no equation
+      -- here are listed as changed
+      refine TcpLayerTopRowReads.RowReads.frame old.2.1
+        ([.timersAck, .ackOwed, .recvUnack, .recvNext, .recvEdge, .recvIrs, .recvColdUrgent,
+          .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent, .sendBuffer] ++
+          TcpLayerTopRowReads.unreadParts)
+        (by parts_by [stEq, kaEq, prEq, agEq, sendEq, hnow1, scEq, retEq, cgEq, paEq, rfinEq, rtEq, rttEq])
+        [.isn] (by xparts_by [retEq, chEq, scEq, ecnEq])
+        TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
+        TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
+      reads_rest
+      case syn_sent =>
+        exact fun h => absurd h hnotSs
+      case unsent_wnd =>
+        exact (unsent_of_not (Or.inl hnotSr)).1
+      case awaited_syns =>
+        exact awaitedSyns_of_not_synRecv hnotSr
+      case reopened_settled =>
+        exact reopenedSettled_of_not_synRecv hnotSr
+      case fin_ack_owed =>
+        exact finAckOwed_of_tail (r2 := rowI) old.2.1.fin_ack_owed
+          (by rw [hrow1]) r2stEq (by rw [hrow1]) r2finEq r2ackEq r2owedEq hack_s
+          (by rw [hrow1]) (by rw [hrow1])
+      case awaited_fresh =>
+        exact awaitedFresh_of_not_synRecv hnotSr
+      case closing_no_text =>
+        exact closingNoText_of_openData (stEq ▸ openRow)
+      case synack_ack =>
+        exact synAckAck_of_step old.2.1.synack_ack stEq id hmaxEq hissEq
+          (tickAck_mono r2owedEq hack_s (by rw [hrow1])) hunaEq
+      case seat_reads =>
+        exact seatReads_of_state ⟨hnotSs, hnotSr⟩
+      case isn_due_passive =>
+        exact isnDuePassive_of_state hnotSr
+      case syn_recv_fresh =>
+        exact synRecvFresh_of_not_synRecv hnotSr
+    · exact old.2.2.1.of_same (RowPathCong.same_state stEq) enEq pmEq cmEq
+        (congrArg (·.stamps) agEq) (fun _ => rfl)
+    · exact old.2.2.2.of_same_hist (fun four => stEq ▸ four) (by rw [skEq]) (fun _ => rfl)
+        hunaEq (Nat.le_of_eq (by rw [hmaxEq])) (by rw [skEq])
+  subst hrow1
+  rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+  · exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl hle_now rfl rfl rfl
+  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+      exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl rfl hle_now rfl rfl rfl
+
+end OpenDueTickPlus
+
+end TcpLayerTopDataArriveDuePlus

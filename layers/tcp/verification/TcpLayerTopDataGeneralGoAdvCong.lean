@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoAdvReact
-import TcpLayerTopDataGeneralGoSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsTail
+import TcpLayerTopDataGeneralGoSameAckFieldsWalk
+import TcpLayerTopDataGeneralGoSameAckFieldsObservers
 
 /-! # The congestion state an advancing ACK leaves (`TcpLayerTopDataGeneralGoAdvCong`)
 

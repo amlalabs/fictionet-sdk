@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeSynSentEstHost
 import TcpLayerTopHandshakeSynSentCrossingStep
-import TcpLayerTopDataGeneralGo
+import TcpLayerTopDataGeneralGoIdle
 import TcpLayerTopDataGeneralGoReact
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the row-level half of the host step

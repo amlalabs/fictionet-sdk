@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeTakeRow
 import TcpLayerTopDataGeneralPredictedFall
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataGeneralGoTextOpen
+import TcpLayerTopCloseArriveTextSpecFinSplit
 
 /-! # Phase 3 (close): the take path of a FIN segment to `arrive_fin`
 

@@ -1,6 +1,6 @@
 import TcpLayerTopCloseArriveLastAckBurst
 import TcpLayerTopDataGeneralClassify
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
 
 /-! # Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (`lastAck_close_row`)
 

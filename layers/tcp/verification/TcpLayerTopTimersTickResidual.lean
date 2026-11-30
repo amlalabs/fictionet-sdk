@@ -1,5 +1,5 @@
 import TcpLayerTopTimersTickRecordInputs
-import TcpLayerTopTimersTickDeferredReceipt
+import TcpLayerTopTimersTickDeferredReceiptWaiting
 import TcpLayerTopTimersPrepareCompose
 
 /-! # Phase 4 (`TcpLayerTopTimersTickResidual`): discharge and formal audit of `TickRecordResidual` and `DeferredHostInputs`

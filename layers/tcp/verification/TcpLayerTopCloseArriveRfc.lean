@@ -1,6 +1,6 @@
 import TcpLayerTopCloseUserRfc2
 import TcpLayerTopCloseReopen
-import TcpLayerTopRecoverable
+import TcpLayerTopRecoverableTags
 
 /-! # Pure `TcpProtoSpec` & `HostForm` RFC lemmas for Phase 3 arrival (`arrive_close_fin`)
 

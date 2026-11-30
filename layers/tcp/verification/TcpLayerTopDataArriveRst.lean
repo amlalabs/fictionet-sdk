@@ -1,4 +1,4 @@
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreTraces
 import TcpLayerTopDataRfcReactTrace
 
 /-! # Phase 2 arrival: accepted in-order RST closing an open data row (`TcpLayerTopDataArriveRst`)

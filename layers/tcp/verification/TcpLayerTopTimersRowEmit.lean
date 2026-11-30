@@ -4,7 +4,7 @@ import TcpLayerTopCloseHelpers
 import TcpLayerTopFrameEvents
 import TcpLayerTopFrameHostDue
 import TcpLayerTopTimersBurstHost
-import TcpLayerTopTimersBurstSent
+import TcpLayerTopTimersBurstSentSentFacts
 import TcpLayerTopTimersSendEndpoint
 import TcpLayerTopTimersAuxRfc
 import TcpLayerTopTimersRtoRfc

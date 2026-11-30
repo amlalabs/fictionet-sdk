@@ -1,4 +1,6 @@
-import TcpLayerTopDataGeneralGoSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsTail
+import TcpLayerTopDataGeneralGoSameAckFieldsWalk
+import TcpLayerTopDataGeneralGoSameAckFieldsCut
 import TcpLayerTopDataGeneralGoAdvRow
 
 /-! # Fields of the advancing ACK's processed row (`TcpLayerTopDataGeneralGoProcFields`)

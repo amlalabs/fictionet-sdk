@@ -7,6 +7,8 @@ import TcpLayerTopTimersIdleRestart
 import TcpLayerTopDataProcTail
 import TcpLayerTopHandshakeSynSentCrossingSync
 import TcpLayerTopCubicSync
+import TcpLayerTopDataGeneralGoHostAckRead
+import TcpLayerTopDataGeneralGoHostSameAckFields
 
 /-! # Further Discharged `DataQuietGoResidual` Sub-Obligations (`TcpLayerTopDataArriveQuietResidual`)
 

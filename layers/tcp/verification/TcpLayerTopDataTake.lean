@@ -2,7 +2,7 @@ import TcpLayerTopDataCong
 import TcpLayerArrive
 import TcpLayerTopCloseArriveAckOfSynSpec
 import TcpLayerTopCloseArriveAckSpec
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
 
 /-! # Per-function `*_spec` lemmas for synchronized arrival on an open data row
 
