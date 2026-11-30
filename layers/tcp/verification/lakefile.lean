@@ -2334,6 +2334,14 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
 
+-- The marked crossing SYN,ACK over the carried relation (CrossingTakenPlus).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
+
+-- Route 15 of the carried SYN-RECEIVED arrival (SYN,ACK sent, crossing awaited).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
+
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
 

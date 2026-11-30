@@ -337,7 +337,7 @@ theorem synRecv_arm_nonProc_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
         ok (.None, c'))
     (hsegrel : SegRel sg seg)
-    (hnotCross : ¬ TcpLayerTopHandshakeSynRecvClassify.CrossingTimestampOutcome
+    (_hnotCross : ¬ TcpLayerTopHandshakeSynRecvClassify.CrossingTimestampOutcome
       { row with now := eff } c' sg (arrOf srcA dstA segIn seg).arrival .None)
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
@@ -364,7 +364,8 @@ theorem synRecv_arm_nonProc_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     congestion, _⟩ := hConnected (by show HasFourTuple row.state; exact hft0)
   have hextra := nonProcExtra_of_sr_run (net := netSwap (netOf net))
     (rb := config.receive_bytes) (key := key) segIn.ip env sendRing board congestion rttConfig rtt
-    hsegrel rfl hsent (Nat.le_trans hwin hle0) hcnt hgen hnotCross hact hdisc hrecvN hrow hthrottle
+    hsegrel rfl hsent (Nat.le_trans hwin hle0) hcnt hgen hact hdisc (fun _ => hrecvN)
+    (show c'.state = _ from congrArg (·.state) hrow.eq) hthrottle
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
   have hle : row.now.val ≤ eff.val := by

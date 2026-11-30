@@ -1,0 +1,400 @@
+import TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+import TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
+import TcpLayerTopRowsInvPlusProc
+import TcpLayerTopAgreedSameUserCommon
+
+/-! # The marked crossing SYN,ACK over the carried relation
+
+RFC 9293 section 3.10.7.4 with RFC 7323 sections 2.2 and 3.2: a SYN-RECEIVED row awaiting
+the crossing SYN,ACK answers it with an ACK and takes its options (`crossing_syn_ack`). The
+plain arm is `TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm_taken`; this module
+carries it.
+
+* `rowReads_crossing`: `RowReads` of the row the crossing leaves (`finalRow`) against the
+  record's new last log (`crossingInc`), by the frame: the step changes the agreed options,
+  what the row owes, its ECN-Echo bit, its challenge counter and the crossing marker
+  (now `Settled`); the log gains one answered SYN,ACK, which joins the peer's SYNs.
+* `rowRecords_crossing`: with `rowRecovery_crossing` and `pathSack_crossing`.
+* `crossingTakenPlus`: `CrossingTakenPlus`, through
+  `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
+open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
+open TcpLayerTopRowsInvPlus
+open TcpLayerTopRowReads
+open TcpLayerTopAgreedSameBase (Same)
+open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc crossingInc_entries crossingInc_proto)
+open TcpLayerTopHandshakeSynRecvCrossingRowFields (Took finalRow RowFacts WsOn)
+open TcpLayerTopHandshakeSynRecvCrossingArm (crossingDecision)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
+
+/-! ## Spec facts of the crossing log -/
+
+/-- The challenge count does not read the agreed options (`challengeAnswered` reads the phase,
+which does not, `phase_agreed_indep`). -/
+theorem challengeCountSince_agreed {M : Type} (lcfg : LocalConfig) (a a' : Agreed)
+    (tr : List (Entry M)) (w : Nat) :
+    TcpLayerTopDataRfcRx.challengeCountSince lcfg a tr w =
+      TcpLayerTopDataRfcRx.challengeCountSince lcfg a' tr w := by
+  unfold TcpLayerTopDataRfcRx.challengeCountSince challengeAnswered
+  simp only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a']
+
+/-- An effective zero-window probe is read alike under two `Agreed`s that read the log alike. -/
+theorem effProbeAny_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
+    effProbeAny a p = effProbeAny a' p := by
+  unfold effProbeAny
+  have key : ∀ pe ∈ withPrefix p,
+      (match pe.2 with | .sent x => isEffProbe a pe.1 x.seg | _ => false) =
+        (match pe.2 with | .sent x => isEffProbe a' pe.1 x.seg | _ => false) := by
+    rintro ⟨q, e⟩ hm
+    cases e <;> first
+      | rfl
+      | simp only [TcpLayerTopAgreedSameUserCommon.effectiveProbe_same a a'
+          (TcpLayerTopAgreedSameUserCommon.same_mem_withPrefix h hm).1]
+  rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
+  exact ⟨fun ⟨pe, hm, hx⟩ => ⟨pe, hm, by rw [← key pe hm]; exact hx⟩,
+    fun ⟨pe, hm, hx⟩ => ⟨pe, hm, by rw [key pe hm]; exact hx⟩⟩
+
+/-- RFC 3168 section 6.1.1: an ECN-setup crossing SYN,ACK keeps ECN marking allowed (it joins
+the peer's SYNs, `peerSyns_snoc_crossing`, and is no non-ECN-setup SYN). -/
+theorem ecnMayMark_snoc_crossing_fwd (p : List Event) (x : Rx) (hne : x.d.action ≠ .process)
+    (hc : crossingSynAck p x = true) (hsa : x.seg.isSynAck = true)
+    (hn : x.seg.isNonEcnSetup = false) (h : ecnMayMark p = true) :
+    ecnMayMark (p ++ [.received x]) = true := by
+  unfold ecnMayMark at h ⊢
+  rw [TcpLayerTopHandshakeSynRecvCrossingRowLog.peerSyns_snoc_crossing p x hne hc hsa,
+    TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
+  simp only [List.any_append, List.any_cons, List.any_nil, hn, Bool.or_false]
+  revert h
+  cases (txs p).any (·.seg.isEcnSetup) <;> cases (peerSyns p).any (·.isEcnSetup) <;>
+    cases (txs p).any (·.seg.isNonEcnSetup) <;> cases (peerSyns p).any (·.isNonEcnSetup) <;>
+    simp
+
+/-! ## The row records across the crossing -/
+
+section Records
+
+variable {Bf Rn : Type}
+
+/-- **`RowReads` across the crossing SYN,ACK** (see the module comment). `hchal`: the run's
+challenge counter is the row's, or within the window of the record's log with the arrival. -/
+theorem rowReads_crossing
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {lwB : PoolProofs.Lawful bR bM}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
+    {eff : U64} {k : Took}
+    (old : RowReads row inc) (RF : RowFacts lwB row x eff k)
+    (hsame : Same inc.agreed a' inc.proto)
+    (hne : x.d.action ≠ .process) (hc : crossingSynAck inc.proto x = true)
+    (hsa : x.seg.isSynAck = true) (hpeer : (peerSyn inc.proto).isSome = true)
+    (hchal : k.ch = row.challenge ∨
+      (k.ch.window_ms.val ≤ eff.val ∧
+        ∀ (rb : Usize) (key : Std.Array U8 32#usize), k.ch.count.val ≤
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+            (entries inc.log ++ [.received x m]) k.ch.window_ms.val)) :
+    RowReads (finalRow row eff k) (crossingInc inc a' x m) := by
+  have hsr : row.state = .SynReceived := RF.state
+  have hle : row.now.val ≤ eff.val := RF.now
+  have hsent : row.send.iss.val < row.send.max.val := RF.sent
+  have hft : HasFourTuple row.state := by rw [hsr]; trivial
+  have hproto : (crossingInc inc a' x m).proto = inc.proto ++ [.received x] :=
+    crossingInc_proto inc a' x m
+  have hours : ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto :=
+    TcpLayerTopDataRfcRx.ourSyns_snoc_received _ _
+  have hpeers := TcpLayerTopHandshakeSynRecvCrossingRowLog.peerSyns_snoc_crossing inc.proto x hne hc hsa
+  obtain ⟨ch, mask, ts, sm, ss, rsh, st, sc, cmss, ccwnd, kact, tsat, ecn, ece⟩ := k
+  have hk : st = row.agreed.stamps ∧ ts = row.incarnation.ts_recent ∧
+      tsat = row.recv_cold.ts_recent_at ∧ kact = row.karn.active ∧
+      sm = row.agreed.send_mss ∧ cmss = row.congestion.mss := RF.ts_keep
+  have hcw : ccwnd = row.congestion.cwnd := RF.cwnd_keep
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := hk
+  subst hcw
+  refine RowReads.frame old [.agreed, .ackOwed, .ecnState, .crossing] (by parts_same)
+    [.challenge, .eceOwed] (by xparts_same) [] RObs.kept_nil [.SynReceived]
+    (state_mem_single hsr) ?_
+  reads_rest
+  case ecn_off_quiet =>
+    intro _ off
+    change ecn = .Off at off
+    change ece = false
+    cases hn : x.seg.isNonEcnSetup
+    · have e1 : ecn = row.agreed.ecn ∧ ece = row.ecn.ece_owed := RF.ecn_keep hn
+      rw [e1.2]
+      rw [e1.1] at off
+      exact old.ecn_off_quiet hft off
+    · exact (RF.ecn_off hn).2
+  case ecn_may_mark =>
+    intro _ _ ready on
+    change ecn = .On at on
+    change ecnMayMark (crossingInc inc a' x m).proto = true
+    rw [hproto]
+    cases hn : x.seg.isNonEcnSetup
+    · have e1 : ecn = row.agreed.ecn := (RF.ecn_keep hn).1
+      rw [e1] at on
+      exact ecnMayMark_snoc_crossing_fwd inc.proto x hne hc hsa hn
+        (old.ecn_may_mark hft (by rw [hsr]; intro e; cases e) ready on)
+    · have e1 : ecn = .Off := (RF.ecn_off hn).1
+      rw [e1] at on
+      cases on
+  case challenge_sync =>
+    intro _
+    change ch.window_ms.val ≤ eff.val ∧ ∀ (rb : Usize) (key : Std.Array U8 32#usize),
+      ch.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) a'
+        (entries (crossingInc inc a' x m).log) ch.window_ms.val
+    rw [crossingInc_entries]
+    rcases hchal with rfl | ⟨hw, hcnt⟩
+    · obtain ⟨hw, hcnt⟩ := old.challenge_sync hft
+      refine ⟨Nat.le_trans hw hle, fun rb key => ?_⟩
+      rw [← challengeCountSince_agreed _ inc.agreed a']
+      exact Nat.le_trans (hcnt rb key)
+        (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ _ _)
+    · refine ⟨hw, fun rb key => ?_⟩
+      rw [← challengeCountSince_agreed _ inc.agreed a']
+      exact hcnt rb key
+  case probe_sync =>
+    exact probeSync_of_same old.probe_sync rfl rfl rfl (by
+      show effProbeAny a' (crossingInc inc a' x m).proto = effProbeAny inc.agreed inc.proto
+      rw [hproto, effProbeAny_append_no_sent a' _ _ (by
+        intro e he
+        rw [List.mem_singleton] at he
+        subst he
+        trivial), effProbeAny_same inc.agreed a' hsame])
+  case crossing_taken =>
+    intro _ _ _
+    show (peerSyns (crossingInc inc a' x m).proto).any (·.isSynAck) = true
+    rw [hproto, hpeers, List.any_append]
+    simp [hsa]
+  case crossing_awaited =>
+    intro _ _ aw
+    cases aw
+  case unsent_crossing =>
+    intro _ _ aw
+    cases aw
+  case awaited_syns =>
+    intro _ _ aw
+    cases aw
+  case reopened_settled =>
+    intro _ _ aw
+    cases aw
+  case fin_ack_owed =>
+    intro _ _ _ _
+    rfl
+  case awaited_fresh =>
+    intro _ _ aw
+    cases aw
+  case awaited_open =>
+    intro _ aw
+    cases aw
+  case awaited_quiet =>
+    intro _ _ aw
+    cases aw
+  case synack_head =>
+    intro four ntw
+    show TcpLayerTopRowSynUnacked.SynAckHeadLog a' (crossingInc inc a' x m).proto
+    rw [hproto]
+    refine TcpLayerTopRowSynUnacked.head_append_synced inc.proto [.received x] hpeer ?_
+    intro hm
+    rw [← TcpLayerTopAgreedSameEventCommon.owedReplies_agreed inc.agreed a' hsame] at hm ⊢
+    exact old.synack_head four ntw hm
+  case shift_off =>
+    intro four ns off
+    change sc = .Off at off
+    change ss.val = 0
+    by_cases hw : WsOn row x
+    · have e1 : sc = .On := (RF.ws_on hw).1
+      rw [e1] at off
+      cases off
+    · have e1 : sc = row.agreed.scaling ∧ ss = row.agreed.send_shift ∧
+          rsh = row.agreed.receive_shift := RF.ws_off hw
+      rw [e1.2.1]
+      rw [e1.1] at off
+      exact old.shift_off four ns off
+  case synack_ack =>
+    intro _ _ _
+    exact Or.inr rfl
+  case seat_reads =>
+    intro _ hmax
+    exfalso
+    have e := congrArg UScalar.val hmax
+    change row.send.max.val = row.send.iss.val at e
+    omega
+  case syn_recv_fresh =>
+    exact synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl
+  case syn_recv_lost =>
+    exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
+      (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+      (by rw [hproto, hours])
+  case fast_recover_lt_ru =>
+    intro four on fast
+    change ecn = .On at on
+    cases hn : x.seg.isNonEcnSetup
+    · have e1 : ecn = row.agreed.ecn := (RF.ecn_keep hn).1
+      rw [e1] at on
+      exact old.fast_recover_lt_ru four on fast
+    · have e1 : ecn = .Off := (RF.ecn_off hn).1
+      rw [e1] at on
+      cases on
+
+/-- **`RowRecords` across the crossing SYN,ACK.** -/
+theorem rowRecords_crossing
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
+    {eff : U64} {k : Took}
+    (old : RowRecords lwE row inc) (RF : RowFacts lwB row x eff k)
+    (hsame : Same inc.agreed a' inc.proto)
+    (hne : x.d.action ≠ .process) (hc : crossingSynAck inc.proto x = true)
+    (hsa : x.seg.isSynAck = true) (hpeer : (peerSyn inc.proto).isSome = true)
+    (hchal : k.ch = row.challenge ∨
+      (k.ch.window_ms.val ≤ eff.val ∧
+        ∀ (rb : Usize) (key : Std.Array U8 32#usize), k.ch.count.val ≤
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+            (entries inc.log ++ [.received x m]) k.ch.window_ms.val)) :
+    RowRecords lwE (finalRow row eff k) (crossingInc inc a' x m) := by
+  obtain ⟨recovery, reads, path, sack⟩ := old
+  obtain ⟨path', sack'⟩ :=
+    TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.pathSack_crossing (m := m) path sack hsame hne RF
+  exact ⟨TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.rowRecovery_crossing recovery hsame hne RF,
+    rowReads_crossing reads RF hsame hne hc hsa hpeer hchal, path', sack'⟩
+
+end Records
+
+/-! ## The carried arm -/
+
+/-- **The marked crossing SYN,ACK over the carried relation** (see the module comment). -/
+theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus := by
+  unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus
+  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
+    seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
+    F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
+    hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hrep hopen hce' hgen
+    crossing hfin hchallenge
+  have hRel := H.toRel
+  have hRows := hRowsPlus.rows
+  have hft : HasFourTuple row.state := by rw [hsr]; trivial
+  have hreply := crossing.reply_none
+  subst hreply
+  -- the record's log and the agreed options after the crossing (`synRecvCrossing_step`)
+  have hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head? := by
+    rw [TcpSegmentRfc.wsValues_eq]
+    exact hrep.ws
+  obtain ⟨aw, hshift⟩ := TcpLayerTopHandshakeSynRecvCrossingStep.awaitedLog_of_reads hm hreads hsr
+    crossing.awaited env.phase
+  obtain ⟨hcross, hsame, hlog⟩ :=
+    TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
+      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin hws aw hshift
+  have hok := TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm F hRel hRows
+    hNB hDue hslot hsr hcs_nm hm env hseg hrep hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross
+    aw.active hreads.awaited_quiet
+  obtain ⟨hsa, -⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross
+  -- the run's ECN-Echo bit and challenge counter (`nonProcExtra_of_sr_run`, marked branch)
+  have hle : row.now.val ≤ eff.val := by
+    have := hRel.clock_inv.row_now_le at_ row hslot
+    rw [F.eff_eq]; omega
+  obtain ⟨hwin, hcnt⟩ := hreads.challenge_sync hft
+  have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
+    (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hle
+  have wf0 := timedSlot
+  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
+  obtain ⟨_, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rttConfig, rtt, _, _, _, _, _, _, _,
+    congestion, _⟩ := hConnected (by show HasFourTuple row.state; exact hft)
+  have hsent : row.send.iss.val < row.send.max.val := by
+    obtain ⟨ack, -, hlt, hle'⟩ := crossing.covers
+    have h1 : row.send.iss.val < ack.val := hlt
+    have h2 : ack.val ≤ row.send.max.val := hle'
+    omega
+  have hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
+      ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
+        (netSwap (netOf net)).localGroup)) = false := by
+    rw [F.disc, Bool.false_or]
+    have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
+    rw [localUnicast, Bool.and_false]
+  have hextra := TcpLayerTopRowsInvPlusArriveSynRecv.nonProcExtra_of_sr_run
+    (net := netSwap (netOf net)) (rb := config.receive_bytes) (key := key) (tr := entries inc.log)
+    (act := .replyAck) (ceHon := false) (throttled := false)
+    segIn.ip env sendRing board congestion rttConfig rtt hseg rfl hsent (Nat.le_trans hwin hle) hcnt
+    hgen (Or.inr rfl) hdisc (fun e => by cases e)
+    (congrArg (·.state) crossing.row.eq) (fun e => by cases e)
+  have hn1 : c1.now = eff := by rw [crossing.row.eq]; rfl
+  obtain ⟨k, rfl, RF, -, -, hkch⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.finalRow_of
+    (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
+    crossing hextra.1 hfin hseg hws hle hsr env.una_iss hsa
+  have hpeer : (peerSyn inc.proto).isSome = true :=
+    TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase
+  have hchal : k.ch = row.challenge ∨
+      (k.ch.window_ms.val ≤ eff.val ∧
+        ∀ (rb : Usize) (key : Std.Array U8 32#usize), k.ch.count.val ≤
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+            (entries inc.log ++
+              [.received (crossingDecision { row with now := eff } eff.val segIn.bytes
+                (arrOf srcA dstA segIn seg).arrival rs.queued) segIn.ip]) k.ch.window_ms.val) := by
+    rw [hkch]
+    rcases hextra.2 with e | ⟨hw, hc⟩
+    · exact Or.inl e
+    · refine Or.inr ⟨by rw [hn1] at hw; exact hw, fun rb key => ?_⟩
+      refine Nat.le_trans (hc rb key) (Nat.le_of_eq ?_)
+      rw [TcpLayerTopDataRfcRx.challengeCountSince_snoc, TcpLayerTopDataRfcRx.challengeCountSince_snoc]
+      rfl
+  have hrecords := fun old => rowRecords_crossing (m := segIn.ip) old RF hsame
+    (by show RxAction.replyAck ≠ .process; decide) hcross hsa hpeer hchal
+  have hkept : ReopenKept row (finalRow row eff k) := ReopenKept.of_same rfl rfl hle
+  -- the host step (as `synRecv_crossing_arm_taken`), carried
+  obtain ⟨hgen', hends', hst', hnow', hrep', hretr', -, hdef', -, -, -⟩ :=
+    TcpLayerTopHandshakeSynRecvCrossingArm.crossing_final_frame crossing.row hfin
+  have hst'' : (finalRow row eff k).state = .SynReceived := by rw [hst']; exact hsr
+  have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+    (by rw [hst'']; intro h0; cases h0)
+  have harr := htake_arr _ _ htk
+  obtain ⟨hxt, hb, -, -, -, -⟩ :=
+    TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows
+      hft hm hloc_eq hret hbelow_eq hnet_pair .replyAck false rs.queued none
+  have hrepEq : (finalRow row eff k).reports.pending = row.reports.pending := by rw [hrep']
+  obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
+    TcpLayerTopRowsInvPlusProc.arrive_process_step_records (rest := []) (urg := none)
+      (cs' := Function.update cs (slotRecordId at_ row)
+        (init ++ [crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))
+          (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+            rs.queued) segIn.ip]))
+      (x := crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        rs.queued)
+      (m := segIn.ip)
+      (s' := { ({ s2 with rows := back2 (some (finalRow row eff k)) } : Tcp M Bf Rn Rw Ow) with
+        reports_owed := (finalRow row eff k).reports.pending || s2.reports_owed })
+      hRel hR hRows hNB hDue hslot hft hcs_nm hm hxt hb
+      (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ h0 => by cases h0)
+      (by simp) (fun n hn => by simp [Function.update, hn]) hlog.reads rfl hlog.syns hlog.acks
+      (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+      F.owed F.owed_start F.owed_len F.key_eq F.turn
+      (by
+        show ((finalRow row eff k).reports.pending || s2.reports_owed) =
+          (s.reports_owed || row.reports.pending || (finalRow row eff k).reports.pending)
+        rw [F.reports_owed, hrepEq]
+        cases row.reports.pending <;> cases s.reports_owed <;> rfl)
+      F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
+      hgen' hends' (by rw [hst'']; intro h0; cases h0) (by rw [hst'']; intro h0; cases h0)
+      (by
+        show (finalRow row eff k).now.val ≤ s2.clock.val
+        rw [hnow', F.clock2])
+      hdef'
+      (fun _ => ⟨hrepEq, by unfold rowPendingReports; rw [hrep']⟩)
+      (fun _ h0 => by cases h0)
+      (by rw [hretr'])
+      hok hrecords hkept
+  exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
+
+end TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
+
+#print axioms TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.rowRecords_crossing
+#print axioms TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus
