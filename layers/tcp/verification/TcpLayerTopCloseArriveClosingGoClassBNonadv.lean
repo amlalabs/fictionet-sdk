@@ -249,7 +249,7 @@ theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       split at h
       · simp at h
       · rcases rs0 with _ | ⟨a, _ | ⟨b, l0⟩⟩ <;>
-          simp [TcpLayerTopDataProcBurst.optCwnd] at h) ?_
+          simp [TcpLayerTopDataProcBurst.optCwnd] at h) ?_ (fun e => absurd e (by omega))
     (fun hp _ => TcpLayerTopDataGeneralGoSameAckFields.quietReaction_quietRed (u := none) rfl hcongL
       (fun _ hlt => TcpLayerTopDataGeneralGoSameAckFields.same_ack_quiet_drop_sack (x := X)
         (bufLaw laws) (runsLaw laws) H.env H.match0 hseg H.go hopen hclose hnoadv
@@ -264,14 +264,14 @@ theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
       simp [hece']
     exact absurd ⟨hblk, hng⟩ hnc
-  · intro _ hece hon
+  · intro _ hece hon hne'
     by_contra hng
     have hece' : arv.segment.header.flags.ece = true := hece
     have hblk : TcpLayerTopDataGeneralGoSameAckFields.eceBlock c sg = true := by
       unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
       simp [hece']
-    exact hnc ⟨hblk, hng⟩
+    exact hnc ⟨hblk, fun g => g.elim hne' hng⟩
 
 theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hf : c.congestion.recovery = .Fast) :
