@@ -218,8 +218,8 @@ SACK entry is not taken: the scoreboard after the ACK lies within
 [SEG.ACK, SND.MAX], so a run starts at SEG.ACK if at all, and the lost edge,
 a run start (`lost_edge_suffix`), is not past SND.UNA. An ACK at most
 ISS + 1 covers no text (`advance_una_inner_cc`: the octets acknowledged start
-at ISS + 1), so cwnd does not grow (RFC 5681 section 3.1); `handle_ece` only
-lowers it. -/
+at ISS + 1), nor does one past our FIN sent at ISS + 1 (they end at the FIN), so
+cwnd does not grow (RFC 5681 section 3.1); `handle_ece` only lowers it. -/
 theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {x c2 : conn.Conn Bf Rn} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
@@ -562,7 +562,10 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     c2.congestion.mss = c.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
       c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
       (ack.val ≤ c.send.iss.val + 1 →
-        c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) := by
+        c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
+      ((ack.val ≤ c.send.iss.val + 1 ∨
+          ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val ≤ c.send.iss.val + 1) →
+        c2.congestion.cwnd.val ≤ c.congestion.cwnd.val) := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   obtain ⟨low, lowRun, lowVal⟩ :=
     TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una c.send.max_window
@@ -589,7 +592,8 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
     (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
     (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev
-  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun hai => (h.2.2.2.2.1 (Or.inl hai)).2⟩
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun hai => (h.2.2.2.2.1 (Or.inl hai)).2,
+    fun hf => (h.2.2.2.2.1 hf).1⟩
 
 #print axioms fw1_iss_ack_cong
 
