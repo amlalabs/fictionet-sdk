@@ -976,7 +976,12 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                             && (other.at - item.at).abs() < 2_000_000
                             && matches!(other.udp, Udp::Inbound { fragments: Some(g), .. } if g.missing.is_some())
                     });
+                    // Within the EMTU_R every host must reassemble (RFC
+                    // 1122 3.3.2: 576; RFC 8200 5: 1500); a larger datagram
+                    // may be refused whole, with no reassembly to time out.
+                    let within = size + 8 + if v6 { 40 } else { 20 } <= if v6 { 1500 } else { 576 };
                     if pieces > 1
+                        && within
                         && m.min(pieces - 1) > 0
                         && out.elapsed >= item.at + held
                         && !near
@@ -2225,7 +2230,7 @@ mod tests {
         };
         let mut udp = inbound(To::Own, true, Some(f));
         if let Udp::Inbound { size, .. } = &mut udp {
-            *size = 1000;
+            *size = 500;
         }
         let (s, mut out) = udp_only(udp);
         assert!(
@@ -2236,7 +2241,7 @@ mod tests {
         let datagram = super::super::frames::udp(
             (peer_ip(false), 9),
             (subject_ip(false), port),
-            &[0; 1000],
+            &[0; 500],
             Checksum::Right,
         );
         let first = super::super::frames::fragments(
@@ -2255,6 +2260,13 @@ mod tests {
             dropped: false,
         });
         assert!(rules(&s, &out).contains(&"reassembly-time-exceeded"));
+        // Control: beyond the 576 octets every IPv4 host reassembles, a
+        // host may refuse the datagram before reassembly starts.
+        let mut big = s.clone();
+        if let Udp::Inbound { size, .. } = &mut big.udp[0].udp {
+            *size = 1000;
+        }
+        assert!(rules(&big, &out).is_empty(), "control: beyond EMTU_R");
         let quoted = super::super::frames::ip_packet(
             peer_ip(false),
             subject_ip(false),

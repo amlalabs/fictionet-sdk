@@ -1205,9 +1205,20 @@ fn round14(r12: &Scenario, mut s: Scenario) -> Scenario {
     if r.chance(3) {
         // A fragment after the first missing, the run held past the
         // reassembly timeouts.
+        // Within the EMTU_R every host must reassemble (RFC 1122 3.3.2:
+        // 576; RFC 8200 5: 1500): a larger datagram may be refused before
+        // reassembly starts, and nothing times out.
         let v6 = v6_ok && r.chance(50);
-        let size = r.log(600, 3000) as usize;
-        let piece = if r.chance(50) { 256 } else { 512 };
+        let size = if v6 {
+            r.log(600, 1452)
+        } else {
+            r.log(300, 548)
+        } as usize;
+        let piece = if v6 {
+            r.pick(&[256, 512])
+        } else {
+            r.pick(&[64, 128, 256])
+        };
         let count = (size + 8).div_ceil(piece);
         let at = r.log(1, until as u64) as i64;
         s.udp.push(UdpItem {

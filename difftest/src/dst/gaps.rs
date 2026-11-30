@@ -231,7 +231,10 @@ fn window_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec
                 0
             };
             let reduction = buff.saturating_sub(u64::from(kept));
-            if reduction + u64::from(gran - 1) < need {
+            // An edge moved by less than the scale's granularity is the
+            // rounding RFC 7323 2.4 describes: the window rounded up rather
+            // than retracted (18997024: a FIN taken, the edge 1 octet on).
+            if d >= gran && reduction + u64::from(gran - 1) < need {
                 push(
                     found,
                     "receiver-sws",
@@ -532,7 +535,13 @@ fn cwnd_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<F
 fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Finding>) {
     let c = &s.conns[i];
     let Some(isn) = a.peer_isn else { return };
-    let rmss = a.own_mss.map_or_else(|| default_mss(c.v6), u64::from);
+    // A middlebox that rewrites this side's MSS option (round 11) leaves
+    // its own receive MSS the device's.
+    let rmss = if c.extra.mss.is_some_and(|(d, _)| d == Direction::Out) {
+        u64::from(s.mtu) - ip_header(c.v6) - 20
+    } else {
+        a.own_mss.map_or_else(|| default_mss(c.v6), u64::from)
+    };
     let mut rcv_nxt = isn.wrapping_add(1);
     let mut held: Vec<(u32, u32)> = Vec::new();
     let mut acked = rcv_nxt;
@@ -600,10 +609,12 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
         // arrival draws holds the arrival (MUST); a receiver that sends
         // SACK options sends them whenever permitted (SHOULD).
         if above && a.sack {
-            let reply = segs[k + 1..]
-                .iter()
-                .take_while(|h| h.at - g.at <= 1000)
-                .find(|h| h.out && h.t.has(flag::ACK));
+            // Only an arrival whose next event is this side's ACK: with
+            // other arrivals between, the ACK answers the last of them
+            // (18997117).
+            let reply = segs
+                .get(k + 1)
+                .filter(|h| h.out && h.t.has(flag::ACK) && h.at - g.at <= 1000);
             if let Some(h) = reply {
                 match h.t.options.sack.first() {
                     Some((l, r)) if lt(start, *l) || lt(*r, end) => push(
@@ -743,6 +754,9 @@ fn fast_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
     let mut window: Option<u16> = None;
     let mut dups = 0u32;
     let mut due: Option<(i64, u32)> = None;
+    // SND.UNA's segment sent again after the first duplicate ACK, before
+    // the third (RFC 6675 and RFC 8985 may repair sooner; 18997174).
+    let mut early = false;
     for g in segs {
         let t = &g.t;
         if !g.out {
@@ -771,7 +785,10 @@ fn fast_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
                         && t.window > 0 =>
                 {
                     dups += 1;
-                    if dups == 3 {
+                    if dups == 1 {
+                        early = false;
+                    }
+                    if dups == 3 && !early {
                         due = Some((g.at, u));
                     }
                 }
@@ -792,6 +809,9 @@ fn fast_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
         let len = t.payload.len() as u32 + u32::from(t.has(flag::FIN));
         if len == 0 {
             continue;
+        }
+        if dups > 0 && una == Some(t.seq) {
+            early = true;
         }
         if let Some((at, u)) = due
             && t.seq == u
@@ -886,7 +906,10 @@ pub fn round14_rules(s: &Scenario, out: &Outcome) -> Vec<Finding> {
                 ack_rules(s, i, inc, a, &mut found);
                 fast_rules(i, inc, &mut found);
             }
-            if s.conns[i].strip.is_none_or(|(d, _)| d == Direction::In) {
+            // A listener a SYN flood took answers with SYN cookies, which
+            // carry no Window Scale without Timestamps (RFC 4987 3.6;
+            // 18997041).
+            if s.conns[i].extra.syn_flood.is_none() {
                 syn_rules(i, inc, &mut found);
             }
         }
@@ -1338,5 +1361,73 @@ mod tests {
             None,
         ));
         assert!(!found(&s, ev).contains(&"ack-not-prompt"));
+    }
+
+    #[test]
+    fn an_edge_moved_by_less_than_the_scale_granularity_is_rounding() {
+        // 18997024 (ours>smol): shift 2, a FIN taken; the window rounded
+        // up moves the edge 1 octet rather than retract it 3.
+        let s = plain();
+        let syn = [2, 4, 5, 0xb4, 1, 3, 3, 2];
+        let syn_ack = [2, 4, 5, 0xb4, 1, 3, 3, 0];
+        let ev = vec![
+            seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn),
+            seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &syn_ack),
+            seg(&s, 100, true, 1, 1001, A, 16_000, 0, None),
+            seg(&s, 200, false, 1001, 1, A | flag::FIN, 60_000, 0, None),
+            seg(&s, 200, true, 1, 1002, A, 16_000, 0, None),
+        ];
+        assert!(!found(&s, ev).contains(&"receiver-sws"));
+    }
+
+    #[test]
+    fn a_repair_before_the_third_duplicate_ack_is_a_fast_retransmit() {
+        // 18997174 (ours>gvisor): SACK recovery resent SND.UNA's segment
+        // after the second duplicate ACK; the link lost it, and the timer
+        // sent it again.
+        let s = plain();
+        let mut ev = handshake(&s, Some(1460));
+        for k in 0..5u32 {
+            ev.push(seg(
+                &s,
+                200,
+                true,
+                1 + k * 1460,
+                1001,
+                A,
+                64_000,
+                1460,
+                None,
+            ));
+        }
+        ev.push(seg(&s, 5000, false, 1001, 1, A, 60_000, 0, None));
+        ev.push(seg(&s, 5001, false, 1001, 1, A, 60_000, 0, None));
+        ev.push(seg(&s, 5001, true, 1, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 5002, false, 1001, 1, A, 60_000, 0, None));
+        ev.push(seg(&s, 1_005_002, true, 1, 1001, A, 64_000, 1460, None));
+        assert!(!found(&s, ev).contains(&"no-fast-retransmit"));
+    }
+
+    #[test]
+    fn an_ack_after_two_arrivals_answers_the_last() {
+        // 18997117 (ours>ours): two segments above the gap at one
+        // instant; the ACK's first SACK block holds the second.
+        let s = plain();
+        let sp = [2, 4, 5, 0xb4, 4, 2, 1, 1];
+        let mut ev = vec![
+            seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &sp),
+            seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &sp),
+            seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            seg(&s, 1000, false, 2461, 1, A, 60_000, 1460, None),
+            seg(&s, 1000, false, 5381, 1, A, 60_000, 1460, None),
+        ];
+        let mut o = vec![1, 1, 5, 18];
+        for (l, r) in [(5381u32, 6841u32), (2461, 3921)] {
+            o.extend_from_slice(&l.to_be_bytes());
+            o.extend_from_slice(&r.to_be_bytes());
+        }
+        ev.push(seg_opts(&s, 1000, true, 1, 1001, A, 64_000, 0, &o));
+        ev.push(seg_opts(&s, 1000, true, 1, 1001, A, 64_000, 0, &o));
+        assert!(!found(&s, ev).contains(&"sack-first-block"));
     }
 }
