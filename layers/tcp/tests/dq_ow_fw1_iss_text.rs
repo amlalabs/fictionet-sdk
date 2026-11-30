@@ -190,6 +190,9 @@ fn fw1_iss_text_sub_cases() {
             }
         }
     }
-    eprintln!("fw1_iss_text_sub_cases: {} classes reached: {reached:?}", reached.len());
+    eprintln!(
+        "fw1_iss_text_sub_cases: {} classes reached: {reached:?}",
+        reached.len()
+    );
     assert_eq!(reached.len(), 4 * 2 * 2 * 2);
 }
