@@ -576,6 +576,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case timer_resend_cursor =>
+      exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff hinv hbr hrun t
     case syn_sent_timeout =>
       -- the SYN RTO sets cwnd := SMSS (no zero-window probe at SND.UNA = ISS)
       exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_le

@@ -3341,6 +3341,11 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           case fast_una_le =>
               exact TcpLayerTopRowReads.fastUnaLe_of_kept hOldRec.2.1.fast_una_le hframe.state
                 hframe.recovery hframe.recover (by rw [hframe.send])
+          case timer_resend_cursor =>
+              exact TcpLayerTopRowReads.timeoutResendCursor_of_kept hOldRec.2.1.timer_resend_cursor
+                (by rw [hframe.state]; exact id) hframe.recovery (by rw [hframe.send])
+                (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq])
+                (by rw [hframe.send_cold])
           case cwnd_le_largest =>
               exact TcpLayerTopRowReads.cwndLeLargest_of_lower hOldRec.2.1.cwnd_le_largest
                 hframe.state (Nat.le_of_lt hframe.cwnd_lt) hframe.ssthresh

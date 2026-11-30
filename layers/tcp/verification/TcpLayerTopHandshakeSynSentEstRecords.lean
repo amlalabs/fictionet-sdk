@@ -220,6 +220,23 @@ theorem synAck_ecnMayMark {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
 
 /-! ## The row records -/
 
+/-- The row after a SYN,ACK leaves no loss recovery (`congestion_opened`). -/
+theorem synAck_recovery_none
+    {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
+    {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {after : conn.Conn Bf Rn}
+    (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact after)
+    (hsmss : smss.val ≤ 1460) : after.congestion.recovery = .None := by
+  have hsm : smss.val ≤ 65535 := by omega
+  obtain ⟨c0, hc0, -, -, -, -, hc0rec, -, -, -⟩ :=
+    TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
+      c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) hsm
+  obtain rfl := TcpLayerArrive.ok_inj (h.opened.symm.trans hc0)
+  show after.incarnation.congestion.recovery = .None
+  rw [h.congestion]
+  split <;> exact hc0rec
+
 /-- **The records of the ESTABLISHED row a bare `<SYN,ACK>` leaves.** From the
 SYN-SENT row's records against the old log (`old`), its match, the native run
 (`SynAckRowFacts`), the decision (a processed SYN with an acceptable ACK,
@@ -460,6 +477,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       exact TcpLayerTopRowReads.finPastIss_of_same oldReads.fin_past_iss (fun _ => fourC) (by rw [hsendA]) hissA hmaxA
     case fast_recover_lt_ru =>
       exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast (by rw [hrecA]; intro e; cases e)
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by rw [hrecA]; intro e; cases e)
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by rw [hrecA]; intro e; cases e)
     case mss_pos =>

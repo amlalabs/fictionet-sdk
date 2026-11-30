@@ -623,7 +623,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val heq.symm)
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
-        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist])
+        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd])
         (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
@@ -643,6 +643,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         TcpLayerTopRowReads.allStates
         (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
+      case timer_resend_cursor =>
+        exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run t
       case iss_guard =>
         -- the RTO clears the hold and puts the marker at SND.MAX
         exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1 (Nat.le_of_eq (by rw [ecn.2.2.2, hisMax]))

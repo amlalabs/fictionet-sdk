@@ -270,6 +270,10 @@ theorem deferred_backoff_rowRecords
           | exact probeSeen
           | exact _isn
           | exact g_ecn_ece
+          | (show row1.incarnation.resend = row.incarnation.resend
+             exact hwf.resend)
+          | (show row1.send_cold.timer_resent_end = row.send_cold.timer_resent_end
+             rw [hwf.send_cold])
           | (show row1.send_cold.active_ts_offer = row.send_cold.active_ts_offer
              rw [hwf.send_cold]))
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)

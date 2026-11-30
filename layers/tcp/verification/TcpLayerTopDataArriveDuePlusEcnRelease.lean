@@ -130,6 +130,11 @@ theorem rowRecords_open_ecn_release
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · exact isOpenDataState_ne_synSent openRow
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synSent openRow
+  have hres1 : row1.incarnation.resend = row.incarnation.resend := by
+    rw [hrow1, hr2eq]
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hnotSr1 : row1.state ≠ .SynReceived := by
     rw [hrow1, hr2eq]
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
@@ -224,7 +229,7 @@ theorem rowRecords_open_ecn_release
           .recvColdUrgent, .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent,
           .sendBuffer] ++ TcpLayerTopRowReads.unreadParts)
         (by parts_by [hnow_le, hst1, hsend1, hcong1, hsc1, hret1, hrtt1, hag1, hka1, hpr1, hpa1, hrfin1])
-        [.isn, .ecnHold, .reducedUntil, .persist] (by xparts_by [hece1, hret1, hchal1, hsc1])
+        [.isn, .ecnHold, .reducedUntil, .persist] (by xparts_by [hece1, hret1, hchal1, hsc1, hres1])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
           rcases List.mem_cons.mp ho with rfl | ho

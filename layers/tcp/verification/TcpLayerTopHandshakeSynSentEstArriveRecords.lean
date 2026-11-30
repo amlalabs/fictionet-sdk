@@ -144,7 +144,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (sacked : row'.sacked = row.sacked)
     (finAck : TcpLayerTopRowReads.FinAckOwed row')
     (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit)
-    (finTaken : row'.state = .CloseWait → row'.recv.fin = true) :
+    (finTaken : row'.state = .CloseWait → row'.recv.fin = true)
+    (notTimeout : row.congestion.recovery ≠ .Timeout) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -190,6 +191,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     states_rest
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_send rd.fin_past_iss (fun _ => four) send
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by rw [congestion]; exact notTimeout)
     case fast_recover_lt_ru =>
       exact fun _ on fast => by
         rw [agreed] at on
