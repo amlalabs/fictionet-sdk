@@ -108,7 +108,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
     (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
     (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev
-  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, (h.2.2.2.2 hcover).1, (h.2.2.2.2 hcover).2⟩
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, (h.2.2.2.2.1 hcover).1, (h.2.2.2.2.1 hcover).2⟩
 
 #print axioms closing_iss_ack_cong
 

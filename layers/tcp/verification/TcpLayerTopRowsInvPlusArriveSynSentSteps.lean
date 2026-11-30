@@ -2512,12 +2512,12 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     · rw [← heff_clk]
       intro hrec; simpa only [List.append_assoc] using hOT_off (hOT_tick hrec)
 
-/-- After a due `SYN-SENT` tick closes `slot` (`outcome = .closed`), discharge every
+/-- After a due tick closes the four-tuple row at `slot` (`SYN-SENT`, `SYN-RECEIVED`;
+`outcome = .closed`), discharge every
 second-lookup arm over `ArriveOblPlus`: the closed-port arms (full-queue untaken, room
 non-RST, RST) here, and every redispatched-listener arm through
 `TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus`. A non-RST
-segment offered reads as control only on `s` (`hctrl_s`: the selected `SYN-SENT` row,
-its SYN sent or not). -/
+segment offered reads as control only on `s` (`hctrl_s`: the selected row). -/
 theorem finish_synSent_due_closed_plus
     {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -2541,7 +2541,7 @@ theorem finish_synSent_due_closed_plus
     (hctrl_s : ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (hss : row.state = .SynSent)
+    (hfour : HasFourTuple row.state)
     (hnow_le : now.val ≤ eff.val)
     (hs0_clk_eq : s0.clock = eff)
     (hs0_owed : s0.owed = s.owed) (hs0_owed_len : s0.owed_len = s.owed_len)
@@ -2589,7 +2589,6 @@ theorem finish_synSent_due_closed_plus
       decoded.fields.source_port decoded.fields.destination_port hslot_after with
       ⟨index, listener, listenerSlot, found⟩ | ⟨_, unmatched⟩
   · -- Redispatched listener at `index ≠ slot`.
-    have hfour : HasFourTuple row.state := by rw [hss]; trivial
     obtain ⟨_, listening⟩ := synSent_next_listener hs0_rows hframe hslot_s0 hfour hslot_after
       hclosed listenerSlot hfind_s0 found
     exact TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus now eff eff

@@ -165,12 +165,14 @@ theorem rowRecords_open_calm_tick
           .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent, .sendBuffer] ++
           TcpLayerTopRowReads.unreadParts)
         (by parts_by [stEq, kaEq, prEq, agEq, sendEq, hnow1, scEq, retEq, cgEq, paEq, rfinEq, rtEq, rttEq])
-        [.isn] (by xparts_by [retEq, chEq, scEq, ecnEq])
+        [.isn, .persist] (by xparts_by [retEq, chEq, scEq, ecnEq])
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
       case syn_sent =>
         exact fun h => absurd h hnotSs
+      case syn_timers_quiet =>
+        exact synTimersQuiet_of_state ⟨hnotSs, hnotSr⟩
       case unsent_wnd =>
         exact (unsent_of_not (Or.inl hnotSr)).1
       case awaited_syns =>

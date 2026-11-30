@@ -83,7 +83,7 @@ theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t) (hkept : SettingRecordsKept row row') :
     ∀ p, p ∉ settingChangedX → p.Same row row' := by
   xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.ecn_ece, hstep.ecn_th,
-    hstep.ecn_red]
+    hstep.ecn_red, hstep.preserves.timer_persist]
 
 theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=

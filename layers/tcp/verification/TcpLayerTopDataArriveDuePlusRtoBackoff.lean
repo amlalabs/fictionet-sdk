@@ -313,7 +313,7 @@ theorem rowRecords_open_rto_backoff
         (hrecv_fin ▸ fin1) (hsame ▸ neFar1))
   have hReads1 : RowReads row1 afterInc := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 backoffChangedParts keptParts
-      [.isn, .activeTsOffer, .ecnHold, .reducedUntil]
+      [.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist]
       (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
@@ -346,6 +346,10 @@ theorem rowRecords_open_rto_backoff
       exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
     case isn_due_passive =>
       exact isnDuePassive_of_state hnotSr1
+    case syn_recv_unheld =>
+      exact synRecvUnheld_of_state hnotSr1
+    case syn_timers_quiet =>
+      exact synTimersQuiet_of_state ⟨hnotSs1, hnotSr1⟩
     case syn_recv_fresh =>
       exact synRecvFresh_of_not_synRecv hnotSr1
     case rto_armed =>

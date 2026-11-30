@@ -2969,6 +2969,8 @@ theorem go_rowReads
   rto_armed := hra
   syn_recv_lost st := absurd st st'.2.2
   isn_due_passive st := absurd st st'.2.2
+  syn_recv_unheld st := absurd st st'.2.2
+  syn_timers_quiet st := st.elim (fun e => absurd e st'.2.1) (fun e => absurd e st'.2.2)
   fw1_syn_cong := hfc
   recv_fin_state := hrfs
   syn_sent_timeout st := absurd st st'.2.1

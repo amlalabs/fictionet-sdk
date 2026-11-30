@@ -223,6 +223,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       owed_sync := hrm.owed_sync
       receive_mss_ok := hrm.receive_mss_ok
       path_room := hrm.path_room
+      syn_unacked_fin_sent := hrm.syn_unacked_fin_sent
       syn_unacked_no_text := hrm.syn_unacked_no_text
       syn_ack_peer_sync := hrm.syn_ack_peer_sync
       ecn_setup_syn_ack := hrm.ecn_setup_syn_ack

@@ -322,6 +322,7 @@ structure CloseGoLogFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   syn_recv_not_resumed : Fld.syn_recv_not_resumed.holds lwB lwE l nm row inc
   syn_recv_listen_carried : Fld.syn_recv_listen_carried.holds lwB lwE l nm row inc
   syn_unacked_no_text : Fld.syn_unacked_no_text.holds lwB lwE l nm row inc
+  syn_unacked_fin_sent : Fld.syn_unacked_fin_sent.holds lwB lwE l nm row inc
   syn_ack_peer_sync : Fld.syn_ack_peer_sync.holds lwB lwE l nm row inc
   rx_urgent_sync : Fld.rx_urgent_sync.holds lwB lwE l nm row inc
   rx_urgent_floor : Fld.rx_urgent_floor.holds lwB lwE l nm row inc
@@ -339,6 +340,8 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hsyn_una : c.send.una = c.send.iss →
+      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -435,6 +438,17 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       syn_recv_reopened := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
       syn_recv_not_resumed := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
       syn_recv_listen_carried := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
+      syn_unacked_fin_sent := fun _ hu _ => by
+        have hu0 : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
+          have h1 := k.una_ge
+          have h2 := env.iss_le_una
+          have h3 : c'.send.una.val = c'.send.iss.val := by rw [hu]
+          rw [k.iss] at h3
+          omega)
+        have hcl : c.state = .FinWait1 ∨ c.state = .Closing := by
+          rcases hsyn_una hu0 with h | h | h | h <;> rcases hst with h' | h' | h' <;> rw [h] at h' <;>
+            first | exact Or.inr h | exact Or.inl h | cases h'
+        rw [k.fin]; exact hm.syn_unacked_fin_sent hft hu0 hcl,
       syn_unacked_no_text := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
       syn_ack_peer_sync := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
       rx_urgent_sync := fun _ _ h => (by rw [hrfin'] at h; cases h),
