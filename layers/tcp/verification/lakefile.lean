@@ -573,6 +573,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoFinWait
 -- Phase 2 (data): the empty FIN-WAIT-2 slices of other_go (finWait2_vacuous).
 @[default_target] lean_lib TcpLayerTopDataArriveQuietFw2
+-- Phase 2 (data): other_go's ESTABLISHED advancing ACK with an ECN-Echo cut (otherGoEstAdvCutStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoEceCut
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
