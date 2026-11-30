@@ -599,7 +599,7 @@ theorem validTraceUntimed_snoc_rstTxWithTimestamp {Secret : Type}
   · intro cap hc; rw [hsnd]; exact hCap cap hc
   · exact timesOk_snoc p (.sent tx) hTimes ht
   · -- TsClockOk
-    intro hany
+    intro hag hany
     have hfn : bytesSent (p ++ [Event.sent tx]) = bytesSent p := by
       funext t0
       unfold bytesSent
@@ -617,7 +617,7 @@ theorem validTraceUntimed_snoc_rstTxWithTimestamp {Secret : Type}
           rw [absent] at impossible
           cases impossible
       simp only [List.any_cons, List.any_nil, hnot, Bool.or_false] at hany
-      exact hTsClk hany
+      exact hTsClk hag hany
     · have present : stamp.isSome = true := Option.isSome_iff_ne_none.mpr (fun he => hz (.inr he))
       exact htsClock present (fun he => hz (.inl he))
   · intro hne_syn; rw [hoss] at hne_syn; exact hIsn hne_syn

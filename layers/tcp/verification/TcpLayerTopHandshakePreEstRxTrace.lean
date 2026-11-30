@@ -141,9 +141,9 @@ theorem validTraceUntimed_snoc_rx {Secret : Type}
   rcases hvu with ⟨_, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
   refine ⟨hports, hMms1, hMms2, (fun cap hc => ⟨hcap cap hc, (hCap cap hc).2⟩), hPl1, hPl2, ?_, ?_, ?_, ?_, ?_⟩
   · exact timesOk_snoc p (.received x) hTimes ht
-  · intro hany
+  · intro hag hany
     rw [txs_snoc_rx] at hany
-    have h1 := hTsClk hany
+    have h1 := hTsClk hag hany
     have hfn : bytesSent (p ++ [.received x]) = bytesSent p := by
       funext t0; exact bytesSent_snoc_rx p x t0
     rw [hfn]; exact h1

@@ -46,7 +46,10 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
     (h : Same a a' (proj tr))
     (hag : ∀ pe ∈ withPrefix (proj tr),
       AgreedOk net.version (cfgOf secret).rcvShiftWanted (pe.1 ++ [pe.2]) a')
-    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (hclk : a'.tsOk = true →
+      (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
     h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
@@ -62,7 +65,7 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
         tsOkNow_same a a' hn, sendMssNow_same .v4 a a' hn]
     simpa only [IcmpPathMtuOk, feedback] using h28.2 i t e found
   refine ⟨h1, h2, h3, h4,
-    validTraceUntimed_agreed cfgOf secret net tolPpm a a' h hag h5,
+    validTraceUntimed_agreed cfgOf secret net tolPpm a a' h hag h5 hclk,
     rttClearOk_agreed_same a a' cfg.rto h h6,
     retransmitTimingOk_agreed_same a a' cfg.rto h h7,
     timeoutResendOk_agreed_same a a' h h8,

@@ -266,6 +266,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         early_fin_below_edge := fun hft hrf => by
           simpa only [hpres.recv, hpres.recv_cold, hst_eq] using
             hm0.early_fin_below_edge (hst_eq ▸ hft) (hpres.recv ▸ hrf)
+        syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hm0 hst_eq (by rw [hpres.agreed]) rfl
         syn_unacked_fin_sent := fun hft huna hfw => by
           rw [hpres.send]
           exact hm0.syn_unacked_fin_sent (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)

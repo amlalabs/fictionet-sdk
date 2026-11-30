@@ -49,6 +49,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (hnet : network inc.pair = some net)
     (hreo : inc.start ≠ .reopened) (hres : inc.start.isResumed = false)
     (hsame : Same inc.agreed a' inc.proto)
+    (hts_eq : a'.tsOk = inc.agreed.tsOk)
     (hag : ∀ pe ∈ withPrefix inc.proto,
       AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted (pe.1 ++ [pe.2]) a')
     (hagNew : AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted
@@ -90,6 +91,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
   -- The old log under `a'`.
   have htr' := TcpLayerTopAgreedSame.endpointTraceUntimed_agreed_same (tcpLocalConfigOf rb) key net 0
     tcpEndpointConfig inc.agreed a' inc.start.isReopened hsame' hag htr0
+    (by rw [hts_eq]; exact htr0.2.2.2.2.1.2.2.2.2.2.2.2.1)
   have hno' := TcpLayerTopAgreedSame.noPendingEndpointObligations_agreed_same tcpEndpointConfig
     inc.agreed a' inc.start.isReopened hsame' hno
   -- The arrival's rules under `a'`.

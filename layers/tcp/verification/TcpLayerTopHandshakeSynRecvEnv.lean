@@ -159,7 +159,7 @@ theorem synRecvEnv_of_slot
             intro hpeer; apply hw; unfold windowScaleSeen; rw [hours, hpeer]; rfl
           have hoff : row.agreed.scaling = .Off := by
             cases hsc : row.agreed.scaling with
-            | On => exact absurd ((hm.agreed_scaling_sync hft hnss).mp hsc) hpeer
+            | On => exact absurd ((hm.agreed_scaling_sync hft hnss).1.mp hsc) hpeer
             | Off => rfl
           have h := hRows.receive_shift_sync i row hslot hft
           rw [hoff, hsr] at h

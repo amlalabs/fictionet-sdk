@@ -122,7 +122,8 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   refine ⟨k, e, ?_, sound, hch⟩
   refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
     fun hW => ?_, fun hW => ?_, fun hn => eoff (hiff.mpr hn),
-    fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp))⟩
+    fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp)),
+    fun hW => ?_⟩
   · obtain ⟨sh, -, h1, h2, h3, h4⟩ := won ((hwsT _ rfl).mp hW)
     refine ⟨h1, ?_, h3, h4⟩
     show c'.incarnation.agreed.send_shift.val ≤ 14
@@ -135,6 +136,26 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
       omega
   · obtain ⟨h1, h2, h3⟩ := woff (fun h => hW ((hwsT _ rfl).mpr h))
     exact ⟨h1, h2, h3⟩
+  · obtain ⟨sh, hsh, -, h2, -, -⟩ := won ((hwsT _ rfl).mp hW)
+    have hw := hws
+    rw [hsh] at hw
+    show ∃ sc ∈ arv.segment.wsValues, c'.incarnation.agreed.send_shift.val = effectiveShift sc
+    cases hv : arv.segment.wsValues with
+    | nil => rw [hv] at hw; cases hw
+    | cons h t =>
+      rw [hv] at hw
+      simp only [Option.map_some, List.head?_cons, Option.some.injEq] at hw
+      refine ⟨h, List.mem_cons_self, ?_⟩
+      rw [h2, ← hw]
+      unfold effectiveShift maxShift
+      have h14 : (14#u8 : U8).val = 14 := by decide
+      split
+      · rename_i hgt
+        have : (14#u8 : U8).val < sh.val := hgt
+        rw [h14]; omega
+      · rename_i hle
+        have : ¬ ((14#u8 : U8).val < sh.val) := hle
+        omega
 
 end native
 

@@ -430,6 +430,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       owed_sync := ?_
       receive_mss_ok := ?_
       early_fin_below_edge := ?_
+      syn_ack_ts_stamps := fun four => by rw [listening] at four; simp [HasFourTuple] at four
       syn_unacked_fin_sent := ?_
       syn_unacked_no_text := ?_
       syn_ack_peer_sync := ?_

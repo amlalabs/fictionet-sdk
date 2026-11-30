@@ -670,7 +670,10 @@ private theorem sent_cold_tail_spec {B E : Type}
           (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) ∧
       row'.incarnation.retrans.probe_seen =
         (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val
-          then true else row.incarnation.retrans.probe_seen) := by
+          then true else row.incarnation.retrans.probe_seen) ∧
+      row'.incarnation.probe_answered =
+        (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val then conn.Answered.No
+         else row.incarnation.probe_answered) := by
   unfold sentColdTail
   set row1 : conn.Conn B E :=
     if row.incarnation.send.window = 0#u64 then
@@ -865,7 +868,7 @@ private theorem sent_cold_tail_spec {B E : Type}
   have hseen : ∀ (scFinal : conn.SendCold),
       ({ row2 with incarnation.send_cold := scFinal } : conn.Conn B E).incarnation.retrans.probe_seen =
         (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val
-          then true else row.incarnation.retrans.probe_seen) := by
+          then true else row.incarnation.retrans.probe_seen) ∧
     intro scFinal
     rw [hrow2_def]
     dsimp only [row1]
@@ -876,6 +879,16 @@ private theorem sent_cold_tail_spec {B E : Type}
         · simp [hw, hs, ht]
       · simp [hw, hs]
     · simp [hw]
+  -- `sent_zwp` is the one write of `probe_answered` (RFC 9293 section 3.8.6.1).
+  have hpa2 : row2.incarnation.probe_answered =
+      (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val then conn.Answered.No
+       else row.incarnation.probe_answered) := by
+    rw [hrow2_def]
+    show row1.incarnation.probe_answered = _
+    simp only [row1]
+    by_cases hw : row.incarnation.send.window = 0#u64 <;>
+      by_cases hs : (plan.flags &&& arrive.SYN) = 0#u8 <;>
+      by_cases ht : 0 < plan.text.val <;> simp [hw, hs, ht]
   by_cases hts : row.incarnation.agreed.stamps = conn.Stamps.On ∧ 0 < plan.text.val
   · have hts_b : (st2On && decide (plan.text > 0#u64)) = true := by
       simp [hst2_iff, hr2_st, hts.1, uscalar_gt_iff, hts.2]
@@ -907,7 +920,7 @@ private theorem sent_cold_tail_spec {B E : Type}
           rcases h with h | h
           · rw [hts.1] at h; cases h
           · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2),
-        hsc_end, hseen _⟩
+        hsc_end, hseen _, hpa2⟩
     · have hnow_b : ¬ (now > sc.ts_bytes_at) := by simpa [uscalar_gt_iff, hsc_ts.2] using hnow
       simp only [hnow_b, ↓reduceIte]
       have hb := hbase
@@ -937,7 +950,7 @@ private theorem sent_cold_tail_spec {B E : Type}
           rcases h with h | h
           · rw [hts.1] at h; cases h
           · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2),
-        hsc_end, hseen _⟩
+        hsc_end, hseen _, hpa2⟩
   · have hts_b : ¬ ((st2On && decide (plan.text > 0#u64)) = true) := by
       simp only [Bool.and_eq_true, hst2_iff, decide_eq_true_eq, hr2_st, uscalar_gt_iff]; exact hts
     simp only [hts_b, ↓reduceIte, hr2_cong, hr2_ag]
@@ -961,7 +974,7 @@ private theorem sent_cold_tail_spec {B E : Type}
       hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
       fun h1 h2 => absurd ⟨h1, h2⟩ hts,
-      fun _ => hsc_ts, hsc_end, hseen _⟩
+      fun _ => hsc_ts, hsc_end, hseen _, hpa2⟩
 
 open Classical in
 theorem sent_cold_spec {B E : Type}
@@ -1022,7 +1035,12 @@ theorem sent_cold_spec {B E : Type}
       row'.incarnation.send_cold.timer_resent_end.val =
         timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
           (plan.flags &&& arrive.SYN)
-          (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
+          (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) ∧
+      (¬ (row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val) →
+        row'.incarnation.probe_answered = row.incarnation.probe_answered) ∧
+      (row.incarnation.send.window = 0#u64 → (plan.flags &&& arrive.SYN) = 0#u8 → 0 < plan.text.val →
+        (row.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 →
+        row'.incarnation.probe_answered = conn.Answered.No) := by
   -- The initial window's count (`COLD_IW`) changes only `send_cold.iw_sent`; with
   -- `COLD_TX` clear the rest is skipped, and `ColdMaskSound` says nothing of it applies.
   have hsc : ∀ sc : conn.SendCold, sc.ts_bytes = row.incarnation.send_cold.ts_bytes →
@@ -1065,17 +1083,25 @@ theorem sent_cold_spec {B E : Type}
         row'.incarnation.send_cold.timer_resent_end.val =
         timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
           (plan.flags &&& arrive.SYN)
-          (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false)) := by
+          (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) ∧
+        (¬ (row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val) →
+        row'.incarnation.probe_answered = row.incarnation.probe_answered) ∧
+      (row.incarnation.send.window = 0#u64 → (plan.flags &&& arrive.SYN) = 0#u8 → 0 < plan.text.val →
+        (row.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 →
+        row'.incarnation.probe_answered = conn.Answered.No)) := by
     intro sc hb hba hend
     obtain ⟨row', h, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
-      h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, -⟩ :=
+      h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, -, h36⟩ :=
       sent_cold_tail_spec bR bM eR eM { row with incarnation.send_cold := sc } plan prev_max endSeq now
     dsimp only at h33 h34
     rw [hb, hba] at h33 h34
-    dsimp only at h35
+    dsimp only at h35 h36
     rw [timerResentEndAfter_congr (congrArg UScalar.val hend)] at h35
-    exact ⟨row', h, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
-      h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35⟩
+    refine ⟨row', h, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
+      h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35,
+      fun hn => ?_, fun hw hs ht _ => ?_⟩
+    · rw [h36]; simp only [hn, ↓reduceIte]
+    · rw [h36]; simp only [hw, hs, ht, and_self, ↓reduceIte]
   rw [sent_cold_eq]
   have limits := scLimited_frame row plan prev_max
   split
@@ -1104,7 +1130,10 @@ theorem sent_cold_spec {B E : Type}
         | Off => rfl
         | On => rw [he] at hctx; simp at hctx
       refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_,
+        fun _ => rfl, fun _ _ _ hne => absurd (by
+          have := congrArg UScalar.val htx
+          simpa [UScalar.val_and] using this) hne⟩
       · dsimp only
         rw [ite_eq_right (fun h => by rw [hecn] at h; exact absurd h.2.1 (by simp))]
       · intro h; rw [hstamps] at h; cases h
@@ -1138,7 +1167,7 @@ theorem sent_cold_probe_seen {B E : Type}
       sent.incarnation.retrans.probe_seen =
         (if row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val
           then true else row.incarnation.retrans.probe_seen) := by
-    obtain ⟨r', h', -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hseen⟩ :=
+    obtain ⟨r', h', -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hseen, -⟩ :=
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     obtain rfl := ok_inj (h.symm.trans h')
     rw [hseen, hw, hp]

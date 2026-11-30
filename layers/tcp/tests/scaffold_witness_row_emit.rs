@@ -20,8 +20,8 @@
 mod witness_common;
 
 use fictionet_layer_tcp::{
-    Bound, Ecn, Ends, FAR, Fin, FirstHandoff, Recovery, Sack, Scaling, Stamps, State, Syns,
-    lift_seq,
+    Answered, Bound, Ecn, Ends, FAR, Fin, FirstHandoff, Recovery, Sack, Scaling, Stamps, State,
+    Syns, lift_seq,
 };
 use fictionet_proto_tcp::segment::{self, Network, Permitted};
 use witness_common::*;
@@ -408,6 +408,27 @@ fn check(pre: &Pre, h: &Host, net: &Network, seg: &[u8], now: u64, memo: &mut Me
             "{l}: alive_sync"
         );
     }
+    // alive_sync, hzwp_step: with SND.WND = 0 outside SYN-SENT, text goes only as the one-octet
+    // probe at SND.UNA, and only that sets probe_answered to No; any other emit keeps it.
+    if text > 0 && !syn && p.send.window == 0 && p.state != State::SynSent {
+        memo.hit("zero-window text");
+        if seq < p.send.max {
+            memo.hit("zero-window resend");
+        }
+        assert!(
+            text == 1 && seq == p.send.una,
+            "{l}: zero-window text is the probe"
+        );
+        assert!(
+            matches!(q.probe_answered, Answered::No),
+            "{l}: alive_sync probe answered"
+        );
+    } else if p.state != State::TimeWait {
+        assert_eq!(
+            q.probe_answered, p.probe_answered,
+            "{l}: alive_sync probe kept"
+        );
+    }
     // retrans_sync: the first octet sent over an idle row starts the stall
     // clock at the emit.
     if end1 > seq && p.send.una == p.send.max && end1 > p.send.max {
@@ -512,6 +533,32 @@ struct Wire {
     drop: Box<Loss>,
     tag: String,
     sack: bool,
+    /// Window Scale and Timestamps of every SYN delivered to host `k`.
+    peer_syns: [Vec<(Option<u8>, bool)>; 2],
+}
+
+/// agreed_scaling_sync: outside SYN-SENT a row has scaling on only with a
+/// delivered peer SYN offering Window Scale, the send shift being that offer
+/// clamped to 14, and Timestamps on only with a delivered peer SYN carrying
+/// them.
+fn check_agreed(h: &Host, syns: &[(Option<u8>, bool)], tag: &str) {
+    let r = &h.rows[0].incarnation;
+    if matches!(r.state, State::Closed | State::Listen | State::SynSent) {
+        return;
+    }
+    if matches!(r.agreed.scaling, Scaling::On) {
+        assert!(
+            syns.iter().any(|(ws, _)| ws
+                .is_some_and(|w| u32::from(r.agreed.send_shift) == u32::from(w.min(14)))),
+            "{tag}: agreed_scaling_sync shift"
+        );
+    }
+    if matches!(r.agreed.stamps, Stamps::On) {
+        assert!(
+            syns.iter().any(|(_, ts)| *ts),
+            "{tag}: agreed_scaling_sync ts"
+        );
+    }
 }
 
 fn run(a: &mut Host, b: &mut Host, now: u64, w: &mut Wire) {
@@ -535,7 +582,13 @@ fn run(a: &mut Host, b: &mut Host, now: u64, w: &mut Wire) {
                     s = strip_sack_permitted(&net, &s);
                 }
                 if !(w.drop)(side, &s) {
+                    if flags_of(&s) & F_SYN != 0 {
+                        let d = segment::decode(&net, &s).expect("segment decodes");
+                        let o = d.options;
+                        w.peer_syns[1 - k].push((o.window_scale, o.timestamps.is_some()));
+                    }
                     let _ = y.take(&net, &s, Syns::Taken, now);
+                    check_agreed(y, &w.peer_syns[1 - k], &w.tag);
                 }
                 moved = true;
             }
@@ -604,6 +657,7 @@ fn each(
             drop: Box::new(|_, _| false),
             tag: format!("{name} {o:?}"),
             sack: o.sack,
+            peer_syns: [Vec::new(), Vec::new()],
         };
         body(&o, &mut a, &mut b, &mut w);
         for m in &w.memo {
@@ -777,7 +831,7 @@ fn zero_window_probes_keep_alives_urgent() {
         run(a, b, 14_001, w);
         ticks(a, b, w, &[30_000, 60_000]);
     });
-    has(&n, &["zero-window probe"]);
+    has(&n, &["zero-window probe", "zero-window text"]);
     let n = each("keep-alive", 65536, &|o, a, b, w| {
         open(o, a, 1);
         run(a, b, 1, w);
@@ -810,6 +864,7 @@ fn time_wait_takes_a_new_syn() {
             drop: Box::new(|_, _| false),
             tag: format!("reopen {o:?}"),
             sack: o.sack,
+            peer_syns: [Vec::new(), Vec::new()],
         };
         open(&o, &mut a, 1);
         run(&mut a, &mut b, 1, &mut w);

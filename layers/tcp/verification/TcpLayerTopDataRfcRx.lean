@@ -141,8 +141,8 @@ theorem validTraceUntimed_snoc_received {Secret : Type}
   refine ⟨hports, hm1, hm2, hcap, hp1, hp2, timesOk_snoc p (.received x) hTimes htime, ?_, ?_,
     ackCountOk_snoc_received a p x hAckCnt, ?_⟩
   · rw [txs_snoc_received]
-    intro hts
-    have := hTsClk hts
+    intro hag hts
+    have := hTsClk hag hts
     have hfn : bytesSent (p ++ [.received x]) = bytesSent p :=
       funext (bytesSent_snoc_received p x)
     rw [hfn]; exact this

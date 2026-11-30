@@ -1163,7 +1163,7 @@ theorem validTraceUntimed_listen_syn
   · simp [tcpLocalConfigOf, fixedHeaderLen]
   · intro cap h; simp [tcpLocalConfigOf] at h
   · simp [TimesOk]
-  · intro h; simp [txs, Event.tx?] at h
+  · intro _ h; simp [txs, Event.tx?] at h
   · intro h; simp [ourSyns, txs, Event.tx?] at h
   · refine ⟨fun n => ?_, fun pe hpe => ?_⟩
     · cases n <;> simp [acksSpent, withPrefix, withPrefixAux, rxs, Event.rx?]
@@ -1956,6 +1956,57 @@ theorem agree_shift_off {B E : Type}
     obtain ⟨rfl, rfl, rfl⟩ := hws
     cases off
 
+/-- `agree` turns scaling on only with the peer's Window Scale option, and the send shift is
+that option clamped to 14 (RFC 7323 sections 2.2, 2.3). -/
+theorem agree_shift_on {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (stamps : Option (U32 × U32)) (sack : fictionet_proto_tcp.segment.Permitted) (shift : U8)
+    (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack shift = ok c') :
+    c'.agreed.scaling = .On → ∃ sh : U8, ws = some sh ∧ c'.agreed.send_shift.val = min sh.val 14 := by
+  unfold arrive.Conn.agree at h
+  obtain ⟨ours, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨i, i1, s⟩, hws, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b0, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b1, -, h⟩ := bind_ok_inv h
+  obtain ⟨s2, -, h⟩ := bind_ok_inv h
+  obtain ⟨i3, -, h⟩ := bind_ok_inv h
+  obtain ⟨b3, -, h⟩ := bind_ok_inv h
+  obtain ⟨repair, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨s3, b4⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b5, -, h⟩ := bind_ok_inv h
+  obtain ⟨cg, -, h⟩ := bind_ok_inv h
+  obtain ⟨cg1, -, h⟩ := bind_ok_inv h
+  obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
+  intro on
+  cases ws with
+  | none =>
+    simp only [ok.injEq, Prod.mk.injEq] at hws
+    obtain ⟨rfl, rfl, rfl⟩ := hws
+    cases on
+  | some sh =>
+    dsimp only at hws
+    obtain ⟨i4, hi4, hws⟩ := bind_ok_inv hws
+    simp only [ok.injEq, Prod.mk.injEq] at hws
+    obtain ⟨rfl, rfl, rfl⟩ := hws
+    refine ⟨sh, rfl, ?_⟩
+    show i4.val = min sh.val 14
+    split at hi4
+    · rename_i hgt
+      obtain rfl := ok_inj hi4
+      have : (14 : Nat) < sh.val := hgt
+      have h14 : (14#u8 : U8).val = 14 := rfl
+      rw [h14]; omega
+    · rename_i hle
+      obtain rfl := ok_inj hi4
+      have : ¬ (14 : Nat) < sh.val := hle
+      rw [Nat.min_eq_left (by omega)]
+
 private theorem agree_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2719,6 +2770,51 @@ theorem accept_syn_retrans_and_repair {B E : Type}
     dsimp only [negotiated]; split <;> rfl
   rw [sackKept]
   exact ⟨by rw [retrans]; exact cleared, by rw [retrans], repair⟩
+
+/-- An accepted SYN turns scaling on only with the peer's Window Scale option, and then the
+send shift is that option clamped to 14 (RFC 7323 sections 2.2, 2.3). -/
+theorem accept_syn_shift_on {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (_lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (_listen : c.state = .Listen)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    c'.agreed.scaling = .On → ∃ sh : U8, ws = some sh ∧ c'.agreed.send_shift.val = min sh.val 14 := by
+  unfold user.Conn.accept_syn at run
+  iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
+  obtain ⟨capacity, _, run⟩ := bind_ok_inv run
+  obtain ⟨shift, shiftRead, shiftBound, _⟩ := shift_for_spec capacity
+  rw [shiftRead, bind_ok] at run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨irs, _, run⟩ := bind_ok_inv run
+  obtain ⟨next, _, run⟩ := bind_ok_inv run
+  obtain ⟨agreed, agreeRun, run⟩ := bind_ok_inv run
+  have hon := agree_shift_on bR bM eR eM _ agreed mss ws seg.stamps sack shift agreeRun
+  obtain ⟨ecn, _, run⟩ := bind_ok_inv run
+  obtain ⟨ece, _, run⟩ := bind_ok_inv run
+  obtain ⟨cwr, _, run⟩ := bind_ok_inv run
+  let negotiated : conn.Agreed :=
+    if (ecn && ece) && cwr then { agreed.agreed with ecn := .On } else agreed.agreed
+  have hnegotiated :
+      (if (ecn && ece) && cwr then ok { agreed.agreed with ecn := .On } else ok agreed.agreed) =
+        ok negotiated := by
+    dsimp only [negotiated]; split <;> rfl
+  rw [hnegotiated, bind_ok] at run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨masked, maskRun, run⟩ := bind_ok_inv run
+  obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
+  obtain rfl := ok_inj run
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ masked maskRun
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ offered offerRun
+  change negotiated.scaling = .On → ∃ sh : U8, ws = some sh ∧ negotiated.send_shift.val = min sh.val 14
+  have hsc : negotiated.scaling = agreed.agreed.scaling := by dsimp only [negotiated]; split <;> rfl
+  have hss : negotiated.send_shift = agreed.agreed.send_shift := by
+    dsimp only [negotiated]; split <;> rfl
+  rw [hsc, hss]
+  exact hon
 
 /-- The native accepted row has zero send MSS when its incoming MSS cannot
 cover the header and the listener's negotiated Timestamp options. -/

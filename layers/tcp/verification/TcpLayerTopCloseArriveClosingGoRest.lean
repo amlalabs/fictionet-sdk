@@ -1166,6 +1166,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case early_fin_below_edge => exact lf.early_fin_below_edge
   case syn_unacked_fin_sent => exact lf.syn_unacked_fin_sent
   case syn_unacked_syn_acks => exact lf.syn_unacked_syn_acks
+  case syn_ack_ts_stamps => exact lf.syn_ack_ts_stamps
   case syn_ack_peer_sync => exact lf.syn_ack_peer_sync
   case ecn_setup_syn_ack => exact lf.ecn_setup_syn_ack
   case urgent_sync => exact named.urgent_sync
@@ -1458,7 +1459,7 @@ theorem snd_shift_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       · rfl
       · rw [hsettled0 h hc] at hns; cases hns
     obtain ⟨hours, -⟩ := hm.crossing_offers hft hest hc hns
-    have hsc := hm.agreed_scaling_sync hft hnss
+    have hsc := (hm.agreed_scaling_sync hft hnss).1
     unfold sndShiftNow windowScaleSeen
     rw [hhs, hours, Bool.true_and, Bool.true_and]
     cases hscal : c.agreed.scaling with

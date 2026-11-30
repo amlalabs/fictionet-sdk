@@ -740,9 +740,9 @@ theorem validTraceUntimed_snoc_reopen {Secret : Type}
     · rfl
   · intro cap hc; rw [sndState_snoc_reopen a p x hreop]; exact hCap cap hc
   · exact timesOk_snoc p (.received x) hTimes ht
-  · intro hany
+  · intro hag hany
     rw [txs_snoc_received] at hany
-    have h1 := hTsClk hany
+    have h1 := hTsClk hag hany
     have hfn : bytesSent (p ++ [.received x]) = bytesSent p := by
       funext t0; exact bytesSent_snoc_received p x t0
     rw [hfn]; exact h1
