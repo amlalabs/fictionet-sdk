@@ -221,10 +221,11 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   · rw [(d.2.2.2 hI).2]
     have h1 := hwf.2.1; have h2 := hwf.2.2.1; have h3 := hwf.2.2.2.1
     have hu : ¬ row.send.una.val < row.send.max.val := by omega
-    have hp : ¬ (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val) := by
-      rw [prb]; simp
     unfold userTimeoutDeadline
-    simp [state, hu, hp]
+    simp [state, hu]
+    intro _ _ _ hprobes
+    rw [prb] at hprobes
+    first | omega | simp at hprobes | exact absurd hprobes (by decide)
 
 /-- Route 2 (unsent, paced): never reached, a SYN-RECEIVED row holds no pacing timer. -/
 theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
