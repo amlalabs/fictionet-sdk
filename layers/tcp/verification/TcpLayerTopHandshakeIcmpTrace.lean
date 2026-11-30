@@ -190,9 +190,9 @@ theorem validTraceUntimed_snoc_closed_abort {Secret : Type}
     simpa using hPorts
   · intro cap hc; rw [sndState_snoc_closed]; exact hCap cap hc
   · exact timesOk_snoc p (.closed t .abort) hTimes ht
-  · intro hany
+  · intro hag hany
     rw [txs_snoc_closed] at hany
-    have h1 := hTsClk hany
+    have h1 := hTsClk hag hany
     have hfn : bytesSent (p ++ [.closed t .abort]) = bytesSent p := by
       funext t0; exact bytesSent_snoc_closed p t .abort t0
     rw [hfn]; exact h1

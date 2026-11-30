@@ -1163,7 +1163,7 @@ theorem validTraceUntimed_listen_syn
   · simp [tcpLocalConfigOf, fixedHeaderLen]
   · intro cap h; simp [tcpLocalConfigOf] at h
   · simp [TimesOk]
-  · intro h; simp [txs, Event.tx?] at h
+  · intro _ h; simp [txs, Event.tx?] at h
   · intro h; simp [ourSyns, txs, Event.tx?] at h
   · refine ⟨fun n => ?_, fun pe hpe => ?_⟩
     · cases n <;> simp [acksSpent, withPrefix, withPrefixAux, rxs, Event.rx?]

@@ -122,7 +122,7 @@ theorem validTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usize)
   · simp [tcpLocalConfigOf, fixedHeaderLen]
   · intro cap h; simp [tcpLocalConfigOf] at h
   · simp [TimesOk]
-  · intro h; simp [txs] at h
+  · intro _ h; simp [txs] at h
   · intro h; simp [ourSyns, txs] at h
   · simp [AckDeadlinesOk]
   · refine ⟨fun n => by simp [acksSpent, rxs, withPrefix, withPrefixAux],
@@ -151,7 +151,7 @@ theorem validTrace_closed_abort (receiveBytes : Usize) (key : Std.Array U8 32#us
   · simp [tcpLocalConfigOf, fixedHeaderLen]
   · intro cap h; simp [tcpLocalConfigOf] at h
   · simp [TimesOk]
-  · intro h; simp [txs, Event.tx?] at h
+  · intro _ h; simp [txs, Event.tx?] at h
   · intro h; simp [ourSyns, txs, Event.tx?] at h
   · intro i j r _ hi; cases i <;> simp at hi
   · refine ⟨fun n => ?_, fun pe hpe => ?_⟩
