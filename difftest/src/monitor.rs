@@ -906,6 +906,12 @@ impl Monitor {
             if t.has(flag::ACK) {
                 side.heard_end = Some(t.ack);
             }
+        } else if solicited && side.heard_end != Some(t.ack) {
+            // The same ISN answering another SYN it heard (a listener back
+            // in LISTEN whose ISN clock had not moved, 12003894): RCV.NXT
+            // is this SYN,ACK's ACK.
+            side.heard_end = Some(t.ack);
+            side.ooo.clear();
         }
         side.syn_resent |= resent;
         side.syn_flags = t.flags & flag::ACK;
@@ -1925,6 +1931,48 @@ mod tests {
         };
         assert!(!rules(501).contains(&"ts-not-negotiated"), "{:?}", rules(501));
         assert!(rules(7_000_001).contains(&"ts-not-negotiated"));
+    }
+
+    #[test]
+    fn a_syn_ack_with_the_same_isn_answering_another_syn_takes_its_ack() {
+        // Round 12, 12003894 (ours>smol): a listener back in LISTEN answers
+        // forged SYNs with new SYN,ACKs; two SYNs with different sequence
+        // numbers within one millisecond get the same ISN (its clock) and
+        // each SYN,ACK acknowledges its own SYN. The ACKs after the second
+        // acknowledge that SYN, which the receiver heard.
+        let (syn, ip) = syn_packet();
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip.clone()
+        };
+        let mut monitor = Monitor::default();
+        let answer = |monitor: &mut Monitor, at: i64, peer_seq: u32| {
+            let forged = Tcp { seq: peer_seq, ..syn.clone() };
+            monitor.delivered(at, &ip, &forged);
+            let syn_ack = Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: 500,
+                ack: peer_seq + 1,
+                flags: flag::SYN | flag::ACK,
+                ..syn.clone()
+            };
+            monitor.sent_tcp(at + 1, Direction::Out, &back, &syn_ack);
+        };
+        answer(&mut monitor, 0, 300);
+        answer(&mut monitor, 10, 40_000);
+        let ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 501,
+            ack: 40_001,
+            flags: flag::ACK,
+            ..syn.clone()
+        };
+        monitor.sent_tcp(20, Direction::Out, &back, &ack);
+        let rules: Vec<_> = monitor.violations.iter().map(|v| v.rule).collect();
+        assert!(!rules.contains(&"ack-unsent"), "{rules:?}");
     }
 
     #[test]
