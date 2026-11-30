@@ -11,8 +11,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Arenas, Config, Conn, ECE, Ecn, Ends, Fin, Memory, NO_RESET, Owed, RESETS, Run, SYN, State,
-    Syns, Tcp, layout, runs_for, wire,
+    ACK, Arenas, Config, Conn, ECE, Ecn, Ends, Fin, Memory, NO_RESET, Owed, RESETS, Run, SYN,
+    State, Syns, Tcp, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -223,7 +223,10 @@ impl Rig {
                 assert!(
                     timer >= t.saturating_add(rto),
                     "{:?} rto now {} deadline {timer} below the last send of SND.UNA {una} (seq {seq} len {occ}) at {t} plus RTO {rto}",
-                    self.occupying.iter().map(|&(s, o, t, r)| (s - inc.send.iss, o, t, r)).collect::<Vec<_>>(),
+                    self.occupying
+                        .iter()
+                        .map(|&(s, o, t, r)| (s - inc.send.iss, o, t, r))
+                        .collect::<Vec<_>>(),
                     self.row().rto_ms()
                 );
             }
@@ -571,7 +574,10 @@ fn a_queued_fin_under_the_ecn_hold_keeps_the_retransmission_timer_running() {
     let una = r.una();
     r.ack(una, ECE, window, t + 100);
     r.drain(t + 100);
-    assert!(r.row().incarnation.ecn.timer_hold, "the hold with data outstanding");
+    assert!(
+        r.row().incarnation.ecn.timer_hold,
+        "the hold with data outstanding"
+    );
     assert!(r.una() < r.max());
     let mut now = t + 100;
     while r.una() < r.max() {
