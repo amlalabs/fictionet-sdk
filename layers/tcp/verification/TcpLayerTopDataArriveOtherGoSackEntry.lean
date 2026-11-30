@@ -40,7 +40,7 @@ open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  (OtherGoEstSackEntryStep EstSackEntrySlice same_ack_retrans_sync_any
+  (OtherGoEstSackEntryStep EstSackEntrySlice same_ack_retrans_sync_any (hkiss := hkiss)
    same_ack_rtimer_armed_of_finite)
 
 set_option autoImplicit false
@@ -287,7 +287,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         c.last_rx_ack_window = sg.window) :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws) env hmatch0 hft
       hseg oldSynAcked rfl hack hsyn hfin hak
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s')
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (hkiss := hkiss) (s' := s')
     (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hkf1 hrfin hgeometry
@@ -373,13 +373,13 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
-        est_proc_alive_sync (x := x) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0
+        est_proc_alive_sync (hkiss := hkiss) (x := x) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0
           hrec.2.1 env hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
           rfl rfl rfl (fun e he => quietEntry_react (hesQ e he))
       have hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
-        same_ack_retrans_sync_any (x := x) (m := m) (rs := es) hR hRows hslot hcs_nm hmatch0
+        same_ack_retrans_sync_any (hkiss := hkiss) (x := x) (m := m) (rs := es) hR hRows hslot hcs_nm hmatch0
           env hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv rfl rfl rfl
           (fun e he => quietEntry_react (hesQ e he))
       have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws)
@@ -414,7 +414,7 @@ theorem otherGoEstSackEntryStep_holds : OtherGoEstSackEntryStep := by
   have hret_imp : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := by
     rw [hrr]; intro h0; cases h0
   subst hbts
-  obtain ⟨u, _, hout, _⟩ := est_same_ack_sack_entry_procOut (s' := s')
+  obtain ⟨u, _, hout, _⟩ := est_same_ack_sack_entry_procOut (hkiss := hkiss) (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
     hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
     (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)

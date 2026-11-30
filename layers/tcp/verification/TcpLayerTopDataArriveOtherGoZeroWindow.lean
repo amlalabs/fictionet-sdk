@@ -169,12 +169,12 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     have hsentKept := hround hnf hrecKept
     obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift whichAck
     subst hbts
-    obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_procOut (s' := s')
+    obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_procOut (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
       (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
       (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun' guard hrecKept hsentKept hcut hs_le hc_le
-      (fun u _ => same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack
+      (fun u _ => same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack
         hgo hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
         hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
@@ -186,7 +186,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
         TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
     · -- The third duplicate ACK.
       subst hbts
-      obtain ⟨u, _, hout', _⟩ := est_same_ack_third_procOut_from_row (s' := s')
+      obtain ⟨u, _, hout', _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
         (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
@@ -198,13 +198,13 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inr ⟨hak, hthird⟩)
       have hsent := sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
       subst hbts
-      obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+      obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
         (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
         history hverd hnoadv hgo hrun' guard hrecKept hsent hncut hs_le hc_le
         (fun u _ =>
-          same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
+          same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
             hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
             hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
             (fun e he => quietEntry_react (urgent_quiet_entries _ u _
@@ -212,7 +212,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
     -- Not the third duplicate ACK, the recovery state changed: SACK entry.
     subst hbts
-    obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut
+    obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut (hkiss := hkiss)
       (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
@@ -228,13 +228,13 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   have hncut : ¬ eceCut c sg := fun hcut => hquietCut ⟨hcut, Or.inl hold⟩
   obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inl hold)
   subst hbts
-  obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+  obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
     hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
     history hverd hnoadv hgo hrun' guard hrecKept (oldRound hold) hncut hs_le hc_le
     (fun u _ =>
-      same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
+      same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
         hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
         hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
@@ -336,11 +336,11 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
     have hsentKept := hround hnf hrecKept
     obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift whichAck
     subst hbts
-    obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_procOut (s' := s')
+    obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_procOut (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1 hrfin geom
       (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 guard hrecKept hsentKept hcut hs_le hc_le
-      (fun u _ => same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack
+      (fun u _ => same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack
         hgo hrun0 ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
           (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
@@ -351,7 +351,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
         TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
     · -- The third duplicate ACK.
       subst hbts
-      obtain ⟨u, _, hout', _⟩ := est_same_ack_third_procOut_from_row (s' := s')
+      obtain ⟨u, _, hout', _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1
         hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun0 hthird hs_le hc_le
@@ -362,20 +362,20 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
       obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inr ⟨hak, hthird⟩)
       have hsent := sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
       subst hbts
-      obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+      obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
         ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 guard hrecKept hsent
         hncut hs_le hc_le
         (fun u _ =>
-          same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
+          same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
             hrun0 ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
             (fun e he => quietEntry_react (urgent_quiet_entries _ u _
               (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
       exact ⟨ce0 && ecnOn c, _, none, _, _, u, hout'⟩
     -- Not the third duplicate ACK, the recovery state changed: SACK entry.
     subst hbts
-    obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut
+    obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut (hkiss := hkiss)
       (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1
@@ -390,13 +390,13 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
   have hncut : ¬ eceCut c sg := fun hcut => hquietCut ⟨hcut, Or.inl hold⟩
   obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inl hold)
   subst hbts
-  obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+  obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
     hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
     ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 guard hrecKept
     (oldRound hold) hncut hs_le hc_le
     (fun u _ =>
-      same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
+      same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
         hrun0 ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
           (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))

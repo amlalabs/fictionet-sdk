@@ -48,8 +48,8 @@ open TcpLayerTopDataGeneralGoSameAckReact
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  (OtherGoKeptStepOf OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
-   est_same_ack_quiet_no_eceCut_procOut est_same_ack_third_procOut_from_row)
+  (OtherGoKeptStepOf OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any (hkiss := hkiss) quiet_slice_noadv_guard
+   est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) est_same_ack_third_procOut_from_row (hkiss := hkiss))
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept AdvKept takesText_recv_fin textAckKept_of_not_advancing)
 open TcpLayerTopDataArriveQuietResidual
@@ -100,7 +100,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
   rcases harm with ⟨hak, hthird⟩ | ⟨whichAck, hrecKept, hncut⟩ | ⟨hak, hnt, hentered⟩
   · -- a duplicate ACK at SND.UNA, with or without URG
     subst hbts
-    obtain ⟨u, _, hout, _⟩ := est_same_ack_third_procOut_from_row (s' := s')
+    obtain ⟨u, _, hout, _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1
       hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun hthird hs_le hc_le
@@ -126,13 +126,13 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
       · have hackEq : ack = c.send.una := UScalar.eq_of_val_eq (by omega)
         exact sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
     subst hbts
-    obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+    obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
       ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun guard hrecKept hsent
       hncut hs_le hc_le
       (fun u _ =>
-        same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
+        same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
           hrun ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
           (fun e he => quietEntry_react (urgent_quiet_entries _ u _
             (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
@@ -140,7 +140,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
   · -- a SACK entry at SND.UNA (RFC 6675 section 5)
     subst hbts
     obtain ⟨u, _, hout, _⟩ :=
-      TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut (s' := s')
+      TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1
         hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun hsack hnt hentered hs_le hc_le

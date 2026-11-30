@@ -655,7 +655,7 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
-  obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_react_reads
+  obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_react_reads (hkiss := hkiss)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hkf1 hrfin hgeometry history hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp
     hsamp hports hfits hdispatch rs hrs hstep
