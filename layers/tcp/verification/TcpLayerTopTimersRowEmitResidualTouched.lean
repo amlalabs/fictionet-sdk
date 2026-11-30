@@ -934,7 +934,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     have occLe : (0 < s'.built.plan.text.val ∨
         (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
         row.incarnation.send.una.val ≤ s'.built.plan.seq.val := fun occ =>
-      hheld.2 (runsLaw laws) f_iss_una f_una_nxt f_nxt_max occ
+      hheld.2.1 (runsLaw laws) f_iss_una f_una_nxt f_nxt_max occ
     have nonFar : ∀ x : U64, x ≠ seq.FAR → x.val < 2 ^ 64 - 1 := fun x hx => by
       have hb := u64_le x
       have : x.val ≠ seq.FAR.val := fun e => hx (UScalar.eq_of_val_eq e)

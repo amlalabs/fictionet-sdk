@@ -756,6 +756,35 @@ private theorem plan_ack_not_occupies (row : conn.Conn B E) (plan : output.Plan)
     exact ack_not_occupies
   · cases ok_inj h
 
+/-- A planned segment that uses no sequence space and starts at SND.MAX, or is the keep-alive
+one octet below SND.NXT with SND.MAX = SND.UNA. -/
+def QuietAt (r : conn.Conn B E) (plan : output.Plan) : Prop :=
+  ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false ∧
+  (plan.seq = r.incarnation.send.max ∨
+    (plan.seq.val + 1 = r.incarnation.send.next.val ∧
+      r.incarnation.send.max = r.incarnation.send.una))
+
+private theorem plan_ack_quietAt (row : conn.Conn B E) (plan : output.Plan)
+    (h : output.Conn.plan_ack bR bM eR eM row = ok (some plan)) : QuietAt row plan := by
+  unfold output.Conn.plan_ack at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · obtain rfl := Option.some.inj (ok_inj h)
+    exact ⟨ack_not_occupies, Or.inl rfl⟩
+  · cases ok_inj h
+
+private theorem ka_quietAt (r : conn.Conn B E) (i : U64) {b1 : Bool}
+    (hi : r.incarnation.send.next - 1#u64 = ok i)
+    (hka : ((b1 && (r.incarnation.send.max = r.incarnation.send.una)) &&
+      (¬ r.incarnation.ack_owed)) = true) :
+    QuietAt r { seq := i, text := 0#u64, flags := arrive.ACK } := by
+  have hmu : r.incarnation.send.max = r.incarnation.send.una := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
+    exact hka.1.2
+  obtain ⟨hle, hv⟩ := TcpLayerScoreboard.sub_ok _ _ _ hi
+  have h1 : (1#u64 : U64).val = 1 := rfl
+  exact ⟨ack_not_occupies, Or.inr ⟨by dsimp only; omega, hmu⟩⟩
+
 private theorem first_hole_ge (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (frm mx h_start h_end : U64)
     (h : assemble.Runs.first_hole eR eM r frm mx = ok (h_start, h_end)) :
     frm.val ≤ h_start.val := by
@@ -774,25 +803,22 @@ private theorem segment_or_nothing_eq {o : Option output.Plan} {plan : output.Pl
   | none => unfold output.segment_or_nothing at ho; cases ok_inj ho
   | some p => unfold output.segment_or_nothing at ho; rw [output.Planned.Segment.inj (ok_inj ho)]
 
-private theorem plan_syn_occupies_una_le (r : conn.Conn B E) (fl : U8) (plan : output.Plan)
+private theorem plan_syn_una_le_or_quiet (r : conn.Conn B E) (fl : U8) (plan : output.Plan)
     (hIssUna : r.incarnation.send.iss.val ≤ r.incarnation.send.una.val)
     (hUnaNext : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
-    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (h : output.Conn.plan_syn bR bM eR eM r fl = ok (some plan)) :
-    r.incarnation.send.una.val ≤ plan.seq.val := by
+    r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan := by
   unfold output.Conn.plan_syn at h
   split at h
   · rename_i hni
     obtain rfl := Option.some.inj (ok_inj h)
     have : r.incarnation.send.next.val = r.incarnation.send.iss.val := congrArg UScalar.val hni
-    dsimp only; omega
-  · have hno := plan_ack_not_occupies bR bM eR eM r plan h
-    rw [hocc] at hno; cases hno
+    left; dsimp only; omega
+  · exact Or.inr (plan_ack_quietAt bR bM eR eM r plan h)
 
-private theorem tail_cold_occupies_una_le (r : conn.Conn B E) (unsent m ts_room : U64) (cond : Bool)
+private theorem tail_cold_una_le_or_quiet (r : conn.Conn B E) (unsent m ts_room : U64) (cond : Bool)
     (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
-    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (h : (if cond = true then do
         let i ← output.Conn.fits bR bM eR eM r unsent m
         let fits ← seq.min64 i ts_room
@@ -809,60 +835,58 @@ private theorem tail_cold_occupies_una_le (r : conn.Conn B E) (unsent m ts_room 
           match o with
           | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)) = ok (.Segment plan)) :
-    r.incarnation.send.una.val ≤ plan.seq.val := by
+    r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan := by
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
-    split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle)
+    split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle)
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    · rename_i hka
+      obtain ⟨i, hi, h⟩ := bind_ok_inv h
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      rw [ack_not_occupies] at hocc; cases hocc
+      exact Or.inr (ka_quietAt r i hi hka)
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
       cases o with
       | none => by_cases hu : unsent > 0#u64 <;> simp [hu] at h
       | some p =>
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        have hno := plan_ack_not_occupies bR bM eR eM r p ho
-        rw [hocc] at hno; cases hno
+        exact Or.inr (plan_ack_quietAt bR bM eR eM r p ho)
 
-private theorem plan_new_text_occupies_una_le (r : conn.Conn B E) (u txt : U64) (plan : output.Plan)
+private theorem plan_new_text_una_le_or_quiet (r : conn.Conn B E) (u txt : U64) (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
-    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (h : output.Conn.plan_new_text bR bM eR eM r u txt = ok (.Segment plan)) :
-    r.incarnation.send.una.val ≤ plan.seq.val := by
+    r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan := by
   unfold output.Conn.plan_new_text at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-    · obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
+    · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle
+    · obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle)
+      split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      · rename_i hka
+        obtain ⟨i, hi, h⟩ := bind_ok_inv h
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        rw [ack_not_occupies] at hocc; cases hocc
+        exact Or.inr (ka_quietAt r i hi hka)
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h
         cases o with
         | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          have hno := plan_ack_not_occupies bR bM eR eM r p ho
-          rw [hocc] at hno; cases hno
+          exact Or.inr (plan_ack_quietAt bR bM eR eM r p ho)
 
-private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (counted : Bool) (plan : output.Plan)
+private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (counted : Bool) (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
-    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (h : output.Conn.plan_new_tx bR bM eR eM r u counted = ok (.Segment plan)) :
-    r.incarnation.send.una.val ≤ plan.seq.val := by
+    r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan := by
   unfold output.Conn.plan_new_tx at h
   split at h
   · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
@@ -876,16 +900,16 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
       split at h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         simp only [lift, bind_ok] at h
-        split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle)
+        split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle)
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-        · exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room false plan hle hocc
+        · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle
+        · exact tail_cold_una_le_or_quiet bR bM eR eM r u m ts_room false plan hle
             (by rw [ite_eq_right Bool.false_ne_true]; exact h)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
-      · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-      · exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room false plan hle hocc
+      · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle
+      · exact tail_cold_una_le_or_quiet bR bM eR eM r u m ts_room false plan hle
           (by rw [ite_eq_right Bool.false_ne_true]; exact h)
   · obtain ⟨m, _, h⟩ := bind_ok_inv h
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
@@ -916,26 +940,26 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
       split at h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-        · obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
+        · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle
+        · obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl hle
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        exact tail_cold_occupies_una_le bR bM eR eM
+        exact tail_cold_una_le_or_quiet bR bM eR eM
           { r with incarnation.congestion.recovery := rec_, incarnation.congestion.repair := r1 }
-          u m ts_room _ plan hle hocc h
+          u m ts_room _ plan hle h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      exact tail_cold_occupies_una_le bR bM eR eM
-        { r with incarnation.congestion.recovery := rec_ } u m ts_room _ plan hle hocc h
+      exact tail_cold_una_le_or_quiet bR bM eR eM
+        { r with incarnation.congestion.recovery := rec_ } u m ts_room _ plan hle h
 
-private theorem limited_occupies_una_le (r : conn.Conn B E) (u : U64) (next : Result output.Planned)
+private theorem limited_una_le_or_quiet (r : conn.Conn B E) (u : U64) (next : Result output.Planned)
     (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
-    (keep : next = ok (.Segment plan) → r.incarnation.send.una.val ≤ plan.seq.val)
+    (keep : next = ok (.Segment plan) → r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan)
     (run : (do
       let offered ← output.Conn.plan_limited_transmit bR bM eR eM r u
       match offered with
       | none => next
       | some chosen => ok (.Segment chosen)) = ok (.Segment plan)) :
-    r.incarnation.send.una.val ≤ plan.seq.val := by
+    r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan := by
   obtain ⟨offered, limited, run⟩ := bind_ok_inv run
   cases offered with
   | none => exact keep run
@@ -955,33 +979,31 @@ private theorem limited_occupies_una_le (r : conn.Conn B E) (u : U64) (next : Re
       obtain ⟨_, _, limited⟩ := bind_ok_inv limited
       split at limited
       · cases ok_inj limited
-      · obtain rfl := Option.some.inj (ok_inj limited); exact hle
+      · obtain rfl := Option.some.inj (ok_inj limited); exact Or.inl hle
 
-private theorem plan_new_cold_occupies_una_le (r : conn.Conn B E) (u : U64) (plan : output.Plan)
+private theorem plan_new_cold_una_le_or_quiet (r : conn.Conn B E) (u : U64) (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
-    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (h : output.Conn.plan_new_cold bR bM eR eM r u = ok (.Segment plan)) :
-    r.incarnation.send.una.val ≤ plan.seq.val := by
+    r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan := by
   unfold output.Conn.plan_new_cold at h
   simp only [lift, bind_ok] at h
   split at h
   · unfold output.Conn.plan_new_initial at h
     simp only [lift, bind_ok] at h
     split at h
-    · exact limited_occupies_una_le bR bM eR eM r u _ plan hle
-        (plan_new_tx_occupies_una_le bR bM eR eM r u true plan hle hocc) h
-    · apply limited_occupies_una_le bR bM eR eM r u _ plan hle _ h
+    · exact limited_una_le_or_quiet bR bM eR eM r u _ plan hle
+        (plan_new_tx_una_le_or_quiet bR bM eR eM r u true plan hle) h
+    · apply limited_una_le_or_quiet bR bM eR eM r u _ plan hle _ h
       intro h'
       obtain ⟨⟨a, txt⟩, _, h'⟩ := bind_ok_inv h'; simp only [uncurry_apply_pair] at h'
-      exact plan_new_text_occupies_una_le bR bM eR eM { r with incarnation.agreed := a } u txt plan hle hocc h'
-  · exact limited_occupies_una_le bR bM eR eM r u _ plan hle
-      (plan_new_tx_occupies_una_le bR bM eR eM r u false plan hle hocc) h
+      exact plan_new_text_una_le_or_quiet bR bM eR eM { r with incarnation.agreed := a } u txt plan hle h'
+  · exact limited_una_le_or_quiet bR bM eR eM r u _ plan hle
+      (plan_new_tx_una_le_or_quiet bR bM eR eM r u false plan hle) h
 
-private theorem plan_new_occupies_una_le (r : conn.Conn B E) (plan : output.Plan)
+private theorem plan_new_una_le_or_quiet (r : conn.Conn B E) (plan : output.Plan)
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
-    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (h : output.Conn.plan_new bR bM eR eM r = ok (.Segment plan)) :
-    r.incarnation.send.una.val ≤ plan.seq.val := by
+    r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan := by
   unfold output.Conn.plan_new at h
   obtain ⟨u, _, h⟩ := bind_ok_inv h
   split at h
@@ -993,24 +1015,23 @@ private theorem plan_new_occupies_una_le (r : conn.Conn B E) (plan : output.Plan
           send := { r.incarnation.send with fin := f } } }
     split at h
     · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      have hno := plan_ack_not_occupies bR bM eR eM r1 plan (segment_or_nothing_eq h ▸ ho)
-      rw [hocc] at hno; cases hno
+      exact Or.inr (plan_ack_quietAt bR bM eR eM r1 plan (segment_or_nothing_eq h ▸ ho))
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       split at h
-      · exact plan_new_cold_occupies_una_le bR bM eR eM r1 u plan hle hocc h
+      · exact plan_new_cold_una_le_or_quiet bR bM eR eM r1 u plan hle h
       · obtain ⟨⟨a, txt⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        exact plan_new_text_occupies_una_le bR bM eR eM
-          { r1 with incarnation := { r1.incarnation with agreed := a } } u txt plan hle hocc h
+        exact plan_new_text_una_le_or_quiet bR bM eR eM
+          { r1 with incarnation := { r1.incarnation with agreed := a } } u txt plan hle h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     split at h
-    · exact plan_new_cold_occupies_una_le bR bM eR eM r u plan hle hocc h
+    · exact plan_new_cold_una_le_or_quiet bR bM eR eM r u plan hle h
     · obtain ⟨⟨a, txt⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      exact plan_new_text_occupies_una_le bR bM eR eM
-        { r with incarnation := { r.incarnation with agreed := a } } u txt plan hle hocc h
+      exact plan_new_text_una_le_or_quiet bR bM eR eM
+        { r with incarnation := { r.incarnation with agreed := a } } u txt plan hle h
 
 private theorem plan_again_seq (r : conn.Conn B E) (start text : U64) (p : output.Plan)
     (h : output.Conn.plan_again bR bM eR eM r start text = ok p) : p.seq = start := by
@@ -1021,25 +1042,24 @@ private theorem plan_again_seq (r : conn.Conn B E) (start text : U64) (p : outpu
   · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; rfl
   · obtain rfl := ok_inj h; rfl
 
-private theorem plan_open_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
+private theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (plan : output.Plan)
     (hIssUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
     (hUnaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
-    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (h : output.Conn.plan_open bR bM eR eM row = ok (.Segment plan)) :
-    row.incarnation.send.una.val ≤ plan.seq.val := by
+    row.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt row plan := by
   unfold output.Conn.plan_open at h
   split at h
   · simp only [lift, bind_ok] at h
     obtain ⟨o, ho, h⟩ := bind_ok_inv h
-    exact plan_syn_occupies_una_le bR bM eR eM row _ plan hIssUna hUnaNext hocc (segment_or_nothing_eq h ▸ ho)
+    exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan hIssUna hUnaNext (segment_or_nothing_eq h ▸ ho)
   · obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
-    · exact plan_new_occupies_una_le bR bM eR eM _ plan hUnaNext hocc h
+    · exact plan_new_una_le_or_quiet bR bM eR eM _ plan hUnaNext h
     · unfold output.Conn.plan_owed at h
       obtain ⟨o, ho, h⟩ := bind_ok_inv h
       cases o with
-      | none => exact plan_new_occupies_una_le bR bM eR eM _ plan hUnaNext hocc h
+      | none => exact plan_new_una_le_or_quiet bR bM eR eM _ plan hUnaNext h
       | some p =>
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
@@ -1048,9 +1068,9 @@ private theorem plan_open_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
           | none => cases ok_inj h
           | some a =>
             obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            have hno := plan_ack_not_occupies bR bM eR eM _ a ho1
-            rw [hocc] at hno; cases hno
+            exact Or.inr (plan_ack_quietAt bR bM eR eM _ a ho1)
         · obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          left
           unfold output.Conn.plan_resend at ho
           obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
           split at ho
@@ -1120,35 +1140,32 @@ private theorem plan_open_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
                 obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstart)
                 exact Nat.le_refl _
 
-/-- Every planned segment that occupies sequence space (data, SYN, or FIN) starts
-at or above `SND.UNA`. Therefore `plan.seq < row.send.max` implies `SND.UNA < SND.MAX`. -/
-theorem plan_segment_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
+/-- Every planned segment starts at or above `SND.UNA`, or uses no sequence space and starts at
+SND.MAX or is the keep-alive one below SND.NXT with SND.MAX = SND.UNA (`QuietAt`). -/
+theorem plan_segment_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (plan : output.Plan)
     (hIssUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
     (hUnaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (_hNextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
-    (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
-    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true) :
-    row.incarnation.send.una.val ≤ plan.seq.val := by
+    (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan)) :
+    row.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt row plan := by
   have hseg : ∀ o, output.segment_or_nothing o = ok (.Segment plan) → o = some plan :=
     fun _ => segment_or_nothing_eq
   have hplan_syn : ∀ (r : conn.Conn B E) fl,
       r.incarnation.send.iss.val ≤ r.incarnation.send.una.val →
       r.incarnation.send.una.val ≤ r.incarnation.send.next.val →
       output.Conn.plan_syn bR bM eR eM r fl = ok (some plan) →
-      r.incarnation.send.una.val ≤ plan.seq.val :=
-    fun r fl hi hu h => plan_syn_occupies_una_le bR bM eR eM r fl plan hi hu hocc h
+      r.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt r plan :=
+    fun r fl hi hu h => plan_syn_una_le_or_quiet bR bM eR eM r fl plan hi hu h
   have hplan_open : output.Conn.plan_open bR bM eR eM row = ok (.Segment plan) →
-      row.incarnation.send.una.val ≤ plan.seq.val :=
-    plan_open_occupies_una_le bR bM eR eM lwE row plan hIssUna hUnaNext hocc
+      row.incarnation.send.una.val ≤ plan.seq.val ∨ QuietAt row plan :=
+    plan_open_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext
   unfold output.Conn.plan at hp
   cases hst : row.incarnation.state <;> simp only [hst] at hp
   · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    have hno := plan_ack_not_occupies bR bM eR eM row plan (hseg o hp ▸ ho)
-    rw [hocc] at hno; cases hno
+    exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg o hp ▸ ho))
   · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    have hno := plan_ack_not_occupies bR bM eR eM row plan (hseg o hp ▸ ho)
-    rw [hocc] at hno; cases hno
+    exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg o hp ▸ ho))
   · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
     exact hplan_syn row _ hIssUna hUnaNext (hseg o hp ▸ ho)
   · unfold output.Conn.plan_syn_received at hp
@@ -1161,13 +1178,11 @@ theorem plan_segment_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
       · split at hp
         · simp only [lift, bind_ok] at hp
           obtain rfl := output.Planned.Segment.inj (ok_inj hp)
-          exact hUnaNext
+          exact Or.inl hUnaNext
         · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-          have hno := plan_ack_not_occupies bR bM eR eM _ plan (hseg o hp ▸ ho)
-          rw [hocc] at hno; cases hno
+          exact Or.inr (plan_ack_quietAt bR bM eR eM _ plan (hseg o hp ▸ ho))
       · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-        have hno := plan_ack_not_occupies bR bM eR eM _ plan (hseg o hp ▸ ho)
-        rw [hocc] at hno; cases hno
+        exact Or.inr (plan_ack_quietAt bR bM eR eM _ plan (hseg o hp ▸ ho))
   · exact hplan_open hp
   · exact hplan_open hp
   · exact hplan_open hp
@@ -1175,8 +1190,37 @@ theorem plan_segment_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
   · exact hplan_open hp
   · exact hplan_open hp
   · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
-    have hno := plan_ack_not_occupies bR bM eR eM row plan (hseg o hp ▸ ho)
-    rw [hocc] at hno; cases hno
+    exact Or.inr (plan_ack_quietAt bR bM eR eM row plan (hseg o hp ▸ ho))
+
+/-- Every planned segment that occupies sequence space (data, SYN, or FIN) starts
+at or above `SND.UNA`. Therefore `plan.seq < row.send.max` implies `SND.UNA < SND.MAX`. -/
+theorem plan_segment_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
+    (row : conn.Conn B E) (plan : output.Plan)
+    (hIssUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (hUnaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (hNextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
+    (hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true) :
+    row.incarnation.send.una.val ≤ plan.seq.val := by
+  rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext hNextMax hp with h | h
+  · exact h
+  · have hq := h.1
+    rw [hocc] at hq; cases hq
+
+/-- Every planned segment starts at or above SND.UNA, or is the keep-alive at SND.UNA - 1. -/
+theorem plan_segment_seq_ge (lwE : PoolProofs.Lawful eR eM)
+    (row : conn.Conn B E) (plan : output.Plan)
+    (hIssUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (hUnaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (hNextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan)) :
+    row.incarnation.send.una.val ≤ plan.seq.val ∨ plan.seq.val + 1 = row.incarnation.send.una.val := by
+  rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext hNextMax hp with h | ⟨_, h | ⟨h1, h2⟩⟩
+  · exact Or.inl h
+  · left; rw [h]; omega
+  · right
+    have h2v : row.incarnation.send.max.val = row.incarnation.send.una.val := congrArg UScalar.val h2
+    omega
 
 end Helpers
 
