@@ -147,6 +147,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   syn_ack_peer_sync := h.syn_ack_peer_sync
   ecn_setup_syn_ack := h.ecn_setup_syn_ack
   path_room := h.path_room
+  syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync

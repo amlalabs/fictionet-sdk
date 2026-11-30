@@ -680,6 +680,7 @@ structure SynRecvGoLogFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
   syn_recv_listen_carried : Fld.syn_recv_listen_carried.holds lwB lwE l nm row inc
   unsent_syn_no_syns : Fld.unsent_syn_no_syns.holds lwB lwE l nm row inc
   syn_unacked_no_text : Fld.syn_unacked_no_text.holds lwB lwE l nm row inc
+  syn_unacked_fin_sent : Fld.syn_unacked_fin_sent.holds lwB lwE l nm row inc
   syn_ack_peer_sync : Fld.syn_ack_peer_sync.holds lwB lwE l nm row inc
   ecn_setup_syn_ack : Fld.ecn_setup_syn_ack.holds lwB lwE l nm row inc
   syn_probe_unanswered : Fld.syn_probe_unanswered.holds lwB lwE l nm row inc
@@ -825,7 +826,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       syn_recv_listen_carried := hoff _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl),
       tw_una_max := hoff _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl),
       tw_retransmit_clear := hoff _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl),
-      unsent_syn_no_syns := hoffA _ rfl, syn_unacked_no_text := hoffA _ rfl,
+      unsent_syn_no_syns := hoffA _ rfl, syn_unacked_fin_sent := hoffA _ rfl, syn_unacked_no_text := hoffA _ rfl,
       syn_ack_peer_sync := hoffA _ rfl, ecn_setup_syn_ack := hoffA _ rfl,
       syn_probe_unanswered := hoffA _ rfl, crossing_offers := ?_ }
   · change nm ∈ names (toHostLog (l ++ r))
@@ -4038,6 +4039,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | receive_mss_ok => exact logf.receive_mss_ok
   | path_room => exact logf.path_room
   | syn_unacked_no_text => exact logf.syn_unacked_no_text
+  | syn_unacked_fin_sent => exact logf.syn_unacked_fin_sent
   | syn_ack_peer_sync => exact logf.syn_ack_peer_sync
   | ecn_setup_syn_ack => exact logf.ecn_setup_syn_ack
   | urgent_sync => exact hurgent

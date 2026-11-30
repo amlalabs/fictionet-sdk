@@ -186,6 +186,12 @@ structure PlanFlagFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
       | .SynSent => arrive.SYN
       | _ => arrive.SYN ||| arrive.ACK
   ack_unless_syn : pl.flags.val.testBit 1 = false → pl.flags.val.testBit 4 = true
+  synRecv_fin_empty : c.incarnation.state = .SynReceived → pl.flags.val.testBit 0 = true →
+    c.send_buffer.len = 0#usize
+  fin_sent_fresh : pl.flags.val.testBit 0 = true →
+    ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
+    pl.seq.val + pl.text.val = at0.val ∨
+      (pl.seq = c.incarnation.send.next ∧ c.incarnation.send.next ≠ c.incarnation.send.iss)
 
 theorem fin_goes_sent_le {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
