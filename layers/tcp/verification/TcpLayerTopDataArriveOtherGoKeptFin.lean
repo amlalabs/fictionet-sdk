@@ -1111,7 +1111,7 @@ theorem kept_join_recv
     exact value0
   have hruns := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.1
   obtain ⟨hq, h1, h2, h3⟩ := TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row
-    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hest hestL hseg hdata hsyn hfin hverd
+    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hest (Bool.or_eq_true_iff.mpr (Or.inl hestL)) hseg hdata hsyn hfin hverd
     hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' (ce && ecnOn c) samp
   have hnr : ∀ e ∈ es, ∀ y m', e ≠ .received y m' := by
     intro e he y m' heq

@@ -193,6 +193,7 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
         (entries inc.log ++ [Entry.received x m]) inc.start.isReopened ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have h := go_slice_trace_urgent (optUrg := none) rb key net lwB lwE env hm (Or.inl hest) hiu htr
     hrecv hact hsyn hchallenge (fun n hn => by cases hn) (by
       intro _ _ uOff hu
@@ -255,6 +256,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
         (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)])) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   dsimp only
   let rest : List (CallsEv Msg) := match optUrg with
     | none => []
@@ -323,6 +325,7 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
       (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have h := go_slice_reads_urgent (optUrg := none) rb key net lwB lwE hR hcs env hm hest hiu
     hnet hrecv hact hsyn hchallenge (fun n hn => by cases hn) (by
       intro _ _ uOff hu
@@ -437,6 +440,7 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
@@ -568,6 +572,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
             AckDeferredBelow l' (slotRecordId at_ c) r) →
       ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
@@ -743,6 +748,7 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_urgent_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hrfin hnoKept hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp
@@ -927,6 +933,7 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         (entries inc'.log) inc'.start.isReopened ∧
       (ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, h6, hk, he, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hurg hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch
   refine ⟨c5, c6, h6, hk, he, ?_⟩
   intro x inc' t l'

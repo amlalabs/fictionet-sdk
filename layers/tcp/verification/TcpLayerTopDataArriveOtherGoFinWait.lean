@@ -3,7 +3,6 @@ import TcpLayerTopDataGeneralGoReactCongSameAckCongestion
 import TcpLayerTopDataArriveOtherGoSackEntry
 import TcpLayerTopReducedWindowCut
 import TcpLayerTopCloseArriveClosingGoClasses
-import TcpLayerTopDataArriveOtherGoZeroWindow
 
 /-! # FIN-WAIT-1 and FIN-WAIT-2 ACKs of nothing new (`TcpLayerTopDataArriveOtherGoFinWait`)
 
@@ -73,6 +72,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hst, hverd, geom, hiu, hna, harm⟩ := hcase
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun _ => hiu
   have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
   have hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true :=
     fun h _ => hce_back h
@@ -84,7 +84,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hkf1 : TextAckKept c sg :=
-    textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 hiu (fun a ha => by
+    textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 (fun a ha => by
       rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact hna)
@@ -100,7 +100,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
   rcases harm with ⟨hak, hthird⟩ | ⟨whichAck, hrecKept, hncut⟩ | ⟨hak, hnt, hentered⟩
   · -- a duplicate ACK at SND.UNA, with or without URG
     subst hbts
-    obtain ⟨u, _, hout, _⟩ := est_same_ack_third_procOut_from_row (s' := s')
+    obtain ⟨u, _, hout, _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1
       hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun hthird hs_le hc_le
@@ -126,13 +126,13 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
       · have hackEq : ack = c.send.una := UScalar.eq_of_val_eq (by omega)
         exact sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
     subst hbts
-    obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+    obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
       ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun guard hrecKept hsent
       hncut hs_le hc_le
       (fun u _ =>
-        same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
+        same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
           hrun ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
           (fun e he => quietEntry_react (urgent_quiet_entries _ u _
             (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
@@ -140,7 +140,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
   · -- a SACK entry at SND.UNA (RFC 6675 section 5)
     subst hbts
     obtain ⟨u, _, hout, _⟩ :=
-      TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut (s' := s')
+      TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1
         hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun hsack hnt hentered hs_le hc_le
@@ -159,11 +159,13 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hfw1, hverdCase, hiu, hadv, hno_ent, hncut⟩ := hcase
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun _ => hiu
+  have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_lt hiu
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hk : AdvKept c sg := by
-    refine ⟨Or.inr hfw1, fun _ => ⟨hiu, fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩⟩⟩
+    refine ⟨Or.inr hfw1, fun _ => fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩, Or.inl fun _ => hiu⟩
     · rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact absurd hadv hna
