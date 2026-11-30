@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveClosingGoClasses
+import TcpLayerTopEceCutReaction
 
 /-! # `CloseGoInputs` by ACK class (`TcpLayerTopCloseArriveClosingGoInputs`, SCAFFOLD)
 
@@ -87,7 +88,8 @@ theorem classB_adv_cut_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) (hcut : eceCut c sg) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
-  sorry
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
+  exact absurd hcut (TcpLayerTopReducedWindowCut.not_eceCut_of_fast H.recs.2.1 hft hf)
 
 /-- Class B, an ACK of nothing new (SEG.ACK ≤ SND.UNA) in fast recovery. Open: the same-ACK
 `cong_sync` and `ecn_sync` with recovery kept are ESTABLISHED-only
