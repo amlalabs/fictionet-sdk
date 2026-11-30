@@ -290,7 +290,7 @@ theorem goRowRecovery : GoRowRecovery := by
     simp
   refine
     { newreno_sync := hnr, limited_sync := hlim, retrans_origin_sync := horg, rto_sync := hrto,
-      handoff_sync := fun _ _ => ⟨fun hd => by rw [hnone'] at hd; cases hd, fun _ => originNone⟩,
+      handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,
       syn_resent_timeout := fun st => ?_,
       karn_before := ?_, rto_est_sync := hout.rto_est, last_send_sync := ?_,
       karn_after := ?_,
