@@ -939,3 +939,78 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
         "nothing left to do at once"
     );
 }
+
+/// DST round 14, N30: on a 9000-octet link, before any Packet Too Big, an
+/// IPv6 path starts at the first-hop MTU (RFC 8201 3: "a source node
+/// initially assumes that the PMTU of a path is the (known) MTU of the
+/// first hop in the path"; `Host.Ipv6InitialPmtu`, a node with discovery).
+/// Seed 18997010 (ours>ours conn 5): both SYNs MSS 8940, every data
+/// segment 1208 octets (send MSS 1220 less Timestamps). Control: both
+/// SYNs offer the link's MSS, 8940.
+#[test]
+fn an_ipv6_path_starts_at_the_first_hop_mtu() {
+    let mut w = World::with_mtu(Medium::Ethernet, 9014);
+    let mut server = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 262_144]),
+        tcp::SocketBuffer::new(vec![0; 65535]),
+    );
+    server.set_ack_delay(None);
+    server.listen(80).unwrap();
+    let server = w.sb.add(server);
+    let mut client = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 65535]),
+        tcp::SocketBuffer::new(vec![0; 262_144]),
+    );
+    client.set_ack_delay(None);
+    client.connect(w.a.context(), (v6(B), 80), 10007).unwrap();
+    let client = w.sa.add(client);
+    w.run(3000, 50);
+    let payload = vec![7u8; 100_000];
+    let mut sent = 0;
+    let mut buf = vec![0u8; 65536];
+    for _ in 0..400 {
+        if sent < payload.len() {
+            sent +=
+                w.sa.get_mut::<tcp::Socket<'_>>(client)
+                    .send_slice(&payload[sent..])
+                    .unwrap();
+        }
+        w.now += 5;
+        w.settle();
+        while let Ok(n) = w.sb.get_mut::<tcp::Socket<'_>>(server).recv_slice(&mut buf) {
+            if n == 0 {
+                break;
+            }
+        }
+    }
+    // (IPv6 payload length, TCP flags, MSS option) of each TCP segment.
+    let segments: Vec<(usize, u8, Option<u16>)> = w
+        .log
+        .borrow()
+        .iter()
+        .filter(|f| u16::from_be_bytes([f[12], f[13]]) == 0x86dd && f[14 + 6] == 6)
+        .map(|f| {
+            let p = &f[14..];
+            let len = usize::from(u16::from_be_bytes([p[4], p[5]]));
+            let t = &p[40..];
+            let flags = t[13];
+            let mss = (flags & 0x02 != 0 && t[20] == 2).then(|| u16::from_be_bytes([t[22], t[23]]));
+            (len, flags, mss)
+        })
+        .collect();
+    let syns: Vec<Option<u16>> = segments
+        .iter()
+        .filter(|s| s.1 & 0x02 != 0)
+        .map(|s| s.2)
+        .collect();
+    assert!(
+        syns.len() >= 2 && syns.iter().all(|m| *m == Some(8940)),
+        "control: both SYNs offer 8940: {syns:?}"
+    );
+    let largest = segments.iter().map(|s| s.0).max().unwrap_or(0);
+    assert!(
+        largest + 40 > 1280,
+        "100,000 octets sent; the largest IPv6 packet was {} octets on a 9000-octet link",
+        largest + 40
+    );
+}
