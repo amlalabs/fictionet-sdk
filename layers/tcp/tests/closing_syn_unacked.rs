@@ -776,7 +776,8 @@ fn a_fin_resent_after_a_timeout_with_our_syn_unacked_on_a_zero_window_moves_time
     );
     assert!(
         got.iter()
-            .any(|d| flags(d) & F_FIN != 0 && u64::from(d.fields.sequence) == (iss + 1) & 0xffff_ffff),
+            .any(|d| flags(d) & F_FIN != 0
+                && u64::from(d.fields.sequence) == (iss + 1) & 0xffff_ffff),
         "the FIN goes again at ISS + 1: {resent:?}"
     );
     let row = &b.rows[0].incarnation;

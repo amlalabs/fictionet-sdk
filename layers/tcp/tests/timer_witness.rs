@@ -642,7 +642,11 @@ fn a_late_clock_resend_under_the_ecn_hold_keeps_the_stall_start() {
     assert!(r.row().incarnation.ecn.timer_hold, "the ECN hold is set");
     assert_eq!(r.una(), held_una);
     assert!(r.max() > r.una(), "a segment is in flight");
-    assert_eq!(r.deadline(), fictionet_layer_tcp::FAR, "the hold's deadline saturated");
+    assert_eq!(
+        r.deadline(),
+        fictionet_layer_tcp::FAR,
+        "the hold's deadline saturated"
+    );
     let since = r.row().incarnation.retrans.una_since;
     let count = r.row().incarnation.retrans.retransmissions;
     let t3 = t2 + 400;
