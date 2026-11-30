@@ -260,7 +260,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
       · rw [← hcr] at hfast; exact absurd hfast n_nf
     exact ⟨hrng.1, hrng.2, n_mss, n_nf, n_cwnd, by rw [n_prev, hcong0.prev_loss_zero], n_ep,
       fun _ => ⟨n_dup, hrecover⟩, fun h0 => absurd hadv h0⟩
-  · obtain ⟨d_mss, d_rec, d_cwnd, d_prev, -, -, d_ep⟩ :=
+  · obtain ⟨d_mss, d_rec, d_cwnd, d_prev, -, -, d_ep, -⟩ :=
       TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) H.go (Or.inr hcl) hS
         H.env.sacked H.env.cong H.env.max_lim H.env.una_le_max hmax2 H.lift hrng.1
         (Nat.le_of_not_lt hadv)
@@ -913,7 +913,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
       (entries inc.log) X m (rttOf c sg.stamps ack tv) none none (decide (eceCut c sg)) := by
     have base := TcpLayerTopCloseArrivePeerFinResidual.peerFin_nonAdv_advReactionOk (config := config)
       (key := key) (net := net) (bts := bts) (m := m)
-      (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c)
+      (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c) (q := [])
       H.match0 H.env hft hiss_max hseg H.ackf H.go H.lift hnadv
     rw [hr, hx, decide_eq_false hnc]
     exact base
