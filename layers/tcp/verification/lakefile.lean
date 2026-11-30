@@ -2117,6 +2117,9 @@ lean_lib TcpLayerTopTimersRowEmitResidualMinimalDefs
 -- TcpLayerTopTimersRowEmitResidual: the urgent pointer of an emitted segment (hurg_active)
 lean_lib TcpLayerTopTimersRowEmitResidualUrgent
 
+-- TcpLayerTopTimersRowEmitResidual: AgreedOk after an emitted segment (hag')
+lean_lib TcpLayerTopTimersRowEmitResidualAgreed
+
 -- TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual
 lean_lib TcpLayerTopTimersRowEmitResidualAssembly
 

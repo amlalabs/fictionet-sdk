@@ -1451,15 +1451,51 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       syn_recv_crossing_offer := fun _ hcr => by
         exfalso; apply hcr; simp [hrf.send_cold, conn.SendCold.EMPTY]
       agreed_scaling_sync := fun _ _ => by
-        rw [hrf.agreed_scaling, hproto_eq]
-        simp [peerSyns, rxs, Event.rx?, hy_initial, hy_proc, Segment.isSynAck, hy_ack,
-          withPrefix, withPrefixAux]
-        rw [hy_seg]
+        have hpss : peerSyns cNew.proto = [segSpec] := by
+          rw [hproto_eq]
+          simp [peerSyns, rxs, Event.rx?, hy_initial, hy_proc, Segment.isSynAck, hy_ack,
+            withPrefix, withPrefixAux]
+          exact hy_seg
         have choice : decoded.options.window_scale.map (·.val) = segSpec.wsValues.head? := by
           rw [TcpSegmentRfc.wsValues_eq]
           exact hrep.ws
-        cases hs : decoded.options.window_scale <;> cases hv : segSpec.wsValues <;>
-          simp [hs, hv] at choice ⊢
+        rw [hpss]
+        refine ⟨?_, fun hon => ?_, fun hst_on => ?_⟩
+        · rw [hrf.agreed_scaling]
+          cases hs : decoded.options.window_scale <;> cases hv : segSpec.wsValues <;>
+            simp [hs, hv] at choice ⊢
+        · rw [hrf.agreed_scaling] at hon
+          cases hs : decoded.options.window_scale with
+          | none => rw [hs] at hon; cases hon
+          | some w =>
+            have hmem : w.val ∈ segSpec.wsValues := by
+              rw [hs] at choice
+              cases hv : segSpec.wsValues with
+              | nil => rw [hv] at choice; cases choice
+              | cons h t =>
+                rw [hv] at choice
+                simp only [Option.map_some, List.head?_cons, Option.some.injEq] at choice
+                rw [choice]; exact List.mem_cons_self
+            refine ⟨segSpec, List.mem_singleton_self _, w.val, hmem, ?_⟩
+            rw [hrf.agreed_send_shift, hs]
+            rfl
+        · rw [hrf.agreed_stamps] at hst_on
+          have hsome : seg.stamps.isSome = true := by
+            cases h : seg.stamps.isSome
+            · simp [h] at hst_on
+            · rfl
+          have tsChoice : decoded.options.timestamps.map TcpSegmentRfc.tsPair =
+              segSpec.tsValues.head? := by
+            rw [TcpSegmentRfc.tsValues_eq]
+            exact hrep.ts
+          rw [hseg_stamps] at hsome
+          cases hdo : decoded.options.timestamps with
+          | none => rw [hdo] at hsome; cases hsome
+          | some ts =>
+            rw [hdo] at tsChoice
+            cases hv : segSpec.tsValues with
+            | nil => rw [hv] at tsChoice; cases tsChoice
+            | cons _ _ => simp [hv]
       agreed_sack_sync := fun _ _ _ => by
         rw [hproto_eq, hps_new, hos_new]
         refine ⟨?_, fun _ hne => absurd rfl hne⟩

@@ -99,13 +99,14 @@ theorem synAck_ten {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR e
     (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
     (hwin : x.seg.header.window.toNat = seg.window.val)
     (hflags : x.seg.isEcnSetupSynAck =
-      (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8))) :
+      (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8)))
+    (hts : seg.stamps.isSome = true → x.seg.tsValues ≠ []) :
     ∀ f ∈ synAckTen, f.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   intro f hf
   simp only [synAckTen, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_pending_obl hno
-  · exact synAck_agreed_scaling_sync h hnp hact hsyn hws
+  · exact synAck_agreed_scaling_sync h hnp hact hsyn hws hts
   · exact synAck_agreed_sack_sync h hnp hact hsyn hsp
       (fun s hs => (hm.syn_sent_syns hst s hs).2.2.2.2.2)
   · exact synAck_agreed_sync h ha hnp hackf

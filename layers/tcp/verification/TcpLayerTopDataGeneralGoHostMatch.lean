@@ -411,7 +411,12 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   · subst f
     change HasFourTuple c'.state → c'.state ≠ .SynSent →
       (c'.agreed.scaling = conn.Scaling.On ↔
-        (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true)
+        (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+      (c'.agreed.scaling = conn.Scaling.On →
+        ∃ ps ∈ TcpProtoSpec.peerSyns inc'.proto, ∃ sc ∈ ps.wsValues,
+          c'.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+      (c'.agreed.stamps = conn.Stamps.On →
+        (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.tsValues.isEmpty) = true)
     intro _ _
     rw [t_agr, hproto, hpeer_syns]
     exact hmatch0.agreed_scaling_sync hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)

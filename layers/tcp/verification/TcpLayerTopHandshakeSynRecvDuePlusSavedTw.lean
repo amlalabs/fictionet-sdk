@@ -248,7 +248,7 @@ theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     cases hw : (peerSyns prev.proto.dropLast).any (fun s => !s.wsValues.isEmpty) with
     | false => rfl
     | true =>
-      have hon := s47.mpr hw
+      have hon := s47.1.mpr hw
       rw [hoff] at hon; cases hon
   have hwsFalse : windowScaleSeen prev.proto.dropLast = false := by
     unfold windowScaleSeen; rw [hnoWs, Bool.and_false]
