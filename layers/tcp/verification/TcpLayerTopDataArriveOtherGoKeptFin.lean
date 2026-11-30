@@ -100,7 +100,7 @@ theorem keptJoinText_of_quiet
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64}
     (h : TcpLayerTopDataArriveQuietResidual.KeptJoinQuietSlice laws c c2 c' arv sg ack) :
     KeptJoinText laws c arv sg :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2⟩
 
 theorem keptJoinText_of_urg
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64}
