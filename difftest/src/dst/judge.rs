@@ -1462,6 +1462,127 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
 
 /// A connection that reached the frame cap. The run stopped there, so it is
 /// the run's only finding: the other rules would judge a cut run.
+/// Round 13: data the stack under test was handed in a form it must (or
+/// should) drop, that it took anyway: the peer's segment without `TSopt`
+/// once both SYNs carried one (RFC 7323 3.2, SHOULD), or an IPv6 datagram
+/// of overlapping fragments (RFC 5722 4, MUST). Taken means an ACK or a
+/// SACK block of the stack under test covering the data's first octet
+/// before any other copy of that octet reached it.
+#[allow(clippy::too_many_lines, reason = "both rules share the search")]
+fn round13_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
+    let segs = segments(out);
+    let after = |a: u32, b: u32| (a.wrapping_sub(b) as i32) > 0;
+    for (i, c) in s.conns.iter().enumerate() {
+        let Some(log) = out.edge.get(i) else { continue };
+        let to_subject = |t: &Tcp| (t.sport, t.dport) == (c.peer_port, c.subject_port);
+        let from_subject = |t: &Tcp| (t.sport, t.dport) == (c.subject_port, c.peer_port);
+        let delivered =
+            |d: &Direction, sent: &bool, t: &Tcp| !*sent && *d == Direction::In && to_subject(t);
+        // (when, first octet, end, rule, RFC, level)
+        let mut drops: Vec<(i64, u32, u32, &'static str, &'static str, Level)> = Vec::new();
+        if c.extra.ts_strip.is_some() {
+            let syn_ts = |out_side: bool| {
+                segs.iter().any(|(_, d, sent, _, t)| {
+                    t.has(flag::SYN)
+                        && t.options.timestamps.is_some()
+                        && if out_side {
+                            *sent && *d == Direction::Out && from_subject(t)
+                        } else {
+                            delivered(d, sent, t)
+                        }
+                })
+            };
+            if syn_ts(true) && syn_ts(false) {
+                for (at, d, sent, _, t) in &segs {
+                    if delivered(d, sent, t)
+                        && !t.has(flag::SYN)
+                        && !t.has(flag::RST)
+                        && t.options.timestamps.is_none()
+                        && !t.payload.is_empty()
+                    {
+                        drops.push((
+                            *at,
+                            t.seq,
+                            t.seq.wrapping_add(t.payload.len() as u32),
+                            "ts-missing-taken",
+                            "RFC 7323 3.2 (a non-RST segment without TSopt once both SYNs carried one SHOULD be silently dropped)",
+                            Level::Should,
+                        ));
+                    }
+                }
+            }
+        }
+        for (at, a, b) in &log.overlap6 {
+            drops.push((
+                *at,
+                *a,
+                *b,
+                "fragment-overlap6-taken",
+                "RFC 5722 4 (an IPv6 datagram with overlapping fragments MUST be silently discarded)",
+                Level::Must,
+            ));
+        }
+        for (at, a, b, rule, rfc, level) in drops {
+            // Already had: an ACK before it covered the first octet.
+            let had = segs.iter().any(|(u, d, sent, _, t)| {
+                *sent
+                    && *d == Direction::Out
+                    && from_subject(t)
+                    && *u <= at
+                    && t.has(flag::ACK)
+                    && after(t.ack, a)
+            });
+            if had {
+                continue;
+            }
+            let covers =
+                |t: &Tcp| !after(t.seq, a) && after(t.seq.wrapping_add(t.payload.len() as u32), a);
+            let Some((u, ack)) = segs
+                .iter()
+                .find(|(u, d, sent, _, t)| {
+                    *sent
+                        && *d == Direction::Out
+                        && from_subject(t)
+                        && *u >= at
+                        && t.has(flag::ACK)
+                        && !t.has(flag::RST)
+                        && (after(t.ack, a)
+                            || t.options
+                                .sack
+                                .iter()
+                                .any(|(l, r)| !after(*l, a) && after(*r, a)))
+                })
+                .map(|(u, .., t)| (*u, t.ack))
+            else {
+                continue;
+            };
+            // Another copy of the octet that the stack under test may take.
+            let copy = segs.iter().any(|(v, d, sent, _, t)| {
+                delivered(d, sent, t)
+                    && *v <= u
+                    && covers(t)
+                    && !(*v == at && t.seq == a)
+                    && match rule {
+                        "ts-missing-taken" => t.options.timestamps.is_some(),
+                        _ => !log.overlap6.iter().any(|(w, x, _)| *w == *v && *x == t.seq),
+                    }
+            });
+            if !copy {
+                j.findings.push(finding(
+                    rule,
+                    rfc,
+                    level,
+                    Who::Subject,
+                    format!("conn {i}"),
+                    format!(
+                        "octets {a}..{b} delivered at {at} us only so; acknowledged (ACK {ack} or a SACK block) at {u} us"
+                    ),
+                ));
+            }
+        }
+    }
+}
+
 fn flood_rule(out: &Outcome) -> Option<Finding> {
     let f = out.flood?;
     Some(finding(
@@ -1505,6 +1626,7 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     ptb_rule(out, &mut j);
     let mut reneged = renege_rule(s, out, &mut j);
     reneged.extend(round11_rules(s, out, &mut j));
+    round13_rules(s, out, &mut j);
     for v in &out.violations {
         // A receiver that dropped SACKed data owes no ACK for it.
         if v.rule == "ack-delay" && reneged.contains(&v.sender) {
@@ -2603,5 +2725,119 @@ mod tests {
         // Control: the same octet in an open window is owed an ACK.
         let found = rules(&s, &outcome(&s, wire(7_582), log));
         assert!(found.contains(&"ts-wrap-stall"), "{found:?}");
+    }
+
+    /// `ev` with a `TSopt` (`TSval`, `TSecr`).
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::many_single_char_names,
+        reason = "every field of a test segment"
+    )]
+    fn ev_ts(
+        s: &Scenario,
+        at: i64,
+        d: Direction,
+        sent: bool,
+        seq: u32,
+        ack: u32,
+        flags: u8,
+        len: usize,
+        ts: (u32, u32),
+    ) -> crate::monitor::Event {
+        let mut e = ev(s, at, d, sent, seq, ack, flags, len, &[]);
+        let f = wire::parse(&e.frame).unwrap();
+        let Packet::Ip(ip) = f.packet else { panic!() };
+        let Transport::Tcp(t) = ip.transport else {
+            panic!()
+        };
+        let mut options = vec![1, 1, 8, 10];
+        options.extend_from_slice(&ts.0.to_be_bytes());
+        options.extend_from_slice(&ts.1.to_be_bytes());
+        let seg = super::super::frames::Seg {
+            sport: t.sport,
+            dport: t.dport,
+            seq,
+            ack,
+            flags,
+            window: 60_000,
+            payload: vec![0; len],
+            options,
+        };
+        let tcp = super::super::frames::tcp(ip.src, ip.dst, &seg);
+        let p = super::super::frames::ip_packet(
+            ip.src,
+            ip.dst,
+            6,
+            &tcp,
+            super::super::frames::Ip4::default(),
+        );
+        e.frame = super::super::frames::ethernet([2; 6], [4; 6], &p);
+        e
+    }
+
+    #[test]
+    fn data_taken_without_its_tsopt_or_from_overlapping_ipv6_fragments_is_found() {
+        // Round 13: the peer's 100 octets at 1001 reach the stack under
+        // test without TSopt (the link took it off); the stack
+        // acknowledges them with no other copy: RFC 7323 3.2 says drop.
+        let mut s = plain();
+        s.conns[0].extra.ts_strip = Some(2);
+        let (o, i, a, sa) = (
+            Direction::Out,
+            Direction::In,
+            flag::ACK,
+            flag::SYN | flag::ACK,
+        );
+        let handshake = |s: &Scenario| {
+            vec![
+                ev_ts(s, 0, o, true, 99, 0, flag::SYN, 0, (1, 0)),
+                ev_ts(s, 1, i, false, 1000, 100, sa, 0, (5, 1)),
+                ev_ts(s, 2, o, true, 100, 1001, a, 0, (2, 5)),
+            ]
+        };
+        let stripped = ev(&s, 10, i, false, 1001, 100, a, 100, &[]);
+        let mut events = handshake(&s);
+        events.push(stripped.clone());
+        events.push(ev_ts(&s, 20, o, true, 100, 1101, a, 0, (3, 5)));
+        let out = outcome(&s, events, EdgeLog::default());
+        assert!(
+            rules(&s, &out).contains(&"ts-missing-taken"),
+            "{:?}",
+            rules(&s, &out)
+        );
+        // Control: a copy with TSopt arrived first.
+        let mut events = handshake(&s);
+        events.push(stripped);
+        events.push(ev_ts(&s, 15, i, false, 1001, 100, a, 100, (6, 2)));
+        events.push(ev_ts(&s, 20, o, true, 100, 1101, a, 0, (3, 6)));
+        let out = outcome(&s, events, EdgeLog::default());
+        assert!(
+            !rules(&s, &out).contains(&"ts-missing-taken"),
+            "{:?}",
+            rules(&s, &out)
+        );
+        // An IPv6 datagram of overlapping fragments (the log shows the
+        // segment whole), acknowledged: RFC 5722 4 says discard it.
+        let mut s = plain();
+        s.conns[0].extra.ts_strip = None;
+        let log = EdgeLog {
+            overlap6: vec![(10, 1001, 1101)],
+            ..EdgeLog::default()
+        };
+        let events = vec![
+            ev(&s, 0, o, true, 99, 0, flag::SYN, 0, &[]),
+            ev(&s, 1, i, false, 1000, 100, sa, 0, &[]),
+            ev(&s, 2, o, true, 100, 1001, a, 0, &[]),
+            ev(&s, 10, i, false, 1001, 100, a, 100, &[]),
+            ev(&s, 20, o, true, 100, 1101, a, 0, &[]),
+        ];
+        let out = outcome(&s, events.clone(), log);
+        assert!(
+            rules(&s, &out).contains(&"fragment-overlap6-taken"),
+            "{:?}",
+            rules(&s, &out)
+        );
+        let out = outcome(&s, events, EdgeLog::default());
+        assert!(!rules(&s, &out).contains(&"fragment-overlap6-taken"));
     }
 }
