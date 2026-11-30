@@ -55,6 +55,8 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hest, hout, hnoEntry⟩ := hcase
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
+  have hfk : TcpLayerTopDataGeneralGoTakesText.FinKept c sg :=
+    TcpLayerTopDataGeneralGoTakesText.FinKept.of_established hest
   have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   obtain ⟨hseg, hbytes, _, _⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep

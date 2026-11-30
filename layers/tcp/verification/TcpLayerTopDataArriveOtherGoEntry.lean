@@ -61,7 +61,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨hk, hverdCase, hadv, hent⟩ := hcase
+  obtain ⟨hk, hfk, hverdCase, hadv, hent⟩ := hcase
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hk.textIss
   have ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state := hk.takesText
   have hft : HasFourTuple c.state := ht.hasFourTuple
@@ -110,7 +110,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at tView
   have tState2' : c2.state = c.state :=
     TcpLayerTopDataGeneralGoTakesText.ack_go_state_kept (bufLaw laws) (runsLaw laws) env ht hgo
-      hlift hk.finKept
+      hlift hfk
   have tStateC : c'.state = c.state := tState.trans tState2'
   have tCong : c'.congestion = c2.congestion := tView.2.2.2.2.1
   have tCc : c'.cc = c2.cc := tView.2.2.2.2.2.1

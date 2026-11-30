@@ -549,6 +549,34 @@ theorem adv_short_of_fin_state_flags {a : Agreed} {p : List Event} {x : Rx} {at'
   · rw [hwait, hpeer]; simp
   · rw [hclosing, hpeer]; simp
 
+/-- **The state flags after an advancing ACK that covers our FIN** (RFC 9293 section 3.10.7.4,
+FIN-WAIT-1 STATE: "if the FIN segment is now acknowledged, then enter FIN-WAIT-2"): with our FIN
+at `at'` in the log and the ACK one past it, no peer FIN and the log not LAST-ACK, the log after
+`.received x` is neither TIME-WAIT, CLOSING nor LAST-ACK and has our FIN acknowledged. -/
+theorem adv_fin_acked_state_flags {a : Agreed} {p : List Event} {x : Rx} {at' ack : Nat}
+    (hno_syn : x.seg.header.flags.syn = false)
+    (hpeer_eq : peerFinSeq a (p ++ [.received x]) = peerFinSeq a p)
+    (hpeer : (peerFinSeq a p).isSome = false)
+    (hlast_old : lastAck a p = false)
+    (hofin : ourFinSeq p = some (UInt32.ofNat at'))
+    (hnew : (sndState a (p ++ [.received x])).una = UInt32.ofNat ack)
+    (hgt : at' < ack) (hle : ack ≤ at' + 1) :
+    timeWait a (p ++ [.received x]) = false ∧ closing a (p ++ [.received x]) = false ∧
+      lastAck a (p ++ [.received x]) = false ∧ ourFinAcked a (p ++ [.received x]) = true := by
+  obtain ⟨hfin_acked, hlast, hwait, hclosing⟩ :=
+    TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin a p x hno_syn hpeer_eq
+  have hofa : ourFinAcked a (p ++ [.received x]) = true := by
+    rw [hfin_acked, hofin, hnew]
+    show lt32 (UInt32.ofNat at') (UInt32.ofNat ack) = true
+    rw [TcpLayerArrive.lt32_nat]
+    simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+    have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+    rw [h32]
+    omega
+  refine ⟨?_, ?_, hlast.trans hlast_old, hofa⟩
+  · rw [hwait, hpeer]; simp
+  · rw [hclosing, hpeer]; simp
+
 /-- `urgent_sync` of the processed row of an advancing ACK, given the acknowledged stream
 offset of the old log (`hold_off`: SND.UNA - ISS - 1, 0 while SND.UNA = ISS, our FIN, if
 sent, not acknowledged). The run clears the urgent flag exactly when the ACK reaches SND.UP
@@ -956,9 +984,10 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
-  have t_st0 : c'.state = c.state := t_st.trans
-    (TcpLayerTopDataGeneralGoTakesText.ack_go_state_kept (bufLaw laws) (runsLaw laws) env
-      hest.takesText hgo hlift hest.finKept)
+  have t_stA : c'.state = TcpLayerTopDataGeneralGoTakesText.ackedState c ack :=
+    t_st.trans (TcpLayerTopDataGeneralGoTakesText.ack_go_state (bufLaw laws) (runsLaw laws) env hest.takesText hgo hlift)
+  have ht' : TcpLayerTopDataGeneralGoTakesText.TakesText c'.state := by
+    rw [t_stA]; exact TcpLayerTopDataGeneralGoTakesText.takesText_ackedState hest.takesText
   have k_now : c'.now = c.now := t_now.trans a_now
   have k_una : c'.send.una = ack := by rw [t_send]; exact a_una'
   have k_iss : c'.send.iss = c.send.iss := by rw [t_send]; exact a_iss
@@ -1124,7 +1153,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   obtain ⟨-, o_ours, o_fin, o_bytes, -⟩ :=
     TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
   have k_sfin : c'.send.fin = c.send.fin := by rw [t_send]; exact a_sfin
-  have hft' : HasFourTuple c'.state := by rw [t_st0]; exact hest.hasFourTuple
+  have hft' : HasFourTuple c'.state := ht'.hasFourTuple
   have hSettings := t_settings
   simp only [receiveSettings, Prod.mk.injEq] at hSettings
   obtain ⟨hNagle, hCubic, hR2, hUserTimeout, hKeepAlive, hReports, hTos, hHop, hOpened⟩ :=
@@ -1135,7 +1164,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         rcases List.mem_cons.mp he with h | h
         · exact Or.inl ⟨x, m, h⟩
         · exact TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (hes e h))
-      hft hft' (by rw [t_st0]; rcases hest.1 with he | he <;> rw [he] <;> intro hh <;> cases hh) (by rw [t_st0]; rcases hest.1 with he | he <;> rw [he] <;> intro hh <;> cases hh)
+      hft hft' (by rcases ht' with e | e | e <;> rw [e] <;> intro hh <;> cases hh) (by rcases ht' with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
       hNagle hCubic hR2 hUserTimeout hKeepAlive hReports hTos hHop hOpened
       (by rw [t_agr]) k_sfin
   obtain ⟨o_rs, o_pfin, o_rd, o_ro, o_po, o_ab, o_up, o_sa, o_pss, o_tw, o_cl, o_la, o_ofa⟩ :=
@@ -1203,7 +1232,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       hest_old t_est' hes2 hes2_rtt htime ?_ ?_ ?_
     · have h := hrto.1
       dsimp only [Fld.holds] at h
-      exact (h (by rw [t_st0]; exact hest.hasFourTuple)).1
+      exact (h (ht'.hasFourTuple)).1
     · intro _ hlt t0 r0 hls
       rw [k_una] at hls
       rw [k_una, k_max] at hlt
@@ -1258,7 +1287,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         rw [k_iss, k_una]; exact Nat.lt_trans hsa hadv
       have r_flight : c'.send.max.val - c'.send.una.val ≤ 1073741826 := by
         rw [k_una, k_max]; exact flight_after hadv env.flight_le
-      have r_tw : c'.state ≠ .TimeWait := by rw [t_st0]; exact hest.takesText.ne_timeWait
+      have r_tw : c'.state ≠ .TimeWait := ht'.ne_timeWait
       have r_ack : x.seg.header.flags.ack = true := by rw [hx]; exact hack
       have r_since : c'.retrans.una_since.val = x.t := by rw [t_retrans, p_us, hx]; rfl
       have r_r1 : c'.retrans.r1_advised = false := by rw [t_retrans]; exact p_r1
@@ -1321,12 +1350,13 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       hsa hadv hrange.2 hnew hes k_iss (by rw [t_cold]; exact a_urg) (by rw [t_cold]; exact a_uact)
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
-    have hrow : ∀ p, p ∉ advRowChanged → p.Same c c' := by
-      intro p hp
+    have hrow' : ∀ p, p ∉ advRowChanged → p ≠ .state → p.Same c c' := by
+      intro p hp hps
       cases p
       all_goals first
         | exact (hp (by decide)).elim
-        | simp only [TcpLayerTopFrame.Part.Same, t_st0, t_ends, k_now, t_agr, k_iss, k_max,
+        | exact (hps rfl).elim
+        | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
             k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
             hReports, hTos, hHop, hOpened, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
@@ -1356,24 +1386,19 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         exact fun _ => h_early_above
       case listen_sync =>
         intro state
-        rw [t_st0] at state
-        rcases hest.1 with he | he <;> rw [he] at state <;> cases state
+        rcases ht' with e | e | e <;> rw [e] at state <;> cases state
       case syn_sent_syns =>
         intro state
-        rw [t_st0] at state
-        rcases hest.1 with he | he <;> rw [he] at state <;> cases state
+        rcases ht' with e | e | e <;> rw [e] at state <;> cases state
       case syn_recv_passive =>
         intro state
-        rw [t_st0] at state
-        rcases hest.1 with he | he <;> rw [he] at state <;> cases state
+        rcases ht' with e | e | e <;> rw [e] at state <;> cases state
       case syn_recv_reopened =>
         intro state
-        rw [t_st0] at state
-        rcases hest.1 with he | he <;> rw [he] at state <;> cases state
+        rcases ht' with e | e | e <;> rw [e] at state <;> cases state
       case syn_recv_listen_carried =>
         intro state
-        rw [t_st0] at state
-        rcases hest.1 with he | he <;> rw [he] at state <;> cases state
+        rcases ht' with e | e | e <;> rw [e] at state <;> cases state
       case syn_unacked_no_text =>
         intro _ h _
         exact (hsyn_acked h).elim
@@ -1382,8 +1407,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         exact (hsyn_acked h).elim
       case tw_una_max =>
         intro state
-        rw [t_st0] at state
-        rcases hest.1 with he | he <;> rw [he] at state <;> cases state
+        rcases ht' with e | e | e <;> rw [e] at state <;> cases state
       case unsent_syn_no_syns =>
         intro _ h
         exfalso
@@ -1455,14 +1479,13 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           (match c'.state with | .Listen => true | _ => false)
         have hl1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
           tcpEndpointConfig (entries inc.log) x m hact_x hno_syn hmatch0.not_ended).2.2.2.2.2.2.2.2.2.1
-        rw [hentries, listening_react _ _ hes, hl1, hmatch0.listening_eq, t_st0]
-        rcases hest.1 with he | he <;> simp [he]
+        rw [hentries, listening_react _ _ hes, hl1, hmatch0.listening_eq]
+        rcases hest.1 with he | he <;> rcases ht' with e | e | e <;> simp [he, e]
       case phase_eq =>
         change phase inc'.agreed inc'.proto = rowPhase c'
         rw [hproto, hagreed, phase_cwnd _ _ _ hws, hph1]
         unfold rowPhase
-        rw [t_st0]
-        rcases hest.1 with he | he <;> simp [he]
+        rcases ht' with e | e | e <;> simp [e]
       case rcv_sync =>
         change HasFourTuple c'.state → c'.state ≠ .SynSent →
           TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt (runsLaw laws) c' inc'.agreed inc'.proto
@@ -1559,7 +1582,6 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
             (hmatch0.fin_sent_iff hft).1 at' hf
           obtain ⟨hua, hmx⟩ := TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot
             hcs_nm hmatch0 (Or.inr (Or.inr hfw1)) at' hf
-          have hnotacked : ack.val ≤ at'.val := TcpLayerTopDataGeneralGoTakesText.AdvKept.ack_le_fin hest.finKept hlift hfw1 hf hadv
           have hsnd' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
               (procInc inc (Entry.received x m :: es)) := by
             have h := hsnd
@@ -1571,7 +1593,17 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
             show (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] by
               rw [proto_procInc inc x m []]; exact List.append_nil _] at hnew
           have hdiff : at'.val - ack.val < 2147483648 := fin_gap_small hmx hadv env.flight_le
-          rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_st0, hfw1]
+          by_cases hacked : at'.val < ack.val
+          · -- The ACK covers our FIN: the row and the log are in FIN-WAIT-2.
+            have hfa : TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack = true := by
+              unfold TcpLayerTopDataGeneralGoTakesText.finAckedBy; rw [hf]; simp [hadv, hacked]
+            rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_stA, TcpLayerTopDataGeneralGoTakesText.ackedState_of_acked hfw1 hfa]
+            exact adv_fin_acked_state_flags hno_syn hpeer_eq hpeer
+              (hlast_old.trans (by rw [hfw1])) hofin hnew hacked (by have := hrange.2; omega)
+          have hnotacked : ack.val ≤ at'.val := Nat.le_of_not_lt hacked
+          have hfa : TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack = false := by
+            unfold TcpLayerTopDataGeneralGoTakesText.finAckedBy; rw [hf]; simp [hadv, hacked]
+          rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_stA, TcpLayerTopDataGeneralGoTakesText.ackedState_of_not_acked hfa, hfw1]
           exact adv_short_of_fin_state_flags hno_syn hpeer_eq hpeer
             (hlast_old.trans (by rw [hfw1])) hofin hnew hnotacked hdiff
         have hnofin : ourFinSeq inc.proto = none := by
@@ -1580,7 +1612,12 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           | None => exact Or.inl rfl
           | Queued => exact Or.inr rfl
           | Sent at' => exact absurd ⟨at', hf⟩ hsent
-        rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_st0]
+        have hfa : TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack = false := by
+          unfold TcpLayerTopDataGeneralGoTakesText.finAckedBy
+          cases hf : c.send.fin with
+          | Sent at' => exact absurd ⟨at', hf⟩ hsent
+          | _ => rfl
+        rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_stA, TcpLayerTopDataGeneralGoTakesText.ackedState_of_not_acked hfa]
         refine ⟨?_, ?_, hlast.trans hlast_old, ?_⟩
         · rw [hwait, hpeer]
           rcases hest.1 with he | he <;> simp [he]
@@ -1593,7 +1630,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           connectionLive inc'.agreed (entries inc'.log) inc'.start.isReopened = true ∧
             (c'.state = .SynSent → listens inc'.log = false)
         intro _
-        refine ⟨?_, fun h => absurd (t_st0.symm.trans h) hest.ne_synSent⟩
+        refine ⟨?_, fun h => absurd h ht'.ne_synSent⟩
         have hstart : inc'.start = inc.start := by rw [hinc']; rfl
         rw [hentries, hagreed, hstart, connectionLive_react _ _ _ _ hes,
           TcpLayerTopDataProcSnd.connectionLive_snoc_process_open inc.agreed (entries inc.log)
@@ -1646,7 +1683,35 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         exact hlast_send_rto
       all_goals (apply hfields <;> intro hcontra <;> cases hcontra)
     rw [hid, hinc'] at hrest ⊢
-    exact TcpLayerTopFrame.rowMatchesInc_frame hmatch0 hb advRowChanged hrow advRowKept hlog hrest
+    by_cases hmv : TcpLayerTopFrame.FinAckMove c.state c'.state = true
+    · -- FIN-WAIT-1 to FIN-WAIT-2: the ACK covers our FIN.
+      obtain ⟨hfw1, hfw2⟩ := TcpLayerTopFrame.states_of_finAckMove hmv
+      refine TcpLayerTopFrame.rowMatchesInc_frame_fin hmatch0 hb advRowChanged hrow' hmv
+        advRowKept hlog ?_
+      intro f hf
+      cases hT : f.Touched advRowChanged advRowKept
+      · simp only [TcpLayerTopFrame.Fld.TouchedFin, hT, Bool.false_or] at hf
+        cases f
+        all_goals try exact absurd hf (by decide)
+        all_goals try exact absurd hT (by decide)
+        case fin_in_closing =>
+          intro _
+          rw [k_sfin]
+          exact hmatch0.fin_in_closing (Or.inl hfw1)
+        case syn_recv_not_resumed =>
+          exact TcpLayerTopFrame.Fld.off_holds _ (by rw [hfw2]; rfl)
+      · exact hrest f hT
+    · have hst : c'.state = c.state := by
+        rw [t_stA]
+        unfold TcpLayerTopDataGeneralGoTakesText.ackedState
+        cases hs : c.state <;> cases hf : TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack <;> try rfl
+        rw [t_stA, hs, TcpLayerTopDataGeneralGoTakesText.ackedState_of_acked hs hf] at hmv
+        exact absurd rfl hmv
+      refine TcpLayerTopFrame.rowMatchesInc_frame hmatch0 hb advRowChanged
+        (fun p hp => ?_) advRowKept hlog hrest
+      by_cases hps : p = .state
+      · subst hps; exact hst
+      · exact hrow' p hp hps
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
@@ -1714,7 +1779,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
         c'.state = .Listen := by
     intro hlt
-    have hft' : HasFourTuple c'.state := by rw [t_st0]; exact hest.hasFourTuple
+    have hft' : HasFourTuple c'.state := ht'.hasFourTuple
     have hlt' : c'.send.iss.val < c'.send.max.val := by
       rw [k_iss, k_max]; have := env.una_le_max; omega
     obtain ⟨n_iss, n_una, n_nxt, -⟩ := hsnd hft' hlt'
@@ -1733,7 +1798,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have h_zwp_rto : c'.send.una.val < c'.send.next.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
     intro hlt
-    have hft' : HasFourTuple c'.state := by rw [t_st0]; exact hest.hasFourTuple
+    have hft' : HasFourTuple c'.state := ht'.hasFourTuple
     have hlt' : c'.send.iss.val < c'.send.max.val := by
       rw [k_iss, k_max]; have := env.una_le_max; omega
     obtain ⟨n_iss, n_una, n_nxt, -⟩ := hsnd hft' hlt'
@@ -1769,7 +1834,9 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     live_no_reset := fun _ => t_reset.trans (hRows.live_no_reset at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h))
     live_no_close_report := fun _ => by
       rw [t_rep.1]; exact hRows.live_no_close_report at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h)
-    est_fin_none := fun h => by rw [k_sfin]; exact hRows.est_fin_none at_ c hslot (t_st0.symm.trans h)
+    est_fin_none := fun h => by
+      rw [k_sfin]
+      exact hRows.est_fin_none at_ c hslot (TcpLayerTopDataGeneralGoTakesText.ackedState_eq_established (t_stA.symm.trans h))
     est_recv_fin := fun _ => h_no_recv_fin
     rx_shift_eq := by rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
     retrans_limits_wf := by
@@ -1777,18 +1844,17 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     syn_una_iss_sync := by
       intro _
       refine ⟨fun h => ?_, fun h => (hsyn_acked h).elim⟩
-      rw [t_st0] at h
-      exact absurd h (by rcases hest.1 with he | he <;> rw [he] <;> intro hh <;> rcases hh with hh | hh <;> cases hh)
+      exact absurd h (by rcases ht' with e | e | e <;> rw [e] <;> intro hh <;> rcases hh with hh | hh <;> cases hh)
     ts_offset_sync := fun _ => by
       rw [t_tso, t_ends]
       exact hRows.ts_offset_sync at_ c hslot hft
     receive_shift_sync := fun _ => by
       have h0 := hRows.receive_shift_sync at_ c hslot hft
-      rw [t_st0, t_agr]
-      exact h0
+      rw [t_agr]
+      rcases hest.1 with he | he <;> rcases ht' with e | e | e <;> rw [he] at h0 <;> rw [e] <;>
+        exact h0.trans (by cases c.agreed.scaling <;> rfl)
     pre_sync_clean := by
-      rw [t_st0]
-      rcases hest.1 with he | he <;> rw [he] <;>
+      rcases ht' with e | e | e <;> rw [e] <;>
         exact ⟨(fun hh => by cases hh), (fun hh => by cases hh), (fun hh => by cases hh)⟩
     send_max_le_buf := fun _ => sendSpace
     slot_wf := by
@@ -1815,7 +1881,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       obtain ⟨t, before, floor⟩ := hNB.persist_floor at_ c inc hact oldFinite
       exact ⟨t, by rw [k_now]; exact before, by rw [kept]; exact floor⟩
     persist_at_una := persistWake.clock_mono hclk
-    time_wait_exact := fun tw => absurd (t_st0.symm.trans tw) hest.takesText.ne_timeWait
+    time_wait_exact := fun tw => absurd tw ht'.ne_timeWait
     time_wait_only := fun _ => by
       obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro hh <;> cases hh)
       exact ⟨timeWait.trans a, farFlag.trans b⟩
@@ -1838,7 +1904,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       apply hready
       apply hDue.owed_conn_replies at_ c inc hact
       rwa [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed hin] at hne
-    active_open_syn_due := fun hss => absurd (t_st0.symm.trans hss) hest.ne_synSent
+    active_open_syn_due := fun hss => absurd hss ht'.ne_synSent
     ack_deadline_armed := by
       have h0 := hArm
       rw [hagreed, hinc', hl', hid]
