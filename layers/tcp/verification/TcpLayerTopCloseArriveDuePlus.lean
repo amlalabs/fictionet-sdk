@@ -453,7 +453,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by rw [hsend, huna])),
       old.1.resent_sync.timer_idle (fun f => hstate ▸ f) (congrArg (·.iss) hsend)
         (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsc]) (by rw [hcong])
-        (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h)⟩
+        (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h),
+      TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]

@@ -190,7 +190,9 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
       rw [agreed, log, TcpLayerTopRowRecovery.timerResentPosition_snoc_other _ _ _ _
         (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
         (fun _ _ h => by cases h)])
-      (fun _ => by rw [hproto, agreed, sndState_snoc_closeRequested])⟩
+      (fun _ => by rw [hproto, agreed, sndState_snoc_closeRequested]),
+    TcpLayerTopRowRecovery.DupIdle.of_same h.dup_idle four una smax (Or.inl (by
+      rw [agreed, log, dupAcks_snoc_close]))⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
