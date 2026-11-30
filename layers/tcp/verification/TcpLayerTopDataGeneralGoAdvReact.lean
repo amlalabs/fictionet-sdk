@@ -1169,7 +1169,9 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       karn_settle := fun off cleared act => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
         obtain ⟨r, hr⟩ := hsettle off cleared act
         refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
-        simp [burstEs, hr, optEntry]) }
+        show Entry.rtt x.t r ∈ burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
+        rw [hr]
+        simp [burstEs, optEntry]) }
   · intro e he
     rcases hrestMem e he with ⟨en, hen, ht, rfl⟩ | ⟨n, -, rfl⟩
     · exact reactCall_internal hen ht
