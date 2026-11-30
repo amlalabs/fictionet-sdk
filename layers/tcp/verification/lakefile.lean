@@ -1336,6 +1336,14 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
 
+-- Route 15 of the carried SYN-RECEIVED arrival (crossing SYN,ACK), part 1: the row records.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+
+-- The processed SYN-RECEIVED row's records (route 1).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
+
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
