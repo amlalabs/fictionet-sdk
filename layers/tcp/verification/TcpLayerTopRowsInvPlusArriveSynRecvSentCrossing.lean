@@ -23,7 +23,7 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopRowRecovery
 open TcpLayerTopAgreedSameBase (Same)
 open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc crossingInc_entries crossingInc_proto)
-open TcpLayerTopHandshakeSynRecvCrossingRowFields (Took finalRow RowFacts TsOn)
+open TcpLayerTopHandshakeSynRecvCrossingRowFields (Took finalRow RowFacts)
 
 set_option autoImplicit false
 
@@ -139,8 +139,8 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
 
 /-- **`RowRecovery` across the crossing SYN,ACK.** The arrival is answered, not
 processed; the agreed options it completes read the log alike (`Same`); the row it
-leaves keeps every part the record reads, its Karn marker read only with Timestamps
-still off (`RowFacts.ts_off`). -/
+leaves keeps every part the record reads, its Timestamps and Karn marker included
+(`RowFacts.ts_keep`). -/
 theorem rowRecovery_crossing
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {lwB : PoolProofs.Lawful bR bM}
@@ -156,25 +156,16 @@ theorem rowRecovery_crossing
     (by simp) (by simp) id rfl ?_ id id ?_
     (fun d => ⟨d.1, d.2, d.3, d.4, d.5, d.6⟩) id id rfl
   · intro h hf hoff hact
-    by_cases ton : TsOn row x
-    · have := (RF.ts_on ton).1
-      change k.st = .Off at hoff
-      rw [this] at hoff; cases hoff
-    · obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_off ton
-      exact h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
-        (by change k.kact = true at hact; rw [hk] at hact; exact hact)
+    obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_keep
+    exact h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
+      (by change k.kact = true at hact; rw [hk] at hact; exact hact)
   · intro h hf hoff hact
-    by_cases ton : TsOn row x
-    · have := (RF.ts_on ton).1
-      change k.st = .Off at hoff
-      rw [this] at hoff; cases hoff
-    · obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_off ton
-      exact h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
-        (by change k.kact = true at hact; rw [hk] at hact; exact hact)
+    obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_keep
+    exact h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
+      (by change k.kact = true at hact; rw [hk] at hact; exact hact)
 
 /-- **The path and SACK records across the crossing SYN,ACK.** The row keeps its learned
-path, its network and its scoreboard; the SMSS loses the 12 option octets exactly when
-Timestamps turn on (`RowFacts.ts_on`), which the floor of the path covers; the log gains a
+path, its network, its scoreboard, its SMSS and its Timestamps (`RowFacts.ts_keep`); the log gains a
 non-processed arrival, which keeps the path limit and the SACK history, and the agreed
 options read the history alike (`Same`). -/
 theorem pathSack_crossing
@@ -191,18 +182,12 @@ theorem pathSack_crossing
     (Nat.le_refl _) rfl⟩
   · intro four live far
     have old := path.mss_path four live far
-    have floor := path.path_floor four live
     change k.cmss.val + TcpLayerTopRowPath.rowOptions (finalRow row eff k) ≤ row.send_cold.path_mss.val
     unfold TcpLayerTopRowPath.rowOptions at old ⊢
     change k.cmss.val + (match k.st with | .On => 12 | .Off => 0) ≤ row.send_cold.path_mss.val
-    by_cases ton : TsOn row x
-    · obtain ⟨hst, -, -, -, hcm, -⟩ := RF.ts_on ton
-      rw [hst, hcm]
-      dsimp only
-      omega
-    · obtain ⟨hst, -, -, -, -, hcm⟩ := RF.ts_off ton
-      rw [hst, hcm]
-      exact old
+    obtain ⟨hst, -, -, -, -, hcm⟩ := RF.ts_keep
+    rw [hst, hcm]
+    exact old
   · intro cfg
     rw [crossingInc_proto]
     exact TcpLayerTopRowPath.pathLimit_append_quiet cfg inc.proto [.received x]

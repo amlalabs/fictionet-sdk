@@ -866,12 +866,11 @@ theorem nonProcExtra_of_sr_run {M : Type}
           c.incarnation.challenge.window_ms.val)
     (hgen : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (.None, c'))
-    (hnotCross : ¬ CrossingTimestampOutcome c c' sg arv .None)
     (hact : act = .dropSilent ∨ act = .replyAck)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hrecv : RecvOk net (tcpLocalConfigOf rb key) a (proj tr)
+    (hrecv : act = .dropSilent → RecvOk net (tcpLocalConfigOf rb key) a (proj tr)
       (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
-    (hrow : NonProcRow c c')
+    (hstate' : c'.state = c.state)
     (hwithheld : throttled = true → act = .dropSilent ∧ ceHon = false ∧
       ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
         challenged.incarnation.ack_owed = false) :
@@ -924,7 +923,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
         have hr : arv.segment.header.flags.rst = true := hrs
         simp [rxVerd, rxMissing, rxPawsRej, hr]
         split <;> nofun
-      have haok := syncedAction_of_admitted hrecv hdisc env.phase env.time_wait hv1 hv2 (.inl hrs)
+      have haok := syncedAction_of_admitted (hrecv rfl) hdisc env.phase env.time_wait hv1 hv2 (.inl hrs)
       have hn : x.d.rcvNxt = rxRcvNxt c := rfl
       have ht0 : x.d.throttled = false := hthrF
       have ha0 : x.d.action = .dropSilent := rfl
@@ -956,7 +955,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
         rw [hpos, bind_ok, hpn] at hreset; simpa only [↓reduceIte] using hreset
       obtain ⟨_, htw_c, hpas_c, hact_c⟩ :=
         TcpLayerTopHandshakeSynRecvClassifyAck.reset_syn_recv_spec iR iM eR eM c c' hst hc1
-      have hst' : c'.state = .SynReceived := (show c'.state = c.state from congrArg (·.state) hrow.eq).trans hst
+      have hst' : c'.state = .SynReceived := hstate'.trans hst
       cases hftw : c.reopen.from_tw with
       | true =>
         obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
@@ -1042,7 +1041,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
               bytes sack sack_len ce .None c' hgen hr' hunsent hm' hpass hsyn
             obtain ⟨htwcase, hpascase, _⟩ :=
               TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
-            have hst' : c'.state = .SynReceived := (show c'.state = c.state from congrArg (·.state) hrow.eq).trans hst
+            have hst' : c'.state = .SynReceived := hstate'.trans hst
             cases hftw : c.reopen.from_tw with
             | true =>
               exfalso
@@ -1073,9 +1072,10 @@ theorem nonProcExtra_of_sr_run {M : Type}
                 have hI : c.incarnation.send.iss.val < 2 ^ 62 := by rw [← env.una_iss]; exact hU2
                 obtain ⟨cc, hcc1, hmark⟩ :=
                   TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run iR iM eR eM c sg hst hn hop hI
-                rcases hmark with hsy2 | ⟨owedAck, hackf, haw, hpeer, ⟨ack, hlift, hlo, hhi⟩, hsy2⟩
-                · obtain rfl := ok_inj (hsy1.symm.trans hsy2)
-                  refine nonProcExtra_of_challenge_owe hcc1 ht hwin0 hcnt0 (fun hav rb0 k0 => ?_)
+                have hrec : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true →
+                    ∀ (rb0 : Usize) (k0 : Std.Array U8 32#usize),
+                      challengeAnswered (tcpLocalConfigOf rb0 k0) a (proj tr) x = true := by
+                  intro hav rb0 k0
                   have hact_eq : act = .replyAck := by
                     have hthrF : throttled = false := by
                       cases hth : throttled with
@@ -1091,7 +1091,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
                       have hx : x.seg.header.flags.syn = true := hss
                       have hrst : x.seg.header.flags.rst = false := hrs
                       have hin' : x.d.inWindow = true := hin
-                      have haok := syncedAction_of_admitted hrecv hdisc env.phase env.time_wait
+                      have haok := syncedAction_of_admitted (hrecv rfl) hdisc env.phase env.time_wait
                         hv1 hv2 (.inr hin')
                       have ht0 : x.d.throttled = false := hthrF
                       have ha0 : x.d.action = .dropSilent := rfl
@@ -1099,55 +1099,16 @@ theorem nonProcExtra_of_sr_run {M : Type}
                       simp [SyncedActionOk, env.phase, hrst, hx, hpo, tcpLocalConfigOf, ChallengeOk, ht0, ha0] at haok
                     · rfl
                   exact challengeAnswered_sr_syn rb0 k0 env.phase hpo hact_eq hv1 hv2 hrs hss
-                · exfalso
+                rcases hmark with hsy2 | ⟨owedAck, -, -, -, -, hsy2⟩
+                · obtain rfl := ok_inj (hsy1.symm.trans hsy2)
+                  exact nonProcExtra_of_challenge_owe hcc1 ht hwin0 hcnt0 hrec
+                · -- the run marked the crossing SYN,ACK: it owed the challenge ACK and set the
+                  -- marker, which the extra facts do not read
                   obtain rfl := ok_inj (hsy1.symm.trans hsy2)
-                  obtain ⟨res, hrd, sent, ch, hc1, _, _, hle, hsentAv, _, _⟩ :=
-                    TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM c
-                  obtain rfl := ok_inj (hcc1.symm.trans hrd)
-                  have hb : (if sent then true else c.incarnation.ack_owed) = true :=
-                    (congrArg (fun q : conn.Conn B E => q.incarnation.ack_owed) hc1).symm.trans owedAck
-                  have answer : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true ∨
-                      c.incarnation.ack_owed = true := by
-                    rw [hsentAv] at hb
-                    cases havail : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c
-                    · exact Or.inr (by simpa [havail] using hb)
-                    · exact Or.inl rfl
-                  obtain ⟨hrowC, -, -⟩ := challenge_row (c := crossingMarked c) env.cold env.challenge_le sent ch hle
-                  let X : conn.Conn B E := { crossingMarked c with
-                    incarnation.ack_owed := if sent then true else (crossingMarked c).ack_owed,
-                    incarnation.challenge := ch }
-                  have hite : (if X.incarnation.ack_owed then { X with owes := true } else X) =
-                      { X with owes := true } := by
-                    simp only [show X.incarnation.ack_owed = true from hb, ↓reduceIte]
-                  have hc'_eq : ({ crossingMarked cc with owes := true } : conn.Conn B E) = { X with owes := true } :=
-                    congrArg (fun q => { crossingMarked q with owes := true }) hc1
-                  have markedRow : NonProcRow (crossingMarked c) { crossingMarked cc with owes := true } := by
-                    rw [hc'_eq, ← hite]
-                    exact hrowC
-                  have markedOwes : ({ crossingMarked cc with owes := true } : conn.Conn B E).owes = true ∧
-                      ({ crossingMarked cc with owes := true } : conn.Conn B E).ack_owed = true :=
-                    ⟨rfl, owedAck⟩
-                  exact hnotCross ⟨rfl,
-                    (by
-                      have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
-                        simp [UScalar.val_or, arrive.SYN, arrive.ACK]
-                      have h1 : sg.flags.val.testBit 1 = true := hsyn
-                      have h4 : sg.flags.val.testBit 4 = true := hackf
-                      apply UScalar.eq_of_val_eq; rw [UScalar.val_and, bits]
-                      apply Nat.eq_of_testBit_eq; intro k; rw [Nat.testBit_and]
-                      match k with
-                      | 0 => simp [show (18 : Nat).testBit 0 = false by decide]
-                      | 1 => simp [show (18 : Nat).testBit 1 = true by decide, h1]
-                      | 2 => simp [show (18 : Nat).testBit 2 = false by decide]
-                      | 3 => simp [show (18 : Nat).testBit 3 = false by decide]
-                      | 4 => simp [show (18 : Nat).testBit 4 = true by decide, h4]
-                      | k + 5 =>
-                        have big : 18 < 2 ^ (k + 5) := by
-                          have := Nat.pow_le_pow_right (show 0 < 2 by decide) (show 5 ≤ k + 5 by omega)
-                          omega
-                        simp [Nat.testBit_eq_false_of_lt big]),
-                    hst, haw, hpeer, ⟨ack, hlift, hlo, hhi⟩, Or.inr ⟨hin, answer⟩,
-                    markedRow, markedOwes, hrs, hv1, hv2⟩
+                  have E := nonProcExtra_of_challenge_owe (m := m) hcc1 ht hwin0 hcnt0 hrec
+                  have hak : cc.incarnation.ack_owed = true := owedAck
+                  simp only [hak, ↓reduceIte] at E
+                  exact E
           · have hsyn' : (Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
             have hpost : TcpLayerTopDataGeneralOpenBranch.PostSyn iR iM eR eM c sg c := ⟨hsyn', rfl⟩
             by_cases hack : (Flags.ofNat sg.flags.val).ack = true
@@ -1173,7 +1134,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
                   have hState := (TcpLayerTopHandshakeSynRecvKeepsAwaited.accept_ack_keeps
                     iR iM eR eM opened c2 sg sack sack_len ack step hstep).2 hOpenedState
                   have hst' : c'.state = .SynReceived :=
-                    (show c'.state = c.state from congrArg (·.state) hrow.eq).trans hst
+                    hstate'.trans hst
                   by_cases hg0 : step = .Go
                   · have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
                       change c.send.max.val - c.send.una.val < _

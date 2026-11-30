@@ -1,3 +1,5 @@
+import TcpLayerTopHandshakeSynRecvDuePlusSentDue
+import TcpLayerTopHandshakeSynRecvDuePlusObservers
 import TcpLayerTopRowsInvPlusArriveSynRecvArms
 import TcpLayerTopRowsInvPlusArriveSynSentSteps
 import TcpLayerTopHandshakeSynRecvDuePlusObservers
