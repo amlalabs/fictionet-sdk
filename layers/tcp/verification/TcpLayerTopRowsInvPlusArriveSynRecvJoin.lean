@@ -236,7 +236,7 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 /-- Route 2 (unsent, paced): never reached, a SYN-RECEIVED row holds no pacing timer. -/
 theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : PrepareTotalPlus mem laws config key) :
+    (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -251,7 +251,7 @@ theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
 /-- Route 3 (unsent, held future): never reached, a SYN-RECEIVED row holds no pacing timer. -/
 theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : PrepareTotalPlus mem laws config key) :
+    (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -313,7 +313,7 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
 (`arrive_synRecv_unsent_calm_plus`). -/
 theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : PrepareTotalPlus mem laws config key) :
+    (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -413,8 +413,9 @@ theorem outcomeTakenPlus (goRecords : SynRecvGoRowRecords) :
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast
     hseg_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hsegrel hopen hce' hceOn
     hgen hO hsent hnotCross hdisc
+  have hlastR : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
   have sendMax : row.send.max.val ≤ row.send.iss.val + 1 :=
-    (hRowsPlus.reads hslot (by rw [hcs_nm]; simp)).synrecv_max hsr
+    (hRowsPlus.reads hslot hlastR).synrecv_max hsr
   exact TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_of_outcome_plus F H hR hRowsPlus hNB
     hDue hslot hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast hseg_hdr
     hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hsegrel hopen hce' hceOn hgen hO
@@ -448,8 +449,8 @@ theorem synRecv_due_backoff_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
 is processed. -/
 theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : PrepareTotalPlus mem laws config key)
-    (goRecords : SynRecvGoRowRecords) :
+    (_prepareTotal : PrepareTotalPlus mem laws config key)
+    (_goRecords : SynRecvGoRowRecords) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         ¬ RetransmitDue row (effNow s now)) := by
