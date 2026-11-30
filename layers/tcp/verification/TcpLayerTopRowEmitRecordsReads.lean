@@ -535,12 +535,13 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
           have := c.1
           rw [hseqI, hnext] at this
           exact Nat.lt_irrefl _ this
+        change row'.incarnation.probes_unanswered = 0#u8
         rw [hpost.probes_unanswered_eq]
         split
         · rw [ite_eq_right notBelow]; exact q0
         · exact q0
       · have four' : HasFourTuple row'.state := by
-          change HasFourTuple row'.incarnation.state; rw [sr']; trivial
+          change HasFourTuple row'.state; rw [sr']; trivial
         have hp : phase (Inc.appendOwn inc [.entry (.sent _ _)]).agreed
             (Inc.appendOwn inc [.entry (.sent _ _)]).proto = .synReceived := by
           simpa only [rowPhase, sr'] using C.hrm'.phase_eq
