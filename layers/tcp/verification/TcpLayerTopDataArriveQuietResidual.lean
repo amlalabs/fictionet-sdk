@@ -4255,7 +4255,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     (hrep : TcpSegmentRfc.Rep decoded.options arv.segment.options)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hce : ce = true → arv.ce = true)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hnet : network inc.pair = some net)
     (hloc : m.localAddress = inc.pair.localSocket.address)
     (hdst : arv.segment.header.dstPort = inc.pair.localSocket.port)
@@ -4268,7 +4268,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -4504,7 +4504,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have howed := TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
     (l' := L') (nm' := slotRecordId at_ c') (x := x) (m := m) (es := es)
     (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hun_nx rfl hverd
+    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hun_nx rfl rfl rfl
     hreact_es
   have halive := est_proc_alive_sync
     (l' := L') (x := x) (m := m) (es := es)
@@ -4531,7 +4531,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     hkept _ _ _
   have hres := hfinish (fun f =>
     adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
-      (by simp [Fld.holds, hst']) hcubic f)
+      (by rcases hest.1 with he | he <;> simp [Fld.holds, hst', he]) hcubic f)
   exact hres
 
 #print axioms est_adv_procOut_gen
