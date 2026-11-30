@@ -645,7 +645,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       (bufLaw laws)
       (runsLaw laws) env hmatch0 hseg hsyn hack hgo (Or.inl hest) hfin htk.send htk.congestion htk.ends
       htk.send_cold htk.agreed htk.has_rx_ack_window htk.last_rx_ack_window hiu rfl hnoadv hquietc
-      hrecKept hsentKept false hlatch
+      hrecKept (Or.inl hsentKept) false hlatch
   have hecn' : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     have h0 := TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_quiet_tail (u := u)
@@ -672,7 +672,7 @@ theorem peerFin_est_kept_quiet_procRowOk
     hsnd (by rw [hs0] at hst_sync; exact hst_sync) hrecv'
     hts'
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
-    (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, TcpLayerTopCloseArrivePeerFinResidual.quietReaction_single _ _ _ _⟩))
+    (fun _ _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, TcpLayerTopCloseArrivePeerFinResidual.quietReaction_single _ _ _ _⟩))
     (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
   have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).2.2.2.2.1

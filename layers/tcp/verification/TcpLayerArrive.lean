@@ -841,7 +841,7 @@ theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
 theorem advance_una_frame (x d : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (h : arrive.Conn.advance_una iR iM eR eM x ack stamps = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = ack :=
-  advance_una_inner_frame iR iM eR eM x d ack stamps false h
+  advance_una_inner_frame iR iM eR eM { x with recovery_exit := none } d ack stamps false h
 
 theorem handle_ece_frame (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
@@ -2272,8 +2272,8 @@ theorem sack_entry_refresh (row : conn.Conn B E) (next : U64) :
     simp only [mode, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
       agree _ mode, sackEntryEcn]
 
-private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece : Bool)
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
+private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece ended : Bool)
+    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   unfold arrive.Conn.enter_sack_recovery at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -2288,6 +2288,7 @@ private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece : Bool)
         split at h
         · rw [← ok_inj h]
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           simp only [uncurry_apply_pair] at h
@@ -2369,7 +2370,7 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
       split at enterRun
       · split at enterRun
         · split at enterRun
-          · exact (enter_sack_ack_storage iR iM eR eM full _ _ _ enterRun).trans advanceStorage
+          · exact (enter_sack_ack_storage iR iM eR eM full _ _ _ _ enterRun).trans advanceStorage
           · rw [← ok_inj enterRun]; exact advanceStorage
         · rw [← ok_inj enterRun]; exact advanceStorage
       · rw [← ok_inj enterRun]; exact advanceStorage

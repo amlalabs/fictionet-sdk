@@ -216,6 +216,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpLayerTopInv.QueuedOutputTimer row' s'.clock
   fin_queued_ready : row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max → row'.send_buffer.len = 0#usize →
+    row'.ecn.timer_hold = false →
     RowReadyOrDeferred row'
   unsent_progress : HasFourTuple row'.state →
     row'.state ≠ .SynSent →

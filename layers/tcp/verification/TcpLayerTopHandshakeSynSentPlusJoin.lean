@@ -891,7 +891,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       unacked_retransmit_armed := fun _ _ hlt => absurd hlt (Nat.lt_irrefl _)
       zwp_armed := fun inc _ ha _ _ => ⟨fun _ => Or.inl (rdOf inc ha), fun _ => Or.inl (rdOf inc ha)⟩
       fin_queued_progress := fun inc ha _ => Or.inl (rdOf inc ha)
-      fin_queued_ready := fun inc ha _ _ _ => rdOf inc ha
+      fin_queued_ready := fun inc ha _ _ _ _ => rdOf inc ha
       unsent_progress := fun inc ha _ _ _ _ => Or.inl (rdOf inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -2664,7 +2664,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       omega
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
-    fin_queued_ready := fun _ _ _ => Or.inl hA_owes
+    fin_queued_ready := fun _ _ _ _ => Or.inl hA_owes
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun hh => absurd hmatchA.no_pending_obl hh

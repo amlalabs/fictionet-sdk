@@ -462,7 +462,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
       and_false, Bool.not_true, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
       bind_ok] at hx6
     rw [← ok_inj hx6]
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨fun hle => ?_, fun hgt => ?_, fun hle => ?_, fun active => ?_⟩
   · exact PartialAck.cc_right (PartialAck.cc_right (stepPart hle) (partialRow hle)) hd
   · have hgt' : ack > x1.incarnation.congestion.recover := by
@@ -534,7 +534,7 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
     · have e := left_handshake_edge_cc hy
       have controller := left_handshake_edge_cubic hy
       exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2, controller⟩
-    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : (ack.val ≤ x.congestion.recover.val → PartialAck x x1 acked.val) ∧
       (x.congestion.recover.val < ack.val → FullAck x x1 ack) ∧
@@ -643,7 +643,7 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
-        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry ece = ok afterEntry ∧
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry ece true = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) ∧
       (c2.cc.cubic.epoch_active = true → c.cc.cubic.epoch_active = true) ∧
@@ -694,7 +694,7 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-            incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+            incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
@@ -812,15 +812,16 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       unfold FullAck at hq
       rw [hq.2.2.1]; exact hwfc.1
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
+  rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
   have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
       (entered = self3 ∨
-      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 (b2 && b3) = ok entered ∧
+      (arrive.Conn.enter_sack_recovery iR iM eR eM self3 (b2 && b3) true = ok entered ∧
         TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
           self3 self3.sacked entered.congestion)) ∧
       (entered.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) := by
     have keep (same : entered = self3) : entered.state = self3.state ∧
         entered.send = self3.send ∧ entered.sacked = self3.sacked ∧ (entered = self3 ∨
-          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 (b2 && b3) = ok entered ∧
+          (arrive.Conn.enter_sack_recovery iR iM eR eM self3 (b2 && b3) true = ok entered ∧
             TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
               self3 self3.sacked entered.congestion)) ∧
         (entered.cc.cubic.epoch_active = true → self3.cc.cubic.epoch_active = true) :=
@@ -848,14 +849,14 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
         have frame := take_window_cc h4
         have controller := take_window_cubic h4
-        exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
+        exact ⟨frame,
           (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1, controller⟩
-      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
     have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked ∧ self5.cc = self4.cc := by
       split at h5
       · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1, zwp_acked_cubic h5⟩
-      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
     have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked ∧
@@ -863,8 +864,8 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       split at h6
       · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
         rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
     have final := after_ack_cc hgo
     exact ⟨((e4.1.trans e5.1).trans e6.1).trans final.1,
       final.2.trans (e6.2.2.1.trans (e5.2.1.trans e4.2.1)),

@@ -300,13 +300,16 @@ impl Episode {
     fn sync_models(&mut self) {
         for i in 0..2 {
             let r = self.hosts[i].rows[0].incarnation;
+            let from_tw = self.hosts[i].rows[0].reopen.from_tw;
             let iss = four_tuple(r.state).then_some(r.send.iss);
             if self.models[i].iss != iss {
-                // A row made by `accept_syn` (LISTEN or a TIME-WAIT reopen);
-                // a crossed SYN-SENT row is SYN-RECEIVED with the crossing
-                // awaited, and its spec window is set by the crossed SYN.
+                // A row made by `accept_syn` (LISTEN, opened passively) or a
+                // TIME-WAIT reopen. A SYN-SENT row that took a crossing SYN is
+                // SYN-RECEIVED too, with its crossing marker Settled when the
+                // peer SYN beat our first SYN, but it was opened actively: its
+                // initial WL2 is the peer SYN's ACK field (initialWl2), not ISS.
                 let passive = r.state == State::SynReceived
-                    && r.send_cold.crossing == fictionet_layer_tcp::Crossing::Settled;
+                    && (r.opened == fictionet_layer_tcp::Opened::Passive || from_tw);
                 self.models[i] = Model {
                     iss,
                     passive,

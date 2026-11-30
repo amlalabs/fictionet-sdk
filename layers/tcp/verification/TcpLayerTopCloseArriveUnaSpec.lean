@@ -344,13 +344,13 @@ theorem runs_lost_edge_total {E : Type}
 theorem enter_sack_recovery_no_change {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (ece : Bool) (edge : U64)
+    (row : conn.Conn B E) (ece ended : Bool) (edge : U64)
     (edgeRun : assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok edge)
     (stops : row.incarnation.congestion.recovery ≠ .None ∨
       row.incarnation.send.una.val - 1 < row.incarnation.congestion.recover.val ∨
       row.incarnation.send.max.val ≤ row.incarnation.send.una.val ∨
       edge.val ≤ row.incarnation.send.una.val) :
-    arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok row := by
+    arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok row := by
   unfold arrive.Conn.enter_sack_recovery
   cases recovery : row.incarnation.congestion.recovery with
   | Fast | Timeout =>
@@ -2420,19 +2420,19 @@ private theorem cap_successive_loss_total (row : conn.Conn B E) (previous : cong
 
 /-- The additional SACK pass can enter recovery once the scoreboard marks the first segment lost. -/
 theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
-    (ece : Bool) (maskSound : ColdMaskSound row)
+    (ece ended : Bool) (maskSound : ColdMaskSound row)
     (board : TcpLayerSackInv.SackBoardInv lwE row)
     (floor : seq.CYCLE.val ≤ row.incarnation.send.una.val)
     (ceiling : row.incarnation.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic) :
     ∃ (next : conn.Conn B E) (edge : U64),
       assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok edge ∧
-      arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next ∧
+      arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next ∧
       next = { row with
         incarnation.congestion := next.incarnation.congestion,
         incarnation.cc := next.incarnation.cc, incarnation.send_cold := next.incarnation.send_cold,
         incarnation.cold_mask := next.incarnation.cold_mask, incarnation.resend := next.incarnation.resend,
-        incarnation.ecn := next.incarnation.ecn } ∧
+        incarnation.ecn := next.incarnation.ecn, recovery_exit := next.recovery_exit } ∧
       next.ecn.enabled = row.ecn.enabled ∧ next.ecn.ece_owed = row.ecn.ece_owed ∧
       next.ecn.timer_hold = row.ecn.timer_hold ∧
       CongestionWf next.incarnation.congestion next.incarnation.cc.cubic ∧ ColdMaskSound next ∧
@@ -2471,7 +2471,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
   let stops := old.congestion.recovery ≠ .None ∨ old.send.una.val - 1 < old.congestion.recover.val ∨
     old.send.max.val ≤ old.send.una.val ∨ edge.val ≤ old.send.una.val
   by_cases stopped : stops
-  · exact ⟨row, edge, edgeRun, enter_sack_recovery_no_change iR iM eR eM row ece edge edgeRun stopped,
+  · exact ⟨row, edge, edgeRun, enter_sack_recovery_no_change iR iM eR eM row ece ended edge edgeRun stopped,
       rfl, rfl, rfl, rfl, congestionOk, maskSound, rfl, rfl, fun _ => rfl,
       fun entered => (entered stopped).elim⟩
   have tests : old.congestion.recovery = .None ∧
@@ -2518,8 +2518,17 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     · obtain ⟨t, tr, tv⟩ := seq_min64_total cg.ssthresh old.congestion.ssthresh
       exact ⟨t, by simp only [↓reduceIte, tr, bind_ok], by rw [tv]; exact Nat.min_le_left _ _⟩
   obtain ⟨th0, lowerRun, lowerBound⟩ := lowered
+  let exitRec : Option conn.RecoveryExit :=
+    if ended then some ⟨row.incarnation.congestion.cwnd, row.incarnation.congestion.ssthresh,
+      row.incarnation.congestion.mss⟩ else row.recovery_exit
+  have exitRun : (if ended then ok (some (⟨row.incarnation.congestion.cwnd,
+      row.incarnation.congestion.ssthresh, row.incarnation.congestion.mss⟩ : conn.RecoveryExit))
+      else ok row.recovery_exit) = ok exitRec := by
+    simp only [exitRec]
+    cases ended <;> rfl
   let entered := { row with
-    incarnation.congestion := { cg with ssthresh := th0, cwnd := th0 }, incarnation.cc := cc }
+    incarnation.congestion := { cg with ssthresh := th0, cwnd := th0 }, incarnation.cc := cc,
+    recovery_exit := exitRec }
   obtain ⟨window, th, cappedRun, _, cappedBound, _⟩ := cap_successive_loss_total iR iM eR eM entered
     old.congestion (by change cg.mss.val ≤ 65535; rw [mss]; exact congestionOk.1)
   let capped := { entered with incarnation.congestion.cwnd := window, incarnation.congestion.ssthresh := th }
@@ -2585,8 +2594,8 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
       bind_ok, uncurry_apply_pair, ↓reduceIte]
     rw [previousRun, bind_ok]
     dsimp only [old] at afterLast nonempty edgeRun lost properFlight dataRun startRun recoverRun budgetRun
-    simp only [afterLast, Bool.false_eq_true, ↓reduceIte, nonempty, edgeRun, lost, properFlight, bind_ok,
-      dataRun]
+    simp only [afterLast, Bool.false_eq_true, ↓reduceIte, nonempty, edgeRun, lost, exitRun, properFlight,
+      bind_ok, dataRun]
     refine (congrArg (fun x => Std.bind x _) startRun).trans ?_
     simp only [bind_ok, uncurry_apply_pair]
     refine (congrArg (fun x => Std.bind x _) lowerRun).trans ?_
@@ -2644,13 +2653,13 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
 /-- A successful native SACK check changes the row exactly when the recovery
 point permits a new episode and the first outstanding octet is lost. -/
 theorem enter_sack_recovery_outcome (lwE : PoolProofs.Lawful eR eM)
-    {row next : conn.Conn B E} {ece : Bool}
+    {row next : conn.Conn B E} {ece ended : Bool}
     (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
     (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.congestion row.cc.cubic)
     (uncovered : TcpProtoSpec.SackRecovery.sacked
       (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len) row.send.una.val = false)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next) :
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next) :
     (next ≠ row ↔ row.congestion.recovery = .None ∧
       row.congestion.recover.val ≤ row.send.una.val - 1 ∧ row.send.una.val < row.send.max.val ∧
       TcpLayerScoreboard.isLostKept
@@ -2658,7 +2667,7 @@ theorem enter_sack_recovery_outcome (lwE : PoolProofs.Lawful eR eM)
         row.sacked.dropped.val row.congestion.mss.val row.send.una.val = true) ∧
     (next ≠ row → next.congestion.recovery = .Fast ∧ next.resend = .First) := by
   obtain ⟨out, edge, edgeRun, outRun, _, _, _, _, _, _, _, _, stops, enters⟩ :=
-    enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
+    enter_sack_recovery_total iR iM eR eM lwE row ece ended mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun
   subst out
@@ -2688,11 +2697,11 @@ theorem enter_sack_recovery_outcome (lwE : PoolProofs.Lawful eR eM)
 /-- A native entry into SACK recovery has loss evidence on the retained
 scoreboard even when the first outstanding octet itself is SACKed. -/
 theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
-    {row next : conn.Conn B E} {ece : Bool}
+    {row next : conn.Conn B E} {ece ended : Bool}
     (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
     (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.congestion row.cc.cubic)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next)
     (changed : next ≠ row) :
     row.congestion.recovery = .None ∧ row.congestion.recover.val ≤ row.send.una.val - 1 ∧
       row.send.una.val < row.send.max.val ∧ next.congestion.recovery = .Fast ∧
@@ -2701,7 +2710,7 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
         row.congestion.mss.val row.send.una.val = true ∧
       next.send = row.send ∧ next.congestion.recover.val + 1 = row.send.max.val := by
   obtain ⟨out, edge, edgeRun, outRun, shape, _, _, _, _, _, _, _, stops, enters⟩ :=
-    enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
+    enter_sack_recovery_total iR iM eR eM lwE row ece ended mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun
   subst out
@@ -2730,11 +2739,11 @@ SACK check enters recovery, a budget above one segment is at most half the row's
 (SND.MAX - SND.UNA without the SYN and FIN octets) in `largest_flight_segment` units, rounded
 up, and `largest_flight_segment` is positive. Read from `enter_sack_recovery_total`. -/
 theorem enter_sack_recovery_budget (lwE : PoolProofs.Lawful eR eM)
-    {row next : conn.Conn B E} {ece : Bool}
+    {row next : conn.Conn B E} {ece ended : Bool}
     (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
     (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
     (congestionOk : CongestionWf row.congestion row.cc.cubic)
-    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended = ok next)
     (changed : next ≠ row) :
     1 < next.send_cold.ep_seg_budget.val →
       0 < row.send_cold.largest_flight_segment.val ∧
@@ -2744,7 +2753,7 @@ theorem enter_sack_recovery_budget (lwE : PoolProofs.Lawful eR eM)
         row.send_cold.largest_flight_segment.val - 1) /
           row.send_cold.largest_flight_segment.val) / 2) 1 := by
   obtain ⟨out, edge, _, outRun, _, _, _, _, _, _, _, _, stops, enters⟩ :=
-    enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
+    enter_sack_recovery_total iR iM eR eM lwE row ece ended mask board floor ceiling congestionOk
   rw [run] at outRun
   have eq := TcpLayerArrive.ok_inj outRun
   subst out

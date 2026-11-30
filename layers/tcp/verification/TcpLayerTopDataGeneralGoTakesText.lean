@@ -484,7 +484,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     (∃ (mw : U64) (before : conn.Conn B E),
           mw.val = max c.send.max_window.val (sg.window.val * 2 ^ c.agreed.send_shift.val) ∧
           (do
-            let initialRow := { c with incarnation.send := { c.send with max_window := mw } }
+            let initialRow := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
             let (prepared, _) ← if (sack_len > 0#u8) &&
                 (match c.agreed.sack with | .Off => false | .On => true) then
               do

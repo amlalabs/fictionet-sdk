@@ -1578,10 +1578,10 @@ private theorem arrive_open_sync_total_est_data
           state := s, idle := i8,
           has_rx_ack_window := true, last_rx_ack_window := seg.window,
           agreed := { c.incarnation.agreed with stamps := s1 },
-          send := { c.incarnation.send with max_window := mw, fin := f } } } : conn.Conn Bf Rn) =
+          send := { c.incarnation.send with max_window := mw, fin := f } }, recovery_exit := none } : conn.Conn Bf Rn) =
       { c with incarnation := { c.incarnation with
           has_rx_ack_window := true, last_rx_ack_window := seg.window,
-          send := { c.incarnation.send with max_window := mw } } } := by
+          send := { c.incarnation.send with max_window := mw } }, recovery_exit := none } := by
     intro s i8 s1 f mw hs' hi' hst' hf'; subst hs' hi' hst' hf'; rfl
   dsimp only at hce hceW
   cases hst : c.incarnation.agreed.stamps with
@@ -1613,7 +1613,8 @@ private theorem arrive_open_sync_total_est_data
           incarnation := { c.incarnation with
             has_rx_ack_window := true
             last_rx_ack_window := seg.window
-            send := { c.incarnation.send with max_window := i13 } } }
+            send := { c.incarnation.send with max_window := i13 } },
+          recovery_exit := none }
         obtain ⟨self1, hupd, hself1_eq, -, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1709,7 +1710,8 @@ private theorem arrive_open_sync_total_est_data
             incarnation := { c.incarnation with
               has_rx_ack_window := true
               last_rx_ack_window := seg.window
-              send := { c.incarnation.send with max_window := i13 } } }
+              send := { c.incarnation.send with max_window := i13 } },
+            recovery_exit := none }
           obtain ⟨self1, hupd, hself1_eq, -, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1873,11 +1875,13 @@ private theorem arrive_open_sync_total_est_ack
           TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            (bufLaw laws) (runsLaw laws) cW ack seg.stamps false hcmsW wfTx hsacked issLo hissLim
+            (bufLaw laws) (runsLaw laws) { cW with recovery_exit := none } ack seg.stamps false hcmsW
+            wfTx hsacked issLo hissLim
             issUna huna_lt hack_le (Nat.le_of_lt maxLim) congWf rttCfg rttB hacked_u
         have hadv' : arrive.Conn.advance_una mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack seg.stamps = ok self1 := hadv
+            mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack seg.stamps = ok self1 := by
+          rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq]; exact hadv
         rw [hceW _ _ _ _ i10 hEst.symm hi.symm hst.symm hf.symm, hadv', bind_ok]
         obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveAckSpec.update_window_scaled_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -2002,11 +2006,13 @@ private theorem arrive_open_sync_total_est_ack
             TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              (bufLaw laws) (runsLaw laws) cW ack (some (value, ecr)) false hcmsW wfTx hsacked issLo hissLim
+              (bufLaw laws) (runsLaw laws) { cW with recovery_exit := none } ack (some (value, ecr)) false
+              hcmsW wfTx hsacked issLo hissLim
               issUna huna_lt hack_le (Nat.le_of_lt maxLim) congWf rttCfg rttB hacked_u
           have hadv' : arrive.Conn.advance_una mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-              mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack (some (value, ecr)) = ok self1 := hadv
+              mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack (some (value, ecr)) = ok self1 := by
+            rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq]; exact hadv
           rw [hceW _ _ _ _ i10 hEst.symm hi.symm hst.symm hf.symm, hadv', bind_ok]
           obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveAckSpec.update_window_scaled_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

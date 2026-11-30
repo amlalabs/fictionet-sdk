@@ -217,7 +217,8 @@ def arrive.Conn.accept_ack
                 has_rx_ack_window := true,
                 last_rx_ack_window := seg.window,
                 send := { self.incarnation.send with max_window := i1 }
-            }
+            },
+          recovery_exit := none
       })
   else
     let (s1, b1) ←
@@ -242,7 +243,8 @@ def arrive.Conn.accept_ack
                       state := s,
                       agreed := { self.incarnation.agreed with sack := s1 },
                       send := { self.incarnation.send with max_window := i1 }
-                  }
+                  },
+                recovery_exit := none
             } sack sack_len ((ack = self.incarnation.send.una) &&
             (self.incarnation.congestion.duplicate_acks < 2#u64))
         ok (self2, new_sack1)
@@ -258,7 +260,8 @@ def arrive.Conn.accept_ack
                      state := s,
                      agreed := { self.incarnation.agreed with sack := s1 },
                      send := { self.incarnation.send with max_window := i1 }
-                 }
+                 },
+               recovery_exit := none
            }, false)
     let (e, b2) ←
       match self1.incarnation.agreed.ecn with
@@ -322,6 +325,7 @@ def arrive.Conn.accept_ack
             arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self3 (b2 && b3)
+              (self2.incarnation.send.una < ack)
           else ok self3
         else ok self3
       else ok self3
