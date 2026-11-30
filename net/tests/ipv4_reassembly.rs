@@ -168,3 +168,66 @@ fn the_reassembly_limit_is_independent_of_the_device_mtu() {
     assert!(reassembled_with_limit(1500, 3000, Some(4096)));
     assert!(!reassembled_with_limit(9000, 3000, Some(2048)));
 }
+
+/// DST round 12 (N26), seeds 12013942 (ours>ours) and 12008196 (ours>smol):
+/// on a 9000-octet link the host reports MMS_R 8980 (RFC 1122 3.4) and
+/// advertises an MSS of 8960, but its reassembly holds 8976 data octets
+/// (8980 rounded down to a multiple of eight): a 9000-octet datagram that
+/// a router cut into fragments on its way is dropped, and the TCP segment
+/// it carried is acknowledged only after it is sent again whole. RFC 1122
+/// 3.3.2: the host reassembles datagrams up to EMTU_R; RFC 791 3.2 asks a
+/// multiple of eight of every fragment but the last, not of the datagram.
+#[test]
+fn a_datagram_of_the_full_link_mtu_is_reassembled_whatever_its_length_mod_eight() {
+    // 8976 octets of IP data, a multiple of eight, as the control; 8980, a
+    // 9000-octet datagram.
+    for data in [8976, 8980] {
+        assert_eq!(
+            full_size_reassembled(data),
+            Ok(data - 8),
+            "a datagram of {} octets in 1480-octet fragments on a 9000-octet link",
+            data + 20
+        );
+    }
+}
+
+/// A UDP datagram of `data` octets of IP data to port 5001 of a host on a
+/// bare-IP device of MTU 9000, in fragments of 1480 octets as a
+/// 1500-octet hop cuts it: the length the socket received.
+fn full_size_reassembled(data: usize) -> Result<usize, udp::RecvError> {
+    let rx: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let tx: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let mut device = Bare {
+        rx: rx.clone(),
+        tx,
+        mtu: 9000,
+    };
+    let mut config = Config::new(HardwareAddress::Ip);
+    support::seed_sources(&mut config, 3);
+    let mut iface = Interface::new(config, &mut device, Instant::from_millis(0));
+    iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)).unwrap());
+    let meta = || vec![udp::PacketMetadata::EMPTY; 8];
+    let buffer = || udp::PacketBuffer::new(meta(), vec![0; 16384]);
+    let mut socket = udp::Socket::new(buffer(), buffer());
+    socket.bind(5001).unwrap();
+    let mut set = SocketSet::new(vec![]);
+    let handle = set.add(socket);
+    let payload = data - 8;
+    let mut udp = vec![0x13, 0x89, 0x13, 0x89];
+    udp.extend_from_slice(&((8 + payload) as u16).to_be_bytes());
+    udp.extend_from_slice(&[0, 0]);
+    udp.extend((0..payload).map(|i| i as u8));
+    let total = udp.len();
+    let mut offset = 0;
+    while offset < total {
+        let end = (offset + 1480).min(total);
+        rx.borrow_mut()
+            .push_back(fragment(offset, end < total, &udp[offset..end]));
+        offset = end;
+    }
+    let _ = iface.poll(Instant::from_millis(10), &mut device, &mut set);
+    let _ = iface.poll(Instant::from_millis(11), &mut device, &mut set);
+    set.get_mut::<udp::Socket<'_>>(handle)
+        .recv()
+        .map(|(d, _)| d.len())
+}
