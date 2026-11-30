@@ -658,6 +658,7 @@ structure SynRecvGoLogFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
   settings_sync : Fld.settings_sync.holds lwB lwE l nm row inc
   path_room : Fld.path_room.holds lwB lwE l nm row inc
   our_syns_ws : Fld.our_syns_ws.holds lwB lwE l nm row inc
+  syn_unacked_syn_acks : Fld.syn_unacked_syn_acks.holds lwB lwE l nm row inc
   not_ended : Fld.not_ended.holds lwB lwE l nm row inc
   not_awaiting_rst : Fld.not_awaiting_rst.holds lwB lwE l nm row inc
   not_pending_abort : Fld.not_pending_abort.holds lwB lwE l nm row inc
@@ -827,6 +828,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       tw_una_max := hoff _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl),
       tw_retransmit_clear := hoff _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl),
       unsent_syn_no_syns := hoffA _ rfl, syn_unacked_fin_sent := hoffA _ rfl, syn_unacked_no_text := hoffA _ rfl,
+      syn_unacked_syn_acks := hoffA _ rfl,
       syn_ack_peer_sync := hoffA _ rfl, ecn_setup_syn_ack := hoffA _ rfl,
       syn_probe_unanswered := hoffA _ rfl, crossing_offers := ?_ }
   · change nm ∈ names (toHostLog (l ++ r))
@@ -4104,6 +4106,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | syn_unacked_no_text => exact logf.syn_unacked_no_text
   | early_fin_below_edge => exact hefin
   | syn_unacked_fin_sent => exact logf.syn_unacked_fin_sent
+  | syn_unacked_syn_acks => exact logf.syn_unacked_syn_acks
   | syn_ack_peer_sync => exact logf.syn_ack_peer_sync
   | ecn_setup_syn_ack => exact logf.ecn_setup_syn_ack
   | urgent_sync => exact hurgent

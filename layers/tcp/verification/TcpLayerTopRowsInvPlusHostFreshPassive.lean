@@ -254,6 +254,7 @@ theorem step_fresh_open_passive_plus
       kept_fin_backed := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       rx_urgent_floor := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       agreed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+      syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
       our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
       crossing_offers := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       ts_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft

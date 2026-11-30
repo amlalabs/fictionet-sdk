@@ -324,6 +324,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                     ⟨none, none, .entry ent⟩ rfl]
                 exact hmatch0.syn_recv_listen_carried hsr hop hftw
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
+              syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hproto_eq]; exact hmatch0.syn_unacked_syn_acks hft0 hu0 hns0
               agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
               repair_sack_sync := hmatch0.repair_sack_sync
               live_sync := fun hft => by
@@ -837,6 +838,9 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   hmatch0.early_fin_below_edge (hr_state ▸ hft) (hr_rfin ▸ hrf)
               syn_unacked_fin_sent := fun hft una state => by
                 rw [hr_send]; exact hmatch0.syn_unacked_fin_sent (hr_state ▸ hft) (hr_send ▸ una) (hr_state ▸ state)
+              syn_unacked_syn_acks := fun hft una state hnc => by
+                rw [hproto_eq] at hnc ⊢; rw [hr_agreed]
+                exact hmatch0.syn_unacked_syn_acks (hr_state ▸ hft) (hr_send ▸ una) (hr_state ▸ state) hnc
               syn_unacked_no_text := fun hft una state => by
                 rw [hr_sbuf]; exact hmatch0.syn_unacked_no_text (hr_state ▸ hft) (hr_send ▸ una) (hr_state ▸ state)
               syn_ack_peer_sync := fun hft state una => by

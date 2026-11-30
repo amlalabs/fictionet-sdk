@@ -370,6 +370,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           cases queued
         rx_urgent_floor := fun _ hns => False.elim (hns hr'_st)
         agreed_sync := fun _ hns => False.elim (hns hr'_st)
+        syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
         crossing_offers := fun _ _ hcr => by rw [hinc_proto] at hcr; exact absurd hcr (by decide)
         ts_sync := fun _ hon => by rw [hr'_stamps_off] at hon; cases hon
