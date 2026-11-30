@@ -40,7 +40,7 @@ namespace TcpLayerTopHandshakeSynRecvArmListen
 
 open TcpLayerArrive (ok_inj)
 
-private theorem passive_reset_reports_eq {B E : Type} (row : conn.Conn B E)
+theorem passive_reset_reports_eq {B E : Type} (row : conn.Conn B E)
     (m : U8) (rs : conn.ReopenState) :
     (TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow row m rs).reports =
       if 0 < row.send_buffer.len.val then { row.reports with
@@ -213,10 +213,10 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
           .queueReport (slotRecordId at_ row) x.t (.abandoned abandoned.val)]
         TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
           form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now) := by
-      apply TcpLayerTopHandshakeSynRecvClose.arrive_passive_reset_report_rel hrel hR hRows hNB hDue
+      refine (TcpLayerTopHandshakeSynRecvClose.arrive_passive_reset_report_rel hrel hR hRows hNB hDue
         hslot hcs_nm hm hsr hop htw hx_act reportsNew.1 sendMax reportsNew.2
         (by rw [clock, F.eff_eq]) hxt reportFlag adviceFlag update hb hfits hdisp
-        endOk endPending endSyns rs' cm ⟨hrs1, hrs2⟩ hcm
+        endOk endPending endSyns rs' cm ⟨hrs1, hrs2⟩ hcm ?_ ?_).2
       · rw [clock, ← listenerEq]
         exact hcold
       · rw [clock, ← listenerEq]
