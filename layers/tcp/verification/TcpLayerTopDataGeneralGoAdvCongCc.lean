@@ -529,14 +529,13 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
     have hac := TcpLayerScoreboard.sub0_val hacked
     show acked.val ≤ ack.val - max x.incarnation.send.una.val (x.incarnation.send.iss.val + 1)
     omega
-  -- the octets acknowledged end at our FIN, if sent (the FIN is not in the send buffer)
   have hbytesFin : ∀ at' : U64, x.send.fin = .Sent at' →
       acked.val ≤ at'.val - max x.send.una.val (x.send.iss.val + 1) := by
     intro at' hs
-    have hfa' : fa = at' := by
-      have hs' : x.incarnation.send.fin = .Sent at' := hs
-      rw [hs'] at hfa
-      exact (Prod.mk.inj (ok_inj hfa)).2.symm
+    have hs' : x.incarnation.send.fin = .Sent at' := hs
+    rw [hs'] at hfa
+    simp only [Result.ok.injEq, Prod.mk.injEq] at hfa
+    have hfa' : fa = at' := hfa.2.symm
     subst hfa'
     have e := UScalar.add_equiv x.incarnation.send.iss 1#u64
     rw [hi] at e
@@ -1305,11 +1304,16 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
     rw [hon, ece_bit, hece]; rfl
   have hg : eceGuard c := by
     by_contra hng; exact hnc ⟨hbc, hng⟩
-  have hg1 : self1.send.una = self1.send.iss ∨ self1.send.una.val < self1.ecn.reduced_until.val ∨
-      (TcpLayerTier1.eceDataEnd self1.send).val ≤ self1.ecn.reduced_until.val := by
+  have hg1 : self1.incarnation.send.una.val = self1.incarnation.send.iss.val ∨
+      self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val ∨
+      (TcpLayerTier1.eceDataEnd self1.incarnation.send).val ≤ self1.incarnation.ecn.reduced_until.val := by
+    change self1.send.una.val = self1.send.iss.val ∨ self1.send.una.val < self1.ecn.reduced_until.val ∨
+      (TcpLayerTier1.eceDataEnd self1.send).val ≤ self1.ecn.reduced_until.val
     rw [s1Una, s1Iss, s1EcnField, TcpLayerTier1.eceDataEnd_congr s1Fin s1Max]
     exact hg
-  have hs2eq : self1 = self2 := (TcpLayerTopCloseArriveAckSpec.handle_ece_guard_same_any h2 hg1).symm
+  have hs2eq : self1 = self2 := by
+    obtain ⟨rg, -, rsame⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2
+    exact (hg1.elim (fun e => rsame (UScalar.eq_of_val_eq e)) rg).symm
   subst hs2eq
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self1.incarnation.send.una < ack) && (ack <= self1.incarnation.send.max)) =

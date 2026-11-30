@@ -1377,19 +1377,6 @@ theorem handle_ece_syn_unacked {iR : core.convert.AsRef B (Slice U8)}
     simp only [Bool.or_eq_true, decide_eq_true_eq]
     exact Or.inl (Or.inl hui)) hnoguard
 
-/-- `handle_ece` under its whole guard (our SYN unacknowledged, or inside the reduced window)
-leaves the row as it was (`handle_ece_syn_unacked`, `handle_ece_guard_same`). -/
-theorem handle_ece_guard_same_any {iR : core.convert.AsRef B (Slice U8)}
-    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
-    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d)
-    (hg : x.send.una = x.send.iss ∨ x.send.una.val < x.ecn.reduced_until.val ∨
-      (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) :
-    d = x := by
-  rcases hg with hi | hg
-  · exact handle_ece_syn_unacked h hi
-  · exact handle_ece_guard_same h hg
-
 /-- `handle_ece` moves the retransmission deadline only on a cut at one segment, and
 there it sets the RFC 3168 section 6.1.2 hold (arrive.rs `handle_ece`: `timer_hold = true`
 before `set_retransmit`). -/

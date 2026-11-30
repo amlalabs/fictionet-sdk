@@ -72,7 +72,6 @@ structure EmitTouchedResidual {Bf Rn : Type}
   ts_sync : Fld.holds lwB lwE l' nm row' inc2 .ts_sync
   alive_sync : Fld.holds lwB lwE l' nm row' inc2 .alive_sync
   retrans_sync : Fld.holds lwB lwE l' nm row' inc2 .retrans_sync
-  retrans_timer_ge_lastSend : Fld.holds lwB lwE l' nm row' inc2 .retrans_timer_ge_lastSend
   karn_sync : Fld.holds lwB lwE l' nm row' inc2 .karn_sync
 
 end TouchedFields

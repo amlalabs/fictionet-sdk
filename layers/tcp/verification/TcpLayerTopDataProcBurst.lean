@@ -486,7 +486,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     (hcwnd_ok : emitCwndRed = true →
       let p1 := proj tr ++ [Event.received x]
       ended p1 = false ∧ awaitingRstClose p1 = false ∧ pendingAbort a p1 = false ∧
-      lastAck a p1 = false ∧
+      (lastAck a p1 = true → ourFinAcked a p1 = false) ∧
       ((∃ c pc, optCong = some c ∧ congestionNow tr = some pc ∧ c.cwnd < pc.cwnd ∧
           isRecoveryDeflation a (tr ++ Entry.received x m ::
             (optEntry optRtt (Entry.rtt x.t) ++ optEntry optUrg (fun n => Entry.report x.t (.urgent n)))) = false) ∨
@@ -717,7 +717,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         (by
           rw [hproj4]
           exact eventOk_cwndReduced_of_rx hValid' hend1 hrst1 hab1
-            (fun h => by rw [hla1] at h; cases h))
+            hla1)
         htail4.1 htail4.2.1 htail4.2.2.1 htail4.2.2.2.1 htail4.2.2.2.2.1 htail4.2.2.2.2.2 ?_
       rcases hwhy with ⟨c, pc, hc_opt, hpc, hcw_lt, hndef⟩ | ⟨hece, hecn, hred⟩
       · have htr4_c : tr4 = tr3 ++ [Entry.congestion x.t c] := by simp [tr4, hc_opt]

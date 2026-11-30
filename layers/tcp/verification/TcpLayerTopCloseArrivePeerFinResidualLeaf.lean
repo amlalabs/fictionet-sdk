@@ -1054,7 +1054,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
           exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _
         · have hcong := (hrec.2.1.fw1_syn_cong (Or.inl hfw1) hui).1
           have hmax2 := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hmatch0 hfw1 hui
-          obtain ⟨-, -, -, -, -, -, hkc, hke⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
+          obtain ⟨-, -, -, -, -, -, -, hkc, hke⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
             (runsLaw laws) hgo (Or.inl hfw1) hui env.sacked env.cong env.max_lim env.una_le_max hmax2
             hlift hlo (Nat.le_of_not_lt hadv)
           have hnE : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack := fun hE => by

@@ -283,7 +283,8 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       let cv : CongestionVars :=
         ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩
       ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
-      pendingAbort inc.agreed (proj tr) = false ∧ lastAck inc.agreed (proj tr) = false ∧
+      pendingAbort inc.agreed (proj tr) = false ∧
+      (lastAck inc.agreed (proj tr) = true → ourFinAcked inc.agreed (proj tr) = false) ∧
       (timeWait inc.agreed (proj tr) = false ∨ ∃ p x', proj tr = p ++ [.received x'] ∧ x.t = x'.t) ∧
       let tr1 := tr ++ [Entry.congestion x.t cv]
       ∃ j < tr1.length,
