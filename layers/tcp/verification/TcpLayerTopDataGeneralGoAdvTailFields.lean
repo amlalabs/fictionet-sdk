@@ -60,7 +60,7 @@ theorem adv_tail_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hes : ∀ e ∈ es, ReactEntry e) :
     c'.state = c2.state ∧
