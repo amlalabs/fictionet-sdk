@@ -1133,14 +1133,14 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     unfold established; rw [env.peer_syn, hsynA]; rfl
   obtain ⟨view, sameRtt, -, sameTimer, est2, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
   obtain ⟨-, -, -, -, -, finKept, -⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback lwB lwE env hest hgo hlift hadv view
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨-, vsend, -, -, vcong, -, -, -, -, -, -, -, -, vst, -⟩ := view
   obtain ⟨tagr, tecn, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
   obtain ⟨tc1, tc2, tc3, tc4⟩ := tailEcnCe_cwr c2 sg ce
   rw [← tecn] at tc1 tc2 tc3 tc4
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -1170,7 +1170,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     adv_ecn_walk lwB lwE (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong
       env.rtt_valid env.rtt_bounded env.flight_le env.next_lim env.send_shift
       (by rw [hest]; intro no; cases no) env.iss_le_una hgo hlift hadv range.2
-  have w6 := timing (by rw [est2]; intro no; cases no)
+  have w6 := timing (by rw [est2, hest]; intro no; cases no)
   have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 c' := by
     unfold TcpLayerTopCloseSpec.connRtoU64; rw [sameRtt]
   have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val =
@@ -1238,7 +1238,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2]) finKept
     (hiu.trans_le env.una_le_max)
     ?_ hoff ?_ ?_ ?_ hrto' ?_ (by rw [vsend, iss2])
-    (by rw [vst, est2]; intro impossible; cases impossible) (fun _ => hdeU)
+    (by rw [vst, est2, hest]; intro impossible; cases impossible) (fun _ => hdeU)
     (adv_noNew_of_row hm hft (Or.inl hestL) hnew hquiet hcw)
   · -- ECN-Echo owed
     rw [tc4, hcex, hfl, w1]
