@@ -1194,10 +1194,53 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       omega
   · exact Nat.le_trans old mono
 
+/-- **`RowRecovery.dup_idle` across the emit.** A send is no receipt and no timeout, so the
+count is kept; SND.UNA is kept and SND.MAX does not shrink, so nothing outstanding after the
+send means nothing outstanding before it. -/
+theorem emit_dup_idle (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (h : RowRecovery row inc) :
+    TcpLayerTopRowRecovery.DupIdle row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+  intro _ hidle
+  have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
+      entries inc.log ++ [.sent tx more] := by rw [appendOwn_entries]; rfl
+  have hag : (Inc.appendOwn inc [.entry (.sent tx more)]).agreed = inc.agreed := rfl
+  rw [hag, hent, TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ e => by cases e)
+    (fun _ e => by cases e)]
+  apply h.dup_idle C.hfour
+  have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcur.una
+  have hm := C.hcur.max_val
+  have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
+  have hv := congrArg UScalar.val hidle
+  change row'.incarnation.send.una.val = row'.incarnation.send.max.val at hv
+  rw [hu, hm] at hv
+  apply UScalar.eq_of_val_eq
+  change row.incarnation.send.una.val = row.incarnation.send.max.val
+  omega
+
+/-- **`RowRecovery.limited_sync` across the emit.** `emit_limited_sync_of` with its `idle` input
+from the old row's `dup_idle`: with nothing outstanding no duplicate ACK is counted. -/
+theorem emit_limited_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (h : RowRecovery row inc) :
+    HasFourTuple row'.state →
+    established (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+      (Inc.appendOwn inc [.entry (.sent tx more)]).proto = true →
+    (lossEpisode (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)).1 = none →
+    dupAcks (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) < 3 →
+    limitedSent (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+      (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) ≤
+        row'.send_cold.limited_sent.val :=
+  emit_limited_sync_of C h (fun hi hd => by
+    have z := h.dup_idle C.hfour hi
+    omega)
+
 end Emit
 
 #print axioms emit_newreno_sync
 #print axioms emit_flight_cover
 #print axioms emit_limited_sync_of
+#print axioms emit_dup_idle
+#print axioms emit_limited_sync
 
 end TcpLayerTopRowEmitRecords

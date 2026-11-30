@@ -566,6 +566,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          dup_idle := fx.recovery.dup_idle
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)

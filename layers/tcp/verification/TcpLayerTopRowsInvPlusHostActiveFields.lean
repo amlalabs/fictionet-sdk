@@ -227,6 +227,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed hret'
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by
         change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hent]; rfl)
       resent_sync := TcpLayerTopRowRecovery.ResentSync.of_fresh (Nat.le_of_eq (by
           change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
         (by change row'.send_cold.timer_resent_end.val = 0; rw [hr'_tre]; rfl)

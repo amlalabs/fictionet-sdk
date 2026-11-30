@@ -422,6 +422,10 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, by rw [hlog, List.append_assoc]⟩
+      dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same old.dup_idle id rfl rfl (Or.inl (by
+        rw [hag, hlog, TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
+          (fun _ h => by cases h), TcpProtoSpec.dupAcks_snoc_received, hno_ack, hno_dup]
+        simp))
       resent_sync := old.resent_sync.received_same id rfl rfl rfl rfl Iff.rfl hag hlog
         (fun _ => TcpLayerTopRowRecovery.timerResentPosition_snoc_sent_rst _ _ _ _ _ hq)
         (TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq) (fun _ => by rw [hsnd1]) hno_ack }

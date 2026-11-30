@@ -107,6 +107,9 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   (`RowReads.fast_recover_lt_ru`). -/
   fast_recover_lt_ru : sv.agreed.ecn = conn.Ecn.On → sv.congestion.recovery = .Fast →
     sv.congestion.recover.val < sv.ecn.reduced_until.val
+  /-- No duplicate ACK counted by the TIME-WAIT log (`RowRecovery.dup_idle`, nothing
+  outstanding). -/
+  dup_zero : dupAcks prev.agreed (entries prev.log.dropLast) = 0
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

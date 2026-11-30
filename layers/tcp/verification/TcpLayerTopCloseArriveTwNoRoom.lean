@@ -1792,6 +1792,10 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        rw [hag, hent12, dupAcks_snoc_sent,
+          dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu_rx]
+        exact old.dup_idle h4t huna_max)
       resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
         (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.1)
         (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.2.1)
