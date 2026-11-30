@@ -73,17 +73,64 @@ theorem arriveOblRecords_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 
 /-- An arrival whose every state bumps one row's clock at the old witness: its
 obligation at the witness (`lastRecords_of_bump`). -/
-theorem arriveOblRecords_of_rowBump {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : ArriveOblOver mem config key (RowBumpAt mem laws config key s cs) s l h now b) :
-    ArriveOblRecords mem laws config key s cs l h now b := by
-  refine ArriveOblOver.mono (fun s' l' h' hr => ⟨hr.1, ?_⟩) H
+theorem recordsStep_of_rowBump {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (hr : RowBumpAt mem laws config key s cs s' l' h') :
+    TcpTopRel mem laws config key s' l' h' ∧ RecordsStep mem laws config key s cs s' l' := by
+  refine ⟨hr.1, ?_⟩
   obtain ⟨-, reads, rows, notBefore, due, count, at_, row, x, slot, le, other, atRow⟩ := hr
   refine ⟨cs, reads, rows, notBefore, due, fun hold => ?_⟩
   refine recordsInv_step hold count other (fun _ _ => rfl) slot atRow (fun old => ?_)
   have hid : slotRecordId at_ ({ row with now := x } : conn.Conn Bf Rn) = slotRecordId at_ row := rfl
   rw [hid]
   exact TcpLayerTopRowsInvPlusSteps.lastRecords_of_bump x le old
+
+theorem arriveOblRecords_of_rowBump {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : ArriveOblOver mem config key (RowBumpAt mem laws config key s cs) s l h now b) :
+    ArriveOblRecords mem laws config key s cs l h now b :=
+  ArriveOblOver.mono (fun _ _ _ hr => recordsStep_of_rowBump hr) H
+
+/-- The taken branch of `ArriveOblOver` at `Rel`: the arrival is answered `Done` and its
+record is taken below. -/
+def TakenOver (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
+    (key : Std.Array U8 32#usize)
+    (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) :
+    Prop :=
+  ∃ s' es, (tcpTakes mem).arrive s now b = ok (.Done, s') ∧ Rel s' (l ++ es) (h ++ [.below b]) ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key) l es
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now)
+
+/-- A taken arrival meets its obligation through the taken branch. -/
+theorem TakenOver.over {Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : TakenOver mem config key Rel s l h now b) : ArriveOblOver mem config key Rel s l h now b := by
+  obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
+  exact ⟨.Done, s', arrived, trivial,
+    Or.inl ⟨es, related, atTime, onTime, (fun held => by cases held), (fun _ up => by cases up)⟩⟩
+
+theorem TakenOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
+    (f : ∀ s l h, Rel s l h → Rel' s l h)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : TakenOver mem config key Rel s l h now b) : TakenOver mem config key Rel' s l h now b := by
+  obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
+  exact ⟨s', es, arrived, f _ _ _ related, atTime, onTime⟩
+
+/-- A taken arrival with its records step at every witness is carried. -/
+theorem TakenOver.plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key s l h)
+    (step : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TakenOver mem config key
+        (fun s' l' h' => TcpTopRel mem laws config key s' l' h' ∧
+          RecordsStep mem laws config key s cs s' l') s l h now b) :
+    TakenOver mem config key (TcpTopInvPlus mem laws config key) s l h now b := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  exact (step cs reads rows notBefore due).mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 records)
 
 /-- **The carried arrival over a kept row table.** An arrival whose `_with` form reads the
 old row table at every witness holds over the carried relation. -/
@@ -2229,7 +2276,10 @@ theorem arrive_transport_listener_zero_mss_records
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs)
     (hrows : RowsInv mem laws config key host cs log)
     (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
-    ArriveOblRecords mem laws config key host cs log events now (.Upward (.Transport proto dg)) := by
+    TakenOver mem config key
+      (fun s' l' h' => TcpTopRel mem laws config key s' l' h' ∧
+        RecordsStep mem laws config key host cs s' l')
+      host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨seg, rawReceive, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
@@ -2417,9 +2467,8 @@ theorem arrive_transport_listener_zero_mss_records
     hreads' hrows_base hnb_base hdue_base
     (show SlotSome mem base slot row from selected) listen (endsLocal.trans localPort) nextClock
     (by simpa only [stepped] using accepts) restore shape cold clear replaced rfl rfl
-  refine ⟨.Done, next, finish (.Row slot) next (takeEq.trans taken), trivial,
-    .inl ⟨[ev], ⟨related, cs, hreads', hrows_next, hnb_next, hdue_next, fun hold => ?_⟩,
-      atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  refine ⟨next, [ev], finish (.Row slot) next (takeEq.trans taken),
+    ⟨related, cs, hreads', hrows_next, hnb_next, hdue_next, fun hold => ?_⟩, atTime, onTime⟩
   exact recordsInv_gone hold replaced.count replaced.other selected replaced.at_row
     (by change ¬ HasFourTuple listener.incarnation.state; rw [hlis_next]; exact id)
     (fun _ _ => rfl)
@@ -2472,10 +2521,10 @@ theorem arrive_transport_listener_zero_mss_plus
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveOblPlus mem laws config key host log events now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
-    arrive_transport_listener_zero_mss_records now proto dg src dst net bytes sy ce input decoded
+    (arrive_transport_listener_zero_mss_records now proto dg src dst net bytes sy ce input decoded
       slot row H.toRel network decode admit find selected listen localPort room rejected synsRead
       inputBytes unicast broadcast sourceValid dispatch offer rst ack syn inputLocal pairNet below
-      finish reads rows notBefore due
+      finish reads rows notBefore due).over
 
 private theorem has_ok_flag (flags flag : U8) :
     ∃ b : Bool, arrive.has flags flag = ok b ∧
@@ -2558,7 +2607,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    ArriveOblOver mem config key (RowBumpAt mem laws config key s cs) s l h now
+    TakenOver mem config key (RowBumpAt mem laws config key s cs) s l h now
       (.Upward (.Transport proto dg)) := by
   have hnot_est : ∀ j rj,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
@@ -2750,7 +2799,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   let t := (tcpHostForm config.receive_bytes key).clock l now
   have hfinish_none : (seg.header.flags.rst = true ∨
       (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧ seg.header.flags.syn = false)) →
-      ArriveOblOver mem config key (RowBumpAt mem laws config key s cs) s l h now
+      TakenOver mem config key (RowBumpAt mem laws config key s cs) s l h now
         (.Upward (.Transport proto dg)) := by
     intro hcase
     have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -2838,9 +2887,9 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ := replace_listen_row_now_with (s := s) (s_a := s2) (s_b := s1)
       at_ eff row hlis ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq rfl
       hcnt2 rfl hother2 hat2 hslot hRel1 hreads1 hrows1 hnb1 hdue1
-    exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[.host he],
+    exact ⟨s2, [.host he], harr,
       ⟨hRel2, hreads1, hrows2, hnb2, hdue2, hcnt2, at_, row, eff, hslot, hrow_now_le, hother2, hat2⟩,
-      hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+      hAt, hOT⟩
   cases hrst : seg.header.flags.rst with
   | true => exact hfinish_none (Or.inl hrst)
   | false =>
@@ -2952,9 +3001,9 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ := replace_listen_row_now_with (s := s) (s_a := s2) (s_b := s2_base)
         at_ eff row hlis rfl rfl rfl rfl rfl rfl rfl rfl rfl hs2_clk hs2_clk
         hcnt2 rfl hother2 hat2 hslot hRel_base hreads1 hrows_base hnb_base hdue_base
-      exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[ev],
+      exact ⟨s2, [ev], harr,
         ⟨hRel2, hreads1, hrows2, hnb2, hdue2, hcnt2, at_, row, eff, hslot, hrow_now_le, hother2, hat2⟩,
-        hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+        hAt, hOT⟩
 
 theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -3016,7 +3065,7 @@ theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     (arrive_transport_listen_non_syn_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
       at_ row hRel hnet_of hdec hsyns hign hfind hslot hlis hnon_syn hnot_full hrec_raw hseg_hdr
       hbytes_eq hloc_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr hreads
-      hrows hnb hdue)
+      hrows hnb hdue).over
 
 theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -3070,10 +3119,11 @@ theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_rowBump H fun _ =>
-    arrive_transport_listen_non_syn_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
+  arriveOblPlus_of_rowBump H fun _ reads rows notBefore due =>
+    (arrive_transport_listen_non_syn_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
       at_ row H.toRel hnet_of hdec hsyns hign hfind hslot hlis hnon_syn hnot_full hrec_raw hseg_hdr
       hbytes_eq hloc_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr
+      reads rows notBefore due).over
 
 /-- The listener selected in storage owns the RFC listening endpoint for this decoded pair. -/
 theorem selected_listener_dispatch_arrive
