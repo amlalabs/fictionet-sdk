@@ -143,6 +143,7 @@ theorem rmi_reports {Bf Rn : Type}
   ecn_setup_syn_ack := h.ecn_setup_syn_ack
   path_room := h.path_room
   early_fin_below_edge := h.early_fin_below_edge
+  syn_sent_edge := h.syn_sent_edge
   syn_ack_ts_stamps := h.syn_ack_ts_stamps
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_syn_acks := h.syn_unacked_syn_acks

@@ -2521,6 +2521,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
     (hbuf : ∃ st, bR.as_ref row.send_buffer.storage = ok st)
     (hring : RingWf lwB row.recv_buffer)
     (hempty : row.state = .SynSent → row.recv_buffer.len.val = 0)
+    (hedge0 : row.state = .SynSent → row.recv.next = seq.CYCLE ∧ row.recv.edge = row.recv.next)
     (hstamps_off : row.state = .SynSent → row.agreed.stamps = .Off)
     (hno_ack_synSent : row.state = .SynSent → b.plan.flags.val.testBit 4 = false)
     (hsyn_bit : tx.seg.header.flags.syn = b.plan.flags.val.testBit 1)
@@ -2574,7 +2575,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
         hno_urg hno_ece hno_cwr hwr hencs
       obtain ⟨_, hws, hsp, hts, _, hece, hcwr, _⟩ := hwf
       have hwin := TcpLayerTopTimersRowEmitInputs.emit_syn_window bR bM eR eM lwB row b len out out'
-        tx.seg ready hspan hbuf hwr hencs hsyn_t hring (hempty hss0)
+        tx.seg ready hspan hbuf hwr hencs hsyn_t hring (hempty hss0) (hedge0 hss0).1 (hedge0 hss0).2
       have hst_off : row.incarnation.agreed.stamps = .Off := hstamps_off hss0
       have htx_ack_f : tx.seg.header.flags.ack = false := hack_bit.trans hack_f
       have hinit : tx.seg.isInitialSyn = true := by

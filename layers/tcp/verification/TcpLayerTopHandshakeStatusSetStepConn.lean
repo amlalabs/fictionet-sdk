@@ -587,6 +587,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         early_fin_below_edge := fun hft hrf => by
           simpa only [hpres.recv, hpres.recv_cold, hst_eq] using
             hrm.early_fin_below_edge (hst_eq ▸ hft) (hpres.recv ▸ hrf)
+        syn_sent_edge := fun hss => by
+          rw [hpres.recv]; exact hrm.syn_sent_edge (hst_eq ▸ hss)
         syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hrm hst_eq (by rw [hpres.agreed]) (by rw [hinc'_proto])
         syn_unacked_fin_sent := fun hft huna hfw => by
           rw [hpres.send]

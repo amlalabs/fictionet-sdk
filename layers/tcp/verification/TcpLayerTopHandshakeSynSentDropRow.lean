@@ -369,6 +369,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         · exact hm.path_room e he t n hpe
         · rw [List.mem_singleton] at he; subst he; rcases hpe with h | h <;> cases h
       early_fin_below_edge := fun h => hm.early_fin_below_edge h
+      syn_sent_edge := hm.syn_sent_edge
       syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_synSent hm hss (by rw [hproto, ourSyns_snoc_rx])
       syn_unacked_fin_sent := fun _ _ h => by
         rcases h with h | h

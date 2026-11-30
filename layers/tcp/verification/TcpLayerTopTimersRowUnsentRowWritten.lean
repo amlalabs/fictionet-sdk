@@ -143,28 +143,21 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     omega
   obtain ⟨n_slot, hn_cnt, hn_lt, hn_row⟩ := hslot
   have hslot_keep : SlotSome mem s' at_ row := ⟨n_slot, hn_cnt, hn_lt, hn_row⟩
-  obtain ⟨preparedRow, ⟨_, _, _, hprep_row⟩, _, _, htext, hno_syn_ack, effective, rowClock, _⟩ :=
+  obtain ⟨preparedRow, ⟨_, _, _, hprep_row⟩, _, _, htext, _, effective, rowClock, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ hRel hprep hsel hRel'
   have preparedEq : preparedRow = row :=
     Option.some.inj (ok_inj (hprep_row.symm.trans hn_row))
   subst preparedRow
   have sentClock : row.now = effNow s' now := rowClock.trans effective.symm
   have hwf := hRows'.slot_wf at_ row hslot_keep
-  obtain ⟨hring_recv, _, _, _, _, _, hsack, _, _, _, _, _, _, _, _, hfour_wf⟩ := hwf
+  obtain ⟨_, _, _, _, _, _, hsack, _, _, _, _, _, _, _, _, hfour_wf⟩ := hwf
   obtain ⟨_, _, _, _, _, hspan, _, _, _, hrsh, _, _, hle_edge, _, _, hedge_lt,
-    _, _, _, _, _, _, _, _, _, hcong, _, _, _, _, _, hmatch_w, _⟩ := hfour_wf hft
-  have hsend_mss_le : ((s'.built.plan.flags &&& arrive.ACK) != 0#u8) = true →
-      (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
-      row.agreed.send_mss.val ≤ 65535 := by
-    intro hack hsyn
-    have hns : row.state ≠ .SynSent := fun hss => hno_syn_ack ⟨hss, hack, hsyn⟩
-    have hag := hmatch_w.agreed_sync hft hns
-    cases hnet : row.ends.network <;> simp [hnet] at hag <;> omega
+    _, _, _, _, _, _, _, _, _, hcong, _, _, _, _, _, _, _⟩ := hfour_wf hft
   obtain ⟨after, hsent, hcore⟩ := TcpLayerTopTimersRowEmit.sent_total_and_core
-    _ _ _ _ (bufLaw laws) (runsLaw laws) row s'.built hd.len
+    _ _ _ _ (runsLaw laws) row s'.built hd.len
     (TcpLayerTopTimersChosen.effNow s' now) hready
-    (hRows'.cold_mask_sound at_ row hslot_keep) hring_recv hsack
-    hspan htext hrsh hedge_lt hle_edge hcong.1 hsend_mss_le
+    (hRows'.cold_mask_sound at_ row hslot_keep) hsack
+    hspan htext hrsh hedge_lt hle_edge hcong.1
   obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ :=
     refused_chosen_row_eq_unsent_chosen mem laws.rows hz hsel hn_row (now := now)
   let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }

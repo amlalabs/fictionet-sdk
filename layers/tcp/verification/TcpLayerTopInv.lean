@@ -2081,6 +2081,9 @@ structure RowMatchesInc {Bf Rn : Type}
     ∀ s, (TcpProtoSpec.ourSyns inc.proto).find? (·.isSynAck) = some s →
       row.state ≠ .SynSent ∧
       (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false)
+  /-- In SYN-SENT RCV.NXT and the right edge are where OPEN put them (`seq.CYCLE`): our SYN
+  carries no ACK, so sending it offers no window that moves the edge (output.rs `sent`). -/
+  syn_sent_edge : row.state = .SynSent → row.recv.next = seq.CYCLE ∧ row.recv.edge = row.recv.next
 
 /-- `syn_ack_ts_stamps` for a row with the old row's state and Timestamps agreement after a
 step that sends no SYN. -/
