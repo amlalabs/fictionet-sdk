@@ -355,10 +355,10 @@ private theorem scLimited_limited (row : conn.Conn B E) (plan : output.Plan) (pm
     · exact Nat.le_refl _
   · have hsub : (core.num.U64.saturating_sub pm row.incarnation.send.una).val =
         pm.val - row.incarnation.send.una.val := by
-      unfold core.num.U64.saturating_sub UScalar.saturating_sub
-      simp only [UScalar.val, BitVec.toNat_ofNat]
-      have : pm.val - row.incarnation.send.una.val < 2 ^ UScalarTy.U64.numBits := by scalar_tac
-      simp only [UScalar.val] at this
+      simp only [core.num.U64.saturating_sub, UScalar.saturating_sub]
+      have ha := pm.hBounds
+      simp only [UScalar.val, BitVec.toNat_ofNat] at *
+      simp only [UScalarTy.numBits] at *
       omega
     rw [if_pos]
     · exact satAdd_val _ _
@@ -897,6 +897,7 @@ theorem sentNew_snoc (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg) :
   unfold sentNew
   rw [TcpLayerUser.prefixes_snoc, List.map_append, List.sum_append]
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+  cases e <;> rfl
 
 private theorem limitedSent_snoc_le (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg) :
     limitedSent a (tr ++ [e]) ≤ limitedSent a tr +
@@ -1034,9 +1035,9 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       have issUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := C.ready.iss_una
       have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
       have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
-      obtain ⟨_, _, una_next, next_max, _, _, _⟩ := hwf
       have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
         hwf.2.2.2.2.2.1
+      obtain ⟨_, _, una_next, next_max, _, _, _⟩ := hwf
       have hissMax : row.incarnation.send.iss.val < row.incarnation.send.max.val := by
         by_contra hge
         have hmi : row.send.max.val = row.send.iss.val := by
@@ -1095,7 +1096,6 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
         have hwe := C.hrm0.written_eq C.hfour
         have hbb := (C.hrm0.send_buf_bytes C.hfour).1
         unfold written at hwe
-        dsimp only at hbb
         unfold textStart at hwe hbb
         change (sendStream (entries inc.log)).length = sentNew inc.agreed (entries inc.log) +
           (max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1) +
