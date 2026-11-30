@@ -886,10 +886,10 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
-      StageKeep c c5 ∧ c'.early = c6.early ∧
+      StageKeep c c5 ∧ c'.early = c6.early ∧ keptPeerFin c' = keptPeerFin c6 ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
-            (keptPeerFin c).toList) samp;
+            (keptPeerFin c6).toList) samp;
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
       let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs;
       let rest : List (CallsEv Msg) :=
@@ -920,7 +920,8 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   have hframe := TcpLayerTopDataGeneralGo.tail_any_frame hcl hncl
   have hearly : c'.early = c6.early := by rw [hframe]
-  refine ⟨c5, c6, h6, hk, hearly, ?_⟩
+  have hkept : keptPeerFin c' = keptPeerFin c6 := by rw [hframe]; rfl
+  refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
   let t := (tcpHostForm config.receive_bytes key).clock l now
   have hrecvx := hx.1
@@ -1221,10 +1222,10 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
-      StageKeep c c5 ∧ c'.early = c6.early ∧
+      StageKeep c c5 ∧ c'.early = c6.early ∧ keptPeerFin c' = keptPeerFin c6 ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
-            (keptPeerFin c).toList) samp;
+            (keptPeerFin c6).toList) samp;
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
       let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs;
       let rest : List (CallsEv Msg) :=
@@ -1238,11 +1239,11 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
-  obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_adv_react_reads
+  obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_adv_react_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hrfin hgeometry history hfin hverd hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch optRtt optCong emitCwndRed hreact rs hrs hstep hoff
-  refine ⟨c5, c6, h6, hk, hearly, ?_⟩
+  refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, hfinal⟩ := hread
   have hst6 : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [hpost.1]; exact hk.2.2.2.1
@@ -1443,10 +1444,10 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
-      StageKeep c c5 ∧ c'.early = c6.early ∧
+      StageKeep c c5 ∧ c'.early = c6.early ∧ keptPeerFin c' = keptPeerFin c6 ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
-            (keptPeerFin c).toList) samp;
+            (keptPeerFin c6).toList) samp;
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
       let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs;
       let rest : List (CallsEv Msg) :=
@@ -1482,19 +1483,19 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
-  obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_adv_react (s' := s') hrel hR hRows hslot
+  obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_adv_react (s' := s') hrel hR hRows hslot
     hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd
     hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hfresh
     optRtt optCong emitCwndRed hreact rs hrs hstep hoff
-  refine ⟨c5, c6, h6, hk, hearly, ?_⟩
+  refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hnp, himp⟩ := hread
   refine ⟨hrecvx, fun hfields hissRow => ?_⟩
   have hx : x = openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-        (keptPeerFin c).toList) samp := by
+        (keptPeerFin c').toList) samp := by
     show _ = openRx c c.now.val bts arv .process (ce && ecnOn c) _ samp
-    rw [hearly]
+    rw [hearly, hkept]
   have hxt : x.t = c.now.val := rfl
   have hrsx : ∀ e ∈ rs, Reaction e ∧ e.time = x.t := hrs
   -- The old log's entries are no later than the row's clock.
