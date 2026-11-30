@@ -231,18 +231,17 @@ private theorem plan_new_zero_of_empty {B E : Type}
     intro r0 counted htx
     unfold output.Conn.plan_new_tx at htx
     split at htx
-    · unfold output.Conn.plan_ecn_hold at htx
-      obtain ⟨mss, _, htx⟩ := bind_ok_inv htx
-      obtain ⟨ts_room, _, htx⟩ := bind_ok_inv htx
-      obtain ⟨retx_room, _, htx⟩ := bind_ok_inv htx
+    · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
       simp only [hf0, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htx
       obtain ⟨b, _, htx⟩ := bind_ok_inv htx
       split at htx
       · obtain ⟨_, _, htx⟩ := bind_ok_inv htx
         have heq := output.Planned.Segment.inj (ok_inj htx)
         rw [← heq]
-      · obtain ⟨b1, _, htx⟩ := bind_ok_inv htx
-        obtain ⟨b2, _, htx⟩ := bind_ok_inv htx
+      · obtain ⟨b2, _, htx⟩ := bind_ok_inv htx
         split at htx
         · obtain ⟨_, _, htx⟩ := bind_ok_inv htx
           have heq := output.Planned.Segment.inj (ok_inj htx)
@@ -441,12 +440,25 @@ private theorem plan_open_zero_of_empty {B E : Type}
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at ho
             unfold output.Conn.plan_first at ho
+            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨u0, hu0, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            split at ho
+            · rename_i hc
+              exfalso
+              obtain ⟨u1, hu1, hu1v⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
+              have hu0' : conn.Conn.unsent bR bM eR eM row = ok u0 := hu0
+              rw [hu1] at hu0'
+              obtain rfl := ok_inj hu0'
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+              have hupos : 0 < u1.val := hc.1.2
+              have hlen0 : row.send_buffer.len.val = 0 := by rw [hempty]; rfl
+              omega
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨hs, he⟩, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨start, avail⟩, hav, ho⟩ := bind_ok_inv ho
             have hav0 : avail = 0#u64 := by
-              dsimp only at hav
               split at hav
               · simp only [lift, bind_ok, hcast] at hav
                 obtain ⟨i2, _, hav⟩ := bind_ok_inv hav
@@ -2884,11 +2896,12 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
           TcpLayerTopInv.QueuedTimerArmed, hframe.owes, hframe.cold_mask, hframe.send,
           hframe.timers, hframe.rtt, hframe.ecn] using
           hold.fin_queued_progress inc ha_old (by rw [← hframe.send]; exact hfin)
-      fin_queued_ready := fun inc0 ha hfin huna hlen => by
+      fin_queued_ready := fun inc0 ha hfin huna hlen hfree => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask] using
           hold.fin_queued_ready inc ha_old (by rw [← hframe.send]; exact hfin)
             (by rw [← hframe.send]; exact huna) (by rw [← hframe.send_buffer]; exact hlen)
+            (by rw [hframe.eq] at hfree; exact hfree)
       unsent_progress := fun inc0 ha hft hns hlen huna => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,

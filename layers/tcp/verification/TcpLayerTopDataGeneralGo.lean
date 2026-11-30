@@ -685,17 +685,33 @@ theorem rx_clauses_congr (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   rw [hr, hu, hc, fin, buffer, early]
   exact ⟨Iff.rfl, Iff.rfl, Iff.rfl⟩
 
-/-- A segment without text at RCV.NXT with URG clear on a row with a retained
-FIN (`KeptFin`): the text stage takes nothing and keeps the retained FIN. -/
+/-- `RcvSyncAt` and `RecvEarlyAt` read of the receiving side only RCV.NXT,
+the window's edge, the FIN flag and IRS, besides the retained FIN marker, the ring
+and the run table: rows that differ in RCV.UP (or the reports, the cold mask,
+the urgent bookkeeping) agree on both. -/
+theorem rx_sync_early_congr (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {r1 r2 : conn.Conn B E} (hn : r1.recv.next = r2.recv.next) (he : r1.recv.edge = r2.recv.edge)
+    (hf : r1.recv.fin = r2.recv.fin) (hi : r1.recv.irs = r2.recv.irs)
+    (fin : r1.recv_cold.early_fin = r2.recv_cold.early_fin)
+    (buffer : r1.recv_buffer = r2.recv_buffer) (early : r1.early = r2.early)
+    (a : Agreed) (p : List Event) :
+    (RcvSyncAt lwE r1 a p ↔ RcvSyncAt lwE r2 a p) ∧
+    (RecvEarlyAt lwB lwE r1 a p ↔ RecvEarlyAt lwB lwE r2 a p) := by
+  unfold RcvSyncAt RecvEarlyAt ringByteAt keptPeerFin
+  rw [hn, he, hf, hi, fin, buffer, early]
+  exact ⟨Iff.rfl, Iff.rfl⟩
+
+/-- A segment without text on a row with a retained FIN (`KeptFin`), URG set
+or clear, at any SEG.SEQ in the window: the text stage takes nothing, runs
+only its urgent step and keeps the retained FIN. -/
 abbrev KeptFinEmpty (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
-  TcpLayerArrive.KeptFin c ∧ (sg.flags &&& arrive.URG) = 0#u8 ∧
-    seq.lift_seq c.recv.next sg.seq = ok c.recv.next ∧ ¬ sg.text > 0#usize
+  TcpLayerArrive.KeptFin c ∧ ¬ sg.text > 0#usize
 
 /-- The receive geometry of an ESTABLISHED row whose receive tail keeps the
 row ESTABLISHED: no retained FIN, or a retained FIN (`KeptFin`) and
 in-order new text, URG set or clear, whose capped take stops before the FIN's
 backing run (`CappedTextBeforeFinRun`), or a retained FIN and a segment
-without text at RCV.NXT with URG clear (`KeptFinEmpty`). -/
+without text, URG set or clear (`KeptFinEmpty`). -/
 abbrev TailGeometry (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
   (¬ TcpLayerArrive.KeptFin c) ∨
@@ -749,27 +765,42 @@ theorem noKeptHistory (cfg : LocalConfig) {c : conn.Conn B E} (h : ¬ TcpLayerAr
   fun k => absurd k h
 
 /-- The text stage for `KeptFinEmpty`: `arrive_text` on the row `c5` the ACK
-check and the ECN steps left (RCV.NXT and the state kept) leaves the row as
-it is (`arrive_text_empty_eq`; RCV.NXT is below the sequence-space limit). -/
-theorem kept_fin_empty_text {c c5 c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+check and the ECN steps left (RCV.NXT and the state kept) runs only its urgent
+step (`arrive_text_empty_open_spec`): the row is `c5` but for RCV.UP, the
+reports, the cold receive state and the cold mask, with the retained FIN
+marker and the deferred bit kept. -/
+theorem kept_fin_empty_text (lwB : PoolProofs.Lawful iR iM)
+    {c c5 c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     (h5recv : c5.recv = c.recv) (h5st : c5.state = .Established)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hfin0 : (sg.flags &&& arrive.FIN) = 0#u8)
+    (ring5 : RingWf lwB c5.recv_buffer) (hrfin : c.recv.fin = false)
     (hempty : KeptFinEmpty c sg)
     (hc6 : arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6) :
-    c6 = c5 := by
-  obtain ⟨-, noUrg, atNext, empty⟩ := hempty
-  have flag : ∀ b : U8, (sg.flags &&& b) = 0#u8 → arrive.has sg.flags b = ok false := by
-    intro b h
-    simp [arrive.has, lift, h]
-  have same := TcpLayerTopDataGeneralPredictedSpec.arrive_text_empty_eq iR iM eR eM c5 sg bytes
-    h5st (flag _ hsyn0) (flag _ hfin0) (flag _ noUrg) (by rw [h5recv]; exact atNext) empty
-  have bounded : ¬ c5.recv.next ≥ seq.LIMIT := by
-    change ¬ seq.LIMIT.val ≤ c5.recv.next.val
-    rw [h5recv]
-    omega
-  rw [ite_eq_right bounded, hc6] at same
-  exact TcpLayerArrive.ok_inj same
+    (if ((sg.flags &&& arrive.URG) != 0#u8) = true then
+      arrive.Conn.note_urgent iR iM eR eM c5 sg c5.recv.next else ok c5) = ok c6 ∧
+    c6 = { c5 with
+      incarnation.recv := { c5.recv with urgent := c6.recv.urgent }
+      reports := c6.reports
+      incarnation.recv_cold := c6.recv_cold
+      incarnation.cold_mask := c6.cold_mask } ∧
+    c6.recv_cold.early_fin = c5.recv_cold.early_fin ∧
+    (c6.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  obtain ⟨-, empty⟩ := hempty
+  have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have bounded5 : c5.recv.next.val < 2 ^ 62 := by rw [h5recv]; omega
+  have fresh5 : c5.recv.fin = false := by rw [h5recv]; exact hrfin
+  obtain ⟨u, stage, run⟩ := TcpLayerTopDataProcText.arrive_text_empty_open_spec lwB c5 sg bytes
+    h5st fresh5 hsyn0 hfin0 ring5 bounded5 empty
+  rw [hc6] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  obtain ⟨u', stage', shape, -, -, -, deferred, -⟩ :=
+    TcpLayerTopDataProcText.arrive_urgent_stage_spec lwB c5 sg ring5 bounded5 fresh5
+  obtain rfl := TcpLayerArrive.ok_inj (stage'.symm.trans stage)
+  refine ⟨stage, shape, ?_, deferred⟩
+  split at stage
+  · exact TcpLayerArrive.note_urgent_early_fin iR iM eR eM c5 _ sg _ stage
+  · rw [← TcpLayerArrive.ok_inj stage]
 
 /-- The ACK check answering `Go`, `heard`, the Timestamps step and the ECN
 steps leave a sound cold mask (`ColdMaskSound`). -/
@@ -1004,25 +1035,42 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     · exfalso
       have h0v : sg.text.val = 0 := by rw [h0]; rfl
       omega
-  · have same6 := kept_fin_empty_text h5recv h5st hle hedge hsyn0 hfin0 third hc6
-    have geometry : TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry lwB lwE c5 c6 := by
-      rw [same6]
-      exact ⟨le_rfl, by rw [h5recv]; exact hle, rfl, rfl, by rw [stageRing]; exact hwf, rfl, rfl, hroom5,
-        by rw [stageRuns, h5recv, stageRing, hmin]; exact hruns,
-        by rw [stageRuns, h5recv]; exact hm.early_above_next hft⟩
+  · -- No text: only the urgent step runs (`kept_fin_empty_text`), URG set or clear.
+    obtain ⟨-, shape, efin, udef⟩ := kept_fin_empty_text lwB h5recv h5st hle hedge hsyn0 hfin0
+      (by rw [stageRing]; exact hwf) hrfin third hc6
+    have n6 : c6.recv.next = c5.recv.next := by rw [shape]
+    have e6 : c6.recv.edge = c5.recv.edge := by rw [shape]
+    have irs6 : c6.recv.irs = c5.recv.irs := by rw [shape]
+    have ring6 : c6.recv_buffer = c5.recv_buffer := by rw [shape]
+    have early6 : c6.early = c5.early := by rw [shape]
+    have ack6 : c6.ack_owed = c5.ack_owed := by rw [shape]
+    have timers6 : c6.timers = c5.timers := by rw [shape]
+    have unackEq : c6.recv.unacknowledged = c5.recv.unacknowledged := by rw [shape]
+    have geometry : TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry lwB lwE c5 c6 :=
+      ⟨Nat.le_of_eq (by rw [n6]), by rw [n6, e6, h5recv]; exact hle, e6, irs6,
+        by rw [ring6, stageRing]; exact hwf, by rw [ring6], by rw [early6],
+        by rw [e6, n6, ring6]; exact hroom5,
+        by rw [early6, n6, e6, ring6, stageRuns, h5recv, stageRing, hmin]; exact hruns,
+        by rw [early6, n6, stageRuns, h5recv]; exact hm.early_above_next hft⟩
     have backed6 : (TcpLayerTopInv.keptPeerFin c6).isSome = true →
         ∃ held ∈ boardOf (lwE.view c6.early.rows) c6.early.len,
           held.2 = c6.recv_cold.early_fin.val := by
       intro _
-      rw [same6, stageRuns, stageFin]
+      rw [early6, efin, stageRuns, stageFin]
       exact hm.kept_fin_backed hft (isSome_of_keptFin hrfin third.1)
     have unack6 : TcpLayerArrive.KeptFin c →
         c6.recv.unacknowledged.val ≤ c5.recv.unacknowledged.val + 1 :=
-      fun _ => by rw [same6]; exact Nat.le_succ _
-    obtain rfl := same6
-    exact ⟨rfl, Nat.le_of_eq (by rw [h5recv]), by rw [h5recv]; exact hle, by rw [h5recv],
-      fun _ => by rw [h5recv], fun _ h => absurd h third.2.2.2, id, rfl, rfl, rfl, rfl, Or.inr rfl,
-      rfl, geometry, backed6, unack6⟩
+      fun _ => by rw [unackEq]; exact Nat.le_succ _
+    refine ⟨?_, Nat.le_of_eq (by rw [n6, h5recv]), by rw [n6, h5recv]; exact hle, by rw [e6, h5recv],
+      fun _ => by rw [n6, h5recv], fun _ h => absurd h third.2, fun h => by rw [ack6]; exact h,
+      by rw [timers6], by rw [timers6], by rw [timers6], by rw [timers6], Or.inr timers6,
+      udef, geometry, backed6, unack6⟩
+    obtain ⟨cm, up, reps, rc, rfl⟩ : ∃ cm up reps rc, c6 = { c5 with
+        incarnation.recv := { c5.recv with urgent := up }
+        reports := reps
+        incarnation.recv_cold := rc
+        incarnation.cold_mask := cm } := ⟨_, _, _, _, shape⟩
+    rfl
 
 end TextStage
 
@@ -1345,15 +1393,24 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           irs6 urgent6 cold6 reports6⟩
     · -- A retained FIN and a segment without text at RCV.NXT: the row stays as it is and the
       -- FIN is queued with the held positions.
-      have same := kept_fin_empty_text h5recv h5st hle hedge hsyn0 hfin0 third hc6
+      have ring5 : RingWf lwB c5.recv_buffer := by rw [stageRing]; exact hwf
+      have bounded5 : c5.recv.next.val < 2 ^ 62 := by rw [h5recv]; exact hB2
+      have fresh5 : c5.recv.fin = false := by rw [h5recv]; exact hrfin
+      obtain ⟨ustage, shape, efin, -⟩ := kept_fin_empty_text lwB h5recv h5st hle hedge hsyn0 hfin0
+        ring5 hrfin third hc6
+      have n6 : c6.recv.next = c5.recv.next := by rw [shape]
+      have e6 : c6.recv.edge = c5.recv.edge := by rw [shape]
+      have f6 : c6.recv.fin = c5.recv.fin := by rw [shape]
+      have ring6 : c6.recv_buffer = c5.recv_buffer := by rw [shape]
+      have early6 : c6.early = c5.early := by rw [shape]
       have kept := third.1
       have someFin : keptPeerFin c = some (UInt32.ofNat c.recv_cold.early_fin.val) := by
         rw [keptPeerFin, ite_eq_left ⟨hrfin, kept.1, kept.2⟩]
-      rw [someFin, same]
+      rw [someFin, early6]
       intro x
       have empty : arv.segment.data = [] := by
         have zero : sg.text.val = 0 := by
-          have noText := third.2.2.2
+          have noText := third.2
           change ¬ 0 < sg.text.val at noText
           omega
         exact List.eq_nil_of_length_eq_zero (by rw [← hseg.text]; exact zero)
@@ -1369,11 +1426,41 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           (fun y => by
             show y ∈ _ ++ [_] ↔ _
             rw [stageRuns, List.mem_append, List.mem_singleton])
-      exact ⟨queueOk, sync,
-        (rx_clauses_congr lwB lwE h5recv h5us h5cons stageFin stageRing stageRuns inc.agreed
-          (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length).2.1.mpr buffer,
-        early, fun h => absurd kept h,
-        TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_kept third.2.1 rfl rfl rfl rfl rfl⟩
+      -- The urgent step moved RCV.UP and the urgent bookkeeping only: the queue, the
+      -- held text and the ring read as on `c5`; the consumed count is the arm's.
+      have consumedAt : c6.recv_cold.urgent_signaled = true →
+          c6.recv_cold.consumed.val = c6.recv.irs.val + 1 + (receivedStream (entries inc.log)).length := by
+        have hbuf := hm.recv_buf_bytes hft hnss
+        have hnext : c.recv.next.val = c.recv.irs.val + 1 + rcvdData inc.agreed inc.proto := by
+          simpa only [hrfin, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] using hbuf.2.1
+        have hrcvd := hbuf.1
+        obtain ⟨u', stage', -, -, -, -, -, -, consOn, consOff, signal, -, -⟩ :=
+          TcpLayerTopDataProcText.arrive_urgent_stage_spec lwB c5 sg ring5 bounded5 fresh5
+        obtain rfl := TcpLayerArrive.ok_inj (stage'.symm.trans ustage)
+        intro signaled
+        rw [irs6, h5recv]
+        by_cases on : ((sg.flags &&& arrive.URG) != 0#u8) = true
+        · rw [consOn on, h5recv, stageRing]
+          omega
+        · have off : ((sg.flags &&& arrive.URG) != 0#u8) = false := Bool.eq_false_iff.mpr on
+          rw [consOff off, h5cons]
+          rw [signal] at signaled
+          simp only [off, Bool.false_and, Bool.false_or] at signaled
+          rw [h5us] at signaled
+          exact hbuf.2.2.1 signaled hrfin
+      have congr6 := rx_sync_early_congr lwB lwE n6 e6 f6 irs6 efin ring6 early6 inc.agreed
+        (inc.proto ++ [.received x])
+      have buffer6 : RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
+          (receivedStream (entries inc.log)).length := by
+        unfold RecvBufAt at buffer ⊢
+        obtain ⟨b1, b2, -, b4⟩ := buffer
+        refine ⟨by rw [ring6, stageRing]; exact b1, by rw [n6, f6, irs6, h5recv]; exact b2,
+          fun signaled _ => consumedAt signaled, ?_⟩
+        rw [ring6, stageRing]
+        exact b4
+      exact ⟨queueOk, congr6.1.mpr sync, buffer6, congr6.2.mpr early, fun h => absurd kept h,
+        TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_stage lwB ring5 bounded5 fresh5 ustage state6
+          irs6 rfl rfl rfl⟩
   intro x
   obtain ⟨hrq, hrcv6, hbuf6, hearly6, hpost, hurgent⟩ := core
   refine ⟨?_, hrcv6, hbuf6, hearly6, hestAll x, hpost, hurgent, frame6, deferred6, geometry6, backed6⟩
@@ -6559,8 +6646,15 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         (Or.inr ⟨by rw [h5recv]; exact hrfin, by rw [h5recv]; exact Nat.le_of_lt hedge⟩)
         hfin' hU5 hc6 h6st
       exact ⟨h6st, a3, a4, a5, a6⟩
-    · obtain rfl := kept_fin_empty_text h5recv h5st hle hedge hsyn0 hfin0 third hc6
-      exact ⟨h5st, id, Or.inl rfl, hU5, fun h => absurd rfl h⟩
+    · obtain ⟨-, shape, -, -⟩ := kept_fin_empty_text lwB h5recv h5st hle hedge hsyn0 hfin0
+        (by rw [stageRing]; exact hwf) hrfin third hc6
+      have st6 : c6.state = c5.state := by rw [shape]
+      have ack6 : c6.ack_owed = c5.ack_owed := by rw [shape]
+      have tack6 : c6.timers.ack = c5.timers.ack := by rw [shape]
+      have unack6 : c6.recv.unacknowledged = c5.recv.unacknowledged := by rw [shape]
+      have next6 : c6.recv.next = c5.recv.next := by rw [shape]
+      exact ⟨st6.trans h5st, fun h => by rw [ack6]; exact h, Or.inl tack6,
+        fun h => by rw [unack6]; exact hU5 (by rw [← tack6]; exact h), fun h => absurd next6 h⟩
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have howes : c6.ack_owed = true → (c6.owes || tailOwes c6 u) = true := by
     intro ha; simp [tailOwes, ha]

@@ -1102,13 +1102,15 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨t, ht, h⟩ := bind_ok_inv h
       obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
+      obtain ⟨r4, hr4, h⟩ := bind_ok_inv h
+      have r4Cases : r4 = .First ∨ r4 = .No := by
+        split at hr4
+        · exact Or.inl (ok_inj hr4).symm
+        · exact Or.inr (ok_inj hr4).symm
       obtain ⟨i5_rto, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain rfl := ok_inj h
       let i6_ret := core.num.U64.saturating_add now i5_rto
-      have ht1_id : t1.idle = row.timers.idle := by
-        split at ht1 <;> (obtain rfl := ok_inj ht1; rw [hm_eq])
       have hi3_eq : i3 = if row.send.una = row.send.iss then self1.send.iss else self1.send.una := by
         have same : before.incarnation.send = row.incarnation.send := rfl
         rw [same] at hi3
@@ -1142,8 +1144,8 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
           omega
       let updated : conn.Conn B E :=
         { self1 with
-          incarnation.resend := .No
-          incarnation.timers := { t1 with retransmit := i6_ret }
+          incarnation.resend := r4
+          incarnation.timers := { self1.timers with retransmit := i6_ret, persist := seq.FAR }
           incarnation.send.next := i3
           incarnation.rtt := t }
       change BurstRowWf lwE now updated ∧
@@ -1178,7 +1180,8 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       have kaFrom : updated.keep_alive_from = row.keep_alive_from := by change self1.keep_alive_from = _; rw [hm_eq]
       have kaOwed : updated.keep_alive_owed = row.keep_alive_owed := by change self1.keep_alive_owed = _; rw [hm_eq]
       have cfgRead : updated.rtt_config = row.rtt_config := by change self1.rtt_config = _; rw [hm_eq]
-      have idleTimerRead : updated.timers.idle = row.timers.idle := ht1_id
+      have idleTimerRead : updated.timers.idle = row.timers.idle := by
+        change self1.timers.idle = _; rw [hm_eq]
       have snd : updated.send = { row.send with next := i3 } := by
         change { self1.send with next := i3 } = _
         rw [hm_eq]
@@ -1256,8 +1259,8 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
         · rw [kaFrom]
           exact hka_le
         · intro _ loss
-          change conn.Resend.No = .Lost at loss
-          cases loss
+          change r4 = .Lost at loss
+          rcases r4Cases with same | same <;> rw [same] at loss <;> cases loss
       · rw [nowRead]
         exact hwf.now_le
       · intro _ cap maximum
@@ -1360,7 +1363,7 @@ private theorem tick_preserves_ft_wf {B E : Type}
             | conn.State.Closing => ok (conn.State.Closing, false)
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          let i3 ← if b5 && (((i2 = 0#u64) || (self2.send.next != self2.send.una)) || b6)
+          let i3 ← if b5 && (((i2 = 0#u64) || (self2.send.max != self2.send.una)) || b6)
             then ok seq.FAR else ok self2.timers.persist
           let t ← conn.Timers.settle { self2.timers with persist := i3, ack := i1 }
           ok { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok row' →

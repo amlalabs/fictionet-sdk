@@ -1244,8 +1244,8 @@ theorem arrive_nonProcess_step_records
         · exact Or.inr (Or.inl hbuf)
         · exact Or.inr (Or.inr (Or.inl hp))
         · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega)))
-      fin_queued_ready := fun hfin huna hlen =>
-        hrow_rd_mono (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen)
+      fin_queued_ready := fun hfin huna hlen hfree =>
+        hrow_rd_mono (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree)
       unsent_progress := fun hft_i hne_ss hpos heq => by
         rcases hDue.unsent_progress at_ row inc hact0 hft_i hne_ss hpos heq with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
@@ -1752,7 +1752,7 @@ theorem openData_classified_step_records
           change segSpec.header.flags.fin = true; rw [hfl]; exact flags_fin_of_u8 sg.flags hfin_u8
         exact peerFinGo (m := m) hrel hR hRows hNB hDue hslot hopen hcs_eq hmatch hrec0 env hco hnow0
           hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm hloc_port hrem_port
-          (fun hr => absurd hr (by simp [arv, dgArrival]))
+          (by simp [arv, dgArrival])
           hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact hgo hrun
           hclk_eq' rfl rfl rfl rfl rfl hrep_s' rfl rfl rfl ecount hother' hat'
     have hb_read : tcpReading.below (downs h) (.record b) =

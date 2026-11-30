@@ -3004,8 +3004,8 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv mem laws s' cs' (l ++ es) :=
     { owed_conn_replies := fun j rj c0 ha hne => hdue.owed_conn_replies j rj c0 (hact_other j rj c0 ha).2 hne
-      fin_queued_ready := fun j rj c0 ha h1 h2 h3 =>
-        hdue.fin_queued_ready j rj c0 (hact_other j rj c0 ha).2 h1 h2 h3
+      fin_queued_ready := fun j rj c0 ha h1 h2 h3 hfree =>
+        hdue.fin_queued_ready j rj c0 (hact_other j rj c0 ha).2 h1 h2 h3 hfree
       active_open_syn_due := fun j rj c0 ha hss hnx => by
         rw [hf_clk]
         exact (hdue.active_open_syn_due j rj c0 (hact_other j rj c0 ha).2 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by omega)⟩)
@@ -4485,7 +4485,7 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
       unacked_retransmit_armed := fun _ outstanding => ?_
       zwp_armed := fun window _ read hasData => ?_
       fin_queued_progress := fun _ queued => ?_
-      fin_queued_ready := fun _ queued matched hasData => ?_
+      fin_queued_ready := fun _ queued matched hasData free => ?_
       unsent_progress := fun _ four notSyn hasData matched => ?_
       pending_reset_tracked := fun pending => ?_ }
   · rw [repliesRead] at pending
@@ -4551,8 +4551,8 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     · exact Or.inr (Or.inr (Or.inl (by rw [rowShape]; exact timer)))
     · exact Or.inr (Or.inr (Or.inr (clockFloor saturated)))
   · apply readyAfter
-    rw [rowShape] at queued matched hasData
-    exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
+    rw [rowShape] at queued matched hasData free
+    exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData free
   · rw [rowShape] at four notSyn hasData matched
     rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
       ready | timer | saturated
