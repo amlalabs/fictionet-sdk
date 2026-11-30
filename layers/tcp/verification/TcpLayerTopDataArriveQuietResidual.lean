@@ -4910,7 +4910,7 @@ the receive's accepted producers cover with the run taken with `ce = false`
 (`TcpLayerTopDataGeneralGo.aogw_ce_untaken`): an advancing ACK that enters no fast
 recovery with no ECN-Echo cut; SEG.ACK = SND.UNA as the third duplicate ACK, as an ACK of nothing
 new keeping the recovery state with no ECN-Echo cut, or as a SACK entry; an ACK below SND.UNA
-keeping the recovery state and the round's send count with no ECN-Echo cut. -/
+keeping the recovery state with no ECN-Echo cut. -/
 abbrev EstZeroWindowSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (_laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
@@ -4925,8 +4925,7 @@ abbrev EstZeroWindowSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
          (¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
               TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
             c2.congestion.recovery ≠ c.congestion.recovery))) ∨
-     (ack.val < c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧
-        c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧ ¬ eceCut c sg))
+     (ack.val < c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧ ¬ eceCut c sg))
 
 /-- The `ProcOut` of an `EstZeroWindowSlice` step, with the premises of
 `DataQuietGoLeafResidual.other_go` (proved in
