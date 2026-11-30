@@ -1103,7 +1103,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
             · obtain ⟨hum, -, -, -, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR
                 hRows hslot hcs_nm hmatch0 e
               rw [hum] at hadv; omega
-          exact peerFin_est_bare_adv_reaction_step hR hcs_nm hmatch0 hrec env hst hiu hseg hsyn hack
+          exact peerFin_est_bare_adv_reaction_step hR hcs_nm hmatch0 hrec env (open_data_state6 hst) hiu hseg hsyn hack
             hgo hlift hadv hhi htkT.send htkT.cong hfour' hrep hsackArg hourFin htime (hsmssCap _)
         · have hrn : rttOf c sg.stamps ack tv = none := by simp [rttOf, hadv]
           obtain ⟨hpc, hpr⟩ :=

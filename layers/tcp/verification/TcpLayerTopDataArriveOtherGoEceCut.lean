@@ -1017,6 +1017,7 @@ theorem est_quiet_cut_step_and_latch_tail
     intro same
     apply hcut.2
     right
+    right
     rw [← same]; exact hdataEnd
   have hrs_eq : rs = Entry.congestion c.now.val
       ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩ ::
