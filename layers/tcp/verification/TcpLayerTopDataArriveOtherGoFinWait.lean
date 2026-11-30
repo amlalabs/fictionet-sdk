@@ -160,11 +160,12 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hfw1, hverdCase, hiu, hadv, hno_ent, hncut⟩ := hcase
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun _ => hiu
+  have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_lt hiu
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hk : AdvKept c sg := by
-    refine ⟨Or.inr hfw1, fun _ => fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩, fun _ => hiu⟩
+    refine ⟨Or.inr hfw1, fun _ => fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩, Or.inl fun _ => hiu⟩
     · rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact absurd hadv hna

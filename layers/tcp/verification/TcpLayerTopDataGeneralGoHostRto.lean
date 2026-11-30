@@ -152,7 +152,7 @@ theorem go_slice_rto_range {B E : Type}
   · have hstate : c.state = .Established ∨ c.state = .FinWait1 :=
       hkf1.adv_state lift hest advancing
     have observation := ((TcpLayerTopDataGeneralGoTakesText.advKept_ack_adv lwB lwE env hgo
-      ⟨hstate, hkf1⟩ lift range synAcked).1 advancing).2
+      ⟨hstate, hkf1⟩ lift range (fun _ => synAcked)).1 synAcked advancing).2
     exact rto_range_of_ack_observation (sg := sg) observation config floor cap
   · rw [(TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 lift range
       advancing).1.1]
