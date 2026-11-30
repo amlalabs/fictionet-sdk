@@ -1442,7 +1442,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         rw [hproto, crossingSyns_cwnd _ _ hws, ourSyns_cwnd _ _ hws, hcrossing, hours]
         exact hmatch0.our_syns_ws
       case syn_ack_ts_stamps =>
-        exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0 hft (by rw [t_st]; intro hh; cases hh)
+        exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0 hft (by rw [t_st]; exact hest.ne_synSent)
           (by rw [t_agr]) (by rw [hproto, ourSyns_cwnd _ _ hws, hours])
       case rx_ack_window_sync =>
         rw [hinc']
