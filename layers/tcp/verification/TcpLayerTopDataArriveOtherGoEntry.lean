@@ -62,6 +62,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hk, hverdCase, hadv, hent⟩ := hcase
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hk.textIss
   have ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state := hk.takesText
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨

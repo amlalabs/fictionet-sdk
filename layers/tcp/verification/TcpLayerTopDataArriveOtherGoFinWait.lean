@@ -71,6 +71,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hst, hverd, geom, hiu, hna, harm⟩ := hcase
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun _ => hiu
   have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce := Or.inl hverd
   have hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true :=
     fun h _ => hce_back h
@@ -82,7 +83,7 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hkf1 : TextAckKept c sg :=
-    textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 hiu (fun a ha => by
+    textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 (fun a ha => by
       rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact hna)
@@ -157,12 +158,13 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hfw1, hverdCase, hiu, hadv, hnacked, hno_ent, hncut⟩ := hcase
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun _ => hiu
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hk : AdvKept c sg := by
-    refine ⟨Or.inr hfw1, fun _ => ⟨hiu, fun a ha => ⟨fun _ _ => ?_, fun h2 => ?_⟩⟩,
-      fun a ha _ => ?_⟩
+    refine ⟨Or.inr hfw1, fun _ => fun a ha => ⟨fun _ _ => ?_, fun h2 => ?_⟩,
+      fun a ha _ => ?_, fun _ => hiu⟩
     · rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact hnacked

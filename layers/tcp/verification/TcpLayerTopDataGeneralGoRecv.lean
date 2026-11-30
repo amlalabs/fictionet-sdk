@@ -119,7 +119,8 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
           (receivedStream (entries inc.log)).length ∧
         RecvEarlyAt lwB lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        (TcpLayerTopDataGeneralGoTakesText.TextIss c →
+          established inc.agreed (inc.proto ++ [.received x]) = true) ∧
         (¬ TcpLayerArrive.KeptFin c → ArriveTextOpenPost lwB lwE c5 c6 sg bytes) ∧
         TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost c5 c6 sg ∧
         TextStageFrame lwB lwE c5 c6) ∧
@@ -188,23 +189,26 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
   rw [hmin] at hruns
   have hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val :=
     TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hft)
-  have hiu : c.send.iss.val < c.send.una.val := by
-    have h1 := env.iss_le_una
-    rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with h | h
-    · exact h
-    · by_cases he : c.state = .Established
-      · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-        rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0
-      · exact absurd (hkf1.iss_lt_una he) (by omega)
-  have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
-    have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
-    rw [hss.2.2.2.1]; exact decide_eq_true hiu
-  have hestP : established inc.agreed inc.proto = true := by
-    unfold established
-    rw [env.peer_syn, hsynA]
-    rfl
-  have hestAll : ∀ y : Rx, established inc.agreed (inc.proto ++ [.received y]) = true := by
-    intro y
+  -- The log is synchronized (`phase_eq`): established, or the peer's SYN taken and our FIN sent
+  -- (FIN-WAIT-1 at SND.UNA = ISS); the receive reads only that.
+  have hsyncP := TcpLayerTopDataGeneralGoTextOpen.sync_of_takesText hm hest
+  have hsyncAll := fun y => TcpLayerTopDataGeneralGoTextOpen.synchronized_after inc.agreed
+    inc.proto y env.peer_syn hsyncP
+  -- Established after the receive when our SYN is acknowledged.
+  have hestAll : TcpLayerTopDataGeneralGoTakesText.TextIss c →
+      ∀ y : Rx, established inc.agreed (inc.proto ++ [.received y]) = true := by
+    intro hkiss y
+    have hiu : c.send.iss.val < c.send.una.val := by
+      have h1 := env.iss_le_una
+      rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with h | h
+      · exact h
+      · by_cases he : c.state = .Established
+        · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
+          rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0
+        · exact absurd (hkiss he) (by omega)
+    have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
+      have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
+      rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established
     obtain ⟨ps, hps⟩ := Option.isSome_iff_exists.mp env.peer_syn
     rw [TcpProtoSpec.Handshake.peerSyn_append hps,
@@ -261,7 +265,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
           hbytes hdata hsyn (Or.inl hfin)
           (by show rxVerd c arv.segment = .accept; exact hverd) rfl
           (by show rxRcvNxt c = _; rw [h5recv]; rfl)
-          (by show rxRcvWnd c = _; rw [h5recv]; rfl) (List.append_nil _) env.peer_syn (hestAll x)
+          (by show rxRcvWnd c = _; rw [h5recv]; rfl) (List.append_nil _) env.peer_syn (hsyncAll x)
           (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
           (by rw [stageRing, h5recv]; exact hroom) (by rw [h5recv]; exact env.next_lo)
           (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.wnd_le)
@@ -338,7 +342,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         exact native
       obtain ⟨queueOk, sync, buffer, early⟩ :=
         TcpLayerTopDataGeneralGoTextOpen.pending_fin_receive_queue lwB lwE (bts := bts) env hm
-          (history kept) hest hestP hseg hdata hsyn hfin hverd hrfin kept hroom textLiftedNat
+          (history kept) hest hsyncP hseg hdata hsyn hfin hverd hrfin kept hroom textLiftedNat
           hrunsMin fin6 (by rw [stageFin] at short; exact short) nativeC
           (by rw [cold6, ufin, stageFin]) consumedAt (ce && ecnOn c) samp
       exact ⟨queueOk, sync, buffer, early, fun h => absurd kept h,
@@ -416,7 +420,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
           irs6 rfl rfl rfl⟩
   intro x
   obtain ⟨hrq, hrcv6, hbuf6, hearly6, hpost, hurgent⟩ := core
-  refine ⟨?_, hrcv6, hbuf6, hearly6, hestAll x, hpost, hurgent, frame6, deferred6, geometry6, backed6⟩
+  refine ⟨?_, hrcv6, hbuf6, hearly6, fun hkiss => hestAll hkiss x, hpost, hurgent, frame6, deferred6, geometry6, backed6⟩
   -- `RecvOk` of the decision.
   obtain ⟨ack, hack_l, hlo, hhi⟩ := go_ack_in_range lwB lwE env hgo
   have hU : 4294967296 ≤ c.send.una.val := by
@@ -509,7 +513,8 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
           (receivedStream (entries inc.log)).length ∧
         RecvEarlyAt lwB lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        (TcpLayerTopDataGeneralGoTakesText.TextIss c →
+          established inc.agreed (inc.proto ++ [.received x]) = true) ∧
         (¬ TcpLayerArrive.KeptFin c → ArriveTextOpenPost lwB lwE c5 c6 sg bytes) ∧
         TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost c5 c6 sg ∧
         TextStageFrame lwB lwE c5 c6) ∧
@@ -635,18 +640,20 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hrcv5 : RcvSyncAt lwE c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
   have hbuf5 : RecvBufAt lwB c5 inc.agreed inc.proto (receivedStream (entries inc.log)).length :=
     hcg.2.1.mpr (hm.recv_buf_bytes hft hnss)
-  have hiu : c.send.iss.val < c.send.una.val := by
-    have h1 := env.iss_le_una
-    rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with h | h
-    · exact h
-    · by_cases he : c.state = .Established
-      · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-        rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0
-      · exact absurd (hkf1.iss_lt_una he) (by omega)
-  have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
-    have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
-    rw [hss.2.2.2.1]; exact decide_eq_true hiu
-  have hestL : established inc.agreed (inc.proto ++ [.received x]) = true := by
+  have hestL : TcpLayerTopDataGeneralGoTakesText.TextIss c →
+      established inc.agreed (inc.proto ++ [.received x]) = true := by
+    intro hkiss
+    have hiu : c.send.iss.val < c.send.una.val := by
+      have h1 := env.iss_le_una
+      rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with h | h
+      · exact h
+      · by_cases he : c.state = .Established
+        · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
+          rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0
+        · exact absurd (hkiss he) (by omega)
+    have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
+      have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
+      rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established
     obtain ⟨ps, hps⟩ := Option.isSome_iff_exists.mp env.peer_syn
     rw [TcpProtoSpec.Handshake.peerSyn_append hps, TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ hsynA]
@@ -781,6 +788,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (c6.state = .Closed → c' = c6) ∧
       (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, hc6, hkeep, hwindow, hx, hrep, hcl, hncl⟩ :=
     go_slice_recv_tail_accept rb key net lwB lwE (Secret := Unit)
       (cfgOf := fun _ => tcpLocalConfigOf rb key) (secret := ()) (traceNet := net) (tolPpm := 0)
@@ -795,7 +803,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
   refine ⟨c5, c6, hc6, hkeep, hwindow, ?_, hrep, hcl, hncl⟩
   intro x
   obtain ⟨r1, r2, r3, r4, r5, r6, -, -⟩ := hx
-  exact ⟨r1, r2, r3, r4, r5, r6 hnoKept⟩
+  exact ⟨r1, r2, r3, r4, r5 hkiss, r6 hnoKept⟩
 
 /-- The zero-window ACK on the ESTABLISHED slice before the peer's FIN (RFC
 9293 section 3.10.7.4, first check: "If the RCV.WND is zero, no segments will

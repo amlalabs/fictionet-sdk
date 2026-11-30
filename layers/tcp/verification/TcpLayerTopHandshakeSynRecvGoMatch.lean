@@ -1262,7 +1262,7 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
         (c := c5) (x := x) hstate5 (by rw [h5recv]; exact hrfin) (by rw [hxseg]; exact hseg)
         hbytes (by rw [hxseg]; exact hdata) (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hfin)
         (hacc.trans h0) hact (by rw [h5recv]; exact hnxt) (by rw [h5recv]; exact hrwnd) hq6
-        (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph) hest1 hcms5
+        (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph) (Bool.or_eq_true_iff.mpr (Or.inl hest1)) hcms5
         (by rw [h5buf]; exact recvRing) (by rw [h5early, h5recv]; exact hruns)
         (by rw [h5buf, h5recv]; exact hroom) (by rw [h5recv]; exact hlo)
         (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact hwnd) (by rw [h5recv]; exact edge)

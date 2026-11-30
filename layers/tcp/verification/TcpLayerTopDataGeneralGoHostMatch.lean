@@ -166,6 +166,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hslot : SlotSome mem s at_ c)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -262,7 +263,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     by_cases hE : c.state = .Established
     · rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 he with hs | hs | hs | hs <;>
         rw [hE] at hs <;> cases hs
-    · have hlt := hkf1.iss_lt_una hE
+    · have hlt := hkiss hE
       rw [he] at hlt
       exact Nat.lt_irrefl _ hlt
   have hmax_ne_iss : c'.send.max.val ≠ c'.send.iss.val := by
@@ -632,7 +633,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     exact hmatch0.urgent_sync hft
   by_cases hlast_rto : f = .last_send_rto
   · subst f
-    exact same_ack_last_send_rto_slice hRows hslot hest hkf1.iss_lt_una hmatch0 env hentries hagreed hproto
+    exact same_ack_last_send_rto_slice hRows hslot hest hkiss hmatch0 env hentries hagreed hproto
       (by rw [hx]; exact hnoadv)
   by_cases hkept : f = .kept_fin_backed
   · subst f

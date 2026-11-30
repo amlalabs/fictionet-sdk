@@ -281,6 +281,7 @@ theorem kept_nonadv_reaction_step
         Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) [] none) m ::
           burstEs c.now.val none optUrg none false)
       rs := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have hnoadv := peerFin_noadv_of_le env hseg hlift hle
   have e : burstEs c.now.val none optUrg none false =
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (Report.urgent n)) := by
@@ -753,6 +754,7 @@ theorem peerFin_est_kept_quiet_procRowOk
         obtain ⟨-, hl⟩ :=
           TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
             (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
+            (hkiss := fun hn => absurd hest hn)
             hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k (hc2est.trans hest.symm) hquietc
             hrecKept hcut
         exact hl _ hne hfr

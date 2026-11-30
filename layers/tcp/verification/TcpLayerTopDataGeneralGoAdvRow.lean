@@ -878,6 +878,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     ProcRowOk mem laws config key s' l' at_ c' inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hest.textIss
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := hest.hasFourTuple
@@ -896,7 +897,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have hle0 := env.iss_le_una
     by_contra hge
     have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-    exact (hest.not_una_iss (fun he => by rcases hne heq with h | h | h | h <;> rw [he] at h <;> cases h) heq).elim
+    exact (hkiss.not_una_iss (fun he => by rcases hne heq with h | h | h | h <;> rw [he] at h <;> cases h) heq).elim
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hest.takesText.openEnvState
     (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   -- The ACK stage: SND.UNA becomes `ack`, the rest of the send side's sequence
