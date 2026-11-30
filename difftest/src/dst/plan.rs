@@ -1119,8 +1119,11 @@ fn round13(mut s: Scenario) -> Scenario {
             c.peer.mode = Mode::Duplex(r.log(10_000, big));
             c.extra.ts_jump = Some(TsJump {
                 after_us: r.log(1000, if linux { 500_000 } else { 3_000_000 }) as i64,
+                // Near 2^31 too, with room for the ticks between the
+                // peer's last segment before the step and its first after
+                // (an outage, a zero window: up to 2^26).
                 by: if r.chance(25) {
-                    (1 << 31) - r.log(1000, 1 << 20) as u32
+                    (1 << 31) - r.log(1 << 26, 1 << 28) as u32
                 } else {
                     r.log(1000, 1 << 30) as u32
                 },
