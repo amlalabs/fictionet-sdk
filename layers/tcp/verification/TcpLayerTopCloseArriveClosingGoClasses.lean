@@ -2245,7 +2245,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 given (`kon`: with ECN on, CWR owed and `reduced_until` at SND.MAX; `koff`: with it off, both
 kept); the other row facts are `close_go_same_ack_ecn_row` (a cut at one segment holds the timer,
 which only moves later under a hold); the log side is `same_ack_ecn_sync_open`, the congestion
-signal the loss detection (`congestionSignal`). As `same_ack_ecn_sync_third` on ESTABLISHED. -/
+signal the loss detection (`congestionSignal`). As `same_ack_ecn_sync_loss` on ESTABLISHED. -/
 theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hak0 : ack = c.send.una)
     (kon : c.agreed.ecn = .On → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max)

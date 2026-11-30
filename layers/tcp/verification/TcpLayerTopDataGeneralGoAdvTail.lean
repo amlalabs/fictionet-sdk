@@ -307,8 +307,13 @@ theorem go_tail_keep {B E : Type}
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
-    · obtain rfl := TcpLayerTopDataGeneralGo.kept_fin_empty_text h5recv h5st hle hedge hsyn0 hfin0
-        third hc6
+    · obtain ⟨-, shape, -, -⟩ := TcpLayerTopDataGeneralGo.kept_fin_empty_text lwB h5recv h5st hle
+        hedge hsyn0 hfin0 (by rw [stageRing]; exact hwf) hrfin third hc6
+      obtain ⟨cm, up, reps, rc, rfl⟩ : ∃ cm up reps rc, c6 = { c5 with
+          incarnation.recv := { c5.recv with urgent := up }
+          reports := reps
+          incarnation.recv_cold := rc
+          incarnation.cold_mask := cm } := ⟨_, _, _, _, shape⟩
       exact ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,

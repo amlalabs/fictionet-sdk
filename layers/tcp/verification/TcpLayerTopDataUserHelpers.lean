@@ -2252,7 +2252,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inl b)
         · exact Or.inr (Or.inr (Or.inl c))
         · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1]; omega)))
-    · intro i r0 inc' hact hfq heq hempty
+    · intro i r0 inc' hact hfq heq hempty hfree
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · have hempty_old : row.send_buffer.len = 0#usize := by
           apply UScalar.eq_of_val_eq
@@ -2261,8 +2261,8 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           rw [hzero] at hempty_val ⊢
           omega
         exact hr_rod (hdue.fin_queued_ready nm.row row last hact0 (hr_fin ▸ hfq)
-          (by rw [← hr_una, ← hr_max]; exact heq) hempty_old)
-      · exact hdue.fin_queued_ready i r0 inc' hact0 hfq heq hempty
+          (by rw [← hr_una, ← hr_max]; exact heq) hempty_old (by rw [← hr_hold]; exact hfree))
+      · exact hdue.fin_queued_ready i r0 inc' hact0 hfq heq hempty hfree
     · intro i r0 inc' hact hft hne hpos heq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rcases hr_zwp hpos with hpos0 | how'

@@ -682,6 +682,98 @@ theorem arrive_urgent_stage_spec {B E : Type}
 
 #print axioms arrive_urgent_stage_spec
 
+/-- A segment without text, SYN or FIN on an ESTABLISHED row before the peer's
+FIN, at any SEG.SEQ: `arrive_text` runs only its urgent step (`note_urgent`
+when URG is set, the row itself when not). Nothing is taken, no ACK is owed
+(only a FIN ahead of RCV.NXT owes one) and the FIN steps do not run (RFC 9293
+section 3.10.7.4, seventh and eighth checks). -/
+theorem arrive_text_empty_open_spec {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (hst : c.state = .Established) (hnofin_row : c.recv.fin = false)
+    (hno_syn : (seg.flags &&& arrive.SYN) = 0#u8)
+    (hno_fin : (seg.flags &&& arrive.FIN) = 0#u8)
+    (hwf_rx : RingWf lwB c.recv_buffer) (hnext_lt : c.recv.next.val < 2 ^ 62)
+    (htxt : ¬ seg.text > 0#usize) :
+    ∃ c1, (if ((seg.flags &&& arrive.URG) != 0#u8) = true then
+        arrive.Conn.note_urgent bR bM eR eM c seg c.recv.next else ok c) = ok c1 ∧
+      arrive.Conn.arrive_text bR bM eR eM c seg bytes = ok c1 := by
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  obtain ⟨pos_u, hpos_u, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext_lt)
+  have hadd0 : pos_u + 0#u64 = ok pos_u := by
+    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := pos_u) (y := 0#u64) (by
+      have := pos_u.hBounds; have h0v : (0#u64).val = 0 := rfl
+      simp only [UScalar.max, U64.max_def, U64.numBits, UScalarTy.numBits] at *; omega))
+    have h0v : (0#u64).val = 0 := rfl
+    rw [hz]; congr 1; exact UScalar.eq_of_val_eq (by omega)
+  obtain ⟨c1, hc1, hc1eq, -⟩ := arrive_urgent_stage_spec lwB c seg hwf_rx hnext_lt hnofin_row
+  refine ⟨c1, hc1, ?_⟩
+  have hc1_next : c1.recv.next = c.recv.next := by rw [hc1eq]
+  have hc1_lim : ¬ (c1.recv.next >= seq.LIMIT) := fun h => by
+    have : seq.LIMIT.val ≤ c1.recv.next.val := h
+    rw [hc1_next] at this; omega
+  have hrec_id : { c with incarnation.state := c.state } = c := rfl
+  have hfrom0 : core.convert.num.FromU64Bool.from false = 0#u64 := rfl
+  have hrec_id2 : { c1 with incarnation.ack_owed := c1.ack_owed } = c1 := rfl
+  have hstate_run : ∀ s : conn.State, s = c.state →
+      (do
+        let position ← seq.lift_seq c.recv.next seg.seq
+        let b ← arrive.has seg.flags arrive.SYN
+        let i ← lift (core.convert.num.FromU64Bool.from b)
+        let text_pos ← position + i
+        let b1 ← arrive.has seg.flags arrive.URG
+        let self1 ← if (b1 && true) && decide (¬ c.recv.fin = true) then
+          arrive.Conn.note_urgent bR bM eR eM { c with incarnation.state := s } seg c.recv.next
+        else ok { c with incarnation.state := s }
+        let (self2, whole) ← if true && (seg.text > 0#usize) then do
+          let i1 ← conn.Conn.receive_window bR bM eR eM self1
+          if i1 > 0#u64 then do
+            let (whole1, self3) ← arrive.Conn.take_text bR bM eR eM self1 seg bytes text_pos
+            ok (self3, whole1)
+          else ok (self1, false)
+        else
+          if True then do
+            let (b2, b3) ←
+              if text_pos = self1.recv.next then ok (self1.ack_owed, true)
+              else do
+                let b4 ← arrive.has seg.flags arrive.FIN
+                let b5 ← if b4 && (text_pos > self1.recv.next) then ok true else ok self1.ack_owed
+                ok (b5, false)
+            ok ({ self1 with incarnation.ack_owed := b2 }, b3)
+          else ok (self1, true)
+        let b2 ← arrive.has seg.flags arrive.FIN
+        let self3 ← if b2 && whole then
+          if self2.recv.fin || (self2.recv.next < self2.recv.edge) then
+            arrive.Conn.arrive_fin bR bM eR eM self2
+          else ok { self2 with incarnation.ack_owed := true }
+        else if b2 && true then do
+          let len ← lift (UScalar.cast .U64 seg.text)
+          let finAt ← text_pos + len
+          arrive.Conn.hold_fin bR bM eR eM self2 finAt
+        else ok self2
+        if self3.recv.next >= seq.LIMIT then arrive.Conn.reset bR bM eR eM self3 else ok self3) =
+        ok c1 := by
+    intro s hs; subst hs
+    simp only [hpos_u, arrive_has_spec, hno_syn, bne_self_eq_false, hfrom0, hadd0, hrec_id,
+      Bool.and_true, Bool.true_and, hnofin_row,
+      Bool.false_eq_true, not_false_eq_true, decide_true, lift, bind_ok]
+    rw [hc1, bind_ok]
+    simp only [htxt, decide_false, Bool.false_eq_true, ↓reduceIte, hno_fin, bne_self_eq_false,
+      Bool.false_and, bind_ok]
+    by_cases hp : pos_u = c1.recv.next
+    · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair, hrec_id2, Bool.false_and,
+        Bool.false_eq_true, hc1_lim]
+    · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair, hrec_id2, Bool.false_and,
+        Bool.false_eq_true, hc1_lim]
+  cases hst' : c.state with
+  | Established =>
+    simp only [arrive.Conn.arrive_text, hst', bind_ok, uncurry_apply_pair]
+    exact hstate_run _ hst'.symm
+  | _ => rw [hst'] at hst; cases hst
+
+#print axioms arrive_text_empty_open_spec
+
 /-- Exact byte + board + urgent specification of `arrive.Conn.arrive_text` for a
 pre-FIN open data row (`Established | FinWait1 | FinWait2`, `c.recv.fin = false`)
 on a no-FIN segment (`(seg.flags &&& arrive.FIN) = 0#u8`). -/

@@ -3326,7 +3326,13 @@ fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
     assert!(a.take_negative_advice().is_none());
     assert_eq!(a.rows[0].incarnation.state, State::Established);
 
+    let rearmed_expiry = after_r2.saturating_add(a.rows[0].rto_ms());
+    assert_eq!(a.rows[0].incarnation.timers.retransmit, rearmed_expiry);
+    assert!(rearmed_expiry > next_expiry);
     assert!(a.pull(&mut buf, next_expiry).is_none());
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+
+    assert!(a.pull(&mut buf, rearmed_expiry).is_none());
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 

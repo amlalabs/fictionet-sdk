@@ -259,10 +259,12 @@ private theorem hold_burst_eq {B E : Type}
       · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
         split at h1
-        · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          simp only [lift, bind_ok] at h1
-          obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · split at h1
+          · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
+            simp only [lift, bind_ok] at h1
+            obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hr1_eq.1, ?_, hr1_eq.2.2.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.2.2⟩
   unfold tickingCount
   simp only [hr1_eq.2.1, hr1_eq.2.2.1, hr1_eq.2.2.2.1, ht1_fields.1, ht1_fields.2.1,
@@ -1357,7 +1359,7 @@ private theorem retransmit_timeout_burst {B E : Type}
       obtain ⟨t, ht, h⟩ := bind_ok_inv h
       obtain ⟨i3, _, h⟩ := bind_ok_inv h
       obtain ⟨i4, _, h⟩ := bind_ok_inv h
-      obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain rfl := ok_inj h
@@ -1365,11 +1367,8 @@ private theorem retransmit_timeout_burst {B E : Type}
         (config := self1.incarnation.rtt_config) (est := self1.incarnation.rtt)
         (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd) (by rw [hm_eq]; exact hmin) ht
       have hi5_pos : 0 < i5.val := rto_ms_pos iR iM eR eM _ i5 ht_ge hi5
-      have ht1_fields : t1.time_wait = self1.incarnation.timers.time_wait ∧ t1.idle = self1.incarnation.timers.idle ∧
-          t1.ack = self1.incarnation.timers.ack := by
-        split at ht1 <;> (obtain rfl := ok_inj ht1; exact ⟨rfl, rfl, rfl⟩)
       exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], hcm_def.trans hb1, by rw [hm_eq], ⟨by rw [hm_eq], by rw [hm_eq]⟩,
-        by rw [ht1_fields.1, hm_eq], by rw [ht1_fields.2.1, hm_eq], by rw [ht1_fields.2.2, hm_eq],
+        by rw [hm_eq], by rw [hm_eq], by rw [hm_eq],
         timerReached_sat_add_pos now i5 hi5_pos⟩)
 
 private theorem tick_body_burst_le {B E : Type}
@@ -1432,7 +1431,7 @@ private theorem tick_body_burst_le {B E : Type}
                 | conn.State.Closing => ok (conn.State.Closing, false)
                 | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6)
+              let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
                 then ok seq.FAR else ok self2.incarnation.timers.persist
               let t ← conn.Timers.settle { self2.incarnation.timers with persist := i3, ack := i1 }
               ok { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok row') :

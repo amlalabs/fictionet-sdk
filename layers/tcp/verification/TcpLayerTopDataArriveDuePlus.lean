@@ -2359,7 +2359,7 @@ private theorem deferred_backoff_step_plus
         exact (Nat.lt_irrefl _ hlt).elim
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl howed, fun _ => Or.inl howed⟩
       fin_queued_progress := fun _ _ _ => Or.inl howed
-      fin_queued_ready := fun _ _ _ _ _ => howed
+      fin_queued_ready := fun _ _ _ _ _ _ => howed
       unsent_progress := fun _ _ _ _ _ _ => Or.inl howed
       pending_reset_tracked := fun _ => hwf.owes
       pending_report_pullable := fun inc1 ha hnot => by
