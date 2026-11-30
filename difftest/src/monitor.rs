@@ -218,9 +218,10 @@ struct Side {
     /// a new ISN (a SYN,ACK answering a forged or replayed SYN): the
     /// other side may still be on that connection.
     before: Option<(u32, wire::TcpOptions)>,
-    /// A SYN of this side on its ISN carried a TSopt (a crossed SYN may,
-    /// and its SYN,ACK not: RFC 7323 3.2 lets the other side send TSopt).
-    syn_ts: bool,
+    /// The `TSval` of a SYN of this side on its ISN that carried a `TSopt`
+    /// (a crossed SYN may, and its `SYN,ACK` not: RFC 7323 3.2 lets the
+    /// other side send `TSopt`).
+    syn_tsval: Option<u32>,
 }
 
 /// The data a side sent after an idle time (RFC 5681 4.1 restart window).
@@ -576,7 +577,7 @@ impl Monitor {
                 {
                     (Some(options.clone()), options.timestamps.is_some())
                 }
-                _ => (s.syn.clone(), s.syn_ts),
+                _ => (s.syn.clone(), s.syn_tsval.is_some()),
             }
         });
         let own_syn = self.sides.get(&key).and_then(|s| s.syn.clone());
@@ -923,7 +924,9 @@ impl Monitor {
         side.syn_resent |= resent;
         side.syn_flags = t.flags & flag::ACK;
         side.syn = Some(t.options.clone());
-        side.syn_ts |= t.options.timestamps.is_some();
+        if side.syn_tsval.is_none() {
+            side.syn_tsval = t.options.timestamps.map(|(v, _)| v);
+        }
         side.isn = Some(t.seq);
         side.snd_max = Some(t.seq.wrapping_add(1));
         side.initial_open = true;

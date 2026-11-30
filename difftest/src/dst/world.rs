@@ -2110,7 +2110,7 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
 
 /// The last `TSval` among `frames` (a side's TCP segments as sent), a RST's
 /// left out: its `TSval` may be anything (Fictionet's is zero; RFC 7323 5.2
-/// does not check a RST's), and a TSopt "newer" than it need not be.
+/// does not check a RST's), and a `TSopt` "newer" than it need not be.
 fn last_tsval(frames: &[Vec<u8>]) -> Option<u32> {
     frames
         .iter()
