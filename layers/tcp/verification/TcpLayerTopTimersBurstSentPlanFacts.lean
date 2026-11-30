@@ -60,8 +60,10 @@ def PlanKind {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
     c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val) ∨
   (pl.text = 0#u64 ∧ (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true ∧
     (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false) ∨
-  seq.reached c.incarnation.timers.persist c.now = ok true ∨
-  TcpLayerSegmentOut.LimitedTransmitPlan c pl
+  (seq.reached c.incarnation.timers.persist c.now = ok true ∧
+    c.incarnation.send.max = c.incarnation.send.una) ∨
+  (TcpLayerSegmentOut.LimitedTransmitPlan c pl ∧
+    (c.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
 
 /-- The planner side of a send: with no resend owed, a planned segment that uses
 sequence space starts at SND.NXT and has one of the `PlanKind` sources. -/
@@ -78,7 +80,8 @@ theorem PlanCursor.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Pl
   · exact Or.inl syn
   · exact Or.inr (Or.inl text)
   · exact Or.inr (Or.inr (Or.inl fin))
-  · refine Or.inr (Or.inr (Or.inr (Or.inl ?_)))
+  · obtain ⟨reached, atUna⟩ := reached
+    refine Or.inr (Or.inr (Or.inr (Or.inl ⟨?_, atUna⟩)))
     simp only [seq.reached, Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq,
       UScalar.le_equiv, UScalar.lt_equiv] at reached ⊢
     exact ⟨reached.1.trans (rowAtClock_mono clock row), reached.2⟩
