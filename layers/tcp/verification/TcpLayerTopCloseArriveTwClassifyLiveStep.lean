@@ -1,5 +1,8 @@
 import TcpLayerTopCloseArriveTwSpec
-import TcpLayerTopCloseArriveTwRfc
+import TcpLayerTopCloseArriveTwRfcEndpointStay
+import TcpLayerTopCloseArriveTwRfcEndpointReset
+import TcpLayerTopCloseArriveTwRfcHostReads
+import TcpLayerTopCloseArriveTwRfcAckFin
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseArriveTwClassifyFacts

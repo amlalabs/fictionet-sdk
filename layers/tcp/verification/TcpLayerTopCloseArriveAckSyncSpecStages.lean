@@ -1,4 +1,5 @@
-import TcpLayerTopCloseArriveUnaSpec
+import TcpLayerTopCloseArriveUnaSpecInner
+import TcpLayerTopCloseArriveUnaSpecDuplicate
 import TcpLayerTopCloseArriveAckOfSynSpec
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: the ACK stages (duplicate, SACK, advancing, Karn, timers, probe answer, stall) and their specs -/

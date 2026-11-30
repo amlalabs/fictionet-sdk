@@ -8,7 +8,7 @@ import TcpLayerTopDataSend
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataGeneralDefs
 import TcpLayerTopDataGeneralGoTextBounds
-import TcpLayerTopDataProcBurstObs
+
 import TcpLayerTopCloseArriveTextSpecTextSteps
 import TcpLayerTopDataArriveRfcCoreNonProcess
 import TcpLayerTopHandshakeSynSentDropSpec

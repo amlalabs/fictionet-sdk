@@ -1,5 +1,5 @@
 import TcpLayerTopCloseArriveTwSpec
-import TcpLayerTopCloseArriveTwRfc
+
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseArriveTwClassifyRel

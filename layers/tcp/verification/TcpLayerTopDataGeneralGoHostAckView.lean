@@ -6,9 +6,9 @@ import TcpLayerTopDataSend
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataGeneralDefs
 import TcpLayerTopDataGeneralGoTextBounds
-import TcpLayerTopDataProcBurstObs
+
 import TcpLayerTopCloseArriveTextSpecTextSteps
-import TcpLayerTopDataArriveRfcCore
+
 import TcpLayerTopHandshakeSynSentDropSpec
 
 /-! # TcpLayerTopDataGeneralGoHost: ackView, the slice's ACK view with the retransmission state, and AckIdleFrame -/

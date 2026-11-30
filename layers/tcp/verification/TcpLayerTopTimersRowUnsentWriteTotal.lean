@@ -19,7 +19,7 @@ import TcpLayerTopHandshakeHostLog
 import TcpLayerTopDataCong
 import TcpLayerTopDataKept
 import TcpLayerTopTimersProgress
-import TcpLayerTopRecoverable
+
 
 /-! # TcpLayerTopTimersRowUnsent: write total from a built segment -/
 

@@ -1,7 +1,7 @@
 import TcpLayerCongestion
 import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopHandshakeIcmpTrace
-import TcpLayerTopRecoverable
+
 import TcpLayerTopTimersRtoSpecs
 import CodecMeaning
 import TcpProtoSpec.Progress

@@ -9,7 +9,7 @@ import TcpLayerTopTimersRowDeferred
 import TcpLayerTopTimersAuxRfc
 import TcpLayerTopHandshakeStatusSetTimes
 import TcpLayerTopHandshakeStatusSetRowStep
-import TcpLayerTopHandshakeOpen
+
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowsInvPlusHostCommon
 

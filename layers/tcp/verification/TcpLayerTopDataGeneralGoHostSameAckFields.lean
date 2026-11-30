@@ -8,7 +8,7 @@ import TcpLayerTopDataGeneralDefs
 import TcpLayerTopDataGeneralGoTextBounds
 import TcpLayerTopDataProcBurstObsRto
 import TcpLayerTopCloseArriveTextSpecTextSteps
-import TcpLayerTopDataArriveRfcCore
+
 import TcpLayerTopHandshakeSynSentDropSpec
 
 /-! # TcpLayerTopDataGeneralGoHost: the send, agreed and RTO fields and the last send on a same-ACK slice -/

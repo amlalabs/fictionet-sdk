@@ -8,7 +8,8 @@ import TcpLayerTopTimersReset
 import TcpLayerTopTimersRowDeferred
 import TcpLayerTopTimersAuxRfc
 import TcpLayerTopHandshakeStatusSetRowStep
-import TcpLayerTopHandshakeOpen
+import TcpLayerTopHandshakeOpenPassive
+import TcpLayerTopHandshakeOpenActive
 import TcpLayerTopRowReadsFrame
 
 /-! # TcpLayerTopRowsInvPlusHost: SettingRecordsKept and the setting's changed parts -/
