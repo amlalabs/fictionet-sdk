@@ -1084,7 +1084,8 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c)
     (hsome : ∀ n, optUrg = some n → UrgentSet c c' n)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      ∃ r, optRtt = some r) :
+      (∃ r, optRtt = some r) ∨
+        ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
     let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) :=
       advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
@@ -1167,11 +1168,12 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
         (burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1)
       rto_est := est
       karn_settle := fun off cleared act => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
-        obtain ⟨r, hr⟩ := hsettle off cleared act
-        refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
-        show Entry.rtt x.t r ∈ burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
-        rw [hr]
-        simp [burstEs, optEntry]) }
+        rcases hsettle off cleared act with ⟨r, hr⟩ | ⟨e, he, hsettled⟩
+        · refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
+          show Entry.rtt x.t r ∈ burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
+          rw [hr]
+          simp [burstEs, optEntry]
+        · exact ⟨e, List.mem_append_right _ he, hsettled⟩) }
   · intro e he
     rcases hrestMem e he with ⟨en, hen, ht, rfl⟩ | ⟨n, -, rfl⟩
     · exact reactCall_internal hen ht
@@ -1343,7 +1345,8 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends (by rw [state]; intro h; cases h) (by rw [state]; intro h; cases h) clk defbit
-    adv (fun hn => (hnone hn).2) hsome (hsettle := hsettle) hok est
+    adv (fun hn => (hnone hn).2) hsome (hsettle := fun off cl act => Or.inl (hsettle off cl act))
+    hok est
 
 #print axioms goStep_adv_react
 
