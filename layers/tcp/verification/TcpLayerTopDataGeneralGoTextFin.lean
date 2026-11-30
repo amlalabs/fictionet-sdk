@@ -1631,7 +1631,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       have hedge_u64 : c1.recv.edge.val ≤ U64.max := by
         have := c1.recv.edge.hBounds
         rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits] at *; omega
-      obtain ⟨c2, hc2, hc2eq, marker, -, -, -, -, -, hinv2, -, hboard2, -⟩ :=
+      obtain ⟨c2, hc2, hc2eq, marker, -, -, -, -, -, -, hinv2, -, hboard2, -⟩ :=
         TcpLayerTopDataRunsMem.arrive_hold_early_bytes_spec lwB lwE c1 sg.at sg.text bytes pos
           c1.recv.next.val c1.recv.edge.val (by rw [hb1]; exact hwf)
           (by rw [hearly1, hn1, he1]; exact hruns) (by omega) (Nat.le_refl _) (by omega) hbytes

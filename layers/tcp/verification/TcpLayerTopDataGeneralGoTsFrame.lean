@@ -50,7 +50,7 @@ variable {B E : Type}
 
 /-- The Timestamps receive state the text stage keeps: when TS.Recent was
 recorded, TS.Recent itself and Last.ACK.sent (RFC 7323 section 4.3). -/
-private abbrev tsKeep (c : conn.Conn B E) :=
+abbrev tsKeep (c : conn.Conn B E) :=
   (c.recv_cold.ts_recent_at, c.ts_recent, c.last_ack_sent)
 
 private theorem refresh_ts_at {c c' : conn.Conn B E}
@@ -71,7 +71,7 @@ private theorem arm_idle_ts_at {c c' : conn.Conn B E} (h : alive.Conn.arm_idle i
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
-private theorem note_urgent_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
+theorem note_urgent_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
     tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
   unfold arrive.Conn.note_urgent at h
@@ -196,7 +196,7 @@ private theorem text_taken_ts_at {c c' : conn.Conn B E}
         rw [← ok_inj h]; exact ⟨rfl, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
-private theorem arrive_fin_ts_at {c c' : conn.Conn B E}
+theorem arrive_fin_ts_at {c c' : conn.Conn B E}
     (h : arrive.Conn.arrive_fin iR iM eR eM c = ok c') :
     tsKeep c' = tsKeep c ∧
       c'.reopen.from_tw = c.reopen.from_tw := by
@@ -257,7 +257,7 @@ private theorem join_early_held_ts_at {c c' : conn.Conn B E}
   · exact (arrive_fin_ts_at iR iM eR eM h).1.trans previous
   · rw [← ok_inj h]; exact previous
 
-private theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
     {pos : U64} {w : Bool}
     (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
     tsKeep c' = tsKeep c := by

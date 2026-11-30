@@ -573,6 +573,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitSync
 -- Phase 2 (data): the timers and host fields of that FIN-WAIT row (kept_join_timers_fw).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTimers
+-- Phase 2 (data): the Timestamps fields of that FIN-WAIT row (kept_join_ts_sync_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTs
 -- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
@@ -1758,6 +1760,7 @@ package layerTcp where
 -- Phase 2 Data, B2 receive side: the text stage of a processed segment (RFC 9293 3.10.7.4 sixth and seventh checks).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextSpec
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextOpen
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextOffNext
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextStay
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextUrg
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
