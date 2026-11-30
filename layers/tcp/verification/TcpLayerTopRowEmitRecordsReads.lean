@@ -518,7 +518,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         have e1 := congrArg UScalar.val hmaxIss
         omega
       have ntw : row.incarnation.state ≠ .TimeWait := by
-        rcases st with e | e <;> (change row.incarnation.state = _ at e; rw [e]; decide)
+        rcases st with e | e <;> (change row.incarnation.state = _ at e; rw [e]; intro h; cases h)
       have hbit := C.ready.unsent_syn hnextIss hmaxIss ntw
       have hs := TcpLayerTopTimersRowEmitActive.synMask_testBit s'.built.plan.flags
       rw [f0, hbit, TcpLayerTopTimersDeferred.zero_and_u8] at hs
@@ -526,8 +526,8 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     · -- probes: none counted in a SYN state
       rcases st' with ss' | sr'
       · have ss : row.incarnation.state = .SynSent := hst.trans ss'
-        have only := hflags.synSent_only ss
-        obtain ⟨hseqI, _, _⟩ := hflags.syn_at_iss only.2.2
+        have onlySyn := hflags.synSent_only ss
+        obtain ⟨hseqI, _, _⟩ := hflags.syn_at_iss onlySyn.2.2
         have hnext := hflags.synSent_next_iss ss
         have notBelow : ¬ (s'.built.plan.seq.val < row.incarnation.send.next.val ∧
             s'.built.plan.text = 0#u64 ∧ (s'.built.plan.flags &&& arrive.FIN) = 0#u8) := by
