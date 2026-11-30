@@ -79,8 +79,8 @@ section 3.10.4). -/
 theorem sync_of_takesText {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E}
-    {inc : Inc Msg} (hm : RowMatchesInc lwB lwE l nm c inc)
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {l} {nm : Nat}
+    {c : conn.Conn B E} {inc} (hm : RowMatchesInc lwB lwE l nm c inc)
     (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) :
     (established inc.agreed inc.proto ||
       ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true := by
@@ -88,12 +88,14 @@ theorem sync_of_takesText {B E : Type}
   have hr : rowPhase c = .synchronized := by
     unfold rowPhase; rcases ht with e | e | e <;> rw [e]
   rw [hr] at h
-  unfold phase at h
-  split at h
-  · assumption
-  · split at h
+  cases hc : (established inc.agreed inc.proto ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome))
+  · unfold phase at h
+    simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
+    split at h
     · cases h
     · split at h <;> cases h
+  · rfl
 
 #print axioms sync_of_takesText
 
