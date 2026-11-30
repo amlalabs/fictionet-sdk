@@ -794,10 +794,9 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
 /-- **`ts_sync` and the probe count after a peer FIN taken in order** (case (A) of
 `peerFin_bare_ts_and_probes`): the probe count of an idle-off row is the old row's (the text
 stage and `arrive_fin` keep it, `alive_heard_probes_unanswered`); `ts_sync` through
-`peerFin_ts_sync`, the text stage keeping the Timestamps receive state on a row that does not
-end in TIME-WAIT (`arrive_text_ts_at`). The TIME-WAIT moves (FIN-WAIT-1 or FIN-WAIT-2 ->
-TIME-WAIT) are left out of `ts_sync` here: `arrive_text_ts_at` says nothing on a row that ends
-in TIME-WAIT, and the step's text frame (`TextFrame`) leaves `recv_cold` free. -/
+`peerFin_ts_sync`, the text stage keeping the Timestamps receive state
+(`arrive_text_ts_at_synced`: from a synchronized row `reset` never restores a TIME-WAIT row), in
+all four moves. -/
 theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
@@ -829,9 +828,8 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (hst'3 : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    (c'.state ≠ .TimeWait →
-      Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
-        (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es))) ∧
+    Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+      (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es)) ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) := by
   have hopen : IsOpenDataState c.state := by rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
@@ -893,8 +891,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
           | On => obtain ⟨_, _, e, _, _⟩ := hon hid; rw [e]
     · obtain ⟨_, e, _⟩ := hfw2F h5; rw [e]
   constructor
-  · intro hntw
-    have htk : FinTailKeep c2 c' := by
+  · have htk : FinTailKeep c2 c' := by
       obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, k, -⟩ :=
         peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
           hurg hverd hbytes hm hpass hgo hrun htaken
@@ -914,15 +911,15 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
       rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> intro h' <;> cases h'
     refine peerFin_ts_sync hRows hslot hopen hmatch0 env hseg hrst hsyn hack hverd hm hpass hgo
       hrun htk hnow' hedge' hnext_ge hnss' ?_ ceHon q samp hes
-    intro _ c4b c5b c6b _ _ hc6b h54a h54b h54c hc'eqb
-    rcases TcpLayerTopDataGeneralGo.arrive_text_ts_at mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst hc6b with (htw | hcl) | ⟨hat, hrec6, hlas⟩
-    · exact absurd (by rw [hc'eqb]; exact htw) hntw
-    · have hcl' : c'.state = .Closed := by rw [hc'eqb]; exact hcl
-      rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at hcl' <;> cases hcl'
-    · rw [hc'eqb]
-      exact ⟨hrec6.trans h54a, hlas.trans h54b, hat.trans h54c⟩
+    intro _ c4b c5b c6b h5bst _ hc6b h54a h54b h54c hc'eqb
+    have hsync5 : TcpLayerTopCloseArrivePeerFinGoRow.Synced c5b.state = true := by
+      rw [h5bst, ← hyst2]
+      rcases hyopen with e | e | e <;> rw [e] <;> rfl
+    obtain ⟨hat, hrec6, hlas⟩ := TcpLayerTopDataGeneralGo.arrive_text_ts_at_synced
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst hc6b hsync5
+    rw [hc'eqb]
+    exact ⟨hrec6.trans h54a, hlas.trans h54b, hat.trans h54c⟩
   · intro hoff0
     have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
       rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
