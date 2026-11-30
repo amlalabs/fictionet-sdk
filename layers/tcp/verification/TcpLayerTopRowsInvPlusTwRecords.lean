@@ -1243,7 +1243,10 @@ theorem rowReads_tw_reopen
         have h0 := TcpLayerTopRowReads.lastReductionOffset_append_noRed cNew.agreed []
           (entries (settingsCarried old)) rfl (noRed_entries_settingsCarried old)
         rw [List.nil_append] at h0
-        exact h0)
+        exact h0) (by
+        rw [facts.cong_cwnd, facts.cong_mss]
+        have hp := Nat.pos_of_ne_zero (fun z => usable (UScalar.eq_of_val_eq z))
+        split_ifs <;> omega)
   case syn_recv_fresh =>
     exact synRecvFresh_of_cong
       { mss_eq := facts.cong_mss

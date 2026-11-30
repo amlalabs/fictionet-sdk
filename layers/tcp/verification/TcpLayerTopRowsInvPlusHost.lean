@@ -5476,7 +5476,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF])
         (by change row'.retrans.first_handoff = .None; exact hr'_fh)
         (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF])
-        (by rw [hent]; rfl)
+        (by rw [hent]; rfl) hr'_wide
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
         (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max]) 

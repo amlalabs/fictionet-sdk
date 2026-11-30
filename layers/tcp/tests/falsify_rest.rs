@@ -26,8 +26,8 @@ use std::sync::OnceLock;
 
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
-    Algorithm, Bound, CYCLE, Ecn, Ends, FAR, Fin, Incarnation, KeepAlive, Recovery, Sack, Stamps,
-    State, Syns, lift_seq, wire,
+    Algorithm, Bound, CYCLE, Ecn, Ends, FAR, Fin, Incarnation, Isn, KeepAlive, Recovery, Sack,
+    Stamps, State, Syns, lift_seq, wire,
 };
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 use witness_common::*;
@@ -494,6 +494,30 @@ impl Episode {
                     ),
                 );
                 rep.fail("iss_guard", v);
+            }
+        }
+        // Round 21 (SeatReads): a row whose ISS is still to be chosen
+        // (SYN-SENT / SYN-RECEIVED, SND.MAX = ISS, isn Due) has a window
+        // above one SMSS: the initial window (connect, accept_syn), lowered
+        // only by lowered_before_data or an SMSS-only PMTU drop.
+        if matches!(r.state, State::SynSent | State::SynReceived)
+            && r.send.max == r.send.iss
+            && matches!(r.isn, Isn::Due)
+        {
+            rep.reach("seat_cwnd");
+            rep.reach(match r.state {
+                State::SynSent => "seat_cwnd/SynSent",
+                _ => "seat_cwnd/SynReceived",
+            });
+            if r.congestion.mss >= r.congestion.cwnd {
+                let v = self.violation(
+                    i,
+                    format!(
+                        "{:?} unseated: cwnd {} <= mss {}",
+                        r.state, r.congestion.cwnd, r.congestion.mss
+                    ),
+                );
+                rep.fail("seat_cwnd", v);
             }
         }
         // Round 15 (B): our FIN sent at at' -> at' < SND.MAX.
@@ -1550,6 +1574,18 @@ fn iss_rows_hold_free_and_guarded() {
     }
 }
 
+/// Round 21 (SeatReads): SMSS < cwnd on every row whose ISS is still to
+/// be chosen, SYN-SENT and SYN-RECEIVED.
+#[test]
+fn unseated_rows_cwnd_above_smss() {
+    holds("seat_cwnd");
+    for st in ["seat_cwnd/SynSent", "seat_cwnd/SynReceived"] {
+        let n = search().reached.get(st).copied().unwrap_or(0);
+        eprintln!("{st}: {n}");
+        assert!(n > 0, "{st} not reached");
+    }
+}
+
 /// Round 15 (B): our FIN sent at at' -> at' < SND.MAX.
 #[test]
 fn fin_sent_below_snd_max() {
@@ -2207,6 +2243,106 @@ fn syn_sent_timeout_keeps_cwnd_at_most_smss() {
     }
     eprintln!("{checked} steps checked, {timeout_seen} in SYN-SENT with recovery Timeout");
     assert!(timeout_seen > 0);
+}
+
+/// seat_cwnd, targeted: a row whose ISS is still to be chosen, opened by
+/// connect (SYN-SENT) or by accept_syn (SYN-RECEIVED, peer MSS 1, 12, 536,
+/// 1460, none), Reno or CUBIC, ECN and Timestamps on or off, takes an ICMP
+/// Packet Too Big quoting ISS (MTU 1280, 576, 296, 68) before its SYN
+/// leaves: SMSS < cwnd before and after.
+#[test]
+fn unseated_rows_cwnd_above_smss_targeted() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    let too_big = |mtu: u16| {
+        let m = mtu.to_be_bytes();
+        IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, m[0], m[1]],
+        }
+    };
+    let check = |r: &Incarnation, what: &str| {
+        assert!(
+            matches!(r.state, State::SynSent | State::SynReceived)
+                && r.send.max == r.send.iss
+                && matches!(r.isn, Isn::Due),
+            "{what}: row not unseated ({:?})",
+            r.state
+        );
+        assert!(
+            r.congestion.mss < r.congestion.cwnd,
+            "{what}: {:?} cwnd {} <= SMSS {}",
+            r.state,
+            r.congestion.cwnd,
+            r.congestion.mss
+        );
+    };
+    let mut checked = 0u64;
+    for opts in 0..8u8 {
+        for mtu in [0u16, 1280, 576, 296, 68] {
+            // Active open.
+            let mut a = made(65536, 21 + u32::from(opts));
+            if opts & 1 != 0 {
+                a.rows[0].set_congestion_control(Algorithm::Cubic);
+            }
+            a.rows[0].set_ecn(opts & 2 != 0);
+            a.rows[0].set_timestamps(opts & 4 != 0);
+            let ends = Ends {
+                network: A_TO_B,
+                local_port: 10000,
+                remote_port: 80,
+            };
+            a.connect(0, ends, 1).unwrap();
+            let what = format!("connect opts {opts:#x} mtu {mtu}");
+            check(&a.rows[0].incarnation, &what);
+            checked += 1;
+            if mtu != 0 {
+                let iss = a.rows[0].incarnation.send.iss;
+                let _ = a.rows[0].icmp_error(too_big(mtu), false, wire(iss));
+                check(&a.rows[0].incarnation, &format!("{what} icmp"));
+                checked += 1;
+            }
+            // Passive open.
+            for peer in [None, Some(1u16), Some(12), Some(536), Some(1460)] {
+                let mut b = made(65536, 41 + u32::from(opts));
+                if opts & 1 != 0 {
+                    b.rows[0].set_congestion_control(Algorithm::Cubic);
+                }
+                b.rows[0].set_ecn(opts & 2 != 0);
+                b.rows[0].set_timestamps(opts & 4 != 0);
+                b.listen(0, 80, Bound::Any).unwrap();
+                let mut options = Summary::absent();
+                options.mss = peer;
+                if opts & 4 != 0 {
+                    options.timestamps = Some(Timestamps { value: 1, echo: 0 });
+                }
+                let ecn = if opts & 2 != 0 { F_ECE | F_CWR } else { 0 };
+                let out = Outgoing {
+                    source_port: 10000,
+                    destination_port: 80,
+                    sequence: 5_000,
+                    acknowledgment: 0,
+                    flags: F_SYN | ecn,
+                    window: 65535,
+                    urgent: 0,
+                    options,
+                };
+                let header = segment::encode(&A_TO_B, &out, &[]).expect("fits");
+                let syn = header.bytes[..header.len as usize].to_vec();
+                let _ = b.take(&A_TO_B, &syn, Syns::Taken, 2);
+                let what = format!("accept opts {opts:#x} peer {peer:?} mtu {mtu}");
+                check(&b.rows[0].incarnation, &what);
+                checked += 1;
+                if mtu != 0 {
+                    let iss = b.rows[0].incarnation.send.iss;
+                    let _ = b.rows[0].icmp_error(too_big(mtu), false, wire(iss));
+                    check(&b.rows[0].incarnation, &format!("{what} icmp"));
+                    checked += 1;
+                }
+            }
+        }
+    }
+    eprintln!("{checked} unseated rows checked");
 }
 
 /// mss_pos (ruling 11:27:12) in the search.

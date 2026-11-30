@@ -4774,7 +4774,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
     (hcmle : cmss.val ≤ row.congestion.mss.val)
     (hcwle : cwnd.val ≤ row.congestion.cwnd.val)
-    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
+    (hsent : row.send.max ≠ row.send.iss) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
   set ev : Event := .pathMtuReduced t n
@@ -5098,6 +5099,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       rw [ha_shape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcwle rfl
     case iss_guard =>
       exact issGuard_of_path_cut hrd0.iss_guard ha_shape hwin hcmle hcpos
+    case seat_reads =>
+      -- a path cut quotes a sent sequence number: the ISS is seated
+      exact TcpLayerTopRowReads.seatReads_of_sent (by rw [ha_shape]; exact hsent)
     case mss_pos =>
       -- the SMSS is kept or cut to a positive value
       intro four
@@ -6998,6 +7002,7 @@ private theorem arrive_icmp_too_big_records
           cutWindow cutMssLe cutCwndLe
           (cut_cmss_pos _ _ _ _ pathCong hft livePath mtu qtl qihl path capped
             (by rw [rowShape]))
+          (fun he => by rw [he] at sent; exact Nat.lt_irrefl _ sent)
       cases vars with
       | none =>
         have same : incAfterReductionTail reported none = incAfterReduction reported := by
