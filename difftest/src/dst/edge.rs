@@ -21,6 +21,9 @@ use super::plan::{
 /// keeps backed off while every segment is resent (RFC 6298 5): more would
 /// starve the connection (smoke seed 18998064: 117 octets a minute).
 pub const OVERLAP_MAX: usize = 4;
+
+/// Round 13: how long a [`Shrink`] lasts at most from its first cut (µs).
+pub const SHRINK_US: i64 = 2_000_000;
 use crate::link::Direction;
 use crate::wire::flag;
 
@@ -94,8 +97,9 @@ struct ConnEdge {
     rst_hold_us: Option<i64>,
     /// The window scale each side's SYN offered (`[Out, In]`).
     wscale: [Option<u8>; 2],
-    /// The peer's ACKs after its SYN.
+    /// The peer's ACKs after its SYN, and when the first was cut.
     peer_acks: u32,
+    shrink_from: Option<i64>,
     /// The furthest octet the stack under test sent.
     subject_max: Option<u32>,
     /// When the peer first sent, and every `TSval` it sent stepped
@@ -299,7 +303,12 @@ impl ConnEdge {
             self.peer_acks += 1;
             let k = self.peer_acks;
             let from = u32::from(sh.from);
-            if k >= from && k < from + u32::from(sh.count) {
+            // At most 2 s from the first cut: a zero window drew a probe
+            // per ACK, and the run of ACKs could last for an hour
+            // (18007290).
+            let fresh = self.shrink_from.is_none_or(|t| now - t < SHRINK_US);
+            if k >= from && k < from + u32::from(sh.count) && fresh {
+                self.shrink_from.get_or_insert(now);
                 let window = u16::from_be_bytes([frame[t + 14], frame[t + 15]]);
                 let shift = match self.wscale {
                     [Some(_), Some(s)] => u32::from(s.min(14)),
@@ -354,6 +363,7 @@ impl Edge {
                     rst_hold_us: c.extra.rst_hold_us,
                     wscale: [None; 2],
                     peer_acks: 0,
+                    shrink_from: None,
                     subject_max: None,
                     peer_first_at: None,
                     jumped: std::collections::HashSet::new(),
@@ -1305,5 +1315,29 @@ mod tests {
         let mut want = vec![6; OVERLAP_MAX];
         want.extend([1, 1]);
         assert_eq!(carried, want);
+    }
+
+    #[test]
+    fn a_shrink_ends_two_seconds_after_its_first_cut() {
+        // DST round 13, 18007290 (ours>ours): a zero window on 37 ACKs; the
+        // sender's probes at 1, 2, 4 ... 60 s each drew one of them, so the
+        // window stayed shut for half an hour. The run ends 2 s after its
+        // first cut, whatever its count.
+        let mut edge = r13_edge(|x| {
+            x.shrink = Some(Shrink {
+                from: 1,
+                count: 40,
+                to: ShrinkTo::Zero,
+            });
+        });
+        let windows: Vec<u16> = [0, 1_000_000, 1_999_999, 2_000_000, 64_000_000]
+            .into_iter()
+            .map(|now| {
+                let mut f = r13_frame(Direction::In, 100, 500, flag::ACK, 4000, None, 0);
+                edge.outbound(Direction::In, now, &mut f);
+                window_of(&f)
+            })
+            .collect();
+        assert_eq!(windows, vec![0, 0, 0, 4000, 4000]);
     }
 }

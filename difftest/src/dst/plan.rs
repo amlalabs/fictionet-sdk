@@ -344,7 +344,8 @@ pub enum ShrinkTo {
 }
 
 /// Round 13: the window field of the peer's ACKs (after its SYN), from
-/// the `from`-th to the `from + count - 1`-th, cut down as `to` says.
+/// the `from`-th to the `from + count - 1`-th, cut down as `to` says, for
+/// 2 s at most from the first cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Shrink {
     /// The first ACK cut (1 is the first after the SYN).
