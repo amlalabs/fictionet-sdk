@@ -1685,7 +1685,7 @@ open-data, CLOSING or LAST-ACK row past our SYN**, for the decision of any CE ma
 record of `adv_fast_congestion` (a partial ACK, RFC 6582 section 3.2 step 4, or a full ACK that
 deflates the window, step 3), from `adv_reaction_ok_fast`. The facts every advancing ACK reads
 are `adv_base_any`'s; the receive tail keeps the ACK check's send and congestion state. -/
-theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} (optUrg : Option Nat)
+theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -1813,7 +1813,7 @@ theorem classB_adv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   obtain ⟨hkeep, -, -, -, -, -, hsend, -⟩ := adv_tail H hiu hadv
-  exact adv_fast_reaction_ok_any none H.rel H.reads H.rows H.slot H.cs_nm H.match0 H.recs H.env
+  exact adv_fast_reaction_ok_any H.rel H.reads H.rows H.slot H.cs_nm H.match0 H.recs H.env
     H.now_eq hseg H.rst H.syn H.ackf H.net_eq H.dst H.src H.ret H.go hkeep hsend hiu H.lift hadv
     H.tsval hf hno_ent
 
