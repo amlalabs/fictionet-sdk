@@ -810,6 +810,17 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have hfw2 : row.state = .FinWait2 →
       ∃ at' : U64, row.send.fin = .Sent at' ∧ at'.val < row.send.una.val := fun h =>
     (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hrm0 h).2.2
+  have hka_urg : s'.built.plan.flags = arrive.ACK →
+      s'.built.plan.seq.val < row.incarnation.send.una.val → seg.header.flags.urg = false := by
+    intro hfl hlt
+    have hb5 : s'.built.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb6 : s'.built.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb7 : s'.built.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.ACK; decide
+    obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
+      s'.built hd.len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
+    rw [hurgw]
+    have hnot : ¬ row.incarnation.send.una.val ≤ s'.built.plan.seq.val := by omega
+    simp [hnot]
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 :=
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
       hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hack_iff hack hmin.win_le
@@ -819,7 +830,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
         hack_iff) hecn hsyn_sack hsyn_ws hsss hstk hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
-      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hreads.iss_guard hreads.fin_past_iss
+      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hka_urg hreads.iss_guard hreads.fin_past_iss
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
       hmin.touched_res
