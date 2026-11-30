@@ -74,6 +74,7 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64} {ceHon : Bool}
+    {q : List UInt32}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
@@ -82,7 +83,7 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val) :
-    let x := openRx c c.now.val bts arv .process ceHon [] none
+    let x := openRx c c.now.val bts arv .process ceHon q none
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m none none none false := by
   intro x

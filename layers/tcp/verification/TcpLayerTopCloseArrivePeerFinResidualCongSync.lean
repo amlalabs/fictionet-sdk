@@ -256,7 +256,8 @@ theorem peerFin_est_bare_adv_cong_sync_any
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
+    (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hiu : c.send.iss.val < c.send.una.val)
     (hseg : SegRel sg arv.segment)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -277,10 +278,10 @@ theorem peerFin_est_bare_adv_cong_sync_any
         (procInc inc (Entry.received x m :: (burstEs t optRtt none (exitCong c2) false ++
           entryReaction c' t reduced)))) := by
   intro x
-  have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
+  have hft : HasFourTuple c.state := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> trivial)
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  have hnsr : c.state ≠ .SynReceived := (open_data_state_ne hopen).2.2.2.1
-  have hntw : c.state ≠ .TimeWait := (open_data_state_ne hopen).2.1
+  have hnsr : c.state ≠ .SynReceived := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h')
+  have hntw : c.state ≠ .TimeWait := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h')
   have hestL : established inc.agreed inc.proto = true := by
     have hss := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
     unfold established; rw [env.peer_syn, hss.2.2.2.1, decide_eq_true hiu]; rfl
@@ -310,7 +311,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
   have hmx : c'.send.max = c.send.max := by rw [htk.send, max2]
   have hc'im : c'.send.iss.val < c'.send.max.val := by
     rw [htk.send, iss2, max2]; exact Nat.lt_of_lt_of_le hiu env.una_le_max
-  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (open_data_state6 hopen)
+  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hopen
     (by rw [hcs_nm]; simp) hmatch0 hiu env.una_le_max
   have hsnd1 := go_snd_sync_open (m := m) (x := x) (bufLaw laws) (runsLaw laws) env hmatch0 hft
     hntw (Or.inl hiu) hshift hseg hsyn hack rfl rfl hgo htk.send hft' hc'im
@@ -700,7 +701,7 @@ theorem peerFin_adv_cong_sync_pinned
   have hany := peerFin_est_bare_adv_cong_sync_any (l' := l') (nm' := nm') (m := m)
     (t := c.now.val) (optRtt := optRtt) (reduced := pinEntryRed c c2 sg) (bts := bts)
     (ceHon := ceHon) (samp := samp)
-    hR hcs_nm hmatch0 hrec env hopen hiu hseg hsyn hack hgo hlift hadv htk hft'
+    hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu hseg hsyn hack hgo hlift hadv htk hft'
   by_cases hent : advEntered c c2 ack
   · obtain ⟨hc, hr, hrs⟩ :=
       (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.1 hent
@@ -889,7 +890,8 @@ theorem peerFin_est_bare_adv_reaction_step
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
+    (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hiu : c.send.iss.val < c.send.una.val)
     (hseg : SegRel sg arv.segment)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -920,8 +922,8 @@ theorem peerFin_est_bare_adv_reaction_step
   obtain ⟨hcg, hcr, hpr⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
     (t := c.now.val)).2.2.1 hE
   rw [hcg hadv, hcr, hpr]
-  have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
-  have hntw : c.state ≠ .TimeWait := (open_data_state_ne hopen).2.1
+  have hft : HasFourTuple c.state := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> trivial)
+  have hntw : c.state ≠ .TimeWait := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h')
   have hestL : established inc.agreed inc.proto = true := by
     have hss := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
     unfold established; rw [env.peer_syn, hss.2.2.2.1, decide_eq_true hiu]; rfl
@@ -947,7 +949,7 @@ theorem peerFin_est_bare_adv_reaction_step
   have hua : c'.send.una = ack := by rw [htkS, una2']
   have hc'im : c'.send.iss.val < c'.send.max.val := by
     rw [htkS, iss2, max2]; exact Nat.lt_of_lt_of_le hiu env.una_le_max
-  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (open_data_state6 hopen)
+  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hopen
     (by rw [hcs_nm]; simp) hmatch0 hiu env.una_le_max
   have hsnd1 := go_snd_sync_open (m := m) (x := openRx c c.now.val bts arv .process ceHon q samp)
     (bufLaw laws) (runsLaw laws) env hmatch0 hft hntw (Or.inl hiu) hshift hseg hsyn hack rfl rfl
@@ -1237,7 +1239,8 @@ theorem peerFin_reaction_step_pinned
         burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val) := by
   by_cases hadv : c.send.una.val < ack.val
-  · exact peerFin_est_bare_adv_reaction_step hR hcs_nm hmatch0 hrec env hopen hiu hseg hsyn hack hgo
+  · exact peerFin_est_bare_adv_reaction_step hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu
+      hseg hsyn hack hgo
       hlift hadv hhi htkS htkC hft' hrep hsackArg hourFin htime hsmssCap
   · have hrn : rttOf c sg.stamps ack tv = none := by simp [rttOf, hadv]
     obtain ⟨hpc, hpr⟩ :=

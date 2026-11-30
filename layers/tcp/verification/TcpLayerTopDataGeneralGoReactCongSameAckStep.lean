@@ -34,7 +34,7 @@ theorem congestionStepOk_same_ack {a : Agreed} {trB : List (Entry TcpLayerTopInv
       (isDuplicateAck a (proj trB) x = true ∧
         (inRecovery a trB = true ∨ (lossEpisode a trB).1.isSome = true) ∧
         c.cwnd ≤ pc.cwnd + c.smss))
-    (hthird : isDuplicateAck a (proj trB) x = true →
+    (hthird : isDuplicateAck a (proj trB) x = true → entersFastRecovery a trB x = true →
       dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
       (lossEpisode a trB).1 = none →
       c.ssthresh ≤ lossThresholdFor (cubicOn trB) (flightSize a (proj trB) - limitedSent a trB)
@@ -116,7 +116,7 @@ theorem congestionStepOk_same_ack {a : Agreed} {trB : List (Entry TcpLayerTopInv
             cases loss : (lossEpisode a trB).1 with
             | none => rfl
             | some episode => exact False.elim (active (Or.inr (by rw [loss]; rfl)))
-          exact hthird hdup count noRecovery noLoss
+          exact hthird hdup enters count noRecovery noLoss
         · simp only [Bool.eq_false_iff.mpr enters, Bool.false_eq_true, ↓reduceIte]
           rcases hcw with hcw | ⟨-, episode, -⟩
           · exact ⟨hcw, hss⟩
@@ -329,7 +329,7 @@ theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
     (hcut : c.cwnd < pc.cwnd) (hss : c.ssthresh ≤ pc.ssthresh) (hsmss_prev : c.smss ≤ pc.smss)
     (hnoSackRec : sackAgreed (proj trB) = false ∨
       (inRecovery a trB || (lossEpisode a trB).1.isSome) = false)
-    (hthird : isDuplicateAck a (proj trB) x = true →
+    (hthird : isDuplicateAck a (proj trB) x = true → entersFastRecovery a trB x = true →
       dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
       (lossEpisode a trB).1 = none →
       c.ssthresh ≤ lossThresholdFor (cubicOn trB) (flightSize a (proj trB) - limitedSent a trB)
