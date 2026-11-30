@@ -97,7 +97,7 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
         | _ => none),
       y = (tx.seg.header.srcPort, tx.seg.header.dstPort))
     (ht : ∀ ev ∈ inc.proto, ev.time ≤ tx.t)
-    (hts : (txs (inc.proto ++ [.sent tx])).any
+    (hts : inc.agreed.tsOk = true → (txs (inc.proto ++ [.sent tx])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
         (bytesSent (inc.proto ++ [.sent tx])) mslMs)
@@ -540,15 +540,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     ∀ syn, peerInitialSyn inc.proto = some syn →
       inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)
   -- 5. Irreducible `ValidTraceUntimed` core:
-  hts_clock :
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
-    (txs (inc.proto ++ [.sent tx])).any
-      (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-    TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
-      (bytesSent (inc.proto ++ [.sent tx])) mslMs
   hack_allow : bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = false →
     0 < (ackAllowance inc.agreed inc.proto).1

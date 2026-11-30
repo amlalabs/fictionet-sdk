@@ -114,9 +114,9 @@ theorem validTraceUntimed_snoc_closeRequested {Secret : Type}
     simpa using hPorts
   · intro cap hc; rw [sndState_snoc_closeRequested]; exact hCap cap hc
   · exact timesOk_snoc p (.closeRequested t) hTimes ht
-  · intro hany
+  · intro hag hany
     rw [txs_snoc_closeRequested] at hany
-    have h1 := hTsClk hany
+    have h1 := hTsClk hag hany
     have hfn : bytesSent (p ++ [.closeRequested t]) = bytesSent p := by
       funext t0; exact bytesSent_snoc_closeRequested p t t0
     rw [hfn]; exact h1
@@ -199,9 +199,9 @@ theorem validTraceUntimed_snoc_closed {Secret : Type}
     simpa using hPorts
   · intro cap hc; rw [sndState_snoc_closed]; exact hCap cap hc
   · exact timesOk_snoc p (.closed t cause) hTimes ht
-  · intro hany
+  · intro hag hany
     rw [txs_snoc_closed] at hany
-    have h1 := hTsClk hany
+    have h1 := hTsClk hag hany
     have hfn : bytesSent (p ++ [.closed t cause]) = bytesSent p := by
       funext t0; exact bytesSent_snoc_closed p t cause t0
     rw [hfn]; exact h1
@@ -523,7 +523,7 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
   · intro cap hc; rw [hsnd]; exact hCap cap hc
   · exact timesOk_snoc p (.sent tx) hTimes ht
   · -- TsClockOk
-    intro hany
+    intro hag hany
     have hfn : bytesSent (p ++ [Event.sent tx]) = bytesSent p := by
       funext t0
       unfold bytesSent
@@ -536,7 +536,7 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
       have hnot : (tx.seg.tsValues.any fun q => !tx.seg.header.flags.rst || q.1 != 0) = false := by
         simp [Segment.tsValues, hopts_none hts]
       simp only [List.any_cons, List.any_nil, hnot, Bool.or_false] at hany
-      exact hTsClk hany
+      exact hTsClk hag hany
     | some _ => exact hts_clk (by simp [hts])
   · intro hne_syn; rw [hoss] at hne_syn; exact hIsn hne_syn
   · -- AckCountOk

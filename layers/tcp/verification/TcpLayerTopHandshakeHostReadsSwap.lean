@@ -356,7 +356,10 @@ theorem hostReads_agreed_swap {Secret : Type}
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hstart : last.start = .fresh ∨ last.start = .listen)
-    (hnp : NoProc last.proto) :
+    (hnp : NoProc last.proto)
+    (hclk : ∀ net, network last.pair = some net → a'.tsOk = true →
+      (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs) :
     HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') := by
   have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
   have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
@@ -418,7 +421,7 @@ theorem hostReads_agreed_swap {Secret : Type}
           obtain ⟨net, hnet, hev, htr⟩ := hok last (List.mem_append_right _ (List.mem_singleton_self _))
           exact ⟨net, hnet, hev,
             TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_noProc cfgOf secret net
-              tolPpm cfg last.agreed a' _ hnp htr⟩
+              tolPpm cfg last.agreed a' _ hnp htr (hclk net hnet)⟩
     · rw [hcso n heq]
       exact hrecs n hn
   -- EvOk
@@ -494,6 +497,31 @@ theorem hostReads_agreed_swap {Secret : Type}
 
 #print axioms hostReads_agreed_swap
 
+/-- RFC 7323 section 5.4's clock clause of the last log, read under `a'`, from the
+correct log with one received segment added under `a'`: a received segment sends no octet. -/
+theorem tsClockClause_of_ok_snoc_received {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfg : EndpointConfig} (last : Inc Message) (a' : Agreed) (x : Rx) (m : RecvMore)
+    (hok : ({ last with agreed := a', own := last.own ++ [.entry (.received x m)] } : Inc Message).Ok
+      cfgOf secret tolPpm cfg) :
+    a'.tsOk = true →
+      (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs := by
+  obtain ⟨_, _, _, -, -, -, -, ⟨-, -, -, -, -, -, -, h8, -⟩, -⟩ := hok
+  have hp : proj (entries (last.carried ++ (last.own ++ [Ev.entry (Entry.received x m)]))) =
+      last.proto ++ [.received x] := by
+    rw [← List.append_assoc]
+    show proj (entries (last.log ++ [Ev.entry (Entry.received x m)])) =
+      proj (entries last.log) ++ [.received x]
+    rw [TcpLayerTopDataRfc.entries_snoc_entry, TcpLayerTopDataRfc.proj_append]
+    rfl
+  have h8' : a'.tsOk = true →
+      (txs (last.proto ++ [.received x])).any
+        (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent (last.proto ++ [.received x])) mslMs :=
+    hp ▸ h8
+  exact TcpLayerTopHandshakeSynSentAgreed.tsClockClause_append _ _ h8'
+
 /-- The record `nm` takes a received segment into its last log (a TCB, either past
 `Phase.start` or an active-OPEN TCB at `Phase.start`), and that log is read under `a'`:
 `hostReads_agreed_swap`, then
@@ -527,6 +555,7 @@ theorem hostReads_snoc_conn_received_swap_of_tcb {Secret : Type}
   have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
   have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
   have hsw := hostReads_agreed_swap a' hreads hmem hcs_nm hstart hnp
+    (fun _ _ => tsClockClause_of_ok_snoc_received last a' x m hlast_ok)
   have hcsn : swapCs cs nm init last a' nm = init ++ [{ last with agreed := a' }] := by
     unfold swapCs; simp
   have hrecs := (hreads.1 nm hmem)

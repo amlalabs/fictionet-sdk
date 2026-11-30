@@ -399,9 +399,50 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
           cases h : row.agreed.stamps
           · rw [h] at hon; cases hon
           · rfl
+  -- RFC 7323 section 5.4 while Timestamps are agreed: in SYN-SENT no octet is sent
+  -- (`SynSentFresh.bytes_zero`, `PlanFlagFacts.synSent_only`); past it the stamps are On
+  -- (`agreed_sync`) and `ts_sync` across the emit bounds the octets of each millisecond.
+  have hts_clock : inc.agreed.tsOk = true →
+      (txs (inc.proto ++ [.sent tx])).any
+        (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
+        (bytesSent (inc.proto ++ [.sent tx])) mslMs := by
+    intro htsok _
+    apply TcpLayerTopTimersRowEmitActive.tsClockOk_after_emit
+    by_cases hss : row.state = .SynSent
+    · have hfresh := hreads.syn_sent hss
+      have htext : s'.built.plan.text = 0#u64 := (hff.synSent_only hss).1
+      have hnil : seg.data = [] := by
+        apply List.eq_nil_of_length_eq_zero
+        rw [hdlen, htext]; rfl
+      have hz : ∀ t, bytesSent (inc.proto ++ [.sent tx]) t = 0 := by
+        intro t
+        have h0 := hfresh.bytes_zero t
+        simp only [bytesSent, txs, List.filterMap_append, List.filter_append, List.map_append,
+          List.sum_append] at h0 ⊢
+        rw [h0, Nat.zero_add]
+        by_cases hle : tx.t ≤ t <;> simp [Event.tx?, hle, tx, hnil]
+      intro t
+      rw [hz t]
+      split <;> simp
+    · obtain ⟨_, _, _, htsok', _⟩ := hrm0.agreed_sync hft hss
+      have hst0 : row.agreed.stamps = .On := by
+        cases h : row.agreed.stamps
+        · rw [h, htsok] at htsok'; cases htsok'
+        · rfl
+      have hst' : row'.agreed.stamps = .On := by
+        change row'.incarnation.agreed.stamps = .On
+        rw [hcore.agreed_eq]; exact hst0
+      have h := ts_sync_of_emit (more := more) (tx := tx) [] ready hnow hcore hpost hrm0 rfl
+        hno_rst hdlen hack_iff hack hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off)
+      dsimp only [TcpLayerTopFrame.Fld.holds] at h
+      obtain ⟨_, _, _, hstep, _⟩ := h (hcore.hasFourTuple_iff.mpr hft) hst'
+      have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
+      rw [hproto2] at hstep
+      exact hstep
   have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
-    valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hmin.hts_clock
+    valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hts_clock
       hmin.hack_allow hag' hmin.hntw hmin.hsend
   have hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]) := by
