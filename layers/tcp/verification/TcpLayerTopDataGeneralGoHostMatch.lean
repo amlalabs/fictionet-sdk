@@ -131,7 +131,8 @@ private theorem goSlice_fld_exhaust (f : Fld)
     (h55 : f ≠ .settings_sync) (h56 : f ≠ .urgent_sync) (h57 : f ≠ .last_send_rto)
     (h58 : f ≠ .kept_fin_backed) (h59 : f ≠ .tw_retransmit_clear) (h60 : f ≠ .settings_reads)
     (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) (hcubic : f ≠ .cubic_sync)
-    (h63 : f ≠ .syn_unacked_fin_sent) :
+    (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
+    (h65 : f ≠ .syn_unacked_syn_acks) (h66 : f ≠ .syn_ack_ts_stamps) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)
@@ -204,7 +205,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
           (keptPeerFin c).toList) samp)
     (hinc' : inc' = procInc inc [Entry.received x m])
-    (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m]) :
+    (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m])
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
@@ -215,10 +217,11 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   obtain ⟨-, t_st, t_agr, -, -, -, -, t_ends, -, t_gen, -,
     -, -, t_un, t_nm, t_now, t_fin_eq, t_has, t_window, t_iss, t_una, t_max, t_send_buf,
-    t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est⟩ :=
+    t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hnoadv
     hce_back hbytes hdata samp hsamp
+  have t_est := t_est' hkiss
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
   have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] := by
@@ -263,7 +266,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     by_cases hE : c.state = .Established
     · rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 he with hs | hs | hs | hs <;>
         rw [hE] at hs <;> cases hs
-    · have hlt := hkf1.iss_lt_una hE
+    · have hlt := hkiss hE
       rw [he] at hlt
       exact Nat.lt_irrefl _ hlt
   have hmax_ne_iss : c'.send.max.val ≠ c'.send.iss.val := by
@@ -292,8 +295,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
       hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, urgentPost, frame⟩ := textFacts
-  obtain ⟨shape, _, _, backed⟩ := frame
-  have stateText : text.state = c.state := by
+  obtain ⟨shape, _, _, backed, mark6⟩ := frame
+  have stateText : TcpLayerTopDataGeneralGoTakesText.AckMove c.state text.state := by
     rw [shape]
     exact stage.2.2.2.1
   have rowEq := tail_any_frame tailIn tailOut
@@ -319,7 +322,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest hrfin
         stage urgentPost (by rw [hx]; exact hseg) (by rw [hx]; exact hurgp) hact
-        (by rw [hx]; exact phase_synchronized_of_established t_est) (by rw [hx]; rfl)
+        (by rw [hx]; exact TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn _) (by rw [hx]; rfl)
         (fun _ => tail_any_frame tailIn tailOut)
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
@@ -423,7 +426,12 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   · subst f
     change HasFourTuple c'.state → c'.state ≠ .SynSent →
       (c'.agreed.scaling = conn.Scaling.On ↔
-        (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true)
+        (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+      (c'.agreed.scaling = conn.Scaling.On →
+        ∃ ps ∈ TcpProtoSpec.peerSyns inc'.proto, ∃ sc ∈ ps.wsValues,
+          c'.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+      (c'.agreed.stamps = conn.Stamps.On →
+        (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.tsValues.isEmpty) = true)
     intro _ _
     rw [t_agr, hproto, hpeer_syns]
     exact hmatch0.agreed_scaling_sync hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
@@ -570,10 +578,37 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   · subst f
     intro _ h _
     exact (hsyn_acked h).elim
+  by_cases hefin : f = .early_fin_below_edge
+  · subst f
+    intro _ hrf
+    obtain ⟨s_recv, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, s_fin, -⟩ := stage
+    have e6 : text.recv.edge = c.recv.edge := by
+      rw [shape]; dsimp only; rw [s_recv]
+    have f6 : text.recv.fin = c.recv.fin := by
+      rw [shape]; dsimp only; rw [s_recv]
+    rw [rowEq] at hrf ⊢
+    change text.recv.fin = false at hrf
+    change text.recv_cold.early_fin = seq.FAR ∨
+      (text.state ≠ .SynSent ∧ text.recv_cold.early_fin.val < text.recv.edge.val)
+    rw [f6] at hrf
+    rcases mark6 with m | m
+    · rw [m, s_fin]
+      rcases hmatch0.early_fin_below_edge hft hrf with h | ⟨_, h⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨(stateText.takesText hest).ne_synSent, (by rw [e6]; exact h)⟩
+    · exact Or.inl m
   by_cases hsyn_fin : f = .syn_unacked_fin_sent
   · subst f
     intro _ h _
     exact (hsyn_acked h).elim
+  by_cases hsyn_acks : f = .syn_unacked_syn_acks
+  · subst f
+    intro _ h _
+    exact (hsyn_acked h).elim
+  by_cases hsats : f = .syn_ack_ts_stamps
+  · subst f
+    exact TcpLayerTopInv.syn_ack_ts_stamps_of_same hmatch0 t_st (by rw [t_agr])
+      (by rw [hproto, hours])
   by_cases hsyn_peer : f = .syn_ack_peer_sync
   · subst f
     intro _ _ h
@@ -637,7 +672,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     exact hmatch0.urgent_sync hft
   by_cases hlast_rto : f = .last_send_rto
   · subst f
-    exact same_ack_last_send_rto_slice hRows hslot hest hkf1.iss_lt_una hmatch0 env hentries hagreed hproto
+    exact same_ack_last_send_rto_slice hRows hslot hest hkiss hmatch0 env hentries hagreed hproto
       (by rw [hx]; exact hnoadv)
   by_cases hkept : f = .kept_fin_backed
   · subst f
@@ -674,7 +709,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats).elim
 
 #print axioms go_slice_match_fields
 

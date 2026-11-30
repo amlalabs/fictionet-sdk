@@ -712,6 +712,18 @@ theorem call_close_sync
         rcases he with he | rfl
         · exact hm.path_room e he t0 n0 hpm
         · rcases hpm with h0 | h0 <;> cases h0
+      early_fin_below_edge := fun _ hrf => by
+        rw [hr1_eq'] at hrf ⊢
+        rcases hm.early_fin_below_edge hft_r hrf with h | ⟨_, h⟩
+        · exact Or.inl h
+        · refine Or.inr ⟨?_, h⟩
+          rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
+      syn_ack_ts_stamps := fun _ s0 hf => by
+        rw [hinc1_proto, ourSyns_snoc_closeRequested] at hf
+        obtain ⟨h1, h2⟩ := hm.syn_ack_ts_stamps hft_r s0 hf
+        rw [hr1_eq']
+        refine ⟨?_, h2⟩
+        rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
       syn_unacked_fin_sent := fun _ huna hfw => by
         rw [hr1_eq'] at huna hfw
         exfalso
@@ -724,6 +736,11 @@ theorem call_close_sync
         have h0 := (hrows.syn_una_iss_sync nm.row r hslI hft_r).2 huna
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 hfw
+      syn_unacked_syn_acks := fun _ huna _ hnc => by
+        rw [hr1_eq'] at huna
+        rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hnc
+        rw [hinc1_proto, ourSyns_snoc_closeRequested, hr1_eq']
+        exact hm.syn_unacked_syn_acks hft_r huna hr_ne_ss hnc
       receive_mss_ok := fun _ => by rw [hr1_eq']; exact hm.receive_mss_ok hft_r
       syn_ack_peer_sync := fun _ hst_or huna => by
         rw [hr1_eq'] at huna ⊢

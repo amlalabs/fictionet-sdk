@@ -510,7 +510,7 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
       have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
         TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
           (by rw [← hseg.flags]; exact hF)
-      obtain ⟨c0, hrun0, -, hnk0⟩ :=
+      obtain ⟨c0, hrun0, -, hnk0, -⟩ :=
         TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame (bufLaw laws)
           (runsLaw laws) c5 sg bytes hst5 hfin5 hsyn0 hfin0 hring5 hruns5 hroom5
           (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact edge) hnot5 hbytes noKept5

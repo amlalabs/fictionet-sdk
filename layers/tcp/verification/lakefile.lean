@@ -560,9 +560,13 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowSynUnacked
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
 -- Phase 2 (data): other_go's arm where the text reaches a retained FIN on an advancing ACK (otherGoKeptJoinAdv).
+-- Phase 2 (data): the text stage taking a retained FIN on FIN-WAIT-1 / FIN-WAIT-2 (go_text_stage_joins_retained_fin_fw).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoKeptJoinFw
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
 -- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
+-- Phase 2 (data): the same text on FIN-WAIT-1 / FIN-WAIT-2 (kept_join_step_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWait
 -- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
@@ -573,6 +577,9 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassD
 -- Phase 3 (close): class S of CloseGoInputs (SND.UNA = ISS on CLOSING).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassS
+
+-- Snd.Wind.Shift in force on a synchronized row (RFC 7323 section 2.2).
+@[default_target] lean_lib TcpLayerTopSndShift
 -- Phase 3 (close): class B on an ACK of nothing new (classB_nonadv_out).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassBNonadv
 -- Phase 3 (close): the advancing SACK entry of a CLOSE-WAIT / CLOSING / LAST-ACK row (entry_out).
@@ -2140,6 +2147,9 @@ lean_lib TcpLayerTopTimersRowEmitResidualMinimalDefs
 -- TcpLayerTopTimersRowEmitResidual: the urgent pointer of an emitted segment (hurg_active)
 lean_lib TcpLayerTopTimersRowEmitResidualUrgent
 
+-- TcpLayerTopTimersRowEmitResidual: AgreedOk after an emitted segment (hag')
+lean_lib TcpLayerTopTimersRowEmitResidualAgreed
+
 -- TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual
 lean_lib TcpLayerTopTimersRowEmitResidualAssembly
 
@@ -2157,6 +2167,10 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 -- The receive queue of a peer FIN segment on an open row (other_fin, ReceiveQueueOk).
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinQueue
+
+-- A peer FIN taken in order, with or without text: the native step (other_fin case (A)).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInOrder
 
 @[default_target]
 -- TcpLayerTopCloseArrivePeerFinResidual: the 13 ACK-stage slot_wf clauses, the send window, send_max_le_buf and fin_wf

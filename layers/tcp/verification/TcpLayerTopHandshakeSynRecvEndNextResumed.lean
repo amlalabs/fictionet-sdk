@@ -161,7 +161,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     s49, _, s51, s52, s53, s54, s55, s56, s57, s58, s59, s60, s61, s62, s63, s64,
     s65, s66, s67, _, _, _, s70, s71, nagle, cubic, r2, user, keep, keepMs, reports, tos,
     ttl, passive, _, _, hphase, hsynAcked, _, hsent, hmss, _, _, _, _, hsyns2, _, _,
-    savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, savedNative⟩ := hsv
+    savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, savedNative, savedSynAckTs⟩ := hsv
   have howed : owedReplies prev.agreed prev.proto.dropLast = [] := s7
   have hsyns := fun h => (hsyns2 h).1
   have hP : (resumedNext prev inc).proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
@@ -285,10 +285,17 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       owed_sync := fun _ => by rw [hP, hA, howed]; intro r hr; cases hr
       receive_mss_ok := fun _ => hmss
       path_room := by rw [hP]; exact hpath
+      early_fin_below_edge := fun _ h => by rw [hRfin] at h; cases h
+      syn_ack_ts_stamps := fun _ s0 hf => by
+        rw [hP] at hf
+        refine ⟨fun h => (by cases h), ?_⟩
+        rw [savedSynAckTs s0 hf]
+        exact s45
       syn_unacked_fin_sent := fun _ _ h => by rcases h with h | h <;> cases h
       syn_unacked_no_text := fun _ _ h => by cases h
       syn_ack_peer_sync := fun _ h => by rcases h with h | h <;> cases h
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
+      syn_unacked_syn_acks := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       urgent_sync := fun _ => by rw [hUrgent, hP]; exact s67
       alive_sync := fun _ => by
         rw [hP]

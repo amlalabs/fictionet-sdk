@@ -216,7 +216,7 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   have hdlen : x.seg.data.length ≤ 1073741824 := by
     rw [hlen_eq]; exact Nat.le_trans hseg.text_le (by decide)
   -- The Rust run, by case (N1).
-  obtain ⟨c0, c1, -, hpost0, hnk0, hrun1, hcases⟩ :=
+  obtain ⟨c0, c1, -, hpost0, ⟨hnk0, -⟩, hrun1, hcases⟩ :=
     TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
       hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
       hedge hnot_at_next hbytes (Nat.lt_of_le_of_lt hseg.text_le (by decide)) hnoKept
@@ -441,7 +441,7 @@ theorem text_open_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (by rw [← hseg.flags]; exact hnosyn)
   have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin)
-  obtain ⟨c0, hc0, hpost, hnk0⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes
+  obtain ⟨c0, hc0, hpost, hnk0, -⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes
     hstate hfin0 hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes hnoKept
   have e0 : c' = c0 := TcpLayerArrive.ok_inj (hrun.symm.trans hc0)
   rw [e0] at hq
@@ -519,7 +519,7 @@ theorem text_fin_zero_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hrun : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c') :
     ReceiveQueueOk a p x := by
   have hfl : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
-  obtain ⟨c0, c1, -, hpost0, hnk0, hrun1, hcases⟩ :=
+  obtain ⟨c0, c1, -, hpost0, ⟨hnk0, -⟩, hrun1, hcases⟩ :=
     TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
       hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
       hedge hnot_at_next hbytes (Nat.lt_of_le_of_lt hseg.text_le (by decide)) hnoKept
@@ -940,7 +940,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have hdlen : x.seg.data.length ≤ 1073741824 := by
     rw [hlen_eq]; exact Nat.le_trans hseg.text_le (by decide)
   -- The Rust run, by case (N1).
-  obtain ⟨c0, c1, hrun0, hpost0, hnk0, hrun1, hcases⟩ :=
+  obtain ⟨c0, c1, hrun0, hpost0, ⟨hnk0, -⟩, hrun1, hcases⟩ :=
     TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
       hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
       hedge hnot_at_next hbytes (Nat.lt_of_le_of_lt hseg.text_le (by decide)) hnoKept
@@ -978,7 +978,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         (and_zero_of_flag (TcpLayerArrive.has_syn _)
           (by rw [TcpLayerTopCloseArriveFinTake.finFree_syn, ← hfl]; exact hnosyn))
         (and_zero_of_flag (TcpLayerArrive.has_fin _) (TcpLayerTopCloseArriveFinTake.finFree_fin sg))
-        hbytes hdata hnosyn hno hverd hact hnxt hwnd hq1 hpeer hest hwf hruns hroom hnext_lo hle
+        hbytes hdata hnosyn hno hverd hact hnxt hwnd hq1 hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hwf hruns hroom hnext_lo hle
         hspan hedge hnot_at_next hrcv hbuf hearly hnoKept hrun0
     rw [hc1]
     exact ⟨hrcv0, hbuf0, hearly0⟩
@@ -1161,7 +1161,7 @@ theorem text_fin_zero (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     RecvBufAt lwB c' a (p ++ [.received x]) dl ∧
     RecvEarlyAt lwB lwE c' a (p ++ [.received x]) := by
   have hfl : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
-  obtain ⟨c0, c1, -, hpost0, hnk0, hrun1, hcases⟩ :=
+  obtain ⟨c0, c1, -, hpost0, ⟨hnk0, -⟩, hrun1, hcases⟩ :=
     TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
       hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
       hedge hnot_at_next hbytes (Nat.lt_of_le_of_lt hseg.text_le (by decide)) hnoKept

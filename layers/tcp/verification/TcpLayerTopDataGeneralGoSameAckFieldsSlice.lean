@@ -266,7 +266,7 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
           (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
         sackAgreed inc.proto = true) :
     Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  obtain ⟨view, -, -, sameTimer, est2, -, -⟩ :=
+  obtain ⟨view, -, -, sameTimer, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at view
@@ -274,6 +274,11 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   obtain ⟨tagr, tecn, -⟩ :=
     go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  obtain ⟨pos, posLift, posUnadv, -⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
+  have est2 : c2.state = c.state :=
+    (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
+      (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
   exact same_ack_ecn_sync_slice_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) lwB lwE env hm hseg hsyn hgo hest hkf1 hfin hnoadv vsend tagr tecn
     sameTimer est2 hiu hact hceh hxt hestL1 hes hshape hoff hquietRed
 
@@ -532,7 +537,7 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' x.t (decide (eceCut c sg))))) := by
-  obtain ⟨view, -, -, sameTimer, est2, -, -⟩ :=
+  obtain ⟨view, -, -, sameTimer, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at view
@@ -540,6 +545,11 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   obtain ⟨tagr, tecn, -⟩ :=
     go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  obtain ⟨pos, posLift, posUnadv, -⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hnoadv
+  have est2 : c2.state = c.state :=
+    (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
+      (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
   exact same_ack_ecn_sync_quiet_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) (u := u) lwB lwE env hm hseg hsyn hgo hest hkf1 hfin hnoadv vsend tagr
     tecn sameTimer est2 hiu hact hceh hxt hestL1 hoff hquiet hmay hrec vcong hcwL
 
@@ -549,31 +559,24 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
 a SACK entry into fast recovery (RFC 6675 section 5; `hloss`: the third duplicate
 ACK, or no third duplicate and the recovery state changed), for the record's new log
 with `lossSuffix` after the receive, whose `cwndReduced` is recorded exactly when ECN
-is on. -/
-theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+is on; for any receive tail that keeps the send state, the agreement and the retransmission timer
+of the row `c2` the ACK check left and takes the tail's ECN steps. -/
+theorem same_ack_ecn_sync_loss_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {reply : arrive.Reply} {u : Option Nat}
+    {u : Option Nat}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv_buffer)
-    (hruns : RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
-    (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg x.seg)
-    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
-    (hack : x.seg.header.flags.ack = true)
+    (hsyn : x.seg.header.flags.syn = false)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
+    (hfin : x.seg.header.flags.fin = false)
+    (vsend : c'.send = c2.send) (tagr : c'.agreed = c2.agreed)
+    (tecn : c'.ecn = tailEcnCe c2 sg ce)
+    (sameTimer : c'.timers.retransmit = c2.timers.retransmit)
+    (est2 : c2.state = c.state) (hsyn' : c'.state ≠ .SynSent)
     (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
     (hsfin : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
       c.send.iss.val < at'.val ∧ at'.val < c.send.max.val)
@@ -588,8 +591,9 @@ theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t (ecnOn c)))) := by
-  refine same_ack_ecn_sync_slice (hsfin := hsfin) lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo
-    hrun hest hkf1 hrfin hgeometry hfin hverd hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hiu hact hceh hxt hestL1
+  refine same_ack_ecn_sync_slice_tail (hsyn' := hsyn') (hsfin := hsfin) lwB lwE env hm hseg hsyn hgo
+    hest hkf1 hfin (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) vsend tagr tecn sameTimer est2 hiu
+    hact hceh hxt hestL1
     (TcpLayerTopDataGeneralGoSameAckReact.urgent_quiet_entries x.t u _
       (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c' x.t _)) ?_ hoff
     ?_
@@ -640,6 +644,68 @@ theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     rcases hloss with hthird | ⟨hnf, hrc⟩
     · exact Or.inr (Or.inl ⟨hak, hthird, hon'⟩)
     · exact Or.inr (Or.inr ⟨fun h => hnf h.2, hrc, hon'⟩)
+
+#print axioms same_ack_ecn_sync_loss_tail
+
+/-- `ecn_sync` on the same-ACK slice when the arrival starts fast retransmit or
+a SACK entry into fast recovery (RFC 6675 section 5; `hloss`: the third duplicate
+ACK, or no third duplicate and the recovery state changed), for the record's new log
+with `lossSuffix` after the receive, whose `cwndReduced` is recorded exactly when ECN
+is on. -/
+theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} {u : Option Nat}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg x.seg)
+    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
+    (hack : x.seg.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
+    (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hsfin : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      c.send.iss.val < at'.val ∧ at'.val < c.send.max.val)
+    (hiu : c.send.iss.val < c.send.una.val)
+    (hact : x.d.action = .process) (hceh : x.d.ceHonored = (ce && ecnOn c))
+    (hxt : x.t = c.now.val)
+    (hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
+    (hloss : SameAckFirst c sg ∨
+      (¬ SameAckFirst c sg ∧ c2.congestion.recovery ≠ c.congestion.recovery)) :
+    Fld.ecn_sync.holds lwB lwE l' nm' c'
+      (procInc inc (Entry.received x m ::
+        (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
+          TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t (ecnOn c)))) := by
+  obtain ⟨view, -, -, sameTimer, -, -, -⟩ :=
+    TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, -, -, -, -, -, -, -, -, -, vstate, -⟩ := view
+  obtain ⟨tagr, tecn, -⟩ :=
+    go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  obtain ⟨pos, posLift, posUnadv, -⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg
+      (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+  have est2 : c2.state = c.state :=
+    (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
+      (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
+  exact same_ack_ecn_sync_loss_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) (u := u) lwB lwE env hm hseg hsyn hgo hest hkf1 hfin vsend tagr
+    tecn sameTimer est2 hak hiu hact hceh hxt hestL1 hoff hloss
 
 #print axioms same_ack_ecn_sync_loss
 

@@ -1690,3 +1690,87 @@ fn starts_are_reachable() {
         }
     }
 }
+
+/// other_fin case (A), a FIN taken in order (RFC 9293 section 3.10.7.4, eighth check), its
+/// native half per state move: the row not holding the peer FIN before takes it, RCV.NXT moves
+/// past the text and the FIN, nothing stays held (the decision queues nothing), and the state
+/// moves ESTABLISHED -> CLOSE-WAIT, FIN-WAIT-1 -> CLOSING (our FIN not acknowledged) or
+/// -> TIME-WAIT (acknowledged), FIN-WAIT-2 -> TIME-WAIT. Every move is reached with text, and
+/// the ACK classes (advancing, not advancing, SACK entry, ECN-Echo cut) are reached.
+#[test]
+fn other_fin_case_a_moves() {
+    let taken = |s: &Seen| other(s) && !s.before.recv.fin && s.after.recv.fin;
+    let f = search(0x0a, CASES, &OTHER_STARTS, Shape::Other, taken, |s, f| {
+        let b = &s.before;
+        let a = &s.after;
+        let lift = lift_seq(b.recv.next, wire(s.arrival.seq));
+        if lift > b.recv.next {
+            f.fail("A FIN taken with SEG.SEQ above RCV.NXT", s);
+        }
+        if s.rcv_next_after != lift + s.arrival.text as u64 + 1 {
+            if s.kept_before.is_some() {
+                f.hit("kept FIN before: not case A");
+                return;
+            }
+            eprintln!(
+                "next before {} after {} lift {} text {} state {:?}",
+                b.recv.next, s.rcv_next_after, lift, s.arrival.text, a.state
+            );
+            f.fail("A RCV.NXT after is not SEG.SEQ + text + 1", s);
+        }
+        if a.state != State::TimeWait && !s.queue.is_empty() {
+            f.fail("A held positions after the FIN is taken", s);
+        }
+        let fin_acked = match b.send.fin {
+            Fin::Sent(at) => s.ack() > at,
+            _ => false,
+        };
+        let mv: &'static str = match (b.state, a.state) {
+            (State::Established, State::CloseWait) => "EST->CW",
+            (State::FinWait1, State::Closing) if !fin_acked => "FW1->CLOSING",
+            (State::FinWait1, State::TimeWait) if fin_acked => "FW1->TW",
+            (State::FinWait2, State::TimeWait) => "FW2->TW",
+            _ => {
+                f.fail("A state move not RFC 9293 3.10.7.4", s);
+                return;
+            }
+        };
+        f.hit(mv);
+        if s.arrival.text > 0 {
+            f.hit(match mv {
+                "EST->CW" => "EST->CW text",
+                "FW1->CLOSING" => "FW1->CLOSING text",
+                "FW1->TW" => "FW1->TW text",
+                _ => "FW2->TW text",
+            });
+        }
+        if s.arrival.urg {
+            f.hit("urg");
+        }
+        let class: &'static str = if s.entered() {
+            "entry"
+        } else if s.ece_cut() {
+            "ece cut"
+        } else if s.adv() {
+            "advancing"
+        } else {
+            "not advancing"
+        };
+        f.hit(class);
+    });
+    f.assert(
+        "other_fin_case_a",
+        &[],
+        &[
+            "EST->CW text",
+            "FW1->CLOSING text",
+            "FW1->TW text",
+            "FW2->TW text",
+            "urg",
+            "advancing",
+            "not advancing",
+            "entry",
+            "ece cut",
+        ],
+    );
+}

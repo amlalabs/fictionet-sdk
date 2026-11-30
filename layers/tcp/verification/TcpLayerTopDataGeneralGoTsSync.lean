@@ -559,17 +559,17 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
   obtain ⟨heq, hn_ge, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
-      ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2)
+    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
+      ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2.1)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
-  have h6st : c6.state = c.state := by rw [heq]; exact h5st
+  have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
   have h6at : c6.recv_cold.ts_recent_at = c5.recv_cold.ts_recent_at := by
     rcases arrive_text_ts_at iR iM eR eM hc6 with (h | h) | h
-    · rw [h6st] at h; rcases hest with e | e | e <;> rw [e] at h <;> cases h
-    · rw [h6st] at h; rcases hest with e | e | e <;> rw [e] at h <;> cases h
+    · rcases h6st.takesText hest with e | e | e <;> rw [e] at h <;> cases h
+    · rcases h6st.takesText hest with e | e | e <;> rw [e] at h <;> cases h
     · exact h.1
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-    have hcl6 : c6.state ≠ .Closed := by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+    have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
     · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
     · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6

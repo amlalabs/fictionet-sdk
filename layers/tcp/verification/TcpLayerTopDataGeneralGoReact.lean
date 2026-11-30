@@ -471,7 +471,8 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        rs) :
+        rs)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -524,7 +525,7 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · by_cases he : c.state = .Established
       · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
         rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0
-      · exact absurd (hkf1.iss_lt_una he) (by omega)
+      · exact absurd (hkiss he) (by omega)
   -- The host's times are at most the call's clock.
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
@@ -534,7 +535,7 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
-      hx.2.2.2.2.2.2.1 hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl (fun _ => hframe)
+      hx.2.2.2.2.2.2.1 hseg hurgp rfl (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn x) rfl (fun _ => hframe)
   obtain ⟨hreads, hnp⟩ := go_slice_reads_react config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hest hiu
     hnet hrecvx rfl hsyn
@@ -629,7 +630,8 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        rs) :
+        rs)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -653,17 +655,17 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
-  obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_react_reads
+  obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_react_reads (hkiss := hkiss)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hkf1 hrfin hgeometry history hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp
     hsamp hports hfits hdispatch rs hrs hstep
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, hfinal⟩ := hread
-  have hst6 : c6.state = c.state := by rw [hpost.1]; exact hk.2.2.2.1
+  have hst6 : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [hpost.1]; exact hk.2.2.2.1
   have gen : c'.generation = c.generation := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.1
   have ends : c'.ends = c.ends := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.1
-  have state : c'.state = c.state := by rw [hfinal]; exact hst6
+  have state : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state := hst6.trans_eq (by rw [hfinal])
   have clk : c'.now = c.now := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.1
   have adv : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
     rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.2.2.2.1
@@ -709,8 +711,8 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           hrel hR hRows hcs_nm hmatch0 hnow hfresh
       gen := gen
       ends := ends
-      not_closed := by rw [state]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest
-      not_listen := by rw [state]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_listen hest
+      not_closed := (state.takesText hest).ne_closed
+      not_listen := (state.takesText hest).ne_listen
       now_le := by rw [clk]; exact Nat.le_of_eq hnow
       deferred := defbit
       reports_none := fun hn => (hnone hn).2
@@ -794,6 +796,23 @@ theorem lossSuffix_reaction (before after : conn.Conn B E) (t : Nat) (reduced : 
     · rw [TcpLayerTopDataProcBurst.optCwnd_true, List.mem_singleton] at he
       rw [he]
       exact ⟨Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), rfl⟩
+
+/-- The loss reaction holds no RTT sample. -/
+theorem lossSuffix_nortt (c c2 : conn.Conn B E) (t : Nat) (reduced : Bool) :
+    ∀ e ∈ lossSuffix c c2 t reduced, e.isRtt = false := by
+  intro e he
+  unfold lossSuffix at he
+  rcases List.mem_cons.mp he with rfl | he
+  · rfl
+  rcases List.mem_append.mp he with he | he
+  · rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
+    rw [he]
+    rfl
+  · cases reduced
+    · rw [TcpLayerTopDataProcBurst.optCwnd_false] at he; cases he
+    · rw [TcpLayerTopDataProcBurst.optCwnd_true, List.mem_singleton] at he
+      rw [he]
+      rfl
 
 /-- An ACK that advances no data lifts at or below SND.UNA. The wire
 value of SND.UNA lifts to SND.UNA itself. -/

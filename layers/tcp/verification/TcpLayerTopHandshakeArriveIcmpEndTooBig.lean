@@ -1622,14 +1622,15 @@ theorem arrive_icmp_too_big_records
       [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
         .agreed_sack_sync, .repair_sack_sync,
         .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
-        .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync]
+        .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync,
+        .syn_unacked_syn_acks, .syn_ack_ts_stamps]
     have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
         field.holds (bufLaw laws) (runsLaw laws)
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
           (slotRecordId at_ row) row1 next := by
       simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl
       · exact agreement
       · intro state
         have four := hft
@@ -1681,6 +1682,12 @@ theorem arrive_icmp_too_big_records
       · exact cubicKept
       · exact ecnKept
       · exact retransKept
+      · simp only [TcpLayerTopFrame.Fld.holds]
+        rw [rowShape, nextSyns.1, nextSyns.2.2]
+        exact matchedPath.syn_unacked_syn_acks
+      · simp only [TcpLayerTopFrame.Fld.holds]
+        rw [rowShape, nextSyns.1]
+        exact matchedPath.syn_ack_ts_stamps
     have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by

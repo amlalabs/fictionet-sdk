@@ -589,6 +589,12 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
         (procInc inc (Entry.received x m :: es)).proto = false
       rw [hproto, hagreed]; exact TcpLayerTopDataGeneralGoAdvRow.pendingAbort_rx_cwnd _ _ _ _ hws
     case no_abort_call => exact g_abort
+    case syn_ack_ts_stamps =>
+      exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0 hft
+        (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> intro h <;> cases h)
+        (by rw [hagr'])
+        (by
+          rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours])
     case no_owed_rst =>
       change ∀ o, Reply.rst o ∉ owedReplies (procInc inc (Entry.received x m :: es)).agreed
         (procInc inc (Entry.received x m :: es)).proto
@@ -714,6 +720,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       · obtain ⟨t', rfl⟩ := hws e hn; rcases hmtu with hm' | hm' <;> cases hm'
     case syn_unacked_no_text => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
     case syn_ack_peer_sync => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
+    case early_fin_below_edge => intro _ h; rw [hrfin'] at h; cases h
     case syn_unacked_fin_sent =>
       intro _ hui _
       have hui0 : c.send.una = c.send.iss := by
@@ -727,6 +734,20 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
         · exact Or.inl h
         · exact Or.inr h
       rw [hfin']; exact hmatch0.syn_unacked_fin_sent hft hui0 hfw
+    case syn_unacked_syn_acks =>
+      intro _ hui _ hnc s hs
+      have hui0 : c.send.una = c.send.iss := by
+        apply UScalar.eq_of_val_eq
+        have h1 := congrArg UScalar.val hui; have h2 := congrArg UScalar.val hiss'
+        have := env.iss_le_una; omega
+      have hnc0 : crossingSyns inc.proto = false := by
+        have h : crossingSyns (procInc inc (Entry.received x m :: es)).proto = false := hnc
+        rwa [hproto, TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ hws, hcrossing] at h
+      have hs0 : s ∈ ourSyns inc.proto := by
+        have h : s ∈ ourSyns (procInc inc (Entry.received x m :: es)).proto := hs
+        rwa [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours] at h
+      rw [hagr']
+      exact hmatch0.syn_unacked_syn_acks hft hui0 hnss hnc0 s hs0
     case ecn_setup_syn_ack =>
       intro _ _ hui
       rw [hproto, o_pss, hpeer_syns]

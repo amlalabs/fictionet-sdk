@@ -370,6 +370,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           cases queued
         rx_urgent_floor := fun _ hns => False.elim (hns hr'_st)
         agreed_sync := fun _ hns => False.elim (hns hr'_st)
+        syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
         crossing_offers := fun _ _ hcr => by rw [hinc_proto] at hcr; exact absurd hcr (by decide)
         ts_sync := fun _ hon => by rw [hr'_stamps_off] at hon; cases hon
@@ -409,6 +410,9 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         owed_sync := fun _ r hr => by rw [hinc_proto] at hr; cases hr
         receive_mss_ok := fun _ => hr'_rmss_ok
         path_room := fun _ he => by rw [hinc_proto] at he; cases he
+        early_fin_below_edge := fun _ _ => Or.inl
+          (TcpLayerTopCloseArriveSpec.open_active_no_early_fin _ _ _ _ _ _ _ _ hoa)
+        syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hinc_proto]; rfl)
         syn_unacked_fin_sent := fun _ _ h => by rw [hr'_st] at h; rcases h with h | h <;> cases h
         syn_unacked_no_text := fun _ _ h => by rw [hr'_st] at h; cases h
         syn_ack_peer_sync := fun _ hst => by rw [hr'_st] at hst; rcases hst with h | h <;> cases h
