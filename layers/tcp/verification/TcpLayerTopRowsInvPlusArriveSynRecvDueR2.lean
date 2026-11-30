@@ -25,7 +25,6 @@ open TcpLayerTopTimersTickRelOut (TickFrame)
 open TcpLayerTopTimersChosen (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit)
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopHandshakeSynSentDue (notBeforeInv_of_rowsEquiv dueInv_of_rowsEquiv)
 open TcpLayerTopCloseArriveUntaken hiding netSwap
 open TcpLayerTopCloseArriveCommon
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
