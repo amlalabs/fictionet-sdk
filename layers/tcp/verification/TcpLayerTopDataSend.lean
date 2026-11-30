@@ -1263,6 +1263,11 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               receive_mss_ok := fun hft' => by
                 rw [hr_agreed]
                 exact hmatch0.receive_mss_ok (hr_state ▸ hft')
+              syn_unacked_fin_sent := fun _ _ hfw => by
+                have hfw0 : row0.incarnation.state = .FinWait1 ∨ row0.incarnation.state = .Closing := by
+                  change row.state = .FinWait1 ∨ row.state = .Closing
+                  rwa [hr_state] at hfw
+                rcases hst_ok with h | h | h | h <;> rw [h] at hfw0 <;> rcases hfw0 with h0 | h0 <;> cases h0
               syn_unacked_no_text := fun _ _ hfw => by
                 have hfw0 : row0.incarnation.state = .FinWait1 := by
                   change row.state = .FinWait1

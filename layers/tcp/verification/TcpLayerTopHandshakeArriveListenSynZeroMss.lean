@@ -428,6 +428,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       ecn_sync := ?_
       owed_sync := ?_
       receive_mss_ok := ?_
+      syn_unacked_fin_sent := ?_
       syn_unacked_no_text := ?_
       syn_ack_peer_sync := ?_
       ecn_setup_syn_ack := ?_

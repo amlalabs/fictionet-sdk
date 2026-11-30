@@ -2045,6 +2045,12 @@ structure RowMatchesInc {Bf Rn : Type}
     (TcpProtoSpec.ourSyns inc.proto).any (·.isInitialSyn) = true →
     (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) =
       TcpLayerUser.connSynTimestampOffer row
+  /-- FIN-WAIT-1 or CLOSING before our SYN is acknowledged: the FIN has gone.
+  CLOSE in SYN-RECEIVED queues the FIN and stays there until it is sent
+  (`after_fin_sent`) or the SYN is acknowledged (RFC 9293 section 3.10.4), and
+  CLOSING is entered only from FIN-WAIT-1. -/
+  syn_unacked_fin_sent : HasFourTuple row.state → row.send.una = row.send.iss →
+    (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued
 
 /-- Crossing SYNs include a processed peer SYN. -/
 theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}

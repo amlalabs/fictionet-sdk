@@ -88,7 +88,8 @@ theorem plan_row_flag_facts {B E : Type}
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_ab
       rw [TcpLayerSegmentOut.build_facts bR bM eR eM { cur with now := clk } chosen out hb]
       exact ⟨⟨hf.no_rst, hf.syn_at_iss, hf.tw_ack_only, hf.synSent_only, hf.fin_queued_at_next, hf.fin_sent_at_ge,
-        hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags, hf.ack_unless_syn⟩,
+        hf.syn_recv_syn_has_ack, hf.syn_only_at_unacked, hf.synRecv_no_text, hf.syn_flags, hf.ack_unless_syn,
+        hf.synRecv_fin_empty, hf.fin_sent_fresh⟩,
         hheld⟩
   unfold plan_row at hrun
   obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
@@ -127,12 +128,13 @@ theorem plan_row_flag_facts {B E : Type}
         rw [ite_eq_left idleDue] at hrun
         obtain ⟨⟨again, restarted⟩, hrr, hrun⟩ := bind_ok_inv hrun; simp only [uncurry_apply_pair] at hrun
         have hrest_eqs : restarted.incarnation.state = selected.incarnation.state ∧
-            restarted.incarnation.send = selected.incarnation.send ∧ HeldBelow eR eM restarted pl := by
+            restarted.incarnation.send = selected.incarnation.send ∧ HeldBelow eR eM restarted pl ∧
+            restarted.send_buffer = selected.send_buffer := by
           unfold output.Conn.restart_after_idle at hrr
           obtain ⟨_, _, hrr⟩ := bind_ok_inv hrr; obtain ⟨_, _, hrr⟩ := bind_ok_inv hrr
           obtain ⟨⟨_, _⟩, _, hrr⟩ := bind_ok_inv hrr; simp only [uncurry_apply_pair] at hrr
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrr); exact ⟨rfl, rfl, hpl_h⟩
-        have hrest_h : HeldBelow eR eM restarted pl := hrest_eqs.2.2
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrr); exact ⟨rfl, rfl, hpl_h, rfl⟩
+        have hrest_h : HeldBelow eR eM restarted pl := hrest_eqs.2.2.1
         have hrest_f : PlanFlagFacts restarted pl :=
           ⟨hpl_f.no_rst, fun hb => by rw [hrest_eqs.2.1]; exact hpl_f.syn_at_iss hb,
            fun htw => hpl_f.tw_ack_only (hrest_eqs.1.symm.trans htw),
@@ -143,7 +145,9 @@ theorem plan_row_flag_facts {B E : Type}
            fun h1 => by rw [hrest_eqs.1, hrest_eqs.2.1]; exact hpl_f.syn_only_at_unacked h1,
            fun hsr => hpl_f.synRecv_no_text (hrest_eqs.1.symm.trans hsr),
            fun h1 => by rw [hrest_eqs.1]; exact hpl_f.syn_flags h1,
-           hpl_f.ack_unless_syn⟩
+           hpl_f.ack_unless_syn,
+           fun hsr h0 => by rw [hrest_eqs.2.2.2]; exact hpl_f.synRecv_fin_empty (hrest_eqs.1.symm.trans hsr) h0,
+           fun h0 at0 hs => by rw [hrest_eqs.2.1] at hs ⊢; exact hpl_f.fin_sent_fresh h0 at0 hs⟩
         by_cases retry : again = true
         case' neg => rw [ite_eq_right retry] at hrun
         case' pos =>
@@ -183,7 +187,10 @@ theorem plan_row_flag_facts {B E : Type}
                 fun h1 => by
                   rw [show actual.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh]
                   exact hrest_f.syn_flags h1,
-                hrest_f.ack_unless_syn⟩ (by rw [hsh]; exact hrest_h) hrun
+                hrest_f.ack_unless_syn,
+                fun hsr h0 => by rw [hsh] at hsr ⊢; exact hrest_f.synRecv_fin_empty hsr h0,
+                fun h0 at0 hs => by rw [hsh] at hs ⊢; exact hrest_f.fin_sent_fresh h0 at0 hs⟩
+                (by rw [hsh]; exact hrest_h) hrun
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hrun
             obtain ⟨_, _, hrun⟩ := bind_ok_inv hrun
