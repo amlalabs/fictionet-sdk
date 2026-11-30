@@ -258,10 +258,12 @@ private theorem plan_persist_tail_facts {B E : Type}
   obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
   split at h
   · rename_i hgo
-    have hreached : seq.reached c.incarnation.timers.persist c.now = ok true := by
+    have hreached : seq.reached c.incarnation.timers.persist c.now = ok true ∧
+        c.incarnation.send.max = c.incarnation.send.una := by
       have hb : b1 = true := by
         simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1.1.2
-      rw [← hb]; exact hb1
+      refine ⟨by rw [← hb]; exact hb1, ?_⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hgo; exact hgo.1.1.1.2
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨fits, _, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
@@ -494,10 +496,12 @@ private theorem plan_new_text_facts {B E : Type}
     split at h
     · rename_i hgo
       simp only [lift, bind_ok] at h
-      have hreached : seq.reached c.incarnation.timers.persist c.now = ok true := by
+      have hreached : seq.reached c.incarnation.timers.persist c.now = ok true ∧
+          c.incarnation.send.max = c.incarnation.send.una := by
         have h' : b2 = true := by
           simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1
-        rw [← h']; exact h2
+        refine ⟨by rw [← h']; exact h2, ?_⟩
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hgo; exact hgo.1.1.2
       obtain ⟨fits, _, h⟩ := bind_ok_inv h
       split at h
       · rename_i hf; obtain rfl := output.Planned.Segment.inj (ok_inj h)
