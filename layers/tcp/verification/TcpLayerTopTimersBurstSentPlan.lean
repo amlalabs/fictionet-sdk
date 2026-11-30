@@ -258,10 +258,12 @@ private theorem plan_persist_tail_facts {B E : Type}
   obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
   split at h
   · rename_i hgo
-    have hreached : seq.reached c.incarnation.timers.persist c.now = ok true := by
+    have hreached : seq.reached c.incarnation.timers.persist c.now = ok true ∧
+        c.incarnation.send.max = c.incarnation.send.una := by
       have hb : b1 = true := by
         simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1.1.2
-      rw [← hb]; exact hb1
+      refine ⟨by rw [← hb]; exact hb1, ?_⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hgo; exact hgo.1.1.1.2
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨fits, _, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
@@ -494,10 +496,12 @@ private theorem plan_new_text_facts {B E : Type}
     split at h
     · rename_i hgo
       simp only [lift, bind_ok] at h
-      have hreached : seq.reached c.incarnation.timers.persist c.now = ok true := by
+      have hreached : seq.reached c.incarnation.timers.persist c.now = ok true ∧
+          c.incarnation.send.max = c.incarnation.send.una := by
         have h' : b2 = true := by
           simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1
-        rw [← h']; exact h2
+        refine ⟨by rw [← h']; exact h2, ?_⟩
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hgo; exact hgo.1.1.2
       obtain ⟨fits, _, h⟩ := bind_ok_inv h
       split at h
       · rename_i hf; obtain rfl := output.Planned.Segment.inj (ok_inj h)
@@ -539,6 +543,7 @@ private theorem plan_new_cold_facts {B E : Type}
     (hiss_next : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
     (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hntw : c.incarnation.state ≠ .TimeWait)
+    (hcold : (c.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
     (h : output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl)) :
     PlanFacts c pl ∧ PlanCursor c pl := by
   unfold output.Conn.plan_new_cold at h
@@ -554,7 +559,7 @@ private theorem plan_new_cold_facts {B E : Type}
       exact positive
     refine ⟨⟨Or.inl (by rw [atNext]; exact hiss_next), by rw [atNext]; exact hnext_max, Or.inl ?_,
       fun hlt _ _ => absurd hlt (by rw [atNext]; exact Nat.lt_irrefl _)⟩,
-      fun _ _ => ⟨atNext, Or.inr (Or.inr (Or.inr (Or.inr bounds)))⟩⟩
+      fun _ _ => ⟨atNext, Or.inr (Or.inr (Or.inr (Or.inr ⟨bounds, hcold⟩)))⟩⟩
     rw [atNext]
     constructor <;> omega
   | none =>
@@ -615,7 +620,9 @@ private theorem plan_new_facts {B E : Type}
     intro c' hc' hb; subst c'
     simp only [lift, bind_ok] at hb
     split at hb
-    · exact plan_new_cold_facts iR iM eR eM c u pl hiss_una huna_max hiss_next hnext_max hntw hb
+    · rename_i hcold
+      exact plan_new_cold_facts iR iM eR eM c u pl hiss_una huna_max hiss_next hnext_max hntw
+        (bne_iff_ne.mp hcold) hb
     · obtain ⟨⟨a, text⟩, ha, hb⟩ := bind_ok_inv hb; simp only [uncurry_apply_pair] at hb
       have ha_eq : a = c.incarnation.agreed := by
         split at ha
