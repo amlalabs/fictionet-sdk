@@ -932,18 +932,18 @@ theorem kept_urg_adv_reaction_ok
     exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-      hslice.2.2.1 hbytes hlift hadv htv hf hno_ent q optUrg
+      (Or.inl hslice.2.2.1) hbytes hlift hadv htv hf hno_ent q optUrg
   by_cases hcut : eceCut c sg
   · exact TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-      hslice.2.2.1 hbytes hlift hadv htv hf hno_ent hcut
+      (Or.inl hslice.2.2.1) hbytes hlift hadv htv hf hno_ent hcut
   intro q optUrg
   rw [decide_eq_false hcut]
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    hslice.2.2.1 hbytes hlift hadv htv hf hno_ent hcut q optUrg
+    (Or.inl hslice.2.2.1) hbytes hlift hadv htv hf hno_ent hcut q optUrg
 
 /-- **What the receive tail of a `KeptJoinUrgSlice` step keeps of the row the ACK
 check left** (`kept_join_ack_tail`, which reads no URG bit): `note_urgent` writes

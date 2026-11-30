@@ -211,18 +211,18 @@ theorem est_adv_kept_join_reaction_ok
     exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-      hverd hbytes hlift hadv htv hf hno_ent q optUrg
+      (Or.inl hverd) hbytes hlift hadv htv hf hno_ent q optUrg
   by_cases hcut : TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg
   · exact TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-      hverd hbytes hlift hadv htv hf hno_ent hcut
+      (Or.inl hverd) hbytes hlift hadv htv hf hno_ent hcut
   intro q optUrg
   rw [decide_eq_false hcut]
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    hverd hbytes hlift hadv htv hf hno_ent hcut q optUrg
+    (Or.inl hverd) hbytes hlift hadv htv hf hno_ent hcut q optUrg
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
 private theorem sat_unack_bounds (x : U8) :

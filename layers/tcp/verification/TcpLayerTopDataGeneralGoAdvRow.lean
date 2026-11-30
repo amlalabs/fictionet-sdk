@@ -768,12 +768,12 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     -- the ACK `arrive_ack_with` selects advances SND.UNA
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hadv : c.send.una.val < ack.val)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (samp : Option UInt32)
     (hsamp : ∀ q sample, samp = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
@@ -1074,14 +1074,30 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     rw [hinc', TcpLayerTopDataGeneralGoLog.procInc_entries]; simp
   have hagreed : inc'.agreed = inc.agreed := by rw [hinc']; rfl
   have hno_syn : x.seg.header.flags.syn = false := by rw [hx]; exact hsyn
-  have haccept : x.d.verdict = .accept := by rw [hx]; exact hverd
   have hphase : phase inc.agreed inc.proto = .synchronized := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rw [hest]
   obtain ⟨-, -, hcrossing, hours, -, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
-  obtain ⟨hended, hawaiting, -, howed⟩ :=
-    TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
-      hact_x haccept hphase hmatch0.not_ended
+  -- accepted, the owed replies are kept; outside the window an ACK is owed
+  -- (`ended_and_owed_snoc_process_outside`) and the row owes it
+  obtain ⟨hended, hawaiting, howedRst, howed⟩ : ended (inc.proto ++ [.received x]) = false ∧
+      awaitingRstClose (inc.proto ++ [.received x]) = false ∧
+      (∀ o, TcpProtoSpec.Reply.rst o ∉
+        TcpProtoSpec.owedReplies inc.agreed (inc.proto ++ [.received x])) ∧
+      (rxInWin c arv.segment = true →
+        TcpProtoSpec.owedReplies inc.agreed (inc.proto ++ [.received x]) =
+          TcpProtoSpec.owedReplies inc.agreed inc.proto) := by
+    rcases hverd with hacc | ⟨hout, -⟩
+    · obtain ⟨a1, a2, -, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open
+        inc.agreed inc.proto x hact_x (by rw [hx]; exact hacc) hphase hmatch0.not_ended
+      exact ⟨a1, a2, by rw [a4]; exact hmatch0.no_owed_rst, fun _ => a4⟩
+    · obtain ⟨a1, a2, -, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside
+        inc.agreed inc.proto x hact_x (by rw [hx]; exact hout) hphase hmatch0.not_ended
+      refine ⟨a1, a2, fun o ho => ?_, fun h0 => by rw [rxInWin_of_outside hout] at h0; cases h0⟩
+      rw [a4, List.mem_append] at ho
+      rcases ho with ho | ho
+      · exact hmatch0.no_owed_rst o ho
+      · simp at ho
   obtain ⟨-, o_ours, o_fin, o_bytes, -⟩ :=
     TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
   have k_sfin : c'.send.fin = c.send.fin := by rw [t_send]; exact a_sfin
@@ -1117,13 +1133,14 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       (c'.recv_cold.urgent_signaled = false →
         ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v →
           v ≤ (receivedStream (entries inc.log)).length) := by
-    obtain ⟨_, _, _, stage, _, textFacts, _, tail⟩ :=
+    obtain ⟨_, _, _, stage, _, textFacts, tailIn, tailOut⟩ :=
       goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun
         (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 (Or.inl hest) hrfin
         stage textFacts.2.2.2.2.2.2.1 (by subst hx; exact hseg) (by subst hx; exact hurgp) hact_x
-        (phase_synchronized_of_established t_est') (by subst hx; rfl) tail
+        (phase_synchronized_of_established t_est') (by subst hx; rfl)
+        (fun _ => tail_any_frame tailIn tailOut)
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
       rcvUpOffset inc.agreed (inc.proto ++ [.received x]) := by
@@ -1393,8 +1410,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         exact pendingAbort_rx_cwnd _ _ _ _ hws
       case no_owed_rst =>
         change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
-        rw [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed]
-        exact hmatch0.no_owed_rst
+        rw [hproto, hagreed, owedReplies_cwnd _ _ _ hws]
+        exact howedRst
       case listening_eq =>
         change listening (entries inc'.log) =
           (match c'.state with | .Listen => true | _ => false)
@@ -1749,9 +1766,14 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         · exact h2
         · rw [h2]; exact hNB.timers_wake_eq at_ c hslot
     owed_conn_replies := fun hne => by
+      cases hin : rxInWin c arv.segment
+      · exact Or.inl (goStep_slice_recv_tail_untaken hRows hslot hmatch0 env hrecv hseg hdisc hce
+          hrst hsyn hack hgo hrun (Or.inl hest)
+          (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry
+          history hfin hverd hce_back hbytes hdata samp hsamp hin).1
       apply hready
       apply hDue.owed_conn_replies at_ c inc hact
-      rwa [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed] at hne
+      rwa [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed hin] at hne
     active_open_syn_due := fun hss => by rw [t_st] at hss; cases hss
     ack_deadline_armed := by
       have h0 := hArm
