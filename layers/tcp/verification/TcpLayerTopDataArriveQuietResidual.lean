@@ -5423,7 +5423,7 @@ def OtherGoCloseWaitStep : Prop := OtherGoKeptStepOf @CloseWaitClassSlice
 
 /-- The ESTABLISHED arms of `DataQuietGoLeafResidual.other_go` at a SACK entry on an ACK of
 nothing new (RFC 6675 section 5): SEG.ACK = SND.UNA, not the third duplicate ACK, and the ACK
-check changed the recovery state; any text stops before a retained FIN's run or is absent
+check changed the recovery state; any text stops before a retained FIN's run, lies off RCV.NXT or is absent
 (`TailGeometry`). -/
 abbrev EstSackEntrySlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
@@ -5458,7 +5458,7 @@ def OtherGoEstZeroWindowStep : Prop := OtherGoKeptStepOf @EstZeroWindowSlice
 /-- The FIN-WAIT-1 and FIN-WAIT-2 arms of `DataQuietGoLeafResidual.other_go` at an accepted ACK
 of nothing new (ISS < SND.UNA, SEG.ACK not past SND.UNA; RFC 9293 section 3.10.7.4, FIN-WAIT-1
 and FIN-WAIT-2 STATE: the ACK leaves our FIN as it is, so the state is kept), any text stops
-before a retained FIN's run or is absent (`TailGeometry`): a duplicate ACK at SND.UNA (RFC 5681
+before a retained FIN's run, lies off RCV.NXT or is absent (`TailGeometry`): a duplicate ACK at SND.UNA (RFC 5681
 section 3.2, `DuplicateFirstGuard`), or an old ACK or a non-duplicate ACK at SND.UNA whose ACK
 check keeps the recovery state, without an ECN-Echo cut, or a SACK entry at SND.UNA (RFC 6675
 section 5: the ACK check changed the recovery state). -/
@@ -5489,7 +5489,7 @@ def OtherGoFinWaitSameStep : Prop := OtherGoKeptStepOf @FinWaitSameSlice
 
 /-- The ESTABLISHED arms of `DataQuietGoLeafResidual.other_go` at an advancing ACK with an
 ECN-Echo cut and no SACK entry (RFC 3168 section 6.1.2); any text stops before a retained FIN's
-run or is absent (`TailGeometry`). -/
+run, lies off RCV.NXT or is absent (`TailGeometry`). -/
 abbrev EstAdvCutSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
@@ -5505,7 +5505,7 @@ def OtherGoEstAdvCutStep : Prop := OtherGoKeptStepOf @EstAdvCutSlice
 
 /-- The ESTABLISHED arms of `DataQuietGoLeafResidual.other_go` at a quiet ACK with an ECN-Echo cut
 (RFC 3168 section 6.1.2): SEG.ACK below SND.UNA, or at it, not the third duplicate ACK and the
-ACK check keeping the recovery state (no SACK entry); any URG; any text stops before a retained FIN's run or is
+ACK check keeping the recovery state (no SACK entry); any URG; any text stops before a retained FIN's run, lies off RCV.NXT or is
 absent (`TailGeometry`). -/
 abbrev EstQuietCutSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
@@ -5526,7 +5526,7 @@ def OtherGoEstQuietCutStep : Prop := OtherGoKeptStepOf @EstQuietCutSlice
 
 /-- The arms of `DataQuietGoLeafResidual.other_go` at an ACK of nothing new (SEG.ACK at most
 SND.UNA; on FIN-WAIT-2 every ACK is one, SND.UNA = SND.MAX) on a row that takes text (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2) past our SYN (ISS <
-SND.UNA): accepted with any text stopping before a retained FIN's run or absent
+SND.UNA): accepted with any text stopping before a retained FIN's run, lying off RCV.NXT or absent
 (`TailGeometry`), or outside the window under RFC 9293 section 3.10.7.4's zero-window allowance;
 any recovery state, URG and ECN-Echo. -/
 abbrev TakesTextQuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -5546,7 +5546,7 @@ def OtherGoTakesTextQuietStep : Prop := OtherGoKeptStepOf @TakesTextQuietSlice
 /-- The ESTABLISHED arms of `DataQuietGoLeafResidual.other_go` at an advancing ACK that takes the
 SACK entry (`advEntered`: from outside fast recovery, or after a full ACK in it; RFC 6675
 section 5, RFC 6582 section 3.2), with or without an ECN-Echo, any URG; any text stops before a
-retained FIN's run or is absent (`TailGeometry`); accepted, or outside the window under RFC 9293
+retained FIN's run, lies off RCV.NXT or is absent (`TailGeometry`); accepted, or outside the window under RFC 9293
 section 3.10.7.4's zero-window allowance (the run with `ce = false`). -/
 abbrev EstAdvEntrySlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
@@ -5567,7 +5567,7 @@ def OtherGoEstAdvEntryStep : Prop := OtherGoKeptStepOf @EstAdvEntrySlice
 9293 section 3.10.7.4, FIN-WAIT-1 STATE: "In addition to the processing for the ESTABLISHED
 state, if the FIN segment is now acknowledged, then enter FIN-WAIT-2"): ISS < SND.UNA < SEG.ACK,
 our FIN acknowledged or not, no SACK loss entry (`advEntered`) and no ECN-Echo cut; accepted with
-any text stopping before a retained FIN's run or absent (`TailGeometry`), or outside the window
+any text stopping before a retained FIN's run, lying off RCV.NXT or absent (`TailGeometry`), or outside the window
 under the zero-window allowance (RFC 9293 section 3.10.7.4, first check). -/
 abbrev FinWait1AdvSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
@@ -5684,7 +5684,7 @@ structure DataQuietGoLeafResidual : Prop where
            (ack.val < c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧
              c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧ ¬ eceCut c sg))) →
       -- Not the discharged ESTABLISHED quiet ACK of nothing new on a row with a retained FIN,
-      -- whose text stops before the FIN's run or is absent (`est_same_ack_quiet_no_eceCut_procOut`):
+      -- whose text stops before the FIN's run, lies off RCV.NXT or is absent (`est_same_ack_quiet_no_eceCut_procOut`):
       ¬ (c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
           TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
           (ack.val < c.send.una.val ∨
@@ -5703,7 +5703,7 @@ structure DataQuietGoLeafResidual : Prop where
           sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
           TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) →
       -- Not the discharged ESTABLISHED advancing ACK on a row with a retained FIN whose text
-      -- stops before the FIN's backing run or is empty (`TailGeometry`, URG set or clear;
+      -- stops before the FIN's backing run, lies off RCV.NXT or is empty (`TailGeometry`, URG set or clear;
       -- `est_adv_procOut_no_cut`):
       ¬ (c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
           TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
@@ -6068,7 +6068,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
               TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
               c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg)
         · -- A retained FIN and an advancing ACK without SACK entry or ECN-Echo cut, the text
-          -- stopping before the FIN's run or empty (`TailGeometry`), URG set or clear: the
+          -- stopping before the FIN's run, lying off RCV.NXT or empty (`TailGeometry`), URG set or clear: the
           -- advancing producer.
           obtain ⟨hest, -, hverd, geom, hadv, hno_ent, hncut⟩ := hb1
           have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
