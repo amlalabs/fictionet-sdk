@@ -2724,11 +2724,6 @@ private theorem crossing_syn_ack_ecn
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
     obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_inv h

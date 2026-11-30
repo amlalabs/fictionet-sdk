@@ -386,7 +386,8 @@ def SeatReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
     row.send.max = row.send.iss →
     row.isn = .Due →
     row.ecn.reduced_until.val < seq.CYCLE.val ∧ row.retrans.first_handoff = .None ∧
-      row.ecn.timer_hold = false ∧ lastReductionOffset inc.agreed (entries inc.log) = none
+      row.ecn.timer_hold = false ∧ lastReductionOffset inc.agreed (entries inc.log) = none ∧
+        row.congestion.mss.val < row.congestion.cwnd.val
 
 /-- A SYN-RECEIVED row whose ISS is still to be chosen (`isn = Due`, its first
 SYN not sent) was opened passively: by `accept_syn` (`opened = Passive`) or by
@@ -467,6 +468,23 @@ def CwndLeLargest {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state →
     row.congestion.cwnd.val ≤ 1073725440 ∧ row.congestion.ssthresh.val ≤ 1073725440
 
+/-- In SYN-SENT a retransmission timeout of our SYN leaves cwnd at most one SMSS
+(RFC 5681 section 3.1: "if the SYN or SYN/ACK is lost, the initial window used by
+a sender after a correctly transmitted SYN MUST be one segment"): `timeout` and
+`cubic_timeout` (congestion.rs) set cwnd := mss and recovery := Timeout, and in
+SYN-SENT no ACK grows cwnd. Stated at SND.UNA = ISS, where `IssGuard` reads it and where a
+path MTU cut keeps a window of one SMSS (`PathMtuWindow`). -/
+def SynSentTimeoutCwnd {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynSent → row.congestion.recovery = .Timeout → row.send.una = row.send.iss →
+    row.congestion.cwnd.val ≤ row.congestion.mss.val
+
+/-- SMSS is positive on every row with a four-tuple (RFC 9293 section 3.7.1: a SYN or
+SYN,ACK leaving Eff.snd.MSS = 0, no room for text, is answered with a reset: LISTEN,
+TIME-WAIT reopen, SYN-SENT and the crossed SYN,ACK (`crossing_syn_ack_no_send_room`);
+OPEN starts at the default MSS; a path MTU cut keeps it positive). -/
+def MssPos {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → 0 < row.congestion.mss.val
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -514,6 +532,8 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   cwnd_le_largest : CwndLeLargest row
   iss_guard : IssGuard row
   isn_due_passive : IsnDuePassive row
+  syn_sent_timeout : SynSentTimeoutCwnd row
+  mss_pos : MssPos row
   fast_recover_lt_ru : FastRecoverLtRu row
 
 section
@@ -567,6 +587,8 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fast_recover_lt_ru four := absurd four h
   iss_guard st := absurd (show HasFourTuple row.state by
     rcases st with st | st | st | st <;> rw [st] <;> trivial) h
+  syn_sent_timeout st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  mss_pos four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -786,16 +808,18 @@ theorem tickAck_mono {row row1 : conn.Conn Bf Rn} {now at' origAck : U64} {a' or
 theorem seatReads_of_lt {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.ecn.reduced_until.val < seq.CYCLE.val)
     (handoff : row.retrans.first_handoff = .None) (hold : row.ecn.timer_hold = false)
-    (log : lastReductionOffset inc.agreed (entries inc.log) = none) : SeatReads row inc :=
-  fun _ _ _ => ⟨h, handoff, hold, log⟩
+    (log : lastReductionOffset inc.agreed (entries inc.log) = none)
+    (cw : row.congestion.mss.val < row.congestion.cwnd.val) : SeatReads row inc :=
+  fun _ _ _ => ⟨h, handoff, hold, log, cw⟩
 
 /-- A row with no ECN reduction recorded (`EcnState::OFF`) and no first-segment
 handoff pending (`start_sending`), on a log with no reduction. -/
 theorem seatReads_of_zero {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.ecn.reduced_until = 0#u64)
     (handoff : row.retrans.first_handoff = .None) (hold : row.ecn.timer_hold = false)
-    (log : lastReductionOffset inc.agreed (entries inc.log) = none) : SeatReads row inc := by
+    (log : lastReductionOffset inc.agreed (entries inc.log) = none)
+    (cw : row.congestion.mss.val < row.congestion.cwnd.val) : SeatReads row inc := by
   have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-  refine seatReads_of_lt ?_ handoff hold log
+  refine seatReads_of_lt ?_ handoff hold log cw
   rw [h, hc]
   simp
 
@@ -866,6 +890,8 @@ theorem seatReads_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} (old
     (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
     (isn : row'.isn = row.isn)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (cw : row.congestion.mss.val < row.congestion.cwnd.val →
+      row'.congestion.mss.val < row'.congestion.cwnd.val)
     (rest : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
       row.isn = .Due → row.ecn.timer_hold = false →
       lastReductionOffset inc.agreed (entries inc.log) = none →
@@ -876,8 +902,9 @@ theorem seatReads_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} (old
   rw [max, iss] at hm
   rw [isn] at due
   rw [reduced, handoff]
-  obtain ⟨h1, h2, h3, h4⟩ := old st hm due
-  exact ⟨h1, h2, rest st hm due h3 h4⟩
+  obtain ⟨h1, h2, h3, h4, h5⟩ := old st hm due
+  obtain ⟨r3, r4⟩ := rest st hm due h3 h4
+  exact ⟨h1, h2, r3, r4, cw h5⟩
 
 /-- `seatReads_of_same` for a step that appends to the log entries that record
 no reduction. -/
@@ -887,12 +914,14 @@ theorem seatReads_of_append {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} (o
     (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
     (isn : row'.isn = row.isn)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (cw : row.congestion.mss.val < row.congestion.cwnd.val →
+      row'.congestion.mss.val < row'.congestion.cwnd.val)
     (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (agreed : inc'.agreed = inc.agreed)
     (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
     (quiet : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
       row.isn = .Due → ∀ e ∈ es, NoRedEntry e) : SeatReads row' inc' :=
-  seatReads_of_same old state max iss reduced isn handoff (fun st hm due h0 h => ⟨by rw [hold]; exact h0, by
+  seatReads_of_same old state max iss reduced isn handoff cw (fun st hm due h0 h => ⟨by rw [hold]; exact h0, by
     rw [agreed, log]; exact lastReductionOffset_append_noRed _ _ es h (quiet st hm due)⟩)
 
 /-- The handoff armed on the segment `prepare` just built: the row's ISS is
@@ -1481,6 +1510,28 @@ theorem issGuard_of_iw {row : conn.Conn Bf Rn} (hold : row.ecn.timer_hold = fals
     (iw : row.congestion.cwnd.val = initialWindow row.congestion.mss.val) : IssGuard row :=
   fun _ _ => ⟨hold, fun h => absurd h (Nat.not_le.mpr (iw ▸ lt_initialWindow pos))⟩
 
+/-- A step that keeps the state, the send state, the ECN hold and marker and the
+SMSS, and either keeps the window or restarts it at the initial window of a
+positive SMSS (RFC 5681 section 4.1). -/
+theorem issGuard_of_restart {row row' : conn.Conn Bf Rn} (old : IssGuard row) (pos : MssPos row)
+    (hst : row'.state = row.state) (hsend : row'.send = row.send)
+    (hhold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (hru : row'.ecn.reduced_until = row.ecn.reduced_until)
+    (hmss : row'.congestion.mss = row.congestion.mss)
+    (hcw : row'.congestion.cwnd.val = row.congestion.cwnd.val ∨
+      row'.congestion.cwnd.val = initialWindow row.congestion.mss.val) : IssGuard row' := by
+  intro hs hu
+  rw [hst] at hs
+  rw [hsend] at hu
+  obtain ⟨hold, cut⟩ := old hs hu
+  refine ⟨hhold.trans hold, fun hle => ?_⟩
+  rcases hcw with h | h
+  · rw [hsend, hru]
+    exact cut (by rw [← h, ← hmss]; exact hle)
+  · have hp : 0 < row.congestion.mss.val :=
+      pos (by rcases hs with h1 | h1 | h1 | h1 <;> rw [h1] <;> exact trivial)
+    exact absurd hle (Nat.not_le.mpr (by rw [h, hmss]; exact lt_initialWindow hp))
+
 /-- A row with no hold and a window above one SMSS. -/
 theorem issGuard_of_wide {row : conn.Conn Bf Rn} (hold : row.ecn.timer_hold = false)
     (wide : row.congestion.mss.val < row.congestion.cwnd.val) : IssGuard row :=
@@ -1567,6 +1618,57 @@ theorem fastUnaLe_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
 theorem fastUnaLe_of_synRecv {row : conn.Conn Bf Rn} (h : SynRecvFresh row)
     (st : row.state = .SynReceived) : FastUnaLe row :=
   fastUnaLe_of_not_fast (h st).not_fast
+
+/-! ## `syn_sent_timeout` -/
+
+/-- A row outside SYN-SENT. -/
+theorem synSentTimeoutCwnd_of_not {row : conn.Conn Bf Rn} (h : row.state ≠ .SynSent) :
+    SynSentTimeoutCwnd row :=
+  fun st => absurd st h
+
+/-- A row not in timeout recovery. -/
+theorem synSentTimeoutCwnd_of_not_timeout {row : conn.Conn Bf Rn}
+    (h : row.congestion.recovery ≠ .Timeout) : SynSentTimeoutCwnd row :=
+  fun _ hr _ => absurd hr h
+
+/-- A row past its ISS. -/
+theorem synSentTimeoutCwnd_of_past {row : conn.Conn Bf Rn} (h : row.send.una ≠ row.send.iss) :
+    SynSentTimeoutCwnd row :=
+  fun _ _ hu => absurd hu h
+
+/-- A row with cwnd at most one SMSS. -/
+theorem synSentTimeoutCwnd_of_le {row : conn.Conn Bf Rn}
+    (h : row.congestion.cwnd.val ≤ row.congestion.mss.val) : SynSentTimeoutCwnd row :=
+  fun _ _ _ => h
+
+/-- A step that keeps the state, the congestion state, SND.UNA and the ISS. -/
+theorem synSentTimeoutCwnd_of_same {row row' : conn.Conn Bf Rn} (old : SynSentTimeoutCwnd row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
+    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss) :
+    SynSentTimeoutCwnd row' := by
+  intro st hr hu
+  rw [cong] at hr ⊢
+  rw [una, iss] at hu
+  exact old (state ▸ st) hr hu
+
+/-! ## `mss_pos` -/
+
+/-- A row with a positive SMSS. -/
+theorem mssPos_of_pos {row : conn.Conn Bf Rn} (h : 0 < row.congestion.mss.val) : MssPos row :=
+  fun _ => h
+
+/-- A step that keeps SMSS and does not give a row without a four-tuple one. -/
+theorem mssPos_of_kept {row row' : conn.Conn Bf Rn} (old : MssPos row)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (mss : row'.congestion.mss = row.congestion.mss) : MssPos row' := by
+  intro h
+  rw [mss]
+  exact old (four h)
+
+/-- A step that keeps the state and the congestion state. -/
+theorem mssPos_of_same {row row' : conn.Conn Bf Rn} (old : MssPos row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion) : MssPos row' :=
+  mssPos_of_kept old (fun h => state ▸ h) (by rw [cong])
 
 /-! ## `fast_recover_lt_ru` -/
 
@@ -2591,3 +2693,11 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.closingNoText_of_mono
 #print axioms TcpLayerTopRowReads.closingNoText_of_same
 #print axioms TcpLayerTopRowReads.closingNoText_of_arrive
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_not
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_not_timeout
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_past
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_le
+#print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_same
+#print axioms TcpLayerTopRowReads.mssPos_of_pos
+#print axioms TcpLayerTopRowReads.mssPos_of_kept
+#print axioms TcpLayerTopRowReads.mssPos_of_same

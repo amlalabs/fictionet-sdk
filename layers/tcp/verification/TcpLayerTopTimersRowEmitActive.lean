@@ -5234,6 +5234,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hcwnd_le : TcpLayerTopRowReads.CwndLeLargest row')
     (hfast_recover_lt_ru : TcpLayerTopRowReads.FastRecoverLtRu row')
     (hiss_guard : TcpLayerTopRowReads.IssGuard row')
+    (hsst : TcpLayerTopRowReads.SynSentTimeoutCwnd row')
+    (hmss_pos : TcpLayerTopRowReads.MssPos row')
     (hrst : tx.seg.header.flags.rst = false)
     (hseat : TcpLayerTopRowReads.SeatReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hcong_keep : row'.state = .SynReceived →
@@ -5439,6 +5441,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       cwnd_le_largest := hcwnd_le
       fast_recover_lt_ru := hfast_recover_lt_ru
       iss_guard := hiss_guard
+      syn_sent_timeout := hsst
+      mss_pos := hmss_pos
       isn_due_passive := fun hsr' hmax' hdue' => by
         -- Sending keeps ISS, the ISS choice and how the row was opened; SND.MAX only grows,
         -- so a SYN-RECEIVED row at SND.MAX = ISS after the send was there before it.

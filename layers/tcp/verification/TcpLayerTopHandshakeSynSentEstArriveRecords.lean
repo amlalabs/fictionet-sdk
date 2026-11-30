@@ -205,6 +205,10 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       exact fun _ => by
         rw [congestion]
         exact rd.cwnd_le_largest four
+    case mss_pos =>
+      exact fun _ => by
+        rw [congestion]
+        exact rd.mss_pos four
     case ka_off_probes =>
       exact fun _ hka => by
         rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
@@ -911,7 +915,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
         (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-        maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR
+        maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR
         rtoEst)
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         have e : after.state = .Established := hf.state

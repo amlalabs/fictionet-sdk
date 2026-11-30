@@ -648,6 +648,10 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       intro _
       rw [hcong1]
       exact savedRec.cwnd_le_largest
+    case mss_pos =>
+      intro _
+      rw [hcong1]
+      exact savedRec.mss_pos
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
     case tw_probes_zero =>

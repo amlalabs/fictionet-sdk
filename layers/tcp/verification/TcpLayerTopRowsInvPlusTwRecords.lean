@@ -477,6 +477,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       stay.send_iss stay.send_max
   case cwnd_le_largest =>
     exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq stay.congestion
+  case mss_pos =>
+    exact mssPos_of_same old.mss_pos hst_eq stay.congestion
   case fast_recover_lt_ru =>
     exact fastRecoverLtRu_of_same old.fast_recover_lt_ru hst_eq stay.agreed stay.congestion
       stay.ecn_red
@@ -943,6 +945,9 @@ theorem savedEst_tw_reopen
         cwnd_le_largest := by
           rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.cwnd_le_largest
+        mss_pos := by
+          rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.mss_pos
         fast_recover_lt_ru := by
           rw [show live.incarnation.agreed = row.incarnation.agreed from pres.agreed,
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
@@ -1173,6 +1178,11 @@ theorem rowReads_tw_reopen
     · rw [facts.cong_cwnd, facts.cong_mss]
       unfold initialWindow initialWindowSegments
       split_ifs <;> omega
+  case mss_pos =>
+    -- the reopen kept a usable (nonzero) send MSS, the congestion MSS
+    intro _
+    rw [facts.cong_mss]
+    exact Nat.pos_of_ne_zero (fun z => usable (UScalar.eq_of_val_eq z))
   case cwnd_le_largest =>
     intro _
     have hm := facts.cg_wf.1
@@ -1246,7 +1256,10 @@ theorem rowReads_tw_reopen
         have h0 := TcpLayerTopRowReads.lastReductionOffset_append_noRed cNew.agreed []
           (entries (settingsCarried old)) rfl (noRed_entries_settingsCarried old)
         rw [List.nil_append] at h0
-        exact h0)
+        exact h0) (by
+        rw [facts.cong_cwnd, facts.cong_mss]
+        have hp := Nat.pos_of_ne_zero (fun z => usable (UScalar.eq_of_val_eq z))
+        split_ifs <;> omega)
   case syn_recv_fresh =>
     exact synRecvFresh_of_cong
       { mss_eq := facts.cong_mss
