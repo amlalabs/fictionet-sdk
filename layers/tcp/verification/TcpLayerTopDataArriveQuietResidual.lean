@@ -2242,13 +2242,15 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         have hbc : eceBlock c seg = true := hece.trans hb
         have hg : eceGuard c := by
           by_contra hng; exact hncut ⟨hbc, hng⟩
-        have hg1 : self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val ∨
+        have hg1 : self1.incarnation.send.una.val = self1.incarnation.send.iss.val ∨
+            self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val ∨
             (TcpLayerTier1.eceDataEnd self1.incarnation.send).val ≤ self1.incarnation.ecn.reduced_until.val := by
-          change self1.send.una.val < self1.ecn.reduced_until.val ∨
+          change self1.send.una.val = self1.send.iss.val ∨ self1.send.una.val < self1.ecn.reduced_until.val ∨
             (TcpLayerTier1.eceDataEnd self1.send).val ≤ self1.ecn.reduced_until.val
-          rw [e1una, e1ecn, TcpLayerTier1.eceDataEnd_congr finKept e1max]
+          rw [e1una, e1iss, e1ecn, TcpLayerTier1.eceDataEnd_congr finKept e1max]
           exact hg
-        exact ((TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2).1 hg1).symm
+        obtain ⟨rg, -, rsame⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2
+        exact (hg1.elim (fun e => rsame (UScalar.eq_of_val_eq e)) rg).symm
       · exact ok_inj h2
     subst hs2eq
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo

@@ -1021,12 +1021,6 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
       rw [hce]
       cases arv.ce <;> cases rxInWin c arv.segment <;> rfl
   have hfl : arv.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
-  have hblk_of : arv.segment.header.flags.ece = true → c.agreed.ecn = .On →
-      TcpLayerTopDataGeneralGoSameAckFields.eceBlock c sg = true := by
-    intro hece hon
-    unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
-    rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
-    simp [hece]
   have hnil : TcpProtoSpec.proj (TcpLayerTopDataProcBurst.optCwnd (decide (eceCut c sg)) (X).t :
       List (Entry Msg)) = [] → ¬ eceCut c sg := by
     intro hp hc
@@ -1046,7 +1040,10 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (x := X) H.match0
       hft hntw (fun _ => hnoCong) (fun h0 => by rw [hnest] at h0; cases h0)
       rfl H.syn hun rfl ?_ ragr runa rmax hfinS hiss_max ?_
-      (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_ hissK hsynS ?_ ?_ ?_
+      (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_ hissK hsynS ?_ ?_
+      (fun _ t cv h0 => by
+        cases hd : decide (eceCut c sg) <;> rw [hd] at h0 <;>
+          simp [TcpLayerTopDataProcBurst.optCwnd] at h0) ?_
     · intro e he
       cases hd : decide (eceCut c sg) <;> rw [hd] at he <;>
         simp [TcpLayerTopDataProcBurst.optCwnd] at he
@@ -1065,17 +1062,17 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
           omega
         obtain ⟨kcwr, kru⟩ := rkeep hc hnofirst hkept
         exact Or.inl ⟨by rw [decide_eq_false hc]; rfl, kcwr, kru⟩
-    · intro _ _ _ hng hcw
-      exact absurd (Or.inr ((hreads.iss_guard (Or.inr (Or.inr (Or.inr hcl))) hS).2 hcw)) hng
+    · -- SND.UNA = ISS: `handle_ece`'s guard holds (RFC 3168 section 6.1.1)
+      intro _ _ _ hng _
+      exact absurd (Or.inl (congrArg UScalar.val hS)) hng
     · intro rs0 t h0
       by_cases hc : eceCut c sg
       · exact ⟨TcpLayerTopCloseArrivePeerFinResidual.peerFin_iss_lt_dataEnd H.env H.match0
           (Or.inr (Or.inr (Or.inr H.st))) hreads.fin_past_iss hfinmax, (rcut hc).2.1⟩
       · rw [decide_eq_false hc] at h0
         simp at h0
-    · intro hp hece hon
-      by_contra hng
-      exact hnil hp ⟨hblk_of hece hon, hng⟩
+    · intro _ _ _ hne
+      exact absurd (congrArg UScalar.val hS) hne
     · intro hp _
       have hc := hnil hp
       rw [decide_eq_false hc]

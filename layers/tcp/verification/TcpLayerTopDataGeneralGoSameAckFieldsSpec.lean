@@ -73,7 +73,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     (hmono : c.ecn.timer_hold = true →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val)
     (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
-      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
+      ¬ eceGuard c →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
         min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) ≤
@@ -83,8 +83,10 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
       c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val ∧
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c'.ecn.reduced_until.val)
     (hin : proj rs = [] → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+      c.send.una.val ≠ c.send.iss.val →
       c.send.una.val < c.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val)
+    (hissRs : c.send.una.val = c.send.iss.val → ∀ t cv, Entry.congestion t cv ∉ rs)
     (hquietRed : proj rs = [] → c.agreed.ecn = .On →
       (∀ t y, Entry.lossDetected t y ∉ rs) ∧
       ∀ i t cv pc, rs[i]? = some (Entry.congestion t cv) →
@@ -218,7 +220,14 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         injection hcv0 with hcv0
         subst hcv0
         have hfl : c.congestion.cwnd.val ≤ c.congestion.mss.val := by omega
-        obtain ⟨hh, hr⟩ := hfloor hn' hecey hon hng hfl
+        have hng' : ¬ eceGuard c := fun g => g.elim (fun e => by
+            have hss := hm.snd_sync hft sent
+            have hestL' := hestL
+            unfold established at hestL'
+            rw [hss.2.2.2.1] at hestL'
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hestL'
+            omega) hng
+        obtain ⟨hh, hr⟩ := hfloor hn' hecey hon hng' hfl
         refine ⟨hh, ?_⟩
         -- the RTO in effect after the arrival and its reaction
         have hrto : rtoAtReaction tcpEndpointConfig.rto inc.agreed
@@ -293,7 +302,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         · -- with ECN on the quiet reaction moves no reduction (`lastReductionOffset_quiet_keep`)
           have hon : c.agreed.ecn = .On := g.resolve_right hsyn'
           obtain ⟨hloss, hdrop⟩ := hquietRed h0 hon
-          exact absurd ((lastReductionOffset_quiet_keep hm hft hrs h0 (hin h0) hloss hdrop).symm.trans
+          exact absurd ((lastReductionOffset_quiet_keep hm hft hrs h0 (hin h0) hissRs hloss hdrop).symm.trans
             hset') hold
     · obtain ⟨hcv1, hcv2⟩ := hcov rs0 t hrs0
       rw [hrs0, show entries inc.log ++ Entry.received x m :: (rs0 ++ [Entry.wire (.cwndReduced t)]) =
@@ -358,8 +367,17 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   exact same_ack_ecn_sync_open hm hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (fun h => by rw [hestL] at h; cases h) (fun _ => hestL1) hact hsynx hun
-    hxt hrs hagr huna hmax hfin sent hece hoff hcase hhold hmono (fun _ => hfloor)
-    hiss hsyn' hcov hin hquietRed
+    hxt hrs hagr huna hmax hfin sent hece hoff hcase hhold hmono
+    (fun _ he ho hng hcw => hfloor he ho (fun g => hng (Or.inr g)) hcw)
+    hiss hsyn' hcov (fun hp he ho _ => hin hp he ho)
+    (fun e => absurd e (by
+      have hss := hm.snd_sync hft sent
+      have hestL' := hestL
+      unfold established at hestL'
+      rw [hss.2.2.2.1] at hestL'
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hestL'
+      omega))
+    hquietRed
 
 #print axioms same_ack_ecn_sync
 
