@@ -1,0 +1,217 @@
+import TcpLayerTopRowReadsFrame
+import TcpLayerTopTimersTickRtoOk
+import TcpLayerTopRowDeferredOriginNative
+import TcpLayerTopRowRecovery
+import TcpLayerTopRowsInvPlusTimers
+import TcpLayerTopRowsInvPlusReturns
+import TcpLayerTopTimersTickDeferredReceiptShape
+
+/-! # TcpLayerTopTimersTickDeferredReceipt: the records each retransmit_timeout branch keeps -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopFrame
+open TcpLayerTopRowRecovery (RowRecovery)
+open TcpLayerTopTimersTickSlot
+open TcpLayerTopTimersTickFrame
+open TcpLayerTopTimersTickTake
+open TcpLayerTopTimersTickHost
+open TcpLayerTopTimersTickLogParts (awaitsAt_append_conns names_subset_append)
+open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose idleKept_fields ne_closed_of_ft
+  ne_listen_of_ft)
+open TcpLayerTopTimersTickCalmTail (slotInv_tick_tail tick_ack_cases)
+open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEvs_prs closeEntry_time
+  closeEntry_quiet toHostLog_closeEvs)
+open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEntries
+  tick_close_rel_with_timing)
+open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
+open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldTx_close_row coldRx_close_row
+  ringWf_cleared runsInv_cleared)
+open TcpLayerTopTimersTickCloseR2Row (idle_kept_shape coldMaskSound_r2_cleared
+  coldMaskSound_clearLimitedTransmit tick_tail_closed)
+open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries
+  proj_timerCloseEntries endpointTraceUntimed_and_noPending_append_timer_close
+  validTraceUntimed_snoc_closed)
+open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
+  endpointTraceUntimed_and_noPending_snoc_aux)
+open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
+open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due idleKept_more)
+open TcpLayerTopTimersTickRtoRmiLog
+open TcpLayerTopTimersTickRtoRmiQuiet
+open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
+  marked_restore_saved)
+open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
+open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
+open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
+  retEntries_time proj_retEntries proto_endInc)
+open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
+open TcpLayerTopTimersTickReturnListenClose (closedOf)
+open TcpLayerTopTimersTickReturnListenLog (listenAfter)
+open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
+open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot saved_ends_of_slot)
+open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row tick_ecn_deferred_due
+  ended_of_nextStart_listen)
+open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
+open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue
+  TickHeldDeferred DeferredDeadlineDue SelectedTickReceipt TickDeferredReceipt
+  backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
+  karn_sync_backoff reopenBody_backoff)
+open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due backToListen_same
+  tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
+open TcpLayerTopTimersTickReturnOut (tick_frame_of_run)
+open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
+open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
+open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
+open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
+open TcpLayerTopHandshakeSynRecvSettle (ListenConflict settle_listen_keep_spec
+  settle_listen_close_spec)
+open TcpLayerScoreboard (ok_inj)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersTickDeferredReceipt
+
+/-! ## Section 3: The 4 unified `retransmit_timeout` branches (`unheld` + `heldExpiry`) -/
+
+section UnifiedBranches
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-! ### The records each branch keeps -/
+
+/-- The row installed by a deferred R2 expiry, indexed by the native tick result. -/
+inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
+    (after : Tcp M Bf Rn Rw Ow) (slot : Usize) (row : conn.Conn Bf Rn) (now : U64) :
+    Bool → Prop where
+  | closed {current} (selected : SlotSome mem after slot current) (state : current.state = .Closed) :
+      DeferredR2Installed mem after slot row now true
+  | listen {current} (selected : SlotSome mem after slot current) (state : current.state = .Listen)
+      (clock : current.now = now) (wake : current.timers.wake = seq.FAR)
+      (port : current.ends.local_port = row.ends.local_port) (bound : current.bound = row.bound)
+      (passive : row.opened = .Passive) (ordinary : row.reopen.from_tw = false) :
+      DeferredR2Installed mem after slot row now false
+  | timeWait {current} (selected : SlotSome mem after slot current) (state : current.state = .TimeWait)
+      (clock : current.now = now) (quietTw : TcpLayerTopCloseSpec.isTimeWaitDue current now = false)
+      (retry : current.timers.retransmit = seq.FAR) (timeout : current.user_timeout_at = seq.FAR)
+      (ends : current.ends = row.ends)
+      (quietWake : ¬ (current.timers.wake.val ≤ now.val ∧ current.timers.wake.val < seq.FAR.val))
+      (quietFar : ¬ (now = seq.FAR ∧ current.incarnation.tw_at_far = true)) :
+      DeferredR2Installed mem after slot row now false
+
+/-- `TickRowRecords` of the tick of slot `at_` (row `row`) whose new records keep
+`RecordsInv`. -/
+def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (at_ : Usize) (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
+  ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
+    (tcpHostForm config.receive_bytes key).At clock.val es ∧
+    (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+    ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ es)) cs' ∧
+      RowsInv mem laws config key s' cs' (l ++ es) ∧
+      NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
+      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l es clock.val clock.val ∧
+      (RecordsInv laws s cs → RecordsInv laws s' cs')
+
+theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {clock : U64} (keep : TickRowRecordsKeep laws config key s s' cs l h at_ row clock) :
+    TickRowRecords laws config key s' cs l h (slotRecordId at_ row) clock := by
+  obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed, _⟩ := keep
+  exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩
+
+/-- A tick that leaves no connection in its slot keeps the records. -/
+theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
+    (out : TickRowOut mem laws config key s l h at_ row now closed s')
+    (rec : TickRowRecords laws config key s' cs l h (slotRecordId at_ row) now)
+    (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
+    TickRowRecordsKeep laws config key s s' cs l h at_ row now := by
+  obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩ := rec
+  exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed,
+    fun hold => TcpLayerTopRowsInvPlusTimers.recordsInv_out_gone hold hslot out gone off⟩
+
+/-- Two rows in one slot are the same row. -/
+theorem slot_eq {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {a b : conn.Conn Bf Rn}
+    (ha : SlotSome mem s at_ a) (hb : SlotSome mem s at_ b) : a = b := by
+  obtain ⟨_, _, _, ra⟩ := ha
+  obtain ⟨_, _, _, rb⟩ := hb
+  rw [ra] at rb
+  exact Option.some.inj (ok_inj rb)
+
+/-- `keep_of_gone` paired with its tick outcome. -/
+theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
+    (out : TickRowOut mem laws config key s l h at_ row now closed s')
+    (rec : TickRowRecords laws config key s' cs l h (slotRecordId at_ row) now)
+    (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
+    TickRowOut mem laws config key s l h at_ row now closed s' ∧
+      TickRowRecordsKeep laws config key s s' cs l h at_ row now :=
+  ⟨out, keep_of_gone hslot out rec gone⟩
+
+/-- The slot's row after a slot update is the written row. -/
+theorem slot_after_update {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    {row' r : conn.Conn Bf Rn} (hup : SlotUpdate mem s s' at_ row')
+    (hslot : SlotSome mem s' at_ r) : r = row' := by
+  obtain ⟨_, _, _, hr⟩ := hslot
+  exact (Option.some.inj (ok_inj (hup.at_row.symm.trans hr))).symm
+
+theorem ite_conn_left {P : Prop} {_ : Decidable P} (a b : conn.Conn Bf Rn) (hp : P) :
+    (if P then a else b) = a :=
+  ite_eq_left hp
+
+/-- `R1Hit` and `R2Hit` depend only on `send`, `retrans`, `probe_answered`, `settings`,
+so they transfer freely across `DeferredReady`. -/
+theorem r2Hit_ready_iff {row rowI ready : conn.Conn Bf Rn} {now : U64}
+    (h : DeferredReady row rowI ready now) :
+    R2Hit ready now ↔ RtoR2Hit row now := by
+  have rr := readyRowFields_of h
+  have hpa : ready.incarnation.probe_answered = row.incarnation.probe_answered := rr.probe_answered
+  unfold R2Hit RtoR2Hit rtoExpiryCount
+  rw [rr.send, rr.retrans, hpa, rr.settings]
+
+theorem r1Hit_ready_iff {row rowI ready : conn.Conn Bf Rn} {now : U64}
+    (h : DeferredReady row rowI ready now) :
+    R1Hit ready now ↔ RtoR1Due row now := by
+  have rr := readyRowFields_of h
+  have hpa : ready.incarnation.probe_answered = row.incarnation.probe_answered := rr.probe_answered
+  unfold R1Hit RtoR1Due rtoExpiryCount
+  rw [rr.send, rr.retrans, hpa]
+
+/-- `tick_premises` for `ready` directly from `SlotInv` on `row`. -/
+theorem ready_retransmit_premises
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row rowI ready : conn.Conn Bf Rn} {now : U64}
+    (inv : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (h : DeferredReady row rowI ready now) :
+    ready.send.una.val ≤ ready.send.max.val ∧
+    ready.send.max.val - ready.send.una.val ≤ 1073741826 ∧
+    ready.congestion.mss.val ≤ 65535 ∧
+    ready.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
+                         minimum := 1000#u64, maximum := some 60000#u64 } ∧
+    (RttProofs.config ready.rtt_config).Valid ∧
+    (RttProofs.tcp ready.rtt).Bounded ∧
+    1000 ≤ ready.rtt.rto.val ∧ ready.rtt.rto.val ≤ 60000 := by
+  obtain ⟨_, p2, p3, p4, p5, p6, p7, p8, p9, _⟩ := tick_premises inv hft
+  have rr := readyRowFields_of h
+  rw [rr.send, rr.congestion, rr.rtt, rr.rtt_config]
+  exact ⟨p2, p3, p4, p5, p6, p7, p8, p9⟩
+
+theorem proj_retAll (t : Nat) (fresh : Bool) :
+    proj (retAll t fresh) = [.closed t .toListenTimeout] := by
+  cases fresh <;> rfl
+
+end UnifiedBranches
+
+end TcpLayerTopTimersTickDeferredReceipt

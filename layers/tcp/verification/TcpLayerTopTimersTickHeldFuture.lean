@@ -1,5 +1,6 @@
 import TcpLayerTopTimersTickEcnRel
-import TcpLayerTopTimersTickDeferredReceipt
+import TcpLayerTopTimersTickDeferredReceiptKeep
+import TcpLayerTopTimersTickDeferredReceiptWaiting
 import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopTimersRowEmitInputs

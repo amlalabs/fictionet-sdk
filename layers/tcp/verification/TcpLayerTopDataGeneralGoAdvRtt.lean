@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoAdvTail
 import TcpLayerTopDataGeneralGoSameAck
+import TcpLayerTopDataGeneralGoRtoArmed
+import TcpLayerTopDataGeneralGoHostRto
 
 /-! # The advancing ACK's RTT sample and retransmission timer (`TcpLayerTopDataGeneralGoAdvRtt`)
 

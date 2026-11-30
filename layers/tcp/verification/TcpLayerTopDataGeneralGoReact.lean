@@ -1,5 +1,7 @@
-import TcpLayerTopDataGeneralGo
-import TcpLayerTopDataGeneralGoHost
+import TcpLayerTopDataGeneralGoKarn
+import TcpLayerTopDataGeneralGoSliceOut
+import TcpLayerTopDataGeneralGoAckArm
+import TcpLayerTopDataGeneralGoHostAckView
 
 /-! # The slice's processed arrival with its reaction entries (`TcpLayerTopDataGeneralGoReact`)
 

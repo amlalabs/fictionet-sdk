@@ -1,7 +1,7 @@
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopHandshakeHostLog
-import TcpLayerTopRecoverable
+import TcpLayerTopRecoverableRecoverable
 import TcpLayerTopHandshakeTakeRow
 import TcpLayerDispatch
 import TcpLayerTopHandshakeRecovery

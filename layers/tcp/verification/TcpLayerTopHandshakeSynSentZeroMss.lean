@@ -1,7 +1,7 @@
 import TcpLayerTopHandshakeSynSentFolded
 import TcpLayerTopHandshakeSynSentProcessStep
 import TcpLayerTopHandshakeSynSentClassify
-import TcpLayerTopCloseArriveTwClassify
+import TcpLayerTopCloseArriveTwClassifyRel
 
 /-! # SYN-SENT arrivals that leave no send room (RFC 9293 §3.10.7.3, §3.7.1)
 

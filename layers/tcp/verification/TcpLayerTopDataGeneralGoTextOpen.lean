@@ -7,8 +7,10 @@ import TcpLayerTopDataGeneralRxBridge
 import TcpLayerTopDataProcText
 import TcpLayerTopDataProcRfc
 import TcpLayerTopDataEarlyAbove
-import TcpLayerTopCloseArriveTextSpec
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveTextSpecPendingFin
+import TcpLayerTopCloseArriveTextSpecBackedArrive
+import TcpLayerTopCloseArriveTextSpecOpenFrame
+import TcpLayerTopCloseArriveAckSyncSpecSync
 
 /-! # The text stage of an accepted segment on a row before the peer's FIN (`TcpLayerTopDataGeneralGoTextOpen`)
 

@@ -1,7 +1,7 @@
 import TcpLayerTopHandshakeReclaim
 import TcpLayerTopHandshakeIcmpTrace
 import TcpLayerTopDataRfcReactTrace
-import TcpLayerTopDataGeneralGoReactCong
+import TcpLayerTopDataGeneralGoReactCongNoPending
 
 /-! # SYN-SENT abort for a SYN,ACK that leaves no send room: the record's log
 

@@ -2,7 +2,7 @@ import TcpLayerTopDataGeneralPredictedOpen
 import TcpLayerTopDataGeneralPredictedOpenAck
 import TcpLayerTopDataGeneralPredicted
 import TcpLayerTopDataTakeFastDecode
-import TcpLayerTopCloseArriveUnaSpec
+import TcpLayerTopCloseArriveUnaSpecInner
 import TcpLayerTopDataArriveText
 
 /-! # `Tcp::take`'s header-predicted writers write `arrive_open`'s row (`TcpLayerTopDataTakeFastRow`)

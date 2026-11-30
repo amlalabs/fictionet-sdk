@@ -1,5 +1,5 @@
 import TcpLayerTopDataGeneralGoProcProbe
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
 
 /-! # The probe answer of a processed ACK arrival (`TcpLayerTopDataGeneralGoProcAnswer`)
 

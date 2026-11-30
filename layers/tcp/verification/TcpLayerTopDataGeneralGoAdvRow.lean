@@ -1,6 +1,15 @@
 import TcpLayerTopDataGeneralGoAdvTail
 import TcpLayerTopDataGeneralGoAdvRtt
 import TcpLayerTopDataGeneralGoSameAck
+import TcpLayerTopDataGeneralGoUrgent
+import TcpLayerTopDataGeneralGoKarn
+import TcpLayerTopDataGeneralGoTsSync
+import TcpLayerTopDataGeneralGoSliceArm
+import TcpLayerTopDataGeneralGoRtoArmed
+import TcpLayerTopDataGeneralGoHostRtt
+import TcpLayerTopDataGeneralGoHostRto
+import TcpLayerTopDataGeneralGoHostColdMask
+import TcpLayerTopDataGeneralGoHostSlot
 
 /-! # The processed row of an advancing ACK (`TcpLayerTopDataGeneralGoAdvRow`)
 

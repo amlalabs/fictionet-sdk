@@ -2,7 +2,8 @@ import TcpLayerTopDataGeneralGoTakesText
 import TcpLayerTopDataGeneralGoAckSnd
 import TcpLayerTopDataGeneralClassify
 import TcpLayerTopDataGeneralRxBridge
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
+import TcpLayerTopCloseArriveAckSyncSpecStageDetail
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopDataProcPos
 

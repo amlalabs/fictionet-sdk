@@ -1,0 +1,117 @@
+import TcpLayerTopHandshakeRowSpecs
+import TcpLayerTopTimersTickCalmMask
+import TcpLayerUser
+import TcpLayerTopHandshakeUserTrace
+import TcpLayerTopHandshakeHostLog
+import RfcFormTcpUniq
+import TcpLayerTopTimersTickSlot
+import TcpLayerTopCloseLog
+import TcpLayerTopDataRelOnTime
+import TcpLayerTopDataUserHelpers
+import TcpLayerTopHandshakeStatusSetStepConn
+
+/-! # TcpLayerTopHandshakeStatusSet: Phase1Handshake.call_status -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopHandshakeSpecs
+open TcpLayerTopHandshakeRowSpecs
+open TcpLayerTopHandshakeUserTrace
+open TcpLayerTopHandshakeHostLog
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeStatusSet
+open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
+open TcpLayerTopTimersTickRow (refresh_cold_mask_spec)
+
+/-! ## Complete `Phase1Handshake.call_status` -/
+
+theorem call_status_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (hRel : TcpTopRel mem laws config key s l h)
+:
+    CallObl mem laws config key s l h now (.Status nm, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  obtain ⟨ans, hans, hcases⟩ := host_status_spec laws.rows s1 nm
+  rcases hcases with ⟨row, ho, hgen, hne_cl, st, _, rfl⟩ | ⟨href, _⟩
+  · obtain ⟨cs, _, hrows, hnb, _⟩ := hRel.witness
+    obtain ⟨n, hn, _⟩ := hrows.count_ok
+    have hlt : nm.row.val < n.val := by
+      by_contra hge
+      have hnone := laws.rows.2.2.1 s.rows n nm.row hn (by omega)
+      rw [ho] at hnone; cases ok_inj hnone
+    have hslot : SlotSome mem s nm.row row := ⟨n, hn, hlt, ho⟩
+    have hwf_i := hrows.slot_wf nm.row row hslot
+    have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by
+      unfold slotRecordId; rw [hgen]
+    have hcall : (tcpHostApi mem).call s now (.Status nm, data, out) =
+        ok ((.Status st, out), s1) :=
+      tcpHostApi_call_eq (by
+        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+        rw [hs1, hans, bind_ok])
+    have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
+    have hstep_stat : RowStepOk row row ((tcpHostForm config.receive_bytes key).clock l now) :=
+      { preserves := settingPreserves_refl row
+        reports_urg_rem := rfl, retrans_probe := rfl, has_rx_ack := rfl, last_rx_ack := rfl,
+        ecn_ece := rfl, ecn_cwr := rfl, ecn_red := rfl, ecn_th := rfl, karn_eq := rfl,
+        probe_ans_eq := rfl, probes_le := Nat.le_refl _, probe_clear := id,
+        last_heard_ok := fun hon => Or.inr ⟨hon, rfl⟩,
+        ka_from_ok := fun hon => Or.inr ⟨hon, rfl⟩,
+        out_sync := fun hft hlt hon => by
+          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+            ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
+          exact (hm.retrans_sync hft hlt).2.1 hon,
+        r1_adv_reports := fun _ h => h,
+        cold_mask_sound := hrows.cold_mask_sound nm.row row hslot,
+        ack_delay_le := hwf_i.2.2.2.2.2.2.2.2.1,
+        challenge_le := hwf_i.2.2.2.2.2.2.2.2.2.1,
+        keep_alive_ms := hwf_i.2.2.2.2.2.2.2.2.2.2.1,
+        user_timeout_ms := hwf_i.2.2.2.2.2.2.2.2.2.2.2.1,
+        idle_off_iff := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        listen_wake := fun hlis => (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis).1,
+        idle_times_le := fun hft => by
+          rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
+            ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, t1, _, t2, t3, _⟩
+          exact ⟨t1, t2, t3⟩,
+        idle_deadlines := hnb.idle_deadlines_exact nm.row row hslot,
+        ut_valid := hnb.user_timeout_valid nm.row row hslot,
+        idle_pos_elig := hnb.idle_positive_and_eligible nm.row row hslot,
+        syn_opts_ok := fun _ => ⟨rfl, rfl⟩,
+        retrans_r2_syn := rfl }
+    obtain ⟨hRel', hAt, hOT⟩ := step_status_or_setting_conn (s' := s1)
+      (xs := [.above (.call (.Status nm, data, out)), .up (.answer (.Status st, out))])
+      now eff nm.row row row .status hRel heff hslot hne_cl
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rfl
+      (fun j => by by_cases hji : j = nm.row <;> simp [hji, s1, ho])
+      hstep_stat
+      (Nat.le_refl _) (Nat.le_trans (hRel.clock_inv.row_now_le nm.row row hslot) hclk_le)
+      trivial
+      (fun tr ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ => by
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · simp only [nagleOn, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h1
+        · simp only [cubicOn, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h2
+        · simp only [r2Now, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h3
+        · simp only [userTimeoutNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h4
+        · simp only [keepAliveNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h5
+        · intro hne; simp only [keepAliveNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h6 hne
+        · simp only [reportsOn, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h7
+        · simp only [diffservNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h8
+        · simp only [ttlNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h9)
+      (fun tr prior => settingsReads_snoc_other rfl (by simp [Entry.setting, UserCall.isSetting]) prior)
+      (by simp [tookBelow])
+      (by simp [tookAbove, tcpReading, hnm_eq, UserCall.toAsk])
+      (by simp only [ups, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
+      (by simp [downs])
+    exact ⟨(.Status st, out), s1, _, hcall, hRel', hAt, hOT⟩
+  · exact call_status_refused now nm data out hRel href
+
+end TcpLayerTopHandshakeStatusSet

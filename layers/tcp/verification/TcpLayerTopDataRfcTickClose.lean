@@ -1,5 +1,6 @@
 import TcpLayerTopDataRfcTick
-import TcpLayerTopRecoverable
+import TcpLayerTopRecoverableStep
+import TcpLayerTopRecoverableEndpointFinish
 
 /-! # Frozen RFC trace and host-log snoc preservation for `.wire (.closed t .timeout)` + report
 

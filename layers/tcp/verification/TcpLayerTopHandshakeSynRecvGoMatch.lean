@@ -4,11 +4,12 @@ import TcpLayerTopDataGeneralGoProcAlive
 import TcpLayerTopHandshakeSynRecvGoTimers
 import TcpLayerTopHandshakeSynSentEstFields
 import TcpLayerTopDataProcSnd
-import TcpLayerTopDataProcBurstObs
+import TcpLayerTopDataProcBurstObsCwndReduced
 import TcpLayerTopTimersTickEcnRfc
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextZero
 import TcpLayerTopDataGeneralGoTextFin
+import TcpLayerTopCloseArriveTextSpecOpenTotal
 
 /-! # The match of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoMatch`)
 

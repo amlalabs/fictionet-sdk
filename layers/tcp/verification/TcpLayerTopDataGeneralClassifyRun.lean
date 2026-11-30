@@ -1,9 +1,9 @@
 import TcpLayerTopDataGeneralClassify
 import TcpLayerSackEcn
 import TcpLayerTopCloseArriveSyncSpec
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
 import TcpLayerTopDataProcText
-import TcpLayerTopCloseArriveTextSpec
+import TcpLayerTopCloseArriveTextSpecOpenFrame
 import TcpLayerTopDataGeneralPredictedFall
 
 /-! # Classifying a run of `arrive_open_general_with` (`TcpLayerTopDataGeneralClassifyRun`)

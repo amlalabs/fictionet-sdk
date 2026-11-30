@@ -1,7 +1,7 @@
 import TcpLayerTopHandshakeSynRecvCrossingArm
 import TcpLayerTopAgreedSame
 import TcpLayerTopFrame
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataArriveRfcCoreEndpoint
 import TcpLayerTopHandshakeSynSentCrossingFields
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: the record's log after it

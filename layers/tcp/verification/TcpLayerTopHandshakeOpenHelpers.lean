@@ -1,0 +1,388 @@
+import TcpLayerTopHandshakeArriveBase
+import TcpLayerTopHandshakeConnOps
+import TcpLayerTopHandshakeStatusSetApplySetting
+import TcpLayerTopHandshakeStatusSetRowStep
+import TcpLayerTopHandshakeOnTime
+import TcpLayerTopHandshakeOpenListen
+import TcpLayerTopDataRelOnTime
+import Endpoints
+
+/-! # TcpLayerTopHandshakeOpen: Ends, Bound, Owed, ColdMaskSound and the refusal specs of OPEN -/
+
+open Aeneas Aeneas.Std Result
+
+open fictionet_layer_tcp
+
+open Machines Machines.Calls
+
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+open TcpLayerTopInv TcpLayerTopAssembly
+
+open TcpLayerTopHandshakeSpecs
+
+open TcpLayerTopHandshakeRowSpecs
+
+open TcpLayerTopHandshakeConnSpecs
+
+open TcpLayerTopHandshakeHostSpecs
+
+open TcpLayerTopHandshakeConnOps
+
+open TcpLayerTopHandshakeArriveBase
+
+open TcpLayerTopHandshakeTrace
+
+open TcpLayerTopHandshakeHostLog
+
+open TcpLayerTopHandshakeOnTime
+
+open TcpLayerTopHandshakeStatusSet
+
+set_option autoImplicit false
+
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeOpen
+
+open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
+
+/-! ## Pure helpers for `Ends`, `Bound`, `Owed`, `ColdMaskSound`, and `HostReads` cleaning -/
+
+theorem endsToPair_inj {e1 e2 : conn.Ends} (h : endsToPair e1 = endsToPair e2) : e1 = e2 := by
+  cases e1 with | mk n1 lp1 rp1 =>
+  cases e2 with | mk n2 lp2 rp2 =>
+  unfold endsToPair at h
+  dsimp only at h
+  have hlp : lp1 = lp2 := by
+    have := congrArg (fun p => p.localSocket.port) h
+    exact (TcpLayerDispatch.u16_ofNat_inj lp1 lp2).mp this
+  have hrp : rp1 = rp2 := by
+    have := congrArg (fun p => p.remoteSocket.port) h
+    exact (TcpLayerDispatch.u16_ofNat_inj rp1 rp2).mp this
+  have hn : n1 = n2 := by
+    have hla := congrArg (fun p => p.localSocket.address) h
+    have hra := congrArg (fun p => p.remoteSocket.address) h
+    cases n1 with
+    | V4 l1 r1 =>
+      cases n2 with
+      | V4 l2 r2 =>
+        dsimp only at hla hra
+        have hl := (TcpLayerDispatch.bv32_inj l1 l2).mp (AddressesRoutes.Address.v4.inj hla)
+        have hr := (TcpLayerDispatch.bv32_inj r1 r2).mp (AddressesRoutes.Address.v4.inj hra)
+        rw [hl, hr]
+      | V6 _ _ => simp at hla
+    | V6 l1 r1 =>
+      cases n2 with
+      | V4 _ _ => simp at hla
+      | V6 l2 r2 =>
+        dsimp only at hla hra
+        have hl := (TcpLayerDispatch.bv128_inj l1 l2).mp (AddressesRoutes.Address.v6.inj hla)
+        have hr := (TcpLayerDispatch.bv128_inj r1 r2).mp (AddressesRoutes.Address.v6.inj hra)
+        rw [hl, hr]
+  rw [hn, hlp, hrp]
+
+theorem boundToAddr_of_bound_of {b : fictionet_interface_streams.tcp.TcpBound} {cb : conn.Bound}
+    (h : bound_of b = ok cb) : boundToAddr cb = tcpBoundAddr b := by
+  cases b <;> simp only [bound_of, ok.injEq] at h <;> subst h <;> rfl
+
+theorem bounds_overlap_symm (a b : conn.Bound) : bounds_overlap a b = bounds_overlap b a := by
+  cases a <;> cases b <;> simp [bounds_overlap, eq_comm]
+
+theorem network_of_facts {la ra : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} (lp rp : U16)
+    (h : network_of la ra = ok (some net)) :
+    let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
+    (endsToPair ends).localSocket = ⟨tcpToAddr la, UInt16.ofNat lp.val⟩ ∧
+    (endsToPair ends).remoteSocket = ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩ ∧
+    HostForm.network (endsToPair ends) = some (netOf net) ∧
+    (netOf net).localAddress = tcpToAddr la := by
+  cases la with
+  | V4 a =>
+    cases ra with
+    | V4 b =>
+      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at h
+      subst h
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    | V6 _ => simp [network_of] at h
+  | V6 a =>
+    cases ra with
+    | V4 _ => simp [network_of] at h
+    | V6 b =>
+      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at h
+      subst h
+      exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem network_of_spec (la ra : fictionet_core.addresses.Address) :
+    ∃ o, network_of la ra = ok o := by
+  cases la <;> cases ra <;> simp [network_of, lift, bind_ok]
+
+def passiveDummyPair (lp : U16) : conn.Bound → Lookup.Pair AddressesRoutes.Address
+  | .Any => ⟨⟨.v4 0#32, UInt16.ofNat lp.val⟩, ⟨.v4 0#32, 0⟩⟩
+  | .V4 a => ⟨⟨.v4 a.bv, UInt16.ofNat lp.val⟩, ⟨.v4 0#32, 0⟩⟩
+  | .V6 a => ⟨⟨.v6 a.bv, UInt16.ofNat lp.val⟩, ⟨.v6 0#128, 0⟩⟩
+
+theorem passiveDummyPair_net (lp : U16) (cb : conn.Bound) :
+    ∃ net, HostForm.network (passiveDummyPair lp cb) = some net ∧
+      ∀ l, boundToAddr cb = some l → net.localAddress = l := by
+  cases cb with
+  | Any => exact ⟨.ipv4 0#32 0#32, rfl, fun _ h => by cases h⟩
+  | V4 a => exact ⟨.ipv4 a.bv 0#32, rfl, fun l h => by cases h; rfl⟩
+  | V6 a => exact ⟨.ipv6 a.bv 0#128, rfl, fun l h => by cases h; rfl⟩
+
+def defaultAgreed : Agreed := { sendMss := 536, rcvShift := 0, sndShift := 0, tsOk := false }
+
+theorem wrapping_add_one_of_ne_max (g : U64) (hne : g ≠ core.num.U64.MAX) :
+    (core.num.U64.wrapping_add g 1#u64).val = g.val + 1 := by
+  have hlt : g.val < U64.max := by
+    have hle : g.val ≤ U64.max := by scalar_tac
+    have hneq : g.val ≠ U64.max := fun heq => hne (UScalar.eq_of_val_eq (by
+      have hm : (core.num.U64.MAX : U64).val = U64.max := by
+        simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
+      omega))
+    omega
+  have hwrap : (core.num.U64.wrapping_add g 1#u64).val = (g.val + 1) % 2 ^ 64 := by
+    have h : (core.num.U64.wrapping_add g 1#u64).val = ((g.bv : BitVec 64) + (1#64 : BitVec 64)).toNat := rfl
+    rw [h, BitVec.toNat_add]
+    rfl
+  have hmax : U64.max = 2 ^ 64 - 1 := by rw [U64.max_eq]; norm_num
+  rw [hwrap]
+  exact Nat.mod_eq_of_lt (by omega)
+
+theorem rowPendingReports_with_enabled {Bf Rn : Type} (r : conn.Conn Bf Rn) (en : conn.ReportSwitch) :
+    rowPendingReports { r with settings.reports := en } = rowPendingReports r := rfl
+
+private theorem cold_mask_clear_deferred_tx_rx (m : U8) :
+    ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) = (m.val &&& conn.COLD_TX.val) ∧
+    ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) = (m.val &&& conn.COLD_RX.val) := by
+  have htx : conn.COLD_TX = 1#u8 := by simp [conn.COLD_TX]
+  have hrx : conn.COLD_RX = 2#u8 := by simp [conn.COLD_RX]
+  have hdf : conn.COLD_DEFERRED = 4#u8 := by simp [conn.COLD_DEFERRED]
+  constructor
+  · rw [htx, hdf]
+    change ((m.bv &&& ~~~(4#8)) &&& 1#8).toNat = (m.bv &&& 1#8).toNat
+    congr 1; rw [BitVec.and_assoc]
+    have h1 : (~~~(4#8) &&& 1#8) = 1#8 := by decide
+    rw [h1]
+  · rw [hrx, hdf]
+    change ((m.bv &&& ~~~(4#8)) &&& 2#8).toNat = (m.bv &&& 2#8).toNat
+    congr 1; rw [BitVec.and_assoc]
+    have h2 : (~~~(4#8) &&& 2#8) = 2#8 := by decide
+    rw [h2]
+
+theorem open_passive_cold_mask_sound {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (port : U16) (bound : conn.Bound) (r : core.result.Result Unit user.CallError)
+    (hcl : row.state = .Closed)
+    (h : user.Conn.open_passive bR bM eR eM row port bound = ok (r, row')) :
+    ColdMaskSound row' ∧
+    row'.send.una = row.send.una ∧ row'.send.max = row.send.max ∧
+    row'.recv.next = row.recv.next ∧ row'.recv.edge = row.recv.edge ∧
+    row'.incarnation.tw_at_far = false ∧
+    row'.agreed = row.agreed ∧
+    row'.settings = conn.Settings.DEFAULT := by
+  unfold user.Conn.open_passive user.Conn.open_passive_refusal at h
+  rw [show row.incarnation.state = .Closed from hcl] at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
+  have hsound := refresh_cold_mask_sound bR bM eR eM _ m hm
+  rw [hm, bind_ok] at h
+  have hftw := reopenState_none_spec
+  unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
+  obtain ⟨htx_eq, hrx_eq⟩ := cold_mask_clear_deferred_tx_rx m
+  refine ⟨⟨?_, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · intro htx
+    rw [htx_eq]
+    apply hsound.1
+    simp only [coldTx, Bool.or_eq_true] at htx ⊢
+    rcases htx with (((h1 | h0) | h2) | h3)
+    · exact Or.inl (Or.inl (Or.inl h1))
+    · simp at h0
+    · simp at h2
+    · exact Or.inr h3
+  · intro hrx
+    rw [hrx_eq]
+    apply hsound.2
+    simp only [coldRx, Bool.or_eq_true] at hrx ⊢
+    rcases hrx with ((((((((hr1 | hr2) | hr3) | hr4) | hr5) | hr6) | hr7) | hr8) | hr9) | hr10
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl hr1))))))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hr2))))))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hr3)))))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hr4))))))
+    · simp [hftw] at hr5
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hr6))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inr hr7)))
+    · exact Or.inl (Or.inl (Or.inr hr8))
+    · exact Or.inl (Or.inr hr9)
+    · exact Or.inr hr10
+
+theorem open_active_extra_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (ends : conn.Ends) (now : U64)
+    (hcl : c.state = .Closed)
+    (href : user.Conn.open_active_refusal c ends = ok none)
+    (h : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
+    ColdMaskSound c' ∧
+    rowPendingReports c' = [] ∧
+    c'.reports.close = conn.CloseReport.None ∧
+    (RttProofs.config c'.rtt_config).Valid ∧
+    c'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+    (RttProofs.tcp c'.rtt).Bounded ∧
+    c'.rtt.rto.val = 1000 ∧
+    c'.rtt.short_syn_timeout = false ∧
+    c'.keep_alive_from = now ∧
+    c'.outstanding_since = now ∧
+    c'.last_heard = now ∧
+    c'.timers.idle = seq.FAR ∧
+    CongestionWf c'.congestion c'.cc.cubic ∧
+    c'.agreed.send_shift = 0#u8 ∧
+    c'.agreed.stamps = conn.Stamps.Off ∧
+    c'.keep_alive_owed = conn.KeepAlive.No ∧
+    c'.reopen.from_tw = false ∧
+    c'.incarnation.tw_at_far = false ∧
+    c'.retrans.probe_since = seq.FAR ∧
+    c'.has_rx_ack_window = false ∧
+    c'.send_cold.urgent_active = false ∧
+    c'.probes_unanswered = 0#u8 ∧
+    c'.probe_answered = conn.Answered.No ∧
+    c'.karn.active = false ∧
+    c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
+    c'.agreed.ecn = conn.Ecn.Off ∧
+    c'.settings = conn.Settings.DEFAULT := by
+  unfold user.Conn.open_active at h
+  rw [href, bind_ok] at h
+  obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
+  rw [hres, bind_ok] at h
+  obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
+  rw [hpc, bind_ok] at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
+  obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
+  rw [hml, bind_ok] at h
+  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+  have hs1_facts :
+      s1.reports = c.reports ∧
+      (RttProofs.config s1.rtt_config).Valid ∧
+      s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+      (RttProofs.tcp s1.rtt).Bounded ∧
+      s1.rtt.rto.val = 1000 ∧
+      s1.rtt.short_syn_timeout = false ∧
+      s1.keep_alive_from = now ∧ s1.outstanding_since = now ∧ s1.last_heard = now ∧
+      s1.timers.idle = seq.FAR ∧ s1.send.iss = seq.CYCLE ∧
+      s1.agreed.send_shift = 0#u8 ∧ s1.agreed.stamps = conn.Stamps.Off ∧
+      s1.keep_alive_owed = conn.KeepAlive.No ∧
+      s1.retrans.probe_since = seq.FAR ∧
+      s1.has_rx_ack_window = false ∧
+      s1.send_cold.urgent_active = false ∧
+      s1.probes_unanswered = 0#u8 ∧
+      s1.probe_answered = conn.Answered.No ∧
+      s1.karn.active = false ∧
+      s1.agreed.ecn = conn.Ecn.Off ∧ s1.settings = conn.Settings.DEFAULT := by
+    unfold user.Conn.start_sending at hs1
+    obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
+    have hstart_eq : start = seq.CYCLE :=
+      UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
+    rw [hseat, bind_ok] at hs1
+    unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
+    simp only [bind_ok, lw.as_ref] at hs1
+    obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
+    rw [hsh, bind_ok] at hs1
+    obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
+    have htc_val : (RttProofs.config tc).Valid := by
+      rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
+    have htc_eq : tc = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
+      unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at htc
+      exact (ok_inj htc).symm
+    obtain ⟨rt, hrt, hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec tc htc_val)
+    have hrt_sst : rt.short_syn_timeout = false := by
+      unfold fictionet_core.rtt.Tcp.new at hrt; simp only [lift, bind_ok] at hrt
+      exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
+    rw [htc, bind_ok, hrt, bind_ok] at hs1
+    obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
+      (by simp [conn.DEFAULT_MSS_V4])
+    rw [hcg0, bind_ok] at hs1
+    simp only [lift, bind_ok] at hs1
+    rw [settle_idle_spec, bind_ok] at hs1
+    unfold alive.Conn.start_idle at hs1
+    obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
+    rw [harm, bind_ok] at hs1
+    have hidle_far : idle1 = seq.FAR := (hcl_far (Or.inl hcl)).2.2
+    obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+    rw [hm1] at hs1
+    have hrto_val : rt.rto.val = 1000 := by
+      have hr : (RttProofs.tcp rt).rto = (RttProofs.config tc).initialRto := by
+        rw [hrt_eq]; rfl
+      have hinit : (RttProofs.config tc).initialRto = 1000 := by
+        rw [htc_cfg]
+      exact hr.trans hinit
+    have htc_repr : (RttProofs.config tc).Representable := by
+      rw [htc_cfg]; simp [RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
+    have hrbnd : (RttProofs.tcp rt).Bounded := by
+      rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
+    obtain rfl := ok_inj hs1
+    exact ⟨rfl, htc_val, htc_eq, hrbnd, hrto_val, hrt_sst, rfl, rfl, rfl, hidle_far, hstart_eq,
+      rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY], rfl, rfl, rfl, rfl, rfl⟩
+  have hmss : ∃ r_mss s_mss : U64,
+      user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
+      s_mss.val ≤ 65535 ∧ r_mss.val + 20 ≤ 1480 := by
+    unfold user.Conn.mss_for
+    cases ends.network with
+    | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4], by simp [conn.MSS_V4]⟩
+    | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6], by simp [conn.MSS_V6]⟩
+  obtain ⟨r_mss, s_mss, hmss, hsm_le, hrm_le⟩ := hmss
+  rw [hmss, bind_ok, uncurry_apply_pair] at h
+  obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
+  rw [hcg, bind_ok] at h
+  have hrs_ftw := reopenState_none_spec
+  obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+  have hcms := refresh_cold_mask_sound bR bM eR eM _ m hm
+  rw [hm, bind_ok] at h
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
+  dsimp only
+  obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22⟩ := hs1_facts
+  refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE], rfl, f2, f3, f4, f5, f6,
+    f7, f8, f9, f10, ?_, f12, f13, f14, hrs_ftw, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22⟩
+  refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
+  · rw [hcg_rec, f11]
+  · rw [hcg_rec, f11]; simp [seq.CYCLE, seq.LIMIT]
+
+theorem open_passive_refusal_spec {B E : Type} (c : conn.Conn B E) :
+    ∃ o, user.Conn.open_passive_refusal c = ok o ∧
+      (o = none → c.state = .Closed) ∧
+      (∀ e, o = some e → e ≠ .PortInUse) := by
+  unfold user.Conn.open_passive_refusal
+  cases hst : c.incarnation.state with
+  | Closed => exact ⟨none, rfl, (fun _ => hst), (fun _ h => by cases h)⟩
+  | Listen => exact ⟨some .RemoteSocketUnspecified, rfl, (fun h => by cases h), (fun e h => by cases h; simp)⟩
+  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+    exact ⟨some .ConnectionAlreadyExists, rfl, (fun h => by cases h), (fun e h => by cases h; simp)⟩
+
+theorem open_active_refusal_spec {B E : Type} (c : conn.Conn B E) (ends : conn.Ends) :
+    ∃ o, user.Conn.open_active_refusal c ends = ok o ∧
+      (∀ e, o = some e → e ≠ .PortInUse) := by
+  unfold user.Conn.open_active_refusal
+  cases hst : c.incarnation.state with
+  | Closed | Listen =>
+    simp only [bind_ok, ↓reduceIte]
+    rw [unspecified_remote_eq ends.network, bind_ok]
+    have hinv : user.invalid_remote ends.network = ok (netOf ends.network).remoteGroup := by
+      rw [TcpLayerUser.invalid_remote_eq ends.network]; cases ends.network <;> rfl
+    cases (netOf ends.network).remoteUnspecified with
+    | true => exact ⟨some .RemoteSocketUnspecified, by simp, (fun e h => by cases h; simp)⟩
+    | false =>
+      by_cases hp : ends.remote_port = 0#u16
+      · exact ⟨some .RemoteSocketUnspecified, by simp [hp], (fun e h => by cases h; simp)⟩
+      · rw [hinv]
+        cases (netOf ends.network).remoteGroup with
+        | true => exact ⟨some .InvalidRemote, by simp [hp], (fun e h => by cases h; simp)⟩
+        | false => exact ⟨none, by simp [hp], (fun _ h => by cases h)⟩
+  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+    exact ⟨some .ConnectionAlreadyExists, by simp, (fun e h => by cases h; simp)⟩
+
+end TcpLayerTopHandshakeOpen

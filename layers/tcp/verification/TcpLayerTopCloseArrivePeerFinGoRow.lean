@@ -1,7 +1,7 @@
 import TcpLayerTopCloseArrivePeerFin
 import TcpLayerTopDataGeneralOpenBranch
-import TcpLayerTopCloseArriveAckSyncSpec
-import TcpLayerTopCloseArriveTextSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
+import TcpLayerTopCloseArriveTextSpecHoldFinMask
 import TcpLayerTopCloseArriveSpec
 import TcpLayerTopDataGeneralClassify
 import TcpLayerTier1

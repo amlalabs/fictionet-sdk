@@ -1,5 +1,5 @@
 import TcpLayerTopInv
-import TcpLayerTopRecoverable
+import TcpLayerTopRecoverableConnLogs
 
 /-! # The log-only clauses of a processed row (`TcpLayerTopDataGeneralGoLog`)
 

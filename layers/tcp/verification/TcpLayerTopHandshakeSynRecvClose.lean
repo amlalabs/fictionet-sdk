@@ -9,7 +9,8 @@ import TcpLayerTopTimersTickFrameRe
 import TcpLayerTopTimersTickReturnListenSlot
 import TcpLayerTopTimersTickCloseSlot
 import TcpLayerTopTimersTickCloseRow
-import TcpLayerTopDataGeneralGoReactCong
+import TcpLayerTopDataGeneralGoReactCongNoPending
+import TcpLayerTopDataGeneralGoReactCongFrames
 
 /-! # A passive SYN-RECEIVED row's `toListen` arrival when another row listens: the `TcpTopRel` step
 

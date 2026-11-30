@@ -1,4 +1,4 @@
-import TcpLayerTopDataGeneralGoHost
+import TcpLayerTopDataGeneralGoHostAckView
 
 /-! # The receive tail after the ACK check, whatever SEG.ACK (`TcpLayerTopDataGeneralGoAdvTail`)
 

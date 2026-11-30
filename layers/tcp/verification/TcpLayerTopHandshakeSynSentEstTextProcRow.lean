@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynSentEstProcRow
 import TcpLayerTopHandshakeSynSentEstTextUrg
+import TcpLayerTopDataGeneralGoHostRto
 
 /-! # SYN-SENT `<SYN,ACK>` with URG, text or FIN: the per-slot clauses of the new row
 

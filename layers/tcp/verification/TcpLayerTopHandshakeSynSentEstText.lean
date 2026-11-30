@@ -1,5 +1,5 @@
 import TcpLayerTopHandshakeSynSentEstRow
-import TcpLayerTopCloseArriveTextSpec
+import TcpLayerTopCloseArriveTextSpecOpenTotal
 import TcpLayerSynSent
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the text stage

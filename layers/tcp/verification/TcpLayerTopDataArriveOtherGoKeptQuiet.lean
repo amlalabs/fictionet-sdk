@@ -1,4 +1,6 @@
 import TcpLayerTopDataArriveOtherGoKeptFin
+import TcpLayerTopCloseArrivePeerFinResidualNonAdv
+import TcpLayerTopDataGeneralGoHostKeptJoin
 
 /-! # Quiet ACKs and URG on text that reaches a retained FIN (`TcpLayerTopDataArriveOtherGoKeptQuiet`)
 

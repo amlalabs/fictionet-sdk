@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvGoMatch
 import TcpLayerTopCloseArrivePeerFinGoRow
 import TcpLayerTopDataGeneralGoTextFin
+import TcpLayerTopCloseArriveTextSpecOpenTotal
 
 /-! # The urgent report and the host-step clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoHost`)
 

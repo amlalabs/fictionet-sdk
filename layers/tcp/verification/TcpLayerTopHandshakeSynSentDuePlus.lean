@@ -8,6 +8,7 @@ import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopTimersTickDeferredReceiptKeep
 
 /-! # `SYN-SENT` due-tick arrival over the carried relation (`TcpLayerTopHandshakeSynSentDuePlus`)
 

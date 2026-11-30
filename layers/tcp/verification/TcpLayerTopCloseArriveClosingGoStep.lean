@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveClosingGo
 import TcpLayerTopDataGeneralGoAdvReact
 import TcpLayerTopDataGeneralGoRttInputs
+import TcpLayerTopDataGeneralGoTake
 
 /-! # Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check
 

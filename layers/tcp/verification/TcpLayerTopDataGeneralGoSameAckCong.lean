@@ -1,4 +1,4 @@
-import TcpLayerTopDataGeneralGoReactCong
+import TcpLayerTopDataGeneralGoReactCongDupIff
 import TcpLayerTopCloseArriveAckOfSynSpec
 
 /-! # `cong_sync` of the processed row on the same-ACK slice (`TcpLayerTopDataGeneralGoSameAckCong`)

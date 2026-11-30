@@ -4,7 +4,8 @@ import TcpLayerTopHandshakeSynRecvAwaitedAgree
 import TcpLayerTopAgreedSameOk
 import TcpLayerTopAgreedSameEventTrace
 import TcpLayerTopDataGeneralGoAckInputs
-import TcpLayerTopDataGeneralGo
+import TcpLayerTopDataGeneralGoAcks
+import TcpLayerTopDataGeneralGoAckArm
 import TcpProtoSpec.Progress
 
 /-! # The `Agreed` a crossing SYN,ACK completes (`TcpLayerTopHandshakeSynRecvCrossingAgreed`)

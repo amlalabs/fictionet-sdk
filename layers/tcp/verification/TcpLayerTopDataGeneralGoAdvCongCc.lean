@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoAdvCong
 import TcpLayerTopDataGeneralPredictedRxwKeeps
+import TcpLayerTopDataGeneralGoHostSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsSlice
 
 /-! # The congestion state an advancing ACK leaves, for both controllers (`TcpLayerTopDataGeneralGoAdvCongCc`)
 

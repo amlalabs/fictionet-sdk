@@ -10,7 +10,7 @@ import TcpLayerTopTimersTickEcnShape
 import TcpLayerTopDataProcPos
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopTimersEmitSent
-import TcpLayerTopTimersBurstSent
+import TcpLayerTopTimersBurstSentSentFacts
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
 import TcpLayerTopTimersTickRelCalm
 import TcpLayerTopTimersTickCloseIdle

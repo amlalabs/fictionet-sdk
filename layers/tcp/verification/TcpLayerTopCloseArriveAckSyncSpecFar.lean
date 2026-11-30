@@ -1,0 +1,176 @@
+import TcpLayerTopCloseArriveUnaSpecInner
+import TcpLayerTopCloseArriveAckOfSynSpec
+import TcpLayerTopCloseArriveAckSyncSpecCore
+
+/-! # TcpLayerTopCloseArriveAckSyncSpec: the retransmit deadline at FAR -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec
+open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
+open TcpLayerTopCloseArriveSyncSpec TcpLayerTopCloseArriveAckSpec
+open TcpLayerTopCloseArriveCcSpec TcpLayerTopCloseArriveUnaSpec
+open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopCloseArriveAckSyncSpec
+
+section SyncAck
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- `seq.FAR` is the largest `u64`. -/
+private theorem eq_far_of_le {x : U64} (h : seq.FAR.val ≤ x.val) : x = seq.FAR := by
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hx : x.val < 2 ^ 64 := by have := x.hBounds; simpa using this
+  exact UScalar.eq_of_val_eq (by omega)
+
+/-- `now.saturating_add(d)` at `now = seq.FAR` is `seq.FAR`. -/
+private theorem saturating_add_far (d : U64) :
+    core.num.U64.saturating_add seq.FAR d = seq.FAR := by
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  apply eq_far_of_le
+  rw [core.num.U64.saturating_add_val_eq, hmax, hfar]
+  omega
+
+/-- SND.UNA's time and, at the clock's last value, the retransmission deadline from the ACK
+stage's row through `after_ack`: the stage keeps `una_since` or sets it to the clock, and arms
+only `now.saturating_add(rto)` (`seq.FAR` at `now = seq.FAR`) or keeps the old deadline, the
+latter on a partial ACK never; `after_ack` keeps both or stops the timer. -/
+private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step}
+    {ack : U64} {ece : Bool}
+    (nonadv : ¬ c.send.una.val < ack.val →
+      (r.timers.retransmit = c.timers.retransmit ∨
+        r.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+      (r.retrans.una_since = c.retrans.una_since ∨ r.retrans.una_since = c.now))
+    (adv : c.send.una.val < ack.val → AdvanceUnaTimers c r ack ece)
+    (after : arrive.Conn.after_ack iR iM eR eM r = ok (step, c')) :
+    (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
+    (c.now = seq.FAR → c'.timers.retransmit = seq.FAR ∨
+      (c'.timers.retransmit = c.timers.retransmit ∧
+        (c.send.una.val < ack.val → ack = c.send.max))) := by
+  have since : r.retrans.una_since = c.retrans.una_since ∨ r.retrans.una_since = c.now := by
+    by_cases a : c.send.una.val < ack.val
+    · exact (adv a).1
+    · exact (nonadv a).2
+  have stage (far : c.now = seq.FAR) : r.timers.retransmit = seq.FAR ∨
+      (r.timers.retransmit = c.timers.retransmit ∧
+        (c.send.una.val < ack.val → ack = c.send.max)) := by
+    by_cases a : c.send.una.val < ack.val
+    · rcases (adv a).2.2.2.1 with h | h | ⟨full, -, -, h⟩
+      · exact Or.inl h
+      · left
+        rw [far, saturating_add_far] at h
+        exact eq_far_of_le h
+      · exact Or.inr ⟨h, fun _ => full⟩
+    · rcases (nonadv a).1 with h | h
+      · exact Or.inr ⟨h, fun h' => absurd h' a⟩
+      · left; rw [h, far, saturating_add_far]
+  obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM r
+  rw [after] at eq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
+  by_cases fin : (match r.send.fin with | .Sent at' => r.send.una.val > at'.val | _ => false)
+  · obtain ⟨wait, closing, last, other⟩ := finished fin
+    by_cases isWait : r.state = .FinWait1
+    · obtain ⟨_, off, on⟩ := wait isWait
+      cases idle : r.idle with
+      | Off => rw [off idle]; exact ⟨since, stage⟩
+      | On =>
+        obtain ⟨idl, w, same, _, _⟩ := on idle
+        rw [same]; exact ⟨since, stage⟩
+    · by_cases isClosing : r.state = .Closing
+      · obtain ⟨_, tm, same, retransmit, _⟩ := closing isClosing
+        rw [same]; exact ⟨since, fun _ => Or.inl retransmit⟩
+      · by_cases isLast : r.state = .LastAck
+        · obtain ⟨_, same⟩ := last isLast
+          rw [same]; exact ⟨since, fun _ => Or.inl (by unfold conn.Timers.NONE; rfl)⟩
+        · rw [(other isWait isClosing isLast).2]
+          exact ⟨since, stage⟩
+  · rw [(normal fin).2]
+    exact ⟨since, stage⟩
+
+/-- **SND.UNA's time and the retransmission deadline after an in-range ACK at the clock's
+last value** (RFC 6298 section 5.3; arrive.rs `advance_una_inner`, `zwp_acked`,
+`handle_ece`, `after_ack`). `arrive_ack_with` keeps `una_since` or sets it to the clock. At
+`now = seq.FAR` every deadline the ACK stage arms, `now.saturating_add(rto)`, is `seq.FAR`, so
+the deadline after it is `seq.FAR` or the old one, and the old one only when the ACK is not
+partial: it acknowledges nothing new, or everything (`SEG.ACK = SND.MAX`, the ECN timer hold
+keeping the deadline). A partial ACK leaves `seq.FAR`. -/
+theorem arrive_ack_with_retransmit_at_far
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    {step : arrive.Step} {c' : conn.Conn B E}
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c')) :
+    (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
+    (c.now = seq.FAR → c'.timers.retransmit = seq.FAR ∨
+      (c'.timers.retransmit = c.timers.retransmit ∧
+        (c.send.una.val < ack.val → ack = c.send.max))) := by
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
+  have inside : ((ack < low) || (ack > c.send.max)) = false := by
+    have below : ¬ ack < low := by
+      change ¬ ack.val < low.val
+      omega
+    have above : ¬ ack > c.send.max := by
+      change ¬ c.send.max.val < ack.val
+      omega
+    simp [below, above]
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
+  obtain ⟨wrapper, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+  by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
+  · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
+    obtain ⟨wnd, hwnd, -⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+    obtain ⟨cm, -, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
+    set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
+    have hmwv : mw.val = max c.send.max_window.val wnd.val :=
+      TcpLayerTopCloseArriveAckOfSynSpec.max_if_val wnd c.send.max_window
+    have hir1 : c.send.una.val - mw.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+      have := hir.1
+      omega
+    obtain ⟨step', c'', r, ⟨acc, -, -, -, -, -, -, -, -, -, -, nonadv, -, -, -, adv, -⟩, after, -⟩ :=
+      accept_ack_stage_core iR iM eR eM lwB lwE
+        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        seg sack sack_len ack hir1 hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
+        huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans (hrun.trans acc)))
+    exact ack_timers_of_stage iR iM eR eM (fun a => ⟨(nonadv a).2.2.2.1.1, (nonadv a).2.2.2.2.1⟩)
+      (fun a => (adv a).1) after
+  · obtain ⟨step', c'', r, ⟨acc, -, -, -, -, -, -, -, -, -, -, nonadv, -, -, -, adv, -⟩, after, -⟩ :=
+      accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
+        hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+        hvalid hbound hflight_usize
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans ((wrapper synAck).trans acc)))
+    exact ack_timers_of_stage iR iM eR eM (fun a => ⟨(nonadv a).2.2.2.1.1, (nonadv a).2.2.2.2.1⟩)
+      (fun a => (adv a).1) after
+
+#print axioms arrive_ack_with_retransmit_at_far
+
+end SyncAck
+
+end TcpLayerTopCloseArriveAckSyncSpec

@@ -1,4 +1,4 @@
-import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpecSync
 import TcpLayerTopDataArriveText
 import TcpLayerTopHandshakeSynRecvEndNextDefs
 

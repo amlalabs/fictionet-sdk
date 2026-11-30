@@ -1,8 +1,10 @@
 import TcpLayerTopCloseArriveClosingGoStep
 import TcpLayerTopCloseArriveClosingGoSyn
 import TcpLayerTopCloseArriveClosingGoTiming
-import TcpLayerTopCloseArrivePeerFinResidual
-import TcpLayerTopDataGeneralGoSameAckFields
+import TcpLayerTopCloseArrivePeerFinResidualEcn
+import TcpLayerTopCloseArrivePeerFinResidualNonAdv
+import TcpLayerTopCloseArrivePeerFinResidualLeafFields
+import TcpLayerTopDataGeneralGoSameAckFieldsSlice
 
 /-! # The ACK classes of a CLOSE-WAIT, CLOSING or LAST-ACK row past the ACK check (`TcpLayerTopCloseArriveClosingGoClasses`)
 
