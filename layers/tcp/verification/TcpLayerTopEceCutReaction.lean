@@ -215,7 +215,7 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           (optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)) ++
             [Entry.congestion x.t c])) := by
       simp
-    refine ⟨h1, h2, h3, h4, h5, trB.length, ?_, ?_,
+    refine ⟨h1, h2, h3, h4, Or.inl h5, trB.length, ?_, ?_,
       Or.inr (Or.inr (Or.inr ⟨x, m, ?_, hact, hece, ?_, ?_⟩))⟩
     · rw [hassoc]; simp
     · intro k hk hk2 t' heq

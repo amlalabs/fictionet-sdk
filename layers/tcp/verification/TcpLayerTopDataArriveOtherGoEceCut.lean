@@ -1014,7 +1014,7 @@ theorem est_quiet_cut_step_and_latch_tail
     refine TcpLayerTopDataGeneralGoReactCong.same_ack_record_step config.receive_bytes key net
       (optUrg := optUrg) (reduced := true)
       (bufLaw laws) (runsLaw laws) env hmatch0 hiu hgo hseg rfl hack hsyn
-      hnoadv hquietc hrecKept htime
+      hnoadv (fun h _ => hquietc h) hrecKept htime
       (fun _ henter => by rw [notEnter q] at henter; cases henter)
       (fun _ => ?_) hsmssCap
     set xq := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q none with hxq
