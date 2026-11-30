@@ -3497,23 +3497,6 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (by rw [hlog']; exact TcpLayerTopRowRecovery.timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by change row'.congestion.recovery ≠ .Timeout; rw [hrecov0]; exact fun h0 => nomatch h0))
 
-set_option warningAsError false in
-/-- SCAFFOLD (CLAUDE-reverse-ecn Round 16): `RowReads.iss_guard` of the accepted SYN-RECEIVED row:
-no hold (`EcnState.OFF`) and the initial window of its send MSS, above one SMSS when the send MSS
-is positive. NEEDS `accepted.agreed.send_mss ≠ 0` (lib.rs:2932 resets the row otherwise;
-`TcpLayerTopHandshakeArriveListenSyn` `nonzeroMss`, not exported to the records chain):
-false as stated for a zero send MSS. Witness: tests/falsify_rest.rs `iss_guard`. -/
-theorem issGuard_accept_syn {row row' : conn.Conn Bf Rn}
-    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
-    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
-    (hlis : row.state = .Listen)
-    (hacc : user.Conn.accept_syn
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row') :
-    IssGuard { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } := by
-  sorry
-
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
@@ -3524,6 +3507,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mss ws sack_perm sg ends eff = ok row')
+    (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
     (hproto' : inc'.proto = [.received rx])
@@ -3563,6 +3547,11 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row row' mss ws sack_perm sg ends eff hacc)
+  have hpos : 0 < row'.congestion.mss.val := by
+    rw [congMss]
+    rcases Nat.eq_zero_or_pos row'.agreed.send_mss.val with h0 | h0
+    · exact absurd (UScalar.eq_of_val_eq (by rw [h0]; rfl)) hmss0
+    · exact h0
   -- The accepted row is in SYN-RECEIVED.
   refine RowReads.of_states [.SynReceived] (state_mem_single hst) ?_
   states_rest
@@ -3576,7 +3565,9 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   case cwnd_le_largest =>
     exact cwndLeLargest_of_iw (Nat.le_of_eq congWindow) accCongWf.1 (by rw [congSs]; decide)
   case iss_guard =>
-    exact issGuard_accept_syn (mem := mem) hlis hacc
+    exact TcpLayerTopRowReads.issGuard_of_iw (row := finalRow) hth0 hpos congWindow
+  case mss_pos =>
+    exact TcpLayerTopRowReads.mssPos_of_pos (row := finalRow) hpos
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprb0
   case ecn_off_quiet =>
@@ -3632,6 +3623,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
       (by change row'.retrans.first_handoff = .None; exact hhandoff)
       (by change row'.ecn.timer_hold = false; exact hth0) hlogNone
+      (by have h := TcpLayerTopRowReads.lt_initialWindow hpos; rw [← congWindow] at h; exact h)
   case isn_due_passive =>
     exact isnDuePassive_of_passive (by
       change row'.opened = conn.Opened.Passive
@@ -3664,6 +3656,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mss ws sack_perm sg ends eff = ok row')
+    (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
@@ -3677,7 +3670,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     RowRecords (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' :=
   ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
-   rowReads_accept_syn laws hlis hacc hhandoff hprobe_seen hproto' hece_off hchal_win hchal_cnt
+   rowReads_accept_syn laws hlis hacc hmss0 hhandoff hprobe_seen hproto' hece_off hchal_win hchal_cnt
      (by
        -- the LISTEN log holds only calls (`ListenEntryOk`), then the SYN: no reduction
        rw [hlog']
@@ -3708,6 +3701,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mss ws sack_perm sg ends eff = ok row')
+    (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
@@ -3730,7 +3724,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
       _, _, _, _, _, _, _, _, _,
       _, hro_eq, _⟩ := acceptedFacts
   exact LastRecords.snoc
-    (rowRecords_accept_syn hlis hacc hhandoff hprobe_seen hent_ok hproto0 hlog' hproto' hece_off
+    (rowRecords_accept_syn hlis hacc hmss0 hhandoff hprobe_seen hent_ok hproto0 hlog' hproto' hece_off
       hchal_win hchal_cnt hopened)
     (SavedEst.of_not_from_tw (by
       change row'.reopen.from_tw = false
@@ -3758,6 +3752,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } mss ws sack_perm sg ends eff = ok row')
+    (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
@@ -3793,7 +3788,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
     show row.opened = conn.Opened.Passive
     exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
-  exact lastRecords_accept_syn hlis hftw hacc hhandoff hprobe_seen hent_ok hproto0 hlog' hproto'
+  exact lastRecords_accept_syn hlis hftw hacc hmss0 hhandoff hprobe_seen hent_ok hproto0 hlog' hproto'
     hece_off hchal_win hchal_cnt hopened
 
 /-- Taken-branch `listenSynUsable` leaf over `TcpTopInvPlus`:
@@ -3843,7 +3838,7 @@ theorem listenSynAcceptPlus :
       syns decode admission find selected listens unicast rst ack syn usable
       (cs := cs) ⟨reads, rows.1, nb, due⟩
   obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
-    installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, _, _⟩ :=
+    installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, _, nzMss⟩ :=
     facts
   have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -3864,7 +3859,7 @@ theorem listenSynAcceptPlus :
     rw [challenge]
     unfold conn.ChallengeLimit.DEFAULT; rfl
   have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
-    otherCS run marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
+    otherCS run nzMss marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
   exact ⟨after, events, arrived,
     ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', ⟨rows', records'⟩, nb', due'⟩,
       rel.no_wire_close, rel.open_first⟩, atTime, onTime⟩
@@ -4073,7 +4068,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh) (old.synack_head four ntw)
   case seat_reads =>
     have o := old.seat_reads
-    exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
+    exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl id rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

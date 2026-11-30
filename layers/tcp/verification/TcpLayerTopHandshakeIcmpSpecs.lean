@@ -982,6 +982,29 @@ theorem PathMtuWindow.small_of_small {B E : Type} {row : conn.Conn B E} {mss cwn
     rw [e] at hsmall
     omega
 
+/-- A window above one SMSS stays above the new SMSS across the path MSS update: a lowered SMSS
+with the window following it gives `min cwnd (initialWindow mss)`, above `mss` for `0 < mss`;
+otherwise the window is kept and the SMSS does not grow. -/
+theorem PathMtuWindow.wide_of_wide {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
+    (hpos : mss.val < row.congestion.mss.val → 0 < mss.val)
+    (wide : row.congestion.mss.val < row.congestion.cwnd.val) : mss.val < cwnd.val := by
+  have lt_iw : ∀ m : Nat, 0 < m → m < initialWindow m := by
+    intro m hm
+    unfold initialWindow initialWindowSegments
+    split
+    · omega
+    · split <;> omega
+  by_cases lowering : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
+      mss < row.congestion.mss
+  · have e := (w.1 lowering).2 wide
+    have hlt : mss.val < row.congestion.mss.val := lowering.2
+    have hp := lt_iw _ (hpos hlt)
+    rw [e]
+    omega
+  · rw [w.2 lowering]
+    omega
+
 private def pathMtuLower {B E : Type} (row : conn.Conn B E)
     (pathMss sendMss mss : U64) (owes : Bool) : Result (conn.Conn B E) := do
   let (st, syn) ←

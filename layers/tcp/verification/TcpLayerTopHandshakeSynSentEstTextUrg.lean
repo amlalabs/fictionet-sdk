@@ -989,7 +989,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-          maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
+          maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
           (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
             (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
@@ -1650,7 +1650,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-          maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
+          maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
           (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
             (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)

@@ -108,7 +108,7 @@ fn build_seg(
 }
 
 #[test]
-fn crossing_syn_ack_can_complete_timestamp_negotiation() {
+fn crossing_syn_ack_leaves_timestamps_off_after_bare_syn() {
     let mut host = make_host(1, RESETS, 195);
     let network = Network::V4 {
         source: A_IP,
@@ -163,6 +163,7 @@ fn crossing_syn_ack_can_complete_timestamp_negotiation() {
     assert_eq!(local_syn_ack.fields.flags & (SYN | ACK), SYN | ACK);
     assert_eq!(local_syn_ack.fields.sequence, local_syn.fields.sequence);
     assert_eq!(local_syn_ack.fields.acknowledgment, peer_isn + 1);
+    assert!(local_syn_ack.options.timestamps.is_none());
 
     let peer_timestamp = 20;
     let peer_syn_ack = Outgoing {
@@ -212,22 +213,15 @@ fn crossing_syn_ack_can_complete_timestamp_negotiation() {
     assert_eq!(host.rows[0].incarnation.send.una, unacknowledged);
     assert_eq!(
         host.rows[0].incarnation.agreed.stamps,
-        fictionet_layer_tcp::Stamps::On
+        fictionet_layer_tcp::Stamps::Off
     );
-    assert_eq!(host.rows[0].incarnation.ts_recent, peer_timestamp);
+    assert_eq!(host.rows[0].incarnation.ts_recent, 0);
     let (len, net) = host
         .pull(&mut buffer, 120)
         .expect("send duplicate SYN acknowledgment");
     let reply = segment::decode(&net, &buffer[..len]).expect("decode peer acknowledgment");
     assert_eq!(reply.fields.flags & (SYN | ACK), ACK);
-    assert_eq!(
-        reply
-            .options
-            .timestamps
-            .expect("negotiated timestamps")
-            .echo,
-        peer_timestamp
-    );
+    assert!(reply.options.timestamps.is_none());
 }
 
 fn establish_pair(a: &mut Host, b: &mut Host, row: usize, a_port: u16, b_port: u16, now: u64) {
@@ -8052,10 +8046,9 @@ fn syn_received_path_mtu_keeps_cwnd_within_the_initial_window() {
     }
 }
 
-/// RFC 5681 section 3.1: a crossed SYN,ACK that agrees Timestamps in
-/// SYN-RECEIVED lowers SMSS by the option's 12 octets before any data is
-/// sent, and cwnd stays within the initial window of the new SMSS
-/// (3 * 1448 = 4344, not 4380).
+/// RFC 5681 section 3.1: a crossing SYN that agrees Timestamps sets SMSS
+/// before any data is sent. The crossed SYN,ACK preserves the initial
+/// window for that SMSS.
 #[test]
 fn crossed_timestamps_keep_cwnd_within_the_initial_window() {
     let mut host = make_host(1, RESETS, 195);
@@ -8082,14 +8075,34 @@ fn crossed_timestamps_keep_cwnd_within_the_initial_window() {
     let (len, net) = host.pull(&mut buffer, 100).expect("initial SYN");
     let local_syn = segment::decode(&net, &buffer[..len]).expect("decode local SYN");
     let offered = local_syn.options.timestamps.expect("timestamp offer");
-    let _ = host.take(
+    let peer_syn = Outgoing {
+        source_port: 80,
+        destination_port: 19026,
+        sequence: 7000,
+        acknowledgment: 0,
+        flags: SYN,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            mss: Some(1460),
+            timestamps: Some(Timestamps { value: 10, echo: 0 }),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(&peer_net, &peer_syn, 0, 0).expect("header fits");
+    assert!(segment::write(
         &peer_net,
-        &syn_with_mss(&peer_net, 80, 19026, 7000),
-        Syns::Taken,
-        110,
-    );
-    assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
-    assert_eq!(host.rows[0].incarnation.congestion.cwnd, 4380);
+        &peer_syn,
+        &[],
+        hlen,
+        &mut buffer[..hlen]
+    ));
+    let _ = host.take(&peer_net, &buffer[..hlen], Syns::Taken, 110);
+    let row = &host.rows[0].incarnation;
+    assert_eq!(row.state, State::SynReceived);
+    assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(row.congestion.mss, 1448);
+    assert_eq!(row.congestion.cwnd, rfc5681_initial_window(1448));
     let _ = host.pull(&mut buffer, 110).expect("crossing SYN,ACK");
     let crossed = Outgoing {
         source_port: 80,

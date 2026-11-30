@@ -110,6 +110,7 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       fin_past_iss := old.2.1.fin_past_iss four
       fast_una_le := old.2.1.fast_una_le four
       cwnd_le_largest := old.2.1.cwnd_le_largest four
+      mss_pos := old.2.1.mss_pos four
       fast_recover_lt_ru := old.2.1.fast_recover_lt_ru four }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
@@ -458,7 +459,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
         exact synAck_mem_append_quiet inc.agreed _ es quiet hm)
       (by rw [send]) (by rw [send]) ackOwed (by rw [send]))
     (fun old => TcpLayerTopRowReads.seatReads_of_append old state (by rw [send]) (by rw [send])
-      reduced isn (by rw [retrans]) hold agreed es log noRed)
+      reduced isn (by rw [retrans]) (by rw [congestion]; exact id) hold agreed es log noRed)
     (fun old => TcpLayerTopRowReads.rtoArmed_of_same old state hold (by rw [send]) (by rw [send])
       retransmit rto clock)
     (fun old => TcpLayerTopRowReads.issGuard_of_same old state (by rw [send]) (by rw [send]) hold

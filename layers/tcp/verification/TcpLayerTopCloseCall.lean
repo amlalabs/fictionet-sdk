@@ -807,7 +807,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -925,8 +925,9 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [ecn, retrans]
     rw [smax, iss] at hmax
     rcases sync with h | h | h
-    · obtain ⟨s1, s2, s3, s4⟩ := old.seat_reads (Or.inr h) hmax (by rwa [isnEq] at due)
-      exact ⟨s1, s2, s3, by rw [agreed, log, lastReductionOffset_snoc_close]; exact s4⟩
+    · obtain ⟨s1, s2, s3, s4, s5⟩ := old.seat_reads (Or.inr h) hmax (by rwa [isnEq] at due)
+      exact ⟨s1, s2, s3, by rw [agreed, log, lastReductionOffset_snoc_close]; exact s4,
+        by rw [congestion]; exact s5⟩
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
@@ -1011,6 +1012,15 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [isnEq] at due
     rw [openedEq, fromTw]
     exact old.isn_due_passive (sr' st) hmax due
+  · -- CLOSE queues the FIN in SYN-RECEIVED, ESTABLISHED or CLOSE-WAIT: never SYN-SENT
+    intro st
+    rw [state] at st
+    rcases sync with h | h | h <;> rw [h] at st <;>
+      simp [TcpLayerTopCloseSpec.finQueuedState] at st
+  · -- CLOSE keeps the state's four-tuple and the congestion state
+    intro four
+    rw [congestion]
+    exact old.mss_pos four0
   · -- CLOSE keeps the agreement, the congestion state and the ECN state
     intro _ on fast
     rw [agreedRow] at on
