@@ -2334,7 +2334,7 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
         simpa [headEs, optEntry] using hrb.smss_cap hestL hrr (ce && ecnOn c) none none none q
       exact TcpLayerTopDataGeneralGoReactCong.same_ack_record_step config.receive_bytes key net
         (bufLaw laws) (runsLaw laws) env hmatch0 hiu hgo hseg rfl hack hsyn
-        hnoadv hquietc hrecKept htime
+        hnoadv (fun h _ => hquietc h) hrecKept htime
         (fun _ _ hinRec hnoEp => by
           exfalso
           rcases (hmatch0.cong_sync hft hestL).2.2.2.2.2.1.mp hfast with h1 | h2
