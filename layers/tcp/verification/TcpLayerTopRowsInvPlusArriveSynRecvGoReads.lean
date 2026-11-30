@@ -42,6 +42,45 @@ theorem goRowReads : GoRowReads := by
     hwnd hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept
     hbytes hgoA hgen
   obtain ⟨es, hlog, hes⟩ := hout.burst
-  sorry
+  have hui : row.send.una.val = row.send.iss.val := congrArg UScalar.val env.una_iss
+  have hiss' : c'.send.iss = row.send.iss := k.iss
+  have hmax' : c'.send.max = row.send.max := k.max
+  have hidle : c'.send.max.val ≤ c'.send.una.val := by
+    rw [hmax']; omega
+  have hpast : c'.send.una ≠ c'.send.iss := by
+    intro e
+    have := congrArg UScalar.val e
+    rw [hiss'] at this
+    omega
+  have hfinNS : ∀ at' : U64, c'.send.fin ≠ conn.Fin.Sent at' := by
+    intro at' e
+    rw [k.fin] at e
+    rcases env.fin with h | h <;> rw [h] at e <;> cases e
+  have hstates : c'.state ∈ [.Established, .FinWait1, .CloseWait, .Closing] := by
+    rcases k.live_state with e | e | e | e | e <;> rw [e] <;> simp
+    obtain ⟨at', h⟩ := k.fw2_sent e
+    exact absurd h (by rcases env.fin with h' | h' <;> rw [h'] <;> intro c <;> cases c)
+  refine TcpLayerTopRowReads.RowReads.of_states _ hstates ?_
+  states_rest
+  case ka_off_probes => sorry
+  case ecn_off_quiet => sorry
+  case challenge_sync => sorry
+  case probe_sync => sorry
+  case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_idle hidle
+  case fin_past_iss => exact TcpLayerTopRowReads.finPastIss_of_not_sent hfinNS
+  case fast_una_le => sorry
+  case cwnd_le_largest => sorry
+  case mss_pos => sorry
+  case fast_recover_lt_ru => sorry
+  case ecn_may_mark => sorry
+  case shift_off => sorry
+  case fin_ack_owed => sorry
+  case syn_unseen => sorry
+  case synack_head => sorry
+  case closing_no_text => sorry
+  case synack_ack => exact TcpLayerTopRowReads.synAckAck_of_acked hpast
+  case fw1_syn_cong => exact TcpLayerTopRowReads.fw1SynCong_of_past hpast
+  case recv_fin_state => sorry
+  case iss_guard => exact TcpLayerTopRowReads.issGuard_of_past hpast
 
 end TcpLayerTopRowsInvPlusArriveSynRecvGoReads
