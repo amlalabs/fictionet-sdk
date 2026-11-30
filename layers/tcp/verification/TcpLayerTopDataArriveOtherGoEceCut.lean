@@ -1426,17 +1426,11 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     TcpLayerTopDataGeneralGoSameAck.same_ack_ack_allowance_sync (x := x) hmatch0 hft
       (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
       (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]) rfl rfl hunack
-  have hest1 : established (procInc inc [Entry.received x m]).agreed
-      (procInc inc [Entry.received x m]).proto = true := by
-    show established inc.agreed _ = true
-    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
-      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil]
-    exact t_est
   obtain ⟨hstep, hlatch⟩ := est_quiet_cut_step_and_latch (m := m)
     hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr_none hest hkf1 oldSynAcked hrfin hgeometry hverd
     hrst hsyn hack hfin hnoadv hgo hrun hbytes hquietc hrecKept hcut
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := t_est
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (hkiss := hkiss) (s' := s') (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1) (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hkf1 hrfin hgeometry
     history hverd hnoadv hgo
@@ -1453,7 +1447,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
         rw [← hesdef]
         exact urgent_quiet_entries x.t u rs (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)))
       have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
-        (procInc inc [Entry.received x m]) rest es hesQ hest1
+        (procInc inc [Entry.received x m]) rest es hesQ
       have hsplit : procInc inc (Entry.received x m :: es) =
           TcpLayerTopFrame.Inc.appendOwn (procInc inc [Entry.received x m]) (es.map Ev.entry) :=
         procInc_cons_split inc _ _
