@@ -1470,7 +1470,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
         have una2 : c2.send.una = ack := by simpa only [adv, ↓reduceIte] using una
         have una' : c'.send.una = ack := by rw [k.send]; exact una2
         obtain ⟨e, he, hsettled⟩ := hout.karn_settle off' cleared act
-          (by rw [una']; exact adv) (by rw [una']; exact cov) es hlog
+          (by rw [una']; exact adv) (by rw [una']; exact cov) es (by rw [← hx]; exact hlog)
         refine karnUnsampled_of_settle (row' := c2) (inc := inc) (es := .received x m :: es) hlog
           nosend ⟨e, List.mem_cons_of_mem _ he, ?_⟩ f off
         rcases hsettled with ⟨t, r, rfl⟩ | ⟨t, y, rfl⟩
@@ -1508,8 +1508,14 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
             (entries inc.log ++ [Entry.received x m]) ++ es by simp]
           apply TcpLayerTopDataGeneralGoAdvRtt.established_append_react _ _ _ hes
           rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received]
-          exact TcpLayerTopCloseArriveClosingGoTiming.established_snoc_rx _ _ _
-            (by rw [hx]; exact notSyn) estOld
+          change established inc.agreed (inc.proto ++ [Event.received x]) = true
+          have est0 := estOld
+          have hps := (TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x
+            (by rw [hx]; exact notSyn)).1
+          unfold established at est0 ⊢
+          rw [hps]
+          simp only [Bool.and_eq_true] at est0 ⊢
+          exact ⟨est0.1, TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ est0.2⟩
         obtain ⟨l', nm', hm'⟩ := go_matched hout
         obtain ⟨t, y, hmem⟩ := TcpLayerTopRowRecoveryAck.lossDetected_of_fast_after_receive hm'
           (go_four hout) estNew (by rw [k.cong]; exact fast2) hagreed hlog noEp
