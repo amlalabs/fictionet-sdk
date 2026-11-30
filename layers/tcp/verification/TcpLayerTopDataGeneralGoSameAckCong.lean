@@ -922,7 +922,7 @@ theorem ColdKeep.of_rowFrame {c d : conn.Conn B E}
 /-- `sack_recovery` changes only `sack_resent` and `room` of the cold send state. -/
 theorem sack_recovery_cold {x d : conn.Conn B E}
     (h : arrive.Conn.sack_recovery iR iM eR eM x = ok d) : ColdKeep x d :=
-  ColdKeep.of_rowFrame (TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion h).2.2.2
+  ColdKeep.of_rowFrame (TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion h).2.2.2.1
 
 /-- `duplicate` on a row whose congestion state does not pass `DupFirstGuard`
 keeps the cold send fields `cong_sync` reads apart from the round count (no
@@ -942,7 +942,7 @@ theorem duplicate_quiet_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       · exact Or.inl rfl
       · exact Or.inr (fun hl => hw ⟨hh, hl⟩)
     exact ColdKeep.of_rowFrame
-      (TcpLayerTopDataGeneralGoReactCong.duplicate_window_changed_frame moved h).2.2.2.2
+      (TcpLayerTopDataGeneralGoReactCong.duplicate_window_changed_frame moved h).2.2.2.2.1
 
 private theorem update_window_scaled_cold {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
@@ -2320,7 +2320,7 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
     rw [hrec1, hrep1]
   rw [same] at h
   split at h
-  · obtain ⟨hcg2, -, cc, hfr⟩ := TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion h
+  · obtain ⟨hcg2, -, cc, hfr, -⟩ := TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion h
     have hsent := sack_recovery_sent h
     obtain ⟨-, -, -, f4, f5, -, f7, -⟩ := hfr
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
