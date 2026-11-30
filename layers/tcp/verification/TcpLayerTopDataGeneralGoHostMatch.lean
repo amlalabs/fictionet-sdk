@@ -131,7 +131,8 @@ private theorem goSlice_fld_exhaust (f : Fld)
     (h55 : f ≠ .settings_sync) (h56 : f ≠ .urgent_sync) (h57 : f ≠ .last_send_rto)
     (h58 : f ≠ .kept_fin_backed) (h59 : f ≠ .tw_retransmit_clear) (h60 : f ≠ .settings_reads)
     (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) (hcubic : f ≠ .cubic_sync)
-    (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge) :
+    (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
+    (h65 : f ≠ .syn_unacked_syn_acks) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)
@@ -580,6 +581,10 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   · subst f
     intro _ h _
     exact (hsyn_acked h).elim
+  by_cases hsyn_acks : f = .syn_unacked_syn_acks
+  · subst f
+    intro _ h _
+    exact (hsyn_acked h).elim
   by_cases hsyn_peer : f = .syn_ack_peer_sync
   · subst f
     intro _ _ h
@@ -680,7 +685,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks).elim
 
 #print axioms go_slice_match_fields
 

@@ -188,6 +188,7 @@ def Fld.rowReads : Fld → List Part
   | .syn_unacked_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .syn_unacked_fin_sent => [.state, .sendUna, .sendIss, .sendFin]
   | .early_fin_below_edge => [.state, .recvFin, .recvEdge, .recvColdFin]
+  | .syn_unacked_syn_acks => [.state, .agreed, .sendUna, .sendIss]
   | .syn_ack_peer_sync => [.state, .sendUna, .sendIss, .recvNext]
   | .ecn_setup_syn_ack => [.state, .agreed, .sendUna, .sendIss]
   | .urgent_sync => [.state, .sendColdUrgent, .sendIss]
@@ -629,7 +630,7 @@ def Fld.logReads : Fld → List Obs
   | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .agreed_sack_sync
   | .unsent_syn_no_syns
   | .agreed_sync | .our_syns_ws | .syn_ack_peer_sync | .ecn_setup_syn_ack
-  | .crossing_offers | .syn_recv_crossing_offer => [.syns]
+  | .crossing_offers | .syn_recv_crossing_offer | .syn_unacked_syn_acks => [.syns]
   | .syn_recv_listen_carried => [.listenCarried, .awaits]
   | .live_sync => [.live, .calls]
   | .state_sync => [.stateFlags]

@@ -596,6 +596,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   path_room := h.path_room
   early_fin_below_edge := h.early_fin_below_edge
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
+  syn_unacked_syn_acks := h.syn_unacked_syn_acks
   syn_unacked_no_text := h.syn_unacked_no_text
   karn_sync := h.karn_sync
   sent_before := h.sent_before
@@ -693,6 +694,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   path_room := h.path_room
   early_fin_below_edge := h.early_fin_below_edge
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
+  syn_unacked_syn_acks := h.syn_unacked_syn_acks
   syn_unacked_no_text := h.syn_unacked_no_text
   karn_sync := h.karn_sync
   sent_before := h.sent_before

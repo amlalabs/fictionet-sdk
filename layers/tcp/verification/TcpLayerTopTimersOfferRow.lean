@@ -1712,6 +1712,8 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     rcases hState with hs | hs <;> rw [hs] at hfw <;> rcases hfw with h | h <;> cases h
   case syn_ack_peer_sync =>
     intro hft hs _; exact hm.syn_ack_peer_sync hft hs hUnaIss
+  case syn_unacked_syn_acks =>
+    intro hft _ hns hnc; exact hm.syn_unacked_syn_acks hft hUnaIss hns hnc
   case ecn_setup_syn_ack =>
     intro hft hecn _; exact hm.ecn_setup_syn_ack hft hecn hUnaIss
   case urgent_sync =>
