@@ -276,6 +276,56 @@ pub struct Extra {
     /// Round 12: how the network carries the segments it delivers to the
     /// stack under test on this connection.
     pub carry: Option<Carried>,
+    /// Round 13: the window field of a run of the peer's ACKs cut down.
+    pub shrink: Option<Shrink>,
+    /// Round 13: `TSopt` taken off the first sending of every this many
+    /// segments the peer sends after its SYN (RFC 7323 3.2).
+    pub ts_strip: Option<u8>,
+    /// Round 13: the peer's timestamp clock steps forward.
+    pub ts_jump: Option<TsJump>,
+    /// Round 13: every RST the peer sends lost for this long (µs) after
+    /// its first, so the stack under test is left half-open (RFC 9293
+    /// 3.5.2, a peer that crashed and lost the connection).
+    pub rst_hold_us: Option<i64>,
+}
+
+/// Round 13: what a run of the peer's ACKs offers instead of its window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShrinkTo {
+    /// A zero window.
+    Zero,
+    /// The window field divided by 2^n.
+    Fraction(u8),
+    /// The right edge pulled back to halfway between SEG.ACK and the
+    /// furthest octet the stack under test sent (RFC 9293 3.8.6: a
+    /// shrunk window).
+    BelowSent,
+}
+
+/// Round 13: the window field of the peer's ACKs (after its SYN), from
+/// the `from`-th to the `from + count - 1`-th, cut down as `to` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shrink {
+    /// The first ACK cut (1 is the first after the SYN).
+    pub from: u16,
+    /// How many.
+    pub count: u16,
+    /// To what.
+    pub to: ShrinkTo,
+}
+
+/// Round 13: the peer's timestamp clock stepped forward.
+///
+/// Its `TSval`s from `after_us` past its first segment on are `by` ticks
+/// later (RFC 7323 5.3, 5.5: still newer than every earlier one when `by`
+/// < 2^31), and the `TSecr`s echoing them come back to the peer as it sent
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TsJump {
+    /// When, after the connection opens (µs).
+    pub after_us: i64,
+    /// How many ticks.
+    pub by: u32,
 }
 
 /// Round 12: how the network carries a TCP segment to the stack under
@@ -299,6 +349,12 @@ pub enum Carry {
     /// IPv4: 4 n octets of options, NOPs and an EOL (`false`) or a Record
     /// Route option (`true`).
     V4Options(u8, bool),
+    /// Round 13: fragments of this many octets and one more of 16 octets
+    /// across the boundary before the last, sent before the last (so the
+    /// datagram is not whole without it): the same octets (`true`) or
+    /// others (IPv6 only). RFC 5722 4: an IPv6 datagram with overlapping
+    /// fragments MUST be silently discarded.
+    Overlap(u16, bool),
 }
 
 /// Round 12: which segments to the stack under test are carried, and how.
@@ -930,8 +986,10 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         aimed(scenario)
     } else if round11_draw() {
         round11(aimed(scenario))
-    } else {
+    } else if round12_draw() {
         round12(round11(aimed(scenario)))
+    } else {
+        round13(round12(round11(aimed(scenario))))
     };
     if no_v6_smaller_path() {
         ipv4_when_the_path_shrinks(scenario)
@@ -959,6 +1017,342 @@ fn round10_draw() -> bool {
 fn round11_draw() -> bool {
     static R11: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *R11.get_or_init(|| std::env::var("DST_ROUND11_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// Whether `DST_ROUND12_DRAW=1` is set: seeds then draw as the round 12
+/// generator did, without [`round13`] (reruns of round 12 seeds).
+fn round12_draw() -> bool {
+    static R12: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *R12.get_or_init(|| std::env::var("DST_ROUND12_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// Round 13: per connection with no earlier extra, at most one of what the
+/// proof gaps leave unconstrained and rounds 1-12 never drew, from a draw of
+/// its own after round 12's (so the rest of the scenario is as round 12 drew
+/// it): the peer's window shrunk by a middlebox (RFC 9293 3.8.6); `TSopt`
+/// taken off some of the peer's segments (RFC 7323 3.2); the peer's
+/// timestamp clock stepping forward (RFC 7323 5.3); a peer that crashed and
+/// lost the connection, its RSTs lost for a while (RFC 9293 3.5.2); a zero
+/// window held for minutes with the probes lost (RFC 9293 3.8.6.1;
+/// in-process); keep-alives with their probes or answers lost (RFC 9293
+/// 3.8.4); a user timeout expiring during an outage of the data (RFC 9293
+/// 3.8.3); urgent data across a sequence wrap (RFC 9293 3.8.5, 3.4); tiny
+/// (1-63 octets) or huge (16-64 MiB) buffers (in-process); a receiver
+/// reading 1-64 octets at a time (receiver SWS avoidance, RFC 9293
+/// 3.8.6.2.2; in-process); the peer's segments as overlapping fragments
+/// (RFC 5722); and the path MTU falling to 68 or 296 octets (RFC 791 3.2,
+/// RFC 1191; in-process, IPv4). And per in-process scenario: 4 % get a link
+/// that reorders by up to 200 ms and duplicates or holds back up to half of
+/// the frames, and 1 % of default ones 100-200 more connections.
+#[allow(
+    clippy::too_many_lines,
+    reason = "the round 13 draws in their fixed order"
+)]
+fn round13(mut s: Scenario) -> Scenario {
+    let mut r = Rng::new(s.seed ^ 0x0d13_2026_1130_0013);
+    let linux = s.linux;
+    let big = if linux { 150_000 } else { 2_000_000 };
+    let all_v4 = !s.conns.iter().any(|c| c.v6)
+        && !s.udp.iter().any(|u| {
+            matches!(
+                u.udp,
+                Udp::Inbound { v6: true, .. } | Udp::Outbound { v6: true, .. }
+            )
+        });
+    let mut finish_at = s.finish_at;
+    let mut mtu_low = false;
+    let n = s.conns.len();
+    let quiet = |c: &mut Conn| {
+        c.peer.close_rst = false;
+        c.actions
+            .retain(|a| !matches!(a.act, Act::Close | Act::Abort | Act::PauseRead(_)));
+    };
+    let send_now = |c: &mut Conn, bytes: u64| {
+        c.actions.push(Action {
+            when: When::OnState(TcpState::Established, 0),
+            act: Act::Send(bytes),
+        });
+    };
+    for i in 0..n {
+        let c = &mut s.conns[i];
+        if c.open == Open::ClosedPort || !c.extra.is_none() {
+            continue;
+        }
+        let open = opened_at(c);
+        let kind = r.range(0, 99);
+        if kind < 5 {
+            // The peer's window shrunk by a middlebox.
+            quiet(c);
+            c.peer.mode = Mode::Sink;
+            send_now(c, r.log(50_000, big));
+            c.extra.shrink = Some(Shrink {
+                from: r.range(1, 30) as u16,
+                count: r.log(1, 40) as u16,
+                to: match r.weighted(&[3, 3, 4]) {
+                    0 => ShrinkTo::Zero,
+                    1 => ShrinkTo::Fraction(r.range(1, 6) as u8),
+                    _ => ShrinkTo::BelowSent,
+                },
+            });
+        } else if kind < 10 {
+            // TSopt taken off some of the peer's segments.
+            quiet(c);
+            c.strip = None;
+            c.tcp.timestamps = true;
+            c.peer.tcp.timestamps = true;
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Set(TcpSetting::Timestamps(_))));
+            c.peer.mode = if r.chance(60) {
+                Mode::Source(r.log(10_000, big))
+            } else {
+                Mode::Duplex(r.log(10_000, big))
+            };
+            c.extra.ts_strip = Some(r.pick(&[2, 3, 5, 8]));
+        } else if kind < 14 {
+            // The peer's timestamp clock steps forward.
+            quiet(c);
+            c.strip = None;
+            c.tcp.timestamps = true;
+            c.peer.tcp.timestamps = true;
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Set(TcpSetting::Timestamps(_))));
+            c.peer.mode = Mode::Duplex(r.log(10_000, big));
+            c.extra.ts_jump = Some(TsJump {
+                after_us: r.log(1000, if linux { 500_000 } else { 3_000_000 }) as i64,
+                by: if r.chance(25) {
+                    (1 << 31) - r.log(1000, 1 << 20) as u32
+                } else {
+                    r.log(1000, 1 << 30) as u32
+                },
+            });
+        } else if kind < 18 {
+            // A peer that crashed: it aborts at once, its RSTs are lost for
+            // a while, and the stack under test has data to send or
+            // keep-alives to make.
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Close | Act::Abort));
+            c.peer.mode = Mode::Rst;
+            if r.chance(50) {
+                send_now(c, r.log(1, 100_000));
+            } else {
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::Established, 0),
+                    act: Act::Set(TcpSetting::KeepAlive(Some(
+                        r.log(50, if linux { 500 } else { 5000 }),
+                    ))),
+                });
+            }
+            let hold = r.log(10_000, if linux { 2_000_000 } else { 60_000_000 }) as i64;
+            c.extra.rst_hold_us = Some(hold);
+            finish_at = finish_at.max(open + hold + 2_000_000);
+        } else if kind < 23 && !linux {
+            // A zero window held for minutes, the probes lost.
+            quiet(c);
+            c.strip = None;
+            let hold_ms = r.log(60_000, 240_000);
+            c.peer.mode = Mode::Hold(hold_ms);
+            send_now(c, r.log(100_000, big));
+            let mut at = open + r.log(10_000, 2_000_000) as i64;
+            for _ in 0..r.range(3, 8) {
+                let len = r.log(1_000_000, 30_000_000) as i64;
+                s.events.push(Event {
+                    at,
+                    net: Net::Outage(Some(Direction::Out), len),
+                });
+                at += len + r.log(1, 20_000_000) as i64;
+            }
+            finish_at = finish_at.max(open + hold_ms as i64 * 1000 + 5_000_000);
+        } else if kind < 28 {
+            // Keep-alives with their probes or answers lost.
+            quiet(c);
+            let every = r.log(50, if linux { 300 } else { 3000 });
+            c.tcp.keep_alive_ms = Some(every);
+            c.peer.mode = Mode::Idle(every * r.range(4, 30));
+            send_now(c, r.log(1, 2000));
+            let mut at = open + r.log(1000, 500_000) as i64;
+            for _ in 0..r.range(1, 4) {
+                let len = (every * r.range(1, 12)) as i64 * 1000;
+                let way = match r.weighted(&[1, 1, 1]) {
+                    0 => None,
+                    1 => Some(Direction::Out),
+                    _ => Some(Direction::In),
+                };
+                s.events.push(Event {
+                    at,
+                    net: Net::Outage(way, len),
+                });
+                at += len + (every * r.range(1, 6)) as i64 * 1000;
+            }
+            finish_at = finish_at.max(at + 1_000_000);
+        } else if kind < 33 {
+            // A user timeout that may expire during an outage of the data.
+            quiet(c);
+            c.peer.mode = Mode::Sink;
+            let timeout = r.log(200, if linux { 1000 } else { 10_000 });
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, 0),
+                act: Act::Set(TcpSetting::Timeout(Some(timeout))),
+            });
+            send_now(c, r.log(20_000, big));
+            let len = (timeout as f64 * (0.3 + 2.7 * r.range(0, 1000) as f64 / 1000.0)) as i64;
+            s.events.push(Event {
+                at: open + r.log(1000, 300_000) as i64,
+                net: Net::Outage(
+                    if r.chance(60) {
+                        Some(Direction::Out)
+                    } else {
+                        None
+                    },
+                    len * 1000,
+                ),
+            });
+        } else if kind < 37 {
+            // Urgent data across a sequence wrap, one way or both.
+            c.strip = None;
+            c.peer.close_rst = false;
+            let both = r.chance(30);
+            let way = r.range(0, 1) as usize;
+            for k in 0..2 {
+                if !both && k != way {
+                    continue;
+                }
+                let before = r.log(1, if linux { 50_000 } else { 200_000 }) as u32;
+                c.extra.wrap[k] = Some(Wrap {
+                    seq_before: Some(before),
+                    ts_before: None,
+                });
+                c.extra.urgent[k] = Some(Urgent {
+                    every: r.range(1, 4) as u8,
+                    pointer: match r.weighted(&[2, 2, 3]) {
+                        0 => UrgentPointer::End,
+                        1 => UrgentPointer::Inside(r.range(0, 1999) as u16),
+                        _ => UrgentPointer::Beyond(r.range(1, 3000) as u16),
+                    },
+                });
+                let bytes = 2 * u64::from(before) + r.log(1, 10_000);
+                if k == 0 {
+                    send_now(c, bytes);
+                } else {
+                    c.peer.mode = Mode::Duplex(bytes);
+                }
+            }
+        } else if kind < 41 && !linux {
+            // Tiny or huge buffers on the stack under test.
+            c.peer.close_rst = false;
+            if r.chance(60) {
+                c.tcp.rx_bytes = r.range(1, 63) as usize;
+                c.tcp.tx_bytes = r.range(1, 63) as usize;
+                c.peer.mode = capped(Mode::Duplex(r.log(1, 20_000)), 20_000);
+                send_now(c, r.log(1, 20_000));
+            } else {
+                c.tcp.rx_bytes = r.log(16 << 20, 64 << 20) as usize;
+                c.tcp.tx_bytes = r.log(16 << 20, 64 << 20) as usize;
+                c.peer.mode = Mode::Duplex(r.log(1_000_000, 8_000_000));
+                send_now(c, r.log(1_000_000, 8_000_000));
+            }
+        } else if kind < 46 && !linux {
+            // A receiver reading a few octets at a time.
+            quiet(c);
+            c.tcp.rx_bytes = r.log(64, 16_384) as usize;
+            c.peer.mode = if r.chance(70) {
+                Mode::Source(r.log(5_000, 200_000))
+            } else {
+                Mode::Trickle(r.log(5_000, 100_000), r.log(1, 200))
+            };
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, 0),
+                act: Act::ReadChunk(r.log(1, 64) as usize),
+            });
+            if r.chance(40) {
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::Established, r.log(1000, 200_000) as i64),
+                    act: Act::PauseRead(r.log(10, 2000)),
+                });
+            }
+        } else if kind < 50 {
+            // The peer's segments as overlapping fragments.
+            c.peer.close_rst = false;
+            let same = !c.v6 || r.chance(30);
+            c.extra.carry = Some(Carried {
+                carry: Carry::Overlap(r.pick(&[64, 128, 256, 512]), same),
+                every: r.pick(&[1, 2, 3, 5]),
+            });
+            if !matches!(c.peer.mode, Mode::Source(_) | Mode::Duplex(_)) {
+                c.peer.mode = Mode::Source(r.log(1000, big));
+            }
+        } else if kind < 53 && !linux && all_v4 && !mtu_low {
+            // The path MTU falling to IPv4's least while data goes.
+            mtu_low = true;
+            quiet(c);
+            c.peer.mode = Mode::Sink;
+            send_now(c, r.log(5_000, 300_000));
+            let at = open + r.log(1000, 500_000) as i64;
+            s.events.push(Event {
+                at,
+                net: Net::Mtu(r.pick(&[68, 68, 296])),
+            });
+            if r.chance(50) {
+                s.events.push(Event {
+                    at: at + r.log(100_000, 10_000_000) as i64,
+                    net: Net::Mtu(s.mtu),
+                });
+            }
+        }
+    }
+    if !linux && r.chance(4) {
+        // A link that reorders, duplicates and holds back much.
+        s.chaos.delay_us = r.log(20, 5000) as i64;
+        s.chaos.jitter_us = r.log(20_000, 200_000) as i64;
+        s.chaos.dup_ppm = r.log(100_000, 500_000) as u32;
+        s.chaos.hold_ppm = r.log(100_000, 500_000) as u32;
+        s.chaos.hold_us = r.log(10_000, 300_000) as i64;
+        s.chaos.loss_ppm = s.chaos.loss_ppm.min(50_000);
+    }
+    if !linux && !stress() && r.chance(1) {
+        // Hundreds of connections, one short exchange each.
+        let base = s
+            .conns
+            .iter()
+            .map(|c| c.subject_port.max(c.peer_port))
+            .max()
+            .map_or(30_000, |p| p + 1)
+            .min(65_535 - 410);
+        let start = s.conns.len();
+        let at = r.log(1, s.finish_at.max(2) as u64) as i64;
+        for k in 0..r.range(100, 200) as usize {
+            let mut c = conn(&mut r, start + k, base, s.finish_at, false);
+            c.v6 &= s.mtu >= 1280;
+            c.subject_port = base + 2 * k as u16;
+            c.peer_port = base + 2 * k as u16 + 1;
+            c.open = if r.chance(50) {
+                Open::SubjectListens
+            } else {
+                Open::SubjectConnects
+            };
+            c.open_at = at + r.log(1, 20_000) as i64;
+            c.peer_at = c.open_at + r.log(1, 50_000) as i64;
+            c.strip = None;
+            let source = Mode::Source(r.log(1, 4000));
+            c.peer.mode = r.pick(&[Mode::Sink, Mode::Echo, Mode::Shut, source]);
+            c.peer.close_rst = false;
+            c.actions = vec![
+                Action {
+                    when: When::OnState(TcpState::Established, 0),
+                    act: Act::Send(r.log(1, 4000)),
+                },
+                Action {
+                    when: When::OnState(TcpState::Established, r.log(1, 100_000) as i64),
+                    act: Act::Close,
+                },
+            ];
+            s.conns.push(c);
+        }
+    }
+    if finish_at > s.finish_at {
+        s.limit += finish_at - s.finish_at;
+        s.finish_at = finish_at;
+    }
+    s
 }
 
 /// When connection `c` is open on both ends at the earliest (µs).
@@ -2228,6 +2622,7 @@ mod tests {
                             assert!((1..=10).contains(&n));
                             6
                         }
+                        Carry::Overlap(..) => unreachable!("a round 13 carry"),
                     };
                     assert_eq!(k <= 4, c.v6, "seed {seed} conn {i}: {how:?} on v6 {}", c.v6);
                     carry[k] += 1;
@@ -2294,6 +2689,130 @@ mod tests {
                 *n >= 30,
                 "every new draw at least 30 times in 3,000 seeds: {n}"
             );
+        }
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "each round 13 draw and its bounds")]
+    fn round_13_draws_cover_each_new_behavior_and_keep_round_12_seeds() {
+        // Counts, in round13's order: shrink, TSopt stripped, clock step,
+        // half-open, zero window for minutes, keep-alive with loss, user
+        // timeout, urgent across a wrap, tiny buffers, huge buffers,
+        // receiver reading a few octets, overlapping fragments (v4, v6),
+        // path MTU 68 or 296; then per scenario: a reordering link,
+        // hundreds of connections.
+        let mut n = [0usize; 16];
+        for seed in 13_500_001..13_503_001 {
+            let r12 = round12(round11(aimed(draw_round9(seed, 300))));
+            let s = round13(r12.clone());
+            assert_eq!(
+                format!("{:?}", r12.events),
+                format!("{:?}", &s.events[..r12.events.len()]),
+                "seed {seed}: round 12's events kept"
+            );
+            let added = &s.events[r12.events.len()..];
+            for (i, a) in r12.conns.iter().enumerate() {
+                let c = &s.conns[i];
+                if !a.extra.is_none() || a.open == Open::ClosedPort {
+                    assert_eq!(format!("{a:?}"), format!("{c:?}"), "seed {seed} conn {i}");
+                    continue;
+                }
+                let new_action = |f: &dyn Fn(&Action) -> bool| {
+                    c.actions.iter().any(|x| f(x) && !a.actions.contains(x))
+                };
+                if let Some(sh) = c.extra.shrink {
+                    assert!((1..=30).contains(&sh.from) && (1..=40).contains(&sh.count));
+                    n[0] += 1;
+                } else if let Some(every) = c.extra.ts_strip {
+                    assert!(
+                        c.tcp.timestamps && c.peer.tcp.timestamps && [2, 3, 5, 8].contains(&every)
+                    );
+                    n[1] += 1;
+                } else if let Some(j) = c.extra.ts_jump {
+                    assert!(j.by > 0 && j.by < 1 << 31, "seed {seed}: {j:?}");
+                    assert!(c.tcp.timestamps && c.peer.tcp.timestamps);
+                    n[2] += 1;
+                } else if let Some(hold) = c.extra.rst_hold_us {
+                    assert_eq!(c.peer.mode, Mode::Rst);
+                    assert!(s.finish_at >= opened_at(c) + hold);
+                    n[3] += 1;
+                } else if matches!(c.peer.mode, Mode::Hold(ms) if ms >= 60_000) {
+                    assert!(!s.linux);
+                    assert!(
+                        added
+                            .iter()
+                            .filter(|e| matches!(e.net, Net::Outage(Some(Direction::Out), _)))
+                            .count()
+                            >= 3
+                    );
+                    n[4] += 1;
+                } else if c.tcp.keep_alive_ms != a.tcp.keep_alive_ms
+                    || (matches!(c.peer.mode, Mode::Idle(_))
+                        && c.tcp.keep_alive_ms.is_some()
+                        && a.peer.mode != c.peer.mode)
+                {
+                    assert!(added.iter().any(|e| matches!(e.net, Net::Outage(..))));
+                    n[5] += 1;
+                } else if new_action(&|x| matches!(x.act, Act::Set(TcpSetting::Timeout(Some(_))))) {
+                    n[6] += 1;
+                } else if c.extra.urgent.iter().flatten().count() > 0 {
+                    for k in 0..2 {
+                        assert_eq!(c.extra.urgent[k].is_some(), c.extra.wrap[k].is_some());
+                    }
+                    n[7] += 1;
+                } else if c.tcp.rx_bytes < 64 && c.tcp.rx_bytes != a.tcp.rx_bytes {
+                    assert!(!s.linux && c.tcp.tx_bytes < 64);
+                    n[8] += 1;
+                } else if c.tcp.rx_bytes >= 16 << 20 && c.tcp.rx_bytes != a.tcp.rx_bytes {
+                    assert!(!s.linux);
+                    n[9] += 1;
+                } else if new_action(&|x| matches!(x.act, Act::ReadChunk(k) if k <= 64)) {
+                    assert!(!s.linux);
+                    n[10] += 1;
+                } else if let Some(Carried {
+                    carry: Carry::Overlap(_, same),
+                    ..
+                }) = c.extra.carry
+                {
+                    assert!(
+                        c.v6 || same,
+                        "seed {seed}: IPv4 overlaps carry the same octets"
+                    );
+                    n[11 + usize::from(c.v6)] += 1;
+                } else if format!("{a:?}") != format!("{c:?}") {
+                    assert!(!s.linux, "seed {seed} conn {i}");
+                    assert!(
+                        added.iter().any(|e| matches!(e.net, Net::Mtu(68 | 296))),
+                        "seed {seed} conn {i}"
+                    );
+                    assert!(!s.conns.iter().any(|c| c.v6));
+                    n[13] += 1;
+                }
+            }
+            if s.chaos != r12.chaos {
+                assert!(!s.linux && s.chaos.jitter_us >= 20_000 && s.chaos.dup_ppm >= 100_000);
+                n[14] += 1;
+            }
+            if s.conns.len() > r12.conns.len() {
+                let more = s.conns.len() - r12.conns.len();
+                assert!((100..=200).contains(&more), "seed {seed}: {more}");
+                assert!(!s.linux);
+                let mut ports: Vec<u16> = s
+                    .conns
+                    .iter()
+                    .flat_map(|c| [c.subject_port, c.peer_port])
+                    .collect();
+                let all = ports.len();
+                ports.sort_unstable();
+                ports.dedup();
+                assert_eq!(ports.len(), all, "seed {seed}: ports distinct");
+                n[15] += 1;
+            }
+        }
+        eprintln!("round 13 draws {n:?}");
+        for (k, count) in n.iter().enumerate() {
+            let least = if k >= 13 { 10 } else { 30 };
+            assert!(*count >= least, "draw {k}: {count} in 3,000 seeds");
         }
     }
 
