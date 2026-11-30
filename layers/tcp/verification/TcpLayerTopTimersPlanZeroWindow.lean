@@ -843,11 +843,10 @@ theorem plan_zero_window_probe (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn 
     ∀ pl, p = output.Planned.Segment pl → 0 < pl.text.val →
       pl.text.val = 1 ∧ pl.seq = row.incarnation.send.una := by
   intro pl hpl hpos
-  obtain ⟨h1, h2, ⟨h3, -⟩ | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
-  · obtain ⟨r, hr, hriff⟩ := TcpLayerTopTimersPlan.reached_exists row.incarnation.timers.persist row.now
-    rw [h3] at hr
-    have hreach := hriff.mp (ok_inj hr).symm
-    exact ⟨h1, h2.trans (hrewound hreach.1)⟩
+  obtain ⟨h1, h2, ⟨_, h3⟩ | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
+  · refine ⟨h1, h2.trans (UScalar.eq_of_val_eq ?_)⟩
+    have := congrArg UScalar.val h3
+    omega
   · exact ⟨h1, h2.trans h3⟩
 
 #print axioms plan_zero_window_probe
