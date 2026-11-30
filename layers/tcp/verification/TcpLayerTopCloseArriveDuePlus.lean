@@ -449,7 +449,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
   have hece : row1.ecn.ece_owed = row.ecn.ece_owed := by
     rw [hrow1, hr2]; exact congrArg (·.ece_owed) f12
   have hRec1 : RowRecovery row1 afterInc := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by rw [hsend, huna])),
       old.1.resent_sync.timer_idle (fun f => hstate ▸ f) (congrArg (·.iss) hsend)
         (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsc]) (by rw [hcong])

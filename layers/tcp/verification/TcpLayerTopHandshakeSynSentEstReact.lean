@@ -819,11 +819,11 @@ theorem synAck_rtt
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
             lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
       (rtt = none → stampedBy c seg = false → ¬ KarnSelected c ack) := by
-  cases hon : stampedBy c seg
-  · exact synAck_rtt_off (m := m) hm hst sent maxBound una stampsOff noProc htr good h hdata valid bounded
-      hon ha hact hackf hackw htime ht
+  rcases Bool.eq_false_or_eq_true (stampedBy c seg) with hon | hon
   · exact synAck_rtt_on (m := m) hm hst sent maxBound una noProc good h hdata valid bounded hon hact hackf
       hackw htv hsamp htsOk (hecho hon)
+  · exact synAck_rtt_off (m := m) hm hst sent maxBound una stampsOff noProc htr good h hdata valid bounded
+      hon ha hact hackf hackw htime ht
 
 end RttOn
 
@@ -942,7 +942,9 @@ theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         change c.incarnation.send.iss.val < ack.val at hissAck
         change c.incarnation.send.max.val ≤ c.incarnation.send.iss.val + 1 at maxBound
         omega
-      · omega
+      · have e1 : s.t = c.incarnation.karn.sent_at.val := hts
+        have e2 : x.t = c.now.val := htime
+        omega
   exact ⟨rtt, hobs, hsome, hnone, karnIdle,
     synAck_smss_le_cap config.receive_bytes key net hm hst records.2.2.1 hroute hnet
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
