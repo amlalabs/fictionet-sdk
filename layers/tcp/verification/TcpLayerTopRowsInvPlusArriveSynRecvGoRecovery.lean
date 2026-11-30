@@ -333,4 +333,6 @@ theorem goRowRecovery : GoRowRecovery := by
       rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
       simp [hackE]
 
+#print axioms goRowRecovery
+
 end TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
