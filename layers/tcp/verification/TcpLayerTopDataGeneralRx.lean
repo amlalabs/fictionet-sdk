@@ -120,6 +120,43 @@ theorem rxInWin_of_outside {c : conn.Conn B E} {seg : Segment}
   · rfl
   · simp [rxVerd, hmiss, hrej, h0] at hverd
 
+/-- The verdicts that reach the ACK and text stages of an open row: acceptable, or outside the
+window with RFC 9293 section 3.10.7.4's zero-window allowance ("If the RCV.WND is zero, no
+segments will be acceptable, but special allowance should be made to accept valid ACKs, URGs,
+and RSTs"), as `ActionOk` forces it on `.outsideWindow`. Outside the window the run ignores
+the CE mark (RFC 3168 section 6.1.5; `aogw_ce_untaken`), so the run is taken with `ce = false`. -/
+abbrev AcceptOrZeroWindow (c : conn.Conn B E) (seg : Segment) (ce : Bool) : Prop :=
+  rxVerd c seg = .accept ∨
+    (rxVerd c seg = .outsideWindow ∧ ce = false ∧ rxRcvWnd c = 0 ∧
+      ((seg.header.seq = rxRcvNxt c ∧ (seg.header.flags.ack = true ∨ seg.header.flags.urg = true)) ∨
+       (seg.header.seq = rxRcvNxt c + 1 ∧ seg.header.flags.ack = true)))
+
+/-- The verdict of an accepted segment or one of the zero-window allowance. -/
+theorem acceptOrZeroWindow_verd {c : conn.Conn B E} {seg : Segment} {ce : Bool}
+    (hverd : AcceptOrZeroWindow c seg ce) :
+    rxVerd c seg = .accept ∨ rxVerd c seg = .outsideWindow := by
+  rcases hverd with h | ⟨h, -⟩
+  · exact Or.inl h
+  · exact Or.inr h
+
+/-- An accepted segment, or one of the zero-window allowance, passes the missing-TSopt and PAWS
+tests. -/
+theorem acceptOrZeroWindow_checks {c : conn.Conn B E} {seg : Segment} {ce : Bool}
+    (hverd : AcceptOrZeroWindow c seg ce) :
+    rxMissing c seg = false ∧ rxPawsRej c seg = false := by
+  have hv : rxVerd c seg = .accept ∨ rxVerd c seg = .outsideWindow := by
+    rcases hverd with h | ⟨h, -⟩
+    · exact Or.inl h
+    · exact Or.inr h
+  have hmiss : rxMissing c seg = false := by
+    cases h0 : rxMissing c seg
+    · rfl
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
+  refine ⟨hmiss, ?_⟩
+  cases h0 : rxPawsRej c seg
+  · rfl
+  · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
+
 /-- The TSecr kept for the stricter <RST> test: the first one an <RST> carries. -/
 def rxRstEcho (s : Segment) : Option UInt32 :=
   if s.header.flags.rst then (s.tsValues.map (·.2)).head? else none

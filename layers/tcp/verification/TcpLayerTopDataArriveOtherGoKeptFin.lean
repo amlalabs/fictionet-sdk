@@ -207,11 +207,11 @@ theorem est_adv_kept_join_reaction_ok
   · exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-      hverd hbytes hlift hadv htv hf hno_ent
+      (Or.inl hverd) hbytes hlift hadv htv hf hno_ent
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    hverd hbytes hlift hadv htv hf hno_ent hncut
+    (Or.inl hverd) hbytes hlift hadv htv hf hno_ent hncut
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
 private theorem sat_unack_bounds (x : U8) :

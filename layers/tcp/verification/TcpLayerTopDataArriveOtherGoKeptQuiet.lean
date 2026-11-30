@@ -917,11 +917,11 @@ theorem kept_urg_adv_reaction_ok
   · exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-      hslice.2.2.1 hbytes hlift hadv htv hf hno_ent
+      (Or.inl hslice.2.2.1) hbytes hlift hadv htv hf hno_ent
   exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
     (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    hslice.2.2.1 hbytes hlift hadv htv hf hno_ent hslice.2.2.2.2.1
+    (Or.inl hslice.2.2.1) hbytes hlift hadv htv hf hno_ent hslice.2.2.2.2.1
 
 /-- **What the receive tail of a `KeptJoinUrgSlice` step keeps of the row the ACK
 check left** (`kept_join_ack_tail`, which reads no URG bit): `note_urgent` writes
