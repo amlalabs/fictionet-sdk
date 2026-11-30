@@ -5586,15 +5586,15 @@ abbrev FinWait1AdvSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 def OtherGoFinWait1AdvStep : Prop := OtherGoKeptStepOf @FinWait1AdvSlice
 
 /-- The FIN-WAIT-1 quiet ACK (SEG.ACK at or below SND.UNA, past our SYN) on a row with a retained
-FIN (`KeptFin`) whose in-order text reaches the FIN's backing run, the ACK check keeping recovery,
-with or without an ECN-Echo cut, URG set or clear: the text stage takes the FIN and the row moves
-to CLOSING (RFC 9293 section 3.10.7.4, eighth check, FIN-WAIT-1 STATE, our FIN not acknowledged). -/
+FIN (`KeptFin`) whose in-order text reaches the FIN's backing run, with or without the SACK entry
+(RFC 6675 section 5) and an ECN-Echo cut, URG set or clear: the text stage takes the FIN and the
+row moves to CLOSING (RFC 9293 section 3.10.7.4, eighth check, FIN-WAIT-1 STATE, our FIN not
+acknowledged). -/
 abbrev KeptJoinFw1QuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
+    (laws : TcpStorageLaws mem) (c _c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .FinWait1 ∧
     c.send.iss.val < c.send.una.val ∧ ¬ c.send.una.val < ack.val ∧
-    c2.congestion.recovery = c.congestion.recovery ∧
     ((c.state = .FinWait1 ∨ c.state = .FinWait2) ∧ TcpLayerArrive.KeptFin c ∧
       rxVerd c arv.segment = .accept ∧
       ∃ position textPosition : U64,
