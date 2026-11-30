@@ -790,6 +790,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
     hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
+    (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   -- The log's reading of the text.
   have hdlen : x.seg.data.length = sg.text.val := textLen.symm
   obtain ⟨-, -, hdataX, -⟩ :=
@@ -1491,6 +1492,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
     hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
+    (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   have matchedAfter := matchOf hnine
   -- The row clauses and the row-level half.
   let afterHost : Tcp M Bf Rn Rw Ow :=

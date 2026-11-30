@@ -1641,9 +1641,17 @@ structure RowMatchesInc {Bf Rn : Type}
       (∀ l, boundToAddr row.bound = some l → net.localAddress = l) →
       EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig a (entries lc) false ∧
       NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false)
+  /-- Outside SYN-SENT, Window Scale is on exactly when a SYN of the peer offered it, and
+  then the send shift is that offer clamped to 14 (RFC 7323 section 2.2, 2.3); Timestamps
+  are on only when a SYN of the peer carried them (RFC 7323 section 3.2). -/
   agreed_scaling_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
-      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true)
+      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+    (row.agreed.scaling = conn.Scaling.On →
+      ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto, ∃ sc ∈ ps.wsValues,
+        row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+    (row.agreed.stamps = conn.Stamps.On →
+      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
   /-- Outside TIME-WAIT, SACK is on exactly when the peer's SYN permitted it
   (RFC 2018 section 2), and once this end has sent a SYN, one of its SYNs
   permitted it. -/
@@ -2644,8 +2652,13 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   prev.agreed.sndShift = sv.agreed.send_shift.val ∧
   prev.agreed.tsOk = (match sv.agreed.stamps with | .On => true | .Off => false) ∧
   prev.agreed.pawsEnabled = true ∧
-  (sv.agreed.scaling = conn.Scaling.On ↔
+  ((sv.agreed.scaling = conn.Scaling.On ↔
     (TcpProtoSpec.peerSyns pProto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+    (sv.agreed.scaling = conn.Scaling.On →
+      ∃ ps ∈ TcpProtoSpec.peerSyns pProto, ∃ sc ∈ ps.wsValues,
+        sv.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+    (sv.agreed.stamps = conn.Stamps.On →
+      (TcpProtoSpec.peerSyns pProto).any (fun s => !s.tsValues.isEmpty) = true)) ∧
   (TcpProtoSpec.established prev.agreed pProto = true →
     TcpProtoSpec.crossingSyns pProto = true →
     TcpProtoSpec.crossingOptionsSettled pProto = true) ∧

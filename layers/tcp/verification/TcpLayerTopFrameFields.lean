@@ -184,7 +184,12 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false)
   | .agreed_scaling_sync => HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
-      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true)
+      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+    (row.agreed.scaling = conn.Scaling.On →
+      ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto, ∃ sc ∈ ps.wsValues,
+        row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
+    (row.agreed.stamps = conn.Stamps.On →
+      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
   | .agreed_sack_sync => HasFourTuple row.state → row.state ≠ .SynSent → row.state ≠ .TimeWait →
     (row.agreed.sack = conn.Sack.On ↔
       (TcpProtoSpec.peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧

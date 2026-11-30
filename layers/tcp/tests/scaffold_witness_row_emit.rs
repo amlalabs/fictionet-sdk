@@ -512,6 +512,32 @@ struct Wire {
     drop: Box<Loss>,
     tag: String,
     sack: bool,
+    /// Window Scale and Timestamps of every SYN delivered to host `k`.
+    peer_syns: [Vec<(Option<u8>, bool)>; 2],
+}
+
+/// agreed_scaling_sync: outside SYN-SENT a row has scaling on only with a
+/// delivered peer SYN offering Window Scale, the send shift being that offer
+/// clamped to 14, and Timestamps on only with a delivered peer SYN carrying
+/// them.
+fn check_agreed(h: &Host, syns: &[(Option<u8>, bool)], tag: &str) {
+    let r = &h.rows[0].incarnation;
+    if matches!(r.state, State::Closed | State::Listen | State::SynSent) {
+        return;
+    }
+    if matches!(r.agreed.scaling, Scaling::On) {
+        assert!(
+            syns.iter().any(|(ws, _)| ws
+                .is_some_and(|w| u32::from(r.agreed.send_shift) == u32::from(w.min(14)))),
+            "{tag}: agreed_scaling_sync shift"
+        );
+    }
+    if matches!(r.agreed.stamps, Stamps::On) {
+        assert!(
+            syns.iter().any(|(_, ts)| *ts),
+            "{tag}: agreed_scaling_sync ts"
+        );
+    }
 }
 
 fn run(a: &mut Host, b: &mut Host, now: u64, w: &mut Wire) {
@@ -535,7 +561,13 @@ fn run(a: &mut Host, b: &mut Host, now: u64, w: &mut Wire) {
                     s = strip_sack_permitted(&net, &s);
                 }
                 if !(w.drop)(side, &s) {
+                    if flags_of(&s) & F_SYN != 0 {
+                        let d = segment::decode(&net, &s).expect("segment decodes");
+                        let o = d.options;
+                        w.peer_syns[1 - k].push((o.window_scale, o.timestamps.is_some()));
+                    }
                     let _ = y.take(&net, &s, Syns::Taken, now);
+                    check_agreed(y, &w.peer_syns[1 - k], &w.tag);
                 }
                 moved = true;
             }
@@ -604,6 +636,7 @@ fn each(
             drop: Box::new(|_, _| false),
             tag: format!("{name} {o:?}"),
             sack: o.sack,
+            peer_syns: [Vec::new(), Vec::new()],
         };
         body(&o, &mut a, &mut b, &mut w);
         for m in &w.memo {
@@ -810,6 +843,7 @@ fn time_wait_takes_a_new_syn() {
             drop: Box::new(|_, _| false),
             tag: format!("reopen {o:?}"),
             sack: o.sack,
+            peer_syns: [Vec::new(), Vec::new()],
         };
         open(&o, &mut a, 1);
         run(&mut a, &mut b, 1, &mut w);
