@@ -3506,7 +3506,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
         rw [h]; rfl
       have hno_dup : isDuplicateAck inc'.agreed (proj tr0) rx = false := by
         unfold isDuplicateAck; rw [hpre_proj]
-        simp [sndState, sndStep, SndState.init, withPrefix, withPrefixAux]
+        simp [sndState, SndState.init, withPrefix, withPrefixAux]
       rw [hlog', TcpProtoSpec.dupAcks_snoc_received inc'.agreed tr0 rx more, hno_ack, hno_dup, hdup0]
       rfl))
 

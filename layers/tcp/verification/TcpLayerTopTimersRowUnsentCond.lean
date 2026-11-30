@@ -1639,7 +1639,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
       (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).fin_acked_no_handoff,
       (h.1.deferred_origin f).syn_prefix_sync,
       (h.1.deferred_origin f).idle_probe_sync⟩,
-    h.1.una_since_far, h.1.flight_cover, h.1.resent_sync⟩,
+    h.1.una_since_far, h.1.flight_cover, h.1.resent_sync, h.1.dup_idle⟩,
    -- `unsentAfterSent` moves only SND.NXT (and the persist timer) of the row.
    TcpLayerTopRowReads.RowReads.frame h.2.1 [.sendNext] (by parts_same) [] (by xparts_same)
      TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)

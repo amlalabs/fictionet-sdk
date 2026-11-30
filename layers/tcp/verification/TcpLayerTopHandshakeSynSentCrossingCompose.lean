@@ -2114,12 +2114,15 @@ theorem selected_crossing_recovery {B E : Type}
           rw [una, issAfter]; exact Nat.le_of_eq (congrArg UScalar.val unaIss).symm)
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_flight (by
         intro e
-        have v := congrArg UScalar.val e
-        change after.incarnation.send.una.val = after.incarnation.send.max.val at v
-        rw [una, maximum] at v
-        have w := congrArg UScalar.val unaIss
-        change row.incarnation.send.una.val = row.incarnation.send.iss.val at w
-        change row.incarnation.send.iss.val < row.incarnation.send.max.val at sent
+        have v : after.incarnation.send.una.val = after.incarnation.send.max.val :=
+          congrArg UScalar.val e
+        have hu : after.incarnation.send.una.val = row.incarnation.send.una.val :=
+          congrArg UScalar.val una
+        have hm : after.incarnation.send.max.val = row.incarnation.send.max.val :=
+          congrArg UScalar.val maximum
+        have w : row.incarnation.send.una.val = row.incarnation.send.iss.val :=
+          congrArg UScalar.val unaIss
+        have s : row.incarnation.send.iss.val < row.incarnation.send.max.val := sent
         omega)
       resent_sync := resentSync_crossing old.resent_sync four noProc issAfter una maximum
         (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resent_end bR bM eR eM row clock mss ws
