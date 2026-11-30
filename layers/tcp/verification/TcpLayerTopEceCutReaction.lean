@@ -171,7 +171,7 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       ((sndState a (proj trB)).nxt - (sndState a (proj trB)).una).toNat ≤ 2147483648)
     (hpc : congestionNow trB = some pc)
     (hle : c.cwnd ≤ pc.cwnd) (hss : c.ssthresh ≤ pc.ssthresh) (hsmss_prev : c.smss ≤ pc.smss)
-    (hthird : isDuplicateAck a (proj trB) x = true →
+    (hthird : isDuplicateAck a (proj trB) x = true → entersFastRecovery a trB x = true →
       dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
       (lossEpisode a trB).1 = none →
       c.ssthresh ≤ lossThresholdFor (cubicOn trB) (flightSize a (proj trB) - limitedSent a trB)
@@ -267,7 +267,7 @@ theorem same_ack_quiet_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net 
     (hle : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val)
     (hss : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val)
     (hmss : c'.congestion.mss.val ≤ c.congestion.mss.val)
-    (hthird : isDuplicateAck a (proj trB) x = true →
+    (hthird : isDuplicateAck a (proj trB) x = true → entersFastRecovery a trB x = true →
       dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
       (lossEpisode a trB).1 = none →
       c'.congestion.ssthresh.val ≤ lossThresholdFor (cubicOn trB)
