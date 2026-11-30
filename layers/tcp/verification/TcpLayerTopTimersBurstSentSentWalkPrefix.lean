@@ -406,6 +406,7 @@ theorem sent_starts_wire_retry {B E : Type}
     (noText : built.plan.text = 0#u64)
     (control : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     (unarmed : old.incarnation.timers.retransmit = seq.FAR)
+    (stopped : old.incarnation.send.max = old.incarnation.send.una)
     (fresh : old.retrans.first_handoff = .None)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
     sent.incarnation.retrans.una_since = now ∧
@@ -420,8 +421,12 @@ theorem sent_starts_wire_retry {B E : Type}
   have fresh5 : self5.retrans.first_handoff = .None := by
     rw [shape5, shape4, shape3, shape2, shape1]
     exact fresh
+  have stopped5 : old.incarnation.send.max = self5.incarnation.send.una := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+    exact stopped
   obtain ⟨origin, retries⟩ := sent_tup_starts_wire_retry iR iM eR eM self5 built.plan end1
-    old.incarnation.send.max now tc1 tuple noText (occupied.mpr (Or.inr control)) unarmed5 fresh5 tupleRun
+    old.incarnation.send.max now tc1 tuple noText (occupied.mpr (Or.inr control)) unarmed5 stopped5
+    fresh5 tupleRun
   obtain ⟨clock, count⟩ := sent_after_tuple_retry_fields iR iM eR eM (tupToConn tuple)
     sent built.plan _ _ _ _ _ _ noText remainder
   exact ⟨clock.trans origin, count.trans retries⟩

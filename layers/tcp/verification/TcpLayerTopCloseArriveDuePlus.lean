@@ -538,6 +538,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     case iss_guard =>
       -- the release clears the hold and puts the reduction marker at the data end
       refine TcpLayerTopRowReads.issGuard_of_marker (by rw [hrow1, hr2]; rfl) ?_
+        (fun _ _ hm _ => by have h' := congrArg UScalar.val hm; rw [hsend] at h'; omega)
       have hred : row1.ecn.reduced_until = TcpLayerTier1.eceDataEnd rowI.send := by
         rw [hrow1, hr2]; rfl
       rw [hred, hsend, f10]
@@ -880,7 +881,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     case iss_guard =>
       -- the RTO clears the hold and puts the reduction marker at SND.MAX
       exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
-        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax])) (by rw [huna, hsmax]; exact houtstanding)
     case fast_recover_lt_ru =>
       exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)

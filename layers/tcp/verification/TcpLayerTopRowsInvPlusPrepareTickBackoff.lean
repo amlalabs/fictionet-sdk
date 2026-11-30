@@ -646,6 +646,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       case iss_guard =>
         -- the RTO clears the hold and puts the marker at SND.MAX
         exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1 (Nat.le_of_eq (by rw [ecn.2.2.2, hisMax]))
+          (by rw [hisUna, hisMax]; exact branch.2.2.2.2.1)
       case syn_sent =>
         have hold_ss := hrd0.syn_sent
         intro hss

@@ -370,7 +370,8 @@ private theorem sent_close_arm_cms {B E : Type}
               fh2, s7.incarnation.retrans.r1_advised, s7.incarnation.ecn)
           else do
             let (i52, i53, b16) ←
-              if (s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold then
+              if ((s7.incarnation.timers.retransmit = seq.FAR) &&
+                  (c.incarnation.send.max = s7.incarnation.send.una)) || s7.incarnation.ecn.timer_hold then
                 ok (now, 0#u8, false)
               else
                 ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
@@ -387,7 +388,7 @@ private theorem sent_close_arm_cms {B E : Type}
           if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ es4.timer_hold)) || (at1 > s7.incarnation.timers.retransmit) then
             ok (at1, true)
           else ok (s7.incarnation.timers.retransmit, tc2)
-        ok (i52,
+        ok (i52, s7.incarnation.send,
           { s7.incarnation.retrans with
             una_since := i50,
             retransmissions := i51,
@@ -403,8 +404,8 @@ private theorem sent_close_arm_cms {B E : Type}
               ok (core.num.U64.saturating_add now rto, true)
             else ok (s7.incarnation.timers.retransmit, tc2)
           else ok (s7.incarnation.timers.retransmit, tc2)
-        ok (i50, s7.incarnation.retrans, s7.incarnation.ecn, b16)) =
-        ok (i49, rl2, es2, b14) ∧
+        ok (i50, s7.incarnation.send, s7.incarnation.retrans, s7.incarnation.ecn, b16)) =
+        ok (i49, s7.incarnation.send, rl2, es2, b14) ∧
       (pl.text = 0#u64 →
         ColdMaskSound { s7 with
           incarnation := { s7.incarnation with
@@ -414,11 +415,13 @@ private theorem sent_close_arm_cms {B E : Type}
   split
   · cases hfh : s7.incarnation.retrans.first_handoff <;>
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
-    · let arm_rst : Bool := (s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold
+    · let arm_rst : Bool := ((s7.incarnation.timers.retransmit = seq.FAR) &&
+        (c.incarnation.send.max = s7.incarnation.send.una)) || s7.incarnation.ecn.timer_hold
       set i52_arm : U64 := if arm_rst then now else s7.incarnation.retrans.una_since
       set i53_arm : U8 := if arm_rst then 0#u8 else s7.incarnation.retrans.retransmissions
       set b16_arm : Bool := if arm_rst then false else s7.incarnation.retrans.r1_advised
-      have hp_arm : (if (s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold
+      have hp_arm : (if ((s7.incarnation.timers.retransmit = seq.FAR) &&
+            (c.incarnation.send.max = s7.incarnation.send.una)) || s7.incarnation.ecn.timer_hold
           then ok (now, 0#u8, false)
           else ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
             s7.incarnation.retrans.r1_advised)) = ok (i52_arm, i53_arm, b16_arm) := by

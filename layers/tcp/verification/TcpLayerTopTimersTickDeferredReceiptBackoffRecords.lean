@@ -347,9 +347,8 @@ theorem deferred_backoff_rowRecords
       | some e => have := (hnr.1 e he).2.2; omega
     case iss_guard =>
       -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1
-      refine TcpLayerTopRowReads.issGuard_of_max g_hold ?_
-      rw [hwf.ecn, hwf.send]
-      exact TcpLayerTopRowReads.max_le_waitingFirst _ _
+      exact TcpLayerTopRowReads.issGuard_of_waitingFirst g_hold
+        (by rw [hwf.ecn, hwf.send])
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]

@@ -148,11 +148,14 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       intro st hu
       rw [hstate] at st
       rw [hsend] at hu
-      obtain ⟨h1, h2⟩ := hrd0.iss_guard st hu
-      refine ⟨hhold h1, fun hc => ?_⟩
-      rw [hcong] at hc
-      rw [hred, hsend]
-      exact h2 hc
+      obtain ⟨h1, h2, h2w⟩ := hrd0.iss_guard st hu
+      refine ⟨hhold h1, fun hc => ?_, fun hm hc => ?_⟩
+      · rw [hcong] at hc
+        rw [hred, hsend]
+        exact h2 hc
+      · rw [hcong] at hc
+        rw [hred, hsend]
+        exact h2w (by rw [← hsend]; exact hm) hc
     case syn_sent =>
       intro hss
       have hss0 : r0.state = .SynSent := hstate ▸ hss

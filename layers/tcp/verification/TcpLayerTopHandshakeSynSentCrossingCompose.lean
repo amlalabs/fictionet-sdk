@@ -70,14 +70,17 @@ theorem issGuard_of_crossing {B E : Type} {row after : conn.Conn B E}
     (una : after.send.una = row.send.una) (iss : after.send.iss = row.send.iss)
     (dataEnd : TcpLayerTier1.eceDataEnd after.send = TcpLayerTier1.eceDataEnd row.send)
     (win : row.send.una = row.send.iss → after.congestion.cwnd.val ≤ after.congestion.mss.val →
-      row.congestion.cwnd.val ≤ row.congestion.mss.val) :
+      row.congestion.cwnd.val ≤ row.congestion.mss.val)
+    (max : after.send.max = row.send.max) :
     TcpLayerTopRowReads.IssGuard after := by
   intro _ hu
   rw [una, iss] at hu
-  obtain ⟨_, h2⟩ := old (Or.inl st) hu
-  refine ⟨by rw [hold]; exact clear, fun hc => ?_⟩
-  rw [dataEnd, red]
-  exact h2 (win hu hc)
+  obtain ⟨_, h2, h3⟩ := old (Or.inl st) hu
+  refine ⟨by rw [hold]; exact clear, fun hc => ?_, fun hm hc => ?_⟩
+  · rw [dataEnd, red]
+    exact h2 (win hu hc)
+  · rw [red, iss]
+    exact h3 (by rw [← max, ← iss]; exact hm) (win hu hc)
 
 /-- The crossing window: at most one SMSS only after a SYN RTO, from a SYN-SENT window of
 at most one SMSS (`RowReads.syn_sent_timeout`); otherwise `initialWindow v` with `v ≠ 0`,
@@ -406,7 +409,7 @@ theorem crossing_issGuard {B E : Type}
   have st : row.state = .SynSent := hst
   exact issGuard_of_crossing old.iss_guard (old.syn_sent st).hold_clear ece.2.2.2 ece.2.2.1 st
     una iss (TcpLayerTier1.eceDataEnd_congr finRead maxRead)
-    (fun hu => crossing_win old.syn_sent_timeout st hu mssPos opened.2.2.2.2.2.2.2)
+    (fun hu => crossing_win old.syn_sent_timeout st hu mssPos opened.2.2.2.2.2.2.2) maxRead
 
 #print axioms crossing_issGuard
 

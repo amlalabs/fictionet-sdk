@@ -542,7 +542,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     case iss_guard =>
       -- the RTO clears the hold and puts the reduction marker at SND.MAX
       exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
-        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax])) (by rw [huna, hsmax]; exact houtstanding)
     case fast_recover_lt_ru =>
       exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)

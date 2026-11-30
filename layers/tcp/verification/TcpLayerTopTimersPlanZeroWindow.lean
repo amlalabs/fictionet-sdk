@@ -42,7 +42,8 @@ retransmission timer's probe (`plan_first`), with SND.NXT = SND.UNA. -/
 def ZeroWinOk (row : conn.Conn B E) (p : output.Planned) : Prop :=
   ∀ pl, p = output.Planned.Segment pl → 0 < pl.text.val →
     pl.text.val = 1 ∧ pl.seq = row.incarnation.send.next ∧
-    (seq.reached row.incarnation.timers.persist row.now = ok true ∨
+    ((seq.reached row.incarnation.timers.persist row.now = ok true ∧
+        row.incarnation.send.max = row.incarnation.send.una) ∨
       row.incarnation.send.next = row.incarnation.send.una)
 
 private theorem zero_text_absurd {q : output.Plan} (hq : q.text = 0#u64)
@@ -60,10 +61,12 @@ theorem ZeroWinOk.of_same {r row : conn.Conn B E} {p : output.Planned} (h : Zero
     (hn : r.incarnation.send.next = row.incarnation.send.next)
     (hu : r.incarnation.send.una = row.incarnation.send.una)
     (ht : r.incarnation.timers.persist = row.incarnation.timers.persist)
-    (hnow : r.now = row.now) : ZeroWinOk row p := by
+    (hnow : r.now = row.now)
+    (hm : r.incarnation.send.max = row.incarnation.send.max) : ZeroWinOk row p := by
   intro pl hpl hpos
   obtain ⟨a, b, c⟩ := h pl hpl hpos
-  exact ⟨a, b.trans hn, c.imp (fun c => by rw [← ht, ← hnow]; exact c) (fun c => hn ▸ hu ▸ c)⟩
+  exact ⟨a, b.trans hn, c.imp (fun c => ⟨by rw [← ht, ← hnow]; exact c.1, by rw [← hm, ← hu]; exact c.2⟩)
+    (fun c => hn ▸ hu ▸ c)⟩
 
 /-! ## The text helpers -/
 
@@ -393,7 +396,8 @@ theorem plan_new_text_zero {r0 : conn.Conn B E} {u text : U64} {p : output.Plann
         exact (zero_val_absurd hf0 hgt).elim
       · rw [← ok_inj h] at hpl
         cases hpl
-        exact ⟨rfl, rfl, Or.inl (by rw [hb, hbt])⟩
+        exact ⟨rfl, rfl, Or.inl ⟨by rw [hb, hbt], by
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.2⟩⟩
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -577,7 +581,8 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
             exact (zero_val_absurd hf0 hgt).elim
           · rw [← ok_inj h] at hpl
             cases hpl
-            exact ⟨rfl, rfl, Or.inl (by rw [hb1, hbt])⟩
+            exact ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], by
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.1.2⟩⟩
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -617,7 +622,8 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
           exact (zero_val_absurd hf0 hgt).elim
         · rw [← ok_inj h] at hpl
           cases hpl
-          exact ⟨rfl, rfl, Or.inl (by rw [hb1, hbt])⟩
+          exact ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], by
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.1.2⟩⟩
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         split at h
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -661,7 +667,7 @@ theorem plan_new_initial_zero {row : conn.Conn B E} {u : U64} {p : output.Planne
       · have e := Prod.mk.inj (ok_inj ht)
         rw [← e.2]
         decide
-    exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl
+    exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl rfl
 
 theorem plan_new_cold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
     (h : output.Conn.plan_new_cold iR iM eR eM row u = ok p)
@@ -693,7 +699,7 @@ theorem plan_new_zero {row : conn.Conn B E} {p : output.Planned}
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       split at h
-      · exact (plan_new_cold_zero h hw hun).of_same rfl rfl rfl rfl
+      · exact (plan_new_cold_zero h hw hun).of_same rfl rfl rfl rfl rfl
       · obtain ⟨⟨_, text⟩, ht, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
         have t0 : text.val = 0 := by
@@ -706,7 +712,7 @@ theorem plan_new_zero {row : conn.Conn B E} {p : output.Planned}
           · have e := Prod.mk.inj (ok_inj ht)
             rw [← e.2]
             decide
-        exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl
+        exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl rfl
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -724,7 +730,7 @@ theorem plan_new_zero {row : conn.Conn B E} {p : output.Planned}
         · have e := Prod.mk.inj (ok_inj ht)
           rw [← e.2]
           decide
-      exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl
+      exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl rfl
 
 /-! ## The planner -/
 
@@ -775,8 +781,8 @@ theorem plan_open_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E} {p 
   · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · exact (plan_new_zero h hw hun).of_same rfl rfl rfl rfl
-    · exact (plan_owed_zero lwE h hlen hw hun).of_same rfl rfl rfl rfl
+    · exact (plan_new_zero h hw hun).of_same rfl rfl rfl rfl rfl
+    · exact (plan_owed_zero lwE h hlen hw hun).of_same rfl rfl rfl rfl rfl
 
 theorem plan_syn_received_zero {row : conn.Conn B E} {p : output.Planned}
     (h : output.Conn.plan_syn_received iR iM eR eM row = ok p) : ZeroWinOk row p := by
@@ -819,27 +825,24 @@ theorem plan_zero_window (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
 
 #print axioms plan_zero_window
 
-/-- **The zero-window probe at SND.UNA.** With the named input that the
-persist timer is reached only with SND.NXT = SND.UNA (the body of the
-`RowReads` clause `persist_rewound` on a row with a four-tuple), every text
-segment planned into a zero send window is one octet at SND.UNA: the
-zero-window probe of RFC 9293 section 3.8.6.1. -/
+/-- **The zero-window probe at SND.UNA.** Every text segment planned into a zero send window is
+one octet at SND.UNA: the zero-window probe of RFC 9293 section 3.8.6.1. The persist probe goes
+only with SND.MAX = SND.UNA (`plan_new`, `plan_owed`), so with SND.UNA <= SND.NXT <= SND.MAX it
+is at SND.UNA. -/
 theorem plan_zero_window_probe (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     {p : output.Planned}
     (h : output.Conn.plan iR iM eR eM row = ok p)
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
-    (hrewound : row.incarnation.timers.persist.val ≤ row.now.val →
-      row.incarnation.send.next = row.incarnation.send.una) :
+    (hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val) :
     ∀ pl, p = output.Planned.Segment pl → 0 < pl.text.val →
       pl.text.val = 1 ∧ pl.seq = row.incarnation.send.una := by
   intro pl hpl hpos
-  obtain ⟨h1, h2, h3 | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
-  · obtain ⟨r, hr, hriff⟩ := TcpLayerTopTimersPlan.reached_exists row.incarnation.timers.persist row.now
-    rw [h3] at hr
-    have hreach := hriff.mp (ok_inj hr).symm
-    exact ⟨h1, h2.trans (hrewound hreach.1)⟩
+  obtain ⟨h1, h2, ⟨_, h3⟩ | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
+  · refine ⟨h1, h2.trans (UScalar.eq_of_val_eq ?_)⟩
+    have := congrArg UScalar.val h3
+    omega
   · exact ⟨h1, h2.trans h3⟩
 
 #print axioms plan_zero_window_probe

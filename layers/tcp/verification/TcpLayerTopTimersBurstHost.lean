@@ -403,7 +403,7 @@ structure PreparedRowReady {Bf Rn : Type}
   ut_ms_ok : c.state ≠ .TimeWait → c.user_timeout_ms = seq.FAR ∨ 1 ≤ c.user_timeout_ms.val
   idle_ok : IdleDeadlineOk c
   plan_origin : 0 < built.plan.text.val → ∃ source : conn.Conn Bf Rn,
-    source.send = c.send ∧
+    source.send = c.send ∧ source.sacked = c.sacked ∧
     output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)
   live : HasFourTuple c.incarnation.state
   occupied_not_time_wait : (0 < built.plan.text.val ∨
@@ -1736,7 +1736,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
       BurstRowWf lwE clk r_in →
       PlanFacts r_in pl →
       (0 < pl.text.val → ∃ source : conn.Conn B E, source.send = r_in.send ∧
-        output.Conn.plan iR iM eR eM source = ok (.Segment pl)) →
+        source.sacked = r_in.sacked ∧ output.Conn.plan iR iM eR eM source = ok (.Segment pl)) →
       HasFourTuple r_in.state →
       (r_in.state = .TimeWait → pl.text = 0#u64 ∧
         (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) →
@@ -1889,6 +1889,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
         rw [plannedEq] at tw
         exact twQuiet tw
       have sendEq : row1.send = planned.send := by rw [plannedEq]
+      have sackEq : row1.sacked = planned.sacked := by rw [plannedEq]
       have seatPlanned : SynSeated planned := by rw [plannedEq]; exact hseat1
       have unsentPlanned : planned.incarnation.send.next = planned.incarnation.send.iss →
           planned.incarnation.send.max = planned.incarnation.send.iss →
@@ -1981,7 +1982,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
               obtain ⟨al', r2', hcr', _, hcr_t⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM planned now
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
               rw [(hcr_t rfl).1] at ho ⊢
-              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) ho
+              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) ho
         · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
           obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
           cases o with
@@ -1992,7 +1993,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
             simp only [lift, bind_ok] at hplan
             obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
             refine built_output one.symm ?_
-            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) ho
+            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) ho
       · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
         obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
         cases o with
@@ -2003,7 +2004,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
           simp only [lift, bind_ok] at hplan
           obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
           refine built_output one.symm ?_
-          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) ho
+          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, sackEq, hp⟩) hftPlanned twQuietPlanned seatPlanned (fun a b c => (unsentPlanned a b c).1) ho
 
 /-! ## 3. `offer_burst_le` and loop-level `choose_len_retryBurst_le` -/
 

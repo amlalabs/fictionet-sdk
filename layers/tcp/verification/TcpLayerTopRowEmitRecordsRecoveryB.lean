@@ -136,7 +136,7 @@ private theorem tup_handoff_cleared (self5 : conn.Conn B E) (plan : output.Plan)
     rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35, x36, rl1, x38, x39, x40, x41, x42, x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
     dsimp only [tupToConn] at marker
     simp only [uncurry_apply_pair] at run
-    obtain ⟨⟨i49, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
+    obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
     dsimp only [tupToConn]
@@ -149,7 +149,7 @@ private theorem tup_handoff_cleared (self5 : conn.Conn B E) (plan : output.Plan)
       simp only [uncurry_apply_pair] at hquad
       obtain ⟨⟨i52, b17⟩, _, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
-      have hrl := (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).1
+      have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
       rw [← hrl]
       show fh1 = .None
       cases observed : rl1.first_handoff <;> simp [observed] at hh
@@ -351,8 +351,8 @@ private theorem tup_noText (row : conn.Conn B E) (plan : output.Plan) (endSeq pr
   · rename_i armRun
     obtain ⟨_, _, run⟩ := bind_ok_inv run
     simp only [bind_ok, uncurry_apply_pair, armRun, ↓reduceIte, decide_false,
-      Bool.false_or, Bool.false_eq_true, lift] at run
-    obtain ⟨⟨deadline, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
+      Bool.false_or, Bool.false_and, Bool.false_eq_true, lift] at run
+    obtain ⟨⟨deadline, sendT, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
     cases marker : row.retrans.first_handoff
@@ -361,8 +361,8 @@ private theorem tup_noText (row : conn.Conn B E) (plan : output.Plan) (endSeq pr
         Bool.false_or, Bool.false_eq_true, ↓reduceIte, lift] at selected
       repeat' (split at selected <;> (try simp only [bind_ok, uncurry_apply_pair, lift] at selected))
       all_goals
-        have eqR := (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1
-        have eqE := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1
+        have eqR := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1
+        have eqE := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).2).1
         rw [← eqR, ← eqE]
         exact ⟨rfl, rfl, rfl⟩
   · obtain rfl := ok_inj run
@@ -474,6 +474,211 @@ theorem sent_noText_fields (now : U64) (old sent : conn.Conn B E) (built : outpu
     fAt.trans ((congrArg conn.SendCold.ts_bytes_at tupCold).trans cursor.2.2.2.2.1),
     fLoss.trans ((congrArg conn.SendCold.prev_loss_end tupCold).trans cursor.2.2.2.2.2)⟩
 
+/-- The tail of `sent` after the tuple step of a segment with text keeps the retry record:
+the cold call there is for a SYN or FIN without text. -/
+private theorem after_tuple_text (before sent : conn.Conn B E) (plan : output.Plan)
+    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
+    (text : 0 < plan.text.val)
+    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
+      timerChanged = ok sent) :
+    sent.incarnation.retrans = before.incarnation.retrans := by
+  unfold sentAfterTuple at remainder
+  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
+  have coldKept : coldRow = before := by
+    split at coldRun
+    · split at coldRun
+      · rename_i h0
+        rw [h0] at text
+        exact absurd text (by decide)
+      · exact (ok_inj coldRun).symm
+    · exact (ok_inj coldRun).symm
+  subst coldKept
+  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
+  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
+  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
+      ok self6 := idleRun
+  have idleKept : self6.incarnation.retrans = coldRow.incarnation.retrans := by
+    cases idle with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
+      obtain rfl := ok_inj idleRun'
+      rfl
+    | true =>
+      simp only [↓reduceIte] at idleRun'
+      obtain ⟨_, _, _, _, executed, _⟩ :=
+        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
+      rw [idleRun'] at executed
+      obtain rfl := ok_inj executed
+      rfl
+  rw [tailShape.1, tailShape.2.1]
+  exact idleKept
+
+/-- The tuple step of a segment with text, the cold tail live: the zero-window probe mark is
+set by text with no SYN into a zero send window (`sent_zwp`), else kept. -/
+private theorem tup_probe_text (self5 : conn.Conn B E) (plan : output.Plan)
+    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
+    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup)
+    (text : 0 < plan.text.val)
+    (cold : self5.incarnation.send.window = 0#u64 →
+      TcpLayerTopTimersBurstSent.textColdTail self5.incarnation.cold_mask) :
+    (tupToConn tup).incarnation.retrans.probe_seen =
+      (if self5.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
+          0 < plan.text.val then true else self5.incarnation.retrans.probe_seen) := by
+  have textP : plan.text > 0#u64 := by
+    simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using text
+  unfold sentTupStep at run
+  split at run
+  · obtain ⟨rto, _, run⟩ := bind_ok_inv run
+    obtain ⟨t1, ht1, run⟩ := bind_ok_inv run
+    have seen1 : (tupToConn t1).incarnation.retrans.probe_seen =
+        (if self5.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
+          0 < plan.text.val then true else self5.incarnation.retrans.probe_seen) := by
+      obtain ⟨largest, _, ht1⟩ := bind_ok_inv ht1
+      simp only [lift, bind_ok] at ht1
+      obtain ⟨self6, hs6, ht1⟩ := bind_ok_inv ht1
+      have m6 : self6.incarnation.retrans.probe_seen =
+          (if self5.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8 ∧
+            0 < plan.text.val then true else self5.incarnation.retrans.probe_seen) := by
+        split at hs6
+        · exact TcpLayerTopTimersEmitSent.sent_cold_probe_seen iR iM eR eM
+            { self5 with incarnation.send_cold.largest_flight_segment := largest } self6 plan
+            prev_max end1 now (fun hw => (cold hw).2) hs6
+        · rename_i gate
+          by_cases hw : self5.incarnation.send.window = 0#u64
+          · exact absurd (cold hw).1 gate
+          · obtain rfl := ok_inj hs6
+            simp [hw]
+      obtain ⟨⟨_, _⟩, _, ht1⟩ := bind_ok_inv ht1
+      simp only [uncurry_apply_pair] at ht1
+      obtain rfl := ok_inj ht1
+      exact m6
+    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35, x36, rl1, x38, x39, x40, x41, x42, x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
+    dsimp only [tupToConn] at seen1
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain rfl := ok_inj run
+    dsimp only [tupToConn]
+    split at hquad
+    · obtain ⟨⟨fh, fd⟩, _, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      obtain ⟨⟨i50, i51, fh1, b16, es3⟩, _, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      obtain ⟨⟨es4, at1⟩, _, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      obtain ⟨⟨i52, b17⟩, _, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
+      rw [← hrl]
+      exact seen1
+    · obtain ⟨⟨i50, b16⟩, _, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
+      rw [← hrl]
+      exact seen1
+  · rename_i noStep
+    exact absurd (by simp [textP]) noStep
+
+/-- **A send with text** (`Conn::sent`), the cold tail live: the zero-window probe mark is
+set by text with no SYN into a zero send window (`sent_zwp`, RFC 9293 section 3.8.6.1),
+else kept. -/
+theorem sent_probe_seen_text (now : U64) (old sent : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM old built now = ok sent)
+    (text : 0 < built.plan.text.val)
+    (cold : old.incarnation.send.window = 0#u64 →
+      TcpLayerTopTimersBurstSent.textColdTail old.incarnation.cold_mask) :
+    sent.incarnation.retrans.probe_seen =
+      (if old.incarnation.send.window = 0#u64 ∧ (built.plan.flags &&& arrive.SYN) = 0#u8 ∧
+          0 < built.plan.text.val then true else old.incarnation.retrans.probe_seen) := by
+  apply sent_walk_prefix iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
+    remainder
+  have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  have win5 : self5.incarnation.send.window = old.incarnation.send.window := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  have seen5 : self5.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  have tupSeen := tup_probe_text iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1
+    tuple tupleRun text (fun hw => by rw [mask5]; exact cold (by rw [← win5]; exact hw))
+  have kept := after_tuple_text iR iM eR eM (tupToConn tuple) sent built.plan _ _ _ _ _ _ text remainder
+  rw [kept, tupSeen, win5, seen5]
+
+/-- The tail of `sent` after the tuple step of a segment without text keeps the zero-window
+probe mark: a cold call there sends no text (`sent_zwp` marks only text). -/
+private theorem after_tuple_noText_seen (before sent : conn.Conn B E) (plan : output.Plan)
+    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
+    (noText : plan.text = 0#u64)
+    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
+      timerChanged = ok sent) :
+    sent.incarnation.retrans.probe_seen = before.incarnation.retrans.probe_seen := by
+  unfold sentAfterTuple at remainder
+  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
+  have coldKept : coldRow.incarnation.retrans.probe_seen = before.incarnation.retrans.probe_seen := by
+    split at coldRun
+    · split at coldRun
+      · rename_i htx
+        rw [TcpLayerTopTimersEmitSent.sent_cold_probe_seen iR iM eR eM before coldRow plan prevMax
+          endSeq now (fun _ h => bne_iff_ne.mp htx h.2) coldRun]
+        simp [noText]
+      · obtain rfl := ok_inj coldRun; rfl
+    · obtain rfl := ok_inj coldRun; rfl
+  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
+  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
+  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
+      ok self6 := idleRun
+  have idleKept : self6.incarnation.retrans = coldRow.incarnation.retrans := by
+    cases idle with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
+      obtain rfl := ok_inj idleRun'
+      rfl
+    | true =>
+      simp only [↓reduceIte] at idleRun'
+      obtain ⟨_, _, _, _, executed, _⟩ :=
+        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
+      rw [idleRun'] at executed
+      obtain rfl := ok_inj executed
+      rfl
+  have sentRetry : sent.incarnation.retrans = coldRow.incarnation.retrans := by
+    rw [tailShape.1, tailShape.2.1]
+    exact idleKept
+  rw [sentRetry]
+  exact coldKept
+
+/-- **A send without text** (`Conn::sent`) keeps the zero-window probe mark. -/
+theorem sent_probe_seen_noText (now : U64) (old sent : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM old built now = ok sent)
+    (noText : built.plan.text = 0#u64) :
+    sent.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by
+  apply sent_walk_prefix iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
+    remainder
+  have seen5 : self5.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  obtain ⟨_, _, tSeen⟩ := tup_noText iR iM eR eM self5 built.plan end1
+    old.incarnation.send.max now tc1 tuple noText tupleRun
+  rw [after_tuple_noText_seen iR iM eR eM (tupToConn tuple) sent built.plan _ _ _ _ _ _ noText
+    remainder, tSeen, seen5]
+
 end Native
 
 
@@ -571,14 +776,13 @@ private theorem emit_handoff_none (C : EmitRecCtx mem laws config key s' s'' cs 
   · exact e
   · exact e.trans h
 
-/- `RowRecovery.retrans_origin_sync` across the emit is not proved here: it is false as
-typed. A retransmission timeout at a clock where `now + RTO` saturates (`RtoProgressClock`)
-leaves the timer at FAR with data outstanding; the resend at SND.UNA then takes the `rearm`
-branch of `Conn::sent` (`timers.retransmit == FAR`), which sets `una_since := now` and
-`retransmissions := 0`, while the log keeps the stall and its timeout count (a send ends no
-stall: `stalledSince_sent_keep`; `retransmissionTimeouts_snoc_other`). Native run:
-`layers/tcp/tests/timer_witness.rs` `probe_late_clock_resend_keeps_the_timeout_count`
-(count 1 after the tick at u64::MAX - 10, 0 after the resend). -/
+/- `RowRecovery.retrans_origin_sync` across the emit: a retransmission timeout at a clock where
+`now + RTO` saturates (`RtoProgressClock`) leaves the timer at FAR with data outstanding. Since
+native 437341df5e (`Conn::sent`, output.rs) the resend at SND.UNA then resets `una_since` and
+`retransmissions` only when the timer was stopped (`timers.retransmit == FAR` and nothing was
+outstanding, `prev_max == send.una`) or under the ECN hold, so the stall and its timeout count
+go on, as the log has them (`stalledSince_sent_keep`; `retransmissionTimeouts_snoc_other`).
+Native run: `layers/tcp/tests/timer_witness.rs` `a_late_clock_resend_keeps_the_timeout_count`. -/
 
 theorem emit_handoff_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
