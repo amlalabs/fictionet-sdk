@@ -50,7 +50,7 @@ theorem challengeCountSince_agreed {M : Type} (lcfg : LocalConfig) (a a' : Agree
   simp only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a']
 
 /-- An effective zero-window probe is read alike under two `Agreed`s that read the log alike. -/
-theorem effProbeAny_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
+theorem effProbeAny_agreed_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     effProbeAny a p = effProbeAny a' p := by
   unfold effProbeAny
   have key : ∀ pe ∈ withPrefix p,
@@ -152,8 +152,10 @@ theorem rowReads_crossing
       ch.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) a'
         (entries (crossingInc inc a' x m).log) ch.window_ms.val
     rw [crossingInc_entries]
-    rcases hchal with rfl | ⟨hw, hcnt⟩
-    · obtain ⟨hw, hcnt⟩ := old.challenge_sync hft
+    rcases hchal with e | ⟨hw, hcnt⟩
+    · change ch = row.challenge at e
+      subst e
+      obtain ⟨hw, hcnt⟩ := old.challenge_sync hft
       refine ⟨Nat.le_trans hw hle, fun rb key => ?_⟩
       rw [← challengeCountSince_agreed _ inc.agreed a']
       exact Nat.le_trans (hcnt rb key)
@@ -168,7 +170,7 @@ theorem rowReads_crossing
         intro e he
         rw [List.mem_singleton] at he
         subst he
-        trivial), effProbeAny_same inc.agreed a' hsame])
+        trivial), effProbeAny_agreed_same inc.agreed a' hsame])
   case crossing_taken =>
     intro _ _ _
     show (peerSyns (crossingInc inc a' x m).proto).any (·.isSynAck) = true
@@ -323,11 +325,11 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
     rw [localUnicast, Bool.and_false]
   have hextra := TcpLayerTopRowsInvPlusArriveSynRecv.nonProcExtra_of_sr_run
     (net := netSwap (netOf net)) (rb := config.receive_bytes) (key := key) (tr := entries inc.log)
-    (act := .replyAck) (ceHon := false) (throttled := false)
+    (act := .replyAck) (ceHon := false) (throttled := false) (bts := segIn.bytes)
     segIn.ip env sendRing board congestion rttConfig rtt hseg rfl hsent (Nat.le_trans hwin hle) hcnt
     hgen (Or.inr rfl) hdisc (fun e => by cases e)
     (congrArg (·.state) crossing.row.eq) (fun e => by cases e)
-  have hn1 : c1.now = eff := by rw [crossing.row.eq]; rfl
+  have hn1 : c1.now = eff := congrArg (·.now) crossing.row.eq
   obtain ⟨k, rfl, RF, -, -, hkch⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.finalRow_of
     (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
     crossing hextra.1 hfin hseg hws hle hsr env.una_iss hsa
@@ -347,7 +349,12 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
       refine Nat.le_trans (hc rb key) (Nat.le_of_eq ?_)
       rw [TcpLayerTopDataRfcRx.challengeCountSince_snoc, TcpLayerTopDataRfcRx.challengeCountSince_snoc]
       rfl
-  have hrecords := fun old => rowRecords_crossing (m := segIn.ip) old RF hsame
+  have hrecords : RowRecords (runsLaw laws) row inc →
+      RowRecords (runsLaw laws) (finalRow row eff k)
+        (crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))
+          (crossingDecision { row with now := eff } eff.val segIn.bytes
+            (arrOf srcA dstA segIn seg).arrival rs.queued) segIn.ip) :=
+    fun old => rowRecords_crossing (m := segIn.ip) old RF hsame
     (by show RxAction.replyAck ≠ .process; decide) hcross hsa hpeer hchal
   have hkept : ReopenKept row (finalRow row eff k) := ReopenKept.of_same rfl rfl hle
   -- the host step (as `synRecv_crossing_arm_taken`), carried
