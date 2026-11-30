@@ -542,6 +542,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFinDue
 
 -- Phase 3 (close): the host fields of the processed row of a peer FIN past the ACK check (PeerFinGoInputs, row half).
+-- The host-field walk through arrive_text (split from TcpLayerTopCloseArrivePeerFinGoRow).
+@[default_target] lean_lib TcpLayerTopCloseArrivePeerFinGoRowWalk
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFinGoRow
 
 -- Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check (the CloseGoStep producer).
