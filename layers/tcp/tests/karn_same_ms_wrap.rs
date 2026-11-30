@@ -184,7 +184,10 @@ fn karn_timed_position_repeats_within_one_millisecond() {
         b.rows[0].consume(k);
         settle(&mut a, &mut b, t);
     }
-    assert_eq!(a.rows[0].incarnation.send.una, a.rows[0].incarnation.send.max);
+    assert_eq!(
+        a.rows[0].incarnation.send.una,
+        a.rows[0].incarnation.send.max
+    );
     assert!(!a.rows[0].incarnation.karn.active);
     a.rows[0].send(&[1; 100]).unwrap();
     let mut out = [0u8; 1600];
