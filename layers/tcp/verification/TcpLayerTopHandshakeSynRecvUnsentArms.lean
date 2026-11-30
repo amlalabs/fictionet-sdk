@@ -861,7 +861,7 @@ theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
 
 
 /-- `owe_with_ts` on a full reset ring writes back the ring as it was. -/
-private theorem owe_with_ts_full {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem owe_with_ts_full {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (hfull : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)

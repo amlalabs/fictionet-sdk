@@ -295,7 +295,8 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
       recordsInv_of_tickFrame hRec frame hslot currentSlot (fun _ _ => rfl)
         (fun old => by
           rw [recordId_of_generation hgenEq]
-          exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail)
+          exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail
+            (by split at hpers_s <;> simp [hpers_s]))
     have state' : row1.state = .SynReceived := hstEq.trans hsr
     have closedFalse : closed = false := by
       cases closed with

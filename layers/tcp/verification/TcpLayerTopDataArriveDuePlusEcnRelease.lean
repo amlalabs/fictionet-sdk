@@ -224,7 +224,7 @@ theorem rowRecords_open_ecn_release
           .recvColdUrgent, .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent,
           .sendBuffer] ++ TcpLayerTopRowReads.unreadParts)
         (by parts_by [hnow_le, hst1, hsend1, hcong1, hsc1, hret1, hrtt1, hag1, hka1, hpr1, hpa1, hrfin1])
-        [.isn, .ecnHold, .reducedUntil] (by xparts_by [hece1, hret1, hchal1, hsc1])
+        [.isn, .ecnHold, .reducedUntil, .persist] (by xparts_by [hece1, hret1, hchal1, hsc1])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
           rcases List.mem_cons.mp ho with rfl | ho
@@ -264,6 +264,10 @@ theorem rowRecords_open_ecn_release
         exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       case isn_due_passive =>
         exact isnDuePassive_of_state hnotSr1
+      case syn_recv_unheld =>
+        exact synRecvUnheld_of_state hnotSr1
+      case syn_timers_quiet =>
+        exact synTimersQuiet_of_state ⟨hnotSs1, hnotSr1⟩
       case syn_recv_fresh =>
         exact synRecvFresh_of_not_synRecv hnotSr1
       case rto_armed =>
