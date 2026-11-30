@@ -296,3 +296,48 @@ fn provisioned_listener_table_can_hold_more_than_the_default() {
     host.rows[2].close_row();
     assert!(host.listen(34, 9000, Bound::Any).is_ok());
 }
+
+/// DST round 11 (N23), seed 11106418 (no-v6 stress, ours>ours conn 2): the
+/// peer's SYN got a cookie; its pure ACK and first 3-octet segment were
+/// overtaken by its second segment (SEG.SEQ = ISN + 4, the same cookie
+/// acknowledged). `check` takes SEG.SEQ - 1 as the client's ISN; three too
+/// high, the cookie's data field (MSS place and window shift, 6 bits) comes
+/// back 3 lower and still names a table MSS, so the connection opens with
+/// RCV.NXT 3 octets past the client's first, and the application reads the
+/// stream from its fourth octet ("octet 0 read was not the peer's", 3 octets
+/// short). A cookie is the client's ISN plus a hash (RFC 4987 3.6); a
+/// segment whose SEG.SEQ - 1 is not that ISN is not its ACK. Linux's
+/// `__cookie_v4_check` takes the same SEG.SEQ - 1 but keeps a 2-bit MSS index
+/// (`mssind < ARRAY_SIZE(msstab)`), so an offset larger than the index fails.
+#[test]
+fn a_cookie_ack_whose_sequence_is_past_the_isn_opens_nothing() {
+    for offset in 1..=3u32 {
+        let mut b = busy_listener();
+        let mut o = Summary::absent();
+        o.mss = Some(1460);
+        o.window_scale = Some(7);
+        let syn = seg_bytes(&A_TO_B, &from(2000, 50_000, 0, F_SYN, o), &[]);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 200);
+        let cookie = drain(&mut b, 200)[0].fields.sequence;
+        let later = seg_bytes(
+            &A_TO_B,
+            &from(
+                2000,
+                50_001 + offset,
+                cookie.wrapping_add(1),
+                F_ACK,
+                Summary::absent(),
+            ),
+            b"abc",
+        );
+        let _ = b.take(&A_TO_B, &later, Syns::Taken, 250);
+        let opened = b.rows.iter().any(|r| {
+            r.incarnation.ends.remote_port == 2000
+                && matches!(r.incarnation.state, State::Established)
+        });
+        assert!(
+            !opened,
+            "a segment {offset} octets past the client's first opened the cookie connection"
+        );
+    }
+}
