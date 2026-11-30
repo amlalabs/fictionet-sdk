@@ -231,3 +231,88 @@ fn full_size_reassembled(data: usize) -> Result<usize, udp::RecvError> {
         .recv()
         .map(|(d, _)| d.len())
 }
+
+/// An IPv4 fragment from 10.0.0.2 to 10.0.0.1 with identification `id`:
+/// UDP octets `data` at octet `offset` of the whole datagram's data.
+fn fragment_with_id(id: u16, offset: usize, more: bool, data: &[u8]) -> Vec<u8> {
+    let mut p = fragment(offset, more, data);
+    p[4..6].copy_from_slice(&id.to_be_bytes());
+    p[10..12].copy_from_slice(&[0, 0]);
+    let sum = ones(&p[..20]);
+    p[10..12].copy_from_slice(&sum.to_be_bytes());
+    p
+}
+
+/// DST round 13 (N28), seeds 18003614 (ours>ours, IPv4: a 511-octet
+/// segment in 128-octet fragments refused for 31 s), 18100239 (ours>smol,
+/// IPv6: 63 s) and 18001841 (1 s): after a lossy spell, datagrams that lost
+/// a fragment wait in reassembly until the timeout, and while a dozen of
+/// them wait, a datagram whose every fragment arrives is refused. RFC 791
+/// 3.2 reassembles per buffer identifier (source, destination, protocol,
+/// identification), and RFC 1122 3.3.2 has the host reassemble datagrams up
+/// to `EMTU_R` (576 at least): one datagram's fragments decide whether it is
+/// delivered (`Ipv4ReassemblyContract.delivers_576`). Linux evicts the
+/// oldest queues when reassembly is full (`inet_frag_kill` on its LRU).
+#[test]
+fn a_complete_datagram_is_reassembled_while_others_wait_for_a_fragment() {
+    for waiting in [3u16, 13, 40] {
+        let rx: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let tx: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let mut device = Bare {
+            rx: rx.clone(),
+            tx,
+            mtu: 1500,
+        };
+        let mut config = Config::new(HardwareAddress::Ip);
+        support::seed_sources(&mut config, 3);
+        let mut iface = Interface::new(config, &mut device, Instant::from_millis(0));
+        iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)).unwrap());
+        let meta = || vec![udp::PacketMetadata::EMPTY; 8];
+        let buffer = || udp::PacketBuffer::new(meta(), vec![0; 8192]);
+        let mut socket = udp::Socket::new(buffer(), buffer());
+        socket.bind(5001).unwrap();
+        let mut set = SocketSet::new(vec![]);
+        let handle = set.add(socket);
+        let mut udp = vec![0x13, 0x89, 0x13, 0x89];
+        udp.extend_from_slice(&((8 + 483) as u16).to_be_bytes());
+        udp.extend_from_slice(&[0, 0]);
+        udp.extend((0..483).map(|i| i as u8));
+        // 491 octets of UDP in 128-octet fragments: 0, 128, 256, 384.
+        let pieces = |id: u16, whole: bool| {
+            let mut out = Vec::new();
+            for offset in (0..udp.len()).step_by(128) {
+                let end = (offset + 128).min(udp.len());
+                if end == udp.len() && !whole {
+                    break;
+                }
+                out.push(fragment_with_id(
+                    id,
+                    offset,
+                    end < udp.len(),
+                    &udp[offset..end],
+                ));
+            }
+            out
+        };
+        for k in 0..waiting {
+            rx.borrow_mut().extend(pieces(0x9000 + k, false));
+            let _ = iface.poll(
+                Instant::from_millis(10 + i64::from(k)),
+                &mut device,
+                &mut set,
+            );
+        }
+        rx.borrow_mut().extend(pieces(0x7000, true));
+        let _ = iface.poll(Instant::from_millis(1000), &mut device, &mut set);
+        let _ = iface.poll(Instant::from_millis(1001), &mut device, &mut set);
+        let got = set
+            .get_mut::<udp::Socket<'_>>(handle)
+            .recv()
+            .map(|(d, _)| d.len());
+        assert_eq!(
+            got,
+            Ok(483),
+            "a whole 511-octet datagram while {waiting} others wait for their last fragment"
+        );
+    }
+}
