@@ -115,7 +115,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   have history := TcpLayerTopDataGeneralGo.noKeptHistory
     (tcpLocalConfigOf config.receive_bytes key) hnoKept (a := inc.agreed) (p := inc.proto)
   rcases harm with ⟨hadv, hno_ent, hncut⟩ | ⟨hak, hthird | ⟨hnt, hrecKept, hncut⟩ | ⟨hnt, hentered⟩⟩ |
-      ⟨hold, hrecKept, hsentKept, hncut⟩
+      ⟨hold, hrecKept, hncut⟩
   · -- An advancing ACK that enters no fast recovery, no ECN-Echo cut.
     have hreact : ∀ q (optUrg : Option Nat),
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
@@ -188,14 +188,22 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin hest
       hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun' hsack hnt hentered hs_le hc_le
     exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
-  · -- An ACK below SND.UNA, recovery state and round kept, no ECN-Echo cut.
+  · -- An ACK below SND.UNA, recovery state kept, no ECN-Echo cut: the round reads as
+    -- `same_ack_congestion`'s old-ACK conjunct.
     obtain ⟨hnoadv, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inl hold)
+    have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, oldRound, -⟩ :=
+      TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
+        (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+        (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
+        env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
+        (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo hlift (Nat.le_of_lt hold)
     subst hbts
     obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
       (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
-      history hverd hnoadv hgo hrun' guard hrecKept (Or.inl hsentKept) hncut hs_le hc_le
+      history hverd hnoadv hgo hrun' guard hrecKept (oldRound hold) hncut hs_le hc_le
       (fun u _ =>
         same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
           hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
