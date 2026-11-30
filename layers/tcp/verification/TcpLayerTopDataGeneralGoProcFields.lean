@@ -194,8 +194,7 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   swap
   · -- outside the window: the run owes the ACK, and the zero window keeps RCV.NXT
     have hao := (TcpLayerTopDataGeneralGo.go_slice_untaken_owed lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun hest.takesText
-      hest.kept hrfin hgeometry hfin hverd
+      hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd
       hbytes hout).1
     have hw0 : rxRcvWnd c = 0 := by
       rcases hverd with hacc | ⟨-, -, hw0, -⟩
