@@ -1982,24 +1982,24 @@ theorem plan_held_not_synReceived {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
   rw [hs] at held
   change output.Conn.plan_syn_received _ _ _ _ row = ok .Held at held
   unfold output.Conn.plan_syn_received at held
-  split at held
-  · obtain ⟨_, _, h1⟩ := bind_ok_inv held
-    obtain ⟨res, _, run⟩ := bind_ok_inv h1
+  by_cases initial : row.incarnation.send.next = row.incarnation.send.iss
+  · simp only [initial, ↓reduceIte, lift, bind_ok] at held
+    obtain ⟨res, _, run⟩ := bind_ok_inv held
     exact neverHeld res run
-  · obtain ⟨⟨f, b⟩, _, h1⟩ := bind_ok_inv held
-    change (if b = true then _ else _) = ok output.Planned.Held at h1
-    by_cases hb : b = true
-    · rw [ite_eq_left hb] at h1
-      by_cases hl : row.send_buffer.len = 0#usize
-      · rw [ite_eq_left hl] at h1
-        obtain ⟨_, _, h2⟩ := bind_ok_inv h1
-        cases ok_inj h2
-      · rw [ite_eq_right hl] at h1
-        obtain ⟨res, _, run⟩ := bind_ok_inv h1
-        exact neverHeld res run
-    · rw [ite_eq_right hb] at h1
-      obtain ⟨res, _, run⟩ := bind_ok_inv h1
+  · simp only [initial, ↓reduceIte] at held
+    cases fin : row.incarnation.send.fin with
+    | None | Sent at_ =>
+      simp only [fin, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at held
+      obtain ⟨res, _, run⟩ := bind_ok_inv held
       exact neverHeld res run
+    | Queued =>
+      simp only [fin, bind_ok, uncurry_apply_pair, ↓reduceIte] at held
+      by_cases empty : row.send_buffer.len = 0#usize
+      · simp only [empty, ↓reduceIte, lift, bind_ok] at held
+        cases ok_inj held
+      · simp only [empty, ↓reduceIte] at held
+        obtain ⟨res, _, run⟩ := bind_ok_inv held
+        exact neverHeld res run
 
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
 theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
