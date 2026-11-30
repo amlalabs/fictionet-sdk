@@ -407,7 +407,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
   · intro st
     exact TcpLayerTopRowReads.synRecvFresh_of_kept old.syn_recv_fresh (st.trans (sr' st).symm)
-      congestion agreedRow (by rw [sendCold]) earlyFin st
+      congestion agreedRow (by rw [sendCold]) earlyFin iss smax isnEq st
   · intro _ hold lt
     rw [ecn] at hold
     rw [una, smax] at lt
