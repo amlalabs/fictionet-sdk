@@ -220,11 +220,11 @@ theorem synRecv_sent_awaited_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited general classified
       have rowEq := TcpLayerTopHandshakeSynRecvAwaited.unmarked_final final unmarked
       rw [rowEq] at hopen
-      exact outcomeTaken F H hR hRowsPlus hNB
+      exact (outcomeTaken F H hR hRowsPlus hNB
         hDue hslot hsr1 hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast)
         hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-        wr hrw hU env hseg hopen hce' hceOn general classified hsent notCross hdisc
-    · exact crossingTaken
+        wr hrw hU env hseg hopen hce' hceOn general classified hsent notCross hdisc).toArriveOblPlus
+    · exact (crossingTaken
         F H hR hRowsPlus hNB hDue hslot hsr1
         hcs_nm hm (hRowsPlus.reads hslot hgl)
         haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq
@@ -233,7 +233,7 @@ theorem synRecv_sent_awaited_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         hopen hce' general crossing final
         ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
           ((hRowsPlus.reads hslot hgl).challenge_sync hft).2
-            config.receive_bytes key⟩
+            config.receive_bytes key⟩).toArriveOblPlus
 
 /-- **Route 15** (`synRecv_sent_crossing_carried`): the awaited sent row, no timer due. -/
 theorem synRecv_sent_awaited_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}

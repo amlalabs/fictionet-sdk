@@ -62,8 +62,8 @@ theorem effProbeAny_agreed_same (a a' : Agreed) {p : List Event} (h : Same a a' 
       | simp only [TcpLayerTopAgreedSameUserCommon.effectiveProbe_same a a'
           (TcpLayerTopAgreedSameUserCommon.same_mem_withPrefix h hm).1]
   rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
-  exact ⟨fun ⟨pe, hm, hx⟩ => ⟨pe, hm, by rw [← key pe hm]; exact hx⟩,
-    fun ⟨pe, hm, hx⟩ => ⟨pe, hm, by rw [key pe hm]; exact hx⟩⟩
+  exact ⟨fun ⟨pe, hm, hx⟩ => ⟨pe, hm, by rw [key pe hm] at hx; exact hx⟩,
+    fun ⟨pe, hm, hx⟩ => ⟨pe, hm, by rw [← key pe hm] at hx; exact hx⟩⟩
 
 /-- RFC 3168 section 6.1.1: an ECN-setup crossing SYN,ACK keeps ECN marking allowed (it joins
 the peer's SYNs, `peerSyns_snoc_crossing`, and is no non-ECN-setup SYN). -/
@@ -136,7 +136,6 @@ theorem rowReads_crossing
   case ecn_may_mark =>
     intro _ _ ready on
     change ecn = .On at on
-    change ecnMayMark (crossingInc inc a' x m).proto = true
     rw [hproto]
     cases hn : x.seg.isNonEcnSetup
     · have e1 : ecn = row.agreed.ecn := (RF.ecn_keep hn).1
@@ -296,7 +295,8 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
   obtain ⟨hcross, hsame, hlog⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
       hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin hws aw hshift
-  have hok := TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm F hRel hRows
+  have hok := TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm
+    (a' := TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed c') F hRel hRows
     hNB hDue hslot hsr hcs_nm hm env hseg hrep hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross
     aw.active hreads.awaited_quiet
   obtain ⟨hsa, -⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross
