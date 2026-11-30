@@ -200,8 +200,8 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
       hlift hadv htv hfast hno_ent hncut
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc
-    hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
-    geom (fun _ => het0.2.2.2.2.1) (Or.inl hverd) hgo hrun hlift hadv htv hno_ent hncut hs_le hc_le
+    hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
+    geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun hlift hadv htv hno_ent hncut hs_le hc_le
     hreact
   exact ⟨ce && ecnOn c, _, _, _, _, _, hout⟩
 
