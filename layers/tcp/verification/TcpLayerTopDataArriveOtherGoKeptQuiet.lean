@@ -297,7 +297,7 @@ theorem kept_nonadv_reaction_step
         (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr
         (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
         hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn sameTimer
-        (est2.trans hest.symm) (fun _ hq => htext0 hq.1) hrecKept hcut
+        (est2.trans hest.symm) (fun _ _ hq => htext0 hq.1) hrecKept hcut
     exact hstep [] optUrg
   -- the SACK entry at SND.UNA: the loss reaction
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -753,7 +753,7 @@ theorem peerFin_est_kept_quiet_procRowOk
         obtain ⟨-, hl⟩ :=
           TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
             (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-            hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k (hc2est.trans hest.symm) hquietc
+            hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k (hc2est.trans hest.symm) (fun h _ => hquietc h)
             hrecKept hcut
         exact hl _ hne hfr
       rw [hes_u]
