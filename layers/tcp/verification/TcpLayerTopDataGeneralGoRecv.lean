@@ -262,7 +262,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         rw [hc6] at hc6'
         obtain rfl := TcpLayerArrive.ok_inj hc6'
         rw [noFinKept, keptPeerFin_none_iff]
-        exact fun h => noKept6 ⟨h.2.1, h.2.2⟩
+        exact fun h => noKept6.1 ⟨h.2.1, h.2.2⟩
       rw [kept6, noFinKept]
       intro x
       obtain ⟨hrq, hrcv6, hbuf6, hearly6, hpost⟩ :=
@@ -638,7 +638,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   rw [hc6] at hc6'
   obtain rfl := TcpLayerArrive.ok_inj hc6'
   have noFinKept6 : keptPeerFin c6 = none :=
-    (keptPeerFin_none_iff c6).mpr (fun h => noKept6 ⟨h.2.1, h.2.2⟩)
+    (keptPeerFin_none_iff c6).mpr (fun h => noKept6.1 ⟨h.2.1, h.2.2⟩)
   obtain ⟨frame6, -, -, -, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -, mark6⟩ := go_text_stage
     lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin stageMask hwf hruns
     hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
@@ -790,7 +790,7 @@ theorem text_keeps_no_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (by rw [h5recv]; exact hedge) (by rw [stageRuns, h5recv]; exact hnot) hbytes noKept
   rw [hc6] at hc6'
   obtain rfl := TcpLayerArrive.ok_inj hc6'
-  exact (keptPeerFin_none_iff c6).mpr (fun h => noKept6 ⟨h.2.1, h.2.2⟩)
+  exact (keptPeerFin_none_iff c6).mpr (fun h => noKept6.1 ⟨h.2.1, h.2.2⟩)
 
 /-- A row that keeps no FIN keeps none after the open run of a segment without SYN and FIN that
 reaches the text stage (`AcceptOrZeroWindow`): `keptPeerFin` of the processed row is `none`. -/
