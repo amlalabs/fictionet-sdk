@@ -5334,8 +5334,8 @@ structure DataQuietGoLeafResidual : Prop where
                (¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
                     TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
                   c2.congestion.recovery = c.congestion.recovery ∧
-                  c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧
-                  (arv.segment.header.flags.urg = false ∨ ¬ eceCut c sg)))) ∨
+                  ((c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧
+                      arv.segment.header.flags.urg = false) ∨ ¬ eceCut c sg)))) ∨
            (ack.val < c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧
              c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧ ¬ eceCut c sg))) →
       -- Not the discharged ESTABLISHED quiet ACK of nothing new on a row with a retained FIN,
@@ -5535,7 +5535,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                   hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
                   hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
                   (by
-                    rintro ⟨_, _, _, h1 | ⟨_, h2 | ⟨_, _, _, h3 | h4⟩⟩ | ⟨old, rec, sent, noCut⟩⟩
+                    rintro ⟨_, _, _, h1 | ⟨_, h2 | ⟨_, _, ⟨_, h3⟩ | h4⟩⟩ | ⟨old, rec, sent, noCut⟩⟩
                     · exact hadv_slice h1
                     · exact hthird h2
                     · exact hurg h3
@@ -5547,21 +5547,78 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
                   (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k)
                   (fun hcw => absurd (hest.symm.trans hcw.1) (by intro h0; cases h0))
                   hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-            · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
-                hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-                hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
-                (by
-                  rintro ⟨_, _, _, h1 | ⟨_, h2 | ⟨_, h3, h4, _⟩⟩ | ⟨old, rec, sent, noCut⟩⟩
-                  · exact hadv_slice h1
-                  · exact hthird h2
-                  · exact hsame_kept ⟨h3, h4⟩
-                  · exact quietSlice ⟨Or.inl old, rec, sent, noCut⟩)
-                (fun ⟨_, k, _⟩ => hnoKept k)
-                (fun ⟨_, k, _⟩ => hnoKept k)
-                (fun ⟨_, k, _⟩ => hnoKept k)
-                  (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k)
-                  (fun hcw => absurd (hest.symm.trans hcw.1) (by intro h0; cases h0))
-                  hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+            · by_cases hround : c2.congestion.recovery = c.congestion.recovery ∧ ¬ eceCut c sg
+              · -- SEG.ACK = SND.UNA, not the third duplicate ACK, the recovery state kept, no
+                -- ECN-Echo cut, the round's send count changed: in fast recovery the duplicate
+                -- stage ends the round only on time, under SACK repair (`same_ack_congestion`'s
+                -- last conjunct), and SACK repair means SACK agreed; the quiet same-ACK producer
+                obtain ⟨hrecKept, hncut⟩ := hround
+                obtain ⟨hnoadv, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inr ⟨hak, hthird⟩)
+                have hackEq : ack = c.send.una := by
+                  obtain ⟨lifted, run, _, exactAck⟩ :=
+                    TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg
+                      hnoadv
+                  rw [hlift] at run
+                  exact (TcpLayerArrive.ok_inj run).trans (exactAck.mp hak)
+                have hlim : c.send.una.val < seq.LIMIT.val :=
+                  Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+                obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sameRound⟩ :=
+                  TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
+                    (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+                    (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
+                    env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
+                    (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo hlift
+                    (Nat.le_of_eq (congrArg UScalar.val hackEq))
+                have hsent := sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
+                have hretrans : ∀ u : Option Nat,
+                    let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+                      (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
+                    let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
+                    c.send.una.val < c.send.max.val →
+                      Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws)
+                        (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
+                          ((match u with
+                            | none => []
+                            | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)] :
+                                List (CallsEv Msg)) ++
+                            rs.map (reactCall (slotRecordId at_ c))))
+                        (slotRecordId at_ c') c'
+                        (procInc inc (Entry.received x m ::
+                          (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))) :=
+                  fun u _ =>
+                    same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
+                      hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes hnoadv rfl rfl rfl
+                      (fun e he => quietEntry_react (urgent_quiet_entries _ u _
+                        (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he))
+                subst hbts
+                obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+                  hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
+                  hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
+                  hest hrfin (Or.inl hnoKept)
+                  (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key)
+                    hnoKept)
+                  hverd hnoadv hgo hrun guard hrecKept hsent hncut hs_le
+                  hc_le (by
+                    simp only [TcpLayerTopDataGeneralGo.keptPeerFin_toList_of_not_kept hnoKept,
+                      List.append_nil]
+                    exact hretrans)
+                exact ⟨ce && ecnOn c, _, none, _, _, u, hout⟩
+              · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
+                  hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
+                  hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+                  (by
+                    rintro ⟨_, _, _, h1 | ⟨_, h2 | ⟨_, h3, ⟨h4, _⟩ | h5⟩⟩ | ⟨old, rec, sent, noCut⟩⟩
+                    · exact hadv_slice h1
+                    · exact hthird h2
+                    · exact hsame_kept ⟨h3, h4⟩
+                    · exact hround ⟨h3, h5⟩
+                    · exact quietSlice ⟨Or.inl old, rec, sent, noCut⟩)
+                  (fun ⟨_, k, _⟩ => hnoKept k)
+                  (fun ⟨_, k, _⟩ => hnoKept k)
+                  (fun ⟨_, k, _⟩ => hnoKept k)
+                    (fun hk => by rcases hk with ⟨_, k, _⟩ | ⟨_, k, _⟩ | ⟨_, k, _⟩ <;> exact hnoKept k)
+                    (fun hcw => absurd (hest.symm.trans hcw.1) (by intro h0; cases h0))
+                    hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
                 hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
