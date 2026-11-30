@@ -476,12 +476,14 @@ fn fragment_header(next: u8, offset: usize, more: bool, id: u32) -> [u8; 8] {
 }
 
 /// The IPv4 header of `p` with `opts` added (RFC 791 3.1), its lengths and
-/// checksum set.
+/// checksum set. Octets past the packet's total length (a short frame's
+/// Ethernet padding) are left out.
 fn v4_with_options(p: &[u8], opts: &[u8]) -> Vec<u8> {
     let ihl = usize::from(p[0] & 0xf) * 4;
+    let total = usize::from(u16::from_be_bytes([p[2], p[3]])).min(p.len());
     let mut q = p[..20].to_vec();
     q.extend_from_slice(opts);
-    q.extend_from_slice(&p[ihl..]);
+    q.extend_from_slice(&p[ihl..total]);
     q[0] = 0x40 | ((20 + opts.len()) / 4) as u8;
     let total = q.len() as u16;
     q[2..4].copy_from_slice(&total.to_be_bytes());
@@ -785,6 +787,44 @@ mod tests {
                 let fragmented = matches!(carry, Carry::Chain(_) | Carry::Fragments(..));
                 assert_eq!(out.len() > 1, fragmented, "{carry:?}");
             }
+        }
+    }
+
+    /// A pure ACK over IPv4 is 54 octets and goes on the wire padded to
+    /// Ethernet's 60; the padding is no part of the packet (RFC 894), so the
+    /// carried packet holds the segment alone (seed 12001097: every stack
+    /// under test dropped the carried ACK, whose padding became TCP data
+    /// and broke its checksum).
+    #[test]
+    fn a_padded_frame_is_carried_without_its_padding() {
+        let seg = frames::Seg {
+            sport: 2,
+            dport: 1,
+            seq: 7,
+            ack: 9,
+            flags: flag::ACK,
+            window: 100,
+            ..frames::Seg::default()
+        };
+        let src: std::net::IpAddr = "10.0.0.2".parse().unwrap();
+        let dst: std::net::IpAddr = "10.0.0.1".parse().unwrap();
+        let tcp = frames::tcp(src, dst, &seg);
+        let packet = frames::ip_packet(src, dst, 6, &tcp, frames::Ip4::default());
+        let mut frame = frames::ethernet([2; 6], [1; 6], &packet);
+        frame.resize(60, 0);
+        for carry in [
+            Carry::Fragments(8, false),
+            Carry::V4Options(1, false),
+            Carry::V4Options(10, true),
+        ] {
+            let mut s = crate::dst::plan::generate(1, 0);
+            s.conns.truncate(1);
+            s.conns[0].subject_port = 1;
+            s.conns[0].peer_port = 2;
+            s.conns[0].extra.carry = Some(Carried { carry, every: 1 });
+            let mut edge = Edge::new(&s);
+            let out = edge.carry_in(frame.clone());
+            assert_eq!(reassembled(&out), tcp, "{carry:?}");
         }
     }
 }
