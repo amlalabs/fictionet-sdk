@@ -545,7 +545,7 @@ theorem ready_text_no_rst_bit {B E : Type}
     (ready : PreparedRowReady bR bM eR eM c b len)
     (hpos : 0 < b.plan.text.val) :
     b.plan.flags.val.testBit 2 = false := by
-  obtain ⟨src, _, hp⟩ := ready.plan_origin hpos
+  obtain ⟨src, _, _, hp⟩ := ready.plan_origin hpos
   exact plan_no_rst_bit bR bM eR eM src b.plan hp
 
 /-- **Once our FIN is acknowledged no first hand-off can be armed.** A planned segment

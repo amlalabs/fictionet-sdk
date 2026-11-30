@@ -1615,8 +1615,9 @@ theorem issGuard_of_pmtu_no_reduce {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     TcpLayerTopRowReads.IssGuard row' := by
   subst hshape
   intro st hu
-  obtain ⟨hold, guard⟩ := old st hu
-  exact ⟨hold, fun hle => guard (hwin.small_of_small hcmle (Or.inr hu) hcpos hle)⟩
+  obtain ⟨hold, guard, wait⟩ := old st hu
+  exact ⟨hold, fun hle => guard (hwin.small_of_small hcmle (Or.inr hu) hcpos hle),
+    fun hm hle => wait hm (hwin.small_of_small hcmle (Or.inr hu) hcpos hle)⟩
 
 
 /-- `RowRecords` across a PMTU no-reduction update that appends `[.icmp t ie]`

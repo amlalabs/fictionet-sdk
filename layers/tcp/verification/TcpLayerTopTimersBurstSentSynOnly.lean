@@ -147,8 +147,8 @@ private theorem sent_tup_noText_fields {B E : Type}
   · rename_i armRun
     obtain ⟨_, _, run⟩ := bind_ok_inv run
     simp only [bind_ok, uncurry_apply_pair, armRun, ↓reduceIte, decide_false,
-      Bool.false_or, Bool.false_eq_true, lift] at run
-    obtain ⟨⟨deadline, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
+      Bool.false_or, Bool.false_and, Bool.false_eq_true, lift] at run
+    obtain ⟨⟨deadline, sendT, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
     cases marker : row.retrans.first_handoff
@@ -157,8 +157,8 @@ private theorem sent_tup_noText_fields {B E : Type}
         Bool.false_or, Bool.false_eq_true, ↓reduceIte, lift] at selected
       repeat' (split at selected <;> (try simp only [bind_ok, uncurry_apply_pair, lift] at selected))
       all_goals
-        have eqR := (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1
-        have eqE := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1
+        have eqR := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1
+        have eqE := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).2).1
         rw [← eqR, ← eqE]
         exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · obtain rfl := ok_inj run

@@ -239,9 +239,8 @@ private theorem rowRecords_open_deferred_backoff
     reads_rest
     case iss_guard =>
       -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1
-      refine TcpLayerTopRowReads.issGuard_of_max (by rw [hwf.ecn]) ?_
-      rw [hwf.ecn, hwf.send]
-      exact TcpLayerTopRowReads.max_le_waitingFirst _ _
+      exact TcpLayerTopRowReads.issGuard_of_waitingFirst (by rw [hwf.ecn])
+        (by rw [hwf.ecn, hwf.send])
     case awaited_fresh =>
       exact awaitedFresh_of_not_synRecv hnotSr1
     case syn_sent =>

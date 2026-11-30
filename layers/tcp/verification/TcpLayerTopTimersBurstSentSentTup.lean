@@ -51,6 +51,24 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
       recovery_exit := recoveryExit, settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
       send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
 
+/-- The retry-timer block of `output.Conn.sent` returns the send state it was given (both
+arms end in `ok (_, s5, _, _, _)`): from its result equation `h`, the returned send equals
+the given one. -/
+macro "tup_send_eq" h:ident : tactic => `(tactic| (
+  split at $h:ident
+  · obtain ⟨⟨_, _⟩, _, $h:ident⟩ := bind_ok_inv $h:ident
+    simp only [uncurry_apply_pair] at $h:ident
+    obtain ⟨⟨_, _, _, _, _⟩, _, $h:ident⟩ := bind_ok_inv $h:ident
+    simp only [uncurry_apply_pair] at $h:ident
+    obtain ⟨⟨_, _⟩, _, $h:ident⟩ := bind_ok_inv $h:ident
+    simp only [uncurry_apply_pair] at $h:ident
+    obtain ⟨⟨_, _⟩, _, $h:ident⟩ := bind_ok_inv $h:ident
+    simp only [uncurry_apply_pair] at $h:ident
+    exact (Prod.mk.inj (Prod.mk.inj (ok_inj $h:ident)).2).1.symm
+  · obtain ⟨⟨_, _⟩, _, $h:ident⟩ := bind_ok_inv $h:ident
+    simp only [uncurry_apply_pair] at $h:ident
+    exact (Prod.mk.inj (Prod.mk.inj (ok_inj $h:ident)).2).1.symm))
+
 /-- The translated step of `output.Conn.sent` before final timer settlement. -/
 def sentTupStep {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -181,7 +199,7 @@ def sentTupStep {B E : Type}
             self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
-      let (i49, rl2, es2, b15) ←
+      let (i49, s7, rl2, es2, b15) ←
         if (end1 != plan.seq) && ((self5.incarnation.timers.retransmit =
           seq.FAR) || (prev_max = self5.incarnation.send.una))
         then
@@ -203,7 +221,7 @@ def sentTupStep {B E : Type}
             else
               do
               let (i52, i53, b17) ←
-                if («at» = seq.FAR) || es1.timer_hold
+                if ((«at» = seq.FAR) && (prev_max = s5.una)) || es1.timer_hold
                 then ok (now, 0#u8, false)
                 else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
               ok (i52, i53, fh, b17, es1)
@@ -224,7 +242,7 @@ def sentTupStep {B E : Type}
             if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at»)
             then ok (at1, true)
             else ok («at», tc_in2)
-          ok (i52,
+          ok (i52, s5,
             {
               rl1
                 with
@@ -246,9 +264,9 @@ def sentTupStep {B E : Type}
               then ok (at1, true)
               else ok («at», tc_in2)
             else ok («at», tc_in2)
-          ok (i50, rl1, es1, b16)
+          ok (i50, s5, rl1, es1, b16)
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
-        a2, i49, i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o2, i40, i41,
+        a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, t1, tc1, o2, i40, i41,
         a3, i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b11, rexB,
         s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
     else
@@ -417,7 +435,9 @@ theorem sent_tup_facts_with_timer {B E : Type}
       _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
-    obtain ⟨⟨i56, rl2, es2, b12⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
+    obtain ⟨⟨i56, s7, rl2, es2, b12⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
+    have hs7 : s7 = s4_t := by tup_send_eq hi56
+    subst s7
     obtain rfl := ok_inj htup
     dsimp only [tupToConn] at htup2_f ⊢
     have inner_timer : i39_t = self5.incarnation.timers.retransmit :=
@@ -678,18 +698,18 @@ theorem sent_tup_keeps_armed_stall {B E : Type}
   · rename_i armRun
     obtain ⟨_, _, run⟩ := bind_ok_inv run
     simp only [bind_ok, uncurry_apply_pair, armRun, ↓reduceIte, armed, unheld, decide_false,
-      Bool.false_or, Bool.false_eq_true, lift] at run
-    obtain ⟨⟨deadline, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
+      Bool.false_or, Bool.false_and, Bool.false_eq_true, lift] at run
+    obtain ⟨⟨deadline, sendT, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
     change retrans.una_since = row.retrans.una_since ∧ retrans.retransmissions = row.retrans.retransmissions
     cases marker : row.retrans.first_handoff
     all_goals
       simp only [marker, bind_ok, uncurry_apply_pair, armed, unheld, decide_false,
-        Bool.false_or, Bool.false_eq_true, ↓reduceIte, lift] at selected
+        Bool.false_or, Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift] at selected
       repeat' (split at selected <;> (try simp only [bind_ok, uncurry_apply_pair, lift] at selected))
       all_goals
-        have eq := (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1
+        have eq := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1
         rw [← eq]
         exact ⟨rfl, rfl⟩
   · obtain rfl := ok_inj run
@@ -702,6 +722,7 @@ theorem sent_tup_starts_wire_retry {B E : Type}
     (row : conn.Conn B E) (plan : output.Plan) (endSeq prevMax now : U64) (timerChanged : Bool)
     (tuple : SentTup B E) (noText : plan.text = 0#u64)
     (occupied : endSeq ≠ plan.seq) (unarmed : row.incarnation.timers.retransmit = seq.FAR)
+    (stopped : prevMax = row.incarnation.send.una)
     (fresh : row.retrans.first_handoff = .None)
     (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
     (tupToConn tuple).incarnation.retrans.una_since = now ∧
@@ -709,8 +730,8 @@ theorem sent_tup_starts_wire_retry {B E : Type}
   unfold sentTupStep at run
   have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
   have usesSpace : (endSeq != plan.seq) = true := bne_iff_ne.mpr occupied
-  simp only [noText, noMore, usesSpace, unarmed, fresh, decide_false, decide_true,
-    Bool.false_or, Bool.true_or, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
+  simp only [noText, noMore, usesSpace, unarmed, stopped, fresh, decide_false, decide_true,
+    Bool.false_or, Bool.true_or, Bool.and_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
     lift, bind_ok, uncurry_apply_pair] at run
   obtain ⟨_, _, result⟩ := bind_ok_inv run
   split at result <;>
@@ -808,7 +829,9 @@ theorem sent_tup_cursor {B E : Type}
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
-    obtain ⟨⟨_, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
+    obtain ⟨⟨_, s7, _, _, _⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
+    have hs7 : s7 = s4_t := by tup_send_eq hi56
+    subst s7
     obtain rfl := ok_inj htup
     dsimp only [tupToConn] at htup2_c ⊢
     exact ⟨htup2_c.1, by cases s4_t; exact htup2_c.2.1, htup2_c.2.2.1, htup2_c.2.2.2.1,

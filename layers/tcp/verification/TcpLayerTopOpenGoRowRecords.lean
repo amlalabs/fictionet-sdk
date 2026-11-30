@@ -843,7 +843,7 @@ theorem ack_issGuardCore (notAdv : c2.send.una = c.send.una)
     rcases closeRow with e | e
     · exact Or.inr (Or.inr (Or.inl e))
     · exact Or.inr (Or.inr (Or.inr e))) same
-  exact guard old.1 old.2
+  exact guard old.1 old.2.1
 
 omit hrel hNB hDue hrun in
 /-- **The ACK stage's arm** (proved from `ack_fast_partial`, `fast_established`,
@@ -2923,9 +2923,33 @@ theorem go_issGuard (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c 
   have hde : TcpLayerTier1.eceDataEnd c'.send = TcpLayerTier1.eceDataEnd c.send := by
     unfold TcpLayerTier1.eceDataEnd
     rw [k.send, ack_fin henv hack, smax]
-  refine ⟨by rw [k.hold]; exact h0, fun cw => ?_⟩
-  rw [hde, hred]
-  exact g (by rw [← k.cong]; exact cw)
+  -- FIN-WAIT-1 or CLOSING before the SYN is acknowledged has sent its FIN past ISS
+  -- (`fin_in_closing`, `syn_unacked_fin_sent`, `fin_past_iss`), so SND.MAX ≠ ISS
+  have closeRow : c.state = .FinWait1 ∨ c.state = .Closing := by
+    rcases (hRows.syn_una_iss_sync at_ c hslot hst.four).2 same with e | e | e | e
+    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
+    · rcases henv.state with s | s | s | s | s | s <;> rw [s] at e <;> cases e
+    · exact Or.inl e
+    · exact Or.inr e
+  have hmax_ne : c.send.max.val ≠ c.send.iss.val := by
+    have hnn := hm.fin_in_closing (by
+      rcases closeRow with e | e
+      · exact Or.inl e
+      · exact Or.inr (Or.inr (Or.inl e)))
+    have hnq := hm.syn_unacked_fin_sent hst.four same closeRow
+    cases hf : c.send.fin with
+    | None => exact absurd hf hnn
+    | Queued => exact absurd hf hnq
+    | Sent at0 =>
+      have := hrec.2.1.fin_past_iss hst.four at0 hf
+      omega
+  have hmaxc : c'.send.max = c.send.max := by rw [k.send]; exact smax
+  refine ⟨by rw [k.hold]; exact h0, fun cw => ?_, fun hmx _ => ?_⟩
+  · rw [hde, hred]
+    exact g (by rw [← k.cong]; exact cw)
+  · have h1 := congrArg UScalar.val hmx
+    rw [hmaxc, gk.iss] at h1
+    exact absurd h1 hmax_ne
 
 omit hrel hNB hDue hrun in
 /-- **`RowReads` of the final row** against the new log, field by field. -/

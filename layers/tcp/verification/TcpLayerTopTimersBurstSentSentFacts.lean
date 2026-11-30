@@ -257,7 +257,8 @@ theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built out = ok (b, result) → b = true)
     (run : Tcp.write_chosen mem s now out = ok (s', out')) :
     ∃ row, SlotSome mem s' i row ∧
-      (old.incarnation.timers.retransmit = seq.FAR → old.retrans.first_handoff = .None →
+      (old.incarnation.timers.retransmit = seq.FAR →
+        old.incarnation.send.max = old.incarnation.send.una → old.retrans.first_handoff = .None →
         (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
         row.incarnation.retrans.una_since = s'.clock ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
       (old.incarnation.timers.retransmit ≠ seq.FAR → old.incarnation.ecn.timer_hold = false →
@@ -273,9 +274,9 @@ theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
     exact sameCount.trans counted
   · rw [rows, readBack]
     simp
-  · intro unarmed fresh control
+  · intro unarmed stopped fresh control
     rw [clock]
-    exact sent_starts_wire_retry _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) row s.built noText control unarmed fresh sent
+    exact sent_starts_wire_retry _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) row s.built noText control unarmed stopped fresh sent
   · intro armed unheld
     exact sent_keeps_armed_retry _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) row s.built noText armed unheld sent
 
