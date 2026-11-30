@@ -311,6 +311,61 @@ theorem crossing_resent_end {B E : Type}
 
 #print axioms crossing_resent_end
 
+/-- The crossing keeps the persist deadline: `heard` re-arms only the idle timer and `agree`
+and the crossing row write no timer. -/
+theorem crossing_persist {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    after.timers.persist = row.timers.persist := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
+      positive hshift
+  rw [harr] at harr'
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
+  have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree
+  obtain ⟨c2', ha, -, -, hends2, hbnd2, hop2, hre2, hnow2, -, -, -, -, -, -, hsnd2, hrcv2, -,
+      htm2, -, hecn2, -, -, -, -, -, -, -, -, hsb2, hrb2, hearly2⟩ :=
+    TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM
+      { c1 with
+        incarnation :=
+          { c1.incarnation with
+            last_ack_sent := nxt
+            recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
+            recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
+      mss ws seg.stamps sack_perm shift hshift
+  rw [hagree] at ha
+  obtain rfl := ok_inj ha
+  obtain ⟨d, hd, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec bR bM eR eM
+    { ({ row with now := clock } : conn.Conn B E) with owes := true } clock
+  rw [hheard] at hd
+  obtain rfl := ok_inj hd
+  cases hid : row.incarnation.idle with
+  | Off =>
+    have e := hoff hid
+    subst e
+    simp only [conn.Conn.timers] at *
+    simp [*]
+  | On =>
+    obtain ⟨tm, e, -, -, -, hper, -⟩ := hon hid
+    subst e
+    simp only [conn.Conn.timers] at *
+    simp [*]
+
+#print axioms crossing_persist
+
 /-! ## The kept log reads -/
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc receiveState_none_of_noProc)

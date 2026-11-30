@@ -2294,5 +2294,48 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynSent
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 
+-- The carried arms of the matched SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvArms
+
+-- Route 4 (unsent, due, R2) of the carried SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
+
+-- The carried unsent SYN-RECEIVED arrival (routes 5 and 7 of the Join module).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
+
+-- Route 8 of the carried SYN-RECEIVED arrival (idle / user-timeout close).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueIdle
+
+-- The carried SYN-RECEIVED arrival after an R2 give-up tick.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2
+
+-- Route 10 of the carried SYN-RECEIVED arrival (R2, passive return to LISTEN).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
+
+-- Route 14 of the carried SYN-RECEIVED arrival (SYN,ACK sent, quiet).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
+
+-- SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
+
+-- Route 15 of the carried SYN-RECEIVED arrival (crossing SYN,ACK), part 1: the row records.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+
+-- The processed SYN-RECEIVED row's records (route 1).
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
+
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
+
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveMatched

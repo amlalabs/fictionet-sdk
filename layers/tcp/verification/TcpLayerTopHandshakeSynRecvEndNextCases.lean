@@ -167,13 +167,20 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
       (∀ r ∈ rxs prev.proto.dropLast, r.t ≤ n'.val) ∧
       (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val))
     -- `restore_time_wait_spec`.
-    (hcold : ColdMaskSound (restoredRow { row with now := n' } sv mask)) :
+    (hcold : ColdMaskSound (restoredRow { row with now := n' } sv mask))
+    -- The restored TIME-WAIT row's records against the resumed log, from the reopened
+    -- row's (`TcpLayerTopRowsInvPlusReturns.rowRecords_restored_of_rows`).
+    (hnew : ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
+      TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (cs (slotRecordId at_ row)) →
+      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) (restoredRow { row with now := n' } sv mask)
+        (resumedNext prev inc)) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
+    OnTime r l [ev] t t ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ [ev]) := by
   intro r t ev
   set nm := slotRecordId at_ row with hnm_def
   have hne_cl : row.state ≠ .Closed := by rw [hst]; intro h0; cases h0
@@ -223,7 +230,13 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     rintro ⟨_, _, _, _, _, hm0⟩
     rw [hm0.not_ended] at hprev_end; cases hprev_end
   have hsub : ∀ e ∈ l, e ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
-  refine endNext_step_rel H hrel hR hRows hNB hDue hb (fun hrec => ?_)
+  -- The restored row is in TIME-WAIT: it saves no estimator.
+  have recs := endNextStep_recordsStep H hrel hR hRows hNB hDue
+    (fun old => hnew pre prev hcs_pp (by
+      rw [hcs_pp]; simpa only [List.append_assoc, List.singleton_append] using old))
+    (fun hst' => absurd hst' (by show ¬ (conn.State.TimeWait = .SynReceived); intro h0; cases h0))
+  refine (fun ⟨a1, a2, a3⟩ => ⟨a1, a2, a3, recs⟩)
+    (endNext_step_rel H hrel hR hRows hNB hDue hb (fun hrec => ?_))
   have hrec_l : (tcpHostForm config.receive_bytes key).Recoverable l
       ((tcpHostForm config.receive_bytes key).latest l) :=
     recoverable_of_ge hrec (Nat.le_max_right _ _)

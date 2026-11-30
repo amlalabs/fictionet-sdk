@@ -1,0 +1,219 @@
+import TcpLayerTopRowsInvPlusArriveSynRecvArms
+import TcpLayerTopHandshakeSynRecvCrossingStep
+import TcpLayerTopAgreedSameCongFns
+
+/-! # The carried SYN-RECEIVED arrival on a row awaiting the crossing SYN,ACK (route 15)
+
+Pieces of `TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_sent_crossing_carried`: the
+records of the row `crossing_syn_ack` leaves.
+
+* `timerResentPosition_same`, `rowRecovery_agreed_same`: the loss-recovery record of a row
+  read under another `Agreed` that reads the log alike (`Same`).
+* `rowRecovery_crossing`: `RowRecovery` across the crossing SYN,ACK: the agreed options
+  change (`Same`), the log gains the non-processed arrival (`rowRecovery_synRecv_nonProc`),
+  and the row the crossing leaves (`finalRow`) differs from the owing row only in parts the
+  record does not read, its Karn marker read only while Timestamps stay off.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopRowRecovery
+open TcpLayerTopAgreedSameBase (Same)
+open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc crossingInc_entries crossingInc_proto)
+open TcpLayerTopHandshakeSynRecvCrossingRowFields (Took finalRow RowFacts TsOn)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
+
+variable {Bf Rn : Type}
+
+/-! ## The loss-recovery record under a `Same` agreed -/
+
+/-- The timer-resent record reads the log alike under two `Agreed`s that read it alike. -/
+theorem timerResentPosition_same (a a' : Agreed) {tr : List (Entry Msg)} (h : Same a a' (proj tr))
+    (y : UInt32) : timerResentPosition a tr y = timerResentPosition a' tr y := by
+  unfold timerResentPosition
+  apply TcpLayerTopAgreedSameRttFns.foldl_congr_mem
+  intro pe hpe acc
+  have hq := TcpLayerTopAgreedSameRttFns.same_pe1 h hpe
+  rcases pe with ⟨pre, e⟩
+  cases e <;> simp only [TcpLayerTopAgreedSameBase.zeroWindowRegime_agreed_same a a' hq,
+    TcpLayerTopAgreedSameRttFns.earliestOutstanding_same a a' hq,
+    TcpLayerTopAgreedSameRttFns.retransmits_same a a' hq,
+    TcpLayerTopAgreedSameRttFns.acksNew_same a a' hq,
+    TcpLayerTopAgreedSameRttFns.sndState_snoc_same a a' hq]
+
+/-- **The record under a `Same` agreed.** Every reading of the log the loss-recovery
+record makes is the same under `a'`. -/
+theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
+    (old : RowRecovery row inc) (hS : Same inc.agreed a' inc.proto) :
+    RowRecovery row { inc with agreed := a' } := by
+  have hS' : Same inc.agreed a' (proj (entries inc.log)) := hS
+  have e_nr : newRenoRecoveryEnd a' (entries inc.log) = newRenoRecoveryEnd inc.agreed (entries inc.log) :=
+    (TcpLayerTopAgreedSameRttFns.newRenoRecoveryEnd_same (h := hS')).symm
+  have e_est : established a' inc.proto = established inc.agreed inc.proto :=
+    (TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm
+  have e_le : lossEpisode a' (entries inc.log) = lossEpisode inc.agreed (entries inc.log) :=
+    (TcpLayerTopAgreedSameUserTimers.lossEpisode_same _ _ hS').symm
+  have e_dup : dupAcks a' (entries inc.log) = dupAcks inc.agreed (entries inc.log) :=
+    (TcpLayerTopAgreedSameRttFns.dupAcks_same (h := hS')).symm
+  have e_lim : limitedSent a' (entries inc.log) = limitedSent inc.agreed (entries inc.log) :=
+    (TcpLayerTopAgreedSameCongFns.limitedSent_eqA _ _ hS').symm
+  have e_pos : earliestRtoPosition a' (entries inc.log) =
+      earliestRtoPosition inc.agreed (entries inc.log) :=
+    (TcpLayerTopAgreedSameUserTimers.earliestRtoPosition_same _ _ hS').symm
+  have e_def : deferredRtoOrigin a' (entries inc.log) =
+      deferredRtoOrigin inc.agreed (entries inc.log) :=
+    (TcpLayerTopAgreedSameUserTimers.deferredRtoOrigin_same _ _ hS').symm
+  have e_stall : ∀ y, ordinaryRtoStallSince a' (entries inc.log) y =
+      ordinaryRtoStallSince inc.agreed (entries inc.log) y := by
+    intro y
+    simp only [ordinaryRtoStallSince, e_def,
+      TcpLayerTopAgreedSameUserTimers.stalledSince_same _ _ hS' y]
+  have e_to : ∀ y, retransmissionTimeouts a' (entries inc.log) y =
+      retransmissionTimeouts inc.agreed (entries inc.log) y := fun y =>
+    (TcpLayerTopAgreedSameUserTimers.retransmissionTimeouts_same _ _ hS' y).symm
+  have e_rp : rtoRecoveryPoint a' (entries inc.log) = rtoRecoveryPoint inc.agreed (entries inc.log) :=
+    (TcpLayerTopAgreedSameCongFns.rtoRecoveryPoint_eqA _ _ hS').symm
+  have e_once : ∀ i s, sentOnce a' (entries inc.log) i s = sentOnce inc.agreed (entries inc.log) i s :=
+    fun i s => (TcpLayerTopAgreedSameUserTimers.sentOnce_same _ _ hS' i s).symm
+  have e_stream : ∀ i g, streamSend a' (proj ((entries inc.log).take i)) g =
+      streamSend inc.agreed (proj ((entries inc.log).take i)) g := fun i g =>
+    (TcpLayerTopAgreedSameUserCommon.streamSend_same _ _
+      (TcpLayerTopAgreedSameRttFns.same_take hS' i) g).symm
+  have e_retr : ∀ k g y, retransmits a' (proj ((entries inc.log).take k)) g y =
+      retransmits inc.agreed (proj ((entries inc.log).take k)) g y := fun k g y =>
+    (TcpLayerTopAgreedSameRttFns.retransmits_same _ _
+      (TcpLayerTopAgreedSameRttFns.same_take hS' k) g y).symm
+  have e_rto : rtoAfter tcpEndpointConfig.rto a' (entries inc.log) =
+      rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) :=
+    (TcpLayerTopAgreedSameRttFns.rtoAfter_same (p := tcpEndpointConfig.rto) (h := hS')).symm
+  have e_snd : sndState a' inc.proto = sndState inc.agreed inc.proto :=
+    (TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _ hS).symm
+  have e_trp : ∀ y, timerResentPosition a' (entries inc.log) y =
+      timerResentPosition inc.agreed (entries inc.log) y := fun y =>
+    (timerResentPosition_same _ _ hS' y).symm
+  have hl : ({ inc with agreed := a' } : Inc Msg).log = inc.log := rfl
+  have hp : ({ inc with agreed := a' } : Inc Msg).proto = inc.proto := rfl
+  refine
+    { newreno_sync := by simpa only [hl, hp, e_nr] using old.newreno_sync
+      limited_sync := by simpa only [hl, hp, e_est, e_le, e_dup, e_lim] using old.limited_sync
+      retrans_origin_sync := by simpa only [hl, hp, e_pos, e_stall, e_to] using old.retrans_origin_sync
+      rto_sync := by simpa only [hl, hp, e_rp] using old.rto_sync
+      handoff_sync := by simpa only [hl, hp, e_def, e_pos, e_to] using old.handoff_sync
+      syn_resent_timeout := old.syn_resent_timeout
+      karn_before := by
+        have o := old.karn_before; unfold KarnBefore at o ⊢
+        simpa only [hl, hp, e_once, e_stream, e_retr] using o
+      rto_est_sync := by have o := old.rto_est_sync; unfold RtoEst at o ⊢; simpa only [hl, hp, e_rto] using o
+      last_send_sync := old.last_send_sync
+      karn_after := by
+        have o := old.karn_after; unfold KarnAfter at o ⊢
+        simpa only [hl, hp, e_once, e_stream] using o
+      deferred_origin := fun four => ?_
+      una_since_far := old.una_since_far
+      flight_cover := by have o := old.flight_cover; unfold FlightCover at o ⊢; simpa only [hl, hp, e_stream] using o
+      resent_sync := by
+        have o := old.resent_sync; unfold ResentSync ResentRange at o ⊢
+        simpa only [hl, hp, e_snd, e_trp] using o }
+  have d := old.deferred_origin four
+  refine
+    { unheld_deferred := d.unheld_deferred
+      flight_no_handoff := d.flight_no_handoff
+      non_live_no_handoff := d.non_live_no_handoff
+      fin_acked_no_handoff := d.fin_acked_no_handoff
+      syn_prefix_sync := fun pre hpre o ho => ?_
+      idle_probe_sync := by simpa only [hl, hp, e_def] using d.idle_probe_sync }
+  have hp := TcpLayerTopAgreedSameRttFns.same_proj_prefix hpre hS'
+  change deferredRtoOrigin a' pre = some o at ho
+  change o.syn = !(sndState a' (proj pre)).synAcked
+  rw [← TcpLayerTopAgreedSameUserTimers.deferredRtoOrigin_same _ _ hp] at ho
+  rw [← TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _ hp]
+  exact d.syn_prefix_sync pre hpre o ho
+
+/-! ## Across the crossing SYN,ACK -/
+
+/-- **`RowRecovery` across the crossing SYN,ACK.** The arrival is answered, not
+processed; the agreed options it completes read the log alike (`Same`); the row it
+leaves keeps every part the record reads, its Karn marker read only with Timestamps
+still off (`RowFacts.ts_off`). -/
+theorem rowRecovery_crossing
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {lwB : PoolProofs.Lawful bR bM}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
+    {eff : U64} {k : Took}
+    (old : RowRecovery row inc) (hS : Same inc.agreed a' inc.proto)
+    (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k) :
+    RowRecovery (finalRow row eff k) (crossingInc inc a' x m) := by
+  have r2 := TcpLayerTopRowsInvPlusArriveSynRecv.rowRecovery_synRecv_nonProc (inc' := crossingInc inc a' x m)
+    eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS) hne rfl
+    (crossingInc_entries inc a' x m)
+  refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    (by simp) (by simp) id rfl ?_ id id ?_
+    (fun d => ⟨d.1, d.2, d.3, d.4, d.5, d.6⟩) id id rfl
+  · intro h hf hoff hact
+    by_cases ton : TsOn row x
+    · have := (RF.ts_on ton).1
+      change k.st = .Off at hoff
+      rw [this] at hoff; cases hoff
+    · obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_off ton
+      exact h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
+        (by change k.kact = true at hact; rw [hk] at hact; exact hact)
+  · intro h hf hoff hact
+    by_cases ton : TsOn row x
+    · have := (RF.ts_on ton).1
+      change k.st = .Off at hoff
+      rw [this] at hoff; cases hoff
+    · obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_off ton
+      exact h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
+        (by change k.kact = true at hact; rw [hk] at hact; exact hact)
+
+/-- **The path and SACK records across the crossing SYN,ACK.** The row keeps its learned
+path, its network and its scoreboard; the SMSS loses the 12 option octets exactly when
+Timestamps turn on (`RowFacts.ts_on`), which the floor of the path covers; the log gains a
+non-processed arrival, which keeps the path limit and the SACK history, and the agreed
+options read the history alike (`Same`). -/
+theorem pathSack_crossing
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
+    {eff : U64} {k : Took}
+    (path : TcpLayerTopRowPath.RowPathCong row inc) (sack : TcpLayerTopRowSack.RowSackCong lwE row inc)
+    (hS : Same inc.agreed a' inc.proto) (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k) :
+    TcpLayerTopRowPath.RowPathCong (finalRow row eff k) (crossingInc inc a' x m) ∧
+      TcpLayerTopRowSack.RowSackCong lwE (finalRow row eff k) (crossingInc inc a' x m) := by
+  refine ⟨path.of_mss (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_, sack.of_same_hist id rfl ?_ rfl
+    (Nat.le_refl _) rfl⟩
+  · intro four live far
+    have old := path.mss_path four live far
+    have floor := path.path_floor four live
+    change k.cmss.val + TcpLayerTopRowPath.rowOptions (finalRow row eff k) ≤ row.send_cold.path_mss.val
+    unfold TcpLayerTopRowPath.rowOptions at old ⊢
+    change k.cmss.val + (match k.st with | .On => 12 | .Off => 0) ≤ row.send_cold.path_mss.val
+    by_cases ton : TsOn row x
+    · obtain ⟨hst, -, -, -, hcm, -⟩ := RF.ts_on ton
+      rw [hst, hcm]
+      dsimp only
+      omega
+    · obtain ⟨hst, -, -, -, -, hcm⟩ := RF.ts_off ton
+      rw [hst, hcm]
+      exact old
+  · intro cfg
+    rw [crossingInc_proto]
+    exact TcpLayerTopRowPath.pathLimit_append_quiet cfg inc.proto [.received x]
+      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
+  · intro _
+    have hS' : Same inc.agreed a' (proj (entries inc.log)) := hS
+    change sackedBlocksSinceRto a' (entries (crossingInc inc a' x m).log) = _
+    rw [crossingInc_entries, TcpLayerTopRowSack.sackedBlocks_append a' _ _
+      (fun e he t => by rw [List.mem_singleton] at he; subst he; exact nofun)
+      (fun e he x' m' hx => by
+        rw [List.mem_singleton] at he; subst he; cases hx; exact hne)]
+    exact (TcpLayerTopAgreedSameRttFns.sackedBlocksSinceRto_same (h := hS')).symm
+
+end TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing

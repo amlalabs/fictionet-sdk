@@ -69,11 +69,8 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 
 /-! ## Section 5: Six-branch sent `SYN-RECEIVED` and unsent `SYN-RECEIVED` due-tick dispatchers over `TcpTopInvPlus` -/
 
-/-- **Carried six-branch Phase 4 due-tick dispatch for sent `SYN-RECEIVED` rows:**
-preserves `RowsInvPlus` (`RecordsInv`) and `TcpTopInvPlus` across all six reachable
-branches of `Tcp.tick_row_for_take` on a clock-stepped host `s0` holding a sent
-`SYN-RECEIVED` row with a due timer at `eff = s0.clock`. -/
-theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
+/-- `synRecv_due_tick_plus`, with the state each R2 branch leaves the row in. -/
+theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -106,7 +103,16 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
       DueInv mem laws after cs' (l ++ events) ∧
       (tcpHostForm config.receive_bytes key).At eff.val events ∧
       OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val ∧
-      SynRecvDueTickOutcome row eff closed current := by
+      SynRecvDueTickOutcome row eff closed current ∧
+      -- the R2 branches (2, 3, 4): which state the row is left in
+      (¬ ((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+          TcpLayerTopTimersTickRow.idleUtAtFar row eff) ∧
+        (row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
+        RtoR2Hit row eff →
+        current.state = .Closed ∨
+        (current.state = .TimeWait ∧ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true)) ∨
+        (current.state = .Listen ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
+          row.opened = conn.Opened.Passive)) := by
   subst hclk
   have hRows := hRowsPlus.1
   have hRec := hRowsPlus.2
@@ -149,7 +155,7 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
         ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
-      ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstClosed⟩
+      ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstClosed, fun r2 => absurd hidle r2.1⟩
   · have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
       ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x)⟩
     by_cases hret : row.timers.retransmit.val ≤ s0.clock.val ∧
@@ -254,7 +260,8 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
                 ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
             exact ⟨false, after, row1, events, cs', htick, frame, currentSlot, hplus', reads',
               ⟨rows', hrec'⟩, nb', due', atNow, onTime',
-              .timeWait row1 htw hnowEq hnotTwDue hrtoFar hutFar hends hnotWake hnotFar⟩
+              .timeWait row1 htw hnowEq hnotTwDue hrtoFar hutFar hends hnotWake hnotFar,
+              fun _ => Or.inr (Or.inl ⟨htw, hsaved⟩)⟩
           · have hclosedT : closed = true := closedIff.mpr hcl
             subst hclosedT
             have hrec' : RecordsInv laws after cs' :=
@@ -264,7 +271,7 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
                 ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
             exact ⟨true, after, row1, events, cs', htick, frame, currentSlot, hplus', reads',
-              ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed row1 hcl⟩
+              ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed row1 hcl, fun _ => Or.inl hcl⟩
         · by_cases hpassive : row.opened = conn.Opened.Passive
           · -- Branch 3: R2 passive return to LISTEN (keeps `.Listen` or closes on conflict).
             obtain ⟨out, events, kept, atNow, _, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
@@ -289,7 +296,7 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
                 ⟨kept.kept, kept.clock_inv, kept.host_queue,
                   ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
               exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
-                ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hclSt⟩
+                ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hclSt, fun _ => Or.inl hclSt⟩
             | false =>
               rw [hcl] at htick
               have hcurEq : cur = row1 := hkeep hcl
@@ -337,7 +344,8 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
                   ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
               exact ⟨false, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
                 ⟨rows', hrec'⟩, nb', due', atNow, onTime',
-                .listen cur hlis hnowEq hwakeFar hportEq hboundEq hpassive hnotTwRow⟩
+                .listen cur hlis hnowEq hwakeFar hportEq hboundEq hpassive hnotTwRow,
+                fun _ => Or.inr (Or.inr ⟨hlis, hsaved, hpassive⟩)⟩
           · -- Branch 4: R2 active abort (`closed = true`).
             have hnsr : ¬ (row.state = .SynReceived ∧
                 ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
@@ -365,7 +373,7 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
                 ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
             exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
-              ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstCl⟩
+              ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstCl, fun _ => Or.inl hstCl⟩
       · -- Branch 5: RTO backoff (stays `.SynReceived`).
         have hbranch : TickRtoBackoff row s0.clock :=
           ⟨hnotTw, ⟨hwake.1, hwake.2⟩, hnoIdle, hret, houtstanding, hr2⟩
@@ -599,7 +607,8 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
             ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
         exact ⟨false, installed, row1, evs, records, hselectedTick, hframe, currentSlot,
           hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime',
-          .synRecv row1 hstSr hnowEq hsent1 hendsEq hnotWake hnotFar⟩
+          .synRecv row1 hstSr hnowEq hsent1 hendsEq hnotWake hnotFar,
+          fun r2 => absurd r2.2.2 hr2⟩
     · -- Branch 6: Calm tick (stays `.SynReceived`, logs `[]`).
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm
           { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
@@ -677,7 +686,8 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
         recordsInv_of_tickFrame hRec frame hslot currentSlot (fun _ _ => rfl)
           (fun old => by
             rw [recordId_of_generation hgenEq]
-            exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail)
+            exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail
+              (by split at hpers_s <;> simp [hpers_s]))
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by
@@ -728,7 +738,51 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
         by simpa only [List.append_nil] using due',
         fun _ h0 => absurd h0 List.not_mem_nil,
         fun hr => by simpa only [List.append_nil] using hr,
-        .synRecv row1 hstSr hnowEq hsent1 hendsEq hnotWake hnotFar⟩
+        .synRecv row1 hstSr hnowEq hsent1 hendsEq hnotWake hnotFar,
+        fun r2 => absurd r2.2.1 hret⟩
+
+/-- **Carried six-branch Phase 4 due-tick dispatch for sent `SYN-RECEIVED` rows:**
+preserves `RowsInvPlus` (`RecordsInv`) and `TcpTopInvPlus` across all six reachable
+branches of `Tcp.tick_row_for_take` on a clock-stepped host `s0` holding a sent
+`SYN-RECEIVED` row with a due timer at `eff = s0.clock`. -/
+theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
+    (hRel : TcpTopRel mem laws config key s0 l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRowsPlus : RowsInvPlus mem laws config key s0 cs l)
+    (hNB : NotBeforeInv mem laws s0 cs l)
+    (hDue : DueInv mem laws s0 cs l)
+    (hclk : s0.clock = eff)
+    (hslot : SlotSome mem s0 slot row)
+    (hsr : row.state = .SynReceived)
+    (hsent : row.send.iss.val < row.send.max.val)
+    (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff)
+    (_hsavedTwRec : row.reopen.from_tw = true → ∀ sv pre prev inc,
+      row.reopen.saved = some sv →
+      cs (slotRecordId slot row) = pre ++ [prev, inc] →
+      SavedTwRecords sv prev row.now.val) :
+    ∃ closed after current events cs',
+      Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
+      TickFrame mem s0 after slot ∧
+      SlotSome mem after slot current ∧
+      TcpTopInvPlus mem laws config key after (l ++ events) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ events)) cs' ∧
+      RowsInvPlus mem laws config key after cs' (l ++ events) ∧
+      NotBeforeInv mem laws after cs' (l ++ events) ∧
+      DueInv mem laws after cs' (l ++ events) ∧
+      (tcpHostForm config.receive_bytes key).At eff.val events ∧
+      OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val ∧
+      SynRecvDueTickOutcome row eff closed current := by
+  obtain ⟨closed, after, current, events, cs', t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, _⟩ :=
+    synRecv_due_tick_plus_branch hRel hR hRowsPlus hNB hDue hclk hslot hsr hsent hwake hinputs
+      _hsavedTwRec
+  exact ⟨closed, after, current, events, cs', t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11⟩
 
 #print axioms synRecv_due_tick_plus
 

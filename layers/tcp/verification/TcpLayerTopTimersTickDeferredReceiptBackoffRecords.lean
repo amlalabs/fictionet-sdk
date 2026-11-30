@@ -259,7 +259,7 @@ theorem deferred_backoff_rowRecords
   · -- `RowReads row1 inc'`: the receipt changes the timers, the RTT, what the row owes and the
     -- ECN hold and reduction, and appends timer entries.
     refine TcpLayerTopRowReads.RowReads.frame hrd0 waitingChangedParts (waiting_parts_same hwf hle)
-      [.ecnHold, .reducedUntil]
+      [.ecnHold, .reducedUntil, .persist]
       (by
         intro p hp
         cases p
