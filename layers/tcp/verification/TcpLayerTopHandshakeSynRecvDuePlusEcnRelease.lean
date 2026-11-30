@@ -345,6 +345,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (by rw [hsend]) (by rw [hsend]) hisn1 hop1 (by rw [hreopen])
     case syn_recv_fresh =>
       have hold := old.2.1.syn_recv_fresh
+      have hisn1 : row1.isn = row.isn := by
+        rw [hrow1, hr2]
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       exact TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow
           (congrArg (·.prev_loss_end) hsendCold)
           (by
@@ -352,6 +357,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
             rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
             · rfl
             · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+          (by rw [hsend]) (by rw [hsend]) hisn1
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_idle
           (by rw [hsend]; exact Nat.le_of_not_lt hbr.2.2.2.2.1)

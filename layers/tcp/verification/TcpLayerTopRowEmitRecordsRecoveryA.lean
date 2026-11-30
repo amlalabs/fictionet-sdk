@@ -1,10 +1,10 @@
 import TcpLayerTopRowEmitRecordsReads
 
-/-! # TcpLayerTopRowEmitRecordsRecoveryA: `flight_cover` of the changed row across a row emit
+/-! # TcpLayerTopRowEmitRecordsRecoveryA: `newreno_sync` and `flight_cover` of the changed row across a row emit
 
-`RowRecovery.flight_cover` of the row a `Layer.emit` changed, against its log with the send
+`RowRecovery.newreno_sync` and `RowRecovery.flight_cover` of the row a `Layer.emit` changed, against its log with the send
 appended, from the old row's records and the facts of the emit (`EmitRecCtx`), through the send
-frames of `TcpLayerTopRowRecovery` (`flightCover_sent`, `flightCover_of`), with the native fact
+frames of `TcpLayerTopRowRecovery` (`newreno_sync_sent`, `flightCover_sent`, `flightCover_of`), with the native fact
 that `Conn::sent` raises `largest_flight_segment` to the segment's text (`sent_largest`). -/
 
 open Aeneas Aeneas.Std Result
@@ -299,6 +299,129 @@ private theorem emit_syn_unacked_state (C : EmitRecCtx mem laws config key s' s'
       row.state = .Closing :=
   (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot C.hfour).2 hui
 
+/-- **NewReno's `recover` on a row whose SYN has not gone** (SND.MAX = ISS): it is the ISS.
+SYN-SENT has it (`SynSentFresh.recover_iss`), a seated SYN-RECEIVED row too (`SynRecvCong.recover_unsent`); a FIN-WAIT-1 or CLOSING row has sent its FIN, so
+SND.MAX is past ISS. -/
+private theorem emit_recover_unsent (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (hmi : row.send.max = row.send.iss) :
+    row.congestion.recover = row.send.iss := by
+  have hR := emit_old_reads C
+  obtain ⟨hiu, hun, hnm, _, _⟩ := emit_send_wf C
+  have hmiv : row.send.max.val = row.send.iss.val := congrArg (·.val) hmi
+  have hui : row.send.una = row.send.iss := by
+    apply UScalar.eq_of_val_eq
+    change row.incarnation.send.una.val = row.incarnation.send.iss.val
+    change row.incarnation.send.max.val = row.incarnation.send.iss.val at hmiv
+    change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at hiu
+    have : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
+    ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+  rcases emit_syn_unacked_state C hui with st | st | st | st
+  · exact (hR.syn_sent st).recover_iss
+  · exact (hR.syn_recv_fresh st).recover_unsent hmi (fun hd => C.ready.syn_seated ⟨hd, Or.inr st, hmi⟩)
+  all_goals
+    exfalso
+    have hcl : row.state = .FinWait1 ∨ row.state = .Closing := by
+      first | exact Or.inl st | exact Or.inr st
+    have hne : row.send.fin ≠ conn.Fin.None := by
+      rcases hcl with e | e
+      · exact C.hrm0.fin_in_closing (Or.inl e)
+      · exact C.hrm0.fin_in_closing (Or.inr (Or.inr (Or.inl e)))
+    have hnq : row.send.fin ≠ conn.Fin.Queued := C.hrm0.syn_unacked_fin_sent C.hfour hui hcl
+    cases hf : row.send.fin with
+    | None => exact hne hf
+    | Queued => exact hnq hf
+    | Sent at0 =>
+      have := hR.fin_past_iss C.hfour at0 hf
+      ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+
+theorem emit_newreno_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (h : RowRecovery row inc) :
+    HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
+      (∀ e, newRenoRecoveryEnd (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+          (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = some e →
+        e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
+        row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
+        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+      (newRenoRecoveryEnd (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
+          (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = none →
+        row'.congestion.recover.val + 1 < row'.send.una.val) := by
+  have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
+      entries inc.log ++ .sent tx more :: [] := by rw [appendOwn_entries]; rfl
+  have htxseg : tx.seg = seg := by rw [C.htx]
+  have hu : row'.send.una = row.send.una := C.hcur.una
+  have hiss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
+  have hcong : row'.congestion = row.congestion := C.hpost.congestion_eq
+  have hm := C.hcur.max_val
+  obtain ⟨hiu, hun, hnm, _, _⟩ := emit_send_wf C
+  have hum : row.send.una.val ≤ row.send.max.val := C.ready.una_max
+  have hmax_ge : row.send.max.val ≤ row'.send.max.val := by
+    show row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
+    rw [hm]; exact Nat.le_max_right _ _
+  have hend := emit_end_val C
+  -- the SYN bit and its facts when our SYN has not gone
+  have unsentFacts : row.send.max.val = row.send.iss.val →
+      s'.built.plan.flags.val.testBit 1 = true := by
+    intro hmi
+    have hnx : row.send.next = row.send.iss := by
+      apply UScalar.eq_of_val_eq
+      change row.incarnation.send.next.val = row.incarnation.send.iss.val
+      have : row.incarnation.send.iss.val ≤ row.incarnation.send.next.val := C.ready.iss_next
+      change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at hnm
+      change row.incarnation.send.max.val = row.incarnation.send.iss.val at hmi
+      ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+    have hmx : row.send.max = row.send.iss := UScalar.eq_of_val_eq hmi
+    have hui : row.send.una = row.send.iss := by
+      apply UScalar.eq_of_val_eq
+      change row.incarnation.send.una.val = row.incarnation.send.iss.val
+      change row.incarnation.send.max.val = row.incarnation.send.iss.val at hmi
+      change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at hiu
+      change row.incarnation.send.una.val ≤ row.incarnation.send.max.val at hum
+      ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+    have ntw : row.state ≠ .TimeWait := by
+      rcases emit_syn_unacked_state C hui with st | st | st | st <;> rw [st] <;> (intro e; cases e)
+    exact C.ready.unsent_syn hnx hmx ntw
+  apply TcpLayerTopRowRecovery.newreno_sync_sent (x := tx) (m := more) (es := []) h
+    (fun _ => C.hfour) (fun _ => hu) (fun _ => hmax_ge)
+    (fun _ => congrArg congestion.Congestion.recover hcong)
+  · -- `pre`
+    by_cases hlt : row.send.iss.val < row.send.max.val
+    · exact Or.inl hlt
+    · right
+      have hmi : row.send.max.val = row.send.iss.val := by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+      obtain ⟨hnil, _⟩ := C.hrm0.unsent_syn_no_syns C.hfour hmi
+      refine ⟨TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _ hnil, ?_⟩
+      have hb := unsentFacts hmi
+      rw [htxseg]
+      unfold Segment.isSyn
+      rw [C.hsyn, hb]
+  · -- `firstSyn`
+    intro hnone hsynx
+    have hmi : row.send.max.val = row.send.iss.val := by
+      by_contra hne
+      have hlt : row.send.iss.val < row.send.max.val := by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+      obtain ⟨hi, _⟩ := C.hrm0.snd_sync C.hfour hlt
+      change (sndState inc.agreed inc.proto).iss = none at hnone
+      rw [hi] at hnone
+      cases hnone
+    have hb1 := unsentFacts hmi
+    obtain ⟨hseqI, htext0, hb0⟩ := C.hplan.1.syn_at_iss hb1
+    have hrec : row'.congestion.recover = row.send.iss := by
+      rw [hcong]; exact emit_recover_unsent C (UScalar.eq_of_val_eq hmi)
+    have hseqv : s'.built.plan.seq.val = row.send.iss.val := congrArg (·.val) hseqI
+    have htextv : s'.built.plan.text.val = 0 := by rw [htext0]; rfl
+    rw [hb1, hb0] at hend
+    simp only [↓reduceIte, Bool.false_eq_true] at hend
+    have hrv : row'.congestion.recover.val = row.send.iss.val := congrArg (·.val) hrec
+    have hmax' : row'.send.max.val = max end1.val row.send.max.val := hm
+    refine ⟨?_, ?_, ?_⟩
+    · rw [htxseg, C.hseq, hrv, hseqv, UInt32.ofNat_add]
+      rfl
+    · rw [hrv, hu]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+    · rw [hrv, hmax']; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+  · rfl
+  · rw [hent]
+  · intro e he; cases he
+
 /-! ## `flight_cover` -/
 
 /-- A FIN already sent goes again at the same position: an emit keeps `Fin.Sent`. -/
@@ -486,6 +609,7 @@ theorem emit_flight_cover (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
 
 end Emit
 
+#print axioms emit_newreno_sync
 #print axioms emit_flight_cover
 
 end TcpLayerTopRowEmitRecords
