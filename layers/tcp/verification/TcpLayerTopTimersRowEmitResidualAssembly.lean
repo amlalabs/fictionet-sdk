@@ -338,7 +338,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       · have := hend_le ht; omega
   have hseq_ge : row.incarnation.send.una.val ≤ s'.built.plan.seq.val ∨
       s'.built.plan.seq.val + 1 = row.incarnation.send.una.val :=
-    hplanF.2.2.2 (runsLaw laws) f_iss_una f_una_nxt ready.next_max
+    hplanF.2.2.2.1 (runsLaw laws) f_iss_una f_una_nxt ready.next_max
   have hfin_cur2 : seg.header.flags.fin = true →
       row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
       (s'.built.plan.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
@@ -558,7 +558,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
         hack_iff) hecn hsyn_sack hsss hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
-      hplanF.2 hreads.iss_guard hreads.fin_past_iss
+      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hreads.iss_guard hreads.fin_past_iss
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
       hmin.touched_res
