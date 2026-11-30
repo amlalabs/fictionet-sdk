@@ -1264,7 +1264,8 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
   simp only [uncurry_apply_pair] at hgo
   have hself1 : self1.ecn = c.ecn ∧ self1.congestion = c.congestion ∧
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.send.fin = c.send.fin ∧
-      self1.agreed.ecn = c.agreed.ecn ∧ self1.cc.cubic = c.cc.cubic := by
+      self1.agreed.ecn = c.agreed.ecn ∧ self1.cc.cubic = c.cc.cubic ∧
+      self1.send.iss = c.send.iss := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
       obtain ⟨_, _, _, _, hrun, _, _, _, _⟩ :=
@@ -1276,10 +1277,10 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨s1EcnField, s1Cong, s1Una, s1Max, s1Fin, s1Ecn, s1Cubic⟩ := hself1
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨s1EcnField, s1Cong, s1Una, s1Max, s1Fin, s1Ecn, s1Cubic, s1Iss⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hb2 : e = .On ∧ b2 = true := by
     rw [show self1.incarnation.agreed.ecn = .On from s1Ecn.trans hon] at he
@@ -1303,13 +1304,16 @@ theorem accept_ack_ece_no_eceCut_congestion {B E : Type}
     rw [hon, ece_bit, hece]; rfl
   have hg : eceGuard c := by
     by_contra hng; exact hnc ⟨hbc, hng⟩
-  have hg1 : self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val ∨
+  have hg1 : self1.incarnation.send.una.val = self1.incarnation.send.iss.val ∨
+      self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd self1.incarnation.send).val ≤ self1.incarnation.ecn.reduced_until.val := by
-    change self1.send.una.val < self1.ecn.reduced_until.val ∨
+    change self1.send.una.val = self1.send.iss.val ∨ self1.send.una.val < self1.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd self1.send).val ≤ self1.ecn.reduced_until.val
-    rw [s1Una, s1EcnField, TcpLayerTier1.eceDataEnd_congr s1Fin s1Max]
+    rw [s1Una, s1Iss, s1EcnField, TcpLayerTier1.eceDataEnd_congr s1Fin s1Max]
     exact hg
-  have hs2eq : self1 = self2 := ((TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2).1 hg1).symm
+  have hs2eq : self1 = self2 := by
+    obtain ⟨rg, -, rsame⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2
+    exact (hg1.elim (fun e => rsame (UScalar.eq_of_val_eq e)) rg).symm
   subst hs2eq
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self1.incarnation.send.una < ack) && (ack <= self1.incarnation.send.max)) =

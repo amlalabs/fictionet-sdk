@@ -1098,7 +1098,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
          incarnation.ecn := c.incarnation.ecn, incarnation.cc := { c.incarnation.cc with cubic := c.incarnation.cc.cubic } } : conn.Conn B E) = c := rfl
   unfold arrive.Conn.handle_ece
   simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
-  by_cases hguard : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
+  by_cases hguard : (((c.incarnation.send.una = c.incarnation.send.iss) || (c.incarnation.send.una < c.incarnation.ecn.reduced_until)) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
   · refine ⟨c.incarnation.cold_mask, c.incarnation.timers, c.incarnation.congestion, c.incarnation.ecn, c.incarnation.cc.cubic, ?_,
       hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
       fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩⟩
@@ -1307,7 +1307,10 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
   have hnotg : ¬ (x.send.una.val < x.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) := by
     intro hg; apply hnoguard
-    simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
+    simp only [Bool.or_eq_true, decide_eq_true_eq]
+    rcases hg with hg | hg
+    · exact Or.inl (Or.inr hg)
+    · exact Or.inr hg
   obtain ⟨flight, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   split at h
   · rename_i hle
@@ -1349,7 +1352,30 @@ theorem handle_ece_guard_same {iR : core.convert.AsRef B (Slice U8)}
   split at h
   · exact (TcpLayerArrive.ok_inj h).symm
   rename_i hnoguard
-  exact absurd (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg) hnoguard
+  exact absurd (by
+    simp only [Bool.or_eq_true, decide_eq_true_eq]
+    rcases hg with hg | hg
+    · exact Or.inl (Or.inr hg)
+    · exact Or.inr hg) hnoguard
+
+/-- `handle_ece` while our SYN is unacknowledged (SND.UNA = ISS) returns at its guard and
+leaves the row as it was: nothing we sent before then was ECN-Capable (RFC 3168 section
+6.1.1), so ECN-Echo reports nothing about our data (arrive.rs `handle_ece`, its
+`syn_unacked` guard). -/
+theorem handle_ece_syn_unacked {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d)
+    (hui : x.send.una = x.send.iss) :
+    d = x := by
+  unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
+  split at h
+  · exact (TcpLayerArrive.ok_inj h).symm
+  rename_i hnoguard
+  exact absurd (by
+    simp only [Bool.or_eq_true, decide_eq_true_eq]
+    exact Or.inl (Or.inl hui)) hnoguard
 
 /-- `handle_ece` moves the retransmission deadline only on a cut at one segment, and
 there it sets the RFC 3168 section 6.1.2 hold (arrive.rs `handle_ece`: `timer_hold = true`
@@ -1412,10 +1438,15 @@ theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
     · have off : x.ecn.timer_hold = false := Bool.eq_false_iff.mpr previous
       rcases (handle_ece_hold run).2.2 held with already | ⟨outside, small⟩
       · exact (previous already).elim
-      · obtain ⟨_, cut⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
+      · obtain ⟨_, cut, same⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
         have lower : x.ecn.reduced_until.val ≤ x.send.una.val := by omega
         have upper : x.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd x.send).val := by omega
-        obtain ⟨_, rto, rtoRun, set, _⟩ := (cut lower upper).2.2.1 small
+        have hne : x.incarnation.send.una ≠ x.incarnation.send.iss := fun hi => by
+          have hd := same hi
+          rw [hd] at held
+          rw [held] at off
+          cases off
+        obtain ⟨_, rto, rtoRun, set, _⟩ := (cut hne lower upper).2.2.1 small
         rw [TcpLayerTopCloseSpec.rto_ms_spec] at rtoRun
         obtain rfl := TcpLayerArrive.ok_inj rtoRun
         have deadline := (set (Or.inl ⟨oldFar, off⟩)).1

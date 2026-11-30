@@ -1587,7 +1587,9 @@ sequence number but no data. When the prior reduction is still outstanding
 or there is no new data beyond the marker, the connection is unchanged.
 Otherwise set CWR and advance the marker to the data end. At the minimum
 window, hold the retransmit timer. Above it, reduce the congestion window
-and threshold according to Reno or CUBIC. -/
+and threshold according to Reno or CUBIC. While our SYN is unacknowledged
+(SND.UNA = ISS) nothing we sent was ECN-Capable (§6.1.1), so the connection
+is unchanged. -/
 theorem handle_ece_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
@@ -1596,7 +1598,8 @@ theorem handle_ece_rfc
       | .Sent _ => core.num.U64.saturating_sub c.incarnation.send.max 1#u64
       | _ => c.incarnation.send.max
     ((c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ dataEnd.val ≤ c.incarnation.ecn.reduced_until.val) → c' = c) ∧
-    (c.incarnation.ecn.reduced_until.val ≤ c.incarnation.send.una.val → c.incarnation.ecn.reduced_until.val < dataEnd.val →
+    (c.incarnation.send.una ≠ c.incarnation.send.iss →
+      c.incarnation.ecn.reduced_until.val ≤ c.incarnation.send.una.val → c.incarnation.ecn.reduced_until.val < dataEnd.val →
       c'.incarnation.ecn.cwr_owed = true ∧
       c'.incarnation.ecn.reduced_until = dataEnd ∧
       (c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val →
@@ -1625,25 +1628,36 @@ theorem handle_ece_rfc
             (c'.incarnation.cc.cubic.cwnd_prior.val : ℝ) = s_rfc.cwndPrior ∧
             (c'.incarnation.congestion.cwnd.val : ℝ) ≤ s_rfc.cwnd ∧
             (c'.incarnation.congestion.ssthresh.val : ℝ) ≤ s_rfc.ssthresh ∧
-            c'.incarnation.cc.cubic.epoch_active = false))) := by
+            c'.incarnation.cc.cubic.epoch_active = false))) ∧
+    (c.incarnation.send.una = c.incarnation.send.iss → c' = c) := by
   unfold arrive.Conn.handle_ece at h
   rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rename_i hguard
-    have hgp : c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq] at hguard
-      exact hguard
-    refine ⟨fun _ => (ok_inj h).symm, fun h1 h2 => ?_⟩
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at hguard
+    refine ⟨fun _ => (ok_inj h).symm, fun hne h1 h2 => ?_, fun _ => (ok_inj h).symm⟩
     change c.incarnation.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd c.incarnation.send).val at h2
-    omega
+    rcases hguard with (hi | hl) | hd
+    · exact absurd hi hne
+    · have hl' : c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val := hl
+      omega
+    · have hd' : (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val := hd
+      omega
   · rename_i hnoguard
     have hnotg : ¬ (c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val) := by
       intro hg; apply hnoguard
-      simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
+      simp only [Bool.or_eq_true, decide_eq_true_eq]
+      rcases hg with hg | hg
+      · exact Or.inl (Or.inr hg)
+      · exact Or.inr hg
+    have hnoiss : c.incarnation.send.una ≠ c.incarnation.send.iss := by
+      intro hi; apply hnoguard
+      simp only [Bool.or_eq_true, decide_eq_true_eq]
+      exact Or.inl (Or.inl hi)
     obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
     unfold congestion.flight at hflight
     have hfv := sub0_val hflight
-    refine ⟨fun hg => absurd hg hnotg, fun _ _ => ?_⟩
+    refine ⟨fun hg => absurd hg hnotg, fun _ _ _ => ?_, fun hi => absurd hi hnoiss⟩
     split at h
     · rename_i hcwnd_le
       have hcwnd_lev : c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val := hcwnd_le
