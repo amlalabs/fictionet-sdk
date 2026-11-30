@@ -32,7 +32,8 @@ open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopRowsInvPlus (RowRecords)
-open TcpLayerTopDataArriveQuietResidual (OtherGoKeptStepOf other_go_procOut_of_procRowOk)
+open TcpLayerTopDataArriveQuietResidual (OtherGoKeptStepOf other_go_procOut_of_procRowOk
+  KeptJoinFw1QuietSlice OtherGoKeptJoinFw1QuietStep)
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)
@@ -60,17 +61,6 @@ namespace TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- The FIN-WAIT-1 quiet ACK (SEG.ACK at or below SND.UNA, past our SYN) on a row with a retained
-FIN whose in-order text reaches the FIN's backing run, the ACK check keeping recovery, with or
-without an ECN-Echo cut, URG set or clear (RFC 9293 section 3.10.7.4, sixth check, then the eighth). -/
-abbrev KeptJoinFw1QuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
-    (ack : U64) : Prop :=
-  c.state = .FinWait1 ∧
-    c.send.iss.val < c.send.una.val ∧ ¬ c.send.una.val < ack.val ∧
-    c2.congestion.recovery = c.congestion.recovery ∧
-    KeptJoinTextFw laws c arv sg
 
 /-- **The FIN-WAIT-1 quiet kept join moves the row to CLOSING**: the ACK check keeps FIN-WAIT-1
 (`TextAckKept`: SEG.ACK at or below SND.UNA leaves our FIN unacknowledged), our FIN is not past
@@ -606,7 +596,7 @@ theorem fw1_kept_quiet_procRowOk
 of the receive, from `kept_quiet_adv_reaction_ok`, `fw1_kept_quiet_procRowOk` and
 `other_go_procOut_of_procRowOk`: no queued position, the urgent report `urgentReport c c' sg`
 (RFC 9293 section 3.10.7.4, sixth check; none when URG is clear), the row in CLOSING. -/
-theorem otherGoKeptJoinFw1Quiet : OtherGoKeptStepOf @KeptJoinFw1QuietSlice := by
+theorem otherGoKeptJoinFw1Quiet : OtherGoKeptJoinFw1QuietStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
