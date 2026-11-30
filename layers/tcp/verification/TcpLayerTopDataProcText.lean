@@ -682,8 +682,8 @@ theorem arrive_urgent_stage_spec {B E : Type}
 
 #print axioms arrive_urgent_stage_spec
 
-/-- A segment without text, SYN or FIN on an ESTABLISHED row before the peer's
-FIN, at any SEG.SEQ: `arrive_text` runs only its urgent step (`note_urgent`
+/-- A segment without text, SYN or FIN on an ESTABLISHED, FIN-WAIT-1 or
+FIN-WAIT-2 row before the peer's FIN, at any SEG.SEQ: `arrive_text` runs only its urgent step (`note_urgent`
 when URG is set, the row itself when not). Nothing is taken, no ACK is owed
 (only a FIN ahead of RCV.NXT owes one) and the FIN steps do not run (RFC 9293
 section 3.10.7.4, seventh and eighth checks). -/
@@ -691,7 +691,7 @@ theorem arrive_text_empty_open_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hst : c.state = .Established) (hnofin_row : c.recv.fin = false)
+    (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) (hnofin_row : c.recv.fin = false)
     (hno_syn : (seg.flags &&& arrive.SYN) = 0#u8)
     (hno_fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (hwf_rx : RingWf lwB c.recv_buffer) (hnext_lt : c.recv.next.val < 2 ^ 62)
@@ -767,10 +767,10 @@ theorem arrive_text_empty_open_spec {B E : Type}
     · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair, hrec_id2, Bool.false_and,
         Bool.false_eq_true, hc1_lim]
   cases hst' : c.state with
-  | Established =>
+  | Established | FinWait1 | FinWait2 =>
     simp only [arrive.Conn.arrive_text, hst', bind_ok, uncurry_apply_pair]
     exact hstate_run _ hst'.symm
-  | _ => rw [hst'] at hst; cases hst
+  | _ => rw [hst'] at hst; rcases hst with h | h | h <;> cases h
 
 #print axioms arrive_text_empty_open_spec
 

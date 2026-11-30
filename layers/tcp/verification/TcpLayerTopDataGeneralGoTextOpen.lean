@@ -1,3 +1,4 @@
+import TcpLayerTopDataGeneralGoTakesText
 import TcpLayerTopDataGeneralGoTextRecv
 import TcpLayerTopDataGeneralClassifyRun
 import TcpLayerTopDataGeneralPredictedSpec
@@ -873,11 +874,11 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
   have closed := finalState.trans outputState
   have ack := (closes state).2.1
   obtain ⟨clockAfterText, rttAfterText, _, timerAfterText⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE state mask
+    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE (Or.inl state) mask
       (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
       (by rw [hr]; exact kept.1.trans kept.2.le) (by rw [hr]; exact edge) fit textInput
   have survives : output.timers.retransmit = input.timers.retransmit := by
-    rcases timerAfterText with same | ⟨reset, _⟩
+    rcases timerAfterText with same | ⟨_, reset, _⟩
     · exact same
     · rw [outputState] at reset
       cases reset
@@ -924,7 +925,7 @@ theorem advancing_ack_without_text {B E : Type}
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
       go liftAck advancing sent
   have same := TcpLayerTopDataGeneralPredictedSpec.arrive_text_empty_eq iR iM eR eM input sg bytes
-    state (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).1
+    (Or.inl state) (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).1
     (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).2.2.1
     (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).2.2.2.1
     (by rw [recv]; exact position) empty
@@ -1050,16 +1051,16 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       held.2 = input.recv_cold.early_fin.val := by
     rw [early, marker]
     exact backed
-  have staysOpen : output.state = .Established ∨
+  have staysOpen : output.state = input.state ∨
       TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE input sg textPosition :=
-    remains.imp (stateAfter.symm.trans ·) (by
+    remains.imp (fun h => (stateAfter.symm.trans h).trans state.symm) (by
       intro short
       unfold TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun at *
       rw [recv, buffer, early, marker]
       exact short)
   obtain ⟨stillOpen, pending, held, pointer, reports, textHost, _, preserved, textSound⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
-      state mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
+      (Or.inl state) mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
       (by rw [recv]; exact fresh) keptInput (by rw [recv]; exact edge)
       (by rw [recv]; exact lifted) textLifted (by rw [recv]; exact inOrder)
       (by rw [recv]; exact newText) noFin noUrg fit textRun staysOpen
@@ -1069,10 +1070,10 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     rw [held, reports]
   have fields := finalCold.trans (textFields.trans cold)
   have live : final.state ≠ .Closed := by
-    rw [stateAfter, stillOpen]
+    rw [stateAfter, stillOpen, state]
     intro impossible
     cases impossible
-  refine ⟨una, noReply, stateAfter.trans stillOpen, by rw [finalRecv]; exact pending,
+  refine ⟨una, noReply, (stateAfter.trans stillOpen).trans state, by rw [finalRecv]; exact pending,
     finalMarker.trans ((congrArg conn.RecvCold.early_fin held).trans marker), ?_, ?_, ?_,
     congrArg Prod.fst fields, by rw [finalRecv, pointer, recv], congrArg Prod.snd fields,
     (inputHost.trans textHost).trans finalHost, finalAck ack, finalOwes live ack, finalSound textSound,
@@ -1497,7 +1498,7 @@ theorem pending_fin_receive_queue {B E Secret : Type}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
-    (establishedRow : c.state = .Established)
+    (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (establishedHistory : established inc.agreed inc.proto = true)
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
@@ -1527,8 +1528,8 @@ theorem pending_fin_receive_queue {B E Secret : Type}
     RecvBufAt lwB final inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length ∧
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) := by
   intro queued x
-  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
+  have connected : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple establishedRow
+  have notSynSent : c.state ≠ .SynSent := by rcases establishedRow with e | e | e <;> rw [e] <;> intro h <;> cases h
   have markerPresent : (keptPeerFin c).isSome = true := by
     rw [keptPeerFin, ite_eq_left ⟨fresh, kept.1, kept.2⟩]
     rfl
@@ -1795,7 +1796,7 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
-    (establishedRow : c.state = .Established)
+    (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (runs : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
@@ -1813,8 +1814,8 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     needsAck inc.agreed inc.proto x = false ∧
     RecvBufAt lwB c inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length := by
-  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
+  have connected : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple establishedRow
+  have notSynSent : c.state ≠ .SynSent := by rcases establishedRow with e | e | e <;> rw [e] <;> intro h <;> cases h
   obtain ⟨old, state, next, done, oldMarker, peerFin, _, remainder, inQueue⟩ :=
     rowMatch.rcv_sync connected notSynSent
   rw [env.rcv] at state
@@ -1993,7 +1994,7 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
       [UInt32.ofNat c.recv_cold.early_fin.val]) (sample := sample)
     (a := inc.agreed) (p := inc.proto) verdict empty noSyn noFin
   obtain ⟨queueOk, sync, held, needs, -⟩ := retained_fin_queue_without_new_positions env rowMatch
-    established history fresh kept runs recv buffer early marker accepted noFin noPositions rfl
+    (Or.inl established) history fresh kept runs recv buffer early marker accepted noFin noPositions rfl
     (fun y => by
       show y ∈ _ ++ [_] ↔ _
       rw [List.mem_append, List.mem_singleton])

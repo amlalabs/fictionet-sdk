@@ -328,7 +328,7 @@ theorem take_text_inorder_eq {B E : Type}
     min64_of_le _ _ htrm, hcnt, hfr, hearly, hi15, hsl, hwr, uncurry_apply_pair, hnxt, htt]
   exact ⟨_, rfl⟩
 
-/-- `arrive_text` on an ESTABLISHED row for a segment at RCV.NXT with text and
+/-- `arrive_text` on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row for a segment at RCV.NXT with text and
 none of SYN, FIN or URG, when the window is open: `take_text`, then the reset
 past the sequence-space limit. -/
 theorem arrive_text_data_eq {B E : Type}
@@ -353,7 +353,7 @@ theorem arrive_text_data_eq {B E : Type}
     Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.true_and, decide_eq_true_eq, htpos,
     hw, hw0, htt, hfin, Bool.and_true]
 
-/-- `arrive_text` on an ESTABLISHED row for a segment at RCV.NXT with no text
+/-- `arrive_text` on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row for a segment at RCV.NXT with no text
 and none of SYN, FIN or URG (ECE and CWR may be set: `arrive_text` reads
 only SYN, FIN and URG of the flags), whatever the row's retained FIN: nothing
 but the reset past the sequence-space limit. -/
@@ -361,7 +361,7 @@ theorem arrive_text_empty_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hst : x.state = .Established)
+    (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2)
     (hsyn : arrive.has seg.flags arrive.SYN = ok false)
     (hfin : arrive.has seg.flags arrive.FIN = ok false)
     (hurg : arrive.has seg.flags arrive.URG = ok false)
@@ -371,11 +371,11 @@ theorem arrive_text_empty_eq {B E : Type}
       (if x.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM x else ok x) := by
   rcases x with ⟨⟨st⟩⟩
   simp only [conn.Conn.state, conn.Conn.recv] at hst hpos ⊢
-  subst hst
-  unfold arrive.Conn.arrive_text
-  simp only [bind_ok, uncurry_apply_pair, hpos, hsyn, lift, from_false, add_zero_ok, hurg,
-    Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.true_and, decide_eq_true_eq, htz,
-    hfin, Bool.and_true, Bool.and_false, decide_false, eq_self_iff_true, ite_true]
+  rcases hst with hst | hst | hst <;> subst hst <;>
+  · unfold arrive.Conn.arrive_text
+    simp only [bind_ok, uncurry_apply_pair, hpos, hsyn, lift, from_false, add_zero_ok, hurg,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.true_and, decide_eq_true_eq, htz,
+      hfin, Bool.and_true, Bool.and_false, decide_false, eq_self_iff_true, ite_true]
 
 /-! ## Owing a segment -/
 
