@@ -1328,13 +1328,28 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 .max()
                 .unwrap_or(0);
             // The data delivered to the receiver, and how far past the ISN
-            // it reaches with no hole.
+            // it reaches with no hole. A probe into a window the receiver
+            // last offered as zero, at its ACK, is no data it takes (RFC
+            // 9293 3.8.6.1; 12019325).
             let data: Vec<&Tcp> = segs
                 .iter()
-                .filter(|(_, d, sent, _, t)| {
-                    !*sent && *d == sender && mine(t) && !t.payload.is_empty()
+                .enumerate()
+                .filter(|(n, (_, d, sent, _, t))| {
+                    let probe = || {
+                        segs[..*n]
+                            .iter()
+                            .rev()
+                            .find(|(_, d2, sent2, _, u)| {
+                                *sent2
+                                    && *d2 != sender
+                                    && (u.dport, u.sport) == sp
+                                    && u.has(flag::ACK)
+                            })
+                            .is_some_and(|(.., u)| u.window == 0 && u.ack == t.seq)
+                    };
+                    !*sent && *d == sender && mine(t) && !t.payload.is_empty() && !probe()
                 })
-                .map(|(.., t)| t)
+                .map(|(_, (.., t))| t)
                 .collect();
             let mut ranges: Vec<(u32, u32)> = data
                 .iter()
@@ -2188,6 +2203,103 @@ mod tests {
             0,
             &[],
         ));
+        let found = rules(&s, &outcome(&s, events, log));
+        assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "the wire of one wrapped connection")]
+    fn a_probe_into_a_shut_window_is_no_data_a_wrap_stall_needs() {
+        // Round 12, 12019325 (ours>smol): the receiver's window was zero;
+        // the sender's one-octet probes (their TSval past 2^32) were
+        // answered with ACKs of zero window, as RFC 9293 3.8.6.1 has it;
+        // the octet is not data the receiver took.
+        let mut s = plain();
+        s.conns[0].extra.wrap[0] = Some(super::super::plan::Wrap {
+            seq_before: Some(1),
+            ts_before: None,
+        });
+        let isn = 0u32.wrapping_sub(1);
+        let log = EdgeLog {
+            shift: [(Some(7), None), (None, None)],
+            ..EdgeLog::default()
+        };
+        let a = flag::ACK;
+        let shut = |mut e: crate::monitor::Event| {
+            let t = super::super::frames::ETH + 20;
+            super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &[0, 0]);
+            e
+        };
+        let syn_ack = ev(
+            &s,
+            1,
+            Direction::In,
+            true,
+            5,
+            isn.wrapping_add(1),
+            flag::SYN | a,
+            0,
+            &[],
+        );
+        let events = vec![
+            ev(&s, 0, Direction::Out, true, isn, 0, flag::SYN, 0, &[]),
+            syn_ack,
+            shut(ev(
+                &s,
+                5,
+                Direction::In,
+                true,
+                6,
+                isn.wrapping_add(1),
+                a,
+                0,
+                &[],
+            )),
+            ev(
+                &s,
+                10,
+                Direction::Out,
+                true,
+                isn.wrapping_add(1),
+                6,
+                a,
+                1,
+                &[],
+            ),
+            ev(
+                &s,
+                11,
+                Direction::Out,
+                false,
+                isn.wrapping_add(1),
+                6,
+                a,
+                1,
+                &[],
+            ),
+            shut(ev(
+                &s,
+                11,
+                Direction::In,
+                true,
+                6,
+                isn.wrapping_add(1),
+                a,
+                0,
+                &[],
+            )),
+            ev(
+                &s,
+                20,
+                Direction::In,
+                true,
+                6,
+                isn.wrapping_add(1),
+                a,
+                0,
+                &[],
+            ),
+        ];
         let found = rules(&s, &outcome(&s, events, log));
         assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
     }
