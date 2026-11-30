@@ -2042,7 +2042,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
           (fun old => by
             rw [recordId_of_generation hgenEq]
             exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail
-            (by split at hpers_s <;> simp [hpers_s]))
+              (by split at hpers_s <;> simp [hpers_s]))
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by
