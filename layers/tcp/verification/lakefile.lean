@@ -2302,5 +2302,8 @@ lean_lib TcpLayerTopRowsInvPlusArriveMatched
 lean_lib TcpLayerTopRowEmitRecordsCtx
 
 @[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryB
+
+@[default_target]
 lean_lib TcpLayerTopRowEmitRecordsReads
 
