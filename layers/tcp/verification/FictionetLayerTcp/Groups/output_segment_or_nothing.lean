@@ -13,7 +13,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_Planned
-public import FictionetLayerTcp.Groups.output_Conn_plan_new_text
+public import FictionetLayerTcp.Groups.output_Conn_fits
 public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

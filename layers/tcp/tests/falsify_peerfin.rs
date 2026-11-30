@@ -41,9 +41,9 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    layout, lift_seq, runs_for, wire, Algorithm, Arenas, Bound, Config, Conn, Ecn, Ends, Fin,
-    Incarnation, Memory, Owed, Recovery, Run, Sack, State, Syns, Tcp, ACK, CWR, ECE, FIN, NO_RESET,
-    RESETS, SYN, URG,
+    ACK, Algorithm, Arenas, Bound, CWR, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Incarnation,
+    Memory, NO_RESET, Owed, RESETS, Recovery, Run, SYN, Sack, State, Syns, Tcp, URG, layout,
+    lift_seq, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, SackBlock, Summary};
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,11 +118,7 @@ impl Rng {
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
     fn below(&mut self, n: u64) -> u64 {
-        if n == 0 {
-            0
-        } else {
-            self.next() % n
-        }
+        if n == 0 { 0 } else { self.next() % n }
     }
     fn coin(&mut self) -> bool {
         self.next() & 1 == 1

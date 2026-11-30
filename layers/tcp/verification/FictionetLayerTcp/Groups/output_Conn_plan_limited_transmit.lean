@@ -12,8 +12,7 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Planned
-public import FictionetLayerTcp.Groups.output_Conn_sendable_counted
-public import FictionetLayerTcp.Groups.output_Conn_plan_new_text
+public import FictionetLayerTcp.Groups.output_Conn_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

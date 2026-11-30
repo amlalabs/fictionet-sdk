@@ -559,7 +559,7 @@ private theorem plan_text_le_1460 {B E : Type}
       output.Conn.plan_ecn_hold iR iM eR eM c1 unsent = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro c1 unsent hm h
-    unfold output.Conn.plan_ecn_hold at h
+    rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
     obtain ⟨m, hm_ok, h⟩ := bind_ok_inv h
     have hm_le := data_mss_cold_le iR iM eR eM c1 m hm_ok
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
@@ -579,14 +579,12 @@ private theorem plan_text_le_1460 {B E : Type}
         split at h
         · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h)
           have h0u : (0#u64).val = 0 := rfl; dsimp only; omega
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          exact htail_cold c1 unsent m ts_room _ (by omega) h
+        · exact htail_cold c1 unsent m ts_room false (by omega) (by rw [ite_eq_right Bool.false_ne_true]; exact h)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h)
         have h0u : (0#u64).val = 0 := rfl; dsimp only; omega
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        exact htail_cold c1 unsent m ts_room _ (by omega) h
+      · exact htail_cold c1 unsent m ts_room false (by omega) (by rw [ite_eq_right Bool.false_ne_true]; exact h)
   have hnew_tx : ∀ (c1 : conn.Conn B E) (unsent : U64) (counted : Bool),
       c1.incarnation.agreed.send_mss.val ≤ 1460 →
       output.Conn.plan_new_tx iR iM eR eM c1 unsent counted = ok (output.Planned.Segment pl) →
@@ -833,6 +831,18 @@ private theorem plan_text_le_1460 {B E : Type}
                 have htxt_le := min64_val htxt
                 rw [hte]; dsimp only at hm_le; omega
           · unfold output.Conn.plan_first at ho
+            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨m0, hm0_ok, ho⟩ := bind_ok_inv ho
+            split at ho
+            · rename_i hc
+              obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+              obtain rfl := Option.some.inj (ok_inj ho)
+              have hm_le := data_mss_le iR iM eR eM _ m0 hm0_ok
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+              have hpos : 0 < m0.val := hc.2
+              have h1 : (1#u64 : U64).val = 1 := rfl
+              dsimp only at hm_le ⊢; omega
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
@@ -1489,7 +1499,7 @@ private theorem tick_quiet_timers {B E : Type}
             | conn.State.Closing => ok (conn.State.Closing, false)
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6)
+          let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
             then ok seq.FAR else ok self2.incarnation.timers.persist
           let t ← conn.Timers.settle { self2.incarnation.timers with persist := i3, ack := i1 }
           ok { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok row1 →
@@ -2083,8 +2093,8 @@ private theorem tick_quiet_timers {B E : Type}
                   simp only [Bool.false_eq_true, Bool.false_and, ↓reduceIte] at hi3
                   obtain rfl := ok_inj hi3
                   exact absurd ((hnot_reached self2.incarnation.timers.persist hb5).2 hnow_lt) hi3_gt
-              have hcond_f : (((decide (i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6)) = false := by
-                cases hc : ((decide (i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6) with
+              have hcond_f : (((decide (i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)) = false := by
+                cases hc : ((decide (i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6) with
                 | false => rfl
                 | true =>
                   rw [hb5_t, hc] at hi3; simp at hi3; subst hi3; exact absurd hnow_lt hi3_gt
@@ -2198,37 +2208,39 @@ private theorem hold_quiet_timers {B E : Type}
       · obtain rfl := ok_inj hs1; exact ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => hlt⟩
       · obtain ⟨b_ap, hb_ap, hs1⟩ := bind_ok_inv hs1
         split at hs1
-        · obtain ⟨rto_v, hrto_v, hs1⟩ := bind_ok_inv hs1
-          simp only [lift, bind_ok] at hs1
-          obtain rfl := ok_inj hs1
-          have hrto_pos : 0 < rto_v.val := by
-            obtain ⟨r_ms, hr_ms, hr_msv⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec iR iM eR eM row
-            unfold output.Conn.persist_ms at hrto_v
-            rw [hr_ms, bind_ok] at hrto_v
-            split at hrto_v
-            · obtain rfl := ok_inj hrto_v
-              rw [output.SWS_OVERRIDE_MS]
-              decide
-            · obtain rfl := ok_inj hrto_v
-              rw [hr_msv, far_val]; omega
-          refine ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => ?_⟩
-          rw [core.num.U64.saturating_add_val_eq]
-          have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [far_val]; scalar_tac
-          rw [hu64]; omega
-        · rename_i hnot_ap
-          obtain rfl := ok_inj hs1
-          refine ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => ?_⟩
-          rw [TcpLayerTopTimersTickRow.seq_reached_eq] at hb_ap
-          obtain rfl := ok_inj hb_ap
-          have hne_far : row.incarnation.timers.persist ≠ seq.FAR := fun hf =>
-            hnot_ap (by simp [hf])
-          have hnot_r : ¬ (row.incarnation.timers.persist.val ≤ eff2.val ∧ row.incarnation.timers.persist.val < seq.FAR.val) := fun hr =>
-            hnot_ap (by simp [hr])
-          have hlt_far : row.incarnation.timers.persist.val < seq.FAR.val := by
-            have hb := TcpLayerTopTimersTickRow.u64_val_le_far row.incarnation.timers.persist
-            have hne_v : row.incarnation.timers.persist.val ≠ seq.FAR.val := fun hv => hne_far (UScalar.eq_of_val_eq hv)
+        · obtain rfl := ok_inj hs1; exact ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => (h4_gt hlt).1⟩
+        · split at hs1
+          · obtain ⟨rto_v, hrto_v, hs1⟩ := bind_ok_inv hs1
+            simp only [lift, bind_ok] at hs1
+            obtain rfl := ok_inj hs1
+            have hrto_pos : 0 < rto_v.val := by
+              obtain ⟨r_ms, hr_ms, hr_msv⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec iR iM eR eM row
+              unfold output.Conn.persist_ms at hrto_v
+              rw [hr_ms, bind_ok] at hrto_v
+              split at hrto_v
+              · obtain rfl := ok_inj hrto_v
+                rw [output.SWS_OVERRIDE_MS]
+                decide
+              · obtain rfl := ok_inj hrto_v
+                rw [hr_msv, far_val]; omega
+            refine ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => ?_⟩
+            rw [core.num.U64.saturating_add_val_eq]
+            have hu64 : UScalar.max UScalarTy.U64 = seq.FAR.val := by rw [far_val]; scalar_tac
+            rw [hu64]; omega
+          · rename_i hnot_ap
+            obtain rfl := ok_inj hs1
+            refine ⟨rfl, rfl, rfl, rfl, rfl, fun hlt => ?_⟩
+            rw [TcpLayerTopTimersTickRow.seq_reached_eq] at hb_ap
+            obtain rfl := ok_inj hb_ap
+            have hne_far : row.incarnation.timers.persist ≠ seq.FAR := fun hf =>
+              hnot_ap (by simp [hf])
+            have hnot_r : ¬ (row.incarnation.timers.persist.val ≤ eff2.val ∧ row.incarnation.timers.persist.val < seq.FAR.val) := fun hr =>
+              hnot_ap (by simp [hr])
+            have hlt_far : row.incarnation.timers.persist.val < seq.FAR.val := by
+              have hb := TcpLayerTopTimersTickRow.u64_val_le_far row.incarnation.timers.persist
+              have hne_v : row.incarnation.timers.persist.val ≠ seq.FAR.val := fun hv => hne_far (UScalar.eq_of_val_eq hv)
+              omega
             omega
-          omega
   have ht_pre_p : t_pre.retransmit = self1.incarnation.timers.retransmit ∧ t_pre.ack = self1.incarnation.timers.ack ∧
       t_pre.time_wait = self1.incarnation.timers.time_wait ∧ t_pre.idle = self1.incarnation.timers.idle ∧
       (eff.val < seq.FAR.val → eff.val < t_pre.persist.val) := by
@@ -3427,9 +3439,11 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
         · obtain rfl := ok_inj hap; exact hcmp
         · obtain ⟨_, _, hap⟩ := bind_ok_inv hap
           split at hap
-          · obtain ⟨_, _, hap⟩ := bind_ok_inv hap; simp only [lift, bind_ok] at hap
-            obtain rfl := ok_inj hap; exact hcmp
           · obtain rfl := ok_inj hap; exact hcmp
+          · split at hap
+            · obtain ⟨_, _, hap⟩ := bind_ok_inv hap; simp only [lift, bind_ok] at hap
+              obtain rfl := ok_inj hap; exact hcmp
+            · obtain rfl := ok_inj hap; exact hcmp
     exact held
   | Nothing => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmp
 

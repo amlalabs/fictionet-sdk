@@ -569,9 +569,9 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         unacked_rto_armed := ?_
         unacked_retransmit_armed := ?_
         zwp_armed := ?_
-        fin_queued_ready := fun i r' inc ha h1 h2 h3 => by
+        fin_queued_ready := fun i r' inc ha h1 h2 h3 hfree => by
           obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-          exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3
+          exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3 hfree
         fin_queued_progress := ?_
         unsent_progress := ?_
         pending_reset_tracked := ?_

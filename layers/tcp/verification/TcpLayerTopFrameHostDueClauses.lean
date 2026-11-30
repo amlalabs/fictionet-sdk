@@ -468,6 +468,7 @@ def DClause.holds (act : Prop) (clock : U64) (l : List (CallsEv Msg)) (nm : Nat)
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
+    row.ecn.timer_hold = false →
     RowReadyOrDeferred row
   | .unsent_progress => act →
     HasFourTuple row.state →
@@ -494,9 +495,10 @@ def DClause.reads : DClause → List Part
 
 /-- The `TPart`s clause `c` reads. -/
 def DClause.treads : DClause → List TPart
-  | .owed_conn_replies | .active_open_syn_due | .ack_deadline_armed | .fin_queued_ready =>
+  | .owed_conn_replies | .active_open_syn_due | .ack_deadline_armed =>
     [.owes, .coldDeferred]
-  | .unacked_rto_armed | .unacked_retransmit_armed => [.owes, .coldDeferred, .ecnHold]
+  | .unacked_rto_armed | .unacked_retransmit_armed | .fin_queued_ready =>
+    [.owes, .coldDeferred, .ecnHold]
   | .zwp_armed | .fin_queued_progress | .unsent_progress =>
     [.persist, .owes, .coldDeferred, .ecnHold]
   | .pending_reset_tracked => [.reset, .owes]
@@ -646,11 +648,16 @@ theorem DClause.frame (c : DClause) {act act' : Prop} {clock clock' : U64}
     have e4 : row'.send.una = row.send.una := hr .sendUna (by decide)
     have e5 : row'.send.max = row.send.max := hr .sendMax (by decide)
     have e0 : row'.send_buffer = row.send_buffer := hr .sendBuffer (by decide)
-    intro a hfin huna hbuf
+    have hhold : TPart.ecnHold.Same row row' := ht .ecnHold (by decide)
+    intro a hfin huna hbuf hfree
     rw [e8] at hfin
     rw [e4, e5] at huna
     rw [e0] at hbuf
-    exact ready_frame (ht .owes (by decide)) (ht .coldDeferred (by decide)) (h (ha a) hfin huna hbuf)
+    have hfree0 : row.ecn.timer_hold = false := by
+      cases hb : row.ecn.timer_hold
+      · rfl
+      · have := hhold hb; rw [hfree] at this; cases this
+    exact ready_frame (ht .owes (by decide)) (ht .coldDeferred (by decide)) (h (ha a) hfin huna hbuf hfree0)
   case unsent_progress =>
     have e1 : row'.state = row.state := hr .state (by decide)
     have e0 : row'.send_buffer = row.send_buffer := hr .sendBuffer (by decide)

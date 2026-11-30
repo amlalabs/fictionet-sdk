@@ -811,10 +811,10 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.active_open_syn_due at_ row inc ha0 hst hne
         · exact hdue.active_open_syn_due i r0 inc ha0 hst hne
-      fin_queued_ready := fun i r0 inc ha h1 h2 h3 => by
+      fin_queued_ready := fun i r0 inc ha h1 h2 h3 hfree => by
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
-        · exact hdue.fin_queued_ready at_ row inc ha0 h1 h2 h3
-        · exact hdue.fin_queued_ready i r0 inc ha0 h1 h2 h3
+        · exact hdue.fin_queued_ready at_ row inc ha0 h1 h2 h3 hfree
+        · exact hdue.fin_queued_ready i r0 inc ha0 h1 h2 h3 hfree
       ack_deadline_armed := fun i r0 inc idx rx ha h1 h2 h3 => by
         rw [hf_clk]
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩

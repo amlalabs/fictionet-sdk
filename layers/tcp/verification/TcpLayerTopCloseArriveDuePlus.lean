@@ -2388,7 +2388,7 @@ theorem peerFinKeptPlus_of_goPlus
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
       goPlus (m := m) rel1 reads1 rows1 nb1 due1 curSlot
         hopen1 hcs_eq hmatch hrec1 env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
-        hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
+        hloc_port hrem_port (by simp [arv, dgArrival])
         hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact
         hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
     have hb : tcpReading.below (downs h) (.record b) =

@@ -1588,7 +1588,7 @@ private theorem tick_deferred_unheld_shape_exact
        else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
       (let reached := (rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val) ∧
           (rowRto.send_buffer.len.val - (rowRto.send.next.val - rowRto.send.una.val) = 0 ∨
-           rowRto.send.next ≠ rowRto.send.una ∨ rowRto.state = .SynSent ∨ rowRto.state = .SynReceived)
+           rowRto.send.max ≠ rowRto.send.una ∨ rowRto.state = .SynSent ∨ rowRto.state = .SynReceived)
        (reached → persist = seq.FAR) ∧ (¬ reached → persist = rowRto.timers.persist)) ∧
       wake.val = min rowRto.timers.retransmit.val
         (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
@@ -1719,7 +1719,7 @@ private theorem tick_deferred_heldExpiry_shape_exact
        else ack = rowRto.ack_owed ∧ ackAt = rowRto.timers.ack) ∧
       (let reached := (rowRto.timers.persist.val ≤ now.val ∧ rowRto.timers.persist.val < seq.FAR.val) ∧
           (rowRto.send_buffer.len.val - (rowRto.send.next.val - rowRto.send.una.val) = 0 ∨
-           rowRto.send.next ≠ rowRto.send.una ∨ rowRto.state = .SynSent ∨ rowRto.state = .SynReceived)
+           rowRto.send.max ≠ rowRto.send.una ∨ rowRto.state = .SynSent ∨ rowRto.state = .SynReceived)
        (reached → persist = seq.FAR) ∧ (¬ reached → persist = rowRto.timers.persist)) ∧
       wake.val = min rowRto.timers.retransmit.val
         (min ackAt.val (min rowRto.timers.time_wait.val (min persist.val rowRto.timers.idle.val))) ∧
@@ -5072,7 +5072,7 @@ private theorem deferred_backoff_branch
           exact absurd hlt (Nat.lt_irrefl _)
         zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl howed, fun _ => Or.inl howed⟩
         fin_queued_progress := fun _ _ _ => Or.inl howed
-        fin_queued_ready := fun _ _ _ _ _ => howed
+        fin_queued_ready := fun _ _ _ _ _ _ => howed
         unsent_progress := fun _ _ _ _ _ _ => Or.inl howed
         pending_reset_tracked := fun _ => hwf.owes
         pending_report_pullable := fun inc0 ha hnot => by
