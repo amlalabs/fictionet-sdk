@@ -221,7 +221,7 @@ def sentTupStep {B E : Type}
             else
               do
               let (i52, i53, b17) ←
-                if ((«at» = seq.FAR) && (prev_max = s5.una)) || es1.timer_hold
+                if ((«at» = seq.FAR) || es1.timer_hold) && (prev_max = s5.una)
                 then ok (now, 0#u8, false)
                 else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
               ok (i52, i53, fh, b17, es1)

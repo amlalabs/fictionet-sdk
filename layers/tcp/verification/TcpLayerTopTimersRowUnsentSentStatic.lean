@@ -232,7 +232,7 @@ private theorem sent_static_tup {B E : Type}
               ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
             else do
               let (i52, i53, b16) ←
-                if ((«at» = seq.FAR) && (row.incarnation.send.max = s5.una)) || es1.timer_hold then ok (now, 0#u8, false)
+                if ((«at» = seq.FAR) || es1.timer_hold) && (row.incarnation.send.max = s5.una) then ok (now, 0#u8, false)
                 else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
               ok (i52, i53, fh, b16, es1)
           let (es4, at1) ←
