@@ -77,7 +77,7 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
@@ -97,13 +97,13 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
-      hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
+      hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
   obtain ⟨shape, _, _, backed⟩ := frame
-  have stateText : text.state = .Established := by
+  have stateText : text.state = c.state := by
     rw [shape]
-    exact stage.2.2.2.1.trans hest
+    exact stage.2.2.2.1
   have rowEq := TcpLayerTopDataGeneralGo.tail_any_frame tailIn tailOut
   intro _ present
   rw [rowEq] at present ⊢
@@ -150,7 +150,7 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : x.seg.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -159,9 +159,9 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hxn : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.owed_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hft : HasFourTuple c.state := hest.hasFourTuple
   have hphase : phase inc.agreed inc.proto = .synchronized := by
-    rw [hm.phase_eq]; unfold rowPhase; rw [hest]
+    rw [hm.phase_eq]; unfold rowPhase; rcases hest.1 with he | he <;> rw [he]
   -- accepted, the owed replies are kept; outside the window an ACK of RCV.NXT is owed
   have howedAll : ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed (inc.proto ++ [.received x]),
       r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto ∨
@@ -180,10 +180,10 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       · exact Or.inl hr
       · exact Or.inr ⟨rxInWin_of_outside hout, hr⟩
   obtain ⟨-, -, -, ⟨hmono, hcap, hedge'⟩, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
-    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
+    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   have harm : c.ack_owed = true → c'.ack_owed = true :=
     (TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
-      hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes).2.2.1
+      hle hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes).2.2.1
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   dsimp only [Fld.holds]
   intro _ r hr
@@ -194,8 +194,7 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   swap
   · -- outside the window: the run owes the ACK, and the zero window keeps RCV.NXT
     have hao := (TcpLayerTopDataGeneralGo.go_slice_untaken_owed lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun (Or.inl hest)
-      (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd
+      hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd
       hbytes hout).1
     have hw0 : rxRcvWnd c = 0 := by
       rcases hverd with hacc | ⟨-, -, hw0, -⟩

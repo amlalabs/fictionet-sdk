@@ -219,7 +219,7 @@ theorem go_ack_rtt_observation {B E : Type}
     {sg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hest : c.state = .Established)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (synAcked : c.send.iss.val < c.send.una.val)
@@ -257,7 +257,7 @@ theorem go_slice_advancing_rtt_observation {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -267,7 +267,7 @@ theorem go_slice_advancing_rtt_observation {B E : Type}
     AckRttObservation iR iM eR eM c sg.stamps ack c'.rtt env.rtt_valid := by
   obtain ⟨frame, sameRtt, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   exact go_ack_rtt_observation lwB lwE env hest hgo lifted advancing synAcked frame sameRtt
 
 #print axioms go_slice_advancing_rtt_observation

@@ -89,7 +89,7 @@ theorem adv_reaction_ok_pinned_any
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   by_cases hf : c.congestion.recovery = .Fast
   · rw [decide_eq_false (TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf)]
-    exact TcpLayerTopCloseArriveClosingGoClasses.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm
+    exact TcpLayerTopCloseArriveClosingGoClasses.adv_fast_reaction_ok_any none hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu hlift
       hadv htv hf hE
   by_cases hcut : eceCut c sg
