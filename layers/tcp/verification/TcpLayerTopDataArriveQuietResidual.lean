@@ -5229,17 +5229,17 @@ end DischargedSubObligations
 
 /-! ## Section 2: `DataQuietGoLeafResidual` and End-to-End Producers -/
 
-/-- The ESTABLISHED advancing ACK (no SACK entry, URG clear, with or without an ECN-Echo
-cut) on a row
+/-- The ESTABLISHED advancing ACK (with or without the SACK entry, URG clear, with or without an
+ECN-Echo cut) on a row
 with a retained FIN (`KeptFin`) whose in-order text reaches the FIN's backing
 run: the text stage takes the FIN (RFC 9293 section 3.10.7.4, eighth check)
 and the row moves to CLOSE-WAIT (`TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin`). -/
 abbrev KeptJoinSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
+    (laws : TcpStorageLaws mem) (c _c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
     arv.segment.header.flags.urg = false ∧
-    c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧
+    c.send.una.val < ack.val ∧
     ∃ position textPosition : U64,
       seq.lift_seq c.recv.next sg.seq = ok position ∧
       position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
@@ -5290,7 +5290,7 @@ abbrev KeptJoinUrgSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (ack : U64) : Prop :=
   c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
     arv.segment.header.flags.urg = true ∧
-    ((c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack) ∨
+    (c.send.una.val < ack.val ∨
       (ack.val ≤ c.send.una.val ∧ c2.congestion.recovery = c.congestion.recovery ∧
         c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)) ∧
     ∃ position textPosition : U64,
