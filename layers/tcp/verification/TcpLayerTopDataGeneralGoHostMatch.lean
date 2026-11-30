@@ -345,7 +345,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     (x := x) (m := m) hmatch0 hft (by rw [hx, env.snd_una]; exact hnoadv)
     t_iss t_una t_max t_send_buf t_fin_eq
   have hagreed_rto := same_ack_agreed_rto_fields (l' := l') (nm' := slotRecordId at_ c')
-    (m := m) hmatch0 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h) hest_old hno_syn t_agr t_ends t_rtt
+    (m := m) hmatch0 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    (Or.inl hest_old) hno_syn t_agr t_ends t_rtt
   intro f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f hretrans_f hkarn_f hrtimer_f hcubic
   -- the frame (`rowMatchesInc_frame`'s per-field step): a field that reads only the parts the
   -- run keeps and the record names or bytes sent is carried from the old match
@@ -634,8 +635,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     exact hmatch0.urgent_sync hft
   by_cases hlast_rto : f = .last_send_rto
   · subst f
-    exact same_ack_last_send_rto_slice hRows hslot hest hkiss hmatch0 env hentries hagreed hproto
-      (by rw [hx]; exact hnoadv)
+    exact same_ack_last_send_rto_slice hest hmatch0 env hentries hagreed hproto
+      (by rw [hx]; exact hnoadv) hno_syn
   by_cases hkept : f = .kept_fin_backed
   · subst f
     intro _ present
