@@ -2161,6 +2161,10 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinQueue
 
+-- A peer FIN taken in order, with or without text: the native step (other_fin case (A)).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInOrder
+
 @[default_target]
 -- TcpLayerTopCloseArrivePeerFinResidual: the 13 ACK-stage slot_wf clauses, the send window, send_max_le_buf and fin_wf
 lean_lib TcpLayerTopCloseArrivePeerFinResidualSlotRows

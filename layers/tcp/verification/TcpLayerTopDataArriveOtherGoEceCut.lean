@@ -559,7 +559,8 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        true) :
+        true)
+    (hfk : TcpLayerTopDataGeneralGoTakesText.FinKept c sg := by assumption) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
         (keptPeerFin c).toList
@@ -653,7 +654,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.2
       hrfin hgeometry hfin hverd hbytes
-  have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
+  have hft' : HasFourTuple c'.state := by rw [t_st]; exact ((TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env hest.takesText hgo).takesText hest.takesText).hasFourTuple
   obtain ⟨view, t_rtt, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.2
@@ -854,7 +855,11 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hres := hfinish (fun f => by
     rw [hes_eq]
     exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
-      (by rcases hest.1 with he | he <;> simp [Fld.holds, hst', he]) hcubic hefin' f)
+      (by
+        have h2st : c2.state = c.state :=
+          TcpLayerTopDataGeneralGoTakesText.ack_go_state_kept (bufLaw laws) (runsLaw laws) env
+            hest.takesText hgo hlift hfk
+        rcases hest.1 with he | he <;> simp [Fld.holds, hst', h2st, he]) hcubic hefin' f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres
@@ -872,7 +877,7 @@ theorem otherGoEstAdvCutStep_holds : OtherGoEstAdvCutStep := by
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨hk, hverdCase, hadv, hno_ent, hcut⟩ := hcase
+  obtain ⟨hk, hfk, hverdCase, hadv, hno_ent, hcut⟩ := hcase
   have ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state := hk.takesText
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hrfin : c.recv.fin = false := TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot
@@ -1262,7 +1267,7 @@ theorem est_quiet_cut_step_and_latch
   have timerWf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
     -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨view, -, -, sameTimer, est2, -, -⟩ :=
+  obtain ⟨view, -, -, sameTimer, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
@@ -1272,9 +1277,14 @@ theorem est_quiet_cut_step_and_latch
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  obtain ⟨pos, posLift, posUnadv, -⟩ :=
+    TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
+  have est2' : c2.state = c.state :=
+    (TcpLayerTopDataGeneralGoTakesText.ack_go_state (bufLaw laws) (runsLaw laws) env hest hgo
+      posLift).trans (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
   exact quiet_cut_step_and_latch_tail (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hnet hrr hest hkf1 hiu hrfin hsyn hack hfin hnoadv hgo vsend vcong tagr tecn
-    sameTimer est2 hquietc hrecKept hcut
+    sameTimer est2' hquietc hrecKept hcut
 
 #print axioms est_quiet_cut_step_and_latch
 
