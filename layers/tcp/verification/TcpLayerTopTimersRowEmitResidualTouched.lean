@@ -545,7 +545,8 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     (hfin_resent_at : ∀ at0, row.incarnation.send.fin = conn.Fin.Sent at0 →
       s'.built.plan.flags.val.testBit 0 = true →
       s'.built.plan.seq.val + s'.built.plan.text.val = at0.val)
-    (hearly_fin : row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val)
+    (hearly_fin : row.recv.fin = false →
+      row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val)
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
@@ -624,7 +625,10 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     unfold keptPeerFin
     dsimp only [conn.Conn.recv, conn.Conn.recv_cold] at hearly_fin ⊢
     simp only [hcore.recv_fin_eq, hcore.recv_next_eq, hcore.recv_cold_eq]
-    rcases hearly_fin with hfar | hlt
+    by_cases hrf : row.incarnation.recv.fin = false
+    swap
+    · simp [hrf]
+    rcases hearly_fin hrf with hfar | hlt
     · have hlim_lt : seq.LIMIT.val - 1 < seq.FAR.val := by
         unfold seq.LIMIT seq.FAR; decide
       have h1 : ¬ row.incarnation.recv_cold.early_fin.val < row'.incarnation.recv.edge.val := by
@@ -1291,6 +1295,22 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       rcases (hRows.syn_una_iss_sync at_ row hslot hft).2 hui' with h | h | h | h <;>
         (change row.incarnation.state = _ at h; rw [e1] at h; cases h)
     · change row'.incarnation.state = .FinWait1 at hfw1'; rw [e2] at hfw1'; cases hfw1'
+  case early_fin_below_edge =>
+    intro _ hrf'
+    have hrf0 : row.recv.fin = false := by
+      dsimp only [conn.Conn.recv] at hrf' ⊢
+      rw [hcore.recv_fin_eq] at hrf'
+      exact hrf'
+    rcases hrm0.early_fin_below_edge hft hrf0 with h | ⟨hns, h⟩
+    · left
+      dsimp only [conn.Conn.recv_cold] at h ⊢
+      rw [hcore.recv_cold_eq]
+      exact h
+    · right
+      refine ⟨fun hs => hns (hss_iff.mp hs), ?_⟩
+      dsimp only [conn.Conn.recv_cold, conn.Conn.recv] at h ⊢
+      rw [hcore.recv_cold_eq]
+      omega
   case syn_unacked_fin_sent =>
     intro _ hui' hst'
     dsimp only [conn.Conn.send] at hui' ⊢

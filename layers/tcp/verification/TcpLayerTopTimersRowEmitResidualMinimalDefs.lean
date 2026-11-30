@@ -521,7 +521,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     (if seg.isSyn then seg.header.window.toNat
      else seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto) ≤
       row'.incarnation.recv.edge.val - row.incarnation.recv.next.val
-  early_fin_bound : row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val
   -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
   send_ceiling : row.send.max.val < end1.val →
     end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826

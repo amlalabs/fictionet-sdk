@@ -2051,6 +2051,13 @@ structure RowMatchesInc {Bf Rn : Type}
   CLOSING is entered only from FIN-WAIT-1. -/
   syn_unacked_fin_sent : HasFourTuple row.state → row.send.una = row.send.iss →
     (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued
+  /-- Until the peer's FIN is taken, a FIN kept ahead of RCV.NXT lies below the
+  right window edge: `hold_fin` keeps one only inside the window, the edge never
+  falls, and a new incarnation starts with none kept (RFC 9293 section 3.10.7.4);
+  in SYN-SENT no segment is held. -/
+  early_fin_below_edge : HasFourTuple row.state → row.recv.fin = false →
+    row.recv_cold.early_fin = seq.FAR ∨
+      (row.state ≠ .SynSent ∧ row.recv_cold.early_fin.val < row.recv.edge.val)
 
 /-- Crossing SYNs include a processed peer SYN. -/
 theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}

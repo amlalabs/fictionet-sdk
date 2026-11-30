@@ -142,6 +142,7 @@ theorem rmi_reports {Bf Rn : Type}
   syn_ack_peer_sync := h.syn_ack_peer_sync
   ecn_setup_syn_ack := h.ecn_setup_syn_ack
   path_room := h.path_room
+  early_fin_below_edge := h.early_fin_below_edge
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync

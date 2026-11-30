@@ -115,7 +115,8 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry lwB lwE c5 c6 ∧
     ((TcpLayerTopInv.keptPeerFin c6).isSome = true →
       ∃ held ∈ boardOf (lwE.view c6.early.rows) c6.early.len, held.2 = c6.recv_cold.early_fin.val) ∧
-    (TcpLayerArrive.KeptFin c → c6.recv.unacknowledged.val ≤ c5.recv.unacknowledged.val + 1) := by
+    (TcpLayerArrive.KeptFin c → c6.recv.unacknowledged.val ≤ c5.recv.unacknowledged.val + 1) ∧
+    TcpLayerTopDataProcText.MarkerKept c5 c6 := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
       (lwB.view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
@@ -132,7 +133,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         c5.recv_cold.early_fin.val < c5.recv.edge.val)
       rw [h5recv, stageFin]
       exact hnoKept
-    obtain ⟨c6', hc6', hpost, stayed⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c5 sg bytes
+    obtain ⟨c6', hc6', hpost, stayed, staymark⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c5 sg bytes
       h5st (by rw [h5recv]; exact hrfin) hsyn0 hfin0
       (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
       (by rw [stageRing, h5recv]; exact hroom)
@@ -155,7 +156,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rw [stageRuns] at hq
     refine ⟨heq, hge, hcap, e6, ?_, fun k _ => absurd k hnoKept, ackMono, rt, tw, per, idle, wake,
       deferred, geometry, fun filled => absurd (keptFin_of_isSome filled) stayed,
-      fun k => absurd k hnoKept⟩
+      fun k => absurd k hnoKept, staymark⟩
     intro h0
     have h0v : sg.text.val = 0 := by rw [h0]; rfl
     apply UScalar.eq_of_val_eq
@@ -201,7 +202,8 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       fun _ _ => ackOwed, fun _ => ackOwed, timers.retransmit, timers.time_wait, timers.persist,
       timers.idle, timers.wake, host.deferred.trans udef, geometry,
       fun _ => by rw [cold, ufin]; exact kept6,
-      fun _ => by rw [counted, sat_add_u8_val]; exact Nat.min_le_left _ _⟩
+      fun _ => by rw [counted, sat_add_u8_val]; exact Nat.min_le_left _ _,
+      Or.inl (by show c6.recv_cold.early_fin = _; rw [cold]; exact ufin)⟩
     · refine timers.shape.trans ?_
       rw [cold, urgent, reports]
     · exfalso
@@ -236,7 +238,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     refine ⟨?_, Nat.le_of_eq (by rw [n6, h5recv]), by rw [n6, h5recv]; exact hle, by rw [e6, h5recv],
       fun _ => by rw [n6, h5recv], fun _ h => absurd h third.2, fun h => by rw [ack6]; exact h,
       by rw [timers6], by rw [timers6], by rw [timers6], by rw [timers6], Or.inr timers6,
-      udef, geometry, backed6, unack6⟩
+      udef, geometry, backed6, unack6, Or.inl efin⟩
     obtain ⟨cm, up, reps, rc, rfl⟩ : ∃ cm up reps rc, c6 = { c5 with
         incarnation.recv := { c5.recv with urgent := up }
         reports := reps
@@ -269,7 +271,8 @@ abbrev TextStageFrame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
   TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry lwB lwE c5 c6 ∧
   ((TcpLayerTopInv.keptPeerFin c6).isSome = true →
-    ∃ held ∈ boardOf (lwE.view c6.early.rows) c6.early.len, held.2 = c6.recv_cold.early_fin.val)
+    ∃ held ∈ boardOf (lwE.view c6.early.rows) c6.early.len, held.2 = c6.recv_cold.early_fin.val) ∧
+  TcpLayerTopDataProcText.MarkerKept c5 c6
 
 end Slice
 

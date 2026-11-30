@@ -421,6 +421,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
           · exact hm.path_room e he t0 n hpe
           · rw [List.mem_singleton] at he; subst he; rcases hpe with h | h <;> cases h
         · rw [List.mem_singleton] at he; subst he; rcases hpe with h | h <;> cases h
+      early_fin_below_edge := hm.early_fin_below_edge
       syn_unacked_fin_sent := fun _ _ h => by
         rcases h with h | h
         · exact absurd (show row.state = .FinWait1 from h) (by rw [hss]; intro h0; cases h0)

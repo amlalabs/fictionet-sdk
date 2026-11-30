@@ -605,6 +605,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         · exact hrmi.path_room e h t n hpm
         · simp only [List.mem_singleton] at h; subst h
           rcases hpm with h | h <;> cases h
+      early_fin_below_edge := fun _ hf => by rw [hstay.recv, hrfin] at hf; cases hf
       syn_unacked_fin_sent := fun _ _ h => by rw [hstay.state] at h; rcases h with h | h <;> cases h
       syn_unacked_no_text := fun _ _ h => by rw [hstay.state] at h; cases h
       syn_ack_peer_sync := fun _ h => by rw [hstay.state] at h; rcases h with h | h <;> cases h
