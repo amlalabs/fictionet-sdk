@@ -389,6 +389,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     (hco : IsCloseOrOpenState row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (huna : row.send.una = row.send.max)
+    (hsynSent : row.send.iss.val < row.send.max.val)
     (hnoHandoff : row.retrans.first_handoff = .None)
     (hsackInv : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
     (hle_now : row.now.val ≤ now.val)
@@ -515,6 +516,21 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_same old.2.1.fast_una_le hstate hcong
         (congrArg (·.una) hsend)
+    case fast_recover_lt_ru =>
+      -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and
+      -- recover + 1 <= SND.MAX (`newreno_sync`), so the row is not in fast recovery
+      refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+      intro fast
+      rw [hcong] at fast
+      have hft : HasFourTuple row.state := hco.four
+      have hle := old.2.1.fast_una_le hft fast
+      have hnr := old.1.newreno_sync hft hsynSent
+      cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+      | none => have := hnr.2 he; omega
+      | some e =>
+        have := (hnr.1 e he).2.2
+        have hu := congrArg UScalar.val huna
+        omega
     case cwnd_le_largest =>
       exact TcpLayerTopRowReads.cwndLeLargest_of_same old.2.1.cwnd_le_largest hstate hcong
     case mss_pos =>
@@ -604,6 +620,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     (hst1 : row1.state = row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (huna : row.send.una = row.send.max)
+    (hsynSent : row.send.iss.val < row.send.max.val)
     (hnoHandoff : row.retrans.first_handoff = .None)
     (hsackInv : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
     (hle_now : row.now.val ≤ now.val)
@@ -622,7 +639,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
       incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } }) :
     LastRecords lwE row1 (pre ++ [extendLast inc (.entry (.timerExpired now.val))]) :=
   LastRecords.snoc
-    (rowRecords_close_open_ecn_release matched old hco hiss huna hnoHandoff hsackInv
+    (rowRecords_close_open_ecn_release matched old hco hiss huna hsynSent hnoHandoff hsackInv
       hle_now hk hr2 hack_s hrow1)
     (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
 
@@ -864,6 +881,9 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       -- the RTO clears the hold and puts the reduction marker at SND.MAX
       exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
         (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+    case fast_recover_lt_ru =>
+      exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
@@ -1438,7 +1458,14 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             have hlastRec1 : LastRecords (runsLaw laws) row1 (cs' (slotRecordId slot row1)) := by
               rw [recordId_of_generation hgen1, hcs'_eq]
               exact lastRecords_close_open_ecn_release matched0 ((hRec slot row hslot).last inc hlast)
-                hco hstate1 (hpre.iss hft) hunaEq marker hsackInv hle_now hk hr2_eq hack_s hrow1_eq
+                hco hstate1 (hpre.iss hft) hunaEq
+                (TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot (by
+                  rcases hco with h | h | h
+                  · unfold IsOpenDataState at h
+                    cases hs : row.state <;> rw [hs] at h <;> simp_all
+                  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+                  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))) hlast matched0)
+                marker hsackInv hle_now hk hr2_eq hack_s hrow1_eq
             have hrec' : RecordsInv laws after cs' := by
               intro j r' hslot'
               by_cases hji : j = slot

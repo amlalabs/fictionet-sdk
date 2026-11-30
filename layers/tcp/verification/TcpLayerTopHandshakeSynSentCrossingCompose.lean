@@ -1448,6 +1448,9 @@ theorem selected_crossing_row_reads {B E : Type}
     exact crossing_issGuard bR bM eR eM row clock oldClock decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
       v noAck noRst synSet room positive shiftBound state after run old
+  case fast_recover_lt_ru =>
+    exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
+      (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)

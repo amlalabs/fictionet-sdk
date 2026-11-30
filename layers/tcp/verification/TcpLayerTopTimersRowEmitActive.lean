@@ -5232,6 +5232,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfin_past_iss : TcpLayerTopRowReads.FinPastIss row')
     (hfast_una_le : TcpLayerTopRowReads.FastUnaLe row')
     (hcwnd_le : TcpLayerTopRowReads.CwndLeLargest row')
+    (hfast_recover_lt_ru : TcpLayerTopRowReads.FastRecoverLtRu row')
     (hiss_guard : TcpLayerTopRowReads.IssGuard row')
     (hsst : TcpLayerTopRowReads.SynSentTimeoutCwnd row')
     (hmss_pos : TcpLayerTopRowReads.MssPos row')
@@ -5438,6 +5439,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       fin_past_iss := hfin_past_iss
       fast_una_le := hfast_una_le
       cwnd_le_largest := hcwnd_le
+      fast_recover_lt_ru := hfast_recover_lt_ru
       iss_guard := hiss_guard
       syn_sent_timeout := hsst
       mss_pos := hmss_pos

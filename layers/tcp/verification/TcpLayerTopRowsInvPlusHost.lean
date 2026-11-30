@@ -5407,6 +5407,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => by
         change row'.send.fin = conn.Fin.Sent at' at h; rw [hr'_sfin] at h; cases h)
+    case fast_recover_lt_ru =>
+      exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast (by
+        change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; exact fun e => nomatch e)
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (by
         change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; exact fun e => nomatch e)

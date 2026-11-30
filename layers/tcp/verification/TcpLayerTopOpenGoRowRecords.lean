@@ -487,7 +487,7 @@ theorem ack_stage : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
         mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws) c r sg ack sack_len ∧
       TcpLayerTopCloseArriveAckSyncSpec.AckStall c c2 ack ∧
       c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
-      c2.send.max = c.send.max ∧ c2.congestion = r.congestion := by
+      c2.send.max = c.send.max ∧ c2.congestion = r.congestion ∧ c2.ecn = r.ecn := by
   have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := henv.flight_le
@@ -508,7 +508,7 @@ theorem ack_stage : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
     Nat.le_of_not_lt fun h => absurd (out (Or.inl h)).1 (by intro e; cases e)
   have hi : ack.val ≤ c.send.max.val :=
     Nat.le_of_not_lt fun h => absurd (out (Or.inr h)).1 (by intro e; cases e)
-  obtain ⟨step', c', r, run, -, stage, stall, -, una, smax, cong⟩ :=
+  obtain ⟨step', c', r, run, -, stage, stall, -, una, smax, cong, ecn2⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted ⟨lo, hi⟩ henv.state henv.cold
       henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
@@ -516,7 +516,7 @@ theorem ack_stage : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
       henv.rtt_valid henv.rtt_bounded width
   rw [hack] at run
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-  exact ⟨ack, lifted, lo, hi, r, stage, stall, una, smax, cong⟩
+  exact ⟨ack, lifted, lo, hi, r, stage, stall, una, smax, cong, ecn2⟩
 
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
@@ -1005,7 +1005,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
           congestion, _⟩ := stage
         obtain ⟨_, ackedRecover, _⟩ := advance adv
         have ackedUna' : acked.send.una = ack := by simpa only [adv, ↓reduceIte] using ackedUna
-        rcases outcome with same | ⟨_, _, _, _, guard, _, fast, _, _, _, boundary⟩
+        rcases outcome with same | ⟨_, _, _, _, guard, _, fast, _, _, _, boundary, -⟩
         · have recover : c2.congestion.recover = c.congestion.recover := by
             rw [cong, congestion, same]
             exact ackedRecover
@@ -1824,7 +1824,7 @@ theorem ack_resent (k : TailKeep c2 c')
     have notT := (ack_adv_recovery hR hRows hslot hst hcs hm hrec henv hack adv).1
     exact ⟨⟨fun h => (by rw [off] at h; cases h), fun t => absurd t notT⟩, fun t => absurd t notT⟩
   · -- no new data: an entry (fast recovery) or the recovery state kept
-    obtain ⟨ack, -, -, -, r, stage, -, una, -, cong⟩ :=
+    obtain ⟨ack, -, -, -, r, stage, -, una, -, cong, -⟩ :=
       ack_stage henv hack
     have nadv : ¬ c.send.una.val < ack.val := by
       intro a
@@ -2582,7 +2582,7 @@ SND.MAX - 1 >= SND.UNA. Witness: rebuild/claude-fast-una-le 33c5749f0d
 fast_recovery_keeps_snd_una_at_or_below_recover. -/
 theorem ack_fastUnaLe (fast : c2.congestion.recovery = .Fast) :
     c2.send.una.val ≤ c2.congestion.recover.val := by
-  obtain ⟨ack, -, -, -, r, stage, -, una, -, cong⟩ :=
+  obtain ⟨ack, -, -, -, r, stage, -, una, -, cong, -⟩ :=
     ack_stage henv hack
   by_cases adv : c.send.una.val < ack.val
   · have una2 : c2.send.una = ack := by rw [una, ite_eq_left adv]
@@ -2623,6 +2623,100 @@ theorem go_fastUnaLe (k : TailKeep c2 c') : FastUnaLe c' := by
   exact ack_fastUnaLe hR hRows hslot hst hcs hm hrec henv hack f2
 
 omit hrel hNB hDue hrun hout x hx es hlog hes in
+/-- **Native; RowReads clause `fast_recover_lt_ru`.** With ECN on, in fast recovery after the
+ACK stage `recover` is below `reduced_until`. An entry (third duplicate, `duplicate_ecn`; SACK
+loss, `sackEntryEcn`) sets `recover` = SND.MAX - 1 and `reduced_until` = SND.MAX. A row
+already in fast recovery keeps `recover` (`ack_fast_partial`; a non-entry duplicate keeps the
+recovery state) and its ECN state: `handle_ece` does not cut, as SND.UNA <= `recover` <
+`reduced_until` (`fast_una_le`, `fast_recover_lt_ru`) is its guard (`handle_ece_rfc`), and a
+duplicate outside `DupFirstGuard` (which excludes fast recovery) keeps the ECN state. Witness:
+falsify_rest.rs rwg_fast_recover_lt_reduced_until. -/
+theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.recovery = .Fast) :
+    c2.congestion.recover.val < c2.ecn.reduced_until.val := by
+  obtain ⟨ack, -, -, -, r, stage, -, una, smax, cong, ecn2⟩ := ack_stage henv hack
+  obtain ⟨prepared, acked, selected, frame, pu, pm, advance, dup, -, outcome, ackedUna, ackedMax,
+    rcong, sameEntry, ⟨pre, preEcn, preUna, preMax, preFin, preRun⟩, advEcn, dupRun, ackedAg,
+    recn, -⟩ := stage
+  have ru2 : c2.ecn.reduced_until = selected.ecn.reduced_until := by rw [ecn2, recn]
+  have cg2 : c2.congestion = selected.congestion := cong.trans rcong
+  -- In fast recovery the ECN-Echo step keeps `reduced_until`: its guard holds.
+  have prepRu (cf : c.congestion.recovery = .Fast) :
+      prepared.ecn.reduced_until = c.ecn.reduced_until := by
+    have hle := hrec.2.1.fast_una_le hst.four cf
+    have hlt := hrec.2.1.fast_recover_lt_ru hst.four on cf
+    have guard : pre.incarnation.send.una.val < pre.incarnation.ecn.reduced_until.val := by
+      show pre.send.una.val < pre.ecn.reduced_until.val
+      rw [preUna, preEcn]; omega
+    split at preRun <;> split at preRun <;>
+      first
+      | (rw [← TcpLayerArrive.ok_inj preRun, preEcn])
+      | (have same := (TcpLayerSackEcn.handle_ece_rfc _ _ _ _ pre prepared preRun).1 (Or.inl guard)
+         rw [same, preEcn])
+  -- A row in fast recovery before the ACK, with `recover` and the ECN state kept.
+  have kept (cf : c.congestion.recovery = .Fast)
+      (rk : c2.congestion.recover = c.congestion.recover)
+      (ek : c2.ecn.reduced_until = prepared.ecn.reduced_until) :
+      c2.congestion.recover.val < c2.ecn.reduced_until.val := by
+    rw [rk, ek, prepRu cf]
+    exact hrec.2.1.fast_recover_lt_ru hst.four on cf
+  rcases outcome with same | ⟨-, -, -, -, -, -, -, -, -, -, point, secn⟩
+  · subst same
+    by_cases adv : c.send.una.val < ack.val
+    · have una2 : c2.send.una = ack := by simp only [una, adv, ↓reduceIte]
+      have k2 : c2.congestion.recover = c.congestion.recover := by
+        rw [cg2]; exact (advance adv).2.1
+      have cf := (ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack
+        (by rw [una2]; exact adv) k2 fast).1
+      exact kept cf k2 (by rw [ru2, advEcn adv])
+    · have hn := dupRun adv
+      have prepFast (rr : selected.congestion.recovery = prepared.congestion.recovery) :
+          c.congestion.recovery = .Fast := by
+        rw [← frame.2.2.1, ← rr, ← cg2]; exact fast
+      by_cases dt : TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest prepared sg ack = true
+      · obtain ⟨ns, drun⟩ := hn.1 dt
+        have hmss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact henv.cong.1
+        obtain ⟨-, -, -, -, dag, nog, yesg⟩ :=
+          TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss drun
+        by_cases entry : TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry prepared sg ack
+        · obtain ⟨hw, hwin, g⟩ := entry.2
+          have pon : prepared.agreed.ecn = .On := by rw [← dag, ackedAg]; exact on
+          have hru := ((yesg hw hwin g).1 pon).2
+          obtain ⟨dupOut, -⟩ := dup adv
+          have rec' := (dupOut.2.2.2.1 dt entry.2).2.2.2.2.2.1
+          have src := dt
+          simp only [TcpLayerTopCloseArriveAckSyncSpec.duplicateAckTest, Bool.and_eq_true,
+            decide_eq_true_eq] at src
+          have flight : prepared.send.una.val < prepared.send.max.val := src.1.2
+          rw [ru2, hru, cg2]
+          omega
+        · obtain ⟨rk, rr⟩ := (dup adv).2 entry
+          have cf := prepFast rr
+          have ng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard prepared.congestion
+              prepared.send.una := fun g => g.1 (by rw [frame.2.2.1]; exact cf)
+          exact kept cf (by rw [cg2, rk]; exact frame.2.1) (by rw [ru2, nog (fun _ _ => ng)])
+      · have e := hn.2 dt
+        have cf := prepFast (by rw [e])
+        exact kept cf (by rw [cg2, e]; exact frame.2.1) (by rw [ru2, e])
+  · have hon : acked.agreed.ecn = .On := by rw [ackedAg]; exact on
+    rw [hon] at secn
+    rw [ru2, secn, cg2]
+    show selected.congestion.recover.val < acked.send.max.val
+    omega
+
+omit hrel hNB hDue hrun hout x hx es hlog hes in
+/-- `fast_recover_lt_ru` of the final row: the tail keeps the agreement, the congestion
+state and `reduced_until`. -/
+theorem go_fastRecoverLtRu (k : TailKeep c2 c')
+    (kru : c'.ecn.reduced_until = c2.ecn.reduced_until) : FastRecoverLtRu c' := by
+  intro _ on fast
+  obtain ⟨-, -, -, hag, -⟩ :=
+    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
+  have on0 : c.agreed.ecn = .On := by rw [← hag, ← k.agreed]; exact on
+  have f2 : c2.congestion.recovery = .Fast := by rw [← k.cong]; exact fast
+  rw [k.cong, kru]
+  exact ack_fastRecoverLtRu hR hRows hslot hst hcs hm hrec henv hack on0 f2
+
+omit hrel hNB hDue hrun hout x hx es hlog hes in
 /-- **The ACK stage keeps cwnd and ssthresh within the largest window** (`RowReads.cwnd_le_largest`),
 over every branch of `arrive_ack_with`. An ACK of new data: in fast recovery a full ACK sets cwnd to
 ssthresh, which it does not raise (`FullAck`), and a partial one keeps ssthresh and grows cwnd at most
@@ -2651,7 +2745,7 @@ theorem ack_cwndLe
     obtain ⟨-, -, -, -, -, -, -, ss, cw, -⟩ := e
     have bound := Nat.le_trans ss (lossThresholdFor_le _ _ _ (by omega) (by rw [bm]; exact mss))
     exact ⟨by omega, by omega⟩
-  obtain ⟨ack, lifted, -, hle, r, stage, -, una, -, cong⟩ :=
+  obtain ⟨ack, lifted, -, hle, r, stage, -, una, -, cong, -⟩ :=
     ack_stage henv hack
   have unaLimit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
   have nsr : c.state ≠ .SynReceived := by
@@ -2848,6 +2942,7 @@ theorem go_rowReads
   ecn_may_mark := go_ecnMayMark hst hrec henv hack x hx es hlog hes k hsyn
   fast_una_le := go_fastUnaLe hR hRows hslot hst hcs hm hrec henv hack k
   cwnd_le_largest := go_cwndLe hR hRows hslot hst hcs hm hrec henv hack k
+  fast_recover_lt_ru := go_fastRecoverLtRu hR hRows hslot hst hcs hm hrec henv hack k hred
   tw_no_handoff := go_twNoHandoff hrc
   challenge_sync := go_challengeSync hst hrec henv hout x es hlog gk
   syn_sent st := absurd st st'.2.1

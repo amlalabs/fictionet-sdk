@@ -5265,7 +5265,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     have hlast_some : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [lastOld]; simp
     have hr0 : RowRecords (runsLaw laws) row inc := old.last inc hlast_some
     rw [lastOld] at old
-    rcases cases with ⟨htw, _⟩ | ⟨_, lastNew⟩
+    rcases cases with ⟨htw, _⟩ | ⟨hntw, lastNew⟩
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft_wf⟩ :=
         hRows.1.slot_wf at_ row slot
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -5373,6 +5373,31 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           TcpLayerTopRowReads.allStates
           (TcpLayerTopRowReads.mem_allStates _) ?_
         reads_rest
+        case fast_recover_lt_ru =>
+          -- SND.UNA = SND.MAX: fast recovery would have SND.UNA <= recover (`fast_una_le`) and,
+          -- once our SYN is out, recover + 1 <= SND.MAX (`newreno_sync`); SYN-SENT and
+          -- SYN-RECEIVED rows have no fast recovery
+          refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+          intro fast
+          rw [g_cong] at fast
+          by_cases hss : row.state = .SynSent
+          · exact (hrd0.syn_sent hss).not_fast fast
+          by_cases hsr : row.state = .SynReceived
+          · exact (hrd0.syn_recv_fresh hsr).not_fast fast
+          have hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
+              row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
+            revert hft hss hsr hntw
+            cases row.state <;> simp [HasFourTuple]
+          have hsynSent : row.send.iss.val < row.send.max.val :=
+            TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows.1 hR slot hst hlast_some rmi0
+          have hle := hrd0.fast_una_le hft fast
+          have hnr := hrec0.newreno_sync hft hsynSent
+          cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+          | none => have := hnr.2 he; omega
+          | some e =>
+            have := (hnr.1 e he).2.2
+            have hu := congrArg UScalar.val huna_max
+            omega
         case iss_guard =>
           -- the release clears the hold and puts the marker at the data end
           refine TcpLayerTopRowReads.issGuard_of_marker g_ecn_hold ?_
@@ -6111,6 +6136,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion,
           by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero,
           Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩
+      case fast_recover_lt_ru =>
+        exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
       case fast_una_le =>
         exact TcpLayerTopRowReads.fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
       case cwnd_le_largest =>
@@ -7258,6 +7285,13 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           · cases h
         rw [hSeatNowEq]
         exact h0.2 (Or.inl hl')
+    case fast_recover_lt_ru =>
+        rw [hSeatNowEq]
+        refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_
+        show row.congestion.recovery ≠ .Fast
+        rcases hState with h | h
+        · exact (hrd0.syn_sent h).not_fast
+        · exact (hrd0.syn_recv_fresh h).not_fast
     case fast_una_le =>
         rw [hSeatNowEq]
         exact TcpLayerTopRowReads.fastUnaLe_of_le (Nat.le_of_eq rfl) 
@@ -7645,6 +7679,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     case fast_una_le =>
       have o := hrd0.fast_una_le
       rw [hrest_eq]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl hrec_eq hrv_eq rfl
+    case fast_recover_lt_ru =>
+      have o := hrd0.fast_recover_lt_ru
+      rw [hrest_eq]; exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept o rfl rfl hrec_eq hrv_eq rfl
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [hrest_eq]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcw_le hss_eq

@@ -759,6 +759,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       -- the RTO clears the hold and puts the reduction marker at SND.MAX
       exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
         (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+    case fast_recover_lt_ru =>
+      exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
@@ -1338,6 +1341,10 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       have clear := (seat st unseated due).2.2.1
       rw [hbr.2.2.2.2.2] at clear
       cases clear
+    case fast_recover_lt_ru =>
+      -- SYN-RECEIVED has no fast recovery (`SynRecvFresh`), and the release keeps the congestion state
+      exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
+        (by rw [hcong]; exact (old.2.1.syn_recv_fresh hsr).not_fast)
     case iss_guard =>
       -- SYN-RECEIVED at SND.UNA = ISS holds no ECN hold (`IssGuard`): the release does not reach it.
       have clear := (old.2.1.iss_guard (Or.inr (Or.inl hsr)) hunaEqIss).1

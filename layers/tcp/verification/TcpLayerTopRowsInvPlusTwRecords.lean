@@ -479,6 +479,9 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq stay.congestion
   case mss_pos =>
     exact mssPos_of_same old.mss_pos hst_eq stay.congestion
+  case fast_recover_lt_ru =>
+    exact fastRecoverLtRu_of_same old.fast_recover_lt_ru hst_eq stay.agreed stay.congestion
+      stay.ecn_red
   case fast_una_le =>
     exact fastUnaLe_of_kept old.fast_una_le hst_eq (by rw [stay.congestion])
       (by rw [stay.congestion]) (by rw [stay.send_una])
@@ -674,7 +677,9 @@ theorem rowRecords_tw_preserved
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
   exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
-    (isnDue := fun _ => isnDuePassive_of_tw keeps.state) old hst keeps.send keeps.congestion
+    (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
+    (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
+    old hst keeps.send keeps.congestion
     keeps.retrans (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
     hprobes keeps.ecn_ece (by rw [keeps.now]; exact hle) keeps.challenge
     (fun hss => absurd hss (by rw [keeps.state]; exact conn.State.noConfusion))
@@ -942,7 +947,13 @@ theorem savedEst_tw_reopen
           exact saved.cwnd_le_largest
         mss_pos := by
           rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
-          exact saved.mss_pos }
+          exact saved.mss_pos
+        fast_recover_lt_ru := by
+          rw [show live.incarnation.agreed = row.incarnation.agreed from pres.agreed,
+            show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
+            show live.incarnation.ecn.reduced_until = row.incarnation.ecn.reduced_until
+              from pres.ecn_red]
+          exact saved.fast_recover_lt_ru }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1155,6 +1166,8 @@ theorem rowReads_tw_reopen
   states_rest
   case fin_past_iss =>
     exact finPastIss_of_not_sent (fun at' h => by rw [facts.send_fin] at h; cases h)
+  case fast_recover_lt_ru =>
+    exact fastRecoverLtRu_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
   case iss_guard =>

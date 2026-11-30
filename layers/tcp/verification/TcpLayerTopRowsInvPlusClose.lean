@@ -1144,7 +1144,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (huna_max : c'.send.una = c'.send.max)
     (hiss : c'.send.iss = row.send.iss) (hfin : c'.send.fin = row.send.fin)
     (hsmax : c'.send.max = row.send.max)
-    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c') :
+    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c')
+    (hfrl : FastRecoverLtRu c') :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hcl]; exact conn.State.noConfusion
@@ -1163,6 +1164,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     exact hcwnd
   case mss_pos =>
     exact hmss
+  case fast_recover_lt_ru =>
+    exact hfrl
   case ka_off_probes =>
     exact kaOffProbes_of_zero hprobes0
   case tw_probes_zero =>
@@ -1258,14 +1261,15 @@ theorem rowRecords_closing_to_timeWait
     (hresentEnd : c'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (hrecovery : c'.congestion.recovery ≠ .Timeout)
     (hfin : c'.send.fin = row.send.fin)
-    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c') :
+    (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c')
+    (hfrl : FastRecoverLtRu c') :
     RowRecords lwE c' inc' :=
   ⟨rowRecovery_closing_to_timeWait old.1 hcl htw hiss hsmax huna_max' hadv hflight
       hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact
       hresentEnd hrecovery,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
-      (huna_max'.trans hsmax.symm) hiss hfin hsmax hfast hcwnd hmss,
+      (huna_max'.trans hsmax.symm) hiss hfin hsmax hfast hcwnd hmss hfrl,
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
       (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩

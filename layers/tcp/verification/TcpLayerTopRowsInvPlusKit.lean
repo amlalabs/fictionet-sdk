@@ -110,7 +110,8 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       fin_past_iss := old.2.1.fin_past_iss four
       fast_una_le := old.2.1.fast_una_le four
       cwnd_le_largest := old.2.1.cwnd_le_largest four
-      mss_pos := old.2.1.mss_pos four }
+      mss_pos := old.2.1.mss_pos four
+      fast_recover_lt_ru := old.2.1.fast_recover_lt_ru four }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
@@ -268,7 +269,9 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (recvFin : row'.recv.fin = row.recv.fin)
     (dropped : row'.sacked.dropped = row.sacked.dropped := by rfl)
     (isnDue : TcpLayerTopRowReads.IsnDuePassive row → TcpLayerTopRowReads.IsnDuePassive row' := by
-      exact fun o => TcpLayerTopRowReads.isnDuePassive_of_same o rfl rfl rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.isnDuePassive_of_same o rfl rfl rfl rfl rfl rfl)
+    (fastRu : TcpLayerTopRowReads.FastRecoverLtRu row → TcpLayerTopRowReads.FastRecoverLtRu row' := by
+      exact fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o rfl rfl rfl rfl) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -359,6 +362,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       exact seat reads.seat_reads
     case isn_due_passive =>
       exact isnDue reads.isn_due_passive
+    case fast_recover_lt_ru =>
+      exact fastRu reads.fast_recover_lt_ru
     case syn_recv_fresh =>
       have old := reads.syn_recv_fresh
       exact TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
@@ -462,6 +467,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
     earlyFin recvFin dropped
     (fun o => TcpLayerTopRowReads.isnDuePassive_of_same o state (by rw [send]) (by rw [send]) isn
       opened fromTw)
+    (fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o state agreedRow congestion reduced)
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/
 theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :

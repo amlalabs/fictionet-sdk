@@ -3172,6 +3172,9 @@ private theorem crossing_row_reads_unsent {B E : Type}
     exact TcpLayerTopHandshakeSynSentCrossingCompose.crossing_issGuard bR bM eR eM row clock
       oldClock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound state after
       run old
+  case fast_recover_lt_ru =>
+    exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
+      (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)

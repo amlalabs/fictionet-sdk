@@ -637,6 +637,13 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       rw [hcong1] at fast
       rw [hsend1, hcong1]
       exact savedRec.fast_una_le fast
+    case fast_recover_lt_ru =>
+      intro _ on fast
+      have hru1 : row1.ecn.reduced_until = sv.ecn.reduced_until := by rw [hrow1]; rfl
+      rw [hag1] at on
+      rw [hcong1] at fast
+      rw [hcong1, hru1]
+      exact savedRec.fast_recover_lt_ru on fast
     case cwnd_le_largest =>
       intro _
       rw [hcong1]
