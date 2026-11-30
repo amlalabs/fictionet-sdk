@@ -875,6 +875,10 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
         have hft : HasFourTuple c.state := by rw [hfw1]; trivial
         have hiss_max := peerFin_iss_lt_max_of_ready hmatch0 env hft hready
         have hadv := peerFin_adv_of_syn_unacked hmatch0 env hft hiss_max hui hseg hack hgo hlift hready
+        obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
+          (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq (by
+            have := env.next_lim; have : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+            omega))
         obtain ⟨-, -, -, hnf2, -, -⟩ :=
           peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui hgo hlift hpos hlo hack_le hadv
         have hpr : pinReaction c c2 c' ack sg c.now.val = [] :=
