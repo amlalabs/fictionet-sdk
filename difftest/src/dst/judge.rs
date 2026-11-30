@@ -1561,16 +1561,26 @@ fn round13_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 continue;
             };
             // Another copy of the octet that the stack under test may take.
-            let copy = segs.iter().any(|(v, d, sent, _, t)| {
-                delivered(d, sent, t)
-                    && *v <= u
-                    && covers(t)
-                    && !(*v == at && t.seq == a)
-                    && match rule {
-                        "ts-missing-taken" => t.options.timestamps.is_some(),
-                        _ => !log.overlap6.iter().any(|(w, x, _)| *w == *v && *x == t.seq),
+            // Deliveries at one instant with one sequence number are told
+            // apart by count: so many of them as the log carried in
+            // overlapping fragments, the rest whole (18102162).
+            let copy = if rule == "ts-missing-taken" {
+                segs.iter().any(|(v, d, sent, _, t)| {
+                    delivered(d, sent, t) && *v <= u && covers(t) && t.options.timestamps.is_some()
+                })
+            } else {
+                let mut keys: Vec<(i64, u32)> = segs
+                    .iter()
+                    .filter(|(v, d, sent, _, t)| delivered(d, sent, t) && *v <= u && covers(t))
+                    .map(|(v, .., t)| (*v, t.seq))
+                    .collect();
+                for (w, x, _) in &log.overlap6 {
+                    if let Some(k) = keys.iter().position(|key| *key == (*w, *x)) {
+                        keys.remove(k);
                     }
-            });
+                }
+                !keys.is_empty()
+            };
             if !copy && rule == "ts-missing-taken" {
                 // The owner's choice, as Linux: take it, and leave
                 // TS.Recent alone (deferred-work 2026-11-29).
@@ -2839,13 +2849,25 @@ mod tests {
             ev(&s, 10, i, false, 1001, 100, a, 100, &[]),
             ev(&s, 20, o, true, 100, 1101, a, 0, &[]),
         ];
-        let out = outcome(&s, events.clone(), log);
+        let out = outcome(&s, events.clone(), log.clone());
         assert!(
             rules(&s, &out).contains(&"fragment-overlap6-taken"),
             "{:?}",
             rules(&s, &out)
         );
-        let out = outcome(&s, events, EdgeLog::default());
+        let out = outcome(&s, events.clone(), EdgeLog::default());
         assert!(!rules(&s, &out).contains(&"fragment-overlap6-taken"));
+        // 18102162 (ours>gvisor): the peer sent the segment twice at one
+        // instant; the first copy went as overlapping fragments, the second
+        // whole (each segment is carried so once), both delivered at one
+        // instant. The whole copy is the one taken.
+        let mut twice = events;
+        twice.insert(4, ev(&s, 10, i, false, 1001, 100, a, 100, &[]));
+        let out = outcome(&s, twice, log);
+        assert!(
+            !rules(&s, &out).contains(&"fragment-overlap6-taken"),
+            "{:?}",
+            rules(&s, &out)
+        );
     }
 }
