@@ -2094,8 +2094,7 @@ theorem synRecv_nonProcess_step_plus
             (fun hsat => hsat.of_frame le_rfl id H.clk_le))⟩
         unacked_retransmit_armed := fun _ hlt =>
           (hDue.unacked_retransmit_armed at_ row inc hact0 hlt).imp id
-            (fun h2 => h2.imp (fun hsat => hsat.of_frame le_rfl id H.clk_le)
-              (fun h3 => h3.imp (fun h => ⟨h.1, hrdy_mono h.2⟩) id))
+            (fun h2 => h2.imp (fun hsat => hsat.of_frame le_rfl id H.clk_le) id)
         zwp_armed := fun b0 _ hpw hbuf => by
           rw [hpw_eq] at hpw
           obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0 hpw hbuf
