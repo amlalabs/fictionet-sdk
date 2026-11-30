@@ -148,7 +148,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   by_cases hadv : c.send.una.val < ack.val
   · have hno_ent : ¬ advEntered c c2 ack := fun e => hnoEntry ⟨hadv, e⟩
     obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-      hseg hrst hsyn hack hgo hrun' hest hrfin geom hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin geom hfin hverd hbytes
     by_cases hcut : eceCut c sg
     · -- An advancing ACK with an ECN-Echo cut (outside fast recovery: `not_eceCut_of_fast`).
       have hnf := hcutFast hcut
@@ -175,7 +175,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
           false := by
       by_cases hfast : c.congestion.recovery = .Fast
       · exact est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
-          env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun' hest hrfin tailCong tailSend
+          env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin tailCong tailSend
           tailFour hfin hverd hbytes hlift hadv htv hfast hno_ent
       exact est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm hmatch0 hrec
         env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun' hest hrfin tailCong tailSend
@@ -183,7 +183,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     subst hbts
     obtain ⟨c5, c6, hout', _⟩ := est_adv_procOut_no_cut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-      hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hest hrfin
+      hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin
       geom history hverd hgo hrun' hlift hadv htv hno_ent hncut hs_le hc_le hreact
     exact ⟨false && ecnOn c, _, _, _, _, _, hout'⟩
   -- SEG.ACK at most SND.UNA.

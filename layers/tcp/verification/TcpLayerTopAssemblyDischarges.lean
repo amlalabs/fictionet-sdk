@@ -1804,7 +1804,8 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
         TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
         TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
-        TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds)
+        TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
+        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds)
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf)
       heldExpiry hTickDefPlus)
     hp4Hz
