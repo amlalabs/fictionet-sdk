@@ -96,6 +96,8 @@ struct Agreed {
     own_mss: Option<u16>,
     /// The peer's ISN.
     peer_isn: Option<u32>,
+    /// Both SYNs carried SACK-permitted.
+    sack: bool,
 }
 
 fn agreed(segs: &[Seg]) -> Agreed {
@@ -117,6 +119,7 @@ fn agreed(segs: &[Seg]) -> Agreed {
         peer_mss: peer.and_then(|(o, _)| o.mss),
         own_mss: own.and_then(|o| o.mss),
         peer_isn: peer.map(|(_, isn)| isn),
+        sack: own.is_some_and(|o| o.sack_permitted) && peer.is_some_and(|(o, _)| o.sack_permitted),
     }
 }
 
@@ -556,6 +559,42 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
             .iter()
             .take_while(|h| h.at - g.at <= 1000)
             .any(|h| h.out && h.t.has(flag::ACK));
+        // RFC 2018 4: the first SACK block of the ACK an out-of-order
+        // arrival draws holds the arrival (MUST); a receiver that sends
+        // SACK options sends them whenever permitted (SHOULD).
+        if above && a.sack {
+            let reply = segs[k + 1..]
+                .iter()
+                .take_while(|h| h.at - g.at <= 1000)
+                .find(|h| h.out && h.t.has(flag::ACK));
+            if let Some(h) = reply {
+                match h.t.options.sack.first() {
+                    Some((l, r)) if lt(start, *l) || lt(*r, end) => push(
+                        found,
+                        "sack-first-block",
+                        "RFC 2018 4 (the first SACK block MUST specify the contiguous block holding the segment that triggered this ACK)",
+                        Level::Must,
+                        i,
+                        format!(
+                            "at {} us: data {start}..{end} above a gap; first SACK block {l}..{r}",
+                            h.at
+                        ),
+                    ),
+                    None if !h.t.has(flag::RST) => push(
+                        found,
+                        "sack-missing",
+                        "RFC 2018 4 (SackFullOk: a receiver that sends SACK options SHOULD send them under all permitted circumstances)",
+                        Level::Should,
+                        i,
+                        format!(
+                            "at {} us: the ACK for data {start}..{end} above a gap has no SACK option, SACK permitted both ways",
+                            h.at
+                        ),
+                    ),
+                    _ => {}
+                }
+            }
+        }
         // The log ends within the millisecond: nothing to judge.
         let ended = segs.last().is_some_and(|h| h.at - g.at <= 1000)
             && segs[k + 1..].iter().all(|h| !h.out);
@@ -578,6 +617,166 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
                     g.at
                 ),
             );
+        }
+    }
+}
+
+/// The stack under test's SYNs: `WsReplyOk` (RFC 7323 2.3), the
+/// `TsOptionRecommendedOk` rule on a SYN (RFC 7323 3.2: `TSecr` zero
+/// without ACK), and `EndpointConfig.Recommended` (RFC 6298 2.1: RTO 1 s
+/// before an RTT sample, 2.4: never under 1 s) on a SYN sent again.
+fn syn_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
+    let mut heard_syn: Option<&Tcp> = None;
+    let mut first: Option<(i64, u32)> = None;
+    for g in segs {
+        let t = &g.t;
+        if !g.out {
+            if t.has(flag::SYN) && !t.has(flag::ACK) {
+                heard_syn = Some(t);
+            }
+            if t.has(flag::SYN) || t.has(flag::RST) {
+                // An answer (or a refusal) ends the SYN's series.
+                first = None;
+            }
+            continue;
+        }
+        if !t.has(flag::SYN) {
+            continue;
+        }
+        if t.has(flag::ACK) {
+            if heard_syn.is_some_and(|h| h.options.wscale.is_some()) && t.options.wscale.is_none() {
+                push(
+                    found,
+                    "ws-reply",
+                    "RFC 7323 2.3 (a SYN,ACK answering a SYN with Window Scale SHOULD carry one)",
+                    Level::Should,
+                    i,
+                    format!("at {} us: SYN,ACK without Window Scale", g.at),
+                );
+            }
+            continue;
+        }
+        if t.options.timestamps.is_some_and(|(_, ecr)| ecr != 0) {
+            push(
+                found,
+                "tsecr-on-syn",
+                "RFC 7323 3.2 (without ACK the sender SHOULD set TSecr to zero)",
+                Level::Should,
+                i,
+                format!("at {} us: SYN with TSecr {:?}", g.at, t.options.timestamps),
+            );
+        }
+        match first {
+            Some((at, seq)) if seq == t.seq => {
+                if g.at - at < 999_000 {
+                    push(
+                        found,
+                        "syn-rto",
+                        "RFC 6298 2.1 (before an RTT sample the RTO SHOULD be 1 s), 2.4 (an RTO under 1 s SHOULD be rounded up)",
+                        Level::Should,
+                        i,
+                        format!(
+                            "SYN at {at} us sent again at {} us, {} ms later",
+                            g.at,
+                            (g.at - at) / 1000
+                        ),
+                    );
+                }
+                first = None;
+            }
+            Some(_) => first = None,
+            None => first = Some((g.at, t.seq)),
+        }
+    }
+}
+
+/// `FastRetransmitUsedOk` (RFC 5681 3.2: "The TCP sender SHOULD use the
+/// fast retransmit algorithm"): after the third duplicate ACK (RFC 5681
+/// 2: no data, no SYN or FIN, the ACK and the window unchanged, data
+/// outstanding), SND.UNA's segment is sent again before a retransmission
+/// timer could (250 ms; RFC 8985's reordering window is a fraction of
+/// the RTT).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the sender's view, segment by segment"
+)]
+fn fast_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
+    let mut una: Option<u32> = None;
+    let mut nxt: Option<u32> = None;
+    let mut window: Option<u16> = None;
+    let mut dups = 0u32;
+    let mut due: Option<(i64, u32)> = None;
+    for g in segs {
+        let t = &g.t;
+        if !g.out {
+            if t.has(flag::RST) {
+                return;
+            }
+            if t.has(flag::SYN) && t.has(flag::ACK) && una.is_none() {
+                una = Some(t.ack);
+                window = Some(t.window);
+            }
+            if !t.has(flag::ACK) || t.has(flag::SYN) {
+                continue;
+            }
+            let pure = t.payload.is_empty() && !t.has(flag::FIN);
+            match (una, nxt) {
+                (Some(u), Some(n)) if lt(u, t.ack) && !lt(n, t.ack) => {
+                    una = Some(t.ack);
+                    dups = 0;
+                    due = None;
+                }
+                (Some(u), Some(n))
+                    if u == t.ack
+                        && lt(u, n)
+                        && pure
+                        && window == Some(t.window)
+                        && t.window > 0 =>
+                {
+                    dups += 1;
+                    if dups == 3 {
+                        due = Some((g.at, u));
+                    }
+                }
+                (None, Some(n)) if t.ack == n => una = Some(t.ack),
+                _ => {}
+            }
+            window = Some(t.window);
+            continue;
+        }
+        if t.has(flag::RST) {
+            return;
+        }
+        if t.has(flag::SYN) {
+            nxt = Some(t.seq.wrapping_add(1));
+            una = None;
+            continue;
+        }
+        let len = t.payload.len() as u32 + u32::from(t.has(flag::FIN));
+        if len == 0 {
+            continue;
+        }
+        if let Some((at, u)) = due
+            && t.seq == u
+        {
+            if g.at - at >= 250_000 {
+                push(
+                    found,
+                    "no-fast-retransmit",
+                    "RFC 5681 3.2 (SHOULD use fast retransmit on the third duplicate ACK)",
+                    Level::Should,
+                    i,
+                    format!(
+                        "third duplicate ACK of {u} at {at} us; {u} sent again only at {} us",
+                        g.at
+                    ),
+                );
+            }
+            due = None;
+        }
+        let end = t.seq.wrapping_add(len);
+        if nxt.is_none_or(|n| lt(n, end)) {
+            nxt = Some(end);
         }
     }
 }
@@ -609,6 +808,10 @@ pub fn round14_rules(s: &Scenario, out: &Outcome) -> Vec<Finding> {
             if !rewritten {
                 cwnd_rules(s, i, inc, a, &mut found);
                 ack_rules(s, i, inc, a, &mut found);
+                fast_rules(i, inc, &mut found);
+            }
+            if s.conns[i].strip.is_none_or(|(d, _)| d == Direction::In) {
+                syn_rules(i, inc, &mut found);
             }
         }
     }
@@ -657,6 +860,26 @@ mod tests {
         len: usize,
         mss: Option<u16>,
     ) -> crate::monitor::Event {
+        let options = mss.map_or_else(Vec::new, |m| {
+            let b = m.to_be_bytes();
+            vec![2, 4, b[0], b[1]]
+        });
+        seg_opts(s, at, out, seq, ack, flags, window, len, &options)
+    }
+
+    /// [`seg`] with raw option octets.
+    #[allow(clippy::too_many_arguments, reason = "every field of a test segment")]
+    fn seg_opts(
+        s: &Scenario,
+        at: i64,
+        out: bool,
+        seq: u32,
+        ack: u32,
+        flags: u8,
+        window: u16,
+        len: usize,
+        options: &[u8],
+    ) -> crate::monitor::Event {
         let c = &s.conns[0];
         let (src, dst, sport, dport) = if out {
             (
@@ -673,10 +896,6 @@ mod tests {
                 c.subject_port,
             )
         };
-        let options = mss.map_or_else(Vec::new, |m| {
-            let b = m.to_be_bytes();
-            vec![2, 4, b[0], b[1]]
-        });
         let t = frames::tcp(
             src,
             dst,
@@ -688,7 +907,7 @@ mod tests {
                 flags,
                 window,
                 payload: vec![0; len],
-                options,
+                options: options.to_vec(),
             },
         );
         let p = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
@@ -832,5 +1051,107 @@ mod tests {
         ok.push(seg(&s, 1000, true, 1, 1001, A, 64_000, 0, None));
         ok.push(seg(&s, 41_000, true, 1, 1001, A, 64_000, 0, None));
         assert!(!found(&s, ok).contains(&"ack-not-prompt"), "control");
+    }
+
+    #[test]
+    fn a_syn_ack_without_window_scale_a_syn_resent_early_and_a_syn_tsecr_are_found() {
+        let s = plain();
+        // MSS 1460 and Window Scale 7 / MSS 1460 alone.
+        let ws = vec![2, 4, 5, 0xb4, 3, 3, 7, 1];
+        let no_ws = vec![2, 4, 5, 0xb4];
+        let passive = |reply: &[u8]| {
+            vec![
+                seg_opts(&s, 0, false, 1000, 0, S, 60_000, 0, &ws),
+                seg_opts(&s, 10, true, 0, 1001, S | A, 64_000, 0, reply),
+            ]
+        };
+        assert!(found(&s, passive(&no_ws)).contains(&"ws-reply"));
+        assert!(!found(&s, passive(&ws)).contains(&"ws-reply"), "control");
+        let resent = |gap: i64| {
+            vec![
+                seg(&s, 0, true, 0, 0, S, 64_000, 0, Some(1460)),
+                seg(&s, gap, true, 0, 0, S, 64_000, 0, Some(1460)),
+            ]
+        };
+        assert!(found(&s, resent(200_000)).contains(&"syn-rto"));
+        assert!(
+            !found(&s, resent(1_000_000)).contains(&"syn-rto"),
+            "control"
+        );
+        // MSS 1460, NOP, NOP, TSopt 5 / 9.
+        let ts = vec![2, 4, 5, 0xb4, 1, 1, 8, 10, 0, 0, 0, 5, 0, 0, 0, 9];
+        let syn = vec![seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &ts)];
+        assert!(found(&s, syn).contains(&"tsecr-on-syn"));
+    }
+
+    #[test]
+    fn a_third_duplicate_ack_left_to_the_timer_is_no_fast_retransmit() {
+        let s = plain();
+        let mut ev = handshake(&s, Some(1460));
+        for k in 0..5u32 {
+            ev.push(seg(
+                &s,
+                200,
+                true,
+                1 + k * 1460,
+                1001,
+                A,
+                64_000,
+                1460,
+                None,
+            ));
+        }
+        for at in [5000, 5001, 5002] {
+            ev.push(seg(&s, at, false, 1001, 1, A, 60_000, 0, None));
+        }
+        let mut ok = ev.clone();
+        ev.push(seg(&s, 1_200_000, true, 1, 1001, A, 64_000, 1460, None));
+        assert!(found(&s, ev).contains(&"no-fast-retransmit"));
+        ok.push(seg(&s, 5002, true, 1, 1001, A, 64_000, 1460, None));
+        assert!(!found(&s, ok).contains(&"no-fast-retransmit"), "control");
+    }
+
+    #[test]
+    fn a_dup_ack_whose_first_sack_block_misses_the_arrival_is_found() {
+        let s = plain();
+        // SACK-permitted both ways.
+        let sp = vec![2, 4, 5, 0xb4, 4, 2, 1, 1];
+        let mut ev = vec![
+            seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &sp),
+            seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &sp),
+            seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            seg(&s, 1000, false, 2461, 1, A, 60_000, 1460, None),
+        ];
+        let block = |l: u32, r: u32| {
+            let mut o = vec![1, 1, 5, 10];
+            o.extend_from_slice(&l.to_be_bytes());
+            o.extend_from_slice(&r.to_be_bytes());
+            o
+        };
+        let mut ok = ev.clone();
+        ev.push(seg_opts(
+            &s,
+            1000,
+            true,
+            1,
+            1001,
+            A,
+            64_000,
+            0,
+            &block(5000, 6000),
+        ));
+        assert!(found(&s, ev).contains(&"sack-first-block"));
+        ok.push(seg_opts(
+            &s,
+            1000,
+            true,
+            1,
+            1001,
+            A,
+            64_000,
+            0,
+            &block(2461, 3921),
+        ));
+        assert!(found(&s, ok).is_empty(), "control");
     }
 }
