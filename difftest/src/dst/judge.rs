@@ -1296,6 +1296,15 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
             else {
                 continue;
             };
+            // A receiver whose last ACK offered a zero window owes no ACK
+            // past it (RFC 9293 3.8.6).
+            let open_window = segs
+                .iter()
+                .rev()
+                .find(|(_, d, sent, _, t)| {
+                    *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK)
+                })
+                .is_some_and(|(.., t)| t.window > 0);
             let max_ack = segs
                 .iter()
                 .filter(|(_, d, sent, _, t)| {
@@ -1332,7 +1341,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 let crossed = cover > dist;
                 if crossed {
                     j.notes.push("seq-wrap-crossed");
-                    if max_ack <= dist && bad_end && !spoiled {
+                    if max_ack <= dist && bad_end && !spoiled && open_window {
                         j.findings.push(finding(
                             "seq-wrap-stall",
                             "RFC 9293 3.4 (sequence numbers are compared modulo 2^32)",
@@ -1368,7 +1377,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                     if let Some(t) = past {
                         j.notes.push("ts-wrap-crossed");
                         let q = rel(t.seq, isn).unwrap_or(0);
-                        if max_ack <= q && bad_end && !spoiled {
+                        if max_ack <= q && bad_end && !spoiled && open_window {
                             j.findings.push(finding(
                                 "ts-wrap-stall",
                                 "RFC 7323 5.3 R1 (PAWS: timestamps are compared modulo 2^32)",
@@ -2084,6 +2093,15 @@ mod tests {
         );
         let found = rules(&s, &outcome(&s, events.clone(), log.clone()));
         assert!(found.contains(&"seq-wrap-stall"), "{found:?}");
+        // 11007133 (gvisor>ours): a receiver offering a zero window owes
+        // no ACK past it (RFC 9293 3.8.6).
+        let mut closed = events.clone();
+        let last = closed.len() - 1;
+        let f = &mut closed[last].frame;
+        let t = super::super::frames::ETH + 20;
+        super::super::edge::patch(f, t, t + 16, t + 14, &[0, 0]);
+        let found = rules(&s, &outcome(&s, closed, log.clone()));
+        assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
         events.push(ev(
             &s,
             12,
