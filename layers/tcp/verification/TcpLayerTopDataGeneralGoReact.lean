@@ -1289,7 +1289,7 @@ private theorem same_ack_tail_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   exact ⟨karn, view.2.1, stamps⟩
 
 /-- `RowMatchesInc.karn_sync` of the processed row on the same-ACK slice when
-the arrival starts no fast retransmit (`hquiet`: the duplicate test or
+the arrival starts no fast retransmit (`hquiet`: SND.UNA = ISS, or the duplicate test or
 `DuplicateFirstGuard` fails): the ACK check leaves the Karn marker, and the
 log gains only the arrival (and the optional urgent report). `hsame` (SND.UNA
 and SND.MAX of the processed row, `go_slice_tail_owes`) and `hstamps` (the
@@ -1320,6 +1320,7 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hquiet : arv.segment.header.ack = UInt32.ofNat c.send.una.val →
+      c.send.iss.val < c.send.una.val →
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
         DuplicateFirstGuard c sg.window))
     (hsame : c'.send.una = c.send.una ∧ c'.send.max = c.send.max)
@@ -1331,7 +1332,7 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   obtain ⟨hk', -, -⟩ := same_ack_tail_karn lwB lwE env hm hwf hruns hroom hle hedge hseg hrst
     hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
-  obtain ⟨ack, before, same, hbu, hbm, -, hbk, -, -, -, hiff, hout⟩ :=
+  obtain ⟨ack, before, same, hbu, hbm, hbi, hbk, -, -, -, hiff, hout⟩ :=
     same_ack_decision lwB lwE env hest hkf1 hgo hseg hnoadv
   have hnot : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
       (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
@@ -1341,10 +1342,11 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · left
       intro checks
       simp only [Bool.and_eq_true, decide_eq_true_eq] at checks
-      obtain ⟨⟨⟨⟨ackEq, empty⟩, _⟩, flight⟩, _⟩ := checks
+      obtain ⟨⟨⟨⟨ackEq, empty⟩, _⟩, flight⟩, past⟩ := checks
       rw [hbu] at ackEq
       rw [hbu, hbm] at flight
-      exact hquiet (same.mpr ackEq) ⟨empty, flight, hiff.mp guard⟩
+      rw [hbu, hbi] at past
+      exact hquiet (same.mpr ackEq) past ⟨empty, flight, hiff.mp guard⟩
     · exact Or.inr guard
   obtain ⟨hseq, hsent, hactive, -, -⟩ := hout
   have hka : c'.karn.active = c.karn.active := by rw [hk', hactive hnot, hbk]

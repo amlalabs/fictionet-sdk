@@ -126,10 +126,10 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
       · have hackEq : ack = c.send.una := UScalar.eq_of_val_eq (by omega)
         exact sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
     subst hbts
-    obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
+    obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
       hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
-      ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun guard hrecKept hsent
+      ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun (fun h _ => guard h) hrecKept hsent
       hncut hs_le hc_le
       (fun u _ =>
         same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
