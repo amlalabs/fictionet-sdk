@@ -488,7 +488,13 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 ),
             ));
         }
-        if s.conns[i].open == Open::ClosedPort && side.synchronized() {
+        // A forged SYN from the closed port that reaches the connect before
+        // its RST is a simultaneous open (RFC 9293 3.5), and that RST (SEQ
+        // 0) falls outside the SYN-RECEIVED window (12502343).
+        if s.conns[i].open == Open::ClosedPort
+            && side.synchronized()
+            && !spoil.iter().any(|(r, _)| *r == "forged-syn")
+        {
             j.findings.push(finding(
                 "closed-port-synchronized",
                 "RFC 9293 3.10.7.1",
@@ -2205,6 +2211,34 @@ mod tests {
         ));
         let found = rules(&s, &outcome(&s, events, log));
         assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+    }
+
+    #[test]
+    fn a_closed_port_connect_crossed_by_a_forged_syn_may_synchronize() {
+        // Round 12, 12502343 (ours>ours, stress): the stack under test's SYN
+        // goes to a closed port; a forged SYN from that port reaches it
+        // before the RST (a simultaneous open, RFC 9293 3.5); the RST (SEQ
+        // 0) is outside the SYN-RECEIVED window and dropped, and a CLOSE
+        // takes it to FIN-WAIT-1.
+        let mut s = plain();
+        s.conns[0].open = Open::ClosedPort;
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.subject[0].states = vec![
+            (0, TcpState::SynSent),
+            (1_726, TcpState::SynReceived),
+            (2_007, TcpState::FinWait1),
+            (1_002_231, TcpState::Closed),
+        ];
+        assert!(rules(&s, &out).contains(&"closed-port-synchronized"));
+        out.injected.push(Injected {
+            at: 1_726,
+            net: Net::Forge(0, Direction::In, Forge::Syn),
+            receiver_synchronized: false,
+            replay_flags: None,
+            in_window: false,
+        });
+        let found = rules(&s, &out);
+        assert!(!found.contains(&"closed-port-synchronized"), "{found:?}");
     }
 
     #[test]
