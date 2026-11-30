@@ -243,7 +243,7 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
       ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
       pendingAbort a (proj tr) = false ∧ lastAck a (proj tr) = false ∧
-      timeWait a (proj tr) = false ∧
+      (timeWait a (proj tr) = false ∨ ∃ p x', proj tr = p ++ [.received x'] ∧ x.t = x'.t) ∧
       let tr1 := tr ++ [Entry.congestion x.t c]
       ∃ j < tr1.length,
         (∀ k, j < k → k < tr1.length → ∀ t', tr1[k]? ≠ some (.wire (.cwndReduced t'))) ∧
@@ -397,7 +397,7 @@ theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
     obtain ⟨h1, h2, h3, h4, h5⟩ := hflags
     have hlen : ∀ (T : List (Entry TcpLayerTopInv.Msg)) (e : Entry TcpLayerTopInv.Msg),
         (T ++ [e]).length = T.length + 1 := fun T e => by simp
-    refine ⟨h1, h2, h3, h4, h5, (trB ++ Entry.received x m ::
+    refine ⟨h1, h2, h3, h4, Or.inl h5, (trB ++ Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))).length,
       by rw [hlen]; exact Nat.lt_succ_self _, ?_, Or.inl ?_⟩
     · intro k hk hk2 t'
