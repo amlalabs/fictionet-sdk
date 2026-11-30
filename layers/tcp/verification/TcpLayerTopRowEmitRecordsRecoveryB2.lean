@@ -1,0 +1,308 @@
+import TcpLayerTopRowEmitRecordsRecoveryB
+
+/-! # TcpLayerTopRowEmitRecordsRecoveryB2: more `RowRecovery` clauses of the changed row across a row emit
+
+`una_since_far`: a stall clock at the clock's last value (`una_since = seq.FAR`) still has no
+retransmission timer armed after the emit. A send moves `una_since` only to `now`
+(`sent_since_cases`), so `una_since = seq.FAR` after it means `now = seq.FAR`, where every arm
+saturates to `seq.FAR`; a send that keeps the old stall clock keeps a timer the old row had at
+`seq.FAR`, or (from nothing outstanding) arms one at `now + RTO = seq.FAR`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv
+open TcpLayerTopFrame (Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto)
+open TcpLayerTopRowsInvPlus (RowsInvPlus)
+open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe
+  DeferredOriginRowInv UnaSinceFar FlightCover ResentSync)
+open TcpLayerTopRowReads (RowReads)
+open TcpLayerTopTimersBurstHost (PreparedRowReady)
+open TcpLayerTopTimersBurstSent (SentCursor)
+open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitCallsEvs)
+open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil RowEmitStepResidual)
+open TcpLayerTopTimersRowEmitResidual (SentPost PlanFlagFacts HeldBelow)
+open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_prefix
+  sent_tail_shape sent_cold_fields)
+open TcpLayerScoreboard (ok_inj bind_ok_inv)
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopRowEmitRecords
+
+/-! ## Native facts of `output.Conn.sent` on the stall clock -/
+
+section Native
+
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- The tail of `sent` after the tuple step keeps the stall clock. -/
+private theorem after_tuple_since (before sent : conn.Conn B E) (plan : output.Plan)
+    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
+    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
+      timerChanged = ok sent) :
+    sent.incarnation.retrans.una_since = before.incarnation.retrans.una_since := by
+  unfold sentAfterTuple at remainder
+  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
+  have coldKept : coldRow.incarnation.retrans.una_since =
+      before.incarnation.retrans.una_since := by
+    split at coldRun
+    · split at coldRun
+      · split at coldRun
+        · exact (TcpLayerTopTimersEmitSent.sent_cold_retry_fields iR iM eR eM before coldRow
+            plan prevMax endSeq now coldRun).1
+        · obtain rfl := ok_inj coldRun; rfl
+      · obtain rfl := ok_inj coldRun; rfl
+    · obtain rfl := ok_inj coldRun; rfl
+  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
+  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
+  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
+      ok self6 := idleRun
+  have idleKept : self6.incarnation.retrans = coldRow.incarnation.retrans := by
+    cases idle with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
+      obtain rfl := ok_inj idleRun'
+      rfl
+    | true =>
+      simp only [↓reduceIte] at idleRun'
+      obtain ⟨_, _, _, _, executed, _⟩ :=
+        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
+      rw [idleRun'] at executed
+      obtain rfl := ok_inj executed
+      rfl
+  have sentRetry : sent.incarnation.retrans = coldRow.incarnation.retrans := by
+    rw [tailShape.1, tailShape.2.1]
+    exact idleKept
+  rw [sentRetry]
+  exact coldKept
+
+/-- The tuple step keeps the stall clock, except where it restarts it: a rearm (the timer at
+`seq.FAR`, or nothing outstanding before the send) with no deferred first handoff. -/
+private theorem tup_since_cases (self5 : conn.Conn B E) (plan : output.Plan)
+    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
+    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
+    (tupToConn tup).incarnation.retrans.una_since = self5.incarnation.retrans.una_since ∨
+      (self5.incarnation.retrans.first_handoff = .None ∧
+        (self5.incarnation.timers.retransmit = seq.FAR ∨
+          prev_max = self5.incarnation.send.una)) := by
+  unfold sentTupStep at run
+  split at run
+  · obtain ⟨rto, _, run⟩ := bind_ok_inv run
+    obtain ⟨t1, ht1, run⟩ := bind_ok_inv run
+    have marker : (tupToConn t1).incarnation.retrans.first_handoff =
+          self5.incarnation.retrans.first_handoff ∧
+        (tupToConn t1).incarnation.retrans.una_since = self5.incarnation.retrans.una_since := by
+      split at ht1
+      · obtain ⟨largest, _, ht1⟩ := bind_ok_inv ht1
+        simp only [lift, bind_ok] at ht1
+        obtain ⟨self6, hs6, ht1⟩ := bind_ok_inv ht1
+        have m6 : self6.incarnation.retrans.first_handoff =
+              self5.incarnation.retrans.first_handoff ∧
+            self6.incarnation.retrans.una_since = self5.incarnation.retrans.una_since := by
+          split at hs6
+          · exact ⟨(sent_cold_fields iR iM eR eM
+              { self5 with incarnation.send_cold.largest_flight_segment := largest } self6 plan
+              prev_max end1 now hs6).2.2.2.2.1,
+              (TcpLayerTopTimersEmitSent.sent_cold_retry_fields iR iM eR eM
+              { self5 with incarnation.send_cold.largest_flight_segment := largest } self6 plan
+              prev_max end1 now hs6).1⟩
+          · obtain rfl := ok_inj hs6; exact ⟨rfl, rfl⟩
+        obtain ⟨⟨_, _⟩, _, ht1⟩ := bind_ok_inv ht1
+        simp only [uncurry_apply_pair] at ht1
+        obtain rfl := ok_inj ht1
+        exact m6
+      · obtain rfl := ok_inj ht1
+        exact ⟨rfl, rfl⟩
+    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17,
+      x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35,
+      x36, rl1, x38, x39, x40, x41, x42, x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53,
+      x54, x55, x56, x57, x58, x59⟩
+    dsimp only [tupToConn] at marker
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain rfl := ok_inj run
+    dsimp only [tupToConn]
+    split at hquad
+    · rename_i hc
+      obtain ⟨⟨fh, fd⟩, hh, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      obtain ⟨⟨i50, i51, fh1, b16, es3⟩, h50, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      obtain ⟨⟨es4, at1⟩, _, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      obtain ⟨⟨i52, b17⟩, _, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
+      rw [← hrl]
+      cases observed : rl1.first_handoff <;> simp [observed] at hh
+      · right
+        refine ⟨marker.1.symm.trans observed, ?_⟩
+        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne] at hc
+        exact hc.2
+      · left
+        obtain ⟨rfl, rfl⟩ := hh
+        simp only [↓reduceIte] at h50
+        obtain ⟨fh2, _, h50⟩ := bind_ok_inv h50
+        have e := ok_inj h50
+        simp only [Prod.mk.injEq] at e
+        show i50 = _
+        rw [← e.1]
+        exact marker.2
+    · obtain ⟨⟨i50, b16⟩, _, hquad⟩ := bind_ok_inv hquad
+      simp only [uncurry_apply_pair] at hquad
+      have hrl := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj hquad)).2).2).1
+      rw [← hrl]
+      left
+      exact marker.2
+  · obtain rfl := ok_inj run
+    left
+    rfl
+
+/-- **`Conn::sent` on the stall clock**: it keeps `una_since`, or restarts it at a rearm with no
+deferred first handoff (the timer at `seq.FAR`, or nothing outstanding before the send). -/
+theorem sent_since_cases (now : U64) (old sent : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
+    sent.incarnation.retrans.una_since = old.incarnation.retrans.una_since ∨
+      (old.incarnation.retrans.first_handoff = .None ∧
+        (old.incarnation.timers.retransmit = seq.FAR ∨
+          old.incarnation.send.max = old.incarnation.send.una)) := by
+  apply sent_walk_prefix iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
+    remainder
+  have retry5 : self5.incarnation.retrans = old.incarnation.retrans := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  have timer5 : self5.incarnation.timers.retransmit = old.incarnation.timers.retransmit := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  have una5 : self5.incarnation.send.una = old.incarnation.send.una := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  rw [after_tuple_since iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder]
+  rcases tup_since_cases iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1
+    tuple tupleRun with k | ⟨n, c⟩
+  · left
+    rw [k, retry5]
+  · right
+    rw [retry5] at n
+    rw [timer5, una5] at c
+    exact ⟨n, c⟩
+
+end Native
+
+section Emit
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+  {init : List (Inc Msg)} {inc : Inc Msg}
+  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+  {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
+
+/-- **`RowRecovery.una_since_far` across the emit.** -/
+theorem emit_una_since_far (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (h : RowRecovery row inc) :
+    UnaSinceFar row' := by
+  intro _ hcase hfar
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft0⟩ :=
+    C.hRowsP.1.slot_wf at_ row C.hslot
+  obtain ⟨_, _, una_next, next_max, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, f_rto_lo, _, _, f_us, _⟩ := w_ft0 C.hfour
+  have farMax : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersWake.far_val
+  -- the stall clock is at most the clock, so a stall clock at `seq.FAR` puts the clock there
+  have hus : row.incarnation.retrans.una_since.val ≤ s'.clock.val := by
+    rw [← C.hnow]; exact f_us
+  have hus' := C.hpost.una_since_le hus
+  have hclk : s'.clock.val = 18446744073709551615 := by
+    have hb : s'.clock.val < 2 ^ 64 := by have := s'.clock.hBounds; simpa using this
+    have hv : row'.incarnation.retrans.una_since.val = seq.FAR.val := congrArg (·.val) hfar
+    omega
+  obtain ⟨e2, cur2, timer, _, _, _, alloc⟩ :=
+    TcpLayerTopTimersBurstSent.sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built f_rto_lo
+      C.hsent
+  have satur : min (s'.clock.val + min row.incarnation.rtt.rto.val seq.FAR.val) U64.max =
+      18446744073709551615 := by
+    have : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
+    rw [this, hclk]; omega
+  by_contra hne
+  have hneV : row'.incarnation.timers.retransmit.val ≠ 18446744073709551615 := by
+    intro e; apply hne; apply UScalar.eq_of_val_eq; rw [farMax]; exact e
+  have kept : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
+    rcases timer with k | a
+    · exact k
+    · exact absurd (a.trans satur) hneV
+  have oldNe : row.incarnation.timers.retransmit ≠ seq.FAR := by
+    intro e; exact hne (kept.trans e)
+  -- the old row had nothing outstanding and no deferred first handoff
+  have idleNone : row.incarnation.send.una = row.incarnation.send.max ∧
+      row.incarnation.retrans.first_handoff = .None := by
+    have cases := sent_since_cases _ _ _ _ s'.clock row row' s'.built C.hsent
+    rcases cases with k | ⟨n, c⟩
+    · have hsince : row.retrans.una_since = seq.FAR := by
+        change row'.incarnation.retrans.una_since = seq.FAR at hfar
+        rw [k] at hfar; exact hfar
+      by_cases stall : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred
+      · exact absurd (h.una_since_far C.hfour stall hsince) oldNe
+      · have hu : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
+        have nf : ¬ row.incarnation.send.una.val < row.incarnation.send.max.val :=
+          fun x => stall (Or.inl x)
+        refine ⟨UScalar.eq_of_val_eq ?_, ?_⟩
+        · omega
+        · cases hfh : row.incarnation.retrans.first_handoff
+          · rfl
+          · exact absurd (Or.inr hfh) stall
+    · rcases c with c | c
+      · exact absurd c oldNe
+      · exact ⟨c.symm, n⟩
+  obtain ⟨idle, none⟩ := idleNone
+  have hfh' : row'.incarnation.retrans.first_handoff = .None := by
+    rcases C.hpost.first_handoff_cleared_or_kept with e | e
+    · exact e
+    · exact e.trans none
+  have flight' : row'.incarnation.send.una.val < row'.incarnation.send.max.val := by
+    rcases hcase with f | d
+    · exact f
+    · change row'.incarnation.retrans.first_handoff = .Deferred at d
+      rw [hfh'] at d; cases d
+  have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcur.una
+  have hm := C.hcur.max_val
+  have seq_le : s'.built.plan.seq.val ≤ row.incarnation.send.max.val :=
+    C.ready.plan_facts.seq_le_max
+  have hidle : row.incarnation.send.una.val = row.incarnation.send.max.val := congrArg (·.val) idle
+  have occ : 0 < s'.built.plan.text.val ∨
+      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := by
+    by_contra nocc
+    have hend1 : end1 = s'.built.plan.seq := by
+      by_contra hne1; exact nocc (C.hcur.end_ne.mp hne1)
+    rw [hu, hm, hend1] at flight'
+    omega
+  have hseq := C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ
+  have seqUna : s'.built.plan.seq = row.incarnation.send.una := by
+    apply UScalar.eq_of_val_eq
+    change row.incarnation.send.una.val ≤ s'.built.plan.seq.val at hseq
+    omega
+  have lower := alloc (cur2.end_ne.mpr occ) seqUna (by omega)
+    (fun _ d => by rw [none] at d; cases d) hne
+  rw [satur] at lower
+  have hb : row'.incarnation.timers.retransmit.val < 2 ^ 64 := by
+    have := row'.incarnation.timers.retransmit.hBounds; simpa using this
+  omega
+
+end Emit
+
+#print axioms sent_since_cases
+#print axioms emit_una_since_far
+
+end TcpLayerTopRowEmitRecords
