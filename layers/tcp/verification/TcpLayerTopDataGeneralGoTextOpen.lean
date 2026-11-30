@@ -99,6 +99,39 @@ theorem sync_of_takesText {B E : Type}
 
 #print axioms sync_of_takesText
 
+/-- **The log after a received segment is synchronized** when it was synchronized before
+(`synchronized_after`): `phase` reads our FIN on the log before the segment, which a received
+segment keeps. -/
+theorem phase_after_sync (a : Agreed) (p : List Event) (x : Rx)
+    (peer : (peerSyn p).isSome = true)
+    (h : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true) :
+    phase a (p ++ [.received x]) = .synchronized := by
+  have hof : ourFinSeq (p ++ [.received x]) = ourFinSeq p := by
+    unfold ourFinSeq txs
+    rw [List.filterMap_append]
+    simp [Event.tx?]
+  obtain ⟨ps, hps⟩ := Option.isSome_iff_exists.mp peer
+  have hpe : peerSyn (p ++ [.received x]) = peerSyn p := by
+    rw [TcpProtoSpec.Handshake.peerSyn_append hps, hps]
+  unfold phase
+  rw [hof, hpe, h]
+  rfl
+
+#print axioms phase_after_sync
+
+/-- `phase_after_sync` on the log of a row that takes text (`sync_of_takesText`). -/
+theorem phase_after_of_takesText {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {l} {nm : Nat}
+    {c : conn.Conn B E} {inc} (hm : RowMatchesInc lwB lwE l nm c inc)
+    (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (peer : (peerSyn inc.proto).isSome = true) (x : Rx) :
+    phase inc.agreed (inc.proto ++ [.received x]) = .synchronized :=
+  phase_after_sync _ _ x peer (synchronized_after _ _ x peer (sync_of_takesText hm ht))
+
+#print axioms phase_after_of_takesText
+
 theorem text_open_accept {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
