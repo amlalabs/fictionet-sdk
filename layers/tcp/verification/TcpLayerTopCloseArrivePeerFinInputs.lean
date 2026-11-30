@@ -2046,7 +2046,7 @@ theorem peerFin_est_bare_adv_reno_reaction_ok {M Bf Rn Rw Ow : Type}
   have hrb := open_go_records_bundle (now := c.now) (bts := bts) (arv := arv) (m := m) (sg := sg)
     hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
   exact TcpLayerTopDataGeneralGoAdvCong.adv_reaction_ok_open
-    (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hopen_ack
+    (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew hcub hopen_ack.toShape
     (hrb.smss_cap hestL hrr (arv.ce && ecnOn c) (sampOf c sg.stamps ack tv)
       (rttOf c sg.stamps ack tv) none [])
     hss0.2.1 hss0.2.2.1 env.una_le_max (by have := env.flight_le; omega)

@@ -242,7 +242,8 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       let tr := trB ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
       ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
-      pendingAbort a (proj tr) = false ∧ lastAck a (proj tr) = false ∧
+      pendingAbort a (proj tr) = false ∧
+      (lastAck a (proj tr) = true → ourFinAcked a (proj tr) = false) ∧
       (timeWait a (proj tr) = false ∨ ∃ p x', proj tr = p ++ [.received x'] ∧ x.t = x'.t) ∧
       let tr1 := tr ++ [Entry.congestion x.t c]
       ∃ j < tr1.length,
@@ -343,7 +344,8 @@ theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
       let tr := trB ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
       ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
-      pendingAbort a (proj tr) = false ∧ lastAck a (proj tr) = false ∧
+      pendingAbort a (proj tr) = false ∧
+      (lastAck a (proj tr) = true → ourFinAcked a (proj tr) = false) ∧
       timeWait a (proj tr) = false) :
     ReactionStep rb key net a reopened
       (trB ++ Entry.received x m ::

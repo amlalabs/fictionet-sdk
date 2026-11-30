@@ -836,7 +836,7 @@ theorem ack_issGuardCore (notAdv : c2.send.una = c.send.una)
     · exact TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hm e same
     · exact TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text hRows hslot hst.four
         (hrec.2.1.closing_no_text e same) same
-  obtain ⟨-, -, -, -, -, guard⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
+  obtain ⟨-, -, -, -, -, guard, -⟩ := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong
     (runsLaw laws) hack closeRow same henv.sacked henv.cong henv.max_lim henv.una_le_max max2
     lifted lo nadv
   have old := hrec.2.1.iss_guard (by
