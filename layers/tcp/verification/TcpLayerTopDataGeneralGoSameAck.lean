@@ -1,5 +1,4 @@
 import TcpLayerTopDataGeneralGoHost
-set_option warningAsError false -- WIP sorry pass
 
 /-! # The same-ACK slice with its open fields named (`TcpLayerTopDataGeneralGoSameAck`)
 

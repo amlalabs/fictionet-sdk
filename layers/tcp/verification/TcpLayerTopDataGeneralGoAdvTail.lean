@@ -1,5 +1,4 @@
 import TcpLayerTopDataGeneralGoHost
-set_option warningAsError false -- WIP sorry pass
 
 /-! # The receive tail after the ACK check, whatever SEG.ACK (`TcpLayerTopDataGeneralGoAdvTail`)
 
