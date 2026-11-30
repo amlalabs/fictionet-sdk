@@ -435,6 +435,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         · rw [stay.retrans, oldHandoff htw] at hd; cases hd
       flight_cover := flightCover_of_idle
         (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        rw [hag, hent, dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu'_p]
+        exact old.dup_idle h4t huna_max)
       resent_sync := old.resent_sync.received_idle (fun _ => h4t) stay.send_iss stay.send_una
         stay.send_max (by rw [stay.send_cold]) (by rw [stay.congestion])
         (Nat.le_of_eq (by rw [huna_max])) hag (by rw [hent]) (fun _ h => by cases h) hno_ack }
@@ -965,7 +968,8 @@ theorem savedEst_tw_reopen
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
             show live.incarnation.ecn.reduced_until = row.incarnation.ecn.reduced_until
               from pres.ecn_red]
-          exact saved.fast_recover_lt_ru }
+          exact saved.fast_recover_lt_ru
+        dup_zero := saved.dup_zero }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1132,6 +1136,17 @@ theorem rowRecovery_tw_reopen
       (by simp [facts.send_cold, conn.SendCold.EMPTY])
       (by rw [hent]; exact timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
+    (TcpLayerTopRowRecovery.dupIdle_of_zero (by
+      have hdup0 : dupAcks cNew.agreed tr0 = 0 := by
+        have h := TcpLayerTopRowRecovery.append_reaction_of_snoc (dupAcks cNew.agreed)
+          (TcpLayerTopRowRecovery.dupAcks_snoc_reaction cNew.agreed) [] tr0
+          (fun e he => Or.inl (hquiet0 e he))
+        rw [List.nil_append] at h
+        rw [h]; rfl
+      rw [hent, TcpProtoSpec.dupAcks_snoc_received cNew.agreed tr0 y_syn m,
+        acksNew_false_of_una_eq cNew.agreed _ y_syn huna_rx,
+        isDuplicateAck_false_of_idle cNew.agreed _ y_syn (by rw [hpre_proj]; rfl), hdup0]
+      rfl))
 
 /-- The setting calls a reopen carries record no reduction. -/
 private theorem noRed_entries_settingsCarried :
