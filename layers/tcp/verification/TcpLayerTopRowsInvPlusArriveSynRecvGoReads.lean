@@ -181,4 +181,6 @@ theorem goRowReads : GoRowReads := by
       rcases k.recv_fin.mp hf with e | e <;> rw [e] at st <;> cases st
   case iss_guard => exact TcpLayerTopRowReads.issGuard_of_past hpast
 
+#print axioms goRowReads
+
 end TcpLayerTopRowsInvPlusArriveSynRecvGoReads
