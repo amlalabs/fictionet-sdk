@@ -1767,7 +1767,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       intro hiu' hact _
       rw [← hrsDef, ← hocDef]
       exact pin_single (fun hA hE => by
-        have h0 := peerFin_adv_entry_epoch hR hcs_nm hmatch0 env hopen hiu' hgo hlift hA hE
+        have h0 := peerFin_adv_entry_epoch hR hcs_nm hmatch0 env (open_data_state6 hopen) hiu' hgo hlift hA hE
         rw [← htk.cc, hact] at h0
         cases h0))
     hsynEpoch
