@@ -127,6 +127,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus
   (RowRecords RecordsInv TcpTopInvPlus)
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinInputs

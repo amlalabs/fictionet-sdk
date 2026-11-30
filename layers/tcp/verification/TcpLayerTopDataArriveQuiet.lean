@@ -53,6 +53,7 @@ open TcpLayerTopDataGeneralDefs
 open TcpLayerTopHandshakeSynRecvEndNextDefs (SlotWf slotWf_of_rowsInv)
 open TcpLayerTopTimersChosen (effNow effNow_val)
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

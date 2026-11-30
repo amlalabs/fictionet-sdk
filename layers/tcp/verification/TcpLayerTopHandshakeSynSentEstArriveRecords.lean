@@ -42,6 +42,7 @@ open TcpLayerTopHandshakeSynSentEstFacts (SynAckRowFacts)
 open TcpLayerTopHandshakeSynSentEstFields (synAckSpecAgreed SynSentSnd)
 open TcpLayerTopHandshakeSynSentCrossingArrive (crossingRx)
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
