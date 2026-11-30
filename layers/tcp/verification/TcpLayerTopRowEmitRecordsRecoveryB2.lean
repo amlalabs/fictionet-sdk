@@ -141,9 +141,7 @@ private theorem tup_stall_cases (self5 : conn.Conn B E) (plan : output.Plan)
             have R := TcpLayerTopTimersEmitSent.sent_cold_retry_fields iR iM eR eM
               { self5 with incarnation.send_cold.largest_flight_segment := largest } self6 plan
               prev_max end1 now hs6
-            exact ⟨F.2.2.2.2.1, R.1, R.2,
-              congrArg (fun c : conn.Conn B E => c.incarnation.timers.retransmit) F.1,
-              congrArg (fun c : conn.Conn B E => c.incarnation.send.una) F.1, F.2.2.2.2.2⟩
+            exact ⟨F.2.2.2.2.1, R.1, R.2, by rw [F.1], by rw [F.1], F.2.2.2.2.2⟩
           · obtain rfl := ok_inj hs6; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
         obtain ⟨⟨_, _⟩, _, ht1⟩ := bind_ok_inv ht1
         simp only [uncurry_apply_pair] at ht1
@@ -192,7 +190,7 @@ private theorem tup_stall_cases (self5 : conn.Conn B E) (plan : output.Plan)
           · show i50 = now; rw [← e1, ← r1]
           · show i51 = 0#u8; rw [← e2, ← r2]
           · exfalso
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hreset
+            simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hreset
             rcases hk with hk | hk
             · exact hk (hreset.2.trans muna)
             · rw [none5] at hk; cases hk
@@ -262,7 +260,7 @@ theorem sent_stall_cases (now : U64) (old sent : conn.Conn B E) (built : output.
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
     _newState _reopen _established _finState _end endNe _next _max _acked _unacked tupleRun
-    remainder
+    remainder _hs1cold
   have retry5 : self5.incarnation.retrans = old.incarnation.retrans := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have timer5 : self5.incarnation.timers.retransmit = old.incarnation.timers.retransmit := by
@@ -278,7 +276,6 @@ theorem sent_stall_cases (now : U64) (old sent : conn.Conn B E) (built : output.
     old.incarnation.send.max now tc1 tuple tupleRun
   rw [retry5, timer5, una5, hold5] at reset
   rw [retry5, una5] at keep
-  rw [retry5] at keep
   exact ⟨fun ⟨n, f, m, occ⟩ => reset ⟨n, f, m, endNe.mpr occ⟩, keep⟩
 
 /-- **`Conn::sent` on the stall clock**: it keeps `una_since`, or restarts it at a rearm with no
