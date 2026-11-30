@@ -577,7 +577,9 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTimers
 -- Phase 2 (data): the Timestamps fields of that FIN-WAIT row (kept_join_ts_sync_fw).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTs
--- Phase 2 (data): the FIN-WAIT-1 quiet ACK whose text reaches a retained FIN (otherGoKeptJoinFw1Quiet).
+-- Phase 2 (data): the FIN-WAIT-1 advancing ACK whose text reaches a retained FIN (otherGoKeptJoinFw1AdvPart).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitAdv
+-- Phase 2 (data): the FIN-WAIT-1 ACK whose text reaches a retained FIN (otherGoKeptJoinFw1Quiet).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
 -- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
