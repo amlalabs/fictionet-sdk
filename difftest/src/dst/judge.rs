@@ -1464,8 +1464,9 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
 /// the run's only finding: the other rules would judge a cut run.
 /// Round 13: data the stack under test was handed in a form it must (or
 /// should) drop, that it took anyway: the peer's segment without `TSopt`
-/// once both SYNs carried one (RFC 7323 3.2, SHOULD), or an IPv6 datagram
-/// of overlapping fragments (RFC 5722 4, MUST). Taken means an ACK or a
+/// once both SYNs carried one (RFC 7323 3.2, SHOULD; a note only, since
+/// the owner chose Linux's way and takes it), or an IPv6 datagram of
+/// overlapping fragments (RFC 5722 4, MUST). Taken means an ACK or a
 /// SACK block of the stack under test covering the data's first octet
 /// before any other copy of that octet reached it.
 #[allow(clippy::too_many_lines, reason = "both rules share the search")]
@@ -1567,7 +1568,11 @@ fn round13_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         _ => !log.overlap6.iter().any(|(w, x, _)| *w == *v && *x == t.seq),
                     }
             });
-            if !copy {
+            if !copy && rule == "ts-missing-taken" {
+                // The owner's choice, as Linux: take it, and leave
+                // TS.Recent alone (deferred-work 2026-11-29).
+                j.notes.push(rule);
+            } else if !copy {
                 j.findings.push(finding(
                     rule,
                     rfc,
@@ -2800,22 +2805,22 @@ mod tests {
         events.push(stripped.clone());
         events.push(ev_ts(&s, 20, o, true, 100, 1101, a, 0, (3, 5)));
         let out = outcome(&s, events, EdgeLog::default());
+        // Taking it is the owner's choice (Linux's; deferred-work
+        // 2026-11-29: "missing TSopt after agreement: accept, don't update
+        // TS.Recent"): a note, no finding (smoke seed 18999008).
         assert!(
-            rules(&s, &out).contains(&"ts-missing-taken"),
+            !rules(&s, &out).contains(&"ts-missing-taken"),
             "{:?}",
             rules(&s, &out)
         );
+        assert!(judge(&s, &out).notes.contains(&"ts-missing-taken"));
         // Control: a copy with TSopt arrived first.
         let mut events = handshake(&s);
         events.push(stripped);
         events.push(ev_ts(&s, 15, i, false, 1001, 100, a, 100, (6, 2)));
         events.push(ev_ts(&s, 20, o, true, 100, 1101, a, 0, (3, 6)));
         let out = outcome(&s, events, EdgeLog::default());
-        assert!(
-            !rules(&s, &out).contains(&"ts-missing-taken"),
-            "{:?}",
-            rules(&s, &out)
-        );
+        assert!(!judge(&s, &out).notes.contains(&"ts-missing-taken"));
         // An IPv6 datagram of overlapping fragments (the log shows the
         // segment whole), acknowledged: RFC 5722 4 says discard it.
         let mut s = plain();
