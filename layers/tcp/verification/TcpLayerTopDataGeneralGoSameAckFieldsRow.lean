@@ -49,7 +49,7 @@ state, SND.UNA, SND.MAX, clock and RTT state. -/
 theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : Bool}
     (e1ecn : s1.ecn = c.ecn) (e1tim : s1.timers = c.timers) (e1cong : s1.congestion = c.congestion)
     (e1una : s1.send.una = c.send.una) (e1max : s1.send.max = c.send.max)
-    (e1fin : s1.send.fin = c.send.fin) (e1now : s1.now = c.now)
+    (e1fin : s1.send.fin = c.send.fin) (e1iss : s1.send.iss = c.send.iss) (e1now : s1.now = c.now)
     (e1rtt : s1.rtt = c.rtt)
     (hecev : (ecnOn c && ((sg.flags &&& arrive.ECE) != 0#u8)) = ece)
     (hcall : ece = true → arrive.Conn.handle_ece iR iM eR eM s1 = ok s2)
@@ -71,10 +71,10 @@ theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : B
   -- `handle_ece` on `s1`
   have hrto : TcpLayerTopCloseSpec.connRtoU64 s1 = TcpLayerTopCloseSpec.connRtoU64 c := by
     unfold TcpLayerTopCloseSpec.connRtoU64; rw [e1rtt]
-  have hguard1 : (s1.send.una.val < s1.ecn.reduced_until.val ∨
+  have hguard1 : (s1.send.una = s1.send.iss ∨ s1.send.una.val < s1.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) ↔ eceGuard c := by
     unfold eceGuard
-    rw [e1una, e1ecn, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
+    rw [e1una, e1iss, e1ecn, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
   have hece_c : eceBlock c sg = ece := hecev
   cases hb : ece
   · have hs := hskip hb
@@ -85,28 +85,41 @@ theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : B
       fun h => by rw [e1ecn]; exact h, fun h => Or.inl (by rw [← e1ecn]; exact h),
       fun hc => absurd hc hnc⟩
   · have hh := hcall hb
-    obtain ⟨rg, rc⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM s1 s2 hh
+    obtain ⟨-, rc, -⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM s1 s2 hh
     obtain ⟨ho1, ho2, ho3⟩ := TcpLayerTopCloseArriveAckSpec.handle_ece_hold hh
     have hbc : eceBlock c sg = true := by rw [hece_c, hb]
     refine ⟨fun hc => ?_, fun hnc => ?_, by rw [ho1, e1ecn], fun h => ho2 (by rw [e1ecn]; exact h),
       fun h => ?_, fun hc hfl1 => ?_⟩
     · have hng : ¬ (s1.send.una.val < s1.ecn.reduced_until.val ∨
-          (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) := fun g => hc.2 (hguard1.mp g)
-      obtain ⟨r1, r2, -⟩ := rc
+          (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) :=
+        fun g => hc.2 (hguard1.mp (Or.inr g))
+      have hne1 : s1.incarnation.send.una ≠ s1.incarnation.send.iss :=
+        fun e => hc.2 (hguard1.mp (Or.inl e))
+      obtain ⟨r1, r2, -⟩ := rc hne1
         (Nat.le_of_not_gt fun h => hng (Or.inl h))
         (Nat.lt_of_not_ge fun h => hng (Or.inr h))
       exact ⟨r1, r2.trans (TcpLayerTier1.eceDataEnd_congr e1fin e1max)⟩
     · have hg : eceGuard c := by
         by_contra hng; exact hnc ⟨hbc, hng⟩
-      have := rg (hguard1.mpr hg)
+      have := TcpLayerTopCloseArriveAckSpec.handle_ece_guard_same_any hh (hguard1.mpr hg)
       subst this
       exact ⟨e1ecn, by rw [e1tim]⟩
-    · rcases ho3 h with h1 | ⟨hng, hcw⟩
+    · by_cases hi : s1.send.una = s1.send.iss
+      · have hs := TcpLayerTopCloseArriveAckSpec.handle_ece_syn_unacked hh hi
+        subst hs
+        exact Or.inl (by rw [← e1ecn]; exact h)
+      rcases ho3 h with h1 | ⟨hng, hcw⟩
       · exact Or.inl (by rw [← e1ecn]; exact h1)
-      · exact Or.inr ⟨⟨hbc, fun g => hng (hguard1.mpr g)⟩, by rw [← e1cong]; exact hcw⟩
+      · refine Or.inr ⟨⟨hbc, fun g => ?_⟩, by rw [← e1cong]; exact hcw⟩
+        rcases hguard1.mpr g with e | g'
+        · exact hi e
+        · exact hng g'
     · have hng : ¬ (s1.send.una.val < s1.ecn.reduced_until.val ∨
-          (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) := fun g => hc.2 (hguard1.mp g)
-      obtain ⟨-, -, hfloor, -⟩ := rc
+          (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) :=
+        fun g => hc.2 (hguard1.mp (Or.inr g))
+      have hne1 : s1.incarnation.send.una ≠ s1.incarnation.send.iss :=
+        fun e => hc.2 (hguard1.mp (Or.inl e))
+      obtain ⟨-, -, hfloor, -⟩ := rc hne1
         (Nat.le_of_not_gt fun h => hng (Or.inl h))
         (Nat.lt_of_not_ge fun h => hng (Or.inr h))
       obtain ⟨hhold, rto, hrto1, hset, hkeep⟩ := hfloor
@@ -141,23 +154,23 @@ state the SACK step left, which is the old row's. -/
 theorem same_ack_handle_ece_cong {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : Bool}
     (e1ecn : s1.ecn = c.ecn) (e1cong : s1.congestion = c.congestion)
     (e1una : s1.send.una = c.send.una) (e1max : s1.send.max = c.send.max)
-    (e1fin : s1.send.fin = c.send.fin)
+    (e1fin : s1.send.fin = c.send.fin) (e1iss : s1.send.iss = c.send.iss)
     (hecev : (ecnOn c && ((sg.flags &&& arrive.ECE) != 0#u8)) = ece)
     (hcall : ece = true → arrive.Conn.handle_ece iR iM eR eM s1 = ok s2)
     (hskip : ece = false → s2 = s1) (hnc : ¬ eceCut c sg) :
     s2.congestion = c.congestion := by
-  have hguard1 : (s1.send.una.val < s1.ecn.reduced_until.val ∨
+  have hguard1 : (s1.send.una = s1.send.iss ∨ s1.send.una.val < s1.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) ↔ eceGuard c := by
     unfold eceGuard
-    rw [e1una, e1ecn, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
+    rw [e1una, e1iss, e1ecn, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
   have hece_c : eceBlock c sg = ece := hecev
   cases hb : ece
   · rw [hskip hb]; exact e1cong
-  · obtain ⟨rg, -⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM s1 s2 (hcall hb)
-    have hbc : eceBlock c sg = true := by rw [hece_c, hb]
+  · have hbc : eceBlock c sg = true := by rw [hece_c, hb]
     have hg : eceGuard c := by
       by_contra hng; exact hnc ⟨hbc, hng⟩
-    rw [rg (hguard1.mpr hg)]; exact e1cong
+    rw [TcpLayerTopCloseArriveAckSpec.handle_ece_guard_same_any (hcall hb) (hguard1.mpr hg)]
+    exact e1cong
 
 #print axioms same_ack_handle_ece_cong
 
@@ -264,7 +277,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   obtain ⟨rt1, _⟩ := TcpLayerTopDataGeneralGoSameAck.same_ack_retransmit_tail lwB lwE env hgo hest hkf1
     vsend sameTimer hsame
   -- the walk
-  obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, e1agr,
+  obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1iss, e1now, e1rtt, e1agr,
       hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, heldMono,
       hentryE⟩ :=
     same_ack_ecn_walk lwE env.sacked hlim env.cong (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted unadvanced
@@ -277,7 +290,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       (by rw [← hfl]; exact hfin)
     rw [this]; rfl
   have h2 := same_ack_handle_ece (iR := iR) (iM := iM) (eR := eR) (eM := eM) (sg := sg)
-    e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt hecev hcall hskip
+    e1ecn e1tim e1cong e1una e1max e1fin e1iss e1now e1rtt hecev hcall hskip
   obtain ⟨c21, c22, c23, c24, c25, c26⟩ := h2
   -- `duplicate` on `s2`
   have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [fmss]; exact env.cong.1

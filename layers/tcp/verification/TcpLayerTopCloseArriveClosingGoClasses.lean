@@ -1320,7 +1320,7 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
       simp [hece']
-    exact absurd ⟨hblk, hng⟩ hnc
+    exact absurd ⟨hblk, fun g => hng ((TcpLayerTopDataGeneralGoSameAckFields.eceGuard_iff_window hiu).mp g)⟩ hnc
   · intro _ hece hon
     by_contra hng
     have hece' : arv.segment.header.flags.ece = true := hece
@@ -1328,7 +1328,7 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
       simp [hece']
-    exact hnc ⟨hblk, hng⟩
+    exact hnc ⟨hblk, fun g => hng ((TcpLayerTopDataGeneralGoSameAckFields.eceGuard_iff_window hiu).mp g)⟩
 
 /-- `cong_sync` of the processed row after an ACK of nothing new (SEG.ACK ≤ SND.UNA), no
 ECN-Echo cut, both the row and the ACK check's row outside fast recovery: no reaction after
@@ -2348,7 +2348,8 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
       rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl']
       simp [hece']
-    obtain ⟨hh, hrt, -⟩ := rcut1 ⟨hblk, hng⟩ hcw
+    obtain ⟨hh, hrt, -⟩ := rcut1
+      ⟨hblk, fun g => hng ((TcpLayerTopDataGeneralGoSameAckFields.eceGuard_iff_window hiu).mp g)⟩ hcw
     refine ⟨hh, ?_⟩
     rw [hsat] at hrt
     exact_mod_cast hrt

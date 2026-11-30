@@ -157,7 +157,7 @@ theorem cut_not_reduced {c : conn.Conn Bf Rn} {sg : arrive.Seg}
     apply hng
     unfold eceGuard
     rw [hs, he]
-    exact hm.reduced_window_guard hft hon hsent hred
+    exact Or.inr (hm.reduced_window_guard hft hon hsent hred)
 
 /-- `cut_not_reduced` with SND.UNA = ISS (`sentNew_le_of_una_iss`). -/
 theorem cut_not_reduced_of_una_iss {c : conn.Conn Bf Rn} {sg : arrive.Seg}
@@ -189,7 +189,7 @@ theorem not_eceCut_of_fast {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     · rfl
   have hle := reads.fast_una_le hft hf
   have hlt := reads.fast_recover_lt_ru hft on hf
-  exact hguard (Or.inl (Nat.lt_of_le_of_lt hle hlt))
+  exact hguard (Or.inr (Or.inl (Nat.lt_of_le_of_lt hle hlt)))
 
 end TcpLayerTopReducedWindowCut
 

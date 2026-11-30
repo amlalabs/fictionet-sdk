@@ -512,7 +512,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
     ∃ (self1 self2 self3 : conn.Conn B E) (ece newSack : Bool),
       self1.ecn = c.ecn ∧ self1.timers = c.timers ∧ self1.congestion = c.congestion ∧
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧
-        self1.send.fin = c.send.fin ∧ self1.now = c.now ∧
+        self1.send.fin = c.send.fin ∧ self1.send.iss = c.send.iss ∧ self1.now = c.now ∧
       self1.rtt = c.rtt ∧ self1.agreed.ecn = c.agreed.ecn ∧
       (ecnOn c && ((seg.flags &&& arrive.ECE) != 0#u8)) = ece ∧
       (ece = true → arrive.Conn.handle_ece iR iM eR eM self1 = ok self2) ∧
@@ -740,7 +740,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         (self2.send.una > self2.send.iss)) = true
     · simp only [hd, ↓reduceIte] at h3
       refine ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
-        maxKept, finKept, clockKept, rttKept,
+        maxKept, finKept, issKept, clockKept, rttKept,
         agreementKept, rfl,
         hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun _ _ => h3, fun hA => ?_, hrest.1, heldMono,
         hrest.2⟩
@@ -757,7 +757,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
     · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
       have h3e := ok_inj h3
       refine ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
-        maxKept, finKept, clockKept, rttKept,
+        maxKept, finKept, issKept, clockKept, rttKept,
         agreementKept, rfl,
         hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun ha hA => ?_, fun _ => h3e.symm,
         hrest.1, heldMono, hrest.2⟩

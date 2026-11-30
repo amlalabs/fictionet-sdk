@@ -716,16 +716,8 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
   subst hee
   obtain ⟨b3, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨self2, h2, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  -- SND.UNA = ISS: the ECN-Echo stage keeps the row (`handle_ece_syn_unacked`)
-  have e2 : self2 = self1 := by
-    cases hb : (b2 && b3)
-    · rw [hb] at h2
-      simp only [Bool.false_eq_true, ↓reduceIte] at h2
-      exact (TcpLayerArrive.ok_inj h2).symm
-    · rw [hb] at h2
-      simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
-      exact TcpLayerTopCloseArriveAckSpec.handle_ece_syn_unacked h2 (s1Una.trans (hui.trans s1Iss.symm))
-  -- what the ECN-Echo stage leaves
+  -- what the ECN-Echo stage leaves: SND.UNA = ISS, so `handle_ece` keeps the row
+  -- (`handle_ece_syn_unacked`)
   have hself2 : self2.congestion.mss = x.congestion.mss ∧
       self2.congestion.recovery = x.congestion.recovery ∧
       self2.send_cold = { x.send_cold with ep_seg_sent := self2.send_cold.ep_seg_sent } ∧
@@ -737,15 +729,27 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
         self2.ecn.timer_hold = false ∧
           (self2.congestion.cwnd.val ≤ self2.congestion.mss.val →
             (TcpLayerTier1.eceDataEnd x.send).val ≤ self2.ecn.reduced_until.val)) ∧
-      TcpLayerSackInv.RunsInv lwE self2.sacked self2.send.una.val self2.send.max.val := by
-    rw [e2]
-    exact ⟨congrArg congestion.Congestion.mss s1Cong,
-      congrArg congestion.Congestion.recovery s1Cong, s1Cold, s1Una, s1Max, s1State,
-      s1Iss, Nat.le_of_eq (by rw [s1Cong]),
-      fun h0 g => by rw [s1EcnS, s1Cong]; exact ⟨h0, g⟩, s1Board⟩
-  obtain ⟨s2Mss, s2Rec, s2Cold, s2Una, s2Max, s2State, s2Iss, s2Cwnd, s2Guard, s2Board⟩ := hself2
-  have s2Keep : self2.congestion = x.congestion ∧ self2.ecn = x.ecn := by
-    rw [e2]; exact ⟨s1Cong, s1EcnS⟩
+      TcpLayerSackInv.RunsInv lwE self2.sacked self2.send.una.val self2.send.max.val ∧
+      self2.congestion = x.congestion ∧ self2.ecn = x.ecn := by
+    cases hb : (b2 && b3)
+    · rw [hb] at h2
+      simp only [Bool.false_eq_true, ↓reduceIte] at h2
+      obtain rfl := TcpLayerArrive.ok_inj h2
+      exact ⟨congrArg congestion.Congestion.mss s1Cong,
+        congrArg congestion.Congestion.recovery s1Cong, s1Cold, s1Una, s1Max, s1State,
+        s1Iss, Nat.le_of_eq (by rw [s1Cong]),
+        fun h0 g => by rw [s1EcnS, s1Cong]; exact ⟨h0, g⟩, s1Board, s1Cong, s1EcnS⟩
+    · rw [hb] at h2
+      simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
+      obtain rfl := TcpLayerTopCloseArriveAckSpec.handle_ece_syn_unacked h2
+        (s1Una.trans (hui.trans s1Iss.symm))
+      exact ⟨congrArg congestion.Congestion.mss s1Cong,
+        congrArg congestion.Congestion.recovery s1Cong, s1Cold, s1Una, s1Max, s1State,
+        s1Iss, Nat.le_of_eq (by rw [s1Cong]),
+        fun h0 g => by rw [s1EcnS, s1Cong]; exact ⟨h0, g⟩, s1Board, s1Cong, s1EcnS⟩
+  obtain ⟨s2Mss, s2Rec, s2Cold, s2Una, s2Max, s2State, s2Iss, s2Cwnd, s2Guard, s2Board,
+    s2KeepC, s2KeepE⟩ := hself2
+  have s2Keep : self2.congestion = x.congestion ∧ self2.ecn = x.ecn := ⟨s2KeepC, s2KeepE⟩
   have hu2 : self2.send.una.val = x.send.una.val := congrArg UScalar.val s2Una
   have hm2 : self2.send.max.val = x.send.max.val := congrArg UScalar.val s2Max
   have hi2 : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss

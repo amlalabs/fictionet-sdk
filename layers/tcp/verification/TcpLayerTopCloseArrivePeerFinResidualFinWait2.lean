@@ -412,7 +412,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         rw [pre.1, pre.2.1, hum] at hlt
         exact Nat.lt_irrefl _ hlt
     -- the ACK check: the ECN state
-    obtain ⟨s1, s2, s3, ece, nsack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, -,
+    obtain ⟨s1, s2, s3, ece, nsack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1iss, e1now, e1rtt, -,
         hecev, hcall, hskip, hframe2, -, -, -, -, e2agr, -, hnodup3, hkeep3, -⟩ :=
       TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
@@ -420,7 +420,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         (Or.inr (Or.inr (Or.inl hfw2))) hgo hlift hle
     obtain ⟨hcut2, hnocut2, hece2, hhold2, -, -⟩ :=
       TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece e1ecn e1tim e1cong e1una e1max
-        e1fin e1now e1rtt hecev hcall hskip
+        e1fin e1iss e1now e1rtt hecev hcall hskip
     have h32 : s3 = s2 := hnodup3 (fun _ hcond => by
       rw [hfin_u8] at hcond; exact Bool.noConfusion hcond.2.1)
     have hk : TcpLayerTopDataGeneralGoSameAckFields.EcnKeep s2 c2 := by
@@ -475,7 +475,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         c'.congestion.cwnd = c.congestion.cwnd := by
       intro hnc
       have h2c := TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece_cong e1ecn e1cong
-        e1una e1max e1fin hecev hcall hskip hnc
+        e1una e1max e1fin e1iss hecev hcall hskip hnc
       have hc23 : c2.congestion = s3.congestion := by
         rcases hkeep3 with (⟨-, hc⟩ | k) | ⟨hcl, -⟩
         · exact hc
@@ -499,7 +499,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     have hmk := quiet_marker_facts (c' := c') (t := c.now.val) (f := x.seg.header.flags) hfl
       (peerFin_iss_lt_dataEnd env hmatch0 (Or.inr (Or.inr (Or.inl hfw2))) hrec.2.1.fin_past_iss
         (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state))
-      (fun hc => by rw [tc2, hecn2, (hcut2 hc).2])
+      hiu (fun hc => by rw [tc2, hecn2, (hcut2 hc).2])
     refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (rs := rs) (x := x)
       hmatch0 hft (by rw [hfw2]; intro h; cases h) (fun h => by rw [hestL] at h; cases h)
       (fun _ => hready) hact hsyn hun rfl
@@ -524,6 +524,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             c'.ecn.reduced_until = c.ecn.reduced_until) := by
           rintro ⟨-, -, hru⟩
           apply hc.2
+          right
           right
           rw [← hru, hru']
         have hece : x.seg.header.flags.ece = true := by
