@@ -315,7 +315,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         (by rw [hent]; rfl) hr'_wide
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
-        (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max]) 
+        (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max])
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
