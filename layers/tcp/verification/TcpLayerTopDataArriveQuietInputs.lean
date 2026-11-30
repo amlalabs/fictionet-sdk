@@ -519,7 +519,7 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -537,14 +537,14 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
     env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
     (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-    env.cong env.rtt_valid env.rtt_bounded hflight c2 (Or.inl hest) hiu hadv hack_le hlift hgo
+    env.cong env.rtt_valid env.rtt_bounded hflight c2 hest.takesText.openEnvState hiu hadv hack_le hlift hgo
   obtain ⟨-, -, -, -, -, hkarn_eq, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
-      env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd
+      env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd
       hbytes
   obtain ⟨tagr, -, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws) (runsLaw laws)
-      env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd
+      env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd
       hbytes
   intro hoff' hact' hact0
   have hoff0 : c.agreed.stamps = .Off := by
@@ -585,21 +585,21 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
-    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg) (hiu : c.send.iss.val < c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
     (hhold : c.ecn.timer_hold = true) :
     c2.ecn.timer_hold = true := by
   have hlim : c.send.una.val < seq.LIMIT.val := by omega
-  have hest' : c.incarnation.state = .Established := hest
   obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
     c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
     have below : ¬ ack < low := by change ¬ ack.val < low.val; omega
     have above : ¬ ack > c.send.max := by change ¬ c.send.max.val < ack.val; omega
     simp [below, above]
-  have notSynReceived : c.state ≠ .SynReceived := by rw [hest]; intro h; cases h
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩; rw [same] at hiu; exact Nat.lt_irrefl _ hiu
   obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
@@ -609,8 +609,14 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
   obtain ⟨_, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨_, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨mw, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-  rw [hest'] at hgo
-  simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
+  obtain ⟨⟨st, timeWait⟩, stateRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
+  have stateResult : (st, timeWait) = (c.incarnation.state, false) := by
+    cases read : c.incarnation.state <;> rw [read] at stateRun <;>
+      first
+        | exact False.elim (hest.takesText.ne_timeWait read)
+        | exact (TcpLayerArrive.ok_inj stateRun).symm
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj stateResult
+  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
   obtain ⟨⟨s1, _⟩, hs1, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hs1e : s1 = c.agreed.sack := by
     cases hk : c.agreed.sack <;> rw [hk] at hs1 <;>
@@ -621,14 +627,13 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
   have hself1 : self1.ecn = c.ecn ∧ self1.congestion = c.congestion ∧
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.send.iss = c.send.iss ∧
       self1.rtt = c.rtt ∧ self1.rtt_config = c.rtt_config ∧ self1.cc = c.cc ∧
-      self1.state = .Established ∧ self1.send_buffer = c.send_buffer ∧ ColdMaskSound self1 ∧
+      self1.state = c.state ∧ self1.send_buffer = c.send_buffer ∧ ColdMaskSound self1 ∧
       TcpLayerSackInv.RunsInv lwE self1.sacked self1.send.una.val self1.send.max.val := by
     split at h1
     · obtain ⟨⟨_, _⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨_, _, _, _, hrun, hinv, -, -, hsound⟩ :=
         TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
           ({ c with
-            incarnation.state := conn.State.Established,
             incarnation.agreed := { c.agreed with sack := c.agreed.sack },
             incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len _ hsacked hlim
@@ -637,7 +642,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rw [← hest']; exact hcms, hsacked⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms, hsacked⟩
   obtain ⟨e1ecn, e1cong, e1una, e1max, e1iss, e1rtt, e1cfg, e1cc, e1st, e1buf, e1cms, e1runs⟩ :=
     hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -693,7 +698,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
     (by rw [f6, e1cfg]; exact hvalid) (by rw [f5, e1rtt]; exact hbound)
     (by omega)
   have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
-  have hst3 : self3.state = .Established := advanceFrame.2.1.trans (f7.trans e1st)
+  have hst3 : self3.state = c.state := advanceFrame.2.1.trans (f7.trans e1st)
   obtain ⟨entered, entryRun, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have e9 : entered.ecn.timer_hold = self3.ecn.timer_hold ∧ entered.state = self3.state := by
     split at entryRun
@@ -708,9 +713,9 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
     · rw [← TcpLayerArrive.ok_inj entryRun]
       exact ⟨rfl, rfl⟩
   have hrest : TcpLayerTopDataGeneralGoAdvEcn.TailKeep entered c2 := by
-    have enteredState : entered.state = .Established := e9.2.trans hst3
+    have enteredState : entered.state = c.state := e9.2.trans hst3
     obtain ⟨self4, h4, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
-    have s4 : self4.state = .Established := by
+    have s4 : self4.state = c.state := by
       split at h4
       · obtain ⟨_, _, h4⟩ := TcpLayerArrive.bind_ok_inv h4
         exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ h4).2.1.trans enteredState
@@ -738,12 +743,13 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
         rw [← TcpLayerArrive.ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
       · rw [← TcpLayerArrive.ok_inj h6]
         exact ⟨TcpLayerTopDataGeneralGoAdvEcn.TailKeep.refl _, rfl⟩
-    have s5 : self5.state = .Established := by
+    have s5 : self5.state = c.state := by
       split at h5
       · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h5).2.1.trans s4
       · rw [← TcpLayerArrive.ok_inj h5]; exact s4
-    rw [TcpLayerTopDataGeneralGoAdvCong.after_ack_est hgo (by rw [e6.2]; exact s5)]
-    exact (e4.trans e5).trans e6.1
+    exact ((e4.trans e5).trans e6.1).trans
+      (TcpLayerTopDataGeneralGoAdvEcn.after_ack_tailKeep hgo
+        (by rw [e6.2, s5]; exact hest.ne_closing) (by rw [e6.2, s5]; exact hest.ne_lastAck))
   have hk1 : c2.ecn.timer_hold = self3.ecn.timer_hold := by rw [hrest.1]; exact e9.1
   rw [hk1, d1]
   exact fhold
@@ -772,7 +778,7 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -785,7 +791,7 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       ∃ t_arm, t_arm ≤ c.now.val ∧
         min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val := by
   intro full hold _ _
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, -, -,
     -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -798,12 +804,8 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     est_arrive_ack_with_hold_kept (bufLaw laws) (runsLaw laws) env.cold env.send_buf env.sacked
       env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded env.flight_le hest hiu hgo
       hlift hadv hrange.2 hold
-  have hdl := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_full_held_deadline _ _ _ _
-    (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hrange env.cold env.send_buf env.sacked
-    env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-    env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-    (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-    env.cong env.rtt_valid env.rtt_bounded hflight c2 hest hiu hadv full hlift hgo (Or.inr hold2)
+  have hdl := (TcpLayerTopDataGeneralGoTakesText.advKept_ack_adv (bufLaw laws) (runsLaw laws) env
+    hgo hest hlift hrange hiu).2.1 hadv full (Or.inr hold2)
   obtain ⟨_, _, _, hstep', hlift', -, hin, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
@@ -818,10 +820,10 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have a_now : c2.now = c.now := (hin hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨-, t_rtt, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
-      env hm hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
+      env hm hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin
       hgeometry hfin hverd hbytes
   have rtoRange := TcpLayerTopDataGeneralGoHost.go_slice_rto_range (bufLaw laws) (runsLaw laws)
-    env hm hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
+    env hm hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin
     hgeometry hfin hverd hbytes hiu (hNB.rtt_min_floor at_ c hslot).2 o_rlo o_rhi
   have lo : 1000 ≤ c2.rtt.rto.val := by rw [← t_rtt]; exact rtoRange.1
   refine ⟨c.now.val, Nat.le_refl _, ?_⟩
@@ -1444,7 +1446,7 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -1463,7 +1465,7 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
           entryReaction c' t reduced)))) := by
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
     -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -1472,7 +1474,7 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
     by_contra hge
     have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
-    rcases hne heq with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
+    exact (hest.not_una_iss (fun he => by rcases hne heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0) heq).elim
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
@@ -1495,7 +1497,7 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
     (last : cs (slotRecordId at_ c) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (state : c.state = .Established) (issued : c.send.iss.val < c.send.una.val)
+    (state : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (issued : c.send.iss.val < c.send.una.val)
     (establishedOld : established inc.agreed inc.proto = true)
     (establishedRx : established inc.agreed (inc.proto ++ [.received x]) = true)
     (go : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1510,9 +1512,9 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
     (unaRx : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val) :
     rowCubicSync c' (procInc inc (Entry.received x m :: (headEs x.t optRtt optUrg ++
       [.congestion x.t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩]))) := by
-  have four : HasFourTuple c.state := by rw [state]; trivial
-  have live : c.state ≠ .TimeWait := by rw [state]; exact nofun
-  have notSynReceived : c.state ≠ .SynReceived := by rw [state]; exact nofun
+  have four : HasFourTuple c.state := state.hasFourTuple
+  have live : c.state ≠ .TimeWait := state.takesText.ne_timeWait
+  have notSynReceived : c.state ≠ .SynReceived := state.takesText.ne_synReceived
   have limit := env.una_le_max.trans_lt env.max_lim
   by_cases fast : c.congestion.recovery = .Fast
   · have saved := est_adv_saved_loss_flight reads last matched four establishedOld fast
@@ -1750,13 +1752,13 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
   have hnfr := no_further_reactions config.receive_bytes key net inc.agreed inc.start.isReopened
   have hhold := est_adv_rto_hold hRows hNB hslot hmatch0 env hseg hrst hsyn hack hgo hrun
-    hest hrfin (Or.inl hnoKept) hfin hverd hbytes hiu hlift hadv ⟨hlo, hhi⟩
+    (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes hiu hlift hadv ⟨hlo, hhi⟩
   have hkarn := est_adv_karn_covered env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-    hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes hiu hlift hadv hhi
+    hseg hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes hiu hlift hadv hhi
   obtain ⟨c5, c6, _, _, hearly, hstep_adv⟩ :=
     TcpLayerTopDataGeneralGoAdvReact.goStep_adv (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hce
-      hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
+      hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
       hfin hverd hlift hadv hce_back hnet m
       hlocal hret samp (fun q sample hs => hsamp bts (ce && ecnOn c) q sample hs)
       (fun q => connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩)
@@ -1802,7 +1804,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       hrfin (Or.inl hnoKept) hfin hverd hbytes
   obtain ⟨_, _, _, _, _, _, _, _, _, _, observation⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback
-      (bufLaw laws) (runsLaw laws) env hest hgo hlift hadv view
+      (bufLaw laws) (runsLaw laws) env (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hgo hlift hadv view
   have observed : TcpLayerTopCloseArriveAckSpec.AckRttObservation
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1886,12 +1888,12 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       (nm' := slotRecordId at_ c') (x := x) (m := m)
       (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv])
       (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg
-      hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes hreact_es
+      hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes hreact_es
   have hcong := (est_adv_cong_sync_any
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
     (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg) (reduced := false)
-    hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin
+    hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) hfin
     hverd hbytes rfl hlift hadv huna'
     (fun hent => absurd hent hno_ent)).1 hno_ent
   have hecn := TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_sync_slice_nocut
@@ -1899,7 +1901,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
     (nm' := slotRecordId at_ c') (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg)
     (cv := cv) (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-    hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes hiu rfl rfl rfl hlift hadv
+    hseg hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes hiu rfl rfl rfl hlift hadv
     huna' hrb.ecn_off_quiet hncut hrto' hno_ent rfl
   have howed := TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
@@ -1907,7 +1909,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (nm' := slotRecordId at_ c') (x := x) (m := m)
     (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv])
     (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-    hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes hiu hun_nx rfl hverd
+    hseg hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) hfin hverd hbytes hiu hun_nx rfl hverd
     hreact_es
   have halive := est_proc_alive_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
@@ -1916,7 +1918,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     hR hRows hslot hcs_nm hmatch0 hrec.2.1 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept)
     hfin hverd hbytes rfl rfl rfl hreact_es
   have hkept := TcpLayerTopDataGeneralGoProcFields.adv_kept_fin_backed hRows hslot hmatch0 env
-    hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
+    hrecv hseg hdisc hce hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept)
       hfin hverd hce_back hbytes
     hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
   have hco : Fld.crossing_offers.holds (bufLaw laws) (runsLaw laws)
@@ -1957,7 +1959,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
       (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv]))) :=
-    est_adv_cubic_sync hR hcs_nm hmatch0 env hest hiu hestL hestAfter hgo hlift hadv hhi hno_ent hncut
+    est_adv_cubic_sync hR hcs_nm hmatch0 env (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hiu hestL hestAfter hgo hlift hadv hhi hno_ent hncut
       view.2.2.2.2.1 view.2.2.2.2.2.1 hAlgorithm (by rw [view.2.1, iss2]) hc'una huna'
   have hres := hfinish (fun f => by
     rw [hes_eq]
