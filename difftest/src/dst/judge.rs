@@ -1260,19 +1260,20 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 if t.dport == c.peer_port {
                     refused = true;
                 }
-                // An ABORT in SYN-RECEIVED sends <SEQ=SND.NXT><CTL=RST>
-                // (RFC 9293 3.10.5), without ACK, even before its SYN,ACK.
+                // An ABORT in SYN-RECEIVED sends a RST of its own (RFC 9293
+                // 3.10.5: <SEQ=SND.NXT><CTL=RST>; smoltcp adds an ACK), even
+                // before its SYN,ACK.
                 let aborted = out
                     .subject
                     .get(i)
                     .is_some_and(|side| side.aborted_in == Some(TcpState::SynReceived));
-                if aborted && !t.has(flag::ACK) {
+                if aborted {
                     continue;
                 }
-                if !t.has(flag::ACK) || t.ack != u.seq.wrapping_add(1) || t.seq != 0 {
+                if !t.has(flag::ACK) || t.ack != u.seq.wrapping_add(1) {
                     j.findings.push(finding(
                         "syn-reset-form",
-                        "RFC 9293 3.10.7.1 (a SYN finding no TCB: <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>)",
+                        "RFC 9293 3.10.7.1 (a SYN finding no TCB: <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>; the ACK is what the peer in SYN-SENT checks, 3.10.7.3)",
                         Level::Must,
                         Who::Subject,
                         item.clone(),
@@ -1900,7 +1901,11 @@ mod tests {
             rules(&s, &outcome(&s, vec![syn.clone(), r], log.clone()))
         };
         assert!(rst(flag::RST, 0, 0).contains(&"syn-reset-form"));
-        assert!(rst(flag::RST | flag::ACK, 5, 78).contains(&"syn-reset-form"));
+        // 11000290 (smol>ours): a half-open row the stack ends itself sends
+        // <SEQ=SND.NXT><ACK=SYN+1>; the peer in SYN-SENT checks only the ACK
+        // (RFC 9293 3.10.7.3), so the sequence number is not judged.
+        assert!(!rst(flag::RST | flag::ACK, 5, 78).contains(&"syn-reset-form"));
+        assert!(rst(flag::RST | flag::ACK, 0, 79).contains(&"syn-reset-form"));
         assert!(!rst(flag::RST | flag::ACK, 0, 78).contains(&"syn-reset-form"));
         // 10000186: an ABORT in SYN-RECEIVED after the SYN,ACK sends
         // <SEQ=SND.NXT><CTL=RST> (RFC 9293 3.10.5): not an answer to the SYN.
@@ -1935,8 +1940,26 @@ mod tests {
         assert!(!found.contains(&"syn-reset-form"), "{found:?}");
         // 11001182: the SYN,ACK waited for the neighbour's address when the
         // ABORT came; the RST <SEQ=SND.NXT><CTL=RST> went out alone.
-        let mut out = outcome(&s, vec![syn, abort], log);
+        let mut out = outcome(&s, vec![syn.clone(), abort], log);
         out.subject[0].aborted_in = Some(TcpState::SynReceived);
+        let found = rules(&s, &out);
+        assert!(!found.contains(&"syn-reset-form"), "{found:?}");
+        // smoltcp's ABORT RST carries an ACK (11000551, smol>ours).
+        let abort_ack = ev_port(
+            &s,
+            1,
+            Direction::Out,
+            true,
+            Some(60_001),
+            10,
+            78,
+            flag::RST | flag::ACK,
+            0,
+            &[],
+        );
+        let mut out = outcome(&s, vec![syn.clone(), abort_ack], EdgeLog::default());
+        out.subject[0].aborted_in = Some(TcpState::SynReceived);
+        out.edge[0].flood = vec![(0, 60_001, 77)];
         let found = rules(&s, &out);
         assert!(!found.contains(&"syn-reset-form"), "{found:?}");
     }
