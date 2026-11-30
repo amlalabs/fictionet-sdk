@@ -2208,6 +2208,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the datagram, its first fragment and the report"
+    )]
     fn a_reassembly_timed_out_after_fragment_zero_without_time_exceeded_is_found() {
         use crate::scenarios::{peer_ip, subject_ip};
         let f = super::super::plan::Fragments {

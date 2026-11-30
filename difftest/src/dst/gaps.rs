@@ -139,12 +139,19 @@ const fn default_mss(v6: bool) -> u64 {
 
 /// `Eff.snd.MSS` (RFC 9293 3.7.1: `min(SendMSS+20, MMS_S) - TCPhdrsize -
 /// IPoptionsize`) for a segment with `options` octets of TCP options.
-fn eff_snd_mss(s: &Scenario, v6: bool, peer_mss: Option<u16>, options: usize) -> u64 {
+fn eff_snd_mss(mtu: u16, v6: bool, peer_mss: Option<u16>, options: usize) -> u64 {
     let send_mss = peer_mss.map_or_else(|| default_mss(v6), u64::from);
-    let mms_s = u64::from(s.mtu) - ip_header(v6);
+    let mms_s = u64::from(mtu) - ip_header(v6);
     (send_mss + 20)
         .min(mms_s)
         .saturating_sub(20 + options as u64)
+}
+
+/// The least `Eff.snd.MSS` the stack may hold without a Packet Too Big: an
+/// IPv6 sender may start a path at the IPv6 minimum MTU, 1280 (N30).
+fn eff_snd_mss_low(s: &Scenario, v6: bool, peer_mss: Option<u16>, options: usize) -> u64 {
+    let mtu = if v6 { s.mtu.min(1280) } else { s.mtu };
+    eff_snd_mss(mtu, v6, peer_mss, options)
 }
 
 /// Whether the path's MTU may have fallen below the device MTU on this
@@ -213,12 +220,16 @@ fn window_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec
             && lt(e0, e)
         {
             let d = e.wrapping_sub(e0);
-            let mss = eff_snd_mss(s, c.v6, a.peer_mss, t.options_len);
+            let mss = eff_snd_mss_low(s, c.v6, a.peer_mss, t.options_len);
             let need = (buff / 2).min(mss);
             // The window that kept the edge where it was, and the most the
             // reduction RCV.BUFF - RCV.USER - RCV.WND can be (RCV.USER >=
             // 0): under the step, the edge stays.
-            let kept = if lt(t.ack, e0) { e0.wrapping_sub(t.ack) } else { 0 };
+            let kept = if lt(t.ack, e0) {
+                e0.wrapping_sub(t.ack)
+            } else {
+                0
+            };
             let reduction = buff.saturating_sub(u64::from(kept));
             if reduction + u64::from(gran - 1) < need {
                 push(
@@ -309,6 +320,14 @@ fn sender_rules(
         return;
     }
     let writes = write_times(s, out, i);
+    // The sender's own Eff.snd.MSS may be less than the device's (N30):
+    // no segment it sends is larger.
+    let largest = segs
+        .iter()
+        .filter(|g| g.out)
+        .map(|g| g.t.payload.len() as u64)
+        .max()
+        .unwrap_or(0);
     let mut una: Option<u32> = None;
     let mut nxt: Option<u32> = None;
     let mut edge: Option<u32> = None;
@@ -338,7 +357,7 @@ fn sender_rules(
         let new = len > 0 && nxt == Some(t.seq);
         let outstanding = matches!((una, nxt), (Some(u), Some(n)) if lt(u, n));
         let probe = edge.is_none_or(|e| !lt(t.seq, e));
-        let mss = eff_snd_mss(s, c.v6, a.peer_mss, t.options_len);
+        let mss = eff_snd_mss(s.mtu, c.v6, a.peer_mss, t.options_len).min(largest);
         let clocked = last_arrival.is_some_and(|at| g.at - at <= 1000)
             || writes.iter().any(|w| (0..=1000).contains(&(g.at - w)));
         let more = segs[k + 1..]
@@ -525,14 +544,18 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
             if t.has(flag::RST) {
                 return;
             }
-            if t.has(flag::ACK) && !t.has(flag::SYN) {
-                established = true;
-                acked = t.ack;
-                edge = Some(t.ack.wrapping_add(scaled(t.window, a.own_shift)));
+            if t.has(flag::ACK) {
+                // A SYN,ACK's window is not scaled (RFC 7323 2.2).
+                let shift = if t.has(flag::SYN) { None } else { a.own_shift };
+                edge = Some(t.ack.wrapping_add(scaled(t.window, shift)));
+                if !t.has(flag::SYN) {
+                    established = true;
+                    acked = t.ack;
+                }
             }
             continue;
         }
-        if t.has(flag::SYN) || t.has(flag::RST) || t.payload.is_empty() || !established {
+        if t.has(flag::SYN) || t.has(flag::RST) || t.payload.is_empty() {
             continue;
         }
         let Some(e) = edge else { continue };
@@ -542,6 +565,9 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
         if lt(start, rcv_nxt) && !lt(rcv_nxt, end) || lt(e, end) {
             continue;
         }
+        // Arrivals before this side's first ACK (with the handshake's)
+        // move RCV.NXT and are not judged.
+        let judged = established;
         let gap_before = !held.is_empty();
         let above = lt(rcv_nxt, start);
         if above {
@@ -563,7 +589,7 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
             held.retain(|(_, y)| lt(rcv_nxt, *y));
         }
         let much = u64::from(rcv_nxt.wrapping_sub(acked)) >= 2 * rmss;
-        if !(gap_before || above || much) {
+        if !judged || !(gap_before || above || much) {
             continue;
         }
         let answered = segs[k + 1..]
@@ -792,6 +818,44 @@ fn fast_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
     }
 }
 
+/// `Host.Ipv6InitialPmtu` (RFC 8201 3: "a source node initially assumes
+/// that the PMTU of a path is the (known) MTU of the first hop"): on an
+/// IPv6 link above 1280 octets, with no Packet Too Big and a peer MSS that
+/// allows more, a sender with segments queued (two or more at one
+/// instant) whose packets never exceed 1280 octets started the path at
+/// the IPv6 minimum.
+fn pmtu6_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Finding>) {
+    let c = &s.conns[i];
+    if !c.v6 || s.mtu <= 1280 || a.peer_mss.is_none_or(|m| m <= 1220) {
+        return;
+    }
+    let data: Vec<&Seg> = segs
+        .iter()
+        .filter(|g| g.out && !g.t.payload.is_empty() && !g.t.has(flag::SYN))
+        .collect();
+    let burst = data.windows(2).any(|w| w[0].at == w[1].at);
+    let largest = data
+        .iter()
+        .map(|g| 40 + 20 + g.t.options_len + g.t.payload.len())
+        .max()
+        .unwrap_or(0);
+    if burst && data.len() >= 8 && largest <= 1280 {
+        push(
+            found,
+            "ipv6-initial-pmtu",
+            "RFC 8201 3 (a source node initially assumes the PMTU of a path is the MTU of the first hop)",
+            Level::Should,
+            i,
+            format!(
+                "{} data segments, bursts among them, none in a packet over {largest} octets; device MTU {}, peer MSS {:?}, no Packet Too Big",
+                data.len(),
+                s.mtu,
+                a.peer_mss
+            ),
+        );
+    }
+}
+
 /// Round 14's rules on every connection of a run that synchronized.
 #[must_use]
 pub fn round14_rules(s: &Scenario, out: &Outcome) -> Vec<Finding> {
@@ -815,6 +879,7 @@ pub fn round14_rules(s: &Scenario, out: &Outcome) -> Vec<Finding> {
             if !rewritten && !fell {
                 window_rules(s, i, inc, a, &mut found);
                 sender_rules(s, out, i, inc, a, &mut found);
+                pmtu6_rules(s, i, inc, a, &mut found);
             }
             if !rewritten {
                 cwnd_rules(s, i, inc, a, &mut found);
@@ -1174,5 +1239,104 @@ mod tests {
             &block(2461, 3921),
         ));
         assert!(found(&s, ok).is_empty(), "control");
+    }
+
+    #[test]
+    fn ipv6_bursts_held_to_1280_octets_on_a_jumbo_link_are_found() {
+        use crate::scenarios::{peer_ip, subject_ip};
+        let mut s = plain();
+        s.mtu = 9000;
+        s.conns[0].v6 = true;
+        let c = s.conns[0].clone();
+        let v6 =
+            |at: i64, out: bool, seq: u32, ack: u32, flags: u8, len: usize, mss: Option<u16>| {
+                let (src, dst, sport, dport) = if out {
+                    (subject_ip(true), peer_ip(true), c.subject_port, c.peer_port)
+                } else {
+                    (peer_ip(true), subject_ip(true), c.peer_port, c.subject_port)
+                };
+                let options = mss.map_or_else(Vec::new, |m| {
+                    let b = m.to_be_bytes();
+                    vec![2, 4, b[0], b[1]]
+                });
+                let t = frames::tcp(
+                    src,
+                    dst,
+                    &frames::Seg {
+                        sport,
+                        dport,
+                        seq,
+                        ack,
+                        flags,
+                        window: 65_535,
+                        payload: vec![0; len],
+                        options,
+                    },
+                );
+                let p = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
+                crate::monitor::Event {
+                    time_us: at,
+                    direction: if out { Direction::Out } else { Direction::In },
+                    sent: out,
+                    frame: frames::ethernet([2; 6], [4; 6], &p),
+                    dropped: false,
+                }
+            };
+        let run = |len: usize| {
+            let mut ev = vec![
+                v6(0, true, 0, 0, S, 0, Some(8940)),
+                v6(100, false, 1000, 1, S | A, 0, Some(8940)),
+                v6(100, true, 1, 1001, A, 0, None),
+            ];
+            for k in 0..8u32 {
+                ev.push(v6(200, true, 1 + k * len as u32, 1001, A, len, None));
+            }
+            ev
+        };
+        assert!(found(&s, run(1220)).contains(&"ipv6-initial-pmtu"));
+        assert!(
+            !found(&s, run(8940)).contains(&"ipv6-initial-pmtu"),
+            "control"
+        );
+    }
+
+    #[test]
+    fn data_taken_before_the_first_ack_moves_rcv_nxt_without_a_gap() {
+        // 18997023 (ours>gvisor conn 4): a passive side got five segments
+        // with the handshake's ACK, acknowledged them at once, and then an
+        // in-order segment: no gap there.
+        let s = plain();
+        let mut ev = vec![
+            seg(&s, 0, false, 1000, 0, S, 60_000, 0, Some(1460)),
+            seg(&s, 10, true, 0, 1001, S | A, 64_000, 0, Some(1460)),
+            seg(&s, 20, false, 1001, 1, A, 60_000, 0, None),
+        ];
+        for k in 0..3u32 {
+            ev.push(seg(
+                &s,
+                20,
+                false,
+                1001 + k * 1460,
+                1,
+                A,
+                60_000,
+                1460,
+                None,
+            ));
+        }
+        ev.push(seg(&s, 20, true, 1, 1001 + 3 * 1460, A, 64_000, 0, None));
+        ev.push(seg(&s, 30, false, 1001 + 3 * 1460, 1, A, 60_000, 100, None));
+        ev.push(seg(
+            &s,
+            40_030,
+            true,
+            1,
+            1101 + 3 * 1460,
+            A,
+            64_000,
+            0,
+            None,
+        ));
+        assert!(!found(&s, ev).contains(&"ack-not-prompt"));
     }
 }
