@@ -572,7 +572,7 @@ theorem takesText_iss_lt_una_of_fast {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
   have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
   have hfw1 : c.state = .FinWait1 := by
     rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 heq with h0 | h0 | h0 | h0 <;>
-      rcases ht with e | e | e <;> rw [e] at h0 <;> first | cases h0 | exact e
+      rcases ht with e | e | e <;> rw [e] at h0 <;> first | exact e | cases h0
   exact (hrec.2.1.fw1_syn_cong (Or.inl hfw1) heq).1.not_fast hfast
 
 #print axioms takesText_iss_lt_una_of_fast
