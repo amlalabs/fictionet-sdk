@@ -2297,22 +2297,10 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveMatched
 
--- TcpLayerTopRowEmitRecords: the changed row's RowRecovery and RowReads across a row emit
+-- TcpLayerTopRowEmitRecords: the changed row's RowReads across a row emit
 @[default_target]
 lean_lib TcpLayerTopRowEmitRecordsCtx
 
 @[default_target]
-lean_lib TcpLayerTopRowEmitRecordsRecoveryA
-
-@[default_target]
-lean_lib TcpLayerTopRowEmitRecordsRecoveryB
-
-@[default_target]
-lean_lib TcpLayerTopRowEmitRecordsRecoveryC
-
-@[default_target]
 lean_lib TcpLayerTopRowEmitRecordsReads
-
-@[default_target]
-lean_lib TcpLayerTopRowEmitRecords
 
