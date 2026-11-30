@@ -1,4 +1,8 @@
 import TcpLayerTopRowsInvPlusArriveSynRecvGoRows
+import TcpLayerTopOpenGoReads
+import TcpLayerTopHandshakeSynRecvGoOpen
+import TcpLayerTopChallengeWire
+import TcpLayerTopCloseArriveClosingGoRest
 
 /-! # The row reads of the processed SYN-RECEIVED row (route 1)
 
@@ -42,6 +46,141 @@ theorem goRowReads : GoRowReads := by
     hwnd hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept
     hbytes hgoA hgen
   obtain ⟨es, hlog, hes⟩ := hout.burst
-  sorry
+  have hui : row.send.una.val = row.send.iss.val := congrArg UScalar.val env.una_iss
+  have hiss' : c'.send.iss = row.send.iss := k.iss
+  have hmax' : c'.send.max = row.send.max := k.max
+  have hidle : c'.send.max.val ≤ c'.send.una.val := by
+    rw [hmax']; omega
+  have hpast : c'.send.una ≠ c'.send.iss := by
+    intro e
+    have := congrArg UScalar.val e
+    rw [hiss'] at this
+    omega
+  have hfinNS : ∀ at' : U64, c'.send.fin ≠ conn.Fin.Sent at' := by
+    intro at' e
+    rw [k.fin] at e
+    rcases env.fin with h | h <;> rw [h] at e <;> cases e
+  have hstates : c'.state ∈ [.Established, .FinWait1, .CloseWait, .Closing] := by
+    rcases k.live_state with e | e | e | e | e <;> rw [e] <;> simp
+    obtain ⟨at', h⟩ := k.fw2_sent e
+    exact absurd h (by rcases env.fin with h' | h' <;> rw [h'] <;> intro c <;> cases c)
+  set x := openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+    (arrOf srcA dstA segIn seg).arrival .process ceHon q samp with hx
+  -- the old row read at the arrival's clock
+  have hn : row.now.val ≤ eff.val := by
+    rw [F.eff_eq]
+    exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
+  have oldE := TcpLayerTopChallengeWire.rowReads_of_now_bump oldReads hn
+  have hftE : HasFourTuple ({ row with now := eff } : conn.Conn Bf Rn).state := hft
+  have hntwE : ({ row with now := eff } : conn.Conn Bf Rn).state ≠ .TimeWait := by
+    rw [show ({ row with now := eff } : conn.Conn Bf Rn).state = row.state from rfl, hsr]
+    intro e; cases e
+  have hnssE : ({ row with now := eff } : conn.Conn Bf Rn).state ≠ .SynSent := by
+    rw [show ({ row with now := eff } : conn.Conn Bf Rn).state = row.state from rfl, hsr]
+    intro e; cases e
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hpa, -,
+    hidleOff, hidleOn, -⟩ :=
+    TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_tail_rows
+      (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
+      hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen
+  have ecnN := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_native
+    (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
+    hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen
+  have freshR := oldReads.syn_recv_fresh hsr
+  have cg := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native
+    (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
+    hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
+    freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr)
+  have gk : TcpLayerTopOpenGoReads.GoKeeps ({ row with now := eff } : conn.Conn Bf Rn) c' :=
+    { probes_on := fun h => (hidleOn h).1
+      probes_off := hidleOff
+      challenge := hch
+      now := k.now
+      agreed := k.agreed
+      iss := k.iss
+      una_le := Nat.le_of_lt k.una_gt
+      probe_seen := k.probe_seen
+      answered := hpa
+      ece := fun h => by
+        rw [ecnN.1] at h
+        cases hon : ({ row with now := eff } : conn.Conn Bf Rn).agreed.ecn with
+        | On => exact Or.inr rfl
+        | Off =>
+          left
+          simp only [TcpLayerTopDataGeneralGoTextRecv.ecnOn, TcpLayerTopDataGeneralGo.ecnB, hon,
+            Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
+          exact h }
+  have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := by
+    show proj (entries inc'.log) = proj (entries inc.log) ++ _ ++ _
+    rw [hlog, TcpLayerTopDataRfc.proj_append, List.append_assoc]
+    rfl
+  have hps : (peerSyn inc.proto).isSome = true :=
+    TcpLayerTopRowsInvPlusArriveSynRecvGoRows.peerSyn_of_synReceived env.phase
+  refine TcpLayerTopRowReads.RowReads.of_states _ hstates ?_
+  states_rest
+  case ka_off_probes =>
+    intro _ hka
+    have hka' : row.keep_alive_ms = seq.FAR := k.keep_alive_ms.symm.trans hka
+    exact TcpLayerTopOpenGoReads.reads_probes_zero gk hftE oldE (fun _ => hka')
+  case ecn_off_quiet => exact TcpLayerTopOpenGoReads.reads_ecnOffQuiet gk hftE oldE
+  case challenge_sync => exact TcpLayerTopOpenGoReads.reads_challengeSync gk hftE oldE hag hlog
+  case probe_sync =>
+    exact TcpLayerTopOpenGoReads.reads_probeSync gk hftE oldE
+      (by rw [hag, hproto]
+          exact TcpLayerTopOpenGoReads.eff_received_cwnd
+            (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes))
+  case rto_armed => exact TcpLayerTopRowReads.rtoArmed_of_idle hidle
+  case fin_past_iss => exact TcpLayerTopRowReads.finPastIss_of_not_sent hfinNS
+  case fast_una_le => exact TcpLayerTopRowReads.fastUnaLe_of_not_fast cg.not_fast
+  case cwnd_le_largest =>
+    intro _
+    obtain ⟨h1, h2⟩ := oldE.cwnd_le_largest hftE
+    exact ⟨Nat.le_trans cg.cwnd_le h1, Nat.le_trans cg.ssthresh_le h2⟩
+  case mss_pos =>
+    intro _
+    rw [cg.mss]
+    exact oldE.mss_pos hftE
+  case fast_recover_lt_ru => exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast cg.not_fast
+  case ecn_may_mark =>
+    intro _ _ _ on
+    have old : TcpProtoSpec.ecnMayMark inc.proto = true :=
+      oldE.ecn_may_mark hftE hnssE (fun _ => show row.send.iss.val < row.send.max.val by omega) (by rw [← k.agreed]; exact on)
+    have hxs : x.seg.header.flags.syn = false := hsyn
+    have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
+    rw [hproto]
+    unfold TcpProtoSpec.ecnMayMark
+    rw [TcpLayerTopDataGeneralGoAckObs.txs_cwnd _ _ hcw,
+      TcpLayerTopCloseArriveClosingGoRest.peerSyns_cwnd _ _ hcw,
+      TcpLayerTopDataGeneralGoSameAckFields.txs_snoc_rx,
+      TcpLayerTopDataGeneralGoSameAckFields.peerSyns_snoc_nonsyn _ _ hxs]
+    unfold TcpProtoSpec.ecnMayMark at old
+    exact old
+  case shift_off =>
+    intro _ _ off
+    rw [k.agreed] at off ⊢
+    exact oldE.shift_off hftE hnssE off
+  case fin_ack_owed =>
+    intro _ _ fin _
+    exact k.fin_ack fin
+  case syn_unseen =>
+    intro _
+    refine TcpLayerTopRowSynUnacked.unseen_of_iss_lt_una ?_
+    rw [hiss']
+    omega
+  case synack_head =>
+    exact TcpLayerTopOpenGoReads.reads_synackHead hftE hntwE oldE hag
+      (es := [.received x] ++ proj es) (by rw [hproto, List.append_assoc]) hps
+  case closing_no_text => exact fun _ hu => absurd hu hpast
+  case synack_ack => exact TcpLayerTopRowReads.synAckAck_of_acked hpast
+  case fw1_syn_cong => exact TcpLayerTopRowReads.fw1SynCong_of_past hpast
+  case recv_fin_state =>
+    refine ⟨fun st => k.recv_fin.mpr (Or.inl st), fun st => ?_⟩
+    cases hf : c'.recv.fin with
+    | false => rfl
+    | true =>
+      rcases k.recv_fin.mp hf with e | e <;> rw [e] at st <;> cases st
+  case iss_guard => exact TcpLayerTopRowReads.issGuard_of_past hpast
+
+#print axioms goRowReads
 
 end TcpLayerTopRowsInvPlusArriveSynRecvGoReads
