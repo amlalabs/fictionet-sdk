@@ -3195,10 +3195,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (Or.inl d3))
           · exact Or.inr (Or.inr (Or.inr (by omega)))
-      fin_queued_ready := fun j rj c0 ha queued acknowledged empty => by
+      fin_queued_ready := fun j rj c0 ha queued acknowledged empty hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ queued acknowledged empty
-        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty
+        · exact hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ queued acknowledged empty hfree
+        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty hfree
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -4264,10 +4264,10 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (Or.inl d3))
           · exact Or.inr (Or.inr (Or.inr (by omega)))
-      fin_queued_ready := fun j rj c0 ha queued acknowledged empty => by
+      fin_queued_ready := fun j rj c0 ha queued acknowledged empty hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ queued acknowledged empty
-        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty
+        · exact hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ queued acknowledged empty hfree
+        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty hfree
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -5391,12 +5391,12 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (Or.inl d3))
           · exact Or.inr (Or.inr (Or.inr (by omega)))
-      fin_queued_ready := fun j rj c0 ha hq huna hbuf => by
+      fin_queued_ready := fun j rj c0 ha hq huna hbuf hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rcases hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hq huna hbuf with ho | hc
+        · rcases hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hq huna hbuf hfree with ho | hc
           · exact Or.inl (how ho)
           · exact Or.inr hc
-        · exact hdue.fin_queued_ready j rj c0 ha0 hq huna hbuf
+        · exact hdue.fin_queued_ready j rj c0 ha0 hq huna hbuf hfree
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

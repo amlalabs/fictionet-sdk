@@ -246,7 +246,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   reopen_eq : after.reopen = row.reopen
   keep_alive_from_le : after.keep_alive_from.val ≤ now.val
   ts_offset_eq : after.send_cold.ts_offset = row.send_cold.ts_offset
-  resend_none : after.resend = .No
+  resend_none : after.resend = .No ∨ (after.resend = .First ∧ after.congestion.recovery = .None)
   counted_expiry : after.retrans.retransmissions = rtoExpiryCount row
   handoff_eq : after.retrans.first_handoff = row.retrans.first_handoff
   isn_eq : after.isn = row.isn
@@ -359,7 +359,7 @@ theorem tick_rto_shape_with_estimate
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
       (if (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val) ∧
           (r2.send_buffer.len.val - (r2.send.next.val - r2.send.una.val) = 0 ∨
-           r2.send.next ≠ r2.send.una ∨
+           r2.send.max ≠ r2.send.una ∨
            r2.state = .SynSent ∨ r2.state = .SynReceived)
        then pt' = seq.FAR
        else pt' = r2.timers.persist) ∧
@@ -467,8 +467,8 @@ theorem tick_rto_shape_with_estimate
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨cg, cb, _, mask, cwr, red, lossStart, lossEnd, _, persist, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
-    lossWindow, zeroWindow, openWindow, persistValue, afterRto, coldSound⟩ :=
+  obtain ⟨cg, cb, _, mask, cwr, red, lossStart, lossEnd, _, resendAfter, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
+    lossWindow, zeroWindow, openWindow, resendValue, afterRto, coldSound⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   have ecnSame : rowI.agreed = row.agreed := (idleKept_more hk).2.1
@@ -561,10 +561,16 @@ theorem tick_rto_shape_with_estimate
     split at hpers_s
     · exact Or.inl hpers_s
     · exact Or.inr hpers_s
-  have persistCases : persist = now ∨ persist = row.timers.persist := by
-    split at persistValue
-    · exact Or.inl persistValue
-    · exact Or.inr (persistValue.trans f17)
+  have resendCases : resendAfter = .No ∨ (resendAfter = .First ∧ cg.recovery = .None) := by
+    rw [resendValue]
+    split
+    · rename_i cond
+      refine Or.inr ⟨rfl, ?_⟩
+      have hz : (!(decide (rowI.send.una = rowI.send.iss)) && (rowI.send.window == 0#u64)) = true := by
+        rw [Bool.and_eq_true]
+        exact ⟨cond.2.1, by simp [cond.1]⟩
+      rw [(zeroWindow hz).1]
+    · exact Or.inl rfl
   have sacked : ({ rowI.sacked with len := 0#usize, dropped := 0#u64 } : assemble.Runs Rn) =
       { row.sacked with len := 0#usize, dropped := 0#u64 } := by
     rw [(idleKept_more hk).2.2.2.2.1]
@@ -663,8 +669,8 @@ theorem tick_rto_shape_with_estimate
       · refine ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
-          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
-          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
+          Or.inl (tailPersist.elim id id), ?_, timeWait, f21,
+          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
           congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
         · intro _
           refine ⟨?_, rfl⟩
@@ -702,10 +708,10 @@ theorem tick_rto_shape_with_estimate
           by rw [afterRto] at coldSound; exact coldSound, fun impossible => (oldAdvice impossible).elim,
           fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) f7⟩,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
-          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)),
+          Or.inl (tailPersist.elim id id),
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
-          idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
+          idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
           congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
@@ -745,7 +751,7 @@ theorem tick_rto_shape
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
       (if (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val) ∧
           (r2.send_buffer.len.val - (r2.send.next.val - r2.send.una.val) = 0 ∨
-           r2.send.next ≠ r2.send.una ∨
+           r2.send.max ≠ r2.send.una ∨
            r2.state = .SynSent ∨ r2.state = .SynReceived)
        then pt' = seq.FAR
        else pt' = r2.timers.persist) ∧
@@ -797,7 +803,7 @@ theorem tick_unheld_retransmit_shape
        else ack = rtoRow.ack_owed ∧ ackAt = rtoRow.timers.ack) ∧
       (if (rtoRow.timers.persist.val ≤ now.val ∧ rtoRow.timers.persist.val < seq.FAR.val) ∧
           (rtoRow.send_buffer.len.val - (rtoRow.send.next.val - rtoRow.send.una.val) = 0 ∨
-           rtoRow.send.next ≠ rtoRow.send.una ∨
+           rtoRow.send.max ≠ rtoRow.send.una ∨
            rtoRow.state = .SynSent ∨ rtoRow.state = .SynReceived)
        then persistAt = seq.FAR
        else persistAt = rtoRow.timers.persist) ∧

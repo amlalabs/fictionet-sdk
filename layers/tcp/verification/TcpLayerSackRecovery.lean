@@ -929,6 +929,10 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
         (c.incarnation.send_cold.rxt.val ≤ c.incarnation.send.una.val ∧
           sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.incarnation.send.una.val = false)) →
       pl.seq = c.incarnation.send.una) ∧
+    ((c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
+        c.incarnation.send.una.val < c.incarnation.send.max.val ∧
+        c.incarnation.congestion.recovery = .None ∧
+        pl.seq = c.incarnation.send.una ∧ pl.text.val = 1) ∨
     (0 < c.sacked.len.val →
       (∀ s, max c.incarnation.send.una.val (min c.incarnation.send_cold.rxt.val c.incarnation.send.max.val) ≤ s →
         s < c.incarnation.send.max.val →
@@ -941,8 +945,32 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       ((∀ s, max c.incarnation.send.una.val (min c.incarnation.send_cold.rxt.val c.incarnation.send.max.val) ≤ s →
           s < c.incarnation.send.max.val →
           sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = true) →
-        pl.seq = c.incarnation.send.una)) := by
+        pl.seq = c.incarnation.send.una))) := by
   unfold output.Conn.plan_first at h
+  obtain ⟨⟨r0, b0⟩, hr0, h⟩ := bind_ok_inv h
+  obtain ⟨u0, -, h⟩ := bind_ok_inv h
+  obtain ⟨d0, hd0, h⟩ := bind_ok_inv h
+  split at h
+  · -- The zero-window probe (output.rs `plan_first`): one octet at SND.UNA.
+    rename_i hc
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain rfl := Option.some.inj (ok_inj h)
+    obtain ⟨hd_le, _⟩ := data_mss_bounds rB mB rE mE _ d0 hd0
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨⟨⟨hw, hn⟩, hum'⟩, hb0⟩, _⟩, hdpos⟩ := hc
+    have hrec : c.incarnation.congestion.recovery = .None := by
+      cases hrc : c.incarnation.congestion.recovery
+      · rfl
+      all_goals (rw [hrc] at hr0; simp at hr0; obtain ⟨_, hb⟩ := hr0; subst hb; cases hb0)
+    have hd1 : 0 < d0.val := hdpos
+    have hum'' : c.incarnation.send.una.val < c.incarnation.send.max.val := hum'
+    refine ⟨?_, ?_, fun _ => rfl, Or.inl ⟨hw, hn, hum'', hrec, rfl, rfl⟩⟩
+    · show (1#u64).val ≤ _
+      have : d0.val ≤ c.agreed.send_mss.val := hd_le
+      simp only [conn.Conn.agreed] at this
+      simp; omega
+    · show c.incarnation.send.una.val + (1#u64).val ≤ _
+      simp; omega
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   have hiv := min64_val hi
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
@@ -989,7 +1017,7 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       rcases f4 with ⟨g1, g2, g3⟩ | ⟨g1, g2⟩
       swap
       · omega
-      refine ⟨by omega, by omega, ?_, fun _ => ⟨?_, ?_⟩⟩
+      refine ⟨by omega, by omega, ?_, Or.inr (fun _ => ⟨?_, ?_⟩)⟩
       · intro hh
         rcases hh with h0 | ⟨hr, hu⟩
         · omega
@@ -1020,7 +1048,7 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       have hk3v := min64_val hk3
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       simp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.agreed] at *
-      refine ⟨by omega, by omega, fun _ => trivial, fun hlen => ⟨?_, fun _ => trivial⟩⟩
+      refine ⟨by omega, by omega, fun _ => trivial, Or.inr (fun hlen => ⟨?_, fun _ => trivial⟩)⟩
       intro s0 h1 h2 h3
       exfalso
       rcases hF with ⟨e0, _, _⟩ | ⟨f1, f2, f3, f4⟩
@@ -1269,7 +1297,8 @@ segment. -/
 theorem witness_plan_first :
     ∃ pl, output.Conn.plan_first bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.First 8#u64) = ok (some pl) := by
-  simp [output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
+  cases hrc : c0.congestion.recovery <;>
+  simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX, conn.Conn.unsent,
     assemble.Runs.first_hole, runsRef, exConn, witness_first_hole_max, seq.max64, seq.min64,
     seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),

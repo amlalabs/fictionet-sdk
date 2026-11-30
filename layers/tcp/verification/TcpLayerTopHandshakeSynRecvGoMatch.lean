@@ -4480,7 +4480,7 @@ theorem synRecv_go_procRowOk
       zwp_armed := fun _ _ buffered =>
         ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
-      fin_queued_ready := fun hq _ _ => Or.inl (hfinOwes (by rw [hq]; intro h; cases h))
+      fin_queued_ready := fun hq _ _ _ => Or.inl (hfinOwes (by rw [hq]; intro h; cases h))
       unsent_progress := fun _ _ buffered _ => Or.inl (Or.inl (hbuffered buffered))
       pending_reset_tracked := r_reset_owes
       pending_report_pullable := fun h => absurd

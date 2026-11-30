@@ -2412,10 +2412,10 @@ theorem dueInv_after_listen_syn
           · exact Or.inr (Or.inl h2)
           · exact Or.inr (Or.inr (Or.inl h3))
           · exact Or.inr (Or.inr (Or.inr (by rw [finalClock]; omega)))
-      fin_queued_ready := fun j rj c0 ha queued acknowledged empty => by
+      fin_queued_ready := fun j rj c0 ha queued acknowledged empty hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact Or.inl hr'_owes
-        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty
+        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty hfree
       unsent_progress := fun j rj c0 ha hft hns hb hu => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact Or.inl rowReady
