@@ -334,7 +334,8 @@ theorem congestion_burst_ok {Secret : Type}
     have hev : EventOk net (cfgOf secret) a (proj (tr ++ [Entry.congestion t c]), .cwndReduced t) := by
       rw [hproj1]
       rcases htw with htw | ⟨p, x, hp, rfl⟩
-      · exact TcpLayerTopDataTickBurst.eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab hla htw
+      · exact TcpLayerTopDataTickBurst.eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab
+          hla htw
       · have hvu := htr.2.2.2.2.1
         rw [hp] at hvu hend hrst hab hla ⊢
         exact TcpLayerTopDataTickBurst.eventOk_cwndReduced_of_rx hvu hend hrst hab hla
