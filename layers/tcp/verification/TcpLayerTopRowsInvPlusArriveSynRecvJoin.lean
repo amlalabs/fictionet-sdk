@@ -1,6 +1,7 @@
 import TcpLayerTopRowsInvPlusArriveSynRecv
 import TcpLayerTopHandshakeSynRecvDispatch
 import TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
+import TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
 
@@ -274,8 +275,8 @@ theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) :=
   TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus H prepareTotal unheld heldExpiry
 
-/-- SORRY 5 (unsent, deferred waiting): a retry below the limit
-(`arrive_synRecv_unsent_deferred_waiting_plus`). -/
+/-- Route 5 (unsent, deferred waiting): a retry below the limit
+(`synRecv_unsent_deferred_waiting_carried_of`). -/
 theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
@@ -291,7 +292,11 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) := by
-  sorry
+  have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun positive =>
+    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
+      (prepareTotal now H)
+  exact TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet.synRecv_unsent_deferred_waiting_carried_of
+    H prepare prepareTotal deferred
 
 /-- SORRY 6 (unsent, calm): the retransmission timer is not due
 (`arrive_synRecv_unsent_calm_plus`). -/
@@ -310,14 +315,22 @@ theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   have fin : row.timers.wake.val < seq.FAR.val := finite
   exact absurd ⟨by omega, by omega⟩ calm
 
-/-- SORRY 7 (unsent, wake not due): no tick (`synRecv_unsent_quiet_route_plus`). -/
+/-- Route 7 (unsent, wake not due): no tick (`synRecv_unsent_quiet_selected_plus`). -/
 theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) := by
-  sorry
+  intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
+    syns ignore find selected state quiet
+  have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun positive =>
+    TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
+      (prepareTotal now H)
+  exact (TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet.synRecv_unsent_quiet_selected_plus H prepare
+    proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast syns ignore
+    find selected state quiet).elim TcpLayerTopRowsInvPlusArriveSynRecv.TakenArriveOblPlus.toArriveOblPlus
+    (fun offered => offered.2.2.2)
 
 /-! ## SYN,ACK sent, wake due: the six branches of `Tcp.tick_row_for_take` -/
 
