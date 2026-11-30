@@ -103,7 +103,7 @@ theorem goStep_slice_recv_tail {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         receiveSettings c5 = receiveSettings c) ∧
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
-            (keptPeerFin c).toList) samp;
+            (keptPeerFin c6).toList) samp;
         RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
         RcvSyncAt (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
         RecvBufAt (bufLaw laws) c6 inc.agreed (inc.proto ++ [.received x])
@@ -261,11 +261,15 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       (secret := ()) (traceNet := net) (tolPpm := 0) hRows hslot hmatch0 env hrecv hseg hdisc hce
       hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin (Or.inl hverd)
       (fun h _ => hce_back h) hbytes hdata samp hsamp
-  have noFinKept : keptPeerFin c = none :=
-    (keptPeerFin_none_iff c).mpr (fun h => hnoKept (by
-      unfold TcpLayerArrive.KeptFin
-      exact ⟨h.2.1, h.2.2⟩))
-  rw [noFinKept] at hx
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hwf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
+    -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have noFinKept6 : keptPeerFin c6 = none :=
+    text_keeps_no_fin (bufLaw laws) (runsLaw laws) hmatch0 hk
+      (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established hest) hwf.1
+      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hsyn hfin hrfin hbytes hnoKept h6
+  rw [noFinKept6] at hx
   simp only [Option.toList, List.append_nil] at hx
   obtain ⟨h1, h2, h3, h4, h5, h6', -, -⟩ := hx
   exact ⟨c5, c6, h6, hk, hwindow, ⟨h1, h2, h3, h4, h5, h6' hnoKept⟩,
