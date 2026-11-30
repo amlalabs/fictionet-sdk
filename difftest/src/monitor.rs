@@ -1479,6 +1479,120 @@ mod tests {
     }
 
     #[test]
+    fn a_packet_too_big_in_the_initial_flight_lets_the_lower_smss_window_follow() {
+        // Fan-out 2026-11-30, 13820285 (ours>ours): 229, 42 and 1460 octets
+        // at SMSS 1460; a Packet Too Big of 1000 quoting the 1460; then
+        // 960 new octets, the fourth segment, within the initial window of
+        // SMSS 960 (4 segments, RFC 5681 3.1).
+        let flight = |mtu: Option<u16>| {
+            let mut monitor = Monitor::default();
+            let (t, ip) = syn_packet();
+            let side = Side {
+                who: Some(Direction::Out),
+                peer_mss: 1460,
+                largest: 1460,
+                initial_open: true,
+                initial_flight: vec![
+                    (0, 229, 0, false),
+                    (0, 42, 0, false),
+                    (0, 1460, 0, false),
+                    (1, 960, 0, false),
+                ],
+                ..Side::default()
+            };
+            monitor.sides.insert(key_of(&ip, &t), side);
+            if let Some(mtu) = mtu {
+                let big = Tcp {
+                    seq: 571,
+                    flags: flag::ACK,
+                    ..t
+                };
+                monitor.path_mtu_told(false, 3, 4, &frag_needed_body(&ip, &big, 1500, mtu));
+            }
+            monitor.initial_window_rules();
+            monitor
+                .violations
+                .iter()
+                .map(|v| v.rule)
+                .collect::<Vec<_>>()
+        };
+        assert!(
+            flight(None).contains(&"initial-window-segments"),
+            "control: {:?}",
+            flight(None)
+        );
+        assert!(flight(Some(1000)).is_empty(), "{:?}", flight(Some(1000)));
+    }
+
+    #[test]
+    fn a_resend_from_the_first_octet_split_at_one_instant_is_one_resend() {
+        // Fan-out 2026-11-30, 13875141 (smol>ours, ours the peer): after its
+        // SYN,ACK was lost, one 1448-octet segment (lost); the timer's
+        // resend after the MTU fell is 1440 octets and 12 more at the same
+        // instant, 8 resent and 4 new: one resend, not a second segment of
+        // the initial window (RFC 5681 3.1).
+        let (syn, ip) = syn_packet();
+        let rules = |rest_at: i64| {
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn);
+            let syn_ack = Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: 500,
+                ack: syn.seq + 1,
+                flags: flag::SYN | flag::ACK,
+                window: 60_000,
+                ..syn.clone()
+            };
+            let back = wire::Ip {
+                src: ip.dst,
+                dst: ip.src,
+                transport: Transport::Tcp(syn_ack.clone()),
+                ..ip.clone()
+            };
+            monitor.delivered(1_000_100, &back, &syn_ack);
+            let data = |offset: u32, len: usize| Tcp {
+                seq: syn.seq + 1 + offset,
+                ack: 501,
+                flags: flag::ACK,
+                payload: vec![7; len],
+                ..syn.clone()
+            };
+            monitor.sent_tcp(1_000_200, Direction::Out, &ip, &data(0, 1448));
+            // Data from the peer 5 ms before the timer's resend: the
+            // monitor cannot tell the resend is the timer's.
+            let theirs = Tcp {
+                seq: 501,
+                flags: flag::ACK,
+                payload: vec![1; 100],
+                ..syn_ack.clone()
+            };
+            monitor.delivered(3_995_000, &back, &theirs);
+            monitor.sent_tcp(4_000_000, Direction::Out, &ip, &data(0, 1440));
+            monitor.sent_tcp(rest_at, Direction::Out, &ip, &data(1440, 12));
+            monitor.initial_window_rules();
+            monitor
+                .violations
+                .iter()
+                .map(|v| v.rule)
+                .collect::<Vec<_>>()
+        };
+        assert!(
+            !rules(4_000_000).contains(&"initial-window-syn-lost"),
+            "{:?}",
+            rules(4_000_000)
+        );
+        // Control: the same 12 octets sent on their own later are a second
+        // segment.
+        assert!(
+            rules(4_000_100).contains(&"initial-window-syn-lost"),
+            "{:?}",
+            rules(4_000_100)
+        );
+    }
+
+    #[test]
     fn a_timer_resend_under_a_tiny_mss_is_judged_at_linuxs_floor() {
         // Round 11, 11009061 (ours>ours): to a peer MSS of 30, the timer
         // resends 36 octets from SND.UNA (48 less a 12-octet TSopt), one
@@ -1619,6 +1733,58 @@ mod tests {
             sends(Some(1500)),
             vec![(300, vec![0, 1_000_000, 1_000_001])]
         );
+    }
+
+    #[test]
+    fn a_resend_on_new_sack_information_starts_a_new_backoff_series() {
+        // Fan-out 2026-11-30, 13619737 (ours>ours): the segment at SND.UNA
+        // is lost, later ones are SACKed; a segment from the peer whose
+        // SACK block shows more past the hole arrives and the hole is resent
+        // at once (RFC 6675 5); the timer's resend comes 1 s after that.
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 1000];
+        let subject = ip.src;
+        let back_t = Tcp {
+            sport: t.dport,
+            dport: t.sport,
+            seq: 500,
+            ack: t.seq,
+            flags: flag::ACK,
+            payload: Vec::new(),
+            ..t.clone()
+        };
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            transport: Transport::Tcp(back_t.clone()),
+            ..ip
+        };
+        let syn_ack = Tcp {
+            seq: 499,
+            flags: flag::SYN | flag::ACK,
+            ..back_t.clone()
+        };
+        let sends = |sack: bool| {
+            let mut monitor = Monitor::default();
+            monitor.delivered(-10, &back, &syn_ack);
+            monitor.sent_tcp(0, Direction::Out, &ip, &t);
+            let mut ack = back_t.clone();
+            if sack {
+                ack.options.sack = vec![(t.seq + 1000, t.seq + 4000)];
+            }
+            monitor.delivered(778_000, &back, &ack);
+            monitor.sent_tcp(778_758, Direction::Out, &ip, &t);
+            monitor.sent_tcp(1_777_821, Direction::Out, &ip, &t);
+            monitor.flat_backoff(subject)
+        };
+        assert_eq!(
+            sends(false),
+            vec![(300, vec![0, 778_758, 1_777_821])],
+            "control"
+        );
+        assert_eq!(sends(true), Vec::new());
     }
 
     /// A client that sent its SYN twice, had the SYN,ACK, and then sent

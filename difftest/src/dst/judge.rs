@@ -2209,4 +2209,225 @@ mod tests {
             spoilers(&s, &out, 0)
         );
     }
+
+    #[test]
+    fn a_syn_ack_no_one_acknowledges_does_not_move_the_stream() {
+        // Fan-out 2026-11-30, 13847687 (and 13077543, 13456506, 13651213):
+        // a listener answers a forged SYN on the peer's 4-tuple with a new
+        // SYN cookie (RFC 4987 3.6) below the stream's next octet; the peer
+        // never acknowledges it, and the stack under test keeps sending the
+        // stream from the ISN the peer did acknowledge.
+        use super::super::frames::{Ip4, Seg, ethernet, ip_packet, tcp};
+        use crate::scenarios::{peer_ip, subject_ip};
+        use crate::wire::flag;
+        let s = plain();
+        let seed = super::super::world::subject_send_seed(&s.conns[0], false);
+        let (isn, peer_isn) = (1_000_u32, 50_000_u32);
+        let ack = peer_isn.wrapping_add(1);
+        let data = |at: i64, offset: u32, len: usize, wrong: bool| {
+            let mut payload = vec![0; len];
+            fictionet_difftest_guest::fill(seed, u64::from(offset), &mut payload);
+            if wrong {
+                payload[0] ^= 0xff;
+            }
+            let seg = Seg {
+                sport: s.conns[0].subject_port,
+                dport: s.conns[0].peer_port,
+                seq: isn.wrapping_add(1 + offset),
+                ack,
+                flags: flag::ACK | flag::PSH,
+                window: 60_000,
+                payload,
+                options: Vec::new(),
+            };
+            let (src, dst) = (subject_ip(false), peer_ip(false));
+            let p = ip_packet(src, dst, 6, &tcp(src, dst, &seg), Ip4::default());
+            crate::monitor::Event {
+                time_us: at,
+                direction: Direction::Out,
+                sent: true,
+                frame: ethernet([2; 6], [4; 6], &p),
+                dropped: false,
+            }
+        };
+        let syn_ack = flag::SYN | flag::ACK;
+        let mut events = vec![
+            ev(&s, 0, Direction::Out, true, isn, 0, flag::SYN, 0, &[]),
+            ev(
+                &s,
+                5,
+                Direction::In,
+                true,
+                peer_isn,
+                isn + 1,
+                syn_ack,
+                0,
+                &[],
+            ),
+            ev(
+                &s,
+                10,
+                Direction::Out,
+                true,
+                isn + 1,
+                ack,
+                flag::ACK,
+                0,
+                &[],
+            ),
+            data(20, 0, 100, false),
+            // A SYN,ACK with another ISN, 30 octets below the next one,
+            // answering a SYN the peer never sent.
+            ev(&s, 30, Direction::Out, true, isn + 70, 7, syn_ack, 0, &[]),
+            data(40, 100, 100, false),
+        ];
+        let stream = |events: &[crate::monitor::Event]| {
+            let out = outcome(&s, events.to_vec(), EdgeLog::default());
+            stream_rule(&s, &out)
+        };
+        assert!(stream(&events).is_empty(), "{:?}", stream(&events));
+        // Control: a wrong octet after it is still found.
+        events.push(data(50, 200, 10, true));
+        let found = stream(&events);
+        assert!(found.iter().any(|v| v.rule == "stream-octets"), "{found:?}");
+    }
+
+    #[test]
+    fn a_rst_after_time_wait_ended_by_a_rst_answers_no_syn() {
+        // Fan-out 2026-11-30, 13401183, 13618637, 13675704: the SYN reaches
+        // TIME-WAIT, the peer's RST ends it, and the stack under test resets
+        // a held ACK from CLOSED (RST <SEQ=SEG.ACK>); 13273896, 13444989:
+        // the RST and the SYN delivered at one instant, the RST first.
+        let mut s = plain();
+        s.conns[0].extra.time_wait_syn = Some(super::super::plan::TimeWaitSyn {
+            toward: Direction::In,
+            higher: true,
+            delta: 1,
+            timestamps: false,
+            after_us: 1,
+        });
+        let log = EdgeLog {
+            time_wait_syn: Some((100, 500, false, TcpState::TimeWait)),
+            ..EdgeLog::default()
+        };
+        let syn = ev(&s, 100, Direction::In, false, 500, 0, flag::SYN, 0, &[]);
+        let rst_in = |at| ev(&s, at, Direction::In, false, 400, 0, flag::RST, 0, &[]);
+        let rst_out = ev(&s, 5_000, Direction::Out, true, 9000, 0, flag::RST, 0, &[]);
+        let found = |events: Vec<crate::monitor::Event>| {
+            let out = outcome(&s, events, log.clone());
+            let j = judge(&s, &out);
+            (
+                j.findings.iter().map(|f| f.rule).collect::<Vec<_>>(),
+                j.notes.clone(),
+            )
+        };
+        // Control: with no RST to it, the RST answers the SYN.
+        let (rules_, _) = found(vec![syn.clone(), rst_out.clone()]);
+        assert!(rules_.contains(&"time-wait-syn-reset"), "{rules_:?}");
+        // The peer's RST delivered after the SYN, before the reply.
+        let (rules_, notes) = found(vec![syn.clone(), rst_in(600), rst_out.clone()]);
+        assert!(
+            !rules_.iter().any(|r| r.starts_with("time-wait")),
+            "{rules_:?}"
+        );
+        assert!(notes.contains(&"time-wait-ended-by-rst"), "{notes:?}");
+        // The peer's RST delivered at the SYN's instant, before it.
+        let (rules_, notes) = found(vec![rst_in(100), syn, rst_out]);
+        assert!(
+            !rules_.iter().any(|r| r.starts_with("time-wait")),
+            "{rules_:?}"
+        );
+        assert!(notes.contains(&"time-wait-ended-by-rst"), "{notes:?}");
+    }
+
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        clippy::many_single_char_names,
+        reason = "the wire of one wrapped connection"
+    )]
+    fn a_zero_window_probe_with_a_wrapped_tsval_is_no_wrap_stall() {
+        // Fan-out 2026-11-30, 13476935 and 13653766 (ours>smol): the
+        // receiver's window is 0, smoltcp's 1-octet probes carry a wrapped
+        // TSval and are dropped (RFC 9293 3.8.6.1); the window opens and
+        // smoltcp's full segments never pass the link (SM-B2).
+        use super::super::frames::{Ip4, Seg, ethernet, ip_packet, tcp};
+        use crate::scenarios::{peer_ip, subject_ip};
+        let mut s = plain();
+        s.conns[0].extra.wrap[1] = Some(super::super::plan::Wrap {
+            seq_before: None,
+            ts_before: Some(256),
+        });
+        let log = EdgeLog {
+            shift: [(None, None), (None, Some(7))],
+            ..EdgeLog::default()
+        };
+        let base = 0u32.wrapping_sub(256);
+        let c = &s.conns[0];
+        let seg = |at: i64,
+                   d: Direction,
+                   sent: bool,
+                   seq: u32,
+                   ack: u32,
+                   flags: u8,
+                   len: usize,
+                   window: u16,
+                   ts: u32| {
+            let (src, dst, sport, dport) = if d == Direction::Out {
+                (
+                    subject_ip(false),
+                    peer_ip(false),
+                    c.subject_port,
+                    c.peer_port,
+                )
+            } else {
+                (
+                    peer_ip(false),
+                    subject_ip(false),
+                    c.peer_port,
+                    c.subject_port,
+                )
+            };
+            let mut options = vec![1, 1, 8, 10];
+            options.extend_from_slice(&ts.to_be_bytes());
+            options.extend_from_slice(&0u32.to_be_bytes());
+            let seg = Seg {
+                sport,
+                dport,
+                seq,
+                ack,
+                flags,
+                window,
+                payload: vec![0; len],
+                options,
+            };
+            let p = ip_packet(src, dst, 6, &tcp(src, dst, &seg), Ip4::default());
+            crate::monitor::Event {
+                time_us: at,
+                direction: d,
+                sent,
+                frame: ethernet([2; 6], [4; 6], &p),
+                dropped: false,
+            }
+        };
+        let (a, i, o) = (flag::ACK, Direction::In, Direction::Out);
+        let wire = |probe_window: u16| {
+            vec![
+                seg(0, i, true, 5, 0, flag::SYN, 0, 60_000, base),
+                seg(1, o, true, 1000, 6, flag::SYN | a, 0, 60_000, 1),
+                seg(2, i, true, 6, 1001, a, 100, 60_000, base),
+                seg(3, i, false, 6, 1001, a, 100, 60_000, base),
+                seg(4, o, true, 1001, 106, a, 0, probe_window, 2),
+                seg(5, i, true, 106, 1001, a, 1, 60_000, 10),
+                seg(6, i, false, 106, 1001, a, 1, 60_000, 10),
+                seg(7, o, true, 1001, 106, a, 0, probe_window, 3),
+                seg(8, o, true, 1001, 106, a, 0, 7_582, 4),
+            ]
+        };
+        let found = rules(&s, &outcome(&s, wire(0), log.clone()));
+        assert!(!found.contains(&"ts-wrap-stall"), "{found:?}");
+        // Control: the same octet in an open window is owed an ACK.
+        let found = rules(&s, &outcome(&s, wire(7_582), log));
+        assert!(found.contains(&"ts-wrap-stall"), "{found:?}");
+    }
 }
