@@ -444,12 +444,10 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     rw [hes_split]
     exact TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_timer hestL hready hes2_react
       hes2_nortt htime hrto_le hlastRto htimer_disj
-  obtain ⟨hts'0, hpr_off_eq⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_ts_and_probes (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
+  obtain ⟨hts', hpr_off_eq⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_ts_and_probes (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn
     hack hfin hurg hverd hbytes hchecks.1 hchecks.2 hgo hrun htaken hst'3
     (arv.ce && ecnOn c) [] samp hes
-  -- interim until F4: ts_sync into TIME-WAIT
-  have hts' := hts'0 sorry
   have hpr0 : c'.probes_unanswered = 0#u8 := by
     cases hid : c.idle with
     | On => exact (hon_pr (hidle'.trans hid)).1
