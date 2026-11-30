@@ -5569,13 +5569,16 @@ def OtherGoEstAdvEntryStep : Prop := OtherGoKeptStepOf @EstAdvEntrySlice
 /-- The FIN-WAIT-1 arms of `DataQuietGoLeafResidual.other_go` at an accepted advancing ACK (RFC
 9293 section 3.10.7.4, FIN-WAIT-1 STATE: "In addition to the processing for the ESTABLISHED
 state, if the FIN segment is now acknowledged, then enter FIN-WAIT-2"): ISS < SND.UNA < SEG.ACK,
-our FIN acknowledged or not, no SACK loss entry (`advEntered`) and no ECN-Echo cut; any text stops
-before a retained FIN's run or is absent (`TailGeometry`). -/
+our FIN acknowledged or not, no SACK loss entry (`advEntered`) and no ECN-Echo cut; accepted with
+any text stopping before a retained FIN's run or absent (`TailGeometry`), or outside the window
+under the zero-window allowance (RFC 9293 section 3.10.7.4, first check). -/
 abbrev FinWait1AdvSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
-  c.state = .FinWait1 ∧ rxVerd c arv.segment = .accept ∧
-    TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
+  c.state = .FinWait1 ∧
+    ((rxVerd c arv.segment = .accept ∧
+        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+      rxVerd c arv.segment = .outsideWindow) ∧
     c.send.iss.val < c.send.una.val ∧ c.send.una.val < ack.val ∧
     ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
 
