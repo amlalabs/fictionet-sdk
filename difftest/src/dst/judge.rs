@@ -213,6 +213,9 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
         || matches!(c.peer.mode, Mode::Hold(_) | Mode::Idle(_))
         // Round 11: a renege drops two segments.
         || c.extra.renege.is_some()
+        // Round 13: the connection's own losses, and a peer's RSTs lost.
+        || c.extra.lose.is_some()
+        || c.extra.rst_hold_us.is_some()
         || c.actions.iter().any(|a| matches!(a.act, Act::PauseRead(_)));
     let delayed_ack_outlasts_timeout = side.synchronized()
         && side.state() == Some(TcpState::Closed)

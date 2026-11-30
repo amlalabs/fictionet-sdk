@@ -11,8 +11,16 @@
 
 use super::frames;
 use super::plan::{
-    Carried, Carry, Renege, Scenario, Shrink, ShrinkTo, TsJump, Urgent, UrgentPointer, Wrap,
+    Carried, Carry, Lose, Renege, Scenario, Shrink, ShrinkTo, TsJump, Urgent, UrgentPointer, Wrap,
 };
+
+/// Round 13: how many segments of a connection go as overlapping fragments.
+///
+/// Each goes so the first time it is sent. A receiver may drop each
+/// whole, and its sender resends it after a timeout that Karn's algorithm
+/// keeps backed off while every segment is resent (RFC 6298 5): more would
+/// starve the connection (smoke seed 18998064: 117 octets a minute).
+pub const OVERLAP_MAX: usize = 4;
 use crate::link::Direction;
 use crate::wire::flag;
 
@@ -55,6 +63,8 @@ pub struct EdgeLog {
     pub overlap6: Vec<(i64, u32, u32)>,
     /// Round 13: the same for IPv4 (the receiver may take or drop them).
     pub overlap4: Vec<(i64, u32, u32)>,
+    /// Round 13: frames lost by the connection's [`Lose`].
+    pub lost: u32,
 }
 
 #[derive(Debug, Default)]
@@ -95,6 +105,9 @@ struct ConnEdge {
     rst_first_at: Option<i64>,
     /// The sequence numbers already carried as overlapping fragments.
     overlapped: Vec<u32>,
+    lose: Option<Lose>,
+    /// When the connection's first frame went.
+    first_at: Option<i64>,
     log: EdgeLog,
 }
 
@@ -219,6 +232,7 @@ fn add32(frame: &mut [u8], t: usize, at: usize, by: u32) {
 impl ConnEdge {
     /// Round 13's rewrites of a frame going `d` (TCP header at `t`, with
     /// data when `payload` > 0); gives whether the middlebox drops it.
+    #[allow(clippy::too_many_lines, reason = "each round 13 rewrite in its order")]
     fn round13_out(
         &mut self,
         d: Direction,
@@ -231,6 +245,13 @@ impl ConnEdge {
         let flags = frame[t + 13];
         let syn = flags & flag::SYN != 0;
         let seq = get32(frame, t + 4);
+        let first = *self.first_at.get_or_insert(now);
+        if let Some(lose) = self.lose
+            && lose.loses(d, now - first)
+        {
+            self.log.lost += 1;
+            return true;
+        }
         if d == Direction::Out {
             let fin = u32::from(flags & flag::FIN != 0);
             let end = seq
@@ -334,6 +355,8 @@ impl Edge {
                     jump_first: None,
                     rst_first_at: None,
                     overlapped: Vec::new(),
+                    lose: c.extra.lose,
+                    first_at: None,
                     log: EdgeLog::default(),
                 })
                 .collect(),
@@ -758,7 +781,10 @@ impl Edge {
                 let size = usize::from(size).max(72) / 8 * 8;
                 let seq = u32::from_be_bytes([tcp[4], tcp[5], tcp[6], tcp[7]]);
                 let mut pieces = frames::cut(&tcp, size);
-                if pieces.len() < 2 || c.overlapped.contains(&seq) {
+                if pieces.len() < 2
+                    || c.overlapped.contains(&seq)
+                    || c.overlapped.len() >= OVERLAP_MAX
+                {
                     return vec![frame];
                 }
                 c.overlapped.push(seq);
@@ -1191,5 +1217,67 @@ mod tests {
                 assert_eq!(log.overlap4, vec![(5, 7, 7 + 1200)]);
             }
         }
+    }
+
+    #[test]
+    fn a_lose_drops_the_connections_frames_in_its_windows_only() {
+        let mut edge = r13_edge(|x| {
+            x.lose = Some(Lose {
+                way: Some(Direction::Out),
+                after_us: 100,
+                len_us: 50,
+                gap_us: 25,
+                count: 2,
+            });
+        });
+        // The first frame at 1000 starts the clock: losses over
+        // [1100, 1150) and [1175, 1225), the stack under test's only.
+        let lost: Vec<bool> = [1000, 1099, 1100, 1149, 1150, 1175, 1224, 1225, 5000]
+            .into_iter()
+            .map(|now| {
+                let mut f = r13_frame(Direction::Out, 1, 1, flag::ACK, 100, None, 0);
+                edge.outbound(Direction::Out, now, &mut f)
+            })
+            .collect();
+        assert_eq!(
+            lost,
+            vec![false, false, true, true, false, true, true, false, false]
+        );
+        let mut f = r13_frame(Direction::In, 1, 1, flag::ACK, 100, None, 0);
+        assert!(!edge.outbound(Direction::In, 1120, &mut f));
+        assert_eq!(edge.logs()[0].lost, 4);
+    }
+
+    #[test]
+    fn at_most_overlap_max_segments_go_as_overlapping_fragments() {
+        let mut edge = r13_edge(|x| {
+            x.carry = Some(Carried {
+                carry: Carry::Overlap(256, true),
+                every: 1,
+            });
+        });
+        let src: std::net::IpAddr = "10.0.0.2".parse().unwrap();
+        let dst: std::net::IpAddr = "10.0.0.1".parse().unwrap();
+        let carried: Vec<usize> = (0..OVERLAP_MAX as u32 + 2)
+            .map(|k| {
+                let seg = frames::Seg {
+                    sport: 2,
+                    dport: 1,
+                    seq: 7 + 1200 * k,
+                    ack: 9,
+                    flags: flag::ACK,
+                    window: 100,
+                    payload: vec![1; 1200],
+                    ..frames::Seg::default()
+                };
+                let tcp = frames::tcp(src, dst, &seg);
+                let packet = frames::ip_packet(src, dst, 6, &tcp, frames::Ip4::default());
+                edge.carry_in(0, frames::ethernet([2; 6], [1; 6], &packet))
+                    .len()
+            })
+            .collect();
+        let mut want = vec![6; OVERLAP_MAX];
+        want.extend([1, 1]);
+        assert_eq!(carried, want);
     }
 }

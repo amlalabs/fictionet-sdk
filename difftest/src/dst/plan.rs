@@ -287,6 +287,47 @@ pub struct Extra {
     /// its first, so the stack under test is left half-open (RFC 9293
     /// 3.5.2, a peer that crashed and lost the connection).
     pub rst_hold_us: Option<i64>,
+    /// Round 13: this connection's frames lost for a while, again and
+    /// again (its path alone fails; the link's outages take every
+    /// connection).
+    pub lose: Option<Lose>,
+}
+
+/// Round 13: the frames of one connection going `way` (both ways when
+/// `None`) lost from `after_us` past its first frame, for `len_us`, then
+/// passed for `gap_us`, `count` times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lose {
+    /// Which way.
+    pub way: Option<Direction>,
+    /// When the first loss starts, after the connection's first frame.
+    pub after_us: i64,
+    /// How long each lasts.
+    pub len_us: i64,
+    /// How long the frames pass between two.
+    pub gap_us: i64,
+    /// How many.
+    pub count: u8,
+}
+
+impl Lose {
+    /// Whether a frame going `d`, `since_us` after the connection's first
+    /// frame, is lost.
+    #[must_use]
+    pub fn loses(&self, d: Direction, since_us: i64) -> bool {
+        let t = since_us - self.after_us;
+        let period = (self.len_us + self.gap_us).max(1);
+        self.way.is_none_or(|w| w == d)
+            && t >= 0
+            && t / period < i64::from(self.count)
+            && t % period < self.len_us
+    }
+
+    /// When the last loss ends, after the connection's first frame.
+    #[must_use]
+    pub fn end_us(&self) -> i64 {
+        self.after_us + i64::from(self.count) * (self.len_us + self.gap_us)
+    }
 }
 
 /// Round 13: what a run of the peer's ACKs offers instead of its window.
@@ -1155,15 +1196,13 @@ fn round13(mut s: Scenario) -> Scenario {
             let hold_ms = r.log(60_000, 240_000);
             c.peer.mode = Mode::Hold(hold_ms);
             send_now(c, r.log(100_000, big));
-            let mut at = open + r.log(10_000, 2_000_000) as i64;
-            for _ in 0..r.range(3, 8) {
-                let len = r.log(1_000_000, 30_000_000) as i64;
-                s.events.push(Event {
-                    at,
-                    net: Net::Outage(Some(Direction::Out), len),
-                });
-                at += len + r.log(1, 20_000_000) as i64;
-            }
+            c.extra.lose = Some(Lose {
+                way: Some(Direction::Out),
+                after_us: r.log(10_000, 2_000_000) as i64,
+                len_us: r.log(1_000_000, 30_000_000) as i64,
+                gap_us: r.log(1, 20_000_000) as i64,
+                count: r.range(3, 8) as u8,
+            });
             finish_at = finish_at.max(open + hold_ms as i64 * 1000 + 5_000_000);
         } else if kind < 28 {
             // Keep-alives with their probes or answers lost.
@@ -1172,21 +1211,19 @@ fn round13(mut s: Scenario) -> Scenario {
             c.tcp.keep_alive_ms = Some(every);
             c.peer.mode = Mode::Idle(every * r.range(4, 30));
             send_now(c, r.log(1, 2000));
-            let mut at = open + r.log(1000, 500_000) as i64;
-            for _ in 0..r.range(1, 4) {
-                let len = (every * r.range(1, 12)) as i64 * 1000;
-                let way = match r.weighted(&[1, 1, 1]) {
+            let lose = Lose {
+                way: match r.weighted(&[1, 1, 1]) {
                     0 => None,
                     1 => Some(Direction::Out),
                     _ => Some(Direction::In),
-                };
-                s.events.push(Event {
-                    at,
-                    net: Net::Outage(way, len),
-                });
-                at += len + (every * r.range(1, 6)) as i64 * 1000;
-            }
-            finish_at = finish_at.max(at + 1_000_000);
+                },
+                after_us: r.log(1000, 500_000) as i64,
+                len_us: (every * r.range(1, 12)) as i64 * 1000,
+                gap_us: (every * r.range(1, 6)) as i64 * 1000,
+                count: r.range(1, 4) as u8,
+            };
+            c.extra.lose = Some(lose);
+            finish_at = finish_at.max(open + lose.end_us() + 1_000_000);
         } else if kind < 33 {
             // A user timeout that may expire during an outage of the data.
             quiet(c);
@@ -1198,16 +1235,16 @@ fn round13(mut s: Scenario) -> Scenario {
             });
             send_now(c, r.log(20_000, big));
             let len = (timeout as f64 * (0.3 + 2.7 * r.range(0, 1000) as f64 / 1000.0)) as i64;
-            s.events.push(Event {
-                at: open + r.log(1000, 300_000) as i64,
-                net: Net::Outage(
-                    if r.chance(60) {
-                        Some(Direction::Out)
-                    } else {
-                        None
-                    },
-                    len * 1000,
-                ),
+            c.extra.lose = Some(Lose {
+                way: if r.chance(60) {
+                    Some(Direction::Out)
+                } else {
+                    None
+                },
+                after_us: r.log(1000, 300_000) as i64,
+                len_us: len * 1000,
+                gap_us: 0,
+                count: 1,
             });
         } else if kind < 37 {
             // Urgent data across a sequence wrap, one way or both.
@@ -2741,22 +2778,14 @@ mod tests {
                     n[3] += 1;
                 } else if matches!(c.peer.mode, Mode::Hold(ms) if ms >= 60_000) {
                     assert!(!s.linux);
-                    assert!(
-                        added
-                            .iter()
-                            .filter(|e| matches!(e.net, Net::Outage(Some(Direction::Out), _)))
-                            .count()
-                            >= 3
-                    );
+                    let lose = c.extra.lose.expect("the probes lost");
+                    assert!(lose.way == Some(Direction::Out) && lose.count >= 3);
                     n[4] += 1;
-                } else if c.tcp.keep_alive_ms != a.tcp.keep_alive_ms
-                    || (matches!(c.peer.mode, Mode::Idle(_))
-                        && c.tcp.keep_alive_ms.is_some()
-                        && a.peer.mode != c.peer.mode)
-                {
-                    assert!(added.iter().any(|e| matches!(e.net, Net::Outage(..))));
+                } else if c.extra.lose.is_some() && matches!(c.peer.mode, Mode::Idle(_)) {
+                    assert!(c.tcp.keep_alive_ms.is_some());
                     n[5] += 1;
                 } else if new_action(&|x| matches!(x.act, Act::Set(TcpSetting::Timeout(Some(_))))) {
+                    assert_eq!(c.extra.lose.map(|l| l.count), Some(1));
                     n[6] += 1;
                 } else if c.extra.urgent.iter().flatten().count() > 0 {
                     for k in 0..2 {
