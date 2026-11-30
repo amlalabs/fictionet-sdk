@@ -285,10 +285,12 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       owed_sync := fun _ => by rw [hP, hA, howed]; intro r hr; cases hr
       receive_mss_ok := fun _ => hmss
       path_room := by rw [hP]; exact hpath
+      early_fin_below_edge := fun _ h => by rw [hRfin] at h; cases h
       syn_unacked_fin_sent := fun _ _ h => by rcases h with h | h <;> cases h
       syn_unacked_no_text := fun _ _ h => by cases h
       syn_ack_peer_sync := fun _ h => by rcases h with h | h <;> cases h
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
+      syn_unacked_syn_acks := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       urgent_sync := fun _ => by rw [hUrgent, hP]; exact s67
       alive_sync := fun _ => by
         rw [hP]

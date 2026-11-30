@@ -101,6 +101,8 @@ inductive Fld where
   /-- Until a crossing settles, our SYNs' Timestamps option is the pinned offer. -/
   | syn_recv_crossing_offer
   | syn_unacked_fin_sent
+  | early_fin_below_edge
+  | syn_unacked_syn_acks
   deriving DecidableEq, Repr
 
 section
@@ -550,6 +552,13 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row
   | .syn_unacked_fin_sent => HasFourTuple row.state → row.send.una = row.send.iss →
     (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued
+  | .early_fin_below_edge => HasFourTuple row.state → row.recv.fin = false →
+    row.recv_cold.early_fin = seq.FAR ∨
+      (row.state ≠ .SynSent ∧ row.recv_cold.early_fin.val < row.recv.edge.val)
+  | .syn_unacked_syn_acks => HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → crossingSyns inc.proto = false →
+    ∀ s ∈ ourSyns inc.proto, s.isSynAck = true ∧
+      (s.wsValues.isEmpty = true ↔ row.agreed.scaling = conn.Scaling.Off)
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -574,7 +583,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
-      h.syn_unacked_fin_sent
+      h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks
       ]
   · intro h
     exact ⟨
@@ -596,7 +605,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
-      h Fld.syn_unacked_fin_sent
+      h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks
       ⟩
 
 /-- Field `f` of a match. -/

@@ -360,6 +360,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       syn_recv_passive := fun hsr => absurd hsr hnot_sr
       syn_recv_listen_carried := fun hsr => absurd hsr hnot_sr
       agreed_scaling_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
+      syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hinc'_proto]; exact hrm.syn_unacked_syn_acks hft0 hu0 hns0
       agreed_sack_sync := fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
       repair_sack_sync := hrm.repair_sack_sync
       live_sync := fun hft0 => by
