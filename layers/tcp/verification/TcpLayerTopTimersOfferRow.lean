@@ -1987,14 +1987,18 @@ theorem plan_held_not_synReceived {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
     obtain ⟨res, _, run⟩ := bind_ok_inv h1
     exact neverHeld res run
   · obtain ⟨⟨f, b⟩, _, h1⟩ := bind_ok_inv held
-    try dsimp only at h1
-    split at h1
-    · split at h1
-      · obtain ⟨_, _, h2⟩ := bind_ok_inv h1
+    change (if b = true then _ else _) = ok output.Planned.Held at h1
+    by_cases hb : b = true
+    · rw [if_pos hb] at h1
+      by_cases hl : row.send_buffer.len = 0#usize
+      · rw [if_pos hl] at h1
+        obtain ⟨_, _, h2⟩ := bind_ok_inv h1
         cases ok_inj h2
-      · obtain ⟨res, _, run⟩ := bind_ok_inv h1
+      · rw [if_neg hl] at h1
+        obtain ⟨res, _, run⟩ := bind_ok_inv h1
         exact neverHeld res run
-    · obtain ⟨res, _, run⟩ := bind_ok_inv h1
+    · rw [if_neg hb] at h1
+      obtain ⟨res, _, run⟩ := bind_ok_inv h1
       exact neverHeld res run
 
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
