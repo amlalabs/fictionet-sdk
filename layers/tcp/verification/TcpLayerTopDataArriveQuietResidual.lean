@@ -5367,7 +5367,8 @@ structure DataQuietGoLeafResidual : Prop where
               ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
                 TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window))) ∧
           c2.congestion.recovery = c.congestion.recovery ∧
-          c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧ ¬ eceCut c sg) →
+          (c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨ ack.val = c.send.una.val) ∧
+          ¬ eceCut c sg) →
       -- Not the discharged ESTABLISHED third duplicate ACK on a row with a retained FIN
       -- (`est_same_ack_third_procOut_from_row`; no text, so `TailGeometry` is `KeptFinEmpty`,
       -- URG set or clear, SEG.SEQ anywhere in the window):
@@ -5671,11 +5672,29 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
               ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
                 TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window))) ∧
           c2.congestion.recovery = c.congestion.recovery ∧
-          c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧ ¬ eceCut c sg
+          (c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨ ack.val = c.send.una.val) ∧
+          ¬ eceCut c sg
     · -- A retained FIN, a quiet ACK of nothing new without an ECN-Echo cut, and text that stops
-      -- before the FIN's run or no text (`TailGeometry`): the quiet same-ACK producer.
-      obtain ⟨hest, kept, hverd, geom, whichAck, hrecKept, hsentKept, hncut⟩ := hbq
+      -- before the FIN's run or no text (`TailGeometry`): the quiet same-ACK producer. The
+      -- round's send count is kept, or SEG.ACK = SND.UNA with recovery kept: then
+      -- `same_ack_congestion`'s last conjunct reads the round (`SackRoundRead`).
+      obtain ⟨hest, kept, hverd, geom, whichAck, hrecKept, hsentOr, hncut⟩ := hbq
       have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
+      have hft : HasFourTuple c.state := by rw [hest]; trivial
+      have hsent : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2 := by
+        rcases hsentOr with hsentKept | hav
+        · exact Or.inl hsentKept
+        · have hackEq : ack = c.send.una := UScalar.eq_of_val_eq hav
+          have hlim : c.send.una.val < seq.LIMIT.val :=
+            Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sameRound⟩ :=
+            TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
+              (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+              (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim
+              env.cong env.cold (Nat.le_trans env.iss_lo env.iss_le_una)
+              (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo hlift
+              (Nat.le_of_eq (congrArg UScalar.val hackEq))
+          exact sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
       obtain ⟨hnoadv, guard⟩ := quiet_slice_noadv_guard env hseg hlift whichAck
       obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
         (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
@@ -5683,7 +5702,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
       obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
-        hest hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun guard hrecKept (Or.inl hsentKept)
+        hest hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun guard hrecKept hsent
         hncut hs_le hc_le
         (fun u _ =>
           same_ack_retrans_sync_any hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
