@@ -716,7 +716,9 @@ fn syn_rules(i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
         }
         match first {
             Some((at, seq)) if seq == t.seq => {
-                if g.at - at < 999_000 {
+                // A copy at the same instant is no timer's (19000029,
+                // gVisor).
+                if g.at > at && g.at - at < 999_000 {
                     push(
                         found,
                         "syn-rto",
@@ -1183,6 +1185,10 @@ mod tests {
             ]
         };
         assert!(found(&s, resent(200_000)).contains(&"syn-rto"));
+        assert!(
+            !found(&s, resent(0)).contains(&"syn-rto"),
+            "control: one instant"
+        );
         assert!(
             !found(&s, resent(1_000_000)).contains(&"syn-rto"),
             "control"
