@@ -234,7 +234,9 @@ fn window_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec
             // An edge moved by less than the scale's granularity is the
             // rounding RFC 7323 2.4 describes: the window rounded up rather
             // than retracted (18997024: a FIN taken, the edge 1 octet on).
-            if d >= gran && reduction + u64::from(gran - 1) < need {
+            // A listener a SYN flood took answers with a SYN cookie, whose
+            // MSS (one of a table's) may be below the peer's (19003936).
+            if d >= gran && reduction + u64::from(gran - 1) < need && c.extra.syn_flood.is_none() {
                 push(
                     found,
                     "receiver-sws",
@@ -311,7 +313,9 @@ fn sender_rules(
     found: &mut Vec<Finding>,
 ) {
     let c = &s.conns[i];
+    // A SYN cookie's MSS may be below the peer's (19001307).
     if !c.tcp.nagle
+        || c.extra.syn_flood.is_some()
         || c.actions
             .iter()
             .any(|x| matches!(x.act, Act::Set(TcpSetting::Nagle(_))))
@@ -363,10 +367,12 @@ fn sender_rules(
         let mss = eff_snd_mss(s.mtu, c.v6, a.peer_mss, t.options_len).min(largest);
         let clocked = last_arrival.is_some_and(|at| g.at - at <= 1000)
             || writes.iter().any(|w| (0..=1000).contains(&(g.at - w)));
+        // More text, or the FIN of a CLOSE (which pushes what is queued,
+        // RFC 9293 3.10.4; 19002710), right behind it at that instant.
         let more = segs[k + 1..]
             .iter()
             .take_while(|h| h.at == g.at)
-            .any(|h| h.out && h.t.seq == end && !h.t.payload.is_empty());
+            .any(|h| h.out && h.t.seq == end && (!h.t.payload.is_empty() || h.t.has(flag::FIN)));
         if new
             && outstanding
             && !probe
@@ -1552,5 +1558,34 @@ mod tests {
             !f.contains(&"sack-missing") && !f.contains(&"ack-not-prompt"),
             "{f:?}"
         );
+    }
+
+    #[test]
+    fn the_short_rest_a_close_pushes_is_no_sender_sws() {
+        // 19002710 (ours>gvisor conn 33): the last 293 octets of the
+        // stream and the CLOSE's FIN at one instant, data outstanding.
+        let s = plain();
+        let mut ev = handshake(&s, Some(1460));
+        ev.push(seg(&s, 200, true, 1, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 200, true, 1461, 1001, A, 64_000, 1460, None));
+        ev.push(seg(&s, 5000, false, 1001, 1461, A, 60_000, 0, None));
+        ev.push(seg(&s, 5000, true, 2921, 1001, A, 64_000, 293, None));
+        let mut ok = ev.clone();
+        ok.push(seg(
+            &s,
+            5000,
+            true,
+            3214,
+            1001,
+            A | flag::FIN,
+            64_000,
+            0,
+            None,
+        ));
+        assert!(
+            !found(&s, ok).contains(&"sender-sws"),
+            "control: the FIN follows"
+        );
+        assert!(found(&s, ev).contains(&"sender-sws"));
     }
 }
