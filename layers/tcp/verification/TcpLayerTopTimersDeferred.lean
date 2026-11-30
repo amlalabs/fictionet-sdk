@@ -1135,7 +1135,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, hbnd, hrto, hceil, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      huna, hnext, _, _, _, _, _, _, _, native⟩
+      huna, hnext, _, _, _, _, _, _, _, native, _⟩
     exact ⟨Nat.le_of_lt hiss, hmax, hbnd, hrto, hceil, huna, hnext, ⟨_, native⟩⟩
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl).2.1,

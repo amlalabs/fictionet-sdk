@@ -367,6 +367,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         rcases List.mem_append.mp he with he | he
         · exact hm.path_room e he t n hpe
         · rw [List.mem_singleton] at he; subst he; rcases hpe with h | h <;> cases h
+      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_synSent hm hss (by rw [hproto, ourSyns_snoc_rx])
       syn_unacked_fin_sent := fun _ _ h => by
         rcases h with h | h
         · exact absurd (show row.state = .FinWait1 from h) (by rw [hss]; intro h0; cases h0)

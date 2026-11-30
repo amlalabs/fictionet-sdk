@@ -720,6 +720,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
               crossing_offers := by rw [hproto_eq]; exact hmatch0.crossing_offers
+              syn_ack_ts_stamps := by rw [hproto_eq]; exact hmatch0.syn_ack_ts_stamps
               syn_recv_crossing_offer := by rw [hproto_eq]; exact hmatch0.syn_recv_crossing_offer
               settings_reads := by
                 obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings last.agreed last'.agreed
@@ -1192,6 +1193,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               receive_mss_ok := fun hft' => by
                 rw [hr_agreed]
                 exact hmatch0.receive_mss_ok (hr_state ▸ hft')
+              syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hmatch0 hr_state (by rw [hr_agreed]) (by rw [hproto_eq])
               syn_unacked_fin_sent := fun _ _ hfw => by
                 have hfw0 : row0.incarnation.state = .FinWait1 ∨ row0.incarnation.state = .Closing := by
                   change row.state = .FinWait1 ∨ row.state = .Closing

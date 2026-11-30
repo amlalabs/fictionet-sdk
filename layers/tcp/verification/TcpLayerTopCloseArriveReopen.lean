@@ -1666,6 +1666,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         rw [hproto_eq] at member
         obtain rfl := List.mem_singleton.mp member
         rcases kind with impossible | impossible <;> cases impossible
+      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto_eq, hos_new])
       syn_unacked_fin_sent := fun _ _ h => by rw [hrf.state] at h; rcases h with h | h <;> cases h
       syn_unacked_no_text := fun _ _ _ => by rw [hrf.send_buffer]
       syn_ack_peer_sync := fun _ _ _ => by
@@ -3035,7 +3036,11 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).2.1,
           by rw [hdl_proto]; exact htp02.probes_le.trans (hrmi.alive_sync h4t).1,
-          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf⟩,
+          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf,
+          fun s0 hf => by
+            rw [hdl_proto] at hf
+            rw [hOldAgreed, oldAgreed.2.2.2.1]
+            exact (hrmi.syn_ack_ts_stamps h4t s0 hf).2⟩,
           Or.inl ⟨hrf.isn, hrf.send_max.trans hrf.send_iss.symm⟩⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,

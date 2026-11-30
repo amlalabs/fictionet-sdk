@@ -256,6 +256,7 @@ theorem listenRow_match_of {Bf Rn : Type}
       owed_sync := fun h => absurd h hnft
       receive_mss_ok := fun h => absurd h hnft
       path_room := fun e he => by rw [hproto] at he; cases he
+      syn_ack_ts_stamps := fun h => absurd h hnft
       syn_unacked_fin_sent := fun h => absurd h hnft
       syn_unacked_no_text := fun h => absurd h hnft
       syn_ack_peer_sync := fun h => absurd h hnft
