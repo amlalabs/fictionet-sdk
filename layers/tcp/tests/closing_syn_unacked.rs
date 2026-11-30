@@ -714,3 +714,82 @@ fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
     );
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
 }
+
+/// `RowRecovery.resent_sync` witness. The peer's SYN offers a zero window. CLOSE in SYN-RECEIVED
+/// sends our FIN (FIN-WAIT-1, SND.UNA = ISS, SND.MAX = ISS + 2). The retransmission timer expires:
+/// timeout recovery, SND.NXT back to ISS. The SYN,ACK goes again (`timer_resent_end` = ISS + 1),
+/// then the FIN at ISS + 1 goes again. The FIN is a timer retransmission in the spec
+/// (`timerResentPosition`: the zero-window regime starts only once our SYN is acknowledged), so
+/// `timer_resent_end` moves to SND.MAX.
+#[test]
+fn a_fin_resent_after_a_timeout_with_our_syn_unacked_on_a_zero_window_moves_timer_resent_end() {
+    let mut b = made();
+    let mut out = [0u8; 0];
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut out,
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("passive OPEN answered {other:?}"),
+    };
+    let _ = b.take(&A_TO_B, &from_a_window(IRS, 0, F_SYN, 0), Syns::Taken, 0);
+    let got = drain(&mut b, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(flags(&got[0]), F_SYN | F_ACK);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(b.rows[0].incarnation.send.window, 0);
+
+    let answer = b.host_call(
+        10,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+        &[],
+        &mut out,
+    );
+    assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
+    let got = drain(&mut b, 10);
+    assert_eq!(got.len(), 1);
+    assert_eq!(flags(&got[0]), F_FIN | F_ACK);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    let iss = b.rows[0].incarnation.send.iss;
+    assert_eq!(b.rows[0].incarnation.send.una, iss);
+    assert_eq!(b.rows[0].incarnation.send.max, iss + 2);
+
+    let rto_at = b.rows[0].incarnation.timers.retransmit;
+    assert!(rto_at > 10 && rto_at < u64::MAX, "the timer is armed");
+    let got = drain(&mut b, rto_at);
+    let resent: Vec<(u8, u32)> = got.iter().map(|d| (flags(d), d.fields.sequence)).collect();
+    println!("resent at the timeout: {resent:?}");
+    assert!(
+        got.iter().any(|d| flags(d) & F_SYN != 0),
+        "the SYN,ACK goes again: {resent:?}"
+    );
+    assert!(
+        got.iter()
+            .any(|d| flags(d) & F_FIN != 0 && u64::from(d.fields.sequence) == (iss + 1) & 0xffff_ffff),
+        "the FIN goes again at ISS + 1: {resent:?}"
+    );
+    let row = &b.rows[0].incarnation;
+    assert_eq!(row.state, State::FinWait1);
+    assert_eq!(row.congestion.recovery, Recovery::Timeout);
+    assert_eq!(row.send.una, iss);
+    assert_eq!(row.send.max, iss + 2);
+    assert_eq!(row.send.window, 0);
+    println!(
+        "iss {iss} timer_resent_end {} next {} max {}",
+        row.send_cold.timer_resent_end, row.send.next, row.send.max
+    );
+    // The spec has ISS + 1 resent by the timer (the zero-window regime starts only once our SYN
+    // is acknowledged), so the frontier covers the FIN: SND.MAX.
+    assert_eq!(row.send_cold.timer_resent_end, iss + 2);
+}

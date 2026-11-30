@@ -1249,7 +1249,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(row.congestion.recovery, congestion::Recovery::Timeout)
             & (plan.seq < prev_max)
             & (end > plan.seq)
-            & ((row.send.window > 0) | ((plan.flags & SYN) != 0))
+            // Before our SYN is acknowledged there is no zero-window regime: every
+            // resend counts.
+            & ((row.send.window > 0)
+                | ((plan.flags & SYN) != 0)
+                | (row.send.una == row.send.iss))
         {
             let tracked_end = row.send_cold.timer_resent_end;
             // A gap below SND.UNA is already acknowledged. A gap above it
