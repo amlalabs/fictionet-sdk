@@ -917,7 +917,10 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) m ::
         burstEs c.now.val optRtt none optCong emitCwndRed)
-      rs) :
+      rs)
+    -- the receive's RTT reaction is the run's own (`rttOf` at the lifted ACK)
+    (ack : U64) (tv : U32) (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv) :
     let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -998,7 +1001,33 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     rcases hst' with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
   have hnl : c'.state ≠ .Listen := by
     rcases hst' with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
-  exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := none) (optCong := optCong)
+  -- Karn's sample (RFC 6298 section 3): an ACK of new data past the timed segment's end
+  have hverdL : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))) :=
+    hverd.imp id fun hv => ⟨hv, zeroWindow_of_actionOk config.receive_bytes key
+      (Or.inl env.phase) env.time_wait c.now.val bts
+      arv _ _ _ (hact (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) hv hrst hsyn hack⟩
+  obtain ⟨ack', _r, hlift', -, s_una, -, -, -, -, -, s_agr, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTiming.close_go_stage (bufLaw laws) (runsLaw laws) env hst hrfin
+      (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn
+      hack hverdL hgo hrun
+  rw [hlift] at hlift'
+  obtain rfl := TcpLayerArrive.ok_inj hlift'
+  have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
+    (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
+    (by rw [s_agr])
+    (fun a => by
+      rw [s_una] at a ⊢
+      by_cases hh : c.send.una.val < ack.val
+      · simp only [hh, ↓reduceIte]
+      · simp only [hh, ↓reduceIte] at a
+        exact absurd a (Nat.lt_irrefl _))
+    hrttEq
+  exact procOut_of_adv (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
+    (x := x) (m := m) (optRtt := optRtt) (optUrg := none) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends hnc hnl clk defbit adv
     (fun _ => by unfold rowPendingReports; rw [hreports]; exact ⟨rfl, rfl⟩)
@@ -1104,6 +1133,8 @@ def CloseGoInputs : Prop :=
         advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rr
       let inc' := procInc inc (Entry.received x m :: es)
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      -- the receive's RTT reaction is the run's own (`rttOf`, the native sample link)
+      optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv ∧
       -- the reactions after the receive's own (a fast retransmit's `lossSuffix`)
       (∀ e ∈ rr, Reaction e ∧ e.time = c.now.val) ∧
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -1173,6 +1204,7 @@ theorem close_go_procOut_of_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (rr : List (Entry Msg))
+    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv)
     (hrs : ∀ e ∈ rr, Reaction e ∧ e.time = c.now.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
@@ -1250,7 +1282,7 @@ theorem close_go_procOut_of_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (fun h => by simp [hret] at h) hv2 hrst hsyn hack hingress hact
     hgo hrun hverd (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)
     (hrtt.1 bts (arv.ce && rxInWin c arv.segment && ecnOn c) []) hfresh hoff
-    optRtt optCong emitCwndRed hreact rr hrs hstep
+    optRtt optCong emitCwndRed hreact rr hrs hstep ack tv hlift hrttEq
   exact ⟨_, _, _, _, _, _, hout hok est⟩
 
 #print axioms close_go_procOut_of_parts
@@ -1270,7 +1302,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  obtain ⟨optRtt, optCong, emitCwndRed, rs, hrs, hstep, hreact, hok, est⟩ :=
+  obtain ⟨optRtt, optCong, emitCwndRed, rs, hrttEq, hrs, hstep, hreact, hok, est⟩ :=
     inputs hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hnc hce hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
       hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hsackArg ack tv hlift htv
@@ -1278,7 +1310,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     (hRowsP.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off hslot (Or.inr hst)
     (fun h0 => by rcases hst with h1 | h1 <;> rw [h1] at h0 <;> cases h0) hcs_nm hmatch0 env hnow
     hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo
-    hrun hlift htv optRtt optCong emitCwndRed rs hrs hstep hreact hok est
+    hrun hlift htv optRtt optCong emitCwndRed rs hrttEq hrs hstep hreact hok est
 
 #print axioms closeGoStep_of_inputs
 

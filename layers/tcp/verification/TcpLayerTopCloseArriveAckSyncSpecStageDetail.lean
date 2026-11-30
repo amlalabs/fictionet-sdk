@@ -372,6 +372,85 @@ theorem arrive_ack_with_nonadvancing_karn_spec
 
 #print axioms arrive_ack_with_nonadvancing_karn_spec
 
+/-- **A non-advancing in-range ACK clears an active Karn marker only by entering fast
+recovery** (RFC 6298 section 3, RFC 5681 section 3.2): `accept_ack`'s duplicate path keeps the
+marker unless the third duplicate (`DuplicateFirstGuard`, outside fast recovery) starts fast
+retransmit, which sets `Recovery::Fast`; the SACK and ECE steps before it keep the recovery
+state (`EceAckFrame`) and `after_ack` keeps the congestion state. -/
+theorem arrive_ack_with_nonadvancing_karn_cleared
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (notAdvancing : ¬ c.send.una.val < ack.val) :
+    ∃ (step : arrive.Step) (c' : conn.Conn B E),
+      arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
+      (c'.karn.active = false → c.karn.active = true →
+        c'.congestion.recovery = .Fast ∧ c.congestion.recovery ≠ .Fast ∧
+        c.send.iss.val < c.send.una.val) := by
+  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
+  have inside : ((ack < low) || (ack > c.send.max)) = false := by
+    have below : ¬ ack < low := by
+      change ¬ ack.val < low.val
+      omega
+    have above : ¬ ack > c.send.max := by
+      change ¬ c.send.max.val < ack.val
+      omega
+    simp [below, above]
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
+  obtain ⟨wrapper, -⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+  have synAck : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
+    fun h => notAdvancing h.2
+  obtain ⟨step, c', r, ⟨hacc, -, -, -, -, -, -, -, -, -, -, -, duplicate, -⟩, after, -⟩ :=
+    accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
+      hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+      hvalid hbound hflight_usize
+  obtain ⟨_, before, -, -, bu, -, bi, beforeKarn, -, -, eceFrame, outcome⟩ := duplicate notAdvancing
+  obtain ⟨finalKarn, -, -, -, -, -, -, finalCong, -⟩ := after_ack_sender_frame iR iM eR eM r after
+  dsimp only [AckDuplicateOutcome] at outcome
+  obtain ⟨-, -, untouched, fresh, -⟩ := outcome
+  refine ⟨step, c', (wrapper synAck).trans hacc, fun cleared0 active => ?_⟩
+  have cleared : r.karn.active = false :=
+    (congrArg conn.KarnRtt.active finalKarn).symm.trans cleared0
+  by_cases entry : duplicateAckTest before seg ack = true ∧ DuplicateFirstGuard before seg.window
+  · obtain ⟨-, -, -, -, fast, -⟩ := fresh entry.1 entry.2
+    refine ⟨by rw [finalCong]; exact fast, ?_⟩
+    have guard := entry.2.2.2.1
+    obtain ⟨-, -, sameRecovery, -⟩ := eceFrame
+    refine ⟨fun hc => guard (sameRecovery.trans hc), ?_⟩
+    have d := entry.1
+    simp only [duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq] at d
+    have hlt : before.send.iss.val < before.send.una.val := d.2
+    rw [bu, bi] at hlt
+    exact hlt
+  · have same : r.karn.active = before.karn.active := by
+      apply untouched
+      by_cases d : duplicateAckTest before seg ack = true
+      · exact Or.inr (fun g => entry ⟨d, g⟩)
+      · exact Or.inl d
+    rw [same, beforeKarn] at cleared
+    rw [cleared] at active
+    cases active
+
+#print axioms arrive_ack_with_nonadvancing_karn_cleared
+
 /-- The in-range ACK path exposes the native SACK decision and the actual
 `after_ack` run, including when the ACK first acknowledges our SYN. -/
 theorem arrive_ack_with_sack_stage_spec

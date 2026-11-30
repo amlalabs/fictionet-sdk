@@ -55,18 +55,18 @@ theorem otherGoCloseWaitStep_holds : OtherGoCloseWaitStep := by
   have hretx := close_go_retransmit_armed_cw H hcw
   rcases hcls with ⟨hnf, hnf2, hncut⟩ | ⟨hnf, hent, hnadv⟩ | ⟨hf, hadv, hno_ent, hncut⟩
   · rcases Nat.lt_trichotomy c.send.una.val ack.val with hlt | heq | hgt
-    · obtain ⟨_, _, _, _, hout⟩ := classA_out H ⟨hiu, hnf, hnf2, hncut, hlt⟩ hretx
+    · obtain ⟨_, _, _, hout⟩ := classA_out H ⟨hiu, hnf, hnf2, hncut, hlt⟩ hretx
       exact procOut_of_out H hout
-    · obtain ⟨_, _, _, _, hout⟩ := classE_out H ⟨hiu, hnf, hnf2, hncut, heq.symm⟩ hretx
+    · obtain ⟨_, _, _, hout⟩ := classE_out H ⟨hiu, hnf, hnf2, hncut, heq.symm⟩ hretx
       exact procOut_of_out H hout
-    · obtain ⟨_, _, _, _, hout⟩ := classF_out H ⟨hiu, hnf, hnf2, hncut, hgt⟩ hretx
+    · obtain ⟨_, _, _, hout⟩ := classF_out H ⟨hiu, hnf, hnf2, hncut, hgt⟩ hretx
       exact procOut_of_out H hout
   · by_cases hT : Third c sg ack
-    · obtain ⟨_, _, _, _, hout⟩ := classE3_third_out H ⟨hiu, hnf, hent, hnadv⟩ hT hretx
+    · obtain ⟨_, _, _, hout⟩ := classE3_third_out H ⟨hiu, hnf, hent, hnadv⟩ hT hretx
       exact procOut_of_out H hout
-    · obtain ⟨_, _, _, _, hout⟩ := classE3_sack_out H ⟨hiu, hnf, hent, hnadv⟩ hT hsack hretx
+    · obtain ⟨_, _, _, hout⟩ := classE3_sack_out H ⟨hiu, hnf, hent, hnadv⟩ hT hsack hretx
       exact procOut_of_out H hout
-  · obtain ⟨_, _, _, _, hout⟩ := classB_adv_out H hiu hretx hf hadv hno_ent hncut
+  · obtain ⟨_, _, _, hout⟩ := classB_adv_out H hiu hretx hf hadv hno_ent hncut
     exact procOut_of_out H hout
 
 #print axioms otherGoCloseWaitStep_holds

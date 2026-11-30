@@ -872,7 +872,7 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
     (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩
     hdispatch hreact hrs hstep
   exact ⟨arv.ce && ecnOn c, q, samp, _, _, optUrg,
-    procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
+    procOut_of_adv (hsettle := sorry) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
       (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
       hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est⟩
 

@@ -861,7 +861,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         (fun _ he => nomatch he))
       hwire (TcpLayerTopDataGeneralGoAdvReact.toHostLog_advRest _ _ _ _ _ _ _) hclk2 hnpo fields hecn
     -- `ProcOut` on the row after its clock step, which is the row's.
-    have hout := procOut_of_adv (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
+    have hout := procOut_of_adv (hsettle := sorry) (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
       (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed }))
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)

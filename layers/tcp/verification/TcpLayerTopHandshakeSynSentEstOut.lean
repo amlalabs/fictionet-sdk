@@ -135,7 +135,7 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
       · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
       · simp at he
   karn_settle := by
-    intro off cleared act es hes
+    intro off cleared act _ _ es hes
     obtain ⟨r, hr⟩ := hsettle off cleared act
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
       TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes

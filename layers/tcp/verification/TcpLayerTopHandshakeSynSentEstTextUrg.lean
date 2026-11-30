@@ -378,7 +378,7 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
         | none => simp at he
         | some n => exact Or.inr (Or.inl ⟨x.t, n, List.mem_singleton.mp he⟩)
   karn_settle := by
-    intro off cleared act es hes
+    intro off cleared act _ _ es hes
     obtain ⟨r, hr⟩ := hsettle off cleared act
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
       TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes

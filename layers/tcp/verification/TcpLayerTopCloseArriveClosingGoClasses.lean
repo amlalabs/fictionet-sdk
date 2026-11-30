@@ -1115,8 +1115,8 @@ theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack)
   adv_ecn H hA.1 hA.2.2.2.2 (fun h0 => hA.2.2.1 h0.1) hA.2.2.2.1 hrto
 
 theorem classA_out (H : CTX) (hA : ClassA c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
-  ⟨_, _, _, _, out_of_parts H hA.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+  ⟨_, _, _, out_of_parts H hA.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _) (no_third H hA.1 hA.2.2.1 _ _) (classA_reaction H hA) (classA_cong H hA)
@@ -1620,8 +1620,8 @@ theorem classE_ecn (H : CTX) (hE : ClassE c c2 sg ack) :
   nonadv_ecn H hE.1 (Nat.le_of_eq hE.2.2.2.2) hE.2.2.1 hE.2.2.2.1
 
 theorem classE_out (H : CTX) (hE : ClassE c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
-  ⟨_, _, _, _, out_of_parts H hE.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+  ⟨_, _, _, out_of_parts H hE.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _) (no_third H hE.1 hE.2.2.1 _ _) (classE_reaction H hE) (classE_cong H hE)
@@ -1650,8 +1650,8 @@ theorem classF_ecn (H : CTX) (hF : ClassF c c2 sg ack) :
   nonadv_ecn H hF.1 (Nat.le_of_lt hF.2.2.2.2) hF.2.2.1 hF.2.2.2.1
 
 theorem classF_out (H : CTX) (hF : ClassF c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
-  ⟨_, _, _, _, out_of_parts H hF.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+  ⟨_, _, _, out_of_parts H hF.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _) (no_third H hF.1 hF.2.2.1 _ _) (classF_reaction H hF) (classF_cong H hF)
@@ -1858,8 +1858,8 @@ reaction after the receive's own (an advancing ACK is no third duplicate). -/
 theorem classB_adv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val) (hretx : RetxArmed c' s'.clock)
     (hf : c.congestion.recovery = .Fast) (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) (hncut : ¬ eceCut c sg) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
-  ⟨_, _, _, _, out_of_parts H hiu hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+  ⟨_, _, _, out_of_parts H hiu hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _)
@@ -2484,8 +2484,8 @@ the receive's own reactions, and the loss reaction `lossSuffix` after them
 (`nonadv_reaction`), `classE3_third_cong` and `classE3_third_ecn`. -/
 theorem classE3_third_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack)
     (hretx : RetxArmed c' s'.clock) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
-  ⟨_, _, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+  ⟨_, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))
     (lossSuffix_reaction c c2 c.now.val (ecnOn c)) (lossSuffix_nortt c c2 c.now.val (ecnOn c))
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, by
       cases ecnOn c <;> exact Nat.le_refl _⟩))
@@ -2655,8 +2655,8 @@ section 5): as `classE3_third_out`, with the entry's loss reaction (`classE3_sac
 `classE3_sack_cong`, `classE3_sack_ecn`) and the SACK arguments of the run (`hsack`). -/
 theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
     (hsack : SackArg c decoded sack sack_len) (hretx : RetxArmed c' s'.clock) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
-  ⟨_, _, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
+  ⟨_, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))
     (lossSuffix_reaction c c2 c.now.val (ecnOn c)) (lossSuffix_nortt c c2 c.now.val (ecnOn c))
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, by
       cases ecnOn c <;> exact Nat.le_refl _⟩))
@@ -2671,8 +2671,8 @@ theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c 
 /-- **`ProcOut` of the processed row from `Out`** at any witnesses
 (`TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts`; the row's `ShiftOff` and the
 peer's FIN of a CLOSE-WAIT row from its `RowReads`). -/
-theorem procOut_of_out (H : CTX) {optRtt : Option Nat} {optCong : Option CongestionVars}
-    {emit : Bool} {rr : List (Entry Msg)} (hout : OUT optRtt optCong emit rr) :
+theorem procOut_of_out (H : CTX) {optCong : Option CongestionVars}
+    {emit : Bool} {rr : List (Entry Msg)} (hout : OUT (rttOf c sg.stamps ack tv) optCong emit rr) :
     ∃ ceHon q samp rest inc' urg,
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
@@ -2681,7 +2681,7 @@ theorem procOut_of_out (H : CTX) {optRtt : Option Nat} {optCong : Option Congest
   exact TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts H.rel H.reads H.rows
     H.recs.2.1.shift_off H.slot H.st (fun _ => ctx_recv_fin H) H.cs_nm H.match0 H.env H.now_eq
     H.recv H.dec H.seg_of H.bts_eq H.rep H.disc H.net_eq H.loc H.dst H.src H.ret H.v1 H.v2 H.rst
-    H.syn H.ackf H.ingress H.act H.go H.run H.lift H.tsval optRtt optCong emit rr hrs hstep hreact
+    H.syn H.ackf H.ingress H.act H.go H.run H.lift H.tsval _ optCong emit rr rfl hrs hstep hreact
     hok est
 
 end Classes
