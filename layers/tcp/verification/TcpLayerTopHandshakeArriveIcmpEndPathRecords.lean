@@ -332,6 +332,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case syn_sent =>
       have hold_ss := hrd0.syn_sent
       exact TcpLayerTopRowReads.synSent_of_same hold_ss
+          (fun h0 => by rw [ha_shape]; exact h0)
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
           (fun ho => by

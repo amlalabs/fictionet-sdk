@@ -397,9 +397,108 @@ theorem emit_una_since_far (C : EmitRecCtx mem laws config key s' s'' cs l at_ r
     have := row'.incarnation.timers.retransmit.hBounds; simpa using this
   omega
 
+/-- The largest of `f` over a list bounds each member's value. -/
+private theorem foldl_max_ge_of_mem {α : Type} (f : α → Nat) :
+    ∀ (xs : List α) (init : Nat) (x : α), x ∈ xs → f x ≤ xs.foldl (fun n t => max n (f t)) init
+  | [], _, _, hx => (List.not_mem_nil hx).elim
+  | y :: ys, init, x, hx => by
+    rcases List.mem_cons.mp hx with rfl | hmem
+    · refine Nat.le_trans (Nat.le_max_right init (f x)) ?_
+      clear hx
+      have hmono : ∀ (zs : List α) (a : Nat), a ≤ zs.foldl (fun n t => max n (f t)) a := by
+        intro zs
+        induction zs with
+        | nil => intro a; exact Nat.le_refl a
+        | cons z zs ih => intro a; exact Nat.le_trans (Nat.le_max_left a (f z)) (ih _)
+      exact hmono ys (max init (f x))
+    · exact foldl_max_ge_of_mem f ys (max init (f y)) x hmem
+
+/-- A log with an initial SYN of ours sent: SND.MAX is past the ISS (`OurSynIss`: the
+first one is at the ISS and spans at most SND.MAX - ISS, and a SYN spans at least one). -/
+private theorem iss_lt_max_of_ourSyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {p : List Event}
+    (ours : TcpLayerTopRowReads.OurSynIss row p)
+    (one : 1 ≤ ((ourSyns p).filter (·.isInitialSyn)).length) :
+    row.send.iss.val < row.send.max.val := by
+  obtain ⟨sg, hsg⟩ := List.exists_mem_of_length_pos (by omega :
+    0 < ((ourSyns p).filter (·.isInitialSyn)).length)
+  obtain ⟨hmem, hinit⟩ := List.mem_filter.mp hsg
+  unfold ourSyns at hmem
+  obtain ⟨hmap, _⟩ := List.mem_filter.mp hmem
+  obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hmap
+  obtain ⟨o, ho⟩ : ∃ o, (txs p).find? (·.seg.isInitialSyn) = some o := by
+    cases hf : (txs p).find? (·.seg.isInitialSyn) with
+    | some o => exact ⟨o, rfl⟩
+    | none => exact absurd hinit (by simpa using List.find?_eq_none.mp hf u hu)
+  obtain ⟨_, span⟩ := ours o ho
+  have hoMem : o ∈ txs p := List.mem_of_find?_eq_some ho
+  have hoInit : o.seg.isInitialSyn = true := by
+    have e := List.find?_some ho
+    simpa using e
+  have hoSyn : o.seg.isSyn = true := by
+    unfold Segment.isInitialSyn at hoInit
+    unfold Segment.isSyn
+    simp only [Bool.and_eq_true] at hoInit
+    exact hoInit.1
+  have hfmem : o ∈ (txs p).filter
+      (fun t => t.seg.isSyn && t.seg.header.seq == o.seg.header.seq) :=
+    List.mem_filter.mpr ⟨hoMem, by simp [hoSyn]⟩
+  have hge := foldl_max_ge_of_mem (fun t : Tx => t.seg.segLen) _ 0 o hfmem
+  have hpos : 1 ≤ o.seg.segLen := by
+    have hs : o.seg.header.flags.syn = true := by
+      unfold Segment.isSyn at hoSyn; simpa using hoSyn
+    unfold Segment.segLen
+    simp only [hs, ↓reduceIte]
+    omega
+  omega
+
+/-- **`RowRecovery.syn_resent_timeout` across the emit.** A SYN-SENT row sends only its SYN, at
+SND.NXT = ISS (`PlanFlagFacts.synSent_next_iss`). A log that now has two initial SYNs had one
+before: our SYN was out (`OurSynIss`) and SND.NXT was back at the ISS, which only the SYN-SENT
+retransmission timeout does, in timeout recovery (`SynSentFresh.rewound_timeout`); the send keeps
+the recovery state (`SentCursor.recovery`). -/
+theorem emit_syn_resent_timeout (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (h : RowRecovery row inc) :
+    row'.state = .SynSent →
+      1 < ((ourSyns (Inc.appendOwn inc [.entry (.sent tx more)]).proto).filter
+        (·.isInitialSyn)).length →
+      row'.congestion.recovery = .Timeout := by
+  intro st more'
+  have st0 : row.state = .SynSent := by
+    have st' : row'.incarnation.state = .SynSent := st
+    rcases C.hcore.state_step with same | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+    · exact same.symm.trans st'
+    · exact absurd (e.symm.trans st') (by intro q; cases q)
+    · exact absurd (e.symm.trans st') (by intro q; cases q)
+    · exact absurd (e.symm.trans st') (by intro q; cases q)
+  have hrec : row'.congestion.recovery = row.congestion.recovery := C.hcur.recovery
+  rw [hrec]
+  by_cases old2 : 1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length
+  · exact h.syn_resent_timeout st0 old2
+  · have proto : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
+      show proj (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = _
+      rw [appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
+      exact TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent _ tx more
+    rw [proto] at more'
+    have grow : ((ourSyns (inc.proto ++ [.sent tx])).filter (·.isInitialSyn)).length ≤
+        ((ourSyns inc.proto).filter (·.isInitialSyn)).length + 1 := by
+      have e : ourSyns (inc.proto ++ [.sent tx]) =
+          ourSyns inc.proto ++ ([tx.seg].filter (·.isSyn)) := by
+        simp [ourSyns, txs, List.filter_append, List.map_append, List.filterMap_append, Event.tx?]
+      rw [e, List.filter_append, List.length_append]
+      have : (([tx.seg].filter (·.isSyn)).filter (·.isInitialSyn)).length ≤ 1 := by
+        simp only [List.filter_cons, List.filter_nil]
+        split <;> simp only [List.filter_cons, List.filter_nil] <;> (try split) <;> simp
+      omega
+    have one : 1 ≤ ((ourSyns inc.proto).filter (·.isInitialSyn)).length := by omega
+    have reads : RowReads row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
+    have fresh := reads.syn_sent st0
+    exact fresh.rewound_timeout (iss_lt_max_of_ourSyn fresh.our_syn one)
+      (C.hplan.1.synSent_next_iss st0)
+
 end Emit
 
 #print axioms sent_since_cases
 #print axioms emit_una_since_far
+#print axioms emit_syn_resent_timeout
 
 end TcpLayerTopRowEmitRecords

@@ -275,7 +275,11 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
           not_fast := by
             rw [hrest_eq]
             exact (show c2.recovery ≠ .Fast by rw [hrec_eq]; exact sf0.not_fast)
-          unsent_ts_offer := by rw [hrest_eq]; exact sf0.unsent_ts_offer }
+          unsent_ts_offer := by rw [hrest_eq]; exact sf0.unsent_ts_offer
+          rewound_timeout := by
+            rw [hrest_eq]
+            intro a b
+            exact (show c2.recovery = .Timeout by rw [hrec_eq]; exact sf0.rewound_timeout a b) }
     case seat_reads =>
       have hold := hrd0.seat_reads
       intro st hm due
