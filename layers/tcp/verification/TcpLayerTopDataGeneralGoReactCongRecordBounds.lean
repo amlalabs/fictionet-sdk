@@ -269,6 +269,7 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hkept : c2.congestion.recovery = c.congestion.recovery)
     (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
     (hthird : isDuplicateAck inc.agreed inc.proto x = true →
+      entersFastRecovery inc.agreed (entries inc.log) x = true →
       dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]) = 3 →
       inRecovery inc.agreed (entries inc.log) = false →
       (lossEpisode inc.agreed (entries inc.log)).1 = none →
