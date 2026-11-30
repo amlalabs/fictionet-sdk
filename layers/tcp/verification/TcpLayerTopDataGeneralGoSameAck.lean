@@ -458,7 +458,7 @@ theorem go_slice_unack {B E : Type}
         c.recv.edge.val := by omega
     have hruns' := hruns
     rw [hmin] at hruns'
-    obtain ⟨heq, -, -, -, -, -, -, -, -, -, -, -, -, -, -, unack⟩ :=
+    obtain ⟨heq, -, -, -, -, -, -, -, -, -, -, -, -, -, -, unack, -⟩ :=
       go_text_stage lwB lwE hm hest h5recv (by rw [h5st]; exact hest) stageRing stageRuns stageFin
         (go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
         hwf hruns' hroom hle hedge hrfin

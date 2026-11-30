@@ -599,7 +599,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 :=
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
       hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hack_iff hack hmin.win_le
-      hseq_ge hend_span hsr_fin_buf hfin_resent_at hmin.early_fin_bound
+      hseq_ge hend_span hsr_fin_buf hfin_resent_at (fun hrf => (hrm0.early_fin_below_edge hft hrf).imp id And.right)
       htr0 hht_le hvu' hsent_obl hsyn_ack_ts
       (TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrec
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)

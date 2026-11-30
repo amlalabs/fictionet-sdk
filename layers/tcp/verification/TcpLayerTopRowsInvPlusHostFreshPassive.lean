@@ -270,6 +270,7 @@ theorem step_fresh_open_passive_plus
       owed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       receive_mss_ok := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       path_room := fun _ he0 => by rw [hinc_proto] at he0; cases he0
+      early_fin_below_edge := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       syn_unacked_fin_sent := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       syn_unacked_no_text := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       syn_ack_peer_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft

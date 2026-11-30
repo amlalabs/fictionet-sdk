@@ -712,6 +712,12 @@ theorem call_close_sync
         rcases he with he | rfl
         · exact hm.path_room e he t0 n0 hpm
         · rcases hpm with h0 | h0 <;> cases h0
+      early_fin_below_edge := fun _ hrf => by
+        rw [hr1_eq'] at hrf ⊢
+        rcases hm.early_fin_below_edge hft_r hrf with h | ⟨_, h⟩
+        · exact Or.inl h
+        · refine Or.inr ⟨?_, h⟩
+          rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
       syn_unacked_fin_sent := fun _ huna hfw => by
         rw [hr1_eq'] at huna hfw
         exfalso
