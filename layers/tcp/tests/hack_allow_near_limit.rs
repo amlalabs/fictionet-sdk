@@ -1,7 +1,8 @@
-//! A bare ACK owed by a RECEIVE that frees room (RFC 9293 3.8.6.2.2) goes
-//! out with the window unchanged when RCV.NXT is near the lifted sequence
-//! ceiling (`seq::LIMIT`): `consume` owes the ACK from the free room, but
-//! `window_offered` keeps the old window there (`window_offered_near_limit`).
+//! A RECEIVE that frees room owes a window update (RFC 9293 3.8.6.2.2) only
+//! when the window actually offered grows. Near the lifted sequence ceiling
+//! (`seq::LIMIT`) `window_offered` keeps the old window
+//! (`window_offered_near_limit`), so the read owes no ACK there: no bare ACK
+//! goes out without a window update.
 //!
 //! The near-limit row is constructed (RCV.NXT and the right edge moved up by
 //! the same amount, the offered window kept); a real run reaches it only
@@ -20,8 +21,9 @@ fn window_of(seg: &[u8]) -> u16 {
     u16::from_be_bytes([seg[14], seg[15]])
 }
 
-/// Returns (window B offered before the read, segments B sends after the read).
-fn run(near_limit: bool) -> (u16, Vec<Vec<u8>>) {
+/// Returns (window B offered before the read, whether the read owes an ACK,
+/// segments B sends after the read).
+fn run(near_limit: bool) -> (u16, bool, Vec<Vec<u8>>) {
     let (mut a, mut b) = pair(Opts::PLAIN, 21);
     let text = vec![7u8; 40000];
     a.rows[0].send_data(&text, false).unwrap();
@@ -46,16 +48,14 @@ fn run(near_limit: bool) -> (u16, Vec<Vec<u8>>) {
         r.edge = next + offered;
     }
     b.rows[0].receive_read(40000).unwrap();
-    assert!(
-        b.rows[0].incarnation.ack_owed,
-        "the read owes a window update"
-    );
-    (before, drain(&mut b, 2000))
+    let owed = b.rows[0].incarnation.ack_owed;
+    (before, owed, drain(&mut b, 2000))
 }
 
 #[test]
 fn control_read_sends_a_larger_window() {
-    let (before, segs) = run(false);
+    let (before, owed, segs) = run(false);
+    assert!(owed, "the read owes a window update");
     assert_eq!(segs.len(), 1);
     assert_eq!(text_len(&segs[0]), 0);
     assert!(flags_of(&segs[0]) & F_ACK != 0);
@@ -68,14 +68,8 @@ fn control_read_sends_a_larger_window() {
 }
 
 #[test]
-fn near_limit_read_sends_the_same_window() {
-    let (before, segs) = run(true);
-    assert_eq!(segs.len(), 1);
-    assert_eq!(text_len(&segs[0]), 0);
-    assert!(flags_of(&segs[0]) & F_ACK != 0);
-    assert_eq!(
-        window_of(&segs[0]),
-        before,
-        "a bare ACK with no window update"
-    );
+fn near_limit_read_sends_no_bare_ack() {
+    let (_, owed, segs) = run(true);
+    assert!(!owed, "no window update is offered, so no ACK is owed");
+    assert!(segs.is_empty(), "no bare ACK without a window update");
 }
