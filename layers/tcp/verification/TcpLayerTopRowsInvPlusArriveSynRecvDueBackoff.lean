@@ -130,7 +130,13 @@ def OutcomeTakenPlus : Prop :=
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst config.receive_bytes key (netSwap (netOf net))
     { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
-    (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply),
+    (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
+    (hsent : row.send.iss.val < row.send.max.val)
+    (hnotCross : ¬ TcpLayerTopHandshakeSynRecvClassify.CrossingTimestampOutcome
+      { row with now := eff } c' sg (arrOf srcA dstA segIn seg).arrival reply)
+    (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
+        ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
+          (netSwap (netOf net)).localGroup)) = false),
     TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- `TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken` over the carried relation: a run
@@ -587,7 +593,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
               (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env' eff'.val input.bytes
               (arrOf src dst input wireSeg).arrival hsegRel' rfl hrecvR' hdisc' hsent1
-              mark general with ⟨classified, _⟩ | crossing
+              mark general with ⟨classified, notCross⟩ | crossing
           · have noReopen : current.reopen.from_tw = true →
                 current.incarnation.send_cold.crossing ≠ .Awaited :=
               (hRowsPlus_after.reads hslot_after hgl').reopened_settled hsr1
@@ -609,7 +615,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
             exact outcomeTaken F hPlus_after hR_after hRowsPlus_after hNB_after
               hDue_after hslot_after hsr1 hcs_nm' hm' haddr hnet hbytes hsy ceRead ceEq hunicast
               (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr_after
-              wr hrw hU env' hsegRel' hopen' hce' hceOn general classified
+              wr hrw hU env' hsegRel' hopen' hce' hceOn general classified hsent1 notCross hdisc'
           · exact crossingTaken
               F hPlus_after hR_after hRowsPlus_after hNB_after hDue_after hslot_after hsr1
               hcs_nm' hm' (hRowsPlus_after.reads hslot_after hgl')
@@ -644,12 +650,12 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
               (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env' eff'.val input.bytes
               (arrOf src dst input wireSeg).arrival hsegRel' rfl hrecvR' hdisc' hsent1
               (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen' with
-              ⟨classified, _⟩ | crossing
+              ⟨classified, notCross⟩ | crossing
           ·
             exact outcomeTaken F hPlus_after hR_after hRowsPlus_after hNB_after
               hDue_after hslot_after hsr1 hcs_nm' hm' haddr hnet hbytes hsy ceRead ceEq hunicast
               (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr_after
-              wr hrw hU env' hsegRel' hopen' hce' hceOn hgen' classified
+              wr hrw hU env' hsegRel' hopen' hce' hceOn hgen' classified hsent1 notCross hdisc'
           · exact (hawaited crossing.awaited).elim
       exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_open_tick_taken hs0_clk hafter_clk
         heff_clk haddr hnet hunicast hbytes hdec

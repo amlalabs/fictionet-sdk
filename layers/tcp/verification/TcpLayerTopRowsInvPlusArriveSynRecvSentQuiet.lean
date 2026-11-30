@@ -404,9 +404,10 @@ theorem synRecv_of_outcome_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
       (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
     -- The native run of the processed ACK and its records.
     (go : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep) (goRecords : GoRowRecords)
-    -- The SYN,ACK was sent, no crossing SYN,ACK is awaited, and the SYN is not discarded.
+    -- The SYN,ACK was sent, the run marked no crossing SYN,ACK, and the SYN is not discarded.
     (hsent : row.send.iss.val < row.send.max.val)
-    (pending : row.incarnation.send_cold.crossing ≠ .Awaited)
+    (hnotCross : ¬ TcpLayerTopHandshakeSynRecvClassify.CrossingTimestampOutcome
+      { row with now := eff } c' sg (arrOf srcA dstA segIn seg).arrival reply)
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false) :
@@ -447,7 +448,7 @@ theorem synRecv_of_outcome_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     exact TcpLayerTopRowsInvPlusArriveSynRecvArms.synRecv_arm_nonProc_taken_plus F hRel hR hRowsPlus
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       act ceHon throttled hact checkedThrottle hrecv hrow hece hreply hcross hsent hgen hsegrel
-      (fun crossing => pending crossing.awaited) hdisc hwithheld
+      hnotCross hdisc hwithheld
   | reset hnone hrecv _ _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
@@ -660,7 +661,8 @@ theorem synRecv_sent_quiet_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     · exact (synRecv_of_outcome_plus F H hR hRowsPlus hNB hDue hslot
         hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
         hloc_eq hret hbelow_eq hnet_pair htake_arr
-        wr hrw hU env hseg hopen hce' hceOn hgen classified go goRecords hsent pending
+        wr hrw hU env hseg hopen hce' hceOn hgen classified go goRecords hsent
+        (fun crossing => pending crossing.awaited)
         hdisc).toArriveOblPlus
     · exact (pending crossing.awaited).elim
 
