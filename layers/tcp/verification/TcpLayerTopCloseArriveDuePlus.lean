@@ -511,6 +511,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       exact TcpLayerTopRowReads.mem_syncedStates hco.ne_closed hco.ne_timeWait hco.ne_listen
         hco.ne_synReceived hco.ne_synSent) ?_
     states_rest
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by
+        rw [hcong]; exact old.1.resent_sync.not_timeout hco.four (Nat.le_of_eq (by rw [huna])))
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_send old.2.1.fin_past_iss (fun f => hstate ▸ f) hsend
     case fast_una_le =>
@@ -875,6 +878,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       exact TcpLayerTopRowReads.mem_syncedStates hco.ne_closed hco.ne_timeWait hco.ne_listen
         hco.ne_synReceived hco.ne_synSent) ?_
     states_rest
+    case timer_resend_cursor =>
+      exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff hinv hbr hrun t
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
         (keptParts .sendFin (by decide)) hiss hsmax

@@ -323,7 +323,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     s'.clock row row' s'.built (hRows.cold_mask_sound at_ row C.hslot) C.hsent
-  have hrr := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
+  have hrr : TcpLayerTopRowReads.RowReads row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
   have prior : TcpLayerTopTimersTickRtoOk.TimerResendCursor row :=
     fun t => hrr.timer_resend_cursor C.hfour t
   have t : row.incarnation.congestion.recovery = .Timeout := by
@@ -331,7 +331,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
   obtain ⟨noRes, _⟩ := prior t
   have start := C.ready.plan_start noRes
   have endV := cursor.end_val
-  have endBound : s'.built.plan.seq.val ≤ endSeq.val := by rw [endV]; omega
+  have endBound : s'.built.plan.seq.val ≤ endSeq.val := by rw [endV]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
   have hwf := (hRows.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
   have issUna := hwf.2.1
   have unaNext := hwf.2.2.1
@@ -345,7 +345,7 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
     change 0 < row.incarnation.send.window.val ∨ _
     rcases kind with syn | ⟨pos, bound⟩ | ⟨t0, fin⟩ | mu | nm
     · exact Or.inr (synMask_ne _ syn)
-    · left; omega
+    · left; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
     · by_cases sb : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true
       · exact Or.inr (synMask_ne _ sb)
       exfalso
@@ -378,10 +378,10 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
         rw [hfin] at maxBuf
         simp only [Nat.add_zero] at maxBuf
         by_cases big : row.incarnation.send.iss.val + 1 ≤ row.incarnation.send.una.val
-        · rw [Nat.max_eq_left big] at maxBuf; omega
+        · rw [Nat.max_eq_left big] at maxBuf; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
         · have hui : row.incarnation.send.una = row.incarnation.send.iss :=
-            UScalar.eq_of_val_eq (by omega)
-          rw [Nat.max_eq_right (by omega)] at maxBuf; omega
+            UScalar.eq_of_val_eq (by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega))
+          rw [Nat.max_eq_right (by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega))] at maxBuf; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
       | Sent at' =>
         rw [hfin] at maxBuf
         have past := hrr.fin_past_iss C.hfour at' hfin
@@ -390,28 +390,29 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
         · simp only [hle, ↓reduceIte] at maxBuf
           have atEq := (finEq at' hfin).1 hle
           rcases C.hplan.1.fin_sent_fresh bit0 at' hfin with atSeq | ⟨seqNext, nextIss⟩
-          · omega
+          · ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
           · by_cases big : row.incarnation.send.iss.val + 1 ≤ row.incarnation.send.una.val
-            · rw [Nat.max_eq_left big] at atEq maxBuf; omega
+            · rw [Nat.max_eq_left big] at atEq maxBuf; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
             · have hui : row.incarnation.send.una = row.incarnation.send.iss :=
-                UScalar.eq_of_val_eq (by omega)
+                UScalar.eq_of_val_eq (by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega))
               have e0 := emptyAtIss hui
               have seqNe : s'.built.plan.seq.val ≠ row.incarnation.send.iss.val := by
                 intro h0; apply nextIss; apply UScalar.eq_of_val_eq; rw [← seqNext]; exact h0
-              rw [Nat.max_eq_right (by omega)] at atEq maxBuf; omega
+              rw [Nat.max_eq_right (by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega))] at atEq maxBuf; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
         · simp only [hle, ↓reduceIte, Nat.add_zero] at maxBuf
-          have e0 := (finEq at' hfin).2 (by omega)
-          rw [Nat.max_eq_left (by omega)] at maxBuf; omega
+          have e0 := (finEq at' hfin).2 (by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega))
+          rw [Nat.max_eq_left (by ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega))] at maxBuf; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
     · exfalso
       have mv : row.incarnation.send.max.val = row.incarnation.send.una.val := by rw [mu]
-      omega
+      ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
     · exfalso
       have nv : row.incarnation.send.next.val = row.incarnation.send.max.val := by rw [nm]
-      omega
+      ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
   exact TcpLayerTopTimersTickRtoOk.timer_resend_cursor_sent s'.built.plan.seq endSeq
     (s'.built.plan.flags &&& arrive.SYN) prior cursor.recovery cursor.resend_no cursor.una
     cursor.next_val cursor.max_val C.ready.plan_facts.seq_le_max endBound
-    (fun occ => (start (cursor.end_ne.mp occ)).1) permitted frontier t'
+    (fun occ => (start (cursor.end_ne.mp occ)).1)
+    (fun a b => (permitted a b).imp_right Or.inl) frontier t'
 
 /-- A TOS byte with its two ECN bits clear carries no ECT codepoint. -/
 theorem tos_and_252_mod4 (x : U8) : (x &&& 252#u8).val % 4 = 0 := by

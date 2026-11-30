@@ -570,6 +570,8 @@ theorem rowRecords_of_held_future
         (by rw [hsend]) hisn hopened hftw)
       (fastRu := fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o hstate hagreed hcong hred)
       (synRecvIsn := fun _ => hisn)
+      (cursor := fun _ four1 t => absurd (by rw [hcong] at t; exact t)
+        (hold.1.resent_sync.not_timeout (by rw [← hstate]; exact four1) (by omega)))
       hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa (by rw [protoEq]; rfl)
