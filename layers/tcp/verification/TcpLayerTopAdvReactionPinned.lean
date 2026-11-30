@@ -1,0 +1,106 @@
+import TcpLayerTopCloseArriveClosingGoEntry
+import TcpLayerTopDataArriveOtherGoEceCut
+
+/-! # `AdvReactionOk` of every advancing ACK at the pinned witnesses (`TcpLayerTopAdvReactionPinned`)
+
+On any open-data, CLOSING or LAST-ACK row past our SYN (`OpenEnv`, ISS < SND.UNA), an ACK above
+SND.UNA meets `AdvReactionOk` at the burst the peer-`<FIN>` leaves pin (`pinCong`, `pinCwndRed`),
+for the decision of any CE mark and queue:
+
+* the SACK entry (`advEntered`, RFC 6675 section 5): the pre-entry record `exitCong`, no
+  `cwndReduced` (`adv_entry_reaction_ok_any`);
+* fast recovery without the entry (RFC 6582 section 3.2): `adv_fast_reaction_ok_any` (an
+  ECN-Echo is no cut there, `not_eceCut_of_fast`);
+* the ECN-Echo cut (RFC 3168 section 6.1.2): `adv_cut_reaction_ok_any`, with `cwndReduced`,
+  the log not in LAST-ACK after the receive (`hlast`, the caller's);
+* otherwise the ACK check's record, Reno or CUBIC (`adv_open_reaction_ok_any`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
+open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
+open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
+open TcpLayerTopCloseArrivePeerFinResidual (pinCong pinCwndRed pin_facts)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopAdvReactionPinned
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- **`AdvReactionOk` of an advancing ACK at the pinned witnesses** (`pinCong`, `pinCwndRed`), on
+any open-data, CLOSING or LAST-ACK row past our SYN, for the decision of any CE mark and queue:
+the SACK entry, fast recovery, the ECN-Echo cut, or the ACK check's record (see the module
+comment). -/
+theorem adv_reaction_ok_pinned_any
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ack : U64} {tv : U32} {ceHon : Bool} {q : List UInt32}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hrec : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false)
+    (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hnet : network inc.pair = some net)
+    (hdst : arv.segment.header.dstPort = inc.pair.localSocket.port)
+    (hsrc : arv.segment.header.srcPort = inc.pair.remoteSocket.port)
+    (hrr : arv.returnRoute = none)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (htailCong : c'.congestion = c2.congestion) (htailSend : c'.send = c2.send)
+    (hiu : c.send.iss.val < c.send.una.val)
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
+    (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
+    (hlast : eceCut c sg → lastAck inc.agreed (inc.proto ++ [.received
+      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false) :
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
+      (rttOf c sg.stamps ack tv) none (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+  by_cases hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
+  · obtain ⟨hcg, hcr, -⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
+      (t := c.now.val)).2.2.1 hE
+    rw [hcg hadv, hcr]
+    exact TcpLayerTopCloseArriveClosingGoEntry.adv_entry_reaction_ok_any hrel hR hRows hslot hcs_nm
+      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailSend hiu hlift hadv htv hE
+  obtain ⟨hcg, hcr, -⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
+    (t := c.now.val)).2.1 hadv hE
+  rw [hcg, hcr]
+  have hft : HasFourTuple c.state := by
+    rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
+  by_cases hf : c.congestion.recovery = .Fast
+  · rw [decide_eq_false (TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf)]
+    exact TcpLayerTopCloseArriveClosingGoClasses.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm
+      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu hlift
+      hadv htv hf hE
+  by_cases hcut : eceCut c sg
+  · exact TcpLayerTopDataArriveOtherGoEceCut.adv_cut_reaction_ok_any none hrel hR hRows hslot hcs_nm
+      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu hlift
+      hadv htv hf hE hcut (hlast hcut)
+  · rw [decide_eq_false hcut]
+    exact TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any none hrel hR hRows hslot
+      hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu
+      hlift hadv htv hf hE hcut
+
+#print axioms adv_reaction_ok_pinned_any
+
+end TcpLayerTopAdvReactionPinned

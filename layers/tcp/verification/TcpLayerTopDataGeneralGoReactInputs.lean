@@ -259,7 +259,7 @@ theorem repair_old_open {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
     (pc : CongestionVars) (hpc : congestionNow (entries inc.log) = some pc)
     (hpcw : pc.cwnd = c.congestion.cwnd.val)
     (hcub : cubicOn (entries inc.log) = false)
-    (hopen : OpenAck c.congestion nw c.send.una.val c.send.max.val)
+    (hopen : AdvShape c.congestion nw c.send.una.val c.send.max.val)
     (rep : rowRepairHistory c inc) (hnotw : c.state ≠ .TimeWait)
     {ir : Nat} {x0 : Rx} {m0 : RecvMore}
     (hir : ir < (entries inc.log).length)
@@ -295,8 +295,7 @@ theorem repair_old_open {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
   obtain ⟨hssOld, hsum⟩ := rep ir x0 m0 hir hgetr hrep hprem
   have hssC := hssOld hnotw
   have old := hsum i s n hii hi hget hss y hy1 hy2 hocc
-  obtain ⟨heq, -, hgrow, hround⟩ := hopen
-  have hms' : nw.mss = c.congestion.mss := by rw [heq]
+  obtain ⟨hms', -, hgrow, hround⟩ := hopen
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
   have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by
@@ -339,13 +338,17 @@ theorem repair_old_open {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
         (tr ++ Entry.received x m :: hs).length = tr ++ Entry.received x m :: hs :=
       List.take_left' rfl
     simp only [hgetL, htakeL, hnow0, hcub0]
-    rcases hround with ⟨hre, hca⟩ | ⟨hre, hre0⟩
+    rcases hround with ⟨hre, hca⟩ | ⟨hre, hcw⟩ | ⟨hre, hre0⟩
     · left
       refine ⟨congrArg UScalar.val hre, ?_⟩
       split_ifs
-      rw [hpcw, show cv.cwnd = nw.cwnd.val from rfl, hca hssC]
-      exact Nat.sub_self _
-    · right
+      rw [hpcw, show cv.cwnd = nw.cwnd.val from rfl]
+      exact Nat.sub_eq_zero_of_le (hca hssC)
+    · refine Or.inr (Or.inr ⟨by rw [hre]; exact hy2, ?_⟩)
+      split_ifs
+      rw [hpcw, show cv.cwnd = nw.cwnd.val from rfl]
+      exact Nat.sub_eq_zero_of_le hcw
+    · refine Or.inr (Or.inl ?_)
       refine ⟨by omega, by rw [hre]; exact hy2, ?_⟩
       refine Nat.le_trans ?_ (smss_le_maxSmss_last _ t cv i (by rw [hlen0]; omega))
       split_ifs
@@ -373,7 +376,7 @@ theorem record_repair_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Law
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true) (hnotw : c.state ≠ .TimeWait)
     (hcub : cubicOn (entries inc.log) = false)
-    (hopen : OpenAck c.congestion nw c.send.una.val c.send.max.val)
+    (hopen : AdvShape c.congestion nw c.send.una.val c.send.max.val)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
     (hle : c.send.una.val ≤ c.send.max.val)
@@ -475,7 +478,7 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
     AdvReactionRest inc.agreed (entries inc.log) x m optRtt optUrg
       ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ := by
   exact ⟨hrtt,
-    record_repair_open (optRtt := optRtt) (optUrg := optUrg) hm hft hestL hnotw hcub hopen hU hN hle
+    record_repair_open (optRtt := optRtt) (optUrg := optUrg) hm hft hestL hnotw hcub hopen.toShape hU hN hle
       hspan, honce⟩
 
 #print axioms adv_reaction_rest_open
@@ -710,7 +713,7 @@ theorem adv_reaction_ok_open_all {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProo
     ∀ q (optUrg : Option Nat),
       AdvReactionOk lcfg net inc.agreed (entries inc.log) (xOf q) m optRtt optUrg
         (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false :=
-  fun q optUrg => adv_reaction_ok_open lcfg net hm hft hestL hnf (hnew q) hcubic_off hopen
+  fun q optUrg => adv_reaction_ok_open lcfg net hm hft hestL hnf (hnew q) hcubic_off hopen.toShape
     (hcap q optUrg) hU hN hle hspan (hrest q optUrg)
 
 #print axioms adv_reaction_ok_open_all

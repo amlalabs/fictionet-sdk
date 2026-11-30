@@ -2774,7 +2774,7 @@ theorem adv_cong_sync_open_prev
       rw [htake] at hss
       have hcy : c.send.una.val ≤ y := by omega
       have hcy2 : y < c.send.max.val := by rw [← hmax]; exact hy2
-      exact adv_avoid_old c inc c'.congestion x m t optRtt optUrg pc hpc hpcw hpss hopen0
+      exact adv_avoid_old c inc c'.congestion x m t optRtt optUrg pc hpc hpcw hpss hopen0.toShape
         avoid hi' hget' hss hcy hcy2 hocc
     · -- the repair history
       exact adv_repair_open c c' inc x m t optRtt optUrg pc hpc hpcw hopen0 rep hep

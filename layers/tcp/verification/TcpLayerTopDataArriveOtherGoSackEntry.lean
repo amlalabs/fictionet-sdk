@@ -366,11 +366,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws)
           env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack
-<<<<<<< HEAD
-          hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes hnoadv rfl rfl rfl
-=======
-          hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv rfl hverd
->>>>>>> db255aed1b
+          hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv rfl rfl rfl
           (fun e he => quietEntry_react (hesQ e he))
       have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
@@ -417,14 +413,9 @@ theorem otherGoEstSackEntryStep_holds : OtherGoEstSackEntryStep := by
   subst hbts
   obtain ⟨u, _, hout, _⟩ := est_same_ack_sack_entry_procOut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-<<<<<<< HEAD
-    hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin hest
-    hrfin geom (fun _ => het0.2.2.2.2.1) (Or.inl hverd) hak hgo hrun hsack hnt hentered hs_le hc_le
-=======
-    hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
+    hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
     (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-    hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun hsack hnt hentered hs_le hc_le
->>>>>>> db255aed1b
+    hrfin geom (fun _ => het0.2.2.2.2.1) (Or.inl hverd) hak hgo hrun hsack hnt hentered hs_le hc_le
   exact ⟨ce && ecnOn c, _, none, _, _, u, hout⟩
 
 #print axioms otherGoEstSackEntryStep_holds
