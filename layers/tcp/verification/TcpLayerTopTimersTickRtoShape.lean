@@ -63,15 +63,16 @@ def RtoR1Due {B E : Type} (row : conn.Conn B E) (_now : U64) : Prop :=
 
 /-- An expiry clears ECN pacing and leaves the received ECE signal intact.
 Outside zero-window probing, an ECN connection owes CWR, and its reduction
-window runs to SND.MAX (RFC 3168 section 6.1.2); otherwise `reduced_until`
-is kept. -/
+window runs to SND.MAX (RFC 3168 section 6.1.2). Every expiry, a
+zero-window probe's included, sets `reduced_until` to SND.MAX
+(layers/tcp/src/output.rs:1751). -/
 def EcnBackoff {B E : Type} (row row' : conn.Conn B E) : Prop :=
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   row'.ecn.ece_owed = row.ecn.ece_owed ∧ row'.ecn.timer_hold = false ∧
     row'.ecn.cwr_owed =
       (if zwp then row.ecn.cwr_owed else
         match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true) ∧
-    (row'.ecn.reduced_until = row.ecn.reduced_until ∨ row'.ecn.reduced_until = row.send.max)
+    row'.ecn.reduced_until = row.send.max
 
 /-- The congestion state after the timer expires. A zero-window probe
 keeps the window sizes and an ordinary timeout applies the loss rule. -/
@@ -533,8 +534,7 @@ theorem tick_rto_shape_with_estimate
     | true =>
       have actual := zeroWindow (by simpa only [f10, zwp] using hzwp)
       exact actual.2.2.2.1.trans (congrArg (·.cwr_owed) f12)
-  have redAfter : red = row.ecn.reduced_until ∨ red = row.send.max := by
-    refine Or.inr ?_
+  have redAfter : red = row.send.max := by
     cases hzwp : zwp with
     | false =>
       have actual := openWindow (by simpa only [f10, zwp] using hzwp)

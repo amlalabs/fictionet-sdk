@@ -186,6 +186,7 @@ theorem agreedOk_snoc_peerSyn (v : IpVersion) (r : Nat) (a : Agreed)
         · trivial
       · split
         · rename_i hb
+          intro _
           rw [hts]; simpa [Bool.and_comm] using hb
         · trivial
     | false =>

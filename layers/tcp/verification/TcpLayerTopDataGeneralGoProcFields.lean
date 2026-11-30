@@ -95,12 +95,13 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   obtain ⟨_, text, _, stage, _, textFacts, _, tail⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
-      hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
+      hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
+      hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
   obtain ⟨shape, _, _, backed⟩ := frame
   have stateText : text.state = .Established := by
     rw [shape]
-    exact stage.2.2.2.1
+    exact stage.2.2.2.1.trans hest
   obtain ⟨_, _, rowEq⟩ := tail (by rw [stateText]; intro impossible; cases impossible)
   intro _ present
   rw [rowEq] at present ⊢
@@ -162,10 +163,10 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
       hact haccept hphase hm.not_ended
   obtain ⟨-, -, -, ⟨hmono, hcap, hedge'⟩, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
-    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes
+    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes
   have harm : c.ack_owed = true → c'.ack_owed = true :=
     (TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
-      hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes).2.2.1
+      hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry hfin hverd hbytes).2.2.1
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   dsimp only [Fld.holds]
   intro _ r hr

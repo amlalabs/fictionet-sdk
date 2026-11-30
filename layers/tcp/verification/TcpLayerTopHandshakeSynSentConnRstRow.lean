@@ -387,7 +387,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
               (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _))
             ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hq).trans
               (ackedStreamOffset_snoc_np hne _ _))
-            rfl rfl rfl rfl⟩
+            rfl rfl rfl rfl id rfl⟩
         have hil : i < (entries inc.log).length := by
           rcases Nat.lt_or_ge i (entries inc.log).length with hlt | hge
           · exact hlt

@@ -74,7 +74,7 @@ theorem go_tail_keep {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TailGeometry lwB lwE c sg)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
@@ -85,13 +85,13 @@ theorem go_tail_keep {B E : Type}
       (min c'.timers.ack.val (min c'.timers.time_wait.val
         (min c'.timers.persist.val c'.timers.idle.val))) ∨
      c'.timers = c2.timers) ∧
-    c'.send = c2.send ∧ c'.now = c2.now ∧ c'.state = .Established ∧
+    c'.send = c2.send ∧ c'.now = c2.now ∧ c'.state = c.state ∧
     c'.rtt = c2.rtt ∧ c'.rtt_config = c2.rtt_config ∧ c'.retrans = c2.retrans ∧
     c'.outstanding_since = c2.outstanding_since ∧ c'.reopen = c2.reopen ∧
     c'.idle = c2.idle ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
     c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.agreed = c2.agreed ∧
     c'.send_cold = c2.send_cold ∧
-    ackView c' = ackView c2 ∧ c'.karn = c2.karn ∧ c2.state = .Established ∧
+    ackView c' = ackView c2 ∧ c'.karn = c2.karn ∧ c2.state = c.state ∧
     OpenTailSettingsFrame c c' ∧
     (c2.idle = .Off → c'.timers.idle = c2.timers.idle ∧ c'.keep_alive_at = c2.keep_alive_at ∧
       c'.user_timeout_at = c2.user_timeout_at ∧ c'.keep_alive_owed = c2.keep_alive_owed ∧
@@ -144,7 +144,7 @@ theorem go_tail_keep {B E : Type}
     aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_with_karn lwB lwE env hest hgo hc3
+  obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_with_karn lwB lwE env hest hgo hkf1 hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, agreement, generation, ends, -, -, -, -, _, reset, settings, _,
     synRetry, timestampOffset, stageRing, stageRuns, stageFin, repairMode⟩ := hkeep
@@ -242,7 +242,7 @@ theorem go_tail_keep {B E : Type}
         unfold tailEcn
         split <;> rfl
   -- The text stage.
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hmin : min c.recv.edge.val
       (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by clear h3wake; omega
@@ -258,7 +258,7 @@ theorem go_tail_keep {B E : Type}
       c5.recv_cold.early_fin.val < c5.recv.edge.val) ↔
       (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧ c.recv_cold.early_fin.val < c.recv.edge.val)
     rw [h5recv, stageFin]
-  have textFrame : c6.state = .Established ∧ c6.rtt_config = c5.rtt_config ∧
+  have textFrame : c6.state = c.state ∧ c6.rtt_config = c5.rtt_config ∧
       c6.agreed = c5.agreed ∧ IdleView c5 c6 ∧ sender c6 = sender c5 ∧
       OpenTailSettingsFrame c c6 ∧
       c6.timers.persist = c5.timers.persist ∧
@@ -269,7 +269,7 @@ theorem go_tail_keep {B E : Type}
     rcases hgeometry with hnoKept | ⟨kept, position, textPosition, lifted, textLifted,
       inOrder, hasText, cap⟩ | third
     · obtain ⟨actual, run, post⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
-        (Or.inl h5st) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
+        (by rw [h5st]; exact hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
         (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
         (by rw [stageRing, h5recv]; exact hroom)
         (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
@@ -292,7 +292,7 @@ theorem go_tail_keep {B E : Type}
         exact cap
       obtain ⟨u, -, ushape, -, -, -, -, -, -, -, -, -, timers, -⟩ :=
         TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_urgent_keeps_pending_fin iR iM eR eM lwB lwE
-          h5st h54.2.2.2.2.1 (by rw [stageRing]; exact hwf)
+          (by rw [h5st]; exact hest) h54.2.2.2.2.1 (by rw [stageRing]; exact hwf)
           (by rw [stageRuns, h5recv, stageRing, hmin]; exact hruns)
           (by rw [h5recv]; exact hrfin) (keptIff.mpr kept) (by rw [h5recv]; exact hedge)
           (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
@@ -307,8 +307,8 @@ theorem go_tail_keep {B E : Type}
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
-    · obtain ⟨-, shape, -, -⟩ := TcpLayerTopDataGeneralGo.kept_fin_empty_text lwB h5recv h5st hle
-        hedge hsyn0 hfin0 (by rw [stageRing]; exact hwf) hrfin third hc6
+    · obtain ⟨-, shape, -, -⟩ := TcpLayerTopDataGeneralGo.kept_fin_empty_text lwB h5recv
+        (by rw [h5st]; exact hest) hle hedge hsyn0 hfin0 (by rw [stageRing]; exact hwf) hrfin third hc6
       obtain ⟨cm, up, reps, rc, rfl⟩ : ∃ cm up reps rc, c6 = { c5 with
           incarnation.recv := { c5.recv with urgent := up }
           reports := reps
@@ -319,7 +319,7 @@ theorem go_tail_keep {B E : Type}
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
         rfl, rfl, Or.inr rfl⟩
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
-  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
   have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
     ((h43.2.2.2.1.trans h54.2.2.2.1).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -329,7 +329,7 @@ theorem go_tail_keep {B E : Type}
   obtain ⟨view, retained⟩ := Prod.mk.inj senderFinal
   obtain ⟨karn, retainedWindow⟩ := Prod.mk.inj retained
   obtain ⟨hasAckWindow, lastAckWindow⟩ := Prod.mk.inj retainedWindow
-  have stateAfterAck : c2.state = .Established := (v.state.trans h3state).symm.trans h6st
+  have stateAfterAck : c2.state = c.state := (v.state.trans h3state).symm.trans h6st
   obtain ⟨g_cfg, g_send, g_now, g_rtt, g_reopen, g_retrans, g_os, g_idle, g_kam, g_utm, g_agreed,
     g_cold⟩ := h3
   refine ⟨v.retransmit.trans h3rt, ?_, ?_, ?_, v.send.trans g_send, v.now.trans g_now, h6st,

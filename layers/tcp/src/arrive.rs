@@ -1173,15 +1173,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
     }
 
-    /// The options of the first crossed SYN,ACK `seg`, its Timestamps and
-    /// `window_scale`, when the segment just taken was one (`Crossing::
-    /// Arrived`), taken where the peer's SYN left them off (RFC 7323
-    /// sections 2.2 and 3.2): Timestamps when this end's SYN offered them,
-    /// window scaling with the shift this end's SYN offered. A SYN,ACK that
-    /// is not ECN-setup (ECE set, CWR clear) turns ECN off (RFC 3168
-    /// section 6.1.1: a host that received a non-ECN-setup SYN-ACK SHOULD
-    /// NOT set ECT). Only a SYN,ACK marks the row `Arrived`; the SYN test
-    /// states that here.
+    /// Apply the first crossed SYN,ACK's window scale and ECN options after
+    /// its arrival marks the crossing `Arrived`. The peer's initial SYN
+    /// decides Timestamp negotiation. A SYN,ACK without ECE set and CWR
+    /// clear turns ECN off (RFC 3168 section 6.1.1).
     #[cold]
     #[inline(never)]
     fn crossing_syn_ack(&mut self, seg: &Seg, window_scale: Option<u8>) {
@@ -1192,20 +1187,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if has(seg.flags, SYN) & !(has(seg.flags, ECE) & !has(seg.flags, CWR)) {
             self.incarnation.agreed.ecn = Ecn::Off;
             self.incarnation.ecn.ece_owed = false;
-        }
-        if self.syn_timestamp_offer() & matches!(self.incarnation.agreed.stamps, Stamps::Off)
-            && let Some((value, _)) = seg.stamps
-        {
-            self.incarnation.agreed.stamps = Stamps::On;
-            self.incarnation.ts_recent = value;
-            self.incarnation.recv_cold.ts_recent_at = self.now;
-            self.incarnation.karn.active = false;
-            self.incarnation.agreed.send_mss =
-                sub0(self.incarnation.agreed.send_mss, TIMESTAMPS_LEN);
-            self.incarnation.congestion = self
-                .incarnation
-                .congestion
-                .lowered_before_data(sub0(self.incarnation.congestion.mss, TIMESTAMPS_LEN));
         }
         if matches!(self.incarnation.agreed.scaling, Scaling::Off)
             && let Some(shift) = window_scale

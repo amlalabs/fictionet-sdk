@@ -426,11 +426,13 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
       subst hieq
       rw [List.take_left' rfl, ecnMayMark_noProc hnp'] at hmay
       cases hmay
-  · -- The crossing SYN records no reduction, sends nothing and acknowledges nothing.
+  · -- the reduction window's offsets, `reduced_until ≤ SND.MAX` and the marker's cover: the
+    -- `<SYN>` records no reduction, sends nothing and acknowledges nothing; the old row was
+    -- SYN-SENT, so the old guard holds
     refine TcpLayerTopInv.reductionWindow_keep o10 ?_ ?_
       (TcpLayerTopHandshakeSynSentCrossingFields.crossing_hoff hs hnp hact hackf hinit)
-      (by rw [huna]) (TcpLayerTier1.ecnReductionCeiling_congr hiss hmx)
-      (by rw [hru]) (TcpLayerTier1.eceDataEnd_val_congr hfin hmx)
+      (by rw [huna]) (TcpLayerTier1.ecnReductionCeiling_congr hiss hmx) (by rw [hru]) (TcpLayerTier1.eceDataEnd_val_congr hfin hmx)
+      (fun _ => Or.inr hst) (by rw [hiss])
     · rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
           (fun _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
           (fun _ _ h => by cases h),
