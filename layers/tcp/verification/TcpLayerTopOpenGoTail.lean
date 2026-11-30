@@ -337,6 +337,33 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
 
 #print axioms open_tail_facts
 
+/-- The receive tail keeps the ECN state the ACK check left but `ece_owed` (the `<CWR>` and
+CE steps, RFC 3168 section 6.1.3): in particular the reduction marker `reduced_until`. -/
+theorem open_tail_ecn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (out : OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
+    c'.ecn = { c2.ecn with ece_owed := c'.ecn.ece_owed } := by
+  obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, -, -, -, -, a15⟩ := out
+  have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
+  have e5 := (TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
+    (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5).2.2.1
+  have e6 : c6.ecn = c5.ecn := by
+    have f := a12
+    unfold TailFrame at f
+    rw [f]
+  have e' : c'.ecn = c6.ecn := by
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e]
+  rw [e', e6]
+  exact e5
+
+#print axioms open_tail_ecn
+
 end Tail
 
 end TcpLayerTopOpenGoTail
