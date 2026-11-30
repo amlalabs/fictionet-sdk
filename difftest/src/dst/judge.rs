@@ -1214,7 +1214,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 } else {
                     (side.rx, p.tx, side.fin)
                 };
-                if fin && rx < tx {
+                if fin && rx < tx && !spoiled {
                     j.findings.push(finding(
                         "urgent-octets-lost",
                         "RFC 9293 3.8.5 (the urgent mechanism is not out-of-band data: urgent octets are in the stream), RFC 6093 3 and 6, RFC 1122 4.2.2.4",
@@ -1817,6 +1817,14 @@ mod tests {
         let j = judge(&s, &out);
         let f = j.findings.iter().find(|f| f.rule == "urgent-octets-lost");
         assert!(f.is_some_and(|f| f.who == Who::Peer), "{:?}", j.findings);
+        // 11003058: a peer that aborts (Mode::Rst, err "none") read nothing.
+        s.conns[0].peer.mode = Mode::Rst;
+        let j = judge(&s, &out);
+        assert!(
+            !j.findings.iter().any(|f| f.rule == "urgent-octets-lost"),
+            "{:?}",
+            j.findings
+        );
     }
 
     #[test]

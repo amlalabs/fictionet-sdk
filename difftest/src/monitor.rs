@@ -172,6 +172,8 @@ struct Side {
     syn_resent: bool,
     /// The ACK number that answers the latest delivered SYN without ACK.
     syn_reply_ack: Option<u32>,
+    /// How many SYNs delivered with that ACK are still unanswered.
+    syn_replies_owed: u32,
     /// The flags of the last SYN this side sent.
     syn_flags: u8,
     /// The segments carrying new data sent into an open window while
@@ -641,6 +643,8 @@ impl Monitor {
         if let Some((sent, flagged, identified)) = side.loss_window {
             side.loss_segments.push((t.seq, len));
             let total = sent + len;
+            // Under Linux's floor a full-sized segment is the floor's.
+            let smss = smss.max(MIN_SND_MSS);
             side.loss_window = Some((total, flagged || total > smss, identified));
             if !flagged && total > smss {
                 let detail = format!(
@@ -678,7 +682,7 @@ impl Monitor {
     )]
     fn initial_window_rules(&mut self) {
         let mut found = Vec::new();
-        for side in self.sides.values() {
+        for (key, side) in &self.sides {
             let Some(who) = side.who else { continue };
             if side.initial_flight.is_empty() {
                 continue;
@@ -724,12 +728,12 @@ impl Monitor {
                 }
             }
             if let Some((at, count)) = over_segments {
-                found.push((who, at, "initial-window-segments", format!(
+                found.push((who, key.1, at, "initial-window-segments", format!(
                     "{count} segments of new data sent before any was acknowledged, for an {smss}: over the {max_segments} RFC 5681 3.1 allows (\"MUST NOT be more than {max_segments} segments\")"
                 )));
             }
             if let Some((at, octets)) = over_octets {
-                found.push((who, at, "initial-window", format!(
+                found.push((who, key.1, at, "initial-window", format!(
                     "{octets} octets of data sent before any was acknowledged, for an {smss}: over IW = {max_octets} (RFC 5681 3.1 MUST: 2, 3 or 4 SMSS by SMSS)"
                 )));
             }
@@ -745,7 +749,7 @@ impl Monitor {
                     .skip(1)
                     .find(|(_, _, dupacks, from_first)| *dupacks == 0 && !from_first)
             {
-                found.push((who, *at, "initial-window-syn-lost", format!(
+                found.push((who, key.1, *at, "initial-window-syn-lost", format!(
                     "{} segments of new data sent before any was acknowledged, after this side retried its handshake: over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
                     side.initial_flight.iter().filter(|f| !f.3).count()
                 )));
@@ -755,23 +759,30 @@ impl Monitor {
                 && over_octets.is_none()
                 && let Some((at, count, octets)) = over_peer
             {
-                found.push((who, at, "initial-window-unknown-smss", format!(
+                found.push((who, key.1, at, "initial-window-unknown-smss", format!(
                     "{count} segments, {octets} octets sent before any was acknowledged: within RFC 5681 3.1 for some {smss}, over it if SMSS were the peer's MSS {hi} ({} segments, IW {}); the sender's SMSS is not known",
                     iw_segments(hi),
                     initial_window(hi)
                 )));
             }
         }
-        found.sort_by_key(|f| f.1);
-        for (who, at, rule, detail) in found {
-            self.flag(rule, who, at, detail);
+        found.sort_by_key(|f| f.2);
+        for (who, port, at, rule, detail) in found {
+            self.flag(rule, who, at, format!("port {port}: {detail}"));
         }
     }
 
     fn sent_syn(&mut self, key: Key, t: &Tcp) {
         let side = self.sides.entry(key).or_default();
-        let reply = side.syn_reply_ack.take();
-        let solicited = t.has(flag::ACK) && reply == Some(t.ack);
+        let solicited =
+            t.has(flag::ACK) && side.syn_reply_ack == Some(t.ack) && side.syn_replies_owed > 0;
+        if solicited {
+            side.syn_replies_owed -= 1;
+        }
+        if side.syn_replies_owed == 0 || !t.has(flag::ACK) {
+            side.syn_reply_ack = None;
+            side.syn_replies_owed = 0;
+        }
         let resent = side.isn == Some(t.seq)
             && side.syn.is_some()
             && side.syn_flags == t.flags & flag::ACK
@@ -1160,7 +1171,13 @@ impl Monitor {
         }
         if t.has(flag::SYN) {
             if !t.has(flag::ACK) {
-                side.syn_reply_ack = Some(t.seq.wrapping_add(1));
+                let ack = t.seq.wrapping_add(1);
+                if side.syn_reply_ack == Some(ack) {
+                    side.syn_replies_owed += 1;
+                } else {
+                    side.syn_reply_ack = Some(ack);
+                    side.syn_replies_owed = 1;
+                }
             }
             // The first SYN heard sets RCV.NXT; a later one (a resend, an
             // old duplicate or a forged SYN) moves nothing the receiver has
@@ -1459,6 +1476,81 @@ mod tests {
         };
         assert!(flight(48).is_empty(), "{:?}", flight(48));
         assert!(flight(49).contains(&"initial-window"));
+    }
+
+    #[test]
+    fn a_timer_resend_under_a_tiny_mss_is_judged_at_linuxs_floor() {
+        // Round 11, 11009061 (ours>ours): to a peer MSS of 30, the timer
+        // resends 36 octets from SND.UNA (48 less a 12-octet TSopt), one
+        // segment at Linux's floor; LW is one SMSS (RFC 5681 3.1).
+        let (syn, ip) = syn_packet();
+        let sender = key_of(&ip, &syn);
+        let seg = |seq: u32, len: usize| Tcp {
+            seq,
+            ack: 501,
+            flags: flag::ACK,
+            payload: vec![7; len],
+            ..syn.clone()
+        };
+        let loss_window = |resend: usize| {
+            let mut monitor = Monitor::default();
+            monitor.sides.insert(
+                reverse(&sender),
+                Side {
+                    syn: Some(wire::TcpOptions {
+                        mss: Some(30),
+                        ..wire::TcpOptions::default()
+                    }),
+                    ..Side::default()
+                },
+            );
+            monitor.sides.insert(
+                sender,
+                Side {
+                    syn: Some(wire::TcpOptions::default()),
+                    isn: Some(299),
+                    heard_una: Some(1000),
+                    latest_edge: Some(100_000),
+                    initial_open: false,
+                    ..Side::default()
+                },
+            );
+            monitor.sent_tcp(0, Direction::Out, &ip, &seg(1000, 36));
+            monitor.sent_tcp(0, Direction::Out, &ip, &seg(1036, 36));
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &seg(1000, resend));
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule == "loss-window")
+                .count()
+        };
+        assert_eq!(loss_window(36), 0);
+        assert_eq!(loss_window(49), 1);
+    }
+
+    #[test]
+    fn two_syn_acks_answering_two_syns_delivered_at_once_are_no_resend() {
+        // Round 11, 11002783 (gvisor>ours, port 51229): the stack under
+        // test sent its SYN twice at one instant; both arrived, and the
+        // peer answered each.
+        let (syn, ip) = syn_packet();
+        let syn_ack = Tcp {
+            sport: syn.dport,
+            dport: syn.sport,
+            seq: 500,
+            ack: syn.seq + 1,
+            flags: flag::SYN | flag::ACK,
+            ..syn.clone()
+        };
+        let server = reverse(&key_of(&ip, &syn));
+        let mut monitor = Monitor::default();
+        monitor.delivered(0, &ip, &syn);
+        monitor.delivered(0, &ip, &syn);
+        monitor.sent_syn(server, &syn_ack);
+        monitor.sent_syn(server, &syn_ack);
+        assert!(!monitor.sides[&server].syn_resent);
+        monitor.sent_syn(server, &syn_ack);
+        assert!(monitor.sides[&server].syn_resent);
     }
 
     #[test]
