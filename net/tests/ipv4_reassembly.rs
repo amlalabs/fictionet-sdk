@@ -170,12 +170,12 @@ fn the_reassembly_limit_is_independent_of_the_device_mtu() {
 }
 
 /// DST round 12 (N26), seeds 12013942 (ours>ours) and 12008196 (ours>smol):
-/// on a 9000-octet link the host reports MMS_R 8980 (RFC 1122 3.4) and
+/// on a 9000-octet link the host reports `MMS_R` 8980 (RFC 1122 3.4) and
 /// advertises an MSS of 8960, but its reassembly holds 8976 data octets
 /// (8980 rounded down to a multiple of eight): a 9000-octet datagram that
 /// a router cut into fragments on its way is dropped, and the TCP segment
 /// it carried is acknowledged only after it is sent again whole. RFC 1122
-/// 3.3.2: the host reassembles datagrams up to EMTU_R; RFC 791 3.2 asks a
+/// 3.3.2: the host reassembles datagrams up to `EMTU_R`; RFC 791 3.2 asks a
 /// multiple of eight of every fragment but the last, not of the datagram.
 #[test]
 fn a_datagram_of_the_full_link_mtu_is_reassembled_whatever_its_length_mod_eight() {
