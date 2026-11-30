@@ -2334,6 +2334,18 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
 
+-- Route 1 of the carried SYN-RECEIVED arrival: the records of the processed row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoRows
+
+-- Route 1: the loss-recovery record of the processed SYN-RECEIVED row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
+
+-- Route 1: the row reads of the processed SYN-RECEIVED row.
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynRecvGoReads
+
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
