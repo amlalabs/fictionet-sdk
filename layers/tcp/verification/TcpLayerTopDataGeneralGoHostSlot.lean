@@ -372,7 +372,8 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     RecvBufAt (bufLaw laws) c' inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
     RecvEarlyAt (bufLaw laws) (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
-    established inc.agreed (inc.proto ++ [.received x]) = true := by
+    (TcpLayerTopDataGeneralGoTakesText.TextIss c →
+      established inc.agreed (inc.proto ++ [.received x]) = true) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   obtain ⟨c5, c6, -, hk, ⟨hhas5, hwindow5, hsettings5⟩, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
@@ -545,7 +546,8 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     RecvBufAt (bufLaw laws) c' inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
     RecvEarlyAt (bufLaw laws) (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
-    established inc.agreed (inc.proto ++ [.received x]) = true := by
+    (TcpLayerTopDataGeneralGoTakesText.TextIss c →
+      established inc.agreed (inc.proto ++ [.received x]) = true) := by
   obtain ⟨ready, -, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
     capacity, finOwes, textOwes, unaNext, nextMax, hasWindow, window, settings, received⟩ :=
     go_slice_tail_owes_general hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun

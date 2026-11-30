@@ -752,7 +752,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       rw [(hm.snd_sync hft hiss_max).1] at h0
       cases h0
     have hshift : sndShiftNow inc.agreed inc.proto = ({ row with now := eff } : conn.Conn Bf Rn).agreed.send_shift.val :=
-      TcpLayerTopCloseArriveClosingGoRest.snd_shift_now hR hlastR hm1 hft hnss hsyns
+      TcpLayerTopSndShift.snd_shift_now hR hlastR hm1 hft hnss hsyns
         (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) readsC.shift_off
     obtain ⟨-, -, -, -, -, -, -, -, -, -, s_kam, s_utm, s_iff, -, -, s_four⟩ := id timedSlot
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, t_kaf, t_us, t_os, t_lh,

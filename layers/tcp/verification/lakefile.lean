@@ -577,6 +577,9 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassD
 -- Phase 3 (close): class S of CloseGoInputs (SND.UNA = ISS on CLOSING).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassS
+
+-- Snd.Wind.Shift in force on a synchronized row (RFC 7323 section 2.2).
+@[default_target] lean_lib TcpLayerTopSndShift
 -- Phase 3 (close): class B on an ACK of nothing new (classB_nonadv_out).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassBNonadv
 -- Phase 3 (close): the advancing SACK entry of a CLOSE-WAIT / CLOSING / LAST-ACK row (entry_out).

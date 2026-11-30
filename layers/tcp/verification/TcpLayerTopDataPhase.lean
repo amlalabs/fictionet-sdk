@@ -236,6 +236,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
           ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ArriveObl mem laws config key s l h now b := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   refine arrive_data_of_general_step hrel phase ?_
   intro proto' dg' src' dst' net' bytes' sy' ce base effective _ _ r t prelude transport'
     addresses' networkOf' octets' syns' marked' route _ _ _ _
