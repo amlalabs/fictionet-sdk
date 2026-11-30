@@ -416,6 +416,13 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       have ha : (arrive.ACK : U8).val = 16 := by simp [arrive.ACK]
       rw [hf, UScalar.val_or, hs, ha]; decide
   refine TcpLayerTopTimersRowEmitActive.rowReads_after_emit_of_core (pl := s'.built.plan) (end1 := end1)
+    (tx := { t := s'.clock.val
+             seg := seg
+             bytes := tcpOcts out'.val
+             ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
+             dontFragment := true
+             loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg })
+    (more := rowSendMore row inc.pair)
     (hrr0 := h) (hcore := hcore) (hcur := hcur)
     (hiss_le_max := by omega)
     (hno_init_syn_in_synRecv := hno_init)
