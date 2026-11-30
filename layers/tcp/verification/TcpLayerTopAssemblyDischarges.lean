@@ -31,7 +31,11 @@ import TcpLayerTopCloseArrivePeerFinResidualLeaf
 import TcpLayerTopDataArriveOtherGoKeptQuiet
 import TcpLayerTopDataArriveOtherGoCloseWait
 import TcpLayerTopDataArriveOtherGoSackEntry
+<<<<<<< HEAD
 import TcpLayerTopDataArriveOtherGoZeroWindow
+=======
+import TcpLayerTopDataArriveOtherGoFinWait
+>>>>>>> db255aed1b
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
@@ -1849,11 +1853,19 @@ theorem tcp_meets_rfc_discharged
           TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
           TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
           TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+<<<<<<< HEAD
           TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds))
       dataQuietLeaf TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
       TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
       TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
       TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
+=======
+          TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds))
+      dataQuietLeaf TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
+      TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
+      TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+      TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
+>>>>>>> db255aed1b
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
@@ -1868,7 +1880,11 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
         TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
         TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+<<<<<<< HEAD
         TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds)
+=======
+        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds)
+>>>>>>> db255aed1b
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf)
       closeGoInputs matchedArriveRecords)
     hp4Hz
