@@ -5373,6 +5373,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           TcpLayerTopRowReads.allStates
           (TcpLayerTopRowReads.mem_allStates _) ?_
         reads_rest
+        case fast_recover_lt_ru =>
+          sorry
         case iss_guard =>
           -- the release clears the hold and puts the marker at the data end
           refine TcpLayerTopRowReads.issGuard_of_marker g_ecn_hold ?_
