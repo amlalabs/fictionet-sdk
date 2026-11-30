@@ -409,6 +409,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         owed_sync := fun _ r hr => by rw [hinc_proto] at hr; cases hr
         receive_mss_ok := fun _ => hr'_rmss_ok
         path_room := fun _ he => by rw [hinc_proto] at he; cases he
+        early_fin_below_edge := fun _ _ => Or.inl
+          (TcpLayerTopCloseArriveSpec.open_active_no_early_fin _ _ _ _ _ _ _ _ hoa)
         syn_unacked_fin_sent := fun _ _ h => by rw [hr'_st] at h; rcases h with h | h <;> cases h
         syn_unacked_no_text := fun _ _ h => by rw [hr'_st] at h; cases h
         syn_ack_peer_sync := fun _ hst => by rw [hr'_st] at hst; rcases hst with h | h <;> cases h

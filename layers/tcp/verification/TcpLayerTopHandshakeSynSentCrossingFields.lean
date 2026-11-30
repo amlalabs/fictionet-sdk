@@ -784,6 +784,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hrnext : row'.recv.next.val = row'.recv.irs.val + 1)
     (hurg : row'.recv.urgent = row'.recv.next)
     (hrfin : row'.recv.fin = false) (hkf : keptPeerFin row' = none)
+    (hefar : row'.recv_cold.early_fin = seq.FAR)
     (hlen0 : row'.recv_buffer.len = 0#usize) (hearly : row'.early.len = 0#usize)
     (hsig : row'.recv_cold.urgent_signaled = false)
     (hunack : row'.recv.unacknowledged = 0#u8) (hackt : row'.timers.ack = seq.FAR)
@@ -837,7 +838,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -897,6 +898,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
         · split at h
           · cases h
           · simp at h)) hoffer
+  · exact fun _ _ => Or.inl hefar
 
 end
 

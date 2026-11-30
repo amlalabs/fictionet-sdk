@@ -170,6 +170,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rcases he with he | rfl
         · exact hm.path_room e he t n hpm
         · rcases hpm with h | h <;> cases h
+      early_fin_below_edge := fun _ hrf => by
+        simpa only [hrecv, hrcold, hstate] using hm.early_fin_below_edge hft (hrecv ▸ hrf)
       syn_unacked_fin_sent := fun hft' huna hfw => by
         rw [hsend]
         exact hm.syn_unacked_fin_sent (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hfw)

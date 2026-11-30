@@ -1134,7 +1134,7 @@ theorem synRecv_go_kept_none {M Rw Ow : Type}
   have hruns' := hruns
   rw [hmin] at hruns'
   have hfl : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  obtain ⟨c6', hrun6, -, hnk6⟩ :=
+  obtain ⟨c6', hrun6, -, hnk6, -⟩ :=
     TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame (bufLaw laws) (runsLaw laws)
       c5 sg bytes (by rw [h5st]; exact h2) (by rw [h5recv]; exact hrfin)
       (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
@@ -1523,6 +1523,7 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hefe : c.recv_cold.early_fin = seq.FAR ∨ c.recv_cold.early_fin.val < c.recv.edge.val)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1531,7 +1532,8 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   have hst : c.state = .SynReceived := state
   obtain ⟨-, -, -, -, -, -, -, -, -, -, ⟨h2, cms2⟩, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
@@ -1565,7 +1567,7 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     have hruns' := hruns
     rw [hmin] at hruns'
     have hfl : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-    obtain ⟨c6', hrun6, -, hnk6⟩ :=
+    obtain ⟨c6', hrun6, -, hnk6, mark6⟩ :=
       TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame (bufLaw laws) (runsLaw laws)
         c5 sg bytes (by rw [h5st]; exact h2) (by rw [h5recv]; exact hrfin)
         (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
@@ -1580,9 +1582,17 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
         ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
       rw [h5recv, h5buf]; exact hroom
-    obtain ⟨-, -, -, b_runs, -, -, -, -, -, -, -, -, b_next_clear, -, -⟩ :=
+    obtain ⟨-, -, -, b_runs, -, -, b_edge6, -, -, -, -, -, b_next_clear, -, -⟩ :=
       TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws) post hroom5
-    refine ⟨?_, ?_⟩
+    have post6 := post
+    dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at post6
+    obtain ⟨heq6, -⟩ := post6
+    have hs6 : c6.state ≠ .SynSent := by
+      intro hh
+      have e : c6.state = c5.state := by rw [heq6]
+      rw [e, h5st] at hh
+      rcases h2 with h | h | h <;> rw [h] at hh <;> cases hh
+    refine ⟨?_, ?_, ?_⟩
     · change HasFourTuple c'.state → ∀ r ∈ boardOf ((runsLaw laws).view c'.early.rows) c'.early.len,
         c'.recv.next.val < r.1
       intro _
@@ -1597,8 +1607,18 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
         exact hnk6 ⟨lo, hi⟩
       rw [hnone] at hsome
       cases hsome
-  · obtain ⟨-, _, _, c5, c0, c6, -, -, -, -, -, -, h5recv, h5buf, -, -, -, -, _,
-      post, unheld, tail, final⟩ :=
+    · intro _ _
+      rw [hc']
+      change c6.recv_cold.early_fin = seq.FAR ∨
+        (c6.state ≠ .SynSent ∧ c6.recv_cold.early_fin.val < c6.recv.edge.val)
+      rcases mark6 with m | m
+      · rw [m, h5fin]
+        rcases hefe with h | h
+        · exact Or.inl h
+        · exact Or.inr ⟨hs6, by rw [b_edge6, h5recv]; exact h⟩
+      · exact Or.inl m
+  · obtain ⟨-, _, _, c5, c0, c6, -, -, -, -, -, h5st, h5recv, h5buf, -, h5fin, -, -, _,
+      post, ⟨unheld, mark0⟩, tail, final⟩ :=
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
         hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv cms2
@@ -1610,8 +1630,47 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
         ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
       rw [h5buf, h5recv]
       exact hroom
-    obtain ⟨-, -, -, runs, -, -, -, -, -, -, -, -, nextClear, -, -⟩ :=
+    obtain ⟨-, -, -, runs, -, -, b_edge0, -, -, -, -, -, nextClear, -, -⟩ :=
       TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws) post room5
+    have post0 := post
+    dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at post0
+    obtain ⟨heq0, -⟩ := post0
+    have hs0 : c0.state ≠ .SynSent := by
+      intro hh
+      have e : c0.state = c5.state := by rw [heq0]
+      rw [e, h5st] at hh
+      rcases h2 with h | h | h <;> rw [h] at hh <;> cases hh
+    have field0 : c0.recv_cold.early_fin = seq.FAR ∨
+        (c0.state ≠ .SynSent ∧ c0.recv_cold.early_fin.val < c5.recv.edge.val) := by
+      rcases mark0 with m | m
+      · rw [m, h5fin]
+        rcases hefe with h | h
+        · exact Or.inl h
+        · exact Or.inr ⟨hs0, by rw [h5recv]; exact h⟩
+      · exact Or.inl m
+    have efield : c6.recv.fin = false → c6.recv_cold.early_fin = seq.FAR ∨
+        (c6.state ≠ .SynSent ∧ c6.recv_cold.early_fin.val < c6.recv.edge.val) := by
+      intro hrf6
+      rcases tail with ⟨_, _, _, _, _, _, _, took, _, _⟩ | ⟨_, _, shape⟩ | ⟨_, _, held⟩
+      · rw [took] at hrf6; cases hrf6
+      · rw [shape]
+        change c0.recv_cold.early_fin = seq.FAR ∨
+          (c0.state ≠ .SynSent ∧ c0.recv_cold.early_fin.val < c0.recv.edge.val)
+        rw [b_edge0]; exact field0
+      · obtain ⟨ao, -, hb⟩ := held
+        rcases hb with ⟨same, _⟩ | ⟨_, below, _idx, _run, _, _, _, _, cut | drop⟩
+        · rw [same]
+          change c0.recv_cold.early_fin = seq.FAR ∨
+            (c0.state ≠ .SynSent ∧ c0.recv_cold.early_fin.val < c0.recv.edge.val)
+          rw [b_edge0]; exact field0
+        · obtain ⟨-, fin, tbl, n, finv, -, -, ceq⟩ := cut
+          rw [ceq]
+          refine Or.inr ⟨hs0, ?_⟩
+          change fin.val < c0.recv.edge.val
+          rw [finv, b_edge0]; exact below
+        · obtain ⟨-, mask, -, ceq⟩ := drop
+          rw [ceq]
+          exact Or.inl rfl
     have lower := TcpLayerTopDataEarlyAbove.above_of_runs runs nextClear
     have fields : (∀ r ∈ boardOf ((runsLaw laws).view c6.early.rows) c6.early.len,
         c6.recv.next.val < r.1) ∧
@@ -1638,13 +1697,16 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           (runsLaw laws) held runs.len_le lower unheld
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, ?_, ?_⟩
     · intro _
       rw [hc']
       exact fields.1
     · intro _ active
       rw [hc'] at active ⊢
       exact fields.2 active
+    · intro _ hrf
+      rw [hc'] at hrf ⊢
+      exact efield hrf
 
 #print axioms synRecv_go_early_fields
 
@@ -3952,9 +4014,10 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hseg.window) hes
     hsnd hrcv hwire
   have hsr := synRecv_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) k hm hes
-  obtain ⟨hearlyA, hkept⟩ := synRecv_go_early_fields (l' := l ++ r) (nm' := nm)
+  obtain ⟨hearlyA, hkept, hefin⟩ := synRecv_go_early_fields (l' := l ++ r) (nm' := nm)
     (inc' := procInc inc (.received x m :: es)) state wf hlo hwnd hruns hroom hnot hseg hrst hsyn
-    hack hverd hrfin hnoKept hbytes hgo hrun
+    hack hverd hrfin hnoKept
+    ((hm.early_fin_below_edge (by rw [hst]; trivial) hrfin).imp id And.right) hbytes hgo hrun
   have hts := synRecv_go_ts_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm env hlo hwnd hruns
     hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact htsv hinv hinw
     hxt hes
@@ -4039,6 +4102,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | receive_mss_ok => exact logf.receive_mss_ok
   | path_room => exact logf.path_room
   | syn_unacked_no_text => exact logf.syn_unacked_no_text
+  | early_fin_below_edge => exact hefin
   | syn_unacked_fin_sent => exact logf.syn_unacked_fin_sent
   | syn_ack_peer_sync => exact logf.syn_ack_peer_sync
   | ecn_setup_syn_ack => exact logf.ecn_setup_syn_ack

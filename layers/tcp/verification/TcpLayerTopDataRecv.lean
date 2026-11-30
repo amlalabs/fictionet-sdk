@@ -832,6 +832,9 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 · exact Or.inr (Or.inr ⟨syn.1, by rw [hr_send]; exact syn.2⟩)
               receive_mss_ok := fun hft => by rw [hr_agreed]; exact hmatch0.receive_mss_ok (hr_state ▸ hft)
               path_room := by rw [hproto_eq]; exact hmatch0.path_room
+              early_fin_below_edge := fun hft hrf => by
+                simpa only [hr_rfin, hr_redge, marker, hr_state] using
+                  hmatch0.early_fin_below_edge (hr_state ▸ hft) (hr_rfin ▸ hrf)
               syn_unacked_fin_sent := fun hft una state => by
                 rw [hr_send]; exact hmatch0.syn_unacked_fin_sent (hr_state ▸ hft) (hr_send ▸ una) (hr_state ▸ state)
               syn_unacked_no_text := fun hft una state => by

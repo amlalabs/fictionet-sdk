@@ -1192,6 +1192,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               receive_mss_ok := fun hft' => by
                 rw [hr_agreed]
                 exact hmatch0.receive_mss_ok (hr_state ▸ hft')
+              early_fin_below_edge := fun _ hrf => by
+                simpa only [hr_recv, hr_rcold, hr_state] using
+                  hmatch0.early_fin_below_edge hft (hr_recv ▸ hrf)
               syn_unacked_fin_sent := fun _ _ hfw => by
                 have hfw0 : row0.incarnation.state = .FinWait1 ∨ row0.incarnation.state = .Closing := by
                   change row.state = .FinWait1 ∨ row.state = .Closing

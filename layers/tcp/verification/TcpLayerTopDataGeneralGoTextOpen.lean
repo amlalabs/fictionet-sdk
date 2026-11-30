@@ -94,7 +94,7 @@ theorem text_open_accept {B E : Type}
     RecvEarlyAt lwB lwE c6 a (p ++ [.received x]) ∧
     ArriveTextOpenPost lwB lwE c c6 sg bytes := by
   -- The Rust run.
-  obtain ⟨c', hc', hpost, hnoKeptOut⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes hstate hfin0
+  obtain ⟨c', hc', hpost, hnoKeptOut, -⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes hstate hfin0
     hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes hnoKept
   rw [hrun] at hc'
   obtain rfl := TcpLayerArrive.ok_inj hc'

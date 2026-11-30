@@ -404,7 +404,7 @@ theorem open_tail_shape_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       arrive.Conn.arrive_text iR iM eR eM c5 (finFree sg) bytes = ok c0 ∧
       ArriveTextOpenPost lwB lwE c5 c0 (finFree sg) bytes ∧
-      ¬ TcpLayerArrive.KeptFin c0 ∧
+      (¬ TcpLayerArrive.KeptFin c0 ∧ TcpLayerTopDataProcText.MarkerKept c5 c0) ∧
       ((∃ x, arrive.Conn.arrive_fin iR iM eR eM x = ok c6 ∧
           x.recv.next.val = TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ∧
           x.recv.next.val < c5.recv.edge.val ∧
@@ -445,7 +445,7 @@ theorem open_tail_shape_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       c5.recv_cold.early_fin.val < c5.recv.edge.val) ↔
       (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧ c.recv_cold.early_fin.val < c.recv.edge.val)
     rw [a7, a10]
-  obtain ⟨c0, c6', h0run, hpost0, hnk0, h6run, hcase⟩ :=
+  obtain ⟨c0, c6', h0run, hpost0, ⟨hnk0, mark0⟩, h6run, hcase⟩ :=
     TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c5 sg bytes
       (by rw [a6]; exact h2st) (by rw [a7]; exact hrfin) (by rw [← hfl]; exact hfin)
       (by rw [← hfl]; exact hsyn) hcms5 (by rw [a8]; exact hwf) (by rw [a9, a7]; exact hruns)
@@ -454,7 +454,7 @@ theorem open_tail_shape_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       (fun h => hnoKept (keptIff.mp h))
   obtain rfl := TcpLayerArrive.ok_inj (h6run.symm.trans a11)
   exact ⟨hreply, c3, c4, c5, c0, _, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, hcms5, a11, h0run,
-    hpost0, hnk0, hcase, a13⟩
+    hpost0, ⟨hnk0, mark0⟩, hcase, a13⟩
 
 #print axioms open_tail_shape_fin
 
