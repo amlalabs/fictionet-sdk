@@ -232,8 +232,10 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     · show ended (inc.proto ++ [Event.received x]) = false ∧
         awaitingRstClose (inc.proto ++ [Event.received x]) = false ∧
         pendingAbort inc.agreed (inc.proto ++ [Event.received x]) = false ∧
-        lastAck inc.agreed (inc.proto ++ [Event.received x]) = false
-      refine ⟨?_, ?_, TcpLayerTopHandshakePreEstRxTrace.pendingAbort_snoc_rx _ _ _, hla⟩
+        (lastAck inc.agreed (inc.proto ++ [Event.received x]) = true →
+          ourFinAcked inc.agreed (inc.proto ++ [Event.received x]) = false)
+      refine ⟨?_, ?_, TcpLayerTopHandshakePreEstRxTrace.pendingAbort_snoc_rx _ _ _,
+        fun h => by rw [hla] at h; cases h⟩
       · rw [TcpLayerTopHandshakePreEstRxTrace.ended_snoc_rx, hm.not_ended]; simp [hact]
       · rw [TcpLayerTopHandshakePreEstRxTrace.awaitingRstClose_snoc_rx, hact]; rfl
     · rw [hxseg, hseg.flags, ← ece_bit]
