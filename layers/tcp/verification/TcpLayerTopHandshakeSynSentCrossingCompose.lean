@@ -336,6 +336,71 @@ theorem crossing_more_native {B E : Type}
 
 #print axioms crossing_more_native
 
+/-- **The crossing row's send shift**: scaling is on only with the crossing `<SYN>`'s Window
+Scale option, and the send shift is that option clamped to 14 (`agree`, RFC 7323
+sections 2.2, 2.3). -/
+theorem crossing_shift_native {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14)
+    (hst : row.incarnation.state = .SynSent) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    after.incarnation.agreed.scaling = .On →
+      ∃ sh : U8, ws = some sh ∧ after.incarnation.agreed.send_shift.val = min sh.val 14 := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
+      positive hshift
+  rw [harr] at harr'
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
+  obtain ⟨c1', hh, h1st, -⟩ :=
+    TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM
+      { ({ row with now := clock } : conn.Conn B E) with owes := true } clock
+  rw [hheard] at hh
+  obtain rfl := ok_inj hh
+  obtain ⟨ours, smss, cg, mask', -, -, -, hc2, -⟩ :=
+    TcpLayerTopHandshakeSynSentEstFacts.agree_synSent_shape bR bM eR eM _ mss ws seg.stamps sack_perm
+      shift _ _ (by show c1.incarnation.state = _; rw [h1st]; exact hst) rfl hagree
+  have hagr : ∀ (p : Prop) [Decidable p] (a : conn.Agreed),
+      (if p then ({ a with ecn := .On } : conn.Agreed) else a).scaling = a.scaling ∧
+      (if p then ({ a with ecn := .On } : conn.Agreed) else a).send_shift = a.send_shift := by
+    intro p _ a
+    by_cases hp : p <;> simp [hp]
+  obtain ⟨asc, ass⟩ := hagr
+    (TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true) c2.incarnation.agreed
+  intro hon
+  change (if _ then _ else _ : conn.Agreed).scaling = _ at hon
+  rw [asc, hc2] at hon
+  show ∃ sh : U8, ws = some sh ∧
+    (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true then
+      ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else c2.incarnation.agreed).send_shift.val =
+      min sh.val 14
+  rw [ass, hc2]
+  cases hw : ws with
+  | none => simp [hw, TcpLayerTopHandshakeSynSentEstFacts.agreeWs] at hon
+  | some sh =>
+    refine ⟨sh, rfl, ?_⟩
+    show (TcpLayerTopHandshakeSynSentEstFacts.agreeWs (some sh) shift).1.val = _
+    unfold TcpLayerTopHandshakeSynSentEstFacts.agreeWs
+    dsimp only
+    split
+    · rename_i hgt
+      have : (14 : Nat) < sh.val := hgt
+      have h14 : (14#u8 : U8).val = 14 := rfl
+      rw [h14]; omega
+    · rename_i hle
+      have : ¬ (14 : Nat) < sh.val := hle
+      omega
+
 /-- **The crossing row's SMSS is positive**: it is the send MSS `v ≠ 0`
 (`crossing_congestion_opened`, `crossing_more_native`, `send_mss_for_val`). -/
 theorem crossing_mssPos {B E : Type}
@@ -690,7 +755,7 @@ theorem crossingRowOk_of
       a' (entries inc.log) x := by
     rw [hx]
     simp [ChallengeArrivalOk, crossingRx]
-  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn
+  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fx.bytes_zero)
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m traceOld matched.no_pending_obl noPeer
     (Or.inl phaseEq)
@@ -840,6 +905,30 @@ theorem crossingRowOk_of
         cases hv : x.seg.tsValues with
         | nil => rw [hv] at hts; cases hts
         | cons _ _ => rfl
+  have hshiftX : after.agreed.scaling = .On →
+      ∃ sc ∈ x.seg.wsValues, after.agreed.send_shift.val = effectiveShift sc := by
+    intro hon
+    obtain ⟨sh, hsh, hval⟩ := crossing_shift_native
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row clock decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
+      positive shiftBound state after harr hon
+    have hw : decoded.options.window_scale.map (·.val) = x.seg.wsValues.head? := optionsRep.ws
+    rw [hsh] at hw
+    cases hvs : x.seg.wsValues with
+    | nil => rw [hvs] at hw; cases hw
+    | cons h t =>
+      rw [hvs] at hw
+      simp only [Option.map_some, List.head?_cons, Option.some.injEq] at hw
+      refine ⟨h, List.mem_cons_self, ?_⟩
+      show after.incarnation.agreed.send_shift.val = _
+      rw [hval, ← hw]
+      rfl
+  have htsX : after.agreed.stamps = .On → x.seg.tsValues ≠ [] := by
+    intro hon
+    have h := (hstamps hon).2
+    intro hv; rw [hv] at h; cases h
   -- The five sync fields.
   let es : List (CallsEv Msg) :=
     [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]
@@ -899,7 +988,7 @@ theorem crossingRowOk_of
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans fx.urgent_clear) (unackN.trans fx.unacked_zero) (ackTimerAfter.trans fx.ack_far)
     hrxAck.1 hrxAck.2 rtAfter hrtt rmssN (hopen.trans openedActive) (htw.trans fromTw) hecn
-    hscale hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps
+    hscale hshiftX htsX hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps
     (sameOf .offerTs (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state

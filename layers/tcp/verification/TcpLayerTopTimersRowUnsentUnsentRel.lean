@@ -81,7 +81,7 @@ structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
     (∀ cap, (tcpLocalConfigOf config.receive_bytes key).maxSndWndCap = some cap →
       (TcpProtoSpec.sndState inc.agreed (inc.proto ++ [.sent tx])).maxWnd ≤ cap ∧
         cap ≤ 65535 * 2 ^ TcpProtoSpec.maxShift) ∧
-    ((TcpProtoSpec.txs (inc.proto ++ [.sent tx])).any
+    (inc.agreed.tsOk = true → (TcpProtoSpec.txs (inc.proto ++ [.sent tx])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TcpProtoSpec.TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
         (TcpProtoSpec.bytesSent (inc.proto ++ [.sent tx])) TcpProtoSpec.mslMs) ∧

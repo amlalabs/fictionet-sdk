@@ -121,7 +121,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, s83, s84, _, _, hnoack, _, _, hsh1, hsh2, hka, hut, _, _, _,
-    _, _, _, _, _, _, _, _, savedEnds, savedWf⟩ := hsv'
+    _, _, _, _, _, _, _, _, savedEnds, savedWf, _⟩ := hsv'
   obtain ⟨at', hfin, _, _⟩ := s15
   obtain ⟨hrt, hpe, hid0, hutR, htwe, hidle, hwake⟩ :=
     restoredRow_timers saved mask hsv y my hlast hnoProbe

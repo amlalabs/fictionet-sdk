@@ -38,7 +38,8 @@ variable {B E : Type}
 
 /-- What a plan on a zero-window row may send: a segment with text carries one
 octet at SND.NXT, planned once the persist timer has run out or, as the
-retransmission timer's probe (`plan_first`), with SND.NXT = SND.UNA. -/
+retransmission timer's probe (`plan_first`), with SND.NXT = SND.UNA. A persist probe goes only
+with SND.MAX = SND.UNA. -/
 def ZeroWinOk (row : conn.Conn B E) (p : output.Planned) : Prop :=
   ∀ pl, p = output.Planned.Segment pl → 0 < pl.text.val →
     pl.text.val = 1 ∧ pl.seq = row.incarnation.send.next ∧
@@ -396,8 +397,9 @@ theorem plan_new_text_zero {r0 : conn.Conn B E} {u text : U64} {p : output.Plann
         exact (zero_val_absurd hf0 hgt).elim
       · rw [← ok_inj h] at hpl
         cases hpl
-        exact ⟨rfl, rfl, Or.inl ⟨by rw [hb, hbt], by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.2⟩⟩
+        refine ⟨rfl, rfl, Or.inl ⟨by rw [hb, hbt], ?_⟩⟩
+        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc
+        exact hc.1.1.2
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -581,8 +583,9 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
             exact (zero_val_absurd hf0 hgt).elim
           · rw [← ok_inj h] at hpl
             cases hpl
-            exact ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], by
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.1.2⟩⟩
+            refine ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], ?_⟩⟩
+            simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc
+            exact hc.1.1.1.2
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -622,8 +625,9 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
           exact (zero_val_absurd hf0 hgt).elim
         · rw [← ok_inj h] at hpl
           cases hpl
-          exact ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], by
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.1.2⟩⟩
+          refine ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], ?_⟩⟩
+          simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc
+          exact hc.1.1.1.2
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         split at h
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -839,12 +843,34 @@ theorem plan_zero_window_probe (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn 
     ∀ pl, p = output.Planned.Segment pl → 0 < pl.text.val →
       pl.text.val = 1 ∧ pl.seq = row.incarnation.send.una := by
   intro pl hpl hpos
-  obtain ⟨h1, h2, ⟨_, h3⟩ | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
-  · refine ⟨h1, h2.trans (UScalar.eq_of_val_eq ?_)⟩
-    have := congrArg UScalar.val h3
-    omega
+  obtain ⟨h1, h2, ⟨h3, -⟩ | h3⟩ := plan_zero_window lwE h hlen hw hun pl hpl hpos
+  · obtain ⟨r, hr, hriff⟩ := TcpLayerTopTimersPlan.reached_exists row.incarnation.timers.persist row.now
+    rw [h3] at hr
+    have hreach := hriff.mp (ok_inj hr).symm
+    exact ⟨h1, h2.trans (hrewound hreach.1)⟩
   · exact ⟨h1, h2.trans h3⟩
 
 #print axioms plan_zero_window_probe
+
+/-- **The zero-window probe at SND.UNA, from the planner alone.** On a row whose send window is
+zero, with SND.UNA <= SND.NXT <= SND.MAX, every text segment `output.Conn.plan` returns is one
+octet at SND.UNA: a persist probe goes only with SND.MAX = SND.UNA, and the retransmission
+timer's probe with SND.NXT = SND.UNA (RFC 9293 section 3.8.6.1). -/
+theorem plan_zero_window_una (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
+    {pl : output.Plan}
+    (h : output.Conn.plan iR iM eR eM row = ok (.Segment pl))
+    (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
+    (hw : row.incarnation.send.window.val = 0)
+    (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (hpos : 0 < pl.text.val) :
+    pl.text.val = 1 ∧ pl.seq = row.incarnation.send.una := by
+  obtain ⟨h1, h2, ⟨-, hmu⟩ | h3⟩ := plan_zero_window lwE h hlen hw hun pl rfl hpos
+  · refine ⟨h1, h2.trans (UScalar.eq_of_val_eq ?_)⟩
+    have := congrArg UScalar.val hmu
+    omega
+  · exact ⟨h1, h2.trans h3⟩
+
+#print axioms plan_zero_window_una
 
 end TcpLayerTopTimersPlanZeroWindow

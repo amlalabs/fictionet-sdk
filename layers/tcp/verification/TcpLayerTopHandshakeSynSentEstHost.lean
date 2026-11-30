@@ -51,6 +51,9 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hps : peerSyn (proj tr) = none)
+    (hclk : a'.tsOk = true →
+      (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs)
     (hph : phase a (proj tr) = .synSent)
     (hended : ended (proj tr) = false)
     (hawait : awaitingRstClose (proj tr) = false)
@@ -109,7 +112,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
   obtain ⟨htr', hno'⟩ :=
     TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none cfgOf secret net
-      tolPpm cfg a a' reopened htr hno hps
+      tolPpm cfg a a' reopened htr hno hps hclk
   have hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a' (proj tr ++ [.received x]) :=
     TcpLayerTopHandshakePreEstRxTrace.validTraceUntimed_snoc_rx cfgOf secret net tolPpm a'
       (proj tr) x htr'.2.2.2.2.1 (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj ht)
@@ -163,6 +166,10 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       (toHostLog (l ++ TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [synAckInc inc a' x m rtt cg urg])) := by
   have hsw := TcpLayerTopHandshakeHostReadsSwap.hostReads_agreed_swap a' hR hnm hcs hstart hnp
+    (fun net hnet => by
+      obtain ⟨-, -, -, -, ⟨-, -, -, -, -, -, -, h8, -⟩, -⟩ := htr net hnet
+      rw [TcpLayerTopDataRfc.proj_append] at h8
+      exact TcpLayerTopHandshakeSynSentAgreed.tsClockClause_append _ _ h8)
   have hcsn : TcpLayerTopHandshakeHostReadsSwap.swapCs cs nm init inc a' nm =
       init ++ [{ inc with agreed := a' }] := by
     unfold TcpLayerTopHandshakeHostReadsSwap.swapCs; simp

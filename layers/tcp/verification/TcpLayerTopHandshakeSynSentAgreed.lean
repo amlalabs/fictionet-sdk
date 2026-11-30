@@ -47,7 +47,10 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
     (h : NoProc (proj tr))
-    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (hclk : a'.tsOk = true →
+      (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
     h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
@@ -63,7 +66,7 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
         tsOkNow_noProc a hn, tsOkNow_noProc a' hn, sendMssNow_noProc .v4 a a' hn]
     simpa only [IcmpPathMtuOk, feedback] using h28.2 i t e found
   refine ⟨h1, h2, h3, h4,
-    validTraceUntimed_agreed cfgOf secret net tolPpm a a' h h5,
+    validTraceUntimed_agreed cfgOf secret net tolPpm a a' h h5 hclk,
     rttClearOk_agreed_noProc a a' cfg.rto h h6,
     retransmitTimingOk_agreed_noProc a a' cfg.rto h h7,
     timeoutResendOk_agreed_noProc a a' h h8,
@@ -162,11 +165,29 @@ theorem endpointTraceUntimed_agreed_of_peerSyn_none {Secret : Type}
     (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
     (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (HN : NoPendingEndpointObligations cfg a tr reopened)
-    (hps : peerSyn (proj tr) = none) :
+    (hps : peerSyn (proj tr) = none)
+    (hclk : a'.tsOk = true →
+      (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened ∧
       NoPendingEndpointObligations cfg a' tr reopened := by
   have h : NoProc (proj tr) := noProc_of_peerSyn_none H.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
-  exact ⟨endpointTraceUntimed_agreed_noProc cfgOf secret net tolPpm cfg a a' reopened h H,
+  exact ⟨endpointTraceUntimed_agreed_noProc cfgOf secret net tolPpm cfg a a' reopened h H hclk,
     noPendingEndpointObligations_agreed_noProc cfg a a' reopened h HN⟩
+
+/-- RFC 7323 section 5.4's clock clause of a log holds for each prefix: the prefix sends
+fewer segments and counts fewer octets (`tsClockOk_prefix`). -/
+theorem tsClockClause_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {a : Agreed} (p q : List Event)
+    (h : a.tsOk = true → (txs (p ++ q)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent (p ++ q)) mslMs) :
+    a.tsOk = true → (txs p).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent p) mslMs := by
+  intro hag hany
+  have hs : (txs p).Sublist (txs (p ++ q)) := by
+    unfold txs; rw [List.filterMap_append]; exact List.sublist_append_left _ _
+  rw [List.any_eq_true] at hany
+  obtain ⟨t, ht, hq⟩ := hany
+  exact TcpProtoSpec.Progress.tsClockOk_prefix p q (h hag (List.any_eq_true.2 ⟨t, hs.subset ht, hq⟩))
 
 end TcpLayerTopHandshakeSynSentAgreed

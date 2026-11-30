@@ -258,6 +258,9 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hps : peerSyn (proj tr) = none)
+    (hclk : a'.tsOk = true →
+      (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs)
     (hph : phase a (proj tr) = .synSent ∨ activeOpening tr = true)
     (hended : ended (proj tr) = false)
     (hawait : awaitingRstClose (proj tr) = false)
@@ -281,7 +284,7 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
     NoPendingEndpointObligations cfg a' (tr ++ [.received x m]) reopened := by
   have hnp : NoProc (proj tr) := noProc_of_peerSyn_none htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hps
   obtain ⟨htr', hno'⟩ :=
-    endpointTraceUntimed_agreed_of_peerSyn_none cfgOf secret net tolPpm cfg a a' reopened htr hno hps
+    endpointTraceUntimed_agreed_of_peerSyn_none cfgOf secret net tolPpm cfg a a' reopened htr hno hps hclk
   have hsnd : sndState a' (proj tr) = sndState a (proj tr) := sndState_agreed_noProc a' a _ hnp
   have hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a' (proj tr ++ [.received x]) :=
     validTraceUntimed_snoc_rx cfgOf secret net tolPpm a' (proj tr) x htr'.2.2.2.2.1

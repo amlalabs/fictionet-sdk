@@ -282,7 +282,8 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       (entries inc.log) x)
     (hag : AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted
       (inc.proto ++ [.received x]) a')
-    (hrecv : RecvOk net (tcpLocalConfigOf rb key) a' inc.proto x) :
+    (hrecv : RecvOk net (tcpLocalConfigOf rb key) a' inc.proto x)
+    (hzero : ∀ t, bytesSent inc.proto t = 0) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
       (Function.update cs nm
@@ -309,6 +310,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     · subst hnet; rfl
     · subst hnet; rfl
   obtain ⟨htr', -⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn
+    (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf rb) key a' _ rfl hzero)
     (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed a' (entries inc.log)
     inc.start.isReopened x m htr0 hno hps (hph.imp id And.left) hend hawait hpab hnab hflt ht
     hact hact_open hchallenge hinit
@@ -829,7 +831,8 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
     show te ≤ t
     rw [← callTime, clockAtMax]
     exact Nat.le_trans before (Nat.le_max_right _ _)
-  have readsAfter := crossing_hostReads (m := m) a' reads matched.in_names list pairNetwork
+  have readsAfter := crossing_hostReads (m := m)
+    (hzero := ((records at_ row slot).last inc last).2.1.syn_sent state |>.bytes_zero) a' reads matched.in_names list pairNetwork
     hostTimes noPeer (Or.inl phaseEq) matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
     matched.no_abort_call matched.no_pending_obl flightBound rfl rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])

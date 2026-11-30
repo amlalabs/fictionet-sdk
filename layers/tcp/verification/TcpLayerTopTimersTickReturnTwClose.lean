@@ -69,7 +69,7 @@ theorem saved_restore_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv M
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, sameEnds, restore⟩ := body
+    _, _, _, _, _, _, _, _, sameEnds, restore, _⟩ := body
   exact ⟨sameEnds, restore⟩
 
 /-- A restored incarnation retains the four-tuple of the row that saved it. -/
