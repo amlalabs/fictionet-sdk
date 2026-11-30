@@ -1198,11 +1198,15 @@ fn round13(mut s: Scenario) -> Scenario {
             let hold_ms = r.log(60_000, 240_000);
             c.peer.mode = Mode::Hold(hold_ms);
             send_now(c, r.log(100_000, big));
+            // At most 80 s lost in all, with a second at least between
+            // two losses: under R2's 100 s (RFC 9293 3.8.3), so a stack
+            // that gives up after R2 of nothing getting through is not
+            // made to (18001487, 18001585: 6 x 21-25 s, 3 ms apart).
             c.extra.lose = Some(Lose {
                 way: Some(Direction::Out),
                 after_us: r.log(10_000, 2_000_000) as i64,
-                len_us: r.log(1_000_000, 30_000_000) as i64,
-                gap_us: r.log(1, 20_000_000) as i64,
+                len_us: r.log(500_000, 10_000_000) as i64,
+                gap_us: r.log(1_000_000, 20_000_000) as i64,
                 count: r.range(3, 8) as u8,
             });
             finish_at = finish_at.max(open + hold_ms as i64 * 1000 + 5_000_000);
@@ -2782,6 +2786,10 @@ mod tests {
                     assert!(!s.linux);
                     let lose = c.extra.lose.expect("the probes lost");
                     assert!(lose.way == Some(Direction::Out) && lose.count >= 3);
+                    assert!(
+                        i64::from(lose.count) * lose.len_us <= 80_000_000
+                            && lose.gap_us >= 1_000_000
+                    );
                     n[4] += 1;
                 } else if c.extra.lose.is_some() && matches!(c.peer.mode, Mode::Idle(_)) {
                     assert!(c.tcp.keep_alive_ms.is_some());
