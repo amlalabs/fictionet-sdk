@@ -1119,7 +1119,9 @@ def HeldBelow {B E : Type}
     c.incarnation.send.iss.val ≤ c.incarnation.send.una.val →
     c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
     c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
-    c.incarnation.send.una.val ≤ pl.seq.val ∨
+    (c.incarnation.send.una.val ≤ pl.seq.val ∧
+      (c.incarnation.send.next.val ≤ pl.seq.val ∨ 0 < pl.text.val ∨
+        (pl.flags &&& arrive.FIN) ≠ 0#u8)) ∨
       (pl.seq.val + 1 = c.incarnation.send.next.val ∧
         c.incarnation.send.max = c.incarnation.send.una ∧
         pl.text.val = 0 ∧ pl.flags = arrive.ACK)) ∧
@@ -1449,7 +1451,7 @@ theorem plan_ack_held_below {B E : Type}
       obtain ⟨_, _, ho⟩ := bind_ok_inv ho
       split at ho
       · obtain rfl := Option.some.inj (ok_inj ho)
-        dsimp only; omega
+        dsimp only; exact ⟨by omega, Or.inl hnm⟩
       · cases ok_inj ho),
     fun _ => roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c p ho).1⟩
 
