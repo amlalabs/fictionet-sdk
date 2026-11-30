@@ -569,6 +569,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
 -- Phase 2 (data): other_go's ESTABLISHED SACK entry on an ACK of nothing new (otherGoEstSackEntryStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoSackEntry
+-- Phase 2 (data): other_go's ESTABLISHED advancing ACK with an ECN-Echo cut (otherGoEstAdvCutStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoEceCut
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
