@@ -1850,7 +1850,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
     (hnc : crossingSynAck inc.proto x = false)
     (htx_syn : tx.seg.header.flags.syn = false)
     (htx_data : tx.seg.data = [])
-    (huna_max : row.send.una = row.send.max) :
+    (huna_max : row.send.una = row.send.max)
+    (hnt : row.congestion.recovery ≠ .Timeout) :
     RowReads c (rstInc inc x m tx more) := by
   let inc2 := rstInc inc x m tx more
   have hst_eq : c.state = row.state := R.state.trans htw.symm
@@ -1880,6 +1881,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
   states_rest
   case fin_past_iss =>
     exact finPastIss_of_send old.fin_past_iss (fun f => hst_eq ▸ f) R.send
+  case timer_resend_cursor =>
+    exact timeoutResendCursor_of_not_timeout (fun t => hnt (by rw [← R.congestion]; exact t))
   case fast_una_le =>
     exact fastUnaLe_of_same old.fast_una_le hst_eq R.congestion (by rw [R.send])
   case cwnd_le_largest =>
@@ -1948,7 +1951,9 @@ theorem rowRecords_tw_noRoom
   ⟨rowRecovery_tw_noRoom old.1 old.2.1.tw_no_handoff htw R hest hhandoff hlast_send
       huna_max hu hnxt hx_ne htx_syn htx_data,
    rowReads_tw_noRoom old.2.1 htw R hprobes0 hhandoff hprobe_seen hprobe_ans hece
-      hchal_win hchal_cnt hx_ne hnc htx_syn htx_data huna_max,
+      hchal_win hchal_cnt hx_ne hnc htx_syn htx_data huna_max
+      (fun t => absurd ((old.1.resent_sync (TcpLayerTopRowReads.four_of_timeWait htw)).2.2.2.2 t)
+        (by rw [huna_max]; exact Nat.lt_irrefl _)),
    RowPathCong.of_idle (fun _ => R.state),
    RowSackCong.of_empty (by rw [R.sacked]; rfl) (fun _ => by
      show sackedBlocksSinceRto inc.agreed (entries (rstInc inc x m tx more).log) = []

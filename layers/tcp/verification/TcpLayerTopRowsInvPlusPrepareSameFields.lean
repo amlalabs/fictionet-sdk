@@ -96,7 +96,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrto : TcpLayerTopRowReads.RtoArmed r0 → TcpLayerTopRowReads.RtoArmed r1)
     (hhold : r0.ecn.timer_hold = false → r1.ecn.timer_hold = false := by exact id)
     (hsynTimers : TcpLayerTopRowReads.SynTimersQuiet r0 → TcpLayerTopRowReads.SynTimersQuiet r1 := by
-      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl)
+    (hresend : r1.incarnation.resend = r0.incarnation.resend ∨ r1.incarnation.resend = .No := by
+      first | exact Or.inl rfl | exact Or.inr rfl) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -142,10 +144,21 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       (by
         parts_by [hstate, hnow, hsend, hcong, hscold, hret, hrtt, hag, hkams, hpu, hrecv, hrcold,
           hpa, hopen, hftw, hlastAck, hoffer, hbuf])
-      [.ecnHold, .persist] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
+      [.ecnHold, .persist, .resend] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case timer_resend_cursor =>
+      intro f t
+      rw [hcong] at t
+      obtain ⟨noRes, cur⟩ := hrd0.timer_resend_cursor (hft.mp f) t
+      refine ⟨?_, fun lt => ?_⟩
+      · rcases hresend with e | e
+        · rw [e]; exact noRes
+        · exact e
+      · rw [hsend] at lt
+        rw [hsend, hscold]
+        exact cur lt
     case iss_guard =>
       intro st hu
       rw [hstate] at st

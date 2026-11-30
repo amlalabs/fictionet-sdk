@@ -375,6 +375,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       exact TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
         (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
         hsc_pl (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (fun _ _ _ => by rw [hSeatNowEq])
+    case timer_resend_cursor =>
+      have nt := hrec0.resent_sync.not_timeout four0 (Nat.le_of_eq (by rw [huna_max0]))
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by rw [hSeatNowEq]; exact nt)
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hSeatNowEq])
       -- a row whose SYN has not gone (SND.MAX = ISS) has sent no SYN,ACK

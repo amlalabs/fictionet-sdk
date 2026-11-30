@@ -220,6 +220,7 @@ private theorem rowRecords_open_deferred_backoff
   have hag_stamps : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hwf.agreed
   have hece1 : row1.ecn.ece_owed = row.ecn.ece_owed := by rw [hwf.ecn]
   have hReads1 : RowReads row1 inc' := by
+    have hres1 : row1.incarnation.resend = row.incarnation.resend := hwf.resend
     refine TcpLayerTopRowReads.RowReads.frame old.2.1
       ([.keepAliveFrom, .keepAliveOwed, .ecnState, .retransState, .timersRetransmit, .rtt, .ackOwed,
         .timersAck, .offerTs] ++ TcpLayerTopRowReads.unreadParts)
@@ -229,7 +230,7 @@ private theorem rowRecords_open_deferred_backoff
           hwf.send_buffer, hwf.probes_unanswered, hwf.last_ack_sent, hwf.settings,
           TcpLayerUser.connSynTimestampOffer])
       [.ecnHold, .reducedUntil, .persist]
-      (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1])
+      (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1, hres1])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
         rcases List.mem_cons.mp ho with rfl | ho

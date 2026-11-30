@@ -1443,6 +1443,7 @@ theorem selected_crossing_row_reads {B E : Type}
     (sent : row.send.iss.val < row.send.max.val)
     (old : TcpLayerTopRowReads.RowReads row inc)
     (maxEq : row.send.max.val = row.send.iss.val + 1)
+    (unaIss : row.send.una = row.send.iss)
     (notReopened : row.reopen.from_tw = false) (noProc : NoProc inc.proto)
     (noFin : ourFinSeq inc.proto = none)
     (oursInitial : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true)
@@ -1484,7 +1485,7 @@ theorem selected_crossing_row_reads {B E : Type}
     simp [Segment.isInitialSyn, show x.seg.header.flags.syn = true from syn, ack]
   have processed : x.d.action = .process := by rw [congrArg Rx.d hx]; rfl
   obtain ⟨after', nativeRun, st, -, -, -, nowRead, -, ackOwed, -, -, iss, una, maxRead,
-    -, -, -, -, _, _, irs, -⟩ :=
+    -, nextRead, -, -, _, _, irs, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet
@@ -1544,6 +1545,18 @@ theorem selected_crossing_row_reads {B E : Type}
   case fast_recover_lt_ru =>
     exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
+  case timer_resend_cursor =>
+    intro _ t
+    have resendKept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resend bR bM eR eM row
+      clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg
+      bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run
+    have oldT : row.congestion.recovery = .Timeout := by
+      rw [opened.2.1] at t
+      cases hr : row.incarnation.congestion.recovery <;> simp [hr] at t ⊢
+    refine ⟨by rw [resendKept]; exact (old.timer_resend_cursor four oldT).1, fun _ => ?_⟩
+    change after.incarnation.send.next.val ≤ max after.incarnation.send.una.val _
+    rw [nextRead, una]
+    exact Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val unaIss.symm)) (Nat.le_max_left _ _)
   case fast_una_le =>
     exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)

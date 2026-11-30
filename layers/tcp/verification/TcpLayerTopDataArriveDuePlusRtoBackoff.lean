@@ -313,7 +313,7 @@ theorem rowRecords_open_rto_backoff
         (hrecv_fin ▸ fin1) (hsame ▸ neFar1))
   have hReads1 : RowReads row1 afterInc := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 backoffChangedParts keptParts
-      [.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist]
+      [.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd]
       (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
@@ -332,6 +332,8 @@ theorem rowRecords_open_rto_backoff
               (by decide))
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case timer_resend_cursor =>
+      exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff hinv hbr hrun t
     case iss_guard =>
       -- the RTO clears the hold and puts the marker at SND.MAX
       exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1 (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
