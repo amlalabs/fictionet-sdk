@@ -632,6 +632,9 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     states_rest
     case fin_past_iss =>
       exact fun _ at' h => by rw [hsend1] at h ⊢; exact savedRec.fin_past_iss at' h
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by
+        rw [hcong1]; exact savedRec.resent.2.2.2)
     case fast_una_le =>
       intro _ fast
       rw [hcong1] at fast
