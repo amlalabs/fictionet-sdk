@@ -1837,8 +1837,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     owed_conn_replies := fun hne => by
       cases hin : rxInWin c arv.segment
       · exact Or.inl (goStep_slice_recv_tail_untaken hRows hslot hmatch0 env hrecv hseg hdisc hce
-          hrst hsyn hack hgo hrun hest.takesText
-          hest.kept hrfin hgeometry
+          hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry
           history hfin hverd hce_back hbytes hdata samp hsamp hin).1
       apply hready
       apply hDue.owed_conn_replies at_ c inc hact
