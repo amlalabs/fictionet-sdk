@@ -4516,11 +4516,10 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     · exact Or.inr (Or.inr (clockProgress far))
   · rw [sendRead] at outstanding
     rcases pathDue.unacked_retransmit_armed at_ row incPath oldActive outstanding with
-      armed | far | ⟨queued, ready⟩ | listen
+      armed | far | listen
     · exact Or.inl (by rw [timerRead]; exact armed)
     · exact Or.inr (Or.inl (clockProgress far))
-    · exact Or.inr (Or.inr (Or.inl ⟨by rw [sendRead]; exact queued, readyAfter ready⟩))
-    · exact Or.inr (Or.inr (Or.inr (by rw [rowShape]; exact listen)))
+    · exact Or.inr (Or.inr (by rw [rowShape]; exact listen))
   · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr sndRead] at read
     rw [rowShape] at hasData
     obtain ⟨persist, retransmit⟩ :=

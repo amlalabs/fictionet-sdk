@@ -165,7 +165,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
     (hretx : c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
-        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen)
+        c'.state = .Listen)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (hnpo : Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))

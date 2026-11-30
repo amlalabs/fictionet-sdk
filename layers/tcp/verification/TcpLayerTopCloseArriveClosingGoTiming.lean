@@ -738,12 +738,12 @@ theorem closeWait_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
     {clk clk' : U64}
     (hold : c.send.una.val < c.send.max.val →
       c.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c clk ∨
-        (c.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c) ∨ c.state = .Listen)
+        c.state = .Listen)
     (hprior : EcnHoldClock c clk) (hrto : c.rtt.rto.val ≤ 60000)
     (hclk : clk.val ≤ clk'.val) (hnow : c.now.val ≤ clk'.val)
     (hlt : c'.send.una.val < c'.send.max.val) :
     c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' clk' ∨
-      (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen := by
+      c'.state = .Listen := by
   have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inl hcw
   have hcwfin := TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin hcwfin
@@ -811,9 +811,7 @@ theorem closeWait_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
     · rcases hold hlt0 with h | h | h
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (h.of_frame (by rw [e_rtt]) e_hold hclk))
-      · rcases h with ⟨hf, hr⟩ | hl
-        · exact Or.inr (Or.inr (Or.inl ⟨by rw [k.fin]; exact hf, hready hr⟩))
-        · rw [hcw] at hl; cases hl
+      · rw [hcw] at h; cases h
     · rcases TcpLayerTopDataGeneralGo.rto_deadline_armed c with h | h
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (Or.inl (by rw [e_rtt]; omega)))
@@ -853,12 +851,12 @@ theorem closing_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
     {clk clk' : U64}
     (hold : c.send.una.val < c.send.max.val →
       c.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c clk ∨
-        (c.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c) ∨ c.state = .Listen)
+        c.state = .Listen)
     (hprior : EcnHoldClock c clk) (hrto : c.rtt.rto.val ≤ 60000)
     (hclk : clk.val ≤ clk'.val) (hnow : c.now.val ≤ clk'.val)
     (hlt : c'.send.una.val < c'.send.max.val) :
     c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' clk' ∨
-      (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') ∨ c'.state = .Listen := by
+      c'.state = .Listen := by
   have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inr hcl
   have hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at' := by
     intro hcw; rcases hcl with h | h <;> rw [h] at hcw <;> cases hcw
@@ -944,10 +942,7 @@ theorem closing_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
     · rcases hold hlt0 with h | h | h
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (h.of_frame (by rw [e_rtt]) e_hold hclk))
-      · rcases h with ⟨hf, -⟩ | hl
-        · refine Or.inr (Or.inr (Or.inl ⟨by rw [k_send, hkeep.2]; exact hf, Or.inl ?_⟩))
-          exact howes_fin (by rw [hkeep.2, hf]; nofun)
-        · rcases hcl with h0 | h0 <;> rw [h0] at hl <;> cases hl
+      · rcases hcl with h0 | h0 <;> rw [h0] at h <;> cases h
     · rcases TcpLayerTopDataGeneralGo.rto_deadline_armed c with h | h
       · exact Or.inl (by rw [hk]; exact h)
       · exact Or.inr (Or.inl (Or.inl (by rw [e_rtt]; omega)))
