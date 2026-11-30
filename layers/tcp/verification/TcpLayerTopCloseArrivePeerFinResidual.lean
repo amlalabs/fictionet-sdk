@@ -3558,7 +3558,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · exact (hrtx htw hlt).imp_right (fun h => h.imp_right Or.inl)
       zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl hreadyR, fun _ => Or.inl hreadyR⟩
       fin_queued_progress := fun _ => Or.inl hreadyR
-      fin_queued_ready := fun _ _ _ => hreadyR
+      fin_queued_ready := fun _ _ _ _ => hreadyR
       unsent_progress := fun _ _ _ _ => Or.inl hreadyR
       pending_reset_tracked := fun _ => howes'
       pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h

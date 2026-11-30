@@ -1055,7 +1055,7 @@ theorem changedDue_restore
     exact absurd hlt (Nat.lt_irrefl _)
   zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
   fin_queued_progress := fun _ _ => Or.inl (Or.inl owes)
-  fin_queued_ready := fun _ _ _ _ => Or.inl owes
+  fin_queued_ready := fun _ _ _ _ _ => Or.inl owes
   unsent_progress := fun _ _ _ _ _ => Or.inl (Or.inl owes)
   pending_reset_tracked := fun _ => owes
 

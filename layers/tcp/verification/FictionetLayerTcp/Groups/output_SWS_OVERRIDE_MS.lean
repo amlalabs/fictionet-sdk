@@ -56,7 +56,7 @@ def output.Conn.arm_persist
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if (self.incarnation.send.next != self.incarnation.send.una) ||
+  if (self.incarnation.send.max != self.incarnation.send.una) ||
     (self.incarnation.ecn.timer_hold && (self.incarnation.send.window !=
     0#u64))
   then
@@ -90,14 +90,9 @@ def output.Conn.arm_persist
               }
         }
     else
-      let b ← seq.reached self.incarnation.timers.persist now
-      if (self.incarnation.timers.persist = seq.FAR) || b
+      let due ← seq.reached self.incarnation.timers.persist now
+      if self.incarnation.ecn.timer_hold && due
       then
-        let i1 ←
-          output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self
-        let i2 ← lift (core.num.U64.saturating_add now i1)
         ok
           {
             self
@@ -106,9 +101,33 @@ def output.Conn.arm_persist
                 {
                   self.incarnation
                     with
-                    timers := { self.incarnation.timers with persist := i2 }
+                    timers :=
+                      {
+                        self.incarnation.timers
+                          with
+                          persist := self.incarnation.timers.retransmit
+                      }
                 }
           }
-      else ok self
+      else
+        if (self.incarnation.timers.persist = seq.FAR) || due
+        then
+          let i1 ←
+            output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self
+          let i2 ← lift (core.num.U64.saturating_add now i1)
+          ok
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      timers := { self.incarnation.timers with persist := i2 }
+                  }
+            }
+        else ok self
 
 end fictionet_layer_tcp

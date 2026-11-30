@@ -2791,12 +2791,12 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inl b)
         · exact Or.inr (Or.inr (Or.inl c))
         · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
-    · intro i r0 inc0 hact_i hfin huna hlen
+    · intro i r0 inc0 hact_i hfin huna hlen hfree
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
         exact hrow_rd_mono (hDue.fin_queued_ready at_ row inc hact0_at
-          (hsend ▸ hfin) (hsend ▸ huna) (hsendBuf ▸ hlen))
-      · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hlen
+          (hsend ▸ hfin) (hsend ▸ huna) (hsendBuf ▸ hlen) (hecn_hold ▸ hfree))
+      · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hlen hfree
     · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0

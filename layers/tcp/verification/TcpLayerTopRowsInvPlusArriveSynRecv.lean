@@ -2106,8 +2106,8 @@ theorem synRecv_nonProcess_step_plus
         fin_queued_progress := fun _ hfin =>
           (hDue.fin_queued_progress at_ row inc hact0 hfin).imp hrdy_mono (fun h2 => h2.imp id
             (fun h3 => h3.imp id (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))
-        fin_queued_ready := fun _ hfin huna hlen =>
-          hrdy_mono (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen)
+        fin_queued_ready := fun _ hfin huna hlen hfree =>
+          hrdy_mono (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree)
         unsent_progress := fun _ hft0 hnss hbuf heq =>
           (hDue.unsent_progress at_ row inc hact0 hft0 hnss hbuf heq).imp hrdy_mono (fun h2 => h2.imp id
             (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))
