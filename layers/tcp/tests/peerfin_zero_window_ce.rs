@@ -89,7 +89,8 @@ fn from_b(a: &mut Host, seq: u64, ack: u64, flags: u8, text: &[u8], ce: bool, no
     a.take_with_ce(&BA, &buf, Syns::Taken, ce, now);
 }
 
-/// ECN agreed, ESTABLISHED, nothing outstanding; returns the host, our ISS and RCV.NXT.
+/// ECN agreed, ESTABLISHED, nothing outstanding; returns the host, our ISS and RCV.NXT
+/// (lifted).
 fn established() -> (Host, u64, u64) {
     let mut a = host(7);
     let mut out = vec![0u8; 70000];
@@ -113,7 +114,8 @@ fn established() -> (Host, u64, u64) {
     assert_eq!(row.state, State::Established);
     assert_eq!(row.agreed.ecn, Ecn::On);
     assert!(!row.ecn.ece_owed);
-    (a, iss, PEER_ISS + 1)
+    let next = row.recv.next;
+    (a, iss, next)
 }
 
 #[test]
