@@ -564,6 +564,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoKeptJoinFw
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
 -- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
+-- Phase 2 (data): the SACK entry on text that reaches a retained FIN (keptReaction, same_ack_ecn_sync_loss_tail).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptEntry
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
 -- Phase 2 (data): the same text on FIN-WAIT-1 / FIN-WAIT-2 (kept_join_step_fw).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWait
