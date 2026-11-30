@@ -796,9 +796,10 @@ fn print_run(out: &world::Outcome, j: &Judged, p: Pairing) -> String {
                 || e.shift != [(None, None); 2]
                 || !e.renege_dropped.is_empty()
                 || e.time_wait_syn.is_some()
-                || !e.flood.is_empty())
+                || !e.flood.is_empty()
+                || e.carried != (0, 0))
         {
-            let _ = writeln!(s, "    round 11 middlebox {e:?}");
+            let _ = writeln!(s, "    round 11/12 middlebox {e:?}");
         }
     }
     if !j.notes.is_empty() {

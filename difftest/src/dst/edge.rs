@@ -10,7 +10,7 @@
 //! so it works on the first fragment of a packet too.
 
 use super::frames;
-use super::plan::{Renege, Scenario, Urgent, UrgentPointer, Wrap};
+use super::plan::{Carried, Carry, Renege, Scenario, Urgent, UrgentPointer, Wrap};
 use crate::link::Direction;
 use crate::wire::flag;
 
@@ -37,6 +37,9 @@ pub struct EdgeLog {
     /// The SYNs sent to the listener from other ports: (when, source
     /// port, sequence number).
     pub flood: Vec<(i64, u16, u32)>,
+    /// Round 12: segments delivered to the stack under test carried as
+    /// the connection's [`Carried`] says, and the frames that took.
+    pub carried: (u32, u32),
 }
 
 #[derive(Debug, Default)]
@@ -59,6 +62,8 @@ struct ConnEdge {
     urgent_max_end: [Option<u32>; 2],
     urgent_count: [u32; 2],
     renege_state: RenegeState,
+    carry: Option<Carried>,
+    carry_seen: u32,
     log: EdgeLog,
 }
 
@@ -66,6 +71,8 @@ struct ConnEdge {
 #[derive(Debug)]
 pub struct Edge {
     conns: Vec<ConnEdge>,
+    /// The next IP identification of a fragmented segment.
+    next_id: u32,
 }
 
 const fn index(d: Direction) -> usize {
@@ -197,9 +204,12 @@ impl Edge {
                     urgent_max_end: [None; 2],
                     urgent_count: [0; 2],
                     renege_state: RenegeState::default(),
+                    carry: c.extra.carry,
+                    carry_seen: 0,
                     log: EdgeLog::default(),
                 })
                 .collect(),
+            next_id: 0xc000,
         }
     }
 
@@ -418,6 +428,194 @@ impl Edge {
     }
 }
 
+/// The options area of an IPv6 Hop-by-Hop or Destination Options header,
+/// `len` octets (RFC 8200 4.2): unknown options of action "skip" (type
+/// 0x1e, RFC 4727's experimental type) where `unknown`, or where padding
+/// alone would run over 7 octets (Linux refuses longer runs of padding,
+/// `ip6_parse_tlv`, RFC 4942 2.1.9.5), then Pad1 or `PadN`.
+fn tlv_area(len: usize, unknown: bool) -> Vec<u8> {
+    let mut a = Vec::with_capacity(len);
+    while a.len() + 4 <= len && (len - a.len() > 7 || (unknown && a.is_empty())) {
+        a.extend_from_slice(&[0x1e, 2, 0, 0]);
+    }
+    match len - a.len() {
+        0 => {}
+        1 => a.push(0),
+        rest => {
+            a.push(1);
+            a.push((rest - 2) as u8);
+            a.extend(std::iter::repeat_n(0, rest - 2));
+        }
+    }
+    a
+}
+
+/// An IPv6 Hop-by-Hop or Destination Options header of 8 (`n` + 1) octets
+/// whose next header is `next`.
+fn options_header(next: u8, n: u8, unknown: bool) -> Vec<u8> {
+    let mut h = vec![next, n];
+    h.extend(tlv_area(8 * (usize::from(n) + 1) - 2, unknown));
+    h
+}
+
+/// The IPv6 fixed header of a packet from `p`'s addresses, with `next`
+/// and a payload of `len` octets.
+fn v6_fixed(p: &[u8], next: u8, len: usize) -> Vec<u8> {
+    let mut h = p[..40].to_vec();
+    h[4..6].copy_from_slice(&(len as u16).to_be_bytes());
+    h[6] = next;
+    h
+}
+
+/// An IPv6 Fragment header (RFC 8200 4.5).
+fn fragment_header(next: u8, offset: usize, more: bool, id: u32) -> [u8; 8] {
+    let field = ((offset / 8) as u16) << 3 | u16::from(more);
+    let f = field.to_be_bytes();
+    let i = id.to_be_bytes();
+    [next, 0, f[0], f[1], i[0], i[1], i[2], i[3]]
+}
+
+/// The IPv4 header of `p` with `opts` added (RFC 791 3.1), its lengths and
+/// checksum set.
+fn v4_with_options(p: &[u8], opts: &[u8]) -> Vec<u8> {
+    let ihl = usize::from(p[0] & 0xf) * 4;
+    let mut q = p[..20].to_vec();
+    q.extend_from_slice(opts);
+    q.extend_from_slice(&p[ihl..]);
+    q[0] = 0x40 | ((20 + opts.len()) / 4) as u8;
+    let total = q.len() as u16;
+    q[2..4].copy_from_slice(&total.to_be_bytes());
+    q[10..12].copy_from_slice(&[0, 0]);
+    let check = !(crate::wire::sum(0, &q[..20 + opts.len()]) as u16);
+    q[10..12].copy_from_slice(&check.to_be_bytes());
+    q
+}
+
+impl Edge {
+    /// Round 12: the frame the link delivers to the stack under test,
+    /// carried as its connection's [`Carried`] says (one frame or more).
+    #[allow(
+        clippy::too_many_lines,
+        clippy::many_single_char_names,
+        reason = "each carry in its order"
+    )]
+    pub fn carry_in(&mut self, frame: Vec<u8>) -> Vec<Vec<u8>> {
+        let Some((t, _)) = tcp_at(&frame) else {
+            return vec![frame];
+        };
+        let p = frames::ip_of(&frame);
+        let Some(v) = frames::view(p) else {
+            return vec![frame];
+        };
+        // Only a whole segment straight after the fixed header.
+        if v.fragment || (v.src.is_ipv6() && p[6] != 6) {
+            return vec![frame];
+        }
+        let sport = u16::from_be_bytes([frame[t], frame[t + 1]]);
+        let dport = u16::from_be_bytes([frame[t + 2], frame[t + 3]]);
+        let Some(k) = self.find(Direction::In, sport, dport) else {
+            return vec![frame];
+        };
+        let c = &mut self.conns[k];
+        let Some(how) = c.carry else {
+            return vec![frame];
+        };
+        c.carry_seen += 1;
+        if !(c.carry_seen - 1).is_multiple_of(u32::from(how.every.max(1))) {
+            return vec![frame];
+        }
+        let doff = usize::from(frame[t + 12] >> 4) * 4;
+        let eth = &frame[..frames::ETH];
+        let wrap = |packet: &[u8]| {
+            let mut f = eth.to_vec();
+            f.extend_from_slice(packet);
+            f
+        };
+        let v6 = v.src.is_ipv6();
+        let tcp: Vec<u8> = if v6 {
+            let len = usize::from(u16::from_be_bytes([p[4], p[5]]));
+            p[40..(40 + len).min(p.len())].to_vec()
+        } else {
+            let total = usize::from(u16::from_be_bytes([p[2], p[3]]));
+            p[v.header..total.min(p.len())].to_vec()
+        };
+        let id = self.next_id;
+        let packets: Vec<Vec<u8>> = match (how.carry, v6) {
+            (Carry::HopByHop(n), true) => {
+                let h = options_header(6, n, false);
+                let mut q = v6_fixed(p, 0, h.len() + tcp.len());
+                q.extend_from_slice(&h);
+                q.extend_from_slice(&tcp);
+                vec![q]
+            }
+            (Carry::DestOpts(n), true) => {
+                let h = options_header(6, n, true);
+                let mut q = v6_fixed(p, 60, h.len() + tcp.len());
+                q.extend_from_slice(&h);
+                q.extend_from_slice(&tcp);
+                vec![q]
+            }
+            (Carry::Atomic, true) => {
+                let mut q = v6_fixed(p, 44, 8 + tcp.len());
+                q.extend_from_slice(&fragment_header(6, 0, false, id));
+                q.extend_from_slice(&tcp);
+                vec![q]
+            }
+            (Carry::Chain(size), true) => {
+                // The first fragment holds every header through TCP's
+                // (RFC 8200 4.5, RFC 7112).
+                let size = usize::from(size).max(8 + doff).div_ceil(8) * 8;
+                let mut body = options_header(6, 0, true);
+                body.extend_from_slice(&tcp);
+                if body.len() <= size {
+                    return vec![frame];
+                }
+                let hbh = options_header(44, 0, false);
+                frames::cut(&body, size)
+                    .into_iter()
+                    .map(|piece| {
+                        let mut q = v6_fixed(p, 0, hbh.len() + 8 + piece.data.len());
+                        q.extend_from_slice(&hbh);
+                        q.extend_from_slice(&fragment_header(60, piece.offset, piece.more, id));
+                        q.extend_from_slice(&piece.data);
+                        q
+                    })
+                    .collect()
+            }
+            (Carry::Fragments(size, reversed), _) => {
+                let floor = if v6 { doff.div_ceil(8) * 8 } else { 8 };
+                let size = usize::from(size).max(floor) / 8 * 8;
+                if tcp.len() <= size {
+                    return vec![frame];
+                }
+                let mut q = frames::fragments(v.src, v.dst, 6, id, &frames::cut(&tcp, size));
+                if reversed {
+                    q.reverse();
+                }
+                q
+            }
+            (Carry::V4Options(n, record_route), false) => {
+                let len = 4 * usize::from(n.clamp(1, 10));
+                let mut opts = if record_route {
+                    let mut o = vec![7, (len - 1) as u8, 4];
+                    o.resize(len - 1, 0);
+                    o
+                } else {
+                    vec![1; len - 1]
+                };
+                opts.push(0);
+                vec![v4_with_options(p, &opts)]
+            }
+            _ => return vec![frame],
+        };
+        self.next_id = self.next_id.wrapping_add(1);
+        let c = &mut self.conns[k];
+        c.log.carried.0 += 1;
+        c.log.carried.1 += packets.len() as u32;
+        packets.iter().map(|q| wrap(q)).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,6 +642,149 @@ mod tests {
                 ok = (ok & 0xffff) + (ok >> 16);
             }
             assert_eq!(ok, 0xffff, "after patching at {at}");
+        }
+    }
+
+    /// The TCP octets of each carried packet sequence, put back together
+    /// as the receiver must (RFC 8200 4.5, RFC 791 3.2), with each header
+    /// checked: IPv4 checksum and lengths, IPv6 extension headers in units
+    /// of 8 octets, no padding run over 7 octets, the first IPv6 fragment
+    /// holding the TCP header.
+    #[allow(clippy::too_many_lines, reason = "each header's checks")]
+    fn reassembled(frames: &[Vec<u8>]) -> Vec<u8> {
+        let mut parts: Vec<(usize, Vec<u8>)> = Vec::new();
+        for f in frames {
+            let p = &f[frames::ETH..];
+            if p[0] >> 4 == 4 {
+                let ihl = usize::from(p[0] & 0xf) * 4;
+                let total = usize::from(u16::from_be_bytes([p[2], p[3]]));
+                assert_eq!(total, p.len());
+                let mut sum = crate::wire::sum(0, &p[..ihl]);
+                while sum > 0xffff {
+                    sum = (sum & 0xffff) + (sum >> 16);
+                }
+                assert_eq!(sum, 0xffff, "IPv4 header checksum");
+                let field = u16::from_be_bytes([p[6], p[7]]);
+                parts.push((usize::from(field & 0x1fff) * 8, p[ihl..].to_vec()));
+                continue;
+            }
+            assert_eq!(usize::from(u16::from_be_bytes([p[4], p[5]])) + 40, p.len());
+            let mut next = p[6];
+            let mut at = 40;
+            let mut offset = 0;
+            loop {
+                match next {
+                    0 | 60 => {
+                        let len = 8 * (usize::from(p[at + 1]) + 1);
+                        let mut run = 0;
+                        let mut i = at + 2;
+                        while i < at + len {
+                            match p[i] {
+                                0 => {
+                                    run += 1;
+                                    i += 1;
+                                }
+                                1 => {
+                                    run += usize::from(p[i + 1]) + 2;
+                                    i += usize::from(p[i + 1]) + 2;
+                                }
+                                t => {
+                                    assert_eq!(t & 0xc0, 0, "an unknown option is skipped");
+                                    run = 0;
+                                    i += usize::from(p[i + 1]) + 2;
+                                }
+                            }
+                            assert!(run <= 7, "padding run {run}");
+                        }
+                        assert_eq!(i, at + len);
+                        next = p[at];
+                        at += len;
+                    }
+                    44 => {
+                        let field = u16::from_be_bytes([p[at + 2], p[at + 3]]);
+                        offset = usize::from(field >> 3) * 8;
+                        next = p[at];
+                        at += 8;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            parts.push((offset, p[at..].to_vec()));
+            if offset == 0 && next == 60 {
+                // The Destination Options header and the TCP header are in
+                // the first fragment.
+                let len = 8 * (usize::from(p[at + 1]) + 1);
+                assert!(p.len() >= at + len + 20);
+            }
+        }
+        parts.sort_by_key(|x| x.0);
+        let mut out = Vec::new();
+        for (offset, data) in parts {
+            assert_eq!(offset, out.len(), "fragments meet");
+            out.extend_from_slice(&data);
+        }
+        out
+    }
+
+    #[test]
+    fn every_carry_delivers_the_same_segment() {
+        let seg = frames::Seg {
+            sport: 2,
+            dport: 1,
+            seq: 7,
+            ack: 9,
+            flags: flag::ACK,
+            window: 100,
+            payload: (0..1200).map(|i| i as u8).collect(),
+            ..frames::Seg::default()
+        };
+        for (src, dst) in [("10.0.0.2", "10.0.0.1"), ("fd00::2", "fd00::1")] {
+            let src: std::net::IpAddr = src.parse().unwrap();
+            let dst: std::net::IpAddr = dst.parse().unwrap();
+            let tcp = frames::tcp(src, dst, &seg);
+            let packet = frames::ip_packet(src, dst, 6, &tcp, frames::Ip4::default());
+            let frame = frames::ethernet([2; 6], [1; 6], &packet);
+            let v6 = src.is_ipv6();
+            let carries: Vec<Carry> = if v6 {
+                vec![
+                    Carry::HopByHop(0),
+                    Carry::HopByHop(3),
+                    Carry::DestOpts(0),
+                    Carry::DestOpts(3),
+                    Carry::Atomic,
+                    Carry::Chain(80),
+                    Carry::Chain(512),
+                    Carry::Fragments(64, false),
+                    Carry::Fragments(1024, true),
+                ]
+            } else {
+                vec![
+                    Carry::Fragments(8, false),
+                    Carry::Fragments(24, true),
+                    Carry::Fragments(1024, false),
+                    Carry::V4Options(1, false),
+                    Carry::V4Options(10, true),
+                ]
+            };
+            for carry in carries {
+                let mut s = crate::dst::plan::generate(1, 0);
+                s.conns.truncate(1);
+                s.conns[0].subject_port = 1;
+                s.conns[0].peer_port = 2;
+                s.conns[0].extra.carry = Some(Carried { carry, every: 1 });
+                let mut edge = Edge::new(&s);
+                let out = edge.carry_in(frame.clone());
+                let mut whole = reassembled(&out);
+                if matches!(carry, Carry::Chain(_)) {
+                    let len = 8 * (usize::from(whole[1]) + 1);
+                    whole.drain(..len);
+                }
+                assert_eq!(whole, tcp, "{carry:?}");
+                assert_eq!(edge.logs()[0].carried, (1, out.len() as u32), "{carry:?}");
+                let fragmented = matches!(carry, Carry::Chain(_) | Carry::Fragments(..));
+                assert_eq!(out.len() > 1, fragmented, "{carry:?}");
+            }
         }
     }
 }

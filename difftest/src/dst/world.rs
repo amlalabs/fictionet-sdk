@@ -1465,7 +1465,10 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         for (mut frame, shown) in link.due(Direction::In, now) {
             log_delivered(&mut out, now, Direction::In, &frame, shown);
             edge.inbound(Direction::In, &mut frame);
-            subject.receive(frame);
+            // Round 12: the network may carry it as more than one frame.
+            for f in edge.carry_in(frame) {
+                subject.receive(f);
+            }
         }
         let mut sent = Vec::new();
         subject.poll(now, &mut sent);

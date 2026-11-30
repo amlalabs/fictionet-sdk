@@ -47,6 +47,7 @@ impl Violation {
         !matches!(
             self.rule,
             "fin-ack-delay"
+                | "idle-restart-window"
                 | "mss-floor"
                 | "slow"
                 | "initial-window-unknown-smss"
@@ -208,7 +209,30 @@ struct Side {
     /// opens ends the zero-window probes; the resend at a lowered path MTU
     /// is no timer's).
     generation: u32,
+    /// When this side last sent data (new or again).
+    last_data_at: Option<i64>,
+    /// Round 12: the data sent after an idle time with nothing
+    /// outstanding, until an ACK of new data (RFC 5681 4.1).
+    idle_flight: Option<IdleFlight>,
 }
+
+/// The data a side sent after an idle time (RFC 5681 4.1 restart window).
+#[derive(Debug, Clone, Copy)]
+struct IdleFlight {
+    /// When the first segment went and how long the side had been idle.
+    start: i64,
+    idle_us: i64,
+    /// `Side::generation` then: an ACK of new data ends the flight.
+    generation: u32,
+    segments: u64,
+    octets: u64,
+    flagged: bool,
+}
+
+/// The idle time after which the restart window is judged: longer than
+/// any retransmission timeout of the draws' paths (RFC 6298 2.4's 1 s
+/// floor, with room for a path's variance).
+pub const IDLE_RESTART_US: i64 = 2_000_000;
 
 /// The rules' state over a run.
 #[derive(Default)]
@@ -618,6 +642,65 @@ impl Monitor {
             side.initial_flight
                 .push((now, new, side.initial_dupacks, from_first));
         }
+        // RFC 5681 4.1: "a TCP SHOULD set cwnd to no more than RW before
+        // beginning transmission if the TCP has not sent data in an
+        // interval exceeding the retransmission timeout", RW = min(IW,
+        // cwnd).
+        if side
+            .idle_flight
+            .is_some_and(|f| f.generation != side.generation)
+        {
+            side.idle_flight = None;
+        }
+        let idle_us = side.last_data_at.map_or(0, |at| now - at);
+        if !side.initial_open
+            && open
+            && new > 0
+            && side.idle_flight.is_none()
+            && idle_us >= IDLE_RESTART_US
+            && side.snd_max.is_some()
+            && side.heard_una == side.snd_max
+        {
+            side.idle_flight = Some(IdleFlight {
+                start: now,
+                idle_us,
+                generation: side.generation,
+                segments: 0,
+                octets: 0,
+                flagged: false,
+            });
+        }
+        side.last_data_at = Some(now);
+        let mut restart = None;
+        let lo = side.largest.min(smss);
+        if let Some(f) = side.idle_flight.as_mut()
+            && open
+            && new > 0
+        {
+            f.segments += 1;
+            f.octets += new;
+            if !f.flagged && f.segments > iw_segments(lo) && f.octets > initial_window_max(lo, smss)
+            {
+                f.flagged = true;
+                restart = Some(*f);
+            }
+        }
+        if let Some(f) = restart {
+            self.flag(
+                "idle-restart-window",
+                who,
+                now,
+                format!(
+                    "{} segments, {} octets of new data sent from {} us, after {} ms with no data sent and all acknowledged, before any was acknowledged: over the restart window RW = min(IW, cwnd) (IW at most {} segments) (RFC 5681 4.1: SHOULD set cwnd to no more than RW)",
+                    f.segments,
+                    f.octets,
+                    f.start,
+                    f.idle_us / 1000,
+                    iw_segments(lo),
+                ),
+            );
+        }
+        let side = self.sides.entry(key).or_default();
         let first = side.first_sent.get(&t.seq).copied();
         side.first_sent
             .entry(t.seq)
@@ -1925,6 +2008,64 @@ mod tests {
             "{:?}",
             monitor.violations
         );
+    }
+
+    #[test]
+    fn a_burst_after_an_idle_time_is_judged_against_the_restart_window() {
+        // Round 12 (RFC 5681 4.1): 1,000 octets sent and acknowledged,
+        // then `idle_us` with nothing sent, then `count` segments of 1,000
+        // before any is acknowledged; the peer's MSS is 1,240, so RW is at
+        // most 4 segments, 4,960 octets.
+        let (syn, ip) = syn_packet();
+        let sender = key_of(&ip, &syn);
+        let seg = |seq: u32, len: usize| Tcp {
+            seq,
+            ack: 501,
+            flags: flag::ACK,
+            payload: vec![7; len],
+            ..syn.clone()
+        };
+        let restart = |idle_us: i64, count: u32| {
+            let mut monitor = Monitor::default();
+            monitor.sides.insert(
+                reverse(&sender),
+                Side {
+                    syn: Some(wire::TcpOptions {
+                        mss: Some(1240),
+                        ..wire::TcpOptions::default()
+                    }),
+                    ..Side::default()
+                },
+            );
+            monitor.sides.insert(
+                sender,
+                Side {
+                    syn: Some(wire::TcpOptions::default()),
+                    isn: Some(999),
+                    heard_una: Some(1000),
+                    latest_edge: Some(1_000_000),
+                    initial_open: false,
+                    ..Side::default()
+                },
+            );
+            monitor.sent_tcp(0, Direction::Out, &ip, &seg(1000, 1000));
+            // Its ACK.
+            let side = monitor.sides.get_mut(&sender).unwrap();
+            side.heard_una = Some(2000);
+            side.generation += 1;
+            for k in 0..count {
+                monitor.sent_tcp(idle_us, Direction::Out, &ip, &seg(2000 + 1000 * k, 1000));
+            }
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule == "idle-restart-window")
+                .count()
+        };
+        assert_eq!(restart(3_000_000, 5), 1);
+        // Within the restart window, or after a short pause: nothing.
+        assert_eq!(restart(3_000_000, 4), 0);
+        assert_eq!(restart(1_000_000, 5), 0);
     }
 
     #[test]

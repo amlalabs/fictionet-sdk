@@ -19,6 +19,8 @@ fn a_cookie_connection_with_timestamps_keeps_them() {
     unsafe {
         std::env::set_var("DST_PROFILE", "stress");
         std::env::set_var("DST_NO_V6_SMALLER_PATH", "1");
+        // The seed as round 11 drew it.
+        std::env::set_var("DST_ROUND11_DRAW", "1");
     }
     use fictionet_difftest::dst::judge::Who;
     use fictionet_difftest::dst::{Pairing, PeerKind, plan, run_sim};

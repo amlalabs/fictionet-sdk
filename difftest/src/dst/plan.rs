@@ -273,6 +273,41 @@ pub struct Extra {
     pub renege: Option<Renege>,
     /// SYNs to the listener from other ports.
     pub syn_flood: Option<SynFlood>,
+    /// Round 12: how the network carries the segments it delivers to the
+    /// stack under test on this connection.
+    pub carry: Option<Carried>,
+}
+
+/// Round 12: how the network carries a TCP segment to the stack under
+/// test, as no peer's API asks for (RFC 8200 4 and 4.5, RFC 6946, RFC 791
+/// 3.1 and 3.2, RFC 1122 3.2.1.8 and 3.3.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Carry {
+    /// IPv6: a Hop-by-Hop Options header of 8 (n + 1) octets before TCP.
+    HopByHop(u8),
+    /// IPv6: a Destination Options header of 8 (n + 1) octets with an
+    /// unknown option whose action is "skip" (RFC 8200 4.2, type 0x1e).
+    DestOpts(u8),
+    /// IPv6: an atomic fragment (a Fragment header, offset 0, M clear).
+    Atomic,
+    /// IPv6: Hop-by-Hop, then fragments of this many octets of a
+    /// Destination Options header and the segment.
+    Chain(u16),
+    /// IPv4 or IPv6: fragments of this many octets, in reverse order when
+    /// `true`.
+    Fragments(u16, bool),
+    /// IPv4: 4 n octets of options, NOPs and an EOL (`false`) or a Record
+    /// Route option (`true`).
+    V4Options(u8, bool),
+}
+
+/// Round 12: which segments to the stack under test are carried, and how.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Carried {
+    /// How.
+    pub carry: Carry,
+    /// Every this many TCP segments from the peer, from the first.
+    pub every: u8,
 }
 
 impl Extra {
@@ -893,8 +928,10 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         scenario
     } else if round10_draw() {
         aimed(scenario)
-    } else {
+    } else if round11_draw() {
         round11(aimed(scenario))
+    } else {
+        round12(round11(aimed(scenario)))
     };
     if no_v6_smaller_path() {
         ipv4_when_the_path_shrinks(scenario)
@@ -915,6 +952,248 @@ fn round9_draw() -> bool {
 fn round10_draw() -> bool {
     static R10: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *R10.get_or_init(|| std::env::var("DST_ROUND10_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// Whether `DST_ROUND11_DRAW=1` is set: seeds then draw as the round 11
+/// generator did, without [`round12`] (reruns of round 11 seeds).
+fn round11_draw() -> bool {
+    static R11: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *R11.get_or_init(|| std::env::var("DST_ROUND11_DRAW").is_ok_and(|v| v == "1"))
+}
+
+/// When connection `c` is open on both ends at the earliest (µs).
+fn opened_at(c: &Conn) -> i64 {
+    c.open_at.max(c.peer_at)
+}
+
+/// Round 12: per connection without a round 11 extra, at most one of what
+/// rounds 1-11 never drew, from a draw of its own after round 11's (so the
+/// rest of the scenario is as round 11 drew it): a simultaneous open that
+/// ends in a simultaneous close (or a CLOSE in the crossing's SYN-RECEIVED);
+/// a storm of forged RSTs, SYNs and ACKs while the stack under test recovers
+/// an outage of its data; the path MTU falling while it recovers; a long
+/// idle time and then a burst; its segments carried with IPv6 extension
+/// headers, as an atomic fragment, as IPv4 or IPv6 fragments, or with IPv4
+/// options; a zero window (in-process) while the peer's data has holes
+/// that SACK reports. And in-process default seeds: 3 % get 24-48 more
+/// listeners on ports of their own, each taking one short connection.
+#[allow(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "the round 12 draws in their fixed order"
+)]
+fn round12(mut s: Scenario) -> Scenario {
+    let mut r = Rng::new(s.seed ^ 0x0c12_2026_1130_0012);
+    let linux = s.linux;
+    let delay = s.chaos.delay_us.max(1);
+    let big = if linux { 150_000 } else { 2_000_000 };
+    let any_v6 = s.conns.iter().any(|c| c.v6);
+    let mut finish_at = s.finish_at;
+    let n = s.conns.len();
+    for i in 0..n {
+        let c = &mut s.conns[i];
+        if c.open == Open::ClosedPort || !c.extra.is_none() {
+            continue;
+        }
+        let kind = r.range(0, 99);
+        if kind < 8 {
+            // A simultaneous open ending in a simultaneous close
+            // (RFC 9293 3.5 figure 7, 3.6 figure 13).
+            reopen(&mut r, c, Open::Simultaneous);
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Close | Act::Abort));
+            c.peer.close_rst = false;
+            if r.chance(70) {
+                let idle_ms = r.log(1, if linux { 1500 } else { 2000 });
+                let skew = r.range(0, 2 * delay as u64) as i64 - delay;
+                c.peer.mode = Mode::Idle(idle_ms);
+                c.actions.push(Action {
+                    when: When::OnState(
+                        TcpState::Established,
+                        (idle_ms as i64 * 1000 + skew).max(0),
+                    ),
+                    act: Act::Close,
+                });
+            } else {
+                // Both CLOSE in the crossing: the peer at once, the stack
+                // under test in SYN-RECEIVED.
+                c.peer.mode = Mode::Shut;
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::SynReceived, r.range(0, 2 * delay as u64) as i64),
+                    act: Act::Close,
+                });
+            }
+        } else if kind < 16 || (kind < 24 && !linux) {
+            // An outage of the stack under test's data, then forged
+            // segments (kind < 16) or a smaller path (kind < 24) while it
+            // recovers.
+            let storm = kind < 16;
+            c.peer.mode = Mode::Sink;
+            c.peer.close_rst = false;
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Close | Act::Abort | Act::PauseRead(_)));
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, 0),
+                act: Act::Send(r.log(50_000, big)),
+            });
+            let start = opened_at(c) + 4 * delay + r.log(1000, 300_000) as i64;
+            let outage = r.log(5_000, if linux { 300_000 } else { 1_500_000 }) as i64;
+            s.events.push(Event {
+                at: start,
+                net: Net::Outage(Some(Direction::Out), outage),
+            });
+            let back = start + outage;
+            if storm {
+                let count = r.range(8, 40);
+                let gap = r.log(50, 20_000) as i64;
+                for k in 0..count as i64 {
+                    let f = match r.weighted(&[35, 15, 15, 15, 10, 10]) {
+                        0 => Forge::RstInWindow(r.log(1, 60_000) as u32),
+                        1 => Forge::RstBelow,
+                        2 => Forge::RstAbove,
+                        3 => Forge::Syn,
+                        4 => Forge::AckUnsent,
+                        _ => Forge::Replay(r.range(1, 40) as u32),
+                    };
+                    s.events.push(Event {
+                        at: back + k * gap,
+                        net: Net::Forge(i, Direction::In, f),
+                    });
+                }
+            } else {
+                let to = if any_v6 || s.mtu < 1280 {
+                    r.pick(&[1280, 1400])
+                } else {
+                    r.pick(&[552, 576, 1000, 1280, 1400])
+                };
+                let at = back + r.log(1, 3 * outage as u64) as i64;
+                if usize::from(to) < usize::from(s.mtu) {
+                    s.events.push(Event {
+                        at,
+                        net: Net::Mtu(to),
+                    });
+                    if r.chance(40) {
+                        s.events.push(Event {
+                            at: at + r.log(10_000, 5_000_000) as i64,
+                            net: Net::Mtu(s.mtu),
+                        });
+                    }
+                }
+            }
+        } else if kind < 32 {
+            // A long idle time, then a burst (RFC 5681 4.1).
+            let idle_us = if linux {
+                r.log(300_000, 2_000_000)
+            } else {
+                r.log(1_000_000, 30_000_000)
+            } as i64;
+            c.peer.mode = if r.chance(70) { Mode::Sink } else { Mode::Echo };
+            c.peer.close_rst = false;
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Close | Act::Abort | Act::PauseRead(_)));
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, 0),
+                act: Act::Send(r.log(1, 200_000)),
+            });
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, idle_us),
+                act: Act::Send(r.log(20_000, big)),
+            });
+            finish_at = finish_at.max(opened_at(c) + idle_us + 3_000_000);
+        } else if kind < 42 {
+            // The network carries the peer's segments oddly.
+            let carry = if c.v6 {
+                match r.weighted(&[20, 20, 15, 20, 25]) {
+                    0 => Carry::HopByHop(r.range(0, 3) as u8),
+                    1 => Carry::DestOpts(r.range(0, 3) as u8),
+                    2 => Carry::Atomic,
+                    3 => Carry::Chain(r.pick(&[80, 128, 256, 512, 1024])),
+                    _ => Carry::Fragments(r.pick(&[64, 128, 256, 512, 1024]), r.chance(30)),
+                }
+            } else if r.chance(60) {
+                Carry::Fragments(r.pick(&[8, 16, 24, 64, 128, 256, 512, 1024]), r.chance(30))
+            } else {
+                Carry::V4Options(r.range(1, 10) as u8, r.chance(40))
+            };
+            c.extra.carry = Some(Carried {
+                carry,
+                every: r.pick(&[1, 1, 2, 3, 5]),
+            });
+            c.peer.close_rst = false;
+            if !matches!(c.peer.mode, Mode::Source(_) | Mode::Duplex(_) | Mode::Echo) {
+                c.peer.mode = Mode::Source(r.log(1000, big));
+            }
+            if c.peer.mode == Mode::Echo {
+                c.actions.push(Action {
+                    when: When::OnState(TcpState::Established, 0),
+                    act: Act::Send(r.log(1000, big / 4)),
+                });
+            }
+        } else if kind < 48 && !linux {
+            // A zero window while the peer's data has holes SACK reports.
+            c.strip = None;
+            c.peer.close_rst = false;
+            c.peer.mode = Mode::Source(r.log(200_000, 2_000_000));
+            c.actions
+                .retain(|a| !matches!(a.act, Act::Close | Act::Abort | Act::PauseRead(_)));
+            let after = r.log(1, 50_000) as i64;
+            let pause_ms = r.log(2_000, 30_000);
+            c.actions.push(Action {
+                when: When::OnState(TcpState::Established, after),
+                act: Act::PauseRead(pause_ms),
+            });
+            let open = opened_at(c);
+            // Holes: the peer's frames lost around the pause.
+            for _ in 0..r.range(1, 3) {
+                s.events.push(Event {
+                    at: open + after + r.log(1, 500_000) as i64 - 100_000,
+                    net: Net::Outage(Some(Direction::In), r.log(100, 20_000) as i64),
+                });
+            }
+            finish_at = finish_at.max(open + after + pause_ms as i64 * 1000 + 5_000_000);
+        }
+    }
+    // Many listeners, one short connection each.
+    if !linux && !stress() && r.chance(3) {
+        let base = s
+            .conns
+            .iter()
+            .map(|c| c.subject_port.max(c.peer_port))
+            .max()
+            .map_or_else(|| 30_000, |p| p + 1)
+            .min(65_535 - 100);
+        let start = s.conns.len();
+        let at = r.log(1, s.finish_at.max(2) as u64) as i64;
+        for k in 0..r.range(24, 48) as usize {
+            let mut c = conn(&mut r, start + k, base, s.finish_at, false);
+            c.v6 &= s.mtu >= 1280;
+            c.subject_port = base + 2 * k as u16;
+            c.peer_port = base + 2 * k as u16 + 1;
+            c.open = Open::SubjectListens;
+            c.open_at = at;
+            c.peer_at = at + r.log(1, 50_000) as i64;
+            c.strip = None;
+            let source = Mode::Source(r.log(1, 4000));
+            c.peer.mode = r.pick(&[Mode::Sink, Mode::Echo, Mode::Shut, source]);
+            c.peer.close_rst = false;
+            c.actions = vec![
+                Action {
+                    when: When::OnState(TcpState::Established, 0),
+                    act: Act::Send(r.log(1, 4000)),
+                },
+                Action {
+                    when: When::OnState(TcpState::Established, r.log(1, 100_000) as i64),
+                    act: Act::Close,
+                },
+            ];
+            s.conns.push(c);
+        }
+    }
+    if finish_at > s.finish_at {
+        s.limit += finish_at - s.finish_at;
+        s.finish_at = finish_at;
+    }
+    s
 }
 
 /// `c` opened as `open`, with the peer's time drawn as [`conn`] draws it.
@@ -1902,6 +2181,120 @@ mod tests {
             );
         }
         assert!(flood >= 30);
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines, reason = "each round 12 draw and its bounds")]
+    fn round_12_draws_cover_each_new_behavior_and_keep_round_11_seeds() {
+        // Counts: open-and-close [idle, in the crossing], storm, MTU in
+        // recovery, idle then burst, carry [hbh, destopts, atomic, chain,
+        // fragments v6, fragments v4, v4 options], zero window with holes,
+        // many listeners.
+        let mut open_close = [0; 2];
+        let (mut storm, mut mtu, mut idle, mut holes, mut many) = (0, 0, 0, 0, 0);
+        let mut carry = [0; 7];
+        for seed in 12_000_001..12_003_001 {
+            let r11 = round11(aimed(draw_round9(seed, 300)));
+            let s = round12(r11.clone());
+            assert!(s.events.len() >= r11.events.len());
+            assert_eq!(
+                format!("{:?}", r11.events),
+                format!("{:?}", &s.events[..r11.events.len()]),
+                "seed {seed}: round 11's events kept"
+            );
+            let added = &s.events[r11.events.len()..];
+            let mut ports: Vec<u16> = Vec::new();
+            for (i, a) in r11.conns.iter().enumerate() {
+                let c = &s.conns[i];
+                ports.extend([c.subject_port, c.peer_port]);
+                if !a.extra.is_none() || a.open == Open::ClosedPort {
+                    assert_eq!(format!("{a:?}"), format!("{c:?}"), "seed {seed} conn {i}");
+                    continue;
+                }
+                let forged = added
+                    .iter()
+                    .filter(|e| matches!(e.net, Net::Forge(k, Direction::In, _) if k == i))
+                    .count();
+                if let Some(how) = c.extra.carry {
+                    assert!([1, 2, 3, 5].contains(&how.every));
+                    let k = match how.carry {
+                        Carry::HopByHop(_) => 0,
+                        Carry::DestOpts(_) => 1,
+                        Carry::Atomic => 2,
+                        Carry::Chain(_) => 3,
+                        Carry::Fragments(..) if c.v6 => 4,
+                        Carry::Fragments(..) => 5,
+                        Carry::V4Options(n, _) => {
+                            assert!((1..=10).contains(&n));
+                            6
+                        }
+                    };
+                    assert_eq!(k <= 4, c.v6, "seed {seed} conn {i}: {how:?} on v6 {}", c.v6);
+                    carry[k] += 1;
+                } else if forged > 0 {
+                    assert!((8..=40).contains(&forged), "seed {seed}: {forged}");
+                    assert!(
+                        !added
+                            .iter()
+                            .any(|e| matches!(e.net, Net::Forge(_, _, Forge::RstExact)))
+                    );
+                    storm += 1;
+                } else if c.open == Open::Simultaneous
+                    && a.open != Open::Simultaneous
+                    && matches!(c.peer.mode, Mode::Idle(_) | Mode::Shut)
+                {
+                    open_close[usize::from(c.peer.mode == Mode::Shut)] += 1;
+                } else if c
+                    .actions
+                    .iter()
+                    .any(|x| matches!(x.act, Act::PauseRead(_)) && !a.actions.contains(x))
+                {
+                    assert!(!s.linux);
+                    holes += 1;
+                } else if c.actions.iter().any(|x| {
+                    matches!(x.when, When::OnState(TcpState::Established, t) if t >= 300_000)
+                        && matches!(x.act, Act::Send(_))
+                        && !a.actions.contains(x)
+                }) {
+                    idle += 1;
+                    assert!(s.finish_at >= r11.finish_at);
+                } else if format!("{a:?}") != format!("{c:?}") {
+                    // The MTU draw: the data sent and an outage of it.
+                    assert!(!s.linux, "seed {seed} conn {i}");
+                    mtu += 1;
+                }
+            }
+            if s.conns.len() > r11.conns.len() {
+                let more = s.conns.len() - r11.conns.len();
+                assert!((24..=48).contains(&more), "seed {seed}: {more}");
+                assert!(!s.linux);
+                many += 1;
+                for c in &s.conns[r11.conns.len()..] {
+                    assert_eq!(c.open, Open::SubjectListens);
+                    ports.extend([c.subject_port, c.peer_port]);
+                }
+            }
+            let n = ports.len();
+            ports.sort_unstable();
+            ports.dedup();
+            assert_eq!(ports.len(), n, "seed {seed}: ports distinct");
+            if s.conns.iter().any(|c| c.v6) && !r11.conns.iter().any(|c| c.v6) {
+                assert!(s.mtu >= 1280);
+            }
+        }
+        eprintln!(
+            "open-close {open_close:?} storm {storm} mtu {mtu} idle {idle} carry {carry:?} holes {holes} many {many}"
+        );
+        for n in open_close
+            .iter()
+            .chain(&carry)
+            .chain(&[storm, mtu, idle, holes, many])
+        {
+            assert!(
+                *n >= 30,
+                "every new draw at least 30 times in 3,000 seeds: {n}"
+            );
+        }
     }
 
     #[test]
