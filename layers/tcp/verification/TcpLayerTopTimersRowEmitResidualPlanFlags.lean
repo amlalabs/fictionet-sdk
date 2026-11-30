@@ -15,6 +15,7 @@ import TcpLayerTopTimersRowEmitActive
 import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualBits
+import TcpLayerTopTimersOfferRow
 
 /-! # TcpLayerTopTimersRowEmitResidual: the flag facts and no_rst_bit of every plan (ACK, again, limited transmit, new, resend, SYN, open) -/
 
@@ -90,9 +91,9 @@ private theorem plan_again_flag_facts {B E : Type}
     (c : conn.Conn B E) (start text : U64) (p : output.Plan)
     (h : output.Conn.plan_again bR bM eR eM c start text = ok p) :
     p.flags.val.testBit 2 = false ∧ p.flags.val.testBit 1 = false ∧
-    (p.flags.val.testBit 0 = true → c.incarnation.send.fin = conn.Fin.Queued → False) ∧
+    (p.flags.val.testBit 0 = true → ∃ at0, c.incarnation.send.fin = conn.Fin.Sent at0) ∧
     (p.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      p.seq.val + p.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+      p.seq.val + p.text.val = at0.val) ∧
     p.flags.val.testBit 4 = true := by
   unfold output.Conn.plan_again at h
   obtain ⟨fin, hfin_m, h⟩ := bind_ok_inv h
@@ -121,12 +122,16 @@ private theorem plan_again_flag_facts {B E : Type}
     simp only [↓reduceIte, lift, bind_ok] at h
     obtain rfl := ok_inj h
     exact ⟨or_bit2_false hfl12.1 fin_bit2_false, or_bit_false hfl12.2.1 fin_bit1_false,
-      (fun _ hq => by have := hfin_q hq; cases this),
-      (fun _ at0 hs => Or.inl (hfin_s rfl at0 hs)), or_bit_true_left hfl12.2.2.2⟩
+      (fun _ => by
+        cases hc : c.incarnation.send.fin with
+        | None => rw [hc] at hfin_m; cases ok_inj hfin_m
+        | Queued => have := hfin_q hc; cases this
+        | Sent a => exact ⟨a, rfl⟩),
+      (fun _ at0 hs => hfin_s rfl at0 hs), or_bit_true_left hfl12.2.2.2⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain rfl := ok_inj h
-    exact ⟨hfl12.1, hfl12.2.1, (fun hb _ => by rw [hfl12.2.2.1] at hb; cases hb),
+    exact ⟨hfl12.1, hfl12.2.1, (fun hb => by rw [hfl12.2.2.1] at hb; cases hb),
       (fun hb _ _ => by rw [hfl12.2.2.1] at hb; cases hb), hfl12.2.2.2⟩
 
 private theorem plan_limited_transmit_flag_facts {B E : Type}
@@ -517,9 +522,9 @@ private theorem plan_resend_flag_facts {B E : Type}
     (c : conn.Conn B E) (p : output.Plan)
     (h : output.Conn.plan_resend bR bM eR eM c = ok (some p)) :
     p.flags.val.testBit 2 = false ∧ p.flags.val.testBit 1 = false ∧
-    (p.flags.val.testBit 0 = true → c.incarnation.send.fin = conn.Fin.Queued → False) ∧
+    (p.flags.val.testBit 0 = true → ∃ at0, c.incarnation.send.fin = conn.Fin.Sent at0) ∧
     (p.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
-      p.seq.val + p.text.val = at0.val ∨ c.incarnation.send.next.val ≤ at0.val) ∧
+      p.seq.val + p.text.val = at0.val) ∧
     p.flags.val.testBit 4 = true := by
   unfold output.Conn.plan_resend at h
   obtain ⟨⟨r, b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -665,8 +670,362 @@ private theorem plan_open_flag_facts {B E : Type}
               hf.ack_unless_syn⟩
         · obtain rfl := output.Planned.Segment.inj (ok_inj h)
           obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_resend_flag_facts bR bM eR eM _ p ho
-          exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht), (fun hb hq => False.elim (h0 hb hq)), hfs,
+          exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht),
+            (fun hb hq => by obtain ⟨a, ha⟩ := h0 hb; rw [hq] at ha; cases ha),
+            (fun hb at0 hs => Or.inl (hfs hb at0 hs)),
             (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4)⟩
+
+/-! ### Under the ECN timer hold no new sequence space goes (RFC 3168 section 6.1.2)
+
+`HeldBelow`: while `ecn.timer_hold` is set, a planned segment that uses sequence space
+starts below SND.MAX: `plan_ecn_hold` sends text only into `[SND.NXT, SND.MAX)` and the FIN
+only once sent (`Fin::Sent(at)`, at < SND.MAX), a resend starts below SND.MAX, Limited
+Transmit and the hot planner are not taken (`timer_hold` sets `COLD_TX`), and no SYN goes
+(no hold while SND.UNA = ISS). -/
+
+/-- The held planner fact, given the row invariants it reads (`ColdMaskSound`,
+`RowReads.iss_guard`, `RowsInv.syn_una_iss_sync`, `RowReads.fin_past_iss`, the sequence
+order and the SACK scoreboard bound). -/
+def HeldBelow {B E : Type}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  (c.incarnation.ecn.timer_hold = true →
+  (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 →
+  (c.incarnation.send.una = c.incarnation.send.iss → c.incarnation.ecn.timer_hold = false) →
+  ((c.incarnation.state = .SynSent ∨ c.incarnation.state = .SynReceived) →
+    c.incarnation.send.una = c.incarnation.send.iss) →
+  (∀ at0 : U64, c.incarnation.send.fin = conn.Fin.Sent at0 → at0.val < c.incarnation.send.max.val) →
+  c.incarnation.send.iss.val ≤ c.incarnation.send.una.val →
+  c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
+  (c.incarnation.resend = conn.Resend.Lost →
+    ∃ lw : PoolProofs.Lawful eR eM,
+      TcpProtoSpec.SackRecovery.Apart (TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len) ∧
+      ∀ r ∈ TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len, r.2 ≤ c.incarnation.send.max.val) →
+  (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+  pl.seq.val < c.incarnation.send.max.val) ∧
+  (PoolProofs.Lawful eR eM →
+    c.incarnation.send.iss.val ≤ c.incarnation.send.una.val →
+    c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
+    c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
+    (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    c.incarnation.send.una.val ≤ pl.seq.val)
+
+private theorem quiet_not_occ {pl : output.Plan} (t : pl.text = 0#u64)
+    (f : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8)
+    (occ : 0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) : False := by
+  rcases occ with p | p
+  · rw [t] at p; exact Nat.lt_irrefl 0 p
+  · exact p f
+
+private theorem syn_fin_zero_of_bits (flags : U8) (b0 : flags.val.testBit 0 = false)
+    (b1 : flags.val.testBit 1 = false) : (flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
+  apply UScalar.eq_of_val_eq
+  rw [UScalar.val_and, UScalar.val_or]
+  have hs : arrive.SYN.val = 2 := by unfold arrive.SYN; rfl
+  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  rw [hs, hf]
+  show flags.val &&& (2 ||| 1) = 0
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_and, Nat.zero_testBit]
+  rcases i with _ | _ | i
+  · simp [b0]
+  · simp [b1]
+  · have h3 : Nat.testBit 3 (i + 1 + 1) = false :=
+      Nat.testBit_eq_false_of_lt (by
+        calc 3 < 2 ^ 2 := by decide
+          _ ≤ 2 ^ (i + 1 + 1) := Nat.pow_le_pow_right (by decide) (by omega))
+    have h21 : (2 ||| 1 : Nat) = 3 := by decide
+    simp [h21, h3]
+
+private theorem plan_ack_not_occ {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (p : output.Plan)
+    (ho : output.Conn.plan_ack bR bM eR eM c = ok (some p))
+    (occ : 0 < p.text.val ∨ (p.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) : False := by
+  obtain ⟨t, f⟩ := TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c p ho
+  exact quiet_not_occ t f occ
+
+private theorem held_ecn_hold {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (finLt : ∀ at0 : U64, c.incarnation.send.fin = conn.Fin.Sent at0 → at0.val < c.incarnation.send.max.val)
+    (occ : 0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (h : output.Conn.plan_ecn_hold bR bM eR eM c u = ok (.Segment pl)) :
+    pl.seq.val < c.incarnation.send.max.val := by
+  have finNext : ∀ b : Bool, output.Conn.fin_goes bR bM eR eM c 0#u64 u = ok b →
+      (TcpLayerTopTimersPlan.finSent c && b) = true →
+      c.incarnation.send.next.val < c.incarnation.send.max.val := by
+    intro b hfg hsb
+    obtain ⟨hs, rfl⟩ := (Bool.and_eq_true _ _).mp hsb
+    unfold TcpLayerTopTimersPlan.finSent at hs
+    cases hc : c.incarnation.send.fin with
+    | None => rw [hc] at hs; cases hs
+    | Queued => rw [hc] at hs; cases hs
+    | Sent at0 =>
+      have hle := fin_goes_sent_le bR bM eR eM c 0#u64 u at0 hfg hc
+      have hlt := finLt at0 hc
+      omega
+  have htail :
+      (do
+        let b ← output.Conn.fin_goes bR bM eR eM c 0#u64 u
+        if TcpLayerTopTimersPlan.finSent c && b then do
+          let i2 ← lift (arrive.ACK ||| arrive.FIN)
+          ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
+        else do
+          let b2 ← match c.incarnation.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
+            let i2 ← c.incarnation.send.next - 1#u64
+            ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
+          else do
+            let o ← output.Conn.plan_ack bR bM eR eM c
+            match o with
+            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
+      pl.seq.val < c.incarnation.send.max.val := by
+    intro ht
+    obtain ⟨bf, hfg, ht⟩ := bind_ok_inv ht
+    split at ht
+    · rename_i hsb
+      simp only [lift, bind_ok] at ht
+      obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+      exact finNext bf hfg hsb
+    · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+      split at ht
+      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+        exact (quiet_not_occ rfl ack_no_syn_fin occ).elim
+      · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
+        cases o with
+        | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
+        | some p =>
+          obtain rfl := output.Planned.Segment.inj (ok_inj ht)
+          exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨room, hroom, h⟩ := bind_ok_inv h
+  obtain ⟨room', hroom', hroomv⟩ :=
+    ok_of_spec (TcpLayerAcceptable.sub0_spec c.incarnation.send.max c.incarnation.send.next)
+  rw [hroom] at hroom'; obtain rfl := ok_inj hroom'
+  split at h
+  · rename_i hcond
+    have hpos : 0 < room.val := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+      exact hcond.1.1.1
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      split at h <;>
+        (obtain rfl := output.Planned.Segment.inj (ok_inj h)
+         show c.incarnation.send.next.val < c.incarnation.send.max.val
+         omega)
+    · exact htail h
+  · exact htail h
+
+private theorem held_new_tx {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.Plan)
+    (hold : c.incarnation.ecn.timer_hold = true)
+    (finLt : ∀ at0 : U64, c.incarnation.send.fin = conn.Fin.Sent at0 → at0.val < c.incarnation.send.max.val)
+    (occ : 0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (h : output.Conn.plan_new_tx bR bM eR eM c u counted = ok (.Segment pl)) :
+    pl.seq.val < c.incarnation.send.max.val := by
+  unfold output.Conn.plan_new_tx at h
+  split at h
+  · exact held_ecn_hold bR bM eR eM c u pl finLt occ h
+  · rename_i hnh; exact (hnh hold).elim
+
+private theorem held_new_cold {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (h : output.Conn.plan_new_cold bR bM eR eM c u = ok (.Segment pl))
+    (hold : c.incarnation.ecn.timer_hold = true)
+    (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
+    (finLt : ∀ at0 : U64, c.incarnation.send.fin = conn.Fin.Sent at0 → at0.val < c.incarnation.send.max.val)
+    (occ : 0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
+    pl.seq.val < c.incarnation.send.max.val := by
+  have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
+  unfold output.Conn.plan_new_cold at h
+  obtain ⟨o, ho, h⟩ := bind_ok_inv h
+  cases o with
+  | some p =>
+    obtain ⟨bounds, _, _⟩ := TcpLayerSegmentOut.plan_limited_transmit_bounds bR bM eR eM c u p ho
+    have free : c.incarnation.ecn.timer_hold = false := bounds.2.2.1
+    rw [hold] at free; cases free
+  | none =>
+    simp only [lift, bind_ok] at h
+    split at h
+    · rename_i hiw
+      unfold output.Conn.plan_new_initial at h
+      simp only [lift, bind_ok] at h
+      split at h
+      · exact held_new_tx bR bM eR eM c u true pl hold finLt occ h
+      · rename_i htx
+        have hz : c.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := by
+          by_contra hne; exact htx (bne_iff_ne.mpr hne)
+        exact (tail.2 ⟨bne_iff_ne.mp hiw, hz⟩).elim
+    · exact held_new_tx bR bM eR eM c u false pl hold finLt occ h
+
+private theorem held_new {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan)
+    (hold : c.incarnation.ecn.timer_hold = true)
+    (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
+    (finLt : ∀ at0 : U64, c.incarnation.send.fin = conn.Fin.Sent at0 → at0.val < c.incarnation.send.max.val)
+    (occ : 0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (h : output.Conn.plan_new bR bM eR eM c = ok (.Segment pl)) :
+    pl.seq.val < c.incarnation.send.max.val := by
+  have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
+  unfold output.Conn.plan_new at h
+  obtain ⟨u, _, h⟩ := bind_ok_inv h
+  split at h
+  · obtain ⟨⟨f, b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨ka, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    split at h
+    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
+      unfold output.segment_or_nothing at h
+      cases o with
+      | none => cases ok_inj h
+      | some p =>
+        obtain rfl := output.Planned.Segment.inj (ok_inj h)
+        exact (plan_ack_not_occ bR bM eR eM _ _ ho occ).elim
+    · simp only [lift, bind_ok] at h
+      have hf_eq : f = c.incarnation.send.fin := by
+        cases h0 : c.incarnation.send.fin <;> simp_all
+      split at h
+      · have hr := held_new_cold bR bM eR eM _ u pl h hold cold
+          (fun at0 hs => finLt at0 (by rw [← hf_eq]; exact hs)) occ
+        exact hr
+      · rename_i hnc; exact (hnc tail.1).elim
+  · simp only [lift, bind_ok] at h
+    split at h
+    · exact held_new_cold bR bM eR eM _ u pl h hold cold finLt occ
+    · rename_i hnc; exact (hnc tail.1).elim
+
+private theorem held_resend {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (p : output.Plan)
+    (finLt : ∀ at0 : U64, c.incarnation.send.fin = conn.Fin.Sent at0 → at0.val < c.incarnation.send.max.val)
+    (hlost : c.incarnation.resend = conn.Resend.Lost →
+      ∃ lw : PoolProofs.Lawful eR eM,
+        TcpProtoSpec.SackRecovery.Apart (TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len) ∧
+        ∀ r ∈ TcpLayerSackInv.boardOf (lw.view c.sacked.rows) c.sacked.len, r.2 ≤ c.incarnation.send.max.val)
+    (occ : 0 < p.text.val ∨ (p.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (h : output.Conn.plan_resend bR bM eR eM c = ok (some p)) :
+    p.seq.val < c.incarnation.send.max.val := by
+  obtain ⟨_, b1, finSent, finAt, _⟩ := plan_resend_flag_facts bR bM eR eM c p h
+  by_cases tp : 0 < p.text.val
+  · unfold output.Conn.plan_resend at h
+    obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    split at h
+    · rename_i hbt
+      have lost : c.incarnation.resend = conn.Resend.Lost := by
+        cases hc : c.incarnation.resend <;> rw [hc] at hrb <;>
+          obtain ⟨_, hbv⟩ := Prod.mk.inj (ok_inj hrb) <;> simp_all
+      obtain ⟨lw, hap, hle⟩ := hlost lost
+      have hpl := TcpLayerSackRecovery.plan_lost_within bR bM eR eM lw _ p h hap hle
+      try simp only [conn.Conn.send] at hpl
+      omega
+    · have hok := TcpLayerSegmentOut.plan_first_ok bR bM eR eM _ p h
+      have := hok.2.1
+      try dsimp only at this
+      omega
+  · have t0 : p.text = 0#u64 := by
+      apply UScalar.eq_of_val_eq; show p.text.val = 0; omega
+    by_cases f0 : p.flags.val.testBit 0 = true
+    · obtain ⟨at0, hs⟩ := finSent f0
+      have e := finAt f0 at0 hs
+      have lt := finLt at0 hs
+      omega
+    · exact (quiet_not_occ t0 (syn_fin_zero_of_bits p.flags (by simpa using f0) b1) occ).elim
+
+/-- **`HeldBelow` for `output.Conn.plan`**: under the ECN timer hold a planned segment that uses
+sequence space starts below SND.MAX. -/
+theorem plan_held_below {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan bR bM eR eM c = ok (.Segment pl)) :
+    HeldBelow eR eM c pl := by
+  refine ⟨?_, fun lw hiss hun hnm occ =>
+    TcpLayerTopTimersOfferRow.plan_segment_occupies_una_le bR bM eR eM lw c pl hiss hun hnm h
+      (by rcases occ with p | p <;> simp [p])⟩
+  intro hold cold issFree synUna finLt hiss_una huna_next hlost occ
+  have notIss : c.incarnation.send.una ≠ c.incarnation.send.iss := fun e => by
+    rw [issFree e] at hold; cases hold
+  have openState : ∀ (st : conn.State), c.incarnation.state = st →
+      (st = .SynSent ∨ st = .SynReceived) → False := fun st hst hs =>
+    notIss (synUna (by rw [hst]; exact hs))
+  unfold output.Conn.plan at h
+  cases hst : c.incarnation.state <;> simp only [hst] at h
+  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
+    cases o with
+    | none => cases ok_inj h
+    | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
+  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
+    cases o with
+    | none => cases ok_inj h
+    | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
+  · exact (openState _ hst (Or.inl rfl)).elim
+  · exact (openState _ hst (Or.inr rfl)).elim
+  any_goals (
+    unfold output.Conn.plan_open at h
+    split at h
+    · rename_i hni
+      have : c.incarnation.send.una = c.incarnation.send.iss := by
+        apply UScalar.eq_of_val_eq
+        have := congrArg UScalar.val hni
+        omega
+      exact (notIss this).elim
+    · obtain ⟨⟨r_res, b_res⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      have hr_eq : r_res = c.incarnation.resend := by
+        cases hr : c.incarnation.resend <;> rw [hr] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
+      have hc_id : { c with incarnation.resend := r_res } = c := by rw [hr_eq]
+      split at h
+      · rw [hc_id] at h
+        exact held_new bR bM eR eM c pl hold cold finLt occ h
+      · rw [hc_id] at h
+        unfold output.Conn.plan_owed at h
+        obtain ⟨op, hop, h⟩ := bind_ok_inv h
+        cases op with
+        | none => exact held_new bR bM eR eM c pl hold cold finLt occ h
+        | some p =>
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none => cases ok_inj h
+            | some a =>
+              obtain rfl := output.Planned.Segment.inj (ok_inj h)
+              exact (plan_ack_not_occ bR bM eR eM c _ ho1 occ).elim
+          · obtain rfl := output.Planned.Segment.inj (ok_inj h)
+            exact held_resend bR bM eR eM c _ finLt hlost occ hop)
+  · obtain ⟨o, ho, h⟩ := bind_ok_inv h; unfold output.segment_or_nothing at h
+    cases o with
+    | none => cases ok_inj h
+    | some p => obtain rfl := output.Planned.Segment.inj (ok_inj h); exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
+
+/-- An owed acknowledgment uses no sequence space: `HeldBelow` holds vacuously. -/
+theorem plan_ack_held_below {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (p : output.Plan)
+    (ho : output.Conn.plan_ack bR bM eR eM c = ok (some p)) :
+    HeldBelow eR eM c p :=
+  ⟨fun _ _ _ _ _ _ _ _ occ => (plan_ack_not_occ bR bM eR eM c p ho occ).elim,
+    fun _ _ _ _ occ => (plan_ack_not_occ bR bM eR eM c p ho occ).elim⟩
 
 private theorem syn_ack_has_ack : ((arrive.SYN ||| arrive.ACK) &&& arrive.ACK) ≠ 0#u8 := by
   unfold arrive.SYN arrive.ACK; decide
@@ -857,6 +1216,8 @@ end PlanNoRst
 #print axioms plan_ack_flag_facts
 
 #print axioms plan_flag_facts
+
+#print axioms plan_held_below
 
 #print axioms plan_no_rst_bit
 
