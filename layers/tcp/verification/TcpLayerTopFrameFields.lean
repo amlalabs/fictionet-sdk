@@ -401,7 +401,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .syn_unacked_no_text => HasFourTuple row.state → row.send.una = row.send.iss →
     row.state = .FinWait1 → row.send_buffer.len = 0#usize
   | .syn_ack_peer_sync => HasFourTuple row.state →
-    (row.state = .SynReceived ∨ row.state = .FinWait1) →
+    row.state = .SynReceived →
     row.send.una = row.send.iss →
     ∃ ps, TcpProtoSpec.peerSyn inc.proto = some ps ∧
       UInt32.ofNat row.recv.next.val = ps.seg.header.seq + 1
