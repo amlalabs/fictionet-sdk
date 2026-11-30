@@ -66,7 +66,12 @@ fn syn_ack_window_within_edge_in_closing() {
     b.rows[0].close().expect("CLOSE");
     let _ = pull_checked(&mut b, 10, &mut bad);
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
-    let _ = b.take(&A_TO_B, &from_a(IRS + 1, iss, F_FIN | F_ACK), Syns::Taken, 20);
+    let _ = b.take(
+        &A_TO_B,
+        &from_a(IRS + 1, iss, F_FIN | F_ACK),
+        Syns::Taken,
+        20,
+    );
     assert_eq!(b.rows[0].incarnation.state, State::Closing);
     let _ = pull_checked(&mut b, 20, &mut bad);
     let rto_at = b.rows[0].incarnation.timers.retransmit;
