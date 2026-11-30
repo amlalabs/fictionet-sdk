@@ -24,8 +24,8 @@ The peer's FIN is not taken on either row (`takesText_recv_fin`).
 
 `otherGoFinWait1AdvStep_holds` proves `OtherGoFinWait1AdvStep`: a FIN-WAIT-1 advancing ACK that
 leaves our FIN unacknowledged keeps the state (`AdvKept`), so the ESTABLISHED advancing producer
-`est_adv_procOut_no_cut` applies, with the reaction from `est_adv_cc_reaction_ok` (or
-`est_adv_fast_reaction_ok` in fast recovery).
+`est_adv_procOut_no_cut` applies, with the reaction from `adv_open_reaction_ok_any` (or
+`adv_fast_reaction_ok_any` in fast recovery).
 
 `fastCut_vacuous`: a slice of `other_go` whose row is in fast recovery and whose segment would cut
 for ECN-Echo is empty (`TcpLayerTopReducedWindowCut.not_eceCut_of_fast`; RFC 3168 section 6.1.2,
@@ -52,8 +52,7 @@ open TcpLayerTopDataArriveQuietResidual
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept AdvKept takesText_recv_fin textAckKept_of_not_advancing)
 open TcpLayerTopDataArriveQuietResidual
-  (FinWait1AdvSlice OtherGoFinWait1AdvStep est_adv_procOut_no_cut est_adv_cc_reaction_ok
-   est_adv_fast_reaction_ok tail_ack_keep_of_geometry)
+  (FinWait1AdvSlice OtherGoFinWait1AdvStep est_adv_procOut_no_cut tail_ack_keep_of_geometry)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 
@@ -193,12 +192,12 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
       hseg hrst hsyn hack hgo hrun hk hrfin geom hfin hverd hbytes
     intro q optUrg
     by_cases hfast : c.congestion.recovery = .Fast
-    · exact TcpLayerTopCloseArriveClosingGoClasses.adv_fast_reaction_ok_any optUrg hrel hR hRows
-        hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong
-        tailSend hiu hlift hadv htv hfast hno_ent
-    exact TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any optUrg hrel hR hRows
-      hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong
-      tailSend hiu hlift hadv htv hfast hno_ent hncut
+    · exact TcpLayerTopCloseArriveClosingGoClasses.adv_fast_reaction_ok_any hrel hR hRows hslot
+        hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
+        hlift hadv htv hfast hno_ent
+    exact TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any optUrg hrel hR hRows hslot
+      hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend hiu
+      hlift hadv htv hfast hno_ent hncut
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc
     hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
