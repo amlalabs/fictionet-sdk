@@ -2162,6 +2162,10 @@ lean_lib TcpLayerTopCloseArrivePeerFinQueue
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinInOrder
 
+-- Timers and row facts of a peer FIN taken in order (other_fin case (A)).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInOrderTimers
+
 @[default_target]
 -- TcpLayerTopCloseArrivePeerFinResidual: the 13 ACK-stage slot_wf clauses, the send window, send_max_le_buf and fin_wf
 lean_lib TcpLayerTopCloseArrivePeerFinResidualSlotRows
