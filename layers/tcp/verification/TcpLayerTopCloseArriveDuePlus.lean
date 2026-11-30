@@ -478,7 +478,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         fun hnone => (old.1.handoff_sync (hstate ▸ hf) (hsend ▸ hidle)).2 hnone⟩
     · intro hss
       exact absurd (hstate.symm.trans hss) hco.ne_synSent
-    · exact TcpLayerTopRowRecovery.karnUnsampled_of_timeout (es := []) (t := now.val) (by rw [hentries, List.append_nil])
+    · exact TcpLayerTopRowRecovery.karnUnsampled_of_timeout (inc := inc) (es := []) (t := now.val) (by rw [hentries, List.append_nil])
         (fun _ h => by cases h)
     · intro hf
       rw [hagreed, hentries, hrtt, TcpLayerTopRowsInvPlusClose.rtoAfter_estimate_snoc _ _ _ _
