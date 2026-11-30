@@ -168,6 +168,14 @@ struct Side {
     first_sent: HashMap<u32, (u64, u32)>,
     /// Whether nothing this side sent has been acknowledged yet.
     initial_open: bool,
+    /// The least SMSS a Packet Too Big delivered to this side during its
+    /// initial flight leaves room for (its MTU less the IP and TCP
+    /// headers and 40 octets of options).
+    initial_ptb_smss: Option<u64>,
+    /// A resend from the first data octet during the initial flight: when
+    /// it went and where its last segment ended. A resend split over
+    /// segments at one instant (a lowered MSS) is one resend.
+    first_resend: Option<(i64, u32)>,
     /// Whether this side retried its SYN or SYN,ACK without a new request.
     syn_resent: bool,
     /// The ACK number that answers the latest delivered SYN without ACK.
@@ -208,6 +216,8 @@ struct Side {
     /// opens ends the zero-window probes; the resend at a lowered path MTU
     /// is no timer's).
     generation: u32,
+    /// The highest right edge of the SACK blocks delivered to this side.
+    heard_sack_edge: Option<u32>,
 }
 
 /// The rules' state over a run.
@@ -613,8 +623,18 @@ impl Monitor {
         {
             side.initial_open = false;
         }
+        // The rest of a resend from the first octet, sent at the same
+        // instant right after it (fan-out 2026-11-30, 13875141: the timer
+        // resends 1448 octets as 1440 and 12 after a lowered MTU, the 12
+        // with 4 new octets).
+        let split_rest = side
+            .first_resend
+            .is_some_and(|(at, e)| at == now && e == t.seq);
+        if side.initial_open && (from_first_octet(side, t.seq) || split_rest) {
+            side.first_resend = Some((now, end));
+        }
         if side.initial_open && open && new > 0 {
-            let from_first = from_first_octet(side, t.seq);
+            let from_first = from_first_octet(side, t.seq) || split_rest;
             side.initial_flight
                 .push((now, new, side.initial_dupacks, from_first));
         }
@@ -706,7 +726,13 @@ impl Monitor {
             } else {
                 format!("SMSS between {lo} (its largest segment) and {hi} (the peer's MSS)")
             };
-            let max_segments = iw_segments(lo);
+            // A Packet Too Big during the initial flight lowers SMSS
+            // (RFC 8201 4, RFC 1191 3): what goes after it may follow the
+            // initial window of the lower SMSS (2, 3 or 4 segments by
+            // SMSS, RFC 5681 3.1). Fan-out 2026-11-30, 13820285: 229, 42
+            // and 1460 octets at SMSS 1460, a Packet Too Big of 1000, then
+            // a fourth segment of 960.
+            let max_segments = iw_segments(lo).max(side.initial_ptb_smss.map_or(0, iw_segments));
             let max_octets = initial_window_max(lo, hi);
             let mut octets = 0;
             let (mut over_segments, mut over_octets, mut over_peer) = (None, None, None);
@@ -1243,7 +1269,23 @@ impl Monitor {
             // A window that opens again (past the edge last given) ends a
             // series of zero-window probes as much as a new maximum does.
             let reopened = side.latest_edge.is_some_and(|e| seq_lt(e, edge));
-            if advanced || widened || reopened {
+            // New SACK information: what is resent next may be loss
+            // recovery's (RFC 6675 5, RFC 8985), not the timer's, and a
+            // timer series restarts after it (fan-out 2026-11-30,
+            // 13619737: a segment SACKed past a hole, the hole resent at
+            // once, the timer's resend 1 s later).
+            let sack_edge = t
+                .options
+                .sack
+                .iter()
+                .map(|(_, r)| *r)
+                .reduce(|a, b| if seq_lt(a, b) { b } else { a });
+            let new_sack =
+                sack_edge.is_some_and(|r| side.heard_sack_edge.is_none_or(|h| seq_lt(h, r)));
+            if new_sack {
+                side.heard_sack_edge = sack_edge;
+            }
+            if advanced || widened || reopened || new_sack {
                 side.generation += 1;
             }
             if side
@@ -1320,6 +1362,11 @@ impl Monitor {
             u16::from_be_bytes([p[2], p[3]]),
         );
         if let Some(side) = self.sides.get_mut(&key) {
+            if side.initial_open {
+                let headers = if v6 { 40 + 20 + 40 } else { 20 + 20 + 40 };
+                let smss = (mtu as u64).saturating_sub(headers);
+                side.initial_ptb_smss = Some(side.initial_ptb_smss.map_or(smss, |m| m.min(smss)));
+            }
             side.generation += 1;
             // Something reached the sender: what it sends at once is the
             // notice's resend, not a retransmission timeout's.

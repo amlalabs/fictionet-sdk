@@ -1144,27 +1144,57 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
         {
             let side = super::world::other(tw.toward);
             let sp = ports(c, side);
-            // A RST delivered to that side before the SYN ended its
-            // TIME-WAIT (RFC 9293 3.10.7.4); the SYN then finds CLOSED.
-            let reset = segs.iter().any(|(t_at, d, sent, _, t)| {
+            let delivered_rst = |(_, d, sent, _, t): &(i64, Direction, bool, bool, Tcp)| {
+                !*sent && *d == tw.toward && (t.dport, t.sport) == sp && t.has(flag::RST)
+            };
+            // The SYN's delivery in the log: what was delivered before it
+            // came before it, at the same instant too (fan-out 2026-11-30,
+            // 13273896: the subject's RST and the SYN at one instant).
+            let syn_at = segs.iter().position(|(t_at, d, sent, _, t)| {
                 !*sent
                     && *d == tw.toward
-                    && *t_at < at
+                    && *t_at == at
                     && (t.dport, t.sport) == sp
-                    && t.has(flag::RST)
+                    && t.has(flag::SYN)
+                    && t.seq == seq
+            });
+            // A RST delivered to that side before the SYN ended its
+            // TIME-WAIT (RFC 9293 3.10.7.4); the SYN then finds CLOSED.
+            let reset = segs
+                .iter()
+                .enumerate()
+                .any(|(n, e)| delivered_rst(e) && (e.0 < at || syn_at.is_some_and(|k| n < k)));
+            // A RST delivered after the SYN ends TIME-WAIT too: what the
+            // side sends after it answers other segments, not the SYN
+            // (13401183, 13618637, 13675704: RSTs from CLOSED to held ACKs).
+            let first = syn_at.map_or(0, |k| k + 1);
+            let ended = syn_at.and_then(|k| {
+                segs.iter()
+                    .enumerate()
+                    .skip(k + 1)
+                    .find(|(_, e)| delivered_rst(e))
+                    .map(|(n, _)| n)
             });
             // An answer comes within a round trip of the link (both ways,
             // with its jitter and hold) and 20 ms of processing.
             let round_trip = 2 * (s.chaos.delay_us + s.chaos.jitter_us + s.chaos.hold_us) + 20_000;
-            let answer = segs.iter().find(|(t_at, d, sent, _, t)| {
-                *sent
-                    && *d == side
-                    && *t_at >= at
-                    && *t_at <= at + round_trip
-                    && (t.sport, t.dport) == sp
-            });
+            let answer = segs
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take_while(|(n, _)| ended.is_none_or(|m| *n < m))
+                .map(|(_, e)| e)
+                .find(|(t_at, d, sent, _, t)| {
+                    *sent
+                        && *d == side
+                        && *t_at >= at
+                        && *t_at <= at + round_trip
+                        && (t.sport, t.dport) == sp
+                });
+            let ended_early =
+                answer.is_none() && ended.is_some_and(|m| segs[m].0 <= at + round_trip);
             match answer {
-                _ if reset => j.notes.push("time-wait-ended-by-rst"),
+                _ if reset || ended_early => j.notes.push("time-wait-ended-by-rst"),
                 Some((t_at, _, _, _, t)) if t.has(flag::SYN) => {
                     if t.ack != seq.wrapping_add(1) {
                         j.findings.push(finding(
@@ -1327,14 +1357,27 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 .filter_map(|(.., t)| rel(t.ack, isn))
                 .max()
                 .unwrap_or(0);
-            // The data delivered to the receiver, and how far past the ISN
-            // it reaches with no hole.
+            // The data delivered to the receiver while its last ACK offered
+            // an open window, and how far past the ISN it reaches with no
+            // hole. A zero-window probe the receiver drops is no data it
+            // owes an ACK for (RFC 9293 3.8.6.1; fan-out 2026-11-30,
+            // 13476935, 13653766).
+            let window_open_at = |n: usize| {
+                segs[..n]
+                    .iter()
+                    .rev()
+                    .find(|(_, d, sent, _, t)| {
+                        *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK)
+                    })
+                    .is_none_or(|(.., t)| t.window > 0)
+            };
             let data: Vec<&Tcp> = segs
                 .iter()
-                .filter(|(_, d, sent, _, t)| {
-                    !*sent && *d == sender && mine(t) && !t.payload.is_empty()
+                .enumerate()
+                .filter(|(n, (_, d, sent, _, t))| {
+                    !*sent && *d == sender && mine(t) && !t.payload.is_empty() && window_open_at(*n)
                 })
-                .map(|(.., t)| t)
+                .map(|(_, (.., t))| t)
                 .collect();
             let mut ranges: Vec<(u32, u32)> = data
                 .iter()
