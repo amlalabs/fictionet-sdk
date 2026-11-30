@@ -861,7 +861,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (hsettle := sorry) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -1508,7 +1508,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (hsettle := sorry) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch

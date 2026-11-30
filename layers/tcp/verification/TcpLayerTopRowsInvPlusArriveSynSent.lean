@@ -1689,7 +1689,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names; rw [list] at hrecs
     exact start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (hsettle := sorry) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch traceAll clock.symm (fun hcr => matched.our_syns_ws hcr)
