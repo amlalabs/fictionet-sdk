@@ -1,6 +1,7 @@
 import TcpLayerTopDataArriveQuietResidual
 import TcpLayerTopDataGeneralGoReactCongSameAckCongestion
 import TcpLayerTopDataArriveOtherGoSackEntry
+import TcpLayerTopReducedWindowCut
 
 /-! # FIN-WAIT-1 and FIN-WAIT-2 ACKs of nothing new (`TcpLayerTopDataArriveOtherGoFinWait`)
 
@@ -19,6 +20,10 @@ from the ESTABLISHED producers, which take every state that takes text (`TakesTe
 - a SACK entry at SND.UNA (RFC 6675 section 5):
   `TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut`.
 The peer's FIN is not taken on either row (`takesText_recv_fin`).
+
+`fastCut_vacuous`: a slice of `other_go` whose row is in fast recovery and whose segment would cut
+for ECN-Echo is empty (`TcpLayerTopReducedWindowCut.not_eceCut_of_fast`; RFC 3168 section 6.1.2,
+at most one reduction per window of data).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -36,7 +41,7 @@ open TcpLayerTopDataGeneralGoSameAckReact
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  (OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
+  (OtherGoKeptStepOf OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
    est_same_ack_quiet_no_eceCut_procOut est_same_ack_third_procOut_from_row)
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept takesText_recv_fin textAckKept_of_not_advancing)
@@ -127,5 +132,25 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
     exact ⟨ce && ecnOn c, _, none, _, _, u, hout⟩
 
 #print axioms otherGoFinWaitSameStep_holds
+
+/-- **The empty fast-recovery ECN-Echo cut slices of `other_go`**: an ECN-Echo on a row in fast
+recovery is no cut (`TcpLayerTopReducedWindowCut.not_eceCut_of_fast`), so a slice that implies
+both holds on no step. -/
+theorem fastCut_vacuous
+    {slice : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
+      conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
+    (hvac : ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+      {laws : TcpStorageLaws mem} {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
+      {ack : U64}, slice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+        c.congestion.recovery = .Fast ∧ eceCut c sg) :
+    OtherGoKeptStepOf slice := by
+  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    bytes netR decoded sack sack_len ce ack hs _hrel _hR _hRows _hNB _hDue _hslot hopen _hcs_nm
+    _hmatch0 hrec
+  obtain ⟨hf, hcut⟩ := hvac hs
+  exact (TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1
+    (TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen) hf hcut).elim
+
+#print axioms fastCut_vacuous
 
 end TcpLayerTopDataArriveOtherGoFinWait
