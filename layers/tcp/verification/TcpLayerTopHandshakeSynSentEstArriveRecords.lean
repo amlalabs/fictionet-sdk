@@ -156,10 +156,11 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
       (fun st => absurd st notSS) (by rw [congestion])
-      (fun kb _ => by rw [agreed, karn, send]; exact kb four)
+      (fun ku => TcpLayerTopRowRecovery.karnUnsampled_frame ku (fun _ => four)
+        (by rw [agreed]) (fun _ => karn) (Nat.le_of_eq (by rw [send]))
+        (Nat.le_of_eq (by rw [send])) rfl (List.append_nil _).symm (fun _ h => nomatch h))
       (fun re _ => by rw [rtt]; exact re four)
       (fun ls _ t0 ht => by rw [lastSend]; exact ls four t0 ht)
-      (fun ka' _ => by rw [agreed, karn, send]; exact ka' four)
       (fun old =>
         have hfh : row'.retrans.first_handoff = row.retrans.first_handoff := by rw [retrans]
         { unheld_deferred := fun _ _ _ h4 h5 h6 => by
