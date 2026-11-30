@@ -482,6 +482,46 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     );
 }
 
+/// DST round 13 (N27), seed 18000088 (ours>smol conn 23): the link's MTU
+/// falls to 296; the router answers the client's 576-octet segment with a
+/// Fragmentation Needed of 296. The client floors its IPv4 path at 552 (as
+/// Linux's `min_pmtu`) but keeps setting Don't Fragment, so every segment
+/// it sends again is dropped too, and it gives up at R2. RFC 1191 3: "the
+/// host MUST force the PMTU Discovery process to converge": it either sends
+/// datagrams that fit the next-hop MTU or ceases setting DF (Linux clears DF
+/// on a path locked at its minimum, `ip_dont_fragment`).
+#[test]
+fn after_a_fragmentation_needed_below_552_no_datagram_over_the_path_has_df_set() {
+    for mtu in [576u16, 296, 68] {
+        let mut w = World::new(Medium::Ip);
+        w.now += 1;
+        w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+            .send_slice(&[1; 100])
+            .unwrap();
+        let sent = intercept(&mut w);
+        assert_eq!(sent.len(), 1);
+        w.da.rx
+            .borrow_mut()
+            .push_back(unreachable(4, mtu, &sent[0][..28]));
+        w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+        let more: Vec<u8> = (0..2000).map(|i| i as u8).collect();
+        w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+            .send_slice(&more)
+            .unwrap();
+        w.now += 2000;
+        let frames = intercept(&mut w);
+        assert!(!frames.is_empty());
+        for f in &frames {
+            let df = f[6] & 0x40 != 0;
+            assert!(
+                f.len() <= usize::from(mtu) || !df,
+                "next-hop MTU {mtu}: a {}-octet datagram with DF set",
+                f.len()
+            );
+        }
+    }
+}
+
 #[test]
 fn tcp_ignores_icmp_quotes_without_the_full_sequence_number() {
     let mut w = World::new(Medium::Ip);
