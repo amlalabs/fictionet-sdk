@@ -727,7 +727,7 @@ theorem call_close_sync
         have hps_eq : peerSyn inc1.proto = peerSyn inc.proto := by
           rw [hinc1_proto]; unfold peerSyn; rw [rxs_snoc_closeRequested]
         rw [hps_eq]
-        exact hm.syn_ack_peer_sync hft_r (Or.inl hsr) huna
+        exact hm.syn_ack_peer_sync hft_r hsr huna
       ecn_setup_syn_ack := fun _ hecn huna => by
         rw [hr1_eq'] at hecn huna
         rw [hinc1_proto, peerSyns_snoc_closeRequested]
