@@ -247,7 +247,7 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v → v ≤ dl) :=
   go_text_urgent_open lwB lwE hm (by rcases hest with e | e | e <;> rw [e] <;> trivial) (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (by rw [env.phase]; intro h; cases h) hrfin hk.1 hk.2.1 hk.2.2.2.2.2.2.2.2.1
-    hk.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by rw [hk.2.2.2.1]; rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    hk.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by rcases hk.2.2.2.1.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     hpost hseg rfl rfl hurgp hact hest_after hnxt
     (fun h => by rw [htail h]; exact ⟨rfl, rfl, rfl⟩)
 
@@ -281,7 +281,7 @@ theorem go_slice_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     dsimp only [TakeTextBytesPost] at htake
     exact htake.2.2.2.2.2.2.2.2.2.1
-  have hst6 : c6.state = .Established := by rw [heq]; exact h5st.trans hest
+  have hst6 : c6.state = .Established := by rw [heq]; exact (h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest
   have hgen6 : c6.generation = c5.generation := by rw [heq]
   have hends6 : c6.ends = c5.ends := by rw [heq]
   have hnow6 : c6.now = c5.now := by rw [heq]
