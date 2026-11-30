@@ -3,7 +3,6 @@ import TcpLayerTopDataGeneralGoReactCongSameAckCongestion
 import TcpLayerTopDataArriveOtherGoSackEntry
 import TcpLayerTopReducedWindowCut
 import TcpLayerTopCloseArriveClosingGoClasses
-import TcpLayerTopDataArriveOtherGoZeroWindow
 
 /-! # FIN-WAIT-1 and FIN-WAIT-2 ACKs of nothing new (`TcpLayerTopDataArriveOtherGoFinWait`)
 

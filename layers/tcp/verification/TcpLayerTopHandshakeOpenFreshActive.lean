@@ -415,7 +415,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hinc_proto]; rfl)
         syn_unacked_fin_sent := fun _ _ h => by rw [hr'_st] at h; rcases h with h | h <;> cases h
         syn_unacked_no_text := fun _ _ h => by rw [hr'_st] at h; cases h
-        syn_ack_peer_sync := fun _ hst => by rw [hr'_st] at hst; rcases hst with h | h <;> cases h
+        syn_ack_peer_sync := fun _ hst => by rw [hr'_st] at hst; cases hst
         ecn_setup_syn_ack := fun _ hecn => by rw [hr'_ag_ecn] at hecn; cases hecn
         urgent_sync := fun _ => by rw [hinc_log]; simp [urgentEndOffset, prefixes, prefixesAux, uc, hr'_urg]
         alive_sync := fun _ =>
