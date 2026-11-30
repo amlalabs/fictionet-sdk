@@ -566,7 +566,7 @@ theorem advKept_iss_lt_una {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   rcases hk.1 with hE | hF
   · exact TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env
       (by simp [IsOpenDataState, hE]) (by rw [hE]; intro h0; cases h0)
-  · exact hk.2.iss_lt_una (by rw [hF]; intro h0; cases h0)
+  · exact hk.2.1.iss_lt_una (by rw [hF]; intro h0; cases h0)
 
 /-- The receive tail of either `TailGeometry` keeps the congestion state and
 the send side the ACK check left, and the row ESTABLISHED
