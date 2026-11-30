@@ -525,8 +525,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
   -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
   send_ceiling : row.send.max.val < end1.val →
     end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826
-  closing_no_queued : row.state = .Closing → row.send.una = row.send.iss →
-    row.send.fin ≠ conn.Fin.Queued
   unacked_rx_le :
     (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
     ∀ idx rx q, idx < inc.proto.length →

@@ -100,6 +100,7 @@ inductive Fld where
   | crossing_offers
   /-- Until a crossing settles, our SYNs' Timestamps option is the pinned offer. -/
   | syn_recv_crossing_offer
+  | syn_unacked_fin_sent
   deriving DecidableEq, Repr
 
 section
@@ -547,6 +548,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .syn_recv_crossing_offer => row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
     (ourSyns inc.proto).any (·.isInitialSyn) = true →
     (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row
+  | .syn_unacked_fin_sent => HasFourTuple row.state → row.send.una = row.send.iss →
+    (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.fin ≠ conn.Fin.Queued
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -570,7 +573,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.tw_retransmit_clear, h.settings_reads, h.retrans_sync,
       h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
-      h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer
+      h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
+      h.syn_unacked_fin_sent
       ]
   · intro h
     exact ⟨
@@ -591,7 +595,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
-      h Fld.crossing_offers, h Fld.syn_recv_crossing_offer
+      h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
+      h Fld.syn_unacked_fin_sent
       ⟩
 
 /-- Field `f` of a match. -/

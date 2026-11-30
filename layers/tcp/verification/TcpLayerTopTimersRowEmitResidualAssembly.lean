@@ -127,6 +127,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
   let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
   have hft : HasFourTuple row.state := ready.live
+  have hcnq : row.state = .Closing → row.send.una = row.send.iss → row.send.fin ≠ conn.Fin.Queued :=
+    fun hc hu => hrm0.syn_unacked_fin_sent hft hu (Or.inr hc)
   have hplanF : PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row s'.built.plan := by
@@ -476,7 +478,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     obtain ⟨s0, now0, prep⟩ := hprep
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
       hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hno_rst rfl htr0
-      hmin.hsend hend_span hbuf_lt hmin.closing_no_queued hfin_cursor hfin_resent_at
+      hmin.hsend hend_span hbuf_lt hcnq hfin_cursor hfin_resent_at
   have hsyn_sack : seg.isSyn = true → row.agreed.sack = conn.Sack.On →
       seg.hasSackPermitted = true := by
     intro hsyn_t hon
@@ -571,7 +573,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         post_slot_after_emit hRows hNB hDue hslot hslot'' hclk
           (hclkInv.row_ecn_hold_clock at_ row hslot) ready hfinOk hspan hnow hsent
           hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hack_iff.mpr hack
-          hmin.send_ceiling hmin.closing_no_queued hmin.unacked_rx_le }
+          hmin.send_ceiling hcnq hmin.unacked_rx_le }
 
 /-- **Build `RowEmitStepResidual` from `RowEmitMinimalResidual`** for one prepared row emit
 (producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`), given the row's
