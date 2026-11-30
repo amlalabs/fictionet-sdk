@@ -1986,15 +1986,14 @@ theorem plan_held_not_synReceived {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
   · obtain ⟨_, _, h1⟩ := bind_ok_inv held
     obtain ⟨res, _, run⟩ := bind_ok_inv h1
     exact neverHeld res run
-  · obtain ⟨⟨f, b⟩, _, h1⟩ := bind_ok_inv held
-    split at h1
-    · split at h1
-      · obtain ⟨_, _, h2⟩ := bind_ok_inv h1
-        cases ok_inj h2
-      · obtain ⟨res, _, run⟩ := bind_ok_inv h1
-        exact neverHeld res run
-    · obtain ⟨res, _, run⟩ := bind_ok_inv h1
-      exact neverHeld res run
+  · cases hfin : row.incarnation.send.fin <;>
+      simp only [hfin, bind_ok, Bool.false_eq_true, ↓reduceIte] at held <;>
+      first
+      | (obtain ⟨res, _, run⟩ := bind_ok_inv held; exact neverHeld res run)
+      | (split at held <;> first
+          | (obtain ⟨_, _, h2⟩ := bind_ok_inv held; cases ok_inj h2)
+          | (obtain ⟨res, _, run⟩ := bind_ok_inv held; exact neverHeld res run))
+
 
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
 theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
