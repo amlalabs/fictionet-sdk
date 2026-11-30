@@ -595,6 +595,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEntry
 -- Phase 2 (data): other_go's FIN-WAIT-1 ACK covering our FIN with a SACK entry or an ECN-Echo cut (otherGoFw1FinAckedMarkStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoFw1FinAcked
+-- Phase 2 (data): other_go's FIN-WAIT-1 ACK of nothing new at SND.UNA = ISS (otherGoFw1IssQuietStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoFw1IssQuiet
 -- Phase 2/3: AdvReactionOk of every advancing ACK at the peer-FIN pinned witnesses, any open state (adv_reaction_ok_pinned_any).
 @[default_target] lean_lib TcpLayerTopAdvReactionPinned
 
