@@ -20,8 +20,8 @@
 mod witness_common;
 
 use fictionet_layer_tcp::{
-    Bound, Ecn, Ends, FAR, Fin, FirstHandoff, Recovery, Sack, Scaling, Stamps, State, Syns,
-    lift_seq,
+    Answered, Bound, Ecn, Ends, FAR, Fin, FirstHandoff, Recovery, Sack, Scaling, Stamps, State,
+    Syns, lift_seq,
 };
 use fictionet_proto_tcp::segment::{self, Network, Permitted};
 use witness_common::*;
@@ -406,6 +406,27 @@ fn check(pre: &Pre, h: &Host, net: &Network, seg: &[u8], now: u64, memo: &mut Me
         assert!(
             q.probes_unanswered <= p.probes_unanswered,
             "{l}: alive_sync"
+        );
+    }
+    // alive_sync, hzwp_step: with SND.WND = 0 outside SYN-SENT, text goes only as the one-octet
+    // probe at SND.UNA, and only that sets probe_answered to No; any other emit keeps it.
+    if text > 0 && !syn && p.send.window == 0 && p.state != State::SynSent {
+        memo.hit("zero-window text");
+        if seq < p.send.max {
+            memo.hit("zero-window resend");
+        }
+        assert!(
+            text == 1 && seq == p.send.una,
+            "{l}: zero-window text is the probe"
+        );
+        assert!(
+            matches!(q.probe_answered, Answered::No),
+            "{l}: alive_sync probe answered"
+        );
+    } else if p.state != State::TimeWait {
+        assert_eq!(
+            q.probe_answered, p.probe_answered,
+            "{l}: alive_sync probe kept"
         );
     }
     // retrans_sync: the first octet sent over an idle row starts the stall
@@ -810,7 +831,7 @@ fn zero_window_probes_keep_alives_urgent() {
         run(a, b, 14_001, w);
         ticks(a, b, w, &[30_000, 60_000]);
     });
-    has(&n, &["zero-window probe"]);
+    has(&n, &["zero-window probe", "zero-window text"]);
     let n = each("keep-alive", 65536, &|o, a, b, w| {
         open(o, a, 1);
         run(a, b, 1, w);
