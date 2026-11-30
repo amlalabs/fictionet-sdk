@@ -971,11 +971,26 @@ pub struct Incarnation {
     pub tw_at_far: bool,
 }
 
+/// Congestion values after ACK processing, just before entering SACK recovery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecoveryExit {
+    /// The congestion window before entering recovery.
+    pub cwnd: u64,
+    /// The slow-start threshold before entering recovery.
+    pub ssthresh: u64,
+    /// The sender maximum segment size before entering recovery.
+    pub mss: u64,
+}
+
 /// One connection, or a row of the host holding none or waiting for one.
 #[repr(C)]
 pub struct Conn<B, E> {
     /// Protocol state of the current incarnation.
     pub incarnation: Incarnation,
+    /// Congestion before entering SACK recovery on the last accepted ACK,
+    /// when that ACK advanced SND.UNA. Includes any growth or deflation
+    /// already applied by the ACK.
+    pub recovery_exit: Option<RecoveryExit>,
     /// Settings for this application connection.
     pub settings: Settings,
     /// The row may owe a segment: set by every call that can make one owed
@@ -1178,6 +1193,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
         Self {
             incarnation: Incarnation::EMPTY,
+            recovery_exit: None,
             settings: Settings::DEFAULT,
             owes: false,
             changed: false,
@@ -1201,6 +1217,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub const fn reset_closed_in_place(&mut self) {
         self.incarnation = Incarnation::EMPTY;
+        self.recovery_exit = None;
         self.settings = Settings::DEFAULT;
         self.owes = false;
         self.changed = false;

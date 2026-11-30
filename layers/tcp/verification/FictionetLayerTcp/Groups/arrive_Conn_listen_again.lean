@@ -78,6 +78,7 @@ def arrive.Conn.listen_again
               challenge := { self.incarnation.challenge with count := 0#u32 },
               tw_at_far := false
           },
+        recovery_exit := none,
         reopen := conn.ReopenState.NONE,
         send_buffer := r,
         recv_buffer := r1,

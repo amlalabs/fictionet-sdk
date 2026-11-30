@@ -344,7 +344,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
       TcpLayerTopDataGeneralGo.arrive_text_arm_open
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        h5open noKept5 hfinF hU hc6 h6open
+        h5open (Or.inl noKept5) hfinF hU hc6 h6open
     have unack := TcpLayerTopDataGeneralGoSameAck.arrive_text_unack_open
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

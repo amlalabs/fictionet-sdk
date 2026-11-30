@@ -72,6 +72,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.user_timeout_at := seq.FAR,
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
+        recovery_exit := none,
         reopen := rs } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row'.incarnation.timers.wake = seq.FAR ∧
@@ -101,6 +102,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.user_timeout_at := seq.FAR,
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
+        recovery_exit := none,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE], hftw, htw⟩
   unfold arrive.Conn.listen_again
   simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]

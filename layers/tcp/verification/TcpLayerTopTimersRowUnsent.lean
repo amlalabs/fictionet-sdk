@@ -1626,6 +1626,7 @@ private theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
         cc := c.incarnation.cc,
         tw_at_far := c.incarnation.tw_at_far
       },
+      recovery_exit := c.recovery_exit,
       settings := c.settings,
       owes := c.owes,
       changed := c.changed,
@@ -1910,7 +1911,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
     ∃ (after : conn.Conn Bf Rn), (do
       let (s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a, i12, i13,
         i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1, i20, i21, i22, i23,
-        i24, o1, rl, kr, cl, es, sc, rc, c1, b4, s3, b5, b6, i25, b7, r3, i26, r4,
+        i24, o1, rl, kr, cl, es, sc, rc, c1, b4, rexA, s3, b5, b6, i25, b7, r3, i26, r4,
         rs, r5, r6, r7, r8, timer_changed1) ← do
         let (i49, rl2, es2, b14) ←
           if (end1 != b.plan.seq) &&
@@ -1980,7 +1981,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           rl2, self5a.incarnation.karn, self5a.incarnation.challenge,
           es2, self5a.incarnation.send_cold,
           self5a.incarnation.recv_cold, self5a.incarnation.cc,
-          self5a.incarnation.tw_at_far, self5a.settings,
+          self5a.incarnation.tw_at_far, self5a.recovery_exit, self5a.settings,
           self5a.owes, self5a.changed, self5a.now, self5a.bound, self5a.reset,
           self5a.generation, self5a.reports, self5a.reopen, self5a.sacked,
           self5a.send_buffer, self5a.recv_buffer, self5a.early, b14)
@@ -2012,6 +2013,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                     karn := kr, challenge := cl, ecn := es, send_cold := sc,
                     recv_cold := rc, cc := c1, tw_at_far := b4
                   },
+                  recovery_exit := rexA,
                   settings := s3, owes := b5, changed := b6, now := i25,
                   bound := b7, reset := r3, generation := i26, reports := r4,
                   reopen := rs, sacked := r5, send_buffer := r6,
@@ -2039,6 +2041,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                     karn := kr, challenge := cl, ecn := es, send_cold := sc,
                     recv_cold := rc, cc := c1, tw_at_far := b4
                   },
+                  recovery_exit := rexA,
                   settings := s3, owes := b5, changed := b6, now := i25,
                   bound := b7, reset := r3, generation := i26, reports := r4,
                   reopen := rs, sacked := r5, send_buffer := r6,
@@ -2065,6 +2068,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                   karn := kr, challenge := cl, ecn := es, send_cold := sc,
                   recv_cold := rc, cc := c1, tw_at_far := b4
                 },
+                recovery_exit := rexA,
                 settings := s3, owes := b5, changed := b6, now := i25,
                 bound := b7, reset := r3, generation := i26, reports := r4,
                 reopen := rs, sacked := r5, send_buffer := r6,
@@ -2091,6 +2095,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                 karn := kr, challenge := cl, ecn := es, send_cold := sc,
                 recv_cold := rc, cc := c1, tw_at_far := b4
               },
+              recovery_exit := rexA,
               settings := s3, owes := b5, changed := b6, now := i25,
               bound := b7, reset := r3, generation := i26, reports := r4,
               reopen := rs, sacked := r5, send_buffer := r6,
@@ -2245,7 +2250,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           self5a.incarnation.karn, self5a.incarnation.challenge,
           es4, self5a.incarnation.send_cold,
           self5a.incarnation.recv_cold, self5a.incarnation.cc,
-          self5a.incarnation.tw_at_far, self5a.settings,
+          self5a.incarnation.tw_at_far, self5a.recovery_exit, self5a.settings,
           self5a.owes, self5a.changed, self5a.now, self5a.bound, self5a.reset,
           self5a.generation, self5a.reports, self5a.reopen, self5a.sacked,
           self5a.send_buffer, self5a.recv_buffer, self5a.early, b16) =
@@ -2270,7 +2275,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           self5b.incarnation.retrans, self5b.incarnation.karn,
           self5b.incarnation.challenge, self5b.incarnation.ecn,
           self5b.incarnation.send_cold, self5b.incarnation.recv_cold,
-          self5b.incarnation.cc, self5b.incarnation.tw_at_far, self5b.settings,
+          self5b.incarnation.cc, self5b.incarnation.tw_at_far, self5b.recovery_exit, self5b.settings,
           self5b.owes, self5b.changed, self5b.now, self5b.bound, self5b.reset,
           self5b.generation, self5b.reports, self5b.reopen, self5b.sacked,
           self5b.send_buffer, self5b.recv_buffer, self5b.early, b16) ∧
@@ -2344,6 +2349,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             ecn := es4, send_cold := self5a.incarnation.send_cold,
             recv_cold := self5a.incarnation.recv_cold, cc := self5a.incarnation.cc,
             tw_at_far := self5a.incarnation.tw_at_far },
+          recovery_exit := self5a.recovery_exit,
           settings := self5a.settings, owes := self5a.owes, changed := self5a.changed,
           now := self5a.now, bound := self5a.bound, reset := self5a.reset,
           generation := self5a.generation, reports := self5a.reports, reopen := self5a.reopen,
@@ -2351,7 +2357,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           recv_buffer := self5a.recv_buffer, early := self5a.early } : conn.Conn Bf Rn) = self5b :=
       (congrArg (fun (s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a,
           i12, i13, i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1,
-          i20, i21, i22, i23, i24, o1, rl, kr, cl, es, sc, rc, c1, b4,
+          i20, i21, i22, i23, i24, o1, rl, kr, cl, es, sc, rc, c1, b4, rexA,
           s3, b5, b6, i25, b7, r3, i26, r4, rs, r5, r6, r7, r8, _b) =>
         ({
           incarnation := {
@@ -2365,6 +2371,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             keep_alive_from := i21, outstanding_since := i22, keep_alive_at := i23,
             user_timeout_at := i24, soft_error := o1, retrans := rl, karn := kr, challenge := cl,
             ecn := es, send_cold := sc, recv_cold := rc, cc := c1, tw_at_far := b4 },
+          recovery_exit := rexA,
           settings := s3, owes := b5, changed := b6, now := i25, bound := b7, reset := r3,
           generation := i26, reports := r4, reopen := rs, sacked := r5, send_buffer := r6,
           recv_buffer := r7, early := r8 } : conn.Conn Bf Rn)) h5b_tup).trans (conn_mk_eta self5b)
@@ -5574,7 +5581,7 @@ private theorem sent_static_tup {B E : Type}
       fictionet_core.rtt.TcpConfig × conn.Opened × conn.Isn × U8 × conn.Answered × U64 ×
       U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
       conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState × conn.SendCold ×
-      conn.RecvCold × conn.Cc × Bool × conn.Settings × Bool × Bool × U64 × conn.Bound × conn.Reset ×
+      conn.RecvCold × conn.Cc × Bool × Option conn.RecoveryExit × conn.Settings × Bool × Bool × U64 × conn.Bound × conn.Reset ×
       U64 × conn.Reports × conn.ReopenState × assemble.Runs E × ring.Ring B × ring.Ring B ×
       assemble.Runs E × Bool}
     (htup : (if ((plan.text > 0#u64) || ((end1 != plan.seq) &&
@@ -5586,7 +5593,7 @@ private theorem sent_static_tup {B E : Type}
       let rto ← conn.Conn.rto_ms iR iM eR eM self5
       let (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
         «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41,
-        a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10,
+        a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, rexB,
         s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16,
         timer_changed2) ←
         if plan.text > 0#u64 then do
@@ -5624,7 +5631,7 @@ private theorem sent_static_tup {B E : Type}
             self6.incarnation.karn, self6.incarnation.challenge,
             self6.incarnation.ecn, self6.incarnation.send_cold,
             self6.incarnation.recv_cold, self6.incarnation.cc,
-            self6.incarnation.tw_at_far, self6.settings, self6.owes,
+            self6.incarnation.tw_at_far, self6.recovery_exit, self6.settings, self6.owes,
             self6.changed, self6.now, self6.bound, self6.reset,
             self6.generation, self6.reports, self6.reopen, self6.sacked,
             self6.send_buffer, self6.recv_buffer, self6.early, b14)
@@ -5650,7 +5657,7 @@ private theorem sent_static_tup {B E : Type}
             self5.incarnation.retrans, self5.incarnation.karn,
             self5.incarnation.challenge, self5.incarnation.ecn,
             self5.incarnation.send_cold, self5.incarnation.recv_cold,
-            self5.incarnation.cc, self5.incarnation.tw_at_far, self5.settings,
+            self5.incarnation.cc, self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings,
             self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, tc5)
@@ -5692,7 +5699,7 @@ private theorem sent_static_tup {B E : Type}
           ok (i50, rl1, es1, b15)
       ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
         i49, i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41, a3,
-        i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, s6,
+        i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, rexB, s6,
         b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, b14)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
@@ -5716,7 +5723,7 @@ private theorem sent_static_tup {B E : Type}
         self5.incarnation.retrans, self5.incarnation.karn,
         self5.incarnation.challenge, self5.incarnation.ecn,
         self5.incarnation.send_cold, self5.incarnation.recv_cold,
-        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.settings,
+        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings,
         self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
         self5.generation, self5.reports, self5.reopen, self5.sacked,
         self5.send_buffer, self5.recv_buffer, self5.early, tc5)) = ok tup) :
@@ -5742,7 +5749,7 @@ private theorem sent_static_tup {B E : Type}
         self5b.incarnation.retrans, self5b.incarnation.karn,
         self5b.incarnation.challenge, self5b.incarnation.ecn,
         self5b.incarnation.send_cold, self5b.incarnation.recv_cold,
-        self5b.incarnation.cc, self5b.incarnation.tw_at_far, self5b.settings,
+        self5b.incarnation.cc, self5b.incarnation.tw_at_far, self5b.recovery_exit, self5b.settings,
         self5b.owes, self5b.changed, self5b.now, self5b.bound, self5b.reset,
         self5b.generation, self5b.reports, self5b.reopen, self5b.sacked,
         self5b.send_buffer, self5b.recv_buffer, self5b.early, tc_b) := by
@@ -5771,7 +5778,7 @@ private theorem sent_static_tup {B E : Type}
           self5a.incarnation.retrans, self5a.incarnation.karn,
           self5a.incarnation.challenge, self5a.incarnation.ecn,
           self5a.incarnation.send_cold, self5a.incarnation.recv_cold,
-          self5a.incarnation.cc, self5a.incarnation.tw_at_far, self5a.settings,
+          self5a.incarnation.cc, self5a.incarnation.tw_at_far, self5a.recovery_exit, self5a.settings,
           self5a.owes, self5a.changed, self5a.now, self5a.bound, self5a.reset,
           self5a.generation, self5a.reports, self5a.reopen, self5a.sacked,
           self5a.send_buffer, self5a.recv_buffer, self5a.early, tc_a) := by

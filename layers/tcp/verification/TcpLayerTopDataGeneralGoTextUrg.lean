@@ -95,6 +95,29 @@ theorem urgentPost_of_kept {B E : Type} {c c' : conn.Conn B E} {seg : arrive.Seg
   · rw [cold]; rfl
   · simp at h
 
+/-- A text stage whose urgent step (`note_urgent` when URG is set, the row itself
+when not) leaves `u`, and which then keeps `u`'s RCV.UP, cold receive state and
+reports, with the state and IRS of `c`, meets `ArriveTextUrgentPost`. -/
+theorem urgentPost_of_stage {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) {c u c' : conn.Conn B E} {seg : arrive.Seg}
+    (ring : RingWf lwB c.recv_buffer) (bounded : c.recv.next.val < 2 ^ 62)
+    (fresh : c.recv.fin = false)
+    (stage : (if ((seg.flags &&& arrive.URG) != 0#u8) = true then
+      arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok u)
+    (state : c'.state = c.state) (irs : c'.recv.irs = c.recv.irs)
+    (urgent : c'.recv.urgent = u.recv.urgent) (cold : c'.recv_cold = u.recv_cold)
+    (reports : c'.reports = u.reports) : ArriveTextUrgentPost c c' seg := by
+  obtain ⟨u', stage', -, -, -, -, -, pointer, -, -, signal, notified, quiet⟩ :=
+    arrive_urgent_stage_spec lwB c seg ring bounded fresh
+  obtain rfl := TcpLayerArrive.ok_inj (stage'.symm.trans stage)
+  dsimp only [ArriveTextUrgentPost]
+  refine ⟨state, irs, by rw [urgent]; exact pointer, by rw [cold]; exact signal, fun h => ?_,
+    fun h => by rw [reports]; exact quiet h⟩
+  rw [reports]
+  exact notified h
+
 /-- A control bit as `arrive.has` reads it is the octet test the run makes. -/
 theorem bne_zero_eq_flag {f b : U8} {v : Bool} (hh : arrive.has f b = ok v) :
     ((f &&& b) != 0#u8) = v := by
