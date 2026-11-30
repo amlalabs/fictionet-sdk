@@ -336,7 +336,7 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
   reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
     htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch htr
   carried := rfl
-  agreed := fun hs => absurd (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hs)
+  agreed := fun hs => absurd hs
     (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
   syns := by
     rw [synAckInc_proto]

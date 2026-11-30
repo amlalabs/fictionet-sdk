@@ -94,7 +94,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hred : r1.ecn.reduced_until = r0.ecn.reduced_until)
     (hisn : r1.isn = r0.isn)
     (hrto : TcpLayerTopRowReads.RtoArmed r0 → TcpLayerTopRowReads.RtoArmed r1)
-    (hhold : r0.ecn.timer_hold = false → r1.ecn.timer_hold = false := by exact id) :
+    (hhold : r0.ecn.timer_hold = false → r1.ecn.timer_hold = false := by exact id)
+    (hsynTimers : TcpLayerTopRowReads.SynTimersQuiet r0 → TcpLayerTopRowReads.SynTimersQuiet r1 := by
+      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -140,7 +142,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       (by
         parts_by [hstate, hnow, hsend, hcong, hscold, hret, hrtt, hag, hkams, hpu, hrecv, hrcold,
           hpa, hopen, hftw, hlastAck, hoffer, hbuf])
-      [.ecnHold] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
+      [.ecnHold, .persist] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
@@ -188,6 +190,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hred hisn
         (congrArg (·.first_handoff) hret) (by rw [hcong]; exact id) (fun _ _ _ h l => ⟨hhold h, l⟩)
     case rto_armed => exact hrto hrd0.rto_armed
+    case syn_recv_unheld => exact fun st => hhold (hrd0.syn_recv_unheld (hstate ▸ st))
+    case syn_timers_quiet => exact hsynTimers hrd0.syn_timers_quiet
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
     have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by

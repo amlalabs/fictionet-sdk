@@ -1700,7 +1700,6 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs
   peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual
   rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
-  matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tmem ⟨tBuf, tRuns, tRows, tOwed⟩ tcfg key
   udp_meta_lawful : Machines.Storage.SliceLawful
     umem.coreconvertAsRefSelf_MetaSliceMetaInst
     umem.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -1764,7 +1763,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged
       tmem tBuf tRuns tRows tOwed tcfg tarenas key tcp₀ hinit.tcp_new
       hinit.dataQuietLeaf hinit.closeGoInputs hinit.peerFinLeaf
-      hinit.rowEmitMinimal hinit.matchedArriveRecords
+      hinit.rowEmitMinimal
   have m₃ := meetsRfc_sizedDown_of_down (szD := fun rq n => n = rq.payload.val)
     m₃_raw max_payload_le_usize_max_tcp tcpReading_unit_sized
   obtain ⟨Rel₄, start₄, m₄_raw⟩ :=

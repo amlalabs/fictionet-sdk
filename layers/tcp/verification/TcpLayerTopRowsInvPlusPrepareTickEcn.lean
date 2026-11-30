@@ -343,7 +343,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       · -- `RowReads row1 inc'`
         refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.ackOwed, .timersAck, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
           (by parts_by [g_st, g_ka, g_pu, g_ag, g_send, g_now, hnow_le, g_recv, g_rc, g_sc, g_ret, g_open, g_cong, g_pa, g_reop, g_offer, g_la, g_buf, g_rtt])
-          ([.ecnHold, .reducedUntil])
+          ([.ecnHold, .reducedUntil, .persist])
           (by xparts_by [g_ret, g_chal, g_isn, g_sc, g_ecn_ece])
           (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
           (fun o ho => by
@@ -419,6 +419,15 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           exact TcpLayerTopRowReads.synAckAck_of_step hold g_st
               (fun h => by rw [hinc'_ag, hinc'_proto] at h; exact h)
               (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_ackm (congrArg (·.una) g_send)
+        case syn_recv_unheld =>
+          exact TcpLayerTopRowReads.synRecvUnheld_of_clear g_ecn_hold
+        case syn_timers_quiet =>
+          -- no ECN hold is released in SYN-SENT or SYN-RECEIVED: neither holds
+          rintro (st | st)
+          · have c := (hrd0.syn_sent (g_st ▸ st)).hold_clear
+            rw [release.2.2.2.2.2] at c; cases c
+          · have c := hrd0.syn_recv_unheld (g_st ▸ st)
+            rw [release.2.2.2.2.2] at c; cases c
         case seat_reads =>
           have seat := hrd0.seat_reads
           intro state unseated due
