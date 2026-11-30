@@ -341,7 +341,10 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             unsent_ts_offer := fun _ => by
               have hsc_offer : seatedNow.send_cold.active_ts_offer = row.send_cold.active_ts_offer := by
                 rw [hSeatNowEq]; dsimp only; split <;> rfl
-              exact hsc_offer.trans (sf0.unsent_ts_offer hMaxIss) }
+              exact hsc_offer.trans (sf0.unsent_ts_offer hMaxIss)
+            rewound_timeout := fun flight => by
+              rw [hSeatNowEq] at flight
+              exact (Nat.lt_irrefl _ flight).elim }
     case unsent_wnd =>
       exact fun hsr _ => by
         rw [hSeatNowEq] at hsr ⊢; exact hrd0.unsent_wnd hsr hMaxIss

@@ -194,7 +194,7 @@ def Clause.rowReads : Clause → List Part
   | .syn_sent =>
     [.state, .timersAck, .recvUnack, .recvColdUrgent, .recvNext, .recvEdge, .recvColdFin,
       .sendColdTs, .now, .sendColdLoss, .agreed, .retransState, .sendIss, .sendMax,
-      .opened, .congestion]
+      .opened, .congestion, .sendNext]
   | .probe_sync => [.state, .probeAnswered]
   | .crossing_taken | .crossing_awaited => [.state, .crossing]
   | .unsent_wnd => [.state, .sendMax, .sendIss, .recvEdge, .recvNext]
@@ -543,7 +543,9 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have kbytes : ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t := hk .bytes (by decide)
     have kour : ∀ (B E : Type) (r : conn.Conn B E), OurSynIss r inc.proto → OurSynIss r inc'.proto :=
       hk .ourSyn (by decide)
-    exact synSent_of_same h (hs .state (by decide)) (hs .timersAck (by decide))
+    have enext : row'.send.next = row.send.next := hs .sendNext (by decide)
+    exact synSent_of_same h (fun h0 => by rw [eiss, emax, enext, econg]; exact h0)
+      (hs .state (by decide)) (hs .timersAck (by decide))
       (hs .recvUnack (by decide)) (hs .recvColdUrgent (by decide)).1 (hs .recvNext (by decide))
       (hs .recvEdge (by decide)) (hs .recvColdFin (by decide))
       (fun h0 => by rw [kowed]; exact h0)

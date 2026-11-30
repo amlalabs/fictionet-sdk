@@ -41,7 +41,9 @@ that `RowMatchesInc` does not carry:
   SND.MAX - ISS (`our_syn`, `OurSynIss`), ECN not agreed (`ecn_off`), the
   open active (`active`), NewReno's `recover` at the ISS (`recover_iss`),
   no deferred first-segment handoff once our SYN is out (`handoff_sent`),
-  and no fast recovery (`not_fast`);
+  no fast recovery (`not_fast`), and timeout recovery once our SYN is out
+  and SND.NXT is back at the ISS (`rewound_timeout`: only the SYN-SENT RTO
+  pulls SND.NXT back, and it sets timeout recovery);
 * outside TIME-WAIT, once the peer's FIN is taken a running delayed-ACK timer
   has its ACK owed (`fin_ack_owed`): `arrive_fin` owes the ACK, the timer is
   armed only for text (`text_taken_delayed`), and every write that clears the
@@ -150,6 +152,11 @@ structure SynSentFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   handoff_sent   : row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None
   not_fast       : row.congestion.recovery ≠ .Fast
   unsent_ts_offer : row.send.max = row.send.iss → row.send_cold.active_ts_offer = .Current
+  /-- Our SYN is out and SND.NXT is back at the ISS only after a SYN-SENT retransmission
+  timeout, which sets timeout recovery (`backoff` with `syn`, output.rs; `congestion::timeout`),
+  so the SYN goes again in timeout recovery (RFC 6298 section 5.7, RFC 5681 section 3.1). -/
+  rewound_timeout : row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
+    row.congestion.recovery = .Timeout
 
 /-- A SYN-RECEIVED row that sent an initial SYN and whose crossing marker is no
 longer `Awaited` has counted the peer's crossing SYN,ACK (RFC 9293 section 3.5).
@@ -2303,6 +2310,10 @@ theorem noKeptFin_of_far {row : conn.Conn Bf Rn} (h : row.recv_cold.early_fin = 
 move the clock back (SYN retransmit: the log only gains our SYN). -/
 theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : row.state = .SynSent → SynSentFresh row inc)
+    (rewound : (row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
+        row.congestion.recovery = .Timeout) →
+      row'.send.iss.val < row'.send.max.val → row'.send.next = row'.send.iss →
+        row'.congestion.recovery = .Timeout)
     (state : row'.state = row.state) (ack : row'.timers.ack = row.timers.ack)
     (unack : row'.recv.unacknowledged = row.recv.unacknowledged)
     (urgent : row'.recv_cold.urgent_signaled = row.recv_cold.urgent_signaled)
@@ -2328,13 +2339,41 @@ theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       row'.send.max = row'.send.iss → row'.send_cold.active_ts_offer = .Current) :
     row'.state = .SynSent → SynSentFresh row' inc' := by
   intro st
-  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut⟩ := old (state ▸ st)
+  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut, rt⟩ :=
+    old (state ▸ st)
   exact ⟨by rw [ack]; exact a, by rw [unack]; exact u, by rw [urgent]; exact g,
     by rw [next, edge, fin]; exact f, owed o, by rw [tsBytes]; exact tb,
     by rw [tsAt]; omega, by rw [prevLoss]; exact pl, by rw [ece]; exact ec,
     by rw [hold]; exact ho, by rw [fin]; exact ef, bytes bz, by rw [stamps]; exact so,
     by rw [probeSince]; exact pf, ourSyn os, by rw [agreedEcn]; exact ae, by rw [opened]; exact op,
-    recover ri, handoff hs, notFast nf, unsentTs (state ▸ st) ut⟩
+    recover ri, handoff hs, notFast nf, unsentTs (state ▸ st) ut, rewound rt⟩
+
+/-- A step that keeps the ISS, SND.MAX, SND.NXT and the recovery state keeps
+`rewound_timeout`. -/
+theorem rewoundTimeout_of_same {row row' : conn.Conn Bf Rn}
+    (iss : row'.send.iss = row.send.iss) (max : row'.send.max = row.send.max)
+    (next : row'.send.next = row.send.next)
+    (recovery : row'.congestion.recovery = row.congestion.recovery) :
+    (row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
+        row.congestion.recovery = .Timeout) →
+      row'.send.iss.val < row'.send.max.val → row'.send.next = row'.send.iss →
+        row'.congestion.recovery = .Timeout := by
+  intro h
+  rw [iss, max, next, recovery]; exact h
+
+/-- A row whose SND.NXT is past the ISS has nothing to keep. -/
+theorem rewoundTimeout_of_next_ne {row : conn.Conn Bf Rn}
+    (next : row.send.next ≠ row.send.iss) :
+    row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
+      row.congestion.recovery = .Timeout :=
+  fun _ h => absurd h next
+
+/-- A row whose SYN is not out has nothing to keep. -/
+theorem rewoundTimeout_of_unsent {row : conn.Conn Bf Rn}
+    (unsent : row.send.max.val ≤ row.send.iss.val) :
+    row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
+      row.congestion.recovery = .Timeout :=
+  fun h _ => absurd h (Nat.not_lt.mpr unsent)
 
 /-- A step that keeps `recover` and the ISS keeps `recover_iss`. -/
 theorem recoverIss_of_same {row row' : conn.Conn Bf Rn}

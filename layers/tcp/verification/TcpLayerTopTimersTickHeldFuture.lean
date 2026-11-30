@@ -477,7 +477,8 @@ theorem rowRecords_of_held_future
         recover_iss := by rw [hcong, hsend]; exact holdSyn.recover_iss
         handoff_sent := by rw [hsend, hretrans]; exact holdSyn.handoff_sent
         not_fast := by rw [hcong]; exact holdSyn.not_fast
-        unsent_ts_offer := by rw [hsend, hsendCold]; exact holdSyn.unsent_ts_offer }
+        unsent_ts_offer := by rw [hsend, hsendCold]; exact holdSyn.unsent_ts_offer
+        rewound_timeout := by rw [hsend, hcong]; exact holdSyn.rewound_timeout }
     rcases hack_eq with hfar | hsame
     · exact hfar
     · rw [hsame]; exact holdSyn.ack_far
