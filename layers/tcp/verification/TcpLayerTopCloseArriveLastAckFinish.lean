@@ -303,7 +303,17 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
     let r := tcpHostForm config.receive_bytes key
     ∃ es, TcpTopRel mem laws config key
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      -- the step's witness, the other records unchanged (for `lastAck_close_recordsStep`)
+      ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' ∧
+        RowsInv mem laws config key { s with clock := now1, rows := rows_final, reports_owed := true }
+          cs' (l ++ es) ∧
+        NotBeforeInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
+          cs' (l ++ es) ∧
+        DueInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
+          cs' (l ++ es) ∧
+        ∀ n, n ≠ slotRecordId i row → cs' n = cs n := by
   intro _
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
@@ -921,12 +931,15 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
       unacked_rto_armed := fun j r' c0 t0 hact' heo => by
         obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 (hact_back j r' c0 hact').2.2 heo
         exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))⟩
+      unacked_retransmit_armed := fun j r' c0 hact' hlt =>
+        (hDue.unacked_retransmit_armed j r' c0 (hact_back j r' c0 hact').2.2 hlt).imp id
+          (fun h2 => h2.imp (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)) id)
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 (hact_back j r' c0 hact').2.2 hpw hbuf
         exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))),
           fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))⟩
-      fin_queued_ready := fun j r' c0 hact' h1 h2 h3 =>
-        hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3
+      fin_queued_ready := fun j r' c0 hact' h1 h2 h3 hfree =>
+        hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3 hfree
       fin_queued_progress := fun j r' c0 hact' hfq =>
         (hDue.fin_queued_progress j r' c0 (hact_back j r' c0 hact').2.2 hfq).imp id
           (fun h' => h'.imp id (fun h'' => h''.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega)))
@@ -1075,7 +1088,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
       · exact Or.inr (Or.inl hlt_t)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
-  refine ⟨es, hrel', ?_, honTime⟩
+  refine ⟨es, hrel', ?_, honTime, cs', hR', hRows', hNb', hDue', hcs'_ne⟩
   intro y hy t' ht'
   have ht'' : y.time = some t' := ht'
   rw [hes_t y hy] at ht''
@@ -1190,7 +1203,7 @@ theorem lastAck_close_take_general {M Bf Rn Rw Ow : Type}
     | false => rw [hrel.host_queue.advice_owed_sound he i row hact.1]; rfl
     | true => exact Bool.or_true _
   rw [hadvice] at htake
-  obtain ⟨es, hrel', hat, htime⟩ := lastAck_close_step mem laws config key now b hrel
+  obtain ⟨es, hrel', hat, htime, -⟩ := lastAck_close_step mem laws config key now b hrel
     hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
     hrem_a hloc_a hloc_port hrem_port hnet_pair hcount hrow hother
     hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1

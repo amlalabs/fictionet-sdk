@@ -271,6 +271,19 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         ⟨some inc.pair, none, .entry release⟩ (toHostLog l) rfl
     rw [carried, awaits]
     exact hrm.syn_recv_listen_carried sr hs hr
+  case cubic_sync =>
+    intro _ _ active
+    have old := hrm.cubic_sync four notTimeWait active
+    have boundEq : cubicCaBounds inc'.agreed (entries inc'.log) =
+        cubicCaBounds inc.agreed (entries inc.log) := by
+      rw [agb, logEq]
+      exact cubicCaBounds_snoc_quiet _ _ release
+        (fun _ _ impossible => by dsimp only [release] at impossible; cases impossible)
+        (fun _ _ impossible => by dsimp only [release] at impossible; cases impossible)
+        (fun _ impossible => by dsimp only [release] at impossible; cases impossible)
+    change established inc'.agreed inc'.proto = true ∧ _
+    rw [protoEq, boundEq, agb]
+    exact old
   case cong_sync =>
     intro _ est'
     have est : established inc.agreed inc.proto = true := by rwa [agb, protoEq] at est'
@@ -306,7 +319,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         (fun j t cv pc found => by cases j <;> simp [release] at found)
   case ecn_sync =>
     intro _
-    obtain ⟨ever, mark, must, echo, cwr, owed, reduced, _, offset, bound⟩ := hrm.ecn_sync four
+    obtain ⟨ever, mark, must, echo, cwr, owed, reduced, _, offset, bound, cover⟩ := hrm.ecn_sync four
     have sentEq : sentNew inc'.agreed (entries inc'.log) = sentNew inc.agreed (entries inc.log) := by
       unfold sentNew
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.map_append, List.sum_append]
@@ -315,7 +328,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         lastReductionOffset inc.agreed (entries inc.log) := by
       unfold lastReductionOffset
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, bound⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, bound, ?_⟩
     · rwa [protoEq]
     · rwa [protoEq]
     · rwa [protoEq]
@@ -336,6 +349,11 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       cases contradiction
     · rw [offsetEq, sentEq, protoEq]
       exact offset
+    · -- The release is no reduction and sends nothing: the marker clause carries.
+      intro g off hoff
+      rw [offsetEq] at hoff
+      rw [sentEq]
+      exact cover g off hoff
   case retrans_timer_ge_lastSend => exact fun _ _ hlt => False.elim (noOutstanding hlt)
   case tw_retransmit_clear => exact fun tw => False.elim (notTimeWait tw)
 
@@ -505,6 +523,8 @@ theorem rowRecords_of_held_future
         rw [hsend] at hfl; rw [hretrans]; exact old.flight_no_handoff hfl
       non_live_no_handoff := fun hnl => by
         rw [hstate] at hnl; rw [hretrans]; exact old.non_live_no_handoff hnl
+      fin_acked_no_handoff := fun hfw => by
+        rw [hstate] at hfw; rw [hretrans]; exact old.fin_acked_no_handoff hfw
       syn_prefix_sync := old.syn_prefix_sync
       idle_probe_sync := fun h4 huna hd o ho => by
         rw [hstate] at h4; rw [hsend] at huna ⊢; rw [hretrans] at hd ⊢
@@ -530,8 +550,24 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hopened : row1.opened = row.opened := by
+    rw [hrow1, hready]
+    change rowI.opened = row.opened
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hftw : row1.reopen.from_tw = row.reopen.from_tw := by
+    rw [hrow1, hready]
+    change rowI.reopen.from_tw = row.reopen.from_tw
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
-    rowRecords_of_append_finAckOwed (es := [release]) (dropped := by rw [hsacked]) hold hstate hsend hcong hretrans
+    rowRecords_of_append_finAckOwed (es := [release]) (dropped := by rw [hsacked])
+      (isnDue := fun o => TcpLayerTopRowReads.isnDuePassive_of_same o hstate (by rw [hsend])
+        (by rw [hsend]) hisn hopened hftw)
+      (fastRu := fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o hstate hagreed hcong hred)
+      hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa (by rw [protoEq]; rfl)
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old hstate
@@ -566,9 +602,15 @@ theorem rowRecords_of_held_future
         (fun h => by rw [protoEq] at h; exact h) (by rw [hsend]) (by rw [hsend])
         hackm (by rw [hsend]))
       (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
-        hred hisn (by rw [hretrans]))
+        hred hisn (by rw [hretrans]) (by rw [hcong]; exact id) (fun _ _ _ _ h => ⟨by rw [hrow1, hready], by
+          have h' := TcpLayerTopRowReads.lastReductionOffset_append_noRed inc.agreed _ [release] h
+            (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
+          rw [← logEq] at h'
+          exact h'⟩))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle (by rw [hsend]; exact Nat.le_of_not_lt hidle))
-      (congrArg (·.early_fin) hrecvCold)
+      (fun o => TcpLayerTopRowReads.issGuard_of_clear o hstate (by rw [hsend]) (by rw [hsend])
+        hhold_false hcong (by rw [hsend]) (by rw [hsend]) hred)
+      (congrArg (·.early_fin) hrecvCold) (congrArg (·.fin) hrecv)
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords
@@ -630,6 +672,7 @@ theorem tick_ecn_deferred_not_due_step
     · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
       exact fun h => (Nat.lt_irrefl _) h.2
   rw [ite_eq_right notReached, released] at observed
+  simp only [TcpLayerTopTimersTickRto.deferredReleaseEcn, notReached, ↓reduceIte] at hmask observed
   obtain rfl := ok_inj observed
   exact ⟨hft, idleRow, _, deadline, ack, ackAt, persist, wake, kept, exactAt, hmask, tail⟩
 

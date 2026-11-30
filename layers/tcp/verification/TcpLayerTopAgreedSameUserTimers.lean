@@ -88,7 +88,7 @@ theorem sentOnce_same (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a'
 
 theorem isProbe_same (a a' : Agreed) {p : List Event} (h : Same a a' p) (s : Segment) :
     isProbe a p s = isProbe a' p s := by
-  unfold isProbe; rw [peerAckWindow_same a a' h]
+  unfold isProbe effectiveWindow; rw [sndState_agreed_same a a' p h]
 
 theorem probesAnswered_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     probesAnswered a p = probesAnswered a' p := by

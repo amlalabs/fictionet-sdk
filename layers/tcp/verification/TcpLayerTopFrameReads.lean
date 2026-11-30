@@ -42,7 +42,7 @@ inductive Part where
   | rxAckWindow | tsRecent | lastAckSent | ackOwed
   | nagle | ccAlgorithm | retransLimits | retransState | userTimeoutMs | keepAliveMs
   | reportsEnabled | tos | hopLimit
-  | congestion | timersAck | timersRetransmit
+  | congestion | cubic | repair | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
   | rtt | karn | settingsRead | crossing
   deriving DecidableEq, Repr
@@ -112,6 +112,8 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .tos, r, r' => r'.tos = r.tos
   | .hopLimit, r, r' => r'.hop_limit = r.hop_limit
   | .congestion, r, r' => r'.congestion = r.congestion
+  | .cubic, r, r' => r'.cc.cubic = r.cc.cubic
+  | .repair, r, r' => r'.congestion.repair = r.congestion.repair
   | .timersAck, r, r' => r'.timers.ack = r.timers.ack
   | .timersRetransmit, r, r' => r'.timers.retransmit = r.timers.retransmit
   | .probesUnanswered, r, r' => r'.probes_unanswered = r.probes_unanswered
@@ -159,11 +161,13 @@ def Fld.rowReads : Fld → List Part
   | .syn_recv_passive => [.state, .opened, .reopenFromTw]
   | .syn_recv_reopened => [.state, .reopenFromTw]
   | .syn_recv_listen_carried => [.state, .opened, .reopenFromTw, .bound, .ends]
-  | .agreed_scaling_sync | .receive_mss_ok | .crossing_offers => [.state, .agreed]
+  | .agreed_scaling_sync | .agreed_sack_sync | .receive_mss_ok | .crossing_offers =>
+    [.state, .agreed]
+  | .repair_sack_sync => [.state, .agreed, .repair]
   | .fin_called_iff | .fin_in_closing | .fin_sent_iff => [.state, .sendFin]
   | .snd_sync =>
-    [.state, .sendIss, .sendMax, .sendUna, .sendMaxWindow, .sendWl, .sendWindow]
-  | .unsent_syn_no_syns => [.state, .sendMax, .sendIss]
+    [.state, .sendIss, .sendMax, .sendUna, .sendMaxWindow, .sendWl, .sendWindow, .recvIrs]
+  | .unsent_syn_no_syns => [.state, .sendMax, .sendIss, .sendMaxWindow, .sendWl, .recvIrs]
   | .rcv_sync => [.state, .recvNext, .recvFin, .recvEdge, .recvEarly, .recvColdFin]
   | .rx_ack_window_sync => [.state, .rxAckWindow]
   | .rx_urgent_sync | .rx_urgent_floor =>
@@ -177,7 +181,9 @@ def Fld.rowReads : Fld → List Part
       .tos, .hopLimit, .opened]
   | .cong_sync =>
     [.state, .congestion, .agreed, .ends, .sendUna, .sendMax, .sendColdLoss, .rxAckWindow]
-  | .ecn_sync => [.state, .agreed, .ecnState, .sendUna, .sendMax, .timersRetransmit]
+  | .cubic_sync => [.state, .cubic, .ccAlgorithm, .congestion, .sendIss, .sendUna]
+  | .ecn_sync =>
+    [.state, .agreed, .ecnState, .sendUna, .sendIss, .sendMax, .sendFin, .timersRetransmit]
   | .owed_sync => [.state, .ackOwed, .recvNext, .recvEdge, .sendNext, .sendIss]
   | .syn_unacked_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .syn_ack_peer_sync => [.state, .sendUna, .sendIss, .recvNext]
@@ -210,6 +216,65 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
+/-- Keeping the CUBIC row fields preserves the epoch bound against the same log. -/
+theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (state : HasFourTuple row'.state = HasFourTuple row.state)
+    (timeWait : (row'.state = .TimeWait) = (row.state = .TimeWait))
+    (cubic : row'.cc.cubic = row.cc.cubic)
+    (algorithm : row'.settings.algorithm = row.settings.algorithm)
+    (congestion : row'.congestion = row.congestion)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (sync : rowCubicSync row inc) : rowCubicSync row' inc := by
+  simpa only [rowCubicSync, ne_eq, state, timeWait, cubic, algorithm, congestion, iss, una] using sync
+
+private theorem tsSync_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ts_sync) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ts_sync) :
+    Fld.holds lwB lwE l nm row' inc .ts_sync := by
+  have est : row'.state = row.state := hs .state (by decide)
+  have eag : row'.agreed = row.agreed := hs .agreed (by decide)
+  have ets : row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
+      row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at := hs .sendColdTs (by decide)
+  have enow : row.now.val ≤ row'.now.val := hs .now (by decide)
+  have etr : row'.ts_recent = row.ts_recent := hs .tsRecent (by decide)
+  have elas : row'.last_ack_sent = row.last_ack_sent := hs .lastAckSent (by decide)
+  have erts : row'.recv_cold.ts_recent_at = row.recv_cold.ts_recent_at :=
+    hs .recvColdTs (by decide)
+  have enx : row'.recv.next = row.recv.next := hs .recvNext (by decide)
+  have eed : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
+  dsimp only [Fld.holds] at h ⊢
+  intro hft hstamps
+  rw [est] at hft
+  rw [eag] at hstamps
+  obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := h hft hstamps
+  refine ⟨fun hss => p1 (by rw [← est]; exact hss), by rw [ets.1]; exact p2,
+    by rw [ets.2]; exact le_trans p3 enow, p4, by rw [ets.1, ets.2]; exact p5,
+    by rw [ets.2]; exact p6, fun tc htc => ?_⟩
+  obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
+  refine ⟨by rw [etr]; exact q1, by rw [elas]; exact q2, by rw [erts]; exact q3,
+    fun hv => ?_, by rw [elas, enx]; exact q5, by rw [eed, elas]; exact q6⟩
+  have := q4 hv
+  rw [erts]
+  omega
+
+private theorem ecnSync_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ecn_sync) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ecn_sync) :
+    Fld.holds lwB lwE l nm row' inc .ecn_sync := by
+  have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide)
+  have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+  have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
+  have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
+    TcpLayerTier1.eceDataEnd_congr efin emax
+  simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
+    forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
+    implies_true] at hs
+  simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
+
 /-- A field holds for `row'` against the same log when it holds for `row` and
 `row'` keeps every part the field reads. -/
 theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -217,43 +282,60 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     (hs : RowAgree f.rowReads row row') (h : f.holds lwB lwE l nm row inc) :
     f.holds lwB lwE l nm row' inc := by
   cases f
+  case snd_sync =>
+    have e1 : row'.state = row.state := hs .state (by decide)
+    have e2 : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+    have e3 : row'.send.max = row.send.max := hs .sendMax (by decide)
+    have e4 : row'.send.una = row.send.una := hs .sendUna (by decide)
+    have e5 : row'.send.max_window = row.send.max_window := hs .sendMaxWindow (by decide)
+    have e6 : row'.send.wl1 = row.send.wl1 ∧ row'.send.wl2 = row.send.wl2 := hs .sendWl (by decide)
+    have e7 : row'.send.window = row.send.window := hs .sendWindow (by decide)
+    have e8 : row'.recv.irs = row.recv.irs := hs .recvIrs (by decide)
+    dsimp only [Fld.holds] at h ⊢
+    rw [e1, e2, e3, e4, e5, e6.1, e6.2, e7, e8]
+    exact h
+  case unsent_syn_no_syns =>
+    have e1 : row'.state = row.state := hs .state (by decide)
+    have e2 : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+    have e3 : row'.send.max = row.send.max := hs .sendMax (by decide)
+    have e5 : row'.send.max_window = row.send.max_window := hs .sendMaxWindow (by decide)
+    have e6 : row'.send.wl1 = row.send.wl1 ∧ row'.send.wl2 = row.send.wl2 := hs .sendWl (by decide)
+    have e8 : row'.recv.irs = row.recv.irs := hs .recvIrs (by decide)
+    dsimp only [Fld.holds] at h ⊢
+    rw [e1, e2, e3, e5, e6.1, e6.2, e8]
+    exact h
+  case repair_sack_sync =>
+    have state : row'.state = row.state := hs .state (by decide)
+    have agreed : row'.agreed = row.agreed := hs .agreed (by decide)
+    have repair : row'.congestion.repair = row.congestion.repair := hs .repair (by decide)
+    dsimp only [Fld.holds] at h ⊢
+    rw [state, agreed, repair]
+    exact h
   case sent_le_now =>
     have enow : row.now.val ≤ row'.now.val := hs .now (by decide)
     dsimp only [Fld.holds] at h ⊢
     intro t ht
     show bytesSent inc.proto t = bytesSent inc.proto row'.now.val
     rw [h t (le_trans enow ht), h _ enow]
-  case ts_sync =>
-    have est : row'.state = row.state := hs .state (by decide)
-    have eag : row'.agreed = row.agreed := hs .agreed (by decide)
-    have ets : row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
-        row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at := hs .sendColdTs (by decide)
-    have enow : row.now.val ≤ row'.now.val := hs .now (by decide)
-    have etr : row'.ts_recent = row.ts_recent := hs .tsRecent (by decide)
-    have elas : row'.last_ack_sent = row.last_ack_sent := hs .lastAckSent (by decide)
-    have erts : row'.recv_cold.ts_recent_at = row.recv_cold.ts_recent_at :=
-      hs .recvColdTs (by decide)
-    have enx : row'.recv.next = row.recv.next := hs .recvNext (by decide)
-    have eed : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
-    dsimp only [Fld.holds] at h ⊢
-    intro hft hstamps
-    rw [est] at hft
-    rw [eag] at hstamps
-    obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := h hft hstamps
-    refine ⟨fun hss => p1 (by rw [← est]; exact hss), by rw [ets.1]; exact p2,
-      by rw [ets.2]; exact le_trans p3 enow, p4, by rw [ets.1, ets.2]; exact p5,
-      by rw [ets.2]; exact p6, fun tc htc => ?_⟩
-    obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
-    refine ⟨by rw [etr]; exact q1, by rw [elas]; exact q2, by rw [erts]; exact q3,
-      fun hv => ?_, by rw [elas, enx]; exact q5, by rw [eed, elas]; exact q6⟩
-    have := q4 hv
-    rw [erts]
-    omega
+  case ts_sync => exact tsSync_row_frame hs h
+  case ecn_sync => exact ecnSync_row_frame hs h
+  case cubic_sync =>
+    have kept : row'.state = row.state ∧ row'.cc.cubic = row.cc.cubic ∧
+        row'.settings.algorithm = row.settings.algorithm ∧ row'.congestion = row.congestion ∧
+        row'.send.iss = row.send.iss ∧ row'.send.una = row.send.una := by
+      simpa only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
+        forall_eq_or_imp, forall_eq, Part.Same] using hs
+    obtain ⟨state, cubic, algorithm, congestion, iss, una⟩ := kept
+    exact cubicSync_of_same (congrArg HasFourTuple state)
+      (congrArg (fun s => s = .TimeWait) state) cubic algorithm congestion iss una h
   all_goals
-    simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
-      forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
-      implies_true] at hs
-    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory, keptPeerFin, hs, textStart, rowPhase] using h
+    first
+    | exact h
+    | simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
+        forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
+        implies_true] at hs
+      simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
+        rowRepairHistory, keptPeerFin, hs, textStart, rowPhase] using h
 
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -390,7 +472,7 @@ def ListenLog (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg)
 inductive Obs where
   | names | awaits | live | owed | obl | bytesSent | phase | calls | syns | stateFlags
   | snd | streams | rcv | sentAcks | ts | rxProc | alive | rto | stall | pfx
-  | congF | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
+  | congF | cubicCa | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -495,6 +577,8 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       ∀ k, sameStall inc.agreed (entries inc.log) y k (entries inc.log).length → sameStall a' (entries inc'.log) y k (entries inc'.log).length
   | .pfx => ∃ s, (entries inc'.log) = (entries inc.log) ++ s
   | .congF => FieldKept .cong_sync nm l l' inc inc'
+  | .cubicCa =>
+    (cubicCaBounds inc.agreed (entries inc.log)).2 ≤ (cubicCaBounds a' (entries inc'.log)).2
   | .ecnF => FieldKept .ecn_sync nm l l' inc inc'
   | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
@@ -533,24 +617,28 @@ def Fld.logReads : Fld → List Obs
   | .no_pending_obl => [.obl]
   | .sent_le_now => [.bytesSent]
   | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok
+  | .repair_sack_sync
   | .syn_unacked_no_text | .early_above_next | .kept_fin_backed | .ack_timer_unacked | .syn_probe_unanswered
   | .tw_una_max | .tw_retransmit_clear => []
   | .settings_reads => [.settingsRead]
   | .phase_eq => [.phase]
   | .listening_eq | .fin_called_iff | .settings_sync => [.calls]
   | .listen_sync => [.listenLog]
-  | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .unsent_syn_no_syns
+  | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .agreed_sack_sync
+  | .unsent_syn_no_syns
   | .agreed_sync | .our_syns_ws | .syn_ack_peer_sync | .ecn_setup_syn_ack
   | .crossing_offers | .syn_recv_crossing_offer => [.syns]
   | .syn_recv_listen_carried => [.listenCarried, .awaits]
   | .live_sync => [.live, .calls]
   | .state_sync => [.stateFlags]
-  | .fin_sent_iff | .snd_sync | .sent_before => [.snd]
+  | .fin_sent_iff | .sent_before => [.snd]
+  | .snd_sync => [.snd, .syns]
   | .rcv_sync => [.rcv, .sentAcks]
   | .rx_ack_window_sync => [.rxProc]
   | .rx_urgent_sync | .recv_buf_bytes | .rx_urgent_floor => [.rcv, .streams]
   | .ts_sync => [.ts, .bytesSent]
   | .cong_sync => [.congF]
+  | .cubic_sync => [.syns, .cubicCa]
   | .ecn_sync => [.ecnF]
   | .path_room => [.pathRoom]
   | .urgent_sync => [.streams, .snd]

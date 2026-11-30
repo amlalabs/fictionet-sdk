@@ -744,8 +744,9 @@ theorem arrive_text_established_shape {B E : Type}
     · split at finRun
       · obtain ⟨positionFin, _, finRun⟩ := TcpLayerArrive.bind_ok_inv finRun
         rcases TcpLayerTier1.hold_fin_cases iR iM eR eM body next positionFin finRun with
-          same | ⟨_, held, _, _⟩
+          same | ⟨_, _, held, _, _⟩ | ⟨_, _, -, held, _⟩
         · rw [same]; exact ⟨TextShape.refl _, bodyBound⟩
+        · rw [held]; exact ⟨TextShape.of_eq rfl, bodyBound⟩
         · rw [held]; exact ⟨TextShape.of_eq rfl, bodyBound⟩
       · rw [← TcpLayerArrive.ok_inj finRun]
         exact ⟨TextShape.refl _, bodyBound⟩

@@ -329,15 +329,13 @@ theorem crossing_syn_ack_agreed (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn
     (sg : arrive.Seg) (ws : Option U8)
     (arrived : c.incarnation.send_cold.crossing = .Arrived)
     (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg ws = ok c') :
-    (c'.agreed.stamps = .On ↔
-      (c.agreed.stamps = .On ∨ (TcpLayerUser.connSynTimestampOffer c = true ∧ sg.stamps.isSome = true))) ∧
+    c'.agreed.stamps = c.agreed.stamps ∧
     ((c.agreed.scaling = .On ∨ ws = none) →
       c'.agreed.send_shift = c.agreed.send_shift ∧ c'.agreed.receive_shift = c.agreed.receive_shift) ∧
     (c.agreed.scaling = .Off → ∀ sh, ws = some sh →
       c'.agreed.send_shift = (if sh > 14#u8 then 14#u8 else sh) ∧
       c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv_buffer.storage).length) := by
   unfold arrive.Conn.crossing_syn_ack at h
-  generalize sg.stamps = stamps at h ⊢
   rw [arrived] at h
   simp only [bind_ok] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -350,61 +348,18 @@ theorem crossing_syn_ack_agreed (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn
   have hass : a.send_shift = c.incarnation.agreed.send_shift := (congrArg (·.send_shift) ha).trans rfl
   have hars : a.receive_shift = c.incarnation.agreed.receive_shift :=
     (congrArg (·.receive_shift) ha).trans rfl
-  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-  rw [TcpLayerUser.syn_timestamp_offer_readback] at hb1
-  have eb1 : b1 = TcpLayerUser.connSynTimestampOffer c := (ok_inj hb1).symm
-  subst eb1
-  obtain ⟨⟨st, b2⟩, hst, h⟩ := bind_ok_inv h
-  rw [hast] at hst
-  obtain ⟨⟨i, i1, s1, c1, kr, rc⟩, h6, h⟩ := bind_ok_inv h
   obtain ⟨⟨sc, b3⟩, hsc, h⟩ := bind_ok_inv h
   rw [hasc] at hsc
   obtain ⟨⟨i2, i3, s3⟩, h3, h⟩ := bind_ok_inv h
   rw [hass, hars] at h3
   obtain ⟨e, -, -⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.refresh_frame iR iM eR eM _ _ h
-  have hS : c'.incarnation.agreed.stamps = s1 :=
-    (congrArg (fun r : conn.Conn B E => r.incarnation.agreed.stamps) e).trans rfl
+  have hS : c'.incarnation.agreed.stamps = c.incarnation.agreed.stamps :=
+    ((congrArg (fun r : conn.Conn B E => r.incarnation.agreed.stamps) e).trans rfl).trans hast
   have hSS : c'.incarnation.agreed.send_shift = i2 :=
     (congrArg (fun r : conn.Conn B E => r.incarnation.agreed.send_shift) e).trans rfl
   have hRS : c'.incarnation.agreed.receive_shift = i3 :=
     (congrArg (fun r : conn.Conn B E => r.incarnation.agreed.receive_shift) e).trans rfl
-  refine ⟨?_, ?_, ?_⟩
-  · show c'.incarnation.agreed.stamps = .On ↔ _
-    rw [hS]
-    cases hcs : c.incarnation.agreed.stamps with
-    | On =>
-      rw [hcs] at hst
-      simp only [ok.injEq, Prod.mk.injEq] at hst
-      obtain ⟨rfl, rfl⟩ := hst
-      simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h6
-      obtain ⟨-, -, rfl, -⟩ := h6
-      simp
-    | Off =>
-      rw [hcs] at hst
-      simp only [ok.injEq, Prod.mk.injEq] at hst
-      obtain ⟨rfl, rfl⟩ := hst
-      cases hb : TcpLayerUser.connSynTimestampOffer c with
-      | false =>
-        rw [hb] at h6
-        simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h6
-        obtain ⟨-, -, rfl, -⟩ := h6
-        simp
-      | true =>
-        rw [hb] at h6
-        cases stamps with
-        | none =>
-          simp only [Bool.and_self, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h6
-          obtain ⟨-, -, rfl, -⟩ := h6
-          simp
-        | some pr =>
-          obtain ⟨value, echo⟩ := pr
-          simp only [Bool.and_self, ↓reduceIte] at h6
-          obtain ⟨j2, -, h6⟩ := bind_ok_inv h6
-          obtain ⟨j3, -, h6⟩ := bind_ok_inv h6
-          obtain ⟨c2, -, h6⟩ := bind_ok_inv h6
-          simp only [ok.injEq, Prod.mk.injEq] at h6
-          obtain ⟨-, -, rfl, -⟩ := h6
-          simp
+  refine ⟨hS, ?_, ?_⟩
   · intro hcond
     show c'.incarnation.agreed.send_shift = c.incarnation.agreed.send_shift ∧
       c'.incarnation.agreed.receive_shift = c.incarnation.agreed.receive_shift
@@ -475,15 +430,18 @@ def crossingAgreed {B E : Type} (a : Agreed) (c' : conn.Conn B E) : Agreed :=
 
 section spec
 
-/-- On crossed SYNs, a bilateral Timestamps offer fixes Snd.TS.OK. -/
+/-- On crossed SYNs, a Timestamps offer in the peer's initial SYN and in ours
+fixes Snd.TS.OK (RFC 7323 section 3.2). -/
 theorem agreedOk_crossing_ts {v : IpVersion} {r : Nat} {p : List Event} {a : Agreed}
     (hag : AgreedOk v r p a) (hc : crossingSyns p = true)
     (theirs : (peerSyns p).any (fun s => !s.tsValues.isEmpty) = true)
-    (ours : (ourSyns p).any (fun s => !s.tsValues.isEmpty) = true) : a.tsOk = true := by
+    (ours : (ourSyns p).any (fun s => !s.tsValues.isEmpty) = true)
+    (initial : (peerSyns p).any (fun s => s.isInitialSyn && !s.tsValues.isEmpty) = true) :
+    a.tsOk = true := by
   obtain ⟨-, h2⟩ := hag
   obtain ⟨-, ht⟩ := h2 (handshakeSeen_of_crossingSyns hc)
   simp only [hc, theirs, ours, Bool.and_self, ↓reduceIte] at ht
-  exact ht
+  exact ht initial
 
 /-- On crossed SYNs, bilateral window scaling fixes the shifts. -/
 theorem agreedOk_crossing_ws {v : IpVersion} {r : Nat} {p : List Event} {a : Agreed}
@@ -504,40 +462,23 @@ theorem agreedOk_of_prefixes {v : IpVersion} {r : Nat} {p : List Event} {a : Agr
     rw [TcpLayerTopDataRfcRx.withPrefix_snoc]; exact List.mem_append_right _ (List.mem_singleton_self _)
   exact hag _ hmem
 
-/-- `a` and `a'` read the log before the crossing SYN,ACK the same: Snd.TS.OK
-changes only when our SYNs offered Timestamps, and then the peer's SYN carried
-none (else `AgreedOk` would have fixed it); the shifts change only when no SYN
-of the peer carried a Window Scale option. -/
-theorem same_crossing {v : IpVersion} {r : Nat} {p : List Event} {a a' : Agreed} {xts : Bool}
-    (hag : AgreedOk v r p a) (hc : crossingSyns p = true)
+/-- `a` and `a'` read the log before the crossing SYN,ACK the same: the
+crossed SYN,ACK leaves Snd.TS.OK as the peer's SYN decided it (RFC 7323
+section 3.2); the shifts change only when no SYN of the peer carried a Window
+Scale option. -/
+theorem same_crossing {p : List Event} {a a' : Agreed}
     (hmss : a'.sendMss = a.sendMss) (hpaws : a'.pawsEnabled = a.pawsEnabled)
-    (hts : a'.tsOk = true ↔
-      (a.tsOk = true ∨ ((ourSyns p).any (fun s => !s.tsValues.isEmpty) = true ∧ xts = true)))
+    (hts : a'.tsOk = a.tsOk)
     (hwsOn : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = true →
       a'.rcvShift = a.rcvShift ∧ a'.sndShift = a.sndShift) :
     Same a a' p := by
-  refine ⟨hmss.symm, hpaws.symm, ?_, ?_⟩
-  · cases hT : (peerSyns p).any (fun s => !s.tsValues.isEmpty) with
-    | false => exact Or.inr rfl
-    | true =>
-      left
-      cases ha : a.tsOk <;> cases ha' : a'.tsOk
-      · rfl
-      · exfalso
-        rcases hts.mp ha' with h | ⟨ho, -⟩
-        · rw [ha] at h; cases h
-        · have := agreedOk_crossing_ts hag hc hT ho
-          rw [ha] at this; cases this
-      · exfalso
-        have := hts.mpr (Or.inl ha)
-        rw [ha'] at this; cases this
-      · rfl
-  · cases hW : (peerSyns p).any (fun s => !s.wsValues.isEmpty) with
-    | false => exact Or.inr rfl
-    | true =>
-      left
-      obtain ⟨e1, e2⟩ := hwsOn hW
-      exact ⟨e1.symm, e2.symm⟩
+  refine ⟨hmss.symm, hpaws.symm, Or.inl hts.symm, ?_⟩
+  cases hW : (peerSyns p).any (fun s => !s.wsValues.isEmpty) with
+  | false => exact Or.inr rfl
+  | true =>
+    left
+    obtain ⟨e1, e2⟩ := hwsOn hW
+    exact ⟨e1.symm, e2.symm⟩
 
 #print axioms same_crossing
 
@@ -568,8 +509,7 @@ theorem agreedOk_snoc_crossing {v : IpVersion} {r : Nat} {p : List Event} {x : R
     (hag : AgreedOk v r p a) (hcs : crossingSynAck p x = true) (hne : x.d.action ≠ .process)
     (hc : crossingSyns p = true) (hmss : a'.sendMss = a.sendMss)
     (hoursWs : (ourSyns p).any (fun s => !s.wsValues.isEmpty) = true)
-    (hts : a'.tsOk = true ↔ (a.tsOk = true ∨
-      ((ourSyns p).any (fun s => !s.tsValues.isEmpty) = true ∧ (!x.seg.tsValues.isEmpty) = true)))
+    (hsa : x.seg.isSynAck = true) (hts : a'.tsOk = a.tsOk)
     (hon : a.tsOk = true → (peerSyns p).any (fun s => !s.tsValues.isEmpty) = true ∧
       (ourSyns p).any (fun s => !s.tsValues.isEmpty) = true)
     (hwsOn : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = true →
@@ -614,26 +554,30 @@ theorem agreedOk_snoc_crossing {v : IpVersion} {r : Nat} {p : List Event} {x : R
             by rw [hx]; exact List.mem_cons_self .., e2⟩
     · split
       · rename_i hb
-        apply hts.mpr
-        cases hat : a.tsOk
-        · right
-          rw [Bool.and_eq_true] at hb
-          refine ⟨hb.2, ?_⟩
-          cases hT : (peerSyns p).any (fun s => !s.tsValues.isEmpty)
-          · rw [hT, Bool.false_or] at hb; exact hb.1
-          · have := agreedOk_crossing_ts hag hc hT hb.2
-            rw [hat] at this; cases this
-        · left; rfl
+        intro hinit
+        rw [hts]
+        have hsaX : x.seg.isInitialSyn = false := by
+          unfold Segment.isSynAck at hsa
+          unfold Segment.isInitialSyn
+          rw [Bool.and_eq_true] at hsa
+          rw [hsa.1, hsa.2]; rfl
+        have hinit0 : (peerSyns p).any (fun s => s.isInitialSyn && !s.tsValues.isEmpty) = true := by
+          simpa [hsaX] using hinit
+        have hT0 : (peerSyns p).any (fun s => !s.tsValues.isEmpty) = true := by
+          rw [List.any_eq_true] at hinit0 ⊢
+          obtain ⟨s0, hs0, hst0⟩ := hinit0
+          exact ⟨s0, hs0, ((Bool.and_eq_true _ _).mp hst0).2⟩
+        rw [Bool.and_eq_true] at hb
+        exact agreedOk_crossing_ts hag hc hT0 hb.2 hinit0
       · rename_i hb
         split
         · cases h' : a'.tsOk
           · rfl
           · exfalso
             apply hb
-            rcases hts.mp h' with ha | ⟨ho, hxts⟩
-            · obtain ⟨t1, o1⟩ := hon ha
-              rw [t1, o1]; rfl
-            · rw [ho, hxts, Bool.or_true]; rfl
+            rw [hts] at h'
+            obtain ⟨t1, o1⟩ := hon h'
+            rw [t1, o1]; rfl
         · trivial
 
 #print axioms agreedOk_snoc_crossing
@@ -967,7 +911,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have hoff1 : TcpLayerUser.connSynTimestampOffer c1 = TcpLayerUser.connSynTimestampOffer row :=
     (congrArg TcpLayerUser.connSynTimestampOffer e1).trans rfl
   obtain ⟨hSt, hKeep, hSet⟩ := crossing_syn_ack_agreed _ _ _ _ (bufLaw laws) c1 c' sg ws hArr hfin
-  rw [hagr1, hoff1] at hSt
+  rw [hagr1] at hSt
   rw [hagr1] at hKeep hSet
   rw [hbuf1, hcap] at hSet
   -- The SYN,ACK's options.
@@ -987,14 +931,11 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       cases ht : arv.segment.tsValues with
       | nil => rw [ht] at h; cases h
       | cons _ _ => rfl
-  have hTS : (crossingAgreed inc.agreed c').tsOk = true ↔ (inc.agreed.tsOk = true ∨
-      ((ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true ∧
-        (!arv.segment.tsValues.isEmpty) = true)) := by
+  have hTS : (crossingAgreed inc.agreed c').tsOk = inc.agreed.tsOk := by
     have e0 : (crossingAgreed inc.agreed c').tsOk =
         (match c'.agreed.stamps with | .On => true | .Off => false) := rfl
-    rw [e0, hts0, aw.offer, ← hiso]
-    revert hSt
-    cases c'.agreed.stamps <;> cases row.agreed.stamps <;> simp
+    rw [e0, hts0, hSt]
+    cases row.agreed.stamps <;> rfl
   have hon : inc.agreed.tsOk = true → (peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true ∧
       (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true := by
     rw [hts0]
@@ -1046,7 +987,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     · show c'.agreed.send_shift.val = 0
       rw [e2]; exact hsshift hOff
   have hsame : Same inc.agreed (crossingAgreed inc.agreed c') inc.proto :=
-    same_crossing hagP aw.crossed rfl rfl hTS hwsOn
+    same_crossing (p := inc.proto) rfl rfl hTS hwsOn
   -- The marked SYN,ACK is the log's crossing SYN,ACK.
   have hiu := env.send_iss_una
   have hun := env.send_una_nxt
@@ -1072,7 +1013,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   refine ⟨hcsa, hsame,
     agreedOk_prefixes_crossing aw.proc_initial aw.ours_first aw.no_synack hsame hag0,
     agreedOk_snoc_crossing hagP hcsa (by show RxAction.replyAck ≠ .process; decide) aw.crossed rfl hoursWs
-      hTS hon hwsOn hwsSome hwsNone,
+      (by exact hsa) hTS hon hwsOn hwsSome hwsNone,
     TcpLayerTopAgreedSameEventTrace.recvOk_agreed_of_noSample net _ inc.agreed _ hsame rfl hrecvA⟩
 
 #print axioms crossing_agreed_parts
@@ -1202,7 +1143,7 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
       omega
     · have heq_im : row.send.max.val = row.send.iss.val := by omega
-      have hnil := hm.unsent_syn_no_syns hft heq_im
+      have hnil := (hm.unsent_syn_no_syns hft heq_im).1
       have hc := aw.crossed
       unfold crossingSyns at hc
       rw [hnil] at hc

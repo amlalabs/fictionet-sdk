@@ -209,6 +209,9 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
     rw [TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet _ _ _ hq, sndState_snoc_np hne]
   have hfl1 := state_flags_snoc_np hne inc.agreed inc.proto
   have hfl2 := state_flags_snoc_quiet inc.agreed (inc.proto ++ [.received x]) tx hq
+  have hpsyn : peerSyn ((inc.proto ++ [.received x]) ++ [.sent tx]) = peerSyn inc.proto := by
+    rw [TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h),
+      TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inr (by rw [hact]; intro he; cases he))]
   have hosyn : ourSyns ((inc.proto ++ [.received x]) ++ [.sent tx]) = ourSyns inc.proto := by
     rw [TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet _ _ hq, ourSyns_snoc_rx]
   have hphase : phase inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
@@ -291,6 +294,8 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
       syn_recv_listen_carried := fun h =>
         absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       agreed_scaling_sync := fun _ h => hnot h
+      agreed_sack_sync := fun _ h => hnot h
+      repair_sack_sync := hm.repair_sack_sync
       live_sync := fun h => by
         obtain ⟨h1, h2⟩ := hm.live_sync h
         refine ⟨?_, fun hs => ?_⟩
@@ -338,8 +343,8 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
             (entries inc.log ++ [.received x m, .sent tx more])
         rw [e1, e2, e3]
         exact hm.settings_reads
-      snd_sync := fun h hiss => by rw [hproto, hsnd]; exact hm.snd_sync h hiss
-      unsent_syn_no_syns := fun h hmax => by rw [hproto, hosyn]; exact hm.unsent_syn_no_syns h hmax
+      snd_sync := fun h hiss => by rw [hproto, hsnd, hpsyn]; exact hm.snd_sync h hiss
+      unsent_syn_no_syns := fun h hmax => by rw [hproto, hosyn, hpsyn]; exact hm.unsent_syn_no_syns h hmax
       rcv_sync := fun _ h => hnot h
       rx_ack_window_sync := fun h => by
         rw [hproto, TcpLayerTopTimersSendRfc.rxs_snoc_sent, rxs_process_filter_snoc_np hne]
@@ -365,6 +370,10 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         exact hm.settings_sync
       cong_sync := fun _ he => by
         rw [hproto, hest2] at he; exact absurd he (by decide)
+      cubic_sync := fun four _ active => by
+        have prior := (hm.cubic_sync four (by rw [hss]; intro impossible; cases impossible) active).1
+        rw [hest] at prior
+        cases prior
       ecn_sync := fun h => by
         obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync h
         rw [hproto, hent, hecn2.1, hecn2.2.1, hecn2.2.2.1, hecn2.2.2.2.1, hecn2.2.2.2.2,
@@ -378,7 +387,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
               (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _))
             ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hq).trans
               (ackedStreamOffset_snoc_np hne _ _))
-            rfl rfl rfl⟩
+            rfl rfl rfl rfl id rfl⟩
         have hil : i < (entries inc.log).length := by
           rcases Nat.lt_or_ge i (entries inc.log).length with hlt | hge
           · exact hlt

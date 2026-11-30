@@ -4,6 +4,7 @@ import TcpLayerTopFrameEvents
 import TcpLayerTopHandshakeSynRecvEndNextResumed
 import TcpLayerTopHandshakeSynSentZeroMss
 import TcpLayerTopCloseArrivalRoute
+import TcpLayerTopRowReadsFrame
 
 /-! # Phase 3 (close): a fresh SYN on a TIME-WAIT row with no send room
 
@@ -603,7 +604,9 @@ theorem rowMatchesInc_noRoom
     obtain ⟨se1, se2, se3⟩ := hecs
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
-      e_agreed, se1, se2, se3, e_una, e_max, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
+      e_agreed, se1, se2, se3, e_una, TcpLayerTier1.eceDataEnd_congr e_fin e_max,
+      TcpLayerTier1.ecnReductionCeiling_congr e_iss e_max,
+      TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
       TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
     exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h,
       TcpLayerTopInv.reductionWindow_keep he10
@@ -613,7 +616,8 @@ theorem rowMatchesInc_noRoom
           (TcpLayerTopCloseArriveTwRfc.sentNew_snoc_received _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hqr).trans
           (TcpLayerTopDataArriveRfcCore.ackedStreamOffset_snoc_nonProcess _ _ _ hne))
-        rfl rfl rfl⟩
+        rfl rfl rfl rfl (fun g => Or.imp_right (fun h => by rw [cst] at h; cases h) g)
+        (by rw [e_iss])⟩
   case cong_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _ hest
@@ -662,6 +666,8 @@ theorem rowMatchesInc_noRoom
       intro _ _ _ _ _ _ _ y low high _
       rw [hunamax] at low
       exact (Nat.not_lt.mpr low high).elim
+  case cubic_sync =>
+    exact fun _ notTimeWait => (notTimeWait cst).elim
 
 /-- What an eligible TIME-WAIT row has (`timeWaitSynScope`): no ACK owed or
 timed, and all four buffers empty. -/
@@ -778,6 +784,8 @@ theorem restore_same {B E : Type}
   case tos => exact congrArg conn.Settings.tos eSettings
   case hopLimit => exact congrArg conn.Settings.hop_limit eSettings
   case congestion => exact pres.congestion
+  case cubic => exact congrArg conn.Cc.cubic pres.cc
+  case repair => exact congrArg congestion.Congestion.repair pres.congestion
   case timersAck =>
     show conn.Timers.NONE.ack = row.timers.ack
     rw [ack0]; unfold conn.Timers.NONE; rfl
@@ -834,6 +842,7 @@ structure RestoreRow {Bf Rn : Type} (row c : conn.Conn Bf Rn) : Prop where
   ends : c.ends = row.ends
   send_cold : c.send_cold = row.send_cold
   congestion : c.congestion = row.congestion
+  reduced_until : c.ecn.reduced_until = row.ecn.reduced_until
   rtt : c.rtt = row.rtt
   idle : c.idle = row.idle
   send_buffer : c.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize }
@@ -909,6 +918,7 @@ theorem restoreRow_of {B E : Type}
       ends := pres.ends
       send_cold := pres.send_cold
       congestion := pres.congestion
+      reduced_until := pres.ecn_red
       rtt := pres.rtt
       idle := ?_
       send_buffer := ?_
@@ -1024,7 +1034,7 @@ theorem changedDue_restore
     (owed0 : row.ack_owed = false) (ack0 : row.timers.ack = seq.FAR)
     (hack : NoNewAck inc inc2)
     (hsnd : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto)
-    (hunamax : row.send.una = row.send.max) :
+    (hunamax : row.send.una = row.send.max) (eSend : c.send = row.send) :
     ChangedDue mem laws s' cs' (l ++ evs) at_ c inc2 where
   owed_conn_replies := fun _ _ => Or.inl owes
   active_open_syn_due := fun _ _ _ => Or.inl (Or.inl owes)
@@ -1043,9 +1053,12 @@ theorem changedDue_restore
     have hlt := (hDue.unacked_rto_armed at_ row inc t0 (active_before H hlive) heo).1
     rw [hunamax] at hlt
     exact absurd hlt (Nat.lt_irrefl _)
+  unacked_retransmit_armed := fun _ hlt => by
+    rw [eSend, hunamax] at hlt
+    exact absurd hlt (Nat.lt_irrefl _)
   zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
   fin_queued_progress := fun _ _ => Or.inl (Or.inl owes)
-  fin_queued_ready := fun _ _ _ _ => Or.inl owes
+  fin_queued_ready := fun _ _ _ _ _ => Or.inl owes
   unsent_progress := fun _ _ _ _ _ => Or.inl (Or.inl owes)
   pending_reset_tracked := fun _ => owes
 
@@ -1314,7 +1327,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       omega
     · have heq_im : row.send.max.val = row.send.iss.val := by omega
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
-        (hmatch0.unsent_syn_no_syns hft heq_im)
+        (hmatch0.unsent_syn_no_syns hft heq_im).1
       rw [hnone] at hiss_some; cases hiss_some
   have htime_L : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t :=
     fun e he te hte => Nat.le_trans (hclk.host_time_le e he te hte) hnow_le_t
@@ -1487,7 +1500,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
     (changedDue_restore H hDue hst R.owes R.ack_owed0 R.ack0
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
         (by rw [hproto2']; simp) hne)
-      (by rw [hproto2']; exact hsnd2.trans hsnd1) (hmatch0.tw_una_max hst))
+      (by rw [hproto2']; exact hsnd2.trans hsnd1) (hmatch0.tw_una_max hst) R.send)
   -- `Allowed` and `Kept`.
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (l ++ [ev]) := by
@@ -1862,49 +1875,49 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
     (row' := { c with incarnation.challenge := row.challenge })
     (es := [.received x m, .sent tx more])
     old.challenge_sync hst_eq R.now_le rfl
-  have notSynRecv : c.state ≠ .SynReceived := by rw [R.state]; exact conn.State.noConfusion
-  obtain ⟨wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
-  refine
-    { ka_off_probes := kaOffProbes_of_zero hprobes0
-      tw_probes_zero := twProbesZero_of_zero hprobes0
-      ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet hst_eq
-        (by rw [R.agreed]) hece
-      ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark hst_eq
-        (by rw [R.agreed])
-        (fun _ => ecnMayMarkReady_of_not_synRecv (by rw [htw]; exact conn.State.noConfusion)) hmay
-      tw_no_handoff := twNoHandoff_of_same old.tw_no_handoff hst_eq hhandoff
-      challenge_sync := fun four => by
-        obtain ⟨hw, hc⟩ := hchal_base four
-        refine ⟨by rw [hchal_win]; exact hw, fun rb k => ?_⟩
-        rw [hag, hent, hchal_win]
-        exact Nat.le_trans hchal_cnt (hc rb k)
-      syn_sent := synSent_of_not_synSent (by rw [R.state]; exact conn.State.noConfusion)
-      probe_sync := probeSync_of_same old.probe_sync hst_eq hprobe_seen hprobe_ans
-        (by rw [hag, hproto, effProbeAny_snoc_sent_nonProbe _ _ tx
-              (isEffProbe_false_of_empty _ _ tx.seg htx_data),
-              effProbeAny_snoc_received])
-      crossing_taken := crossingTaken_of_not_synRecv notSynRecv
-      crossing_awaited := crossingAwaited_of_not_synRecv notSynRecv
-      unsent_wnd := wnd
-      unsent_crossing := marker
-      awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
-      reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
-      fin_ack_owed := finAckOwed_of_tw (hst_eq.trans htw)
-      awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
-      awaited_open := awaitedOpen_of_not_synRecv notSynRecv
-      awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv
-      syn_unseen := synUnseen_of_tw (hst_eq.trans htw)
-      synack_head := synackHead_of_tw (hst_eq.trans htw)
-      shift_off := shiftOff_of_same old.shift_off hst_eq
-        (by rw [R.agreed]) (by rw [R.agreed])
-      closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion)
-      fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [R.state]; exact conn.State.noConfusion)
-      synack_ack := synAckAck_of_tw (hst_eq.trans htw)
-      seat_reads := seatReads_of_tw (hst_eq.trans htw)
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
-      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
-      rto_armed := rtoArmed_of_una_eq_max (by rw [R.send]; exact huna_max) }
+  -- The row stays in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
+  refine RowReads.of_states [.TimeWait] (state_mem_single (hst_eq.trans htw)) ?_
+  states_rest
+  case fin_past_iss =>
+    exact finPastIss_of_send old.fin_past_iss (fun f => hst_eq ▸ f) R.send
+  case fast_una_le =>
+    exact fastUnaLe_of_same old.fast_una_le hst_eq R.congestion (by rw [R.send])
+  case cwnd_le_largest =>
+    exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq R.congestion
+  case mss_pos =>
+    exact mssPos_of_same old.mss_pos hst_eq R.congestion
+  case fast_recover_lt_ru =>
+    exact fastRecoverLtRu_of_same old.fast_recover_lt_ru hst_eq R.agreed R.congestion
+      R.reduced_until
+  case ka_off_probes =>
+    exact kaOffProbes_of_zero hprobes0
+  case tw_probes_zero =>
+    exact twProbesZero_of_zero hprobes0
+  case ecn_off_quiet =>
+    exact ecnOffQuiet_of_same old.ecn_off_quiet hst_eq
+      (by rw [R.agreed]) hece
+  case ecn_may_mark =>
+    exact ecnMayMark_of_mono old.ecn_may_mark hst_eq
+      (by rw [R.agreed])
+      (fun _ => ecnMayMarkReady_of_not_synRecv (by rw [htw]; exact conn.State.noConfusion)) hmay
+  case tw_no_handoff =>
+    exact twNoHandoff_of_same old.tw_no_handoff hst_eq hhandoff
+  case challenge_sync =>
+    exact fun four => by
+      obtain ⟨hw, hc⟩ := hchal_base four
+      refine ⟨by rw [hchal_win]; exact hw, fun rb k => ?_⟩
+      rw [hag, hent, hchal_win]
+      exact Nat.le_trans hchal_cnt (hc rb k)
+  case probe_sync =>
+    exact probeSync_of_same old.probe_sync hst_eq hprobe_seen hprobe_ans
+      (by rw [hag, hproto, effProbeAny_snoc_sent_nonProbe _ _ tx
+            (isEffProbe_false_of_empty _ _ tx.seg htx_data),
+            effProbeAny_snoc_received])
+  case shift_off =>
+    exact shiftOff_of_same old.shift_off hst_eq
+      (by rw [R.agreed]) (by rw [R.agreed])
+  case rto_armed =>
+    exact rtoArmed_of_una_eq_max (by rw [R.send]; exact huna_max)
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom

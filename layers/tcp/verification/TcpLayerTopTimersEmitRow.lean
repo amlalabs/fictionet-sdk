@@ -409,6 +409,10 @@ theorem persist_ms_spec {B E : Type}
 
 #print axioms persist_ms_spec
 
+/-- Open-window persist waits for the retransmission timer during an ECN hold. -/
+def EcnHoldBlocksPersist {B E : Type} (row : conn.Conn B E) : Prop :=
+  row.ecn.timer_hold = true ∧ row.send.window ≠ 0#u64
+
 theorem arm_persist_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -416,29 +420,71 @@ theorem arm_persist_spec {B E : Type}
     ∃ p' : U64,
       output.Conn.arm_persist bR bM eR eM row now =
         ok { row with incarnation.timers := { row.incarnation.timers with persist := p' } } ∧
-      (row.incarnation.send.next ≠ row.incarnation.send.una ∨
-        row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 →
+      (row.incarnation.send.max ≠ row.incarnation.send.una ∨
+        row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 ∨
+        EcnHoldBlocksPersist row →
         p' = seq.FAR) ∧
-      (row.incarnation.send.next = row.incarnation.send.una ∧
-        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) →
-        (row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val →
+      (row.incarnation.send.max = row.incarnation.send.una ∧
+        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
+        ¬ EcnHoldBlocksPersist row →
+        (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR ∧
+          row.incarnation.timers.persist.val ≤ now.val → p' = row.incarnation.timers.retransmit) ∧
+        (¬ (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR) →
+          row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val →
           p'.val = min (now.val + persistDelay row) seq.FAR.val) ∧
         (row.incarnation.timers.persist ≠ seq.FAR ∧ now.val < row.incarnation.timers.persist.val → p' = row.incarnation.timers.persist)) := by
   unfold output.Conn.arm_persist
-  by_cases hne : row.incarnation.send.next ≠ row.incarnation.send.una
-  · have hb : (row.incarnation.send.next != row.incarnation.send.una) = true := by simp [hne]
-    exact ⟨seq.FAR, by simp [hb], fun _ => rfl, fun h => absurd h.1 hne⟩
-  · have heq : row.incarnation.send.next = row.incarnation.send.una := Classical.not_not.mp hne
-    have hb : (row.incarnation.send.next != row.incarnation.send.una) = false := by simp [heq]
+  let blocks := (row.incarnation.send.max != row.incarnation.send.una) ||
+    (row.incarnation.ecn.timer_hold && (row.incarnation.send.window != 0#u64))
+  have hblocks : blocks = true ↔ row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row := by
+    simp [blocks, EcnHoldBlocksPersist]
+  by_cases blocked : blocks = true
+  · have enabled := hblocks.mp blocked
+    dsimp only [blocks] at blocked
+    exact ⟨seq.FAR, by simp only [blocked, ↓reduceIte], fun _ => rfl, fun h =>
+      enabled.elim (fun ne => absurd h.1 ne) (fun held => absurd held h.2.2)⟩
+  · have inactive : ¬(row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row) :=
+      fun h => blocked (hblocks.mpr h)
+    have heq : row.send.max = row.send.una := by
+      by_contra ne
+      exact inactive (Or.inl ne)
+    have notHeld : ¬ EcnHoldBlocksPersist row := fun held => inactive (Or.inr held)
+    have hb : blocks = false := Bool.eq_false_iff.mpr blocked
+    dsimp only [blocks] at hb
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨u, hu, huv⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
     rw [hu, bind_ok]
     by_cases hu0 : row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0
     · have hu_eq : u = 0#u64 := UScalar.eq_of_val_eq (by simpa [huv] using hu0)
-      exact ⟨seq.FAR, by simp [hu_eq], fun _ => rfl, fun h => by omega⟩
+      exact ⟨seq.FAR, by simp [hu_eq], fun _ => rfl, fun h => by have positive := h.2.1; omega⟩
     · have hu_ne : u ≠ 0#u64 := fun h => hu0 (by rw [← huv, h]; rfl)
       simp only [hu_ne, ↓reduceIte]
       rw [seq_reached_eq, bind_ok]
+      by_cases hd : row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR ∧
+          row.incarnation.timers.persist.val ≤ now.val
+      · have hlt_f : row.incarnation.timers.persist.val < seq.FAR.val := by
+          have hb := u64_val_le_far row.incarnation.timers.persist
+          have hne_v : row.incarnation.timers.persist.val ≠ seq.FAR.val :=
+            fun hv => hd.2.1 (UScalar.eq_of_val_eq hv)
+          omega
+        have hdue : (row.incarnation.ecn.timer_hold && decide (row.incarnation.timers.persist.val ≤ now.val ∧
+            row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
+          simp [hd.1, hd.2.2, hlt_f]
+        rw [ite_eq_left hdue]
+        exact ⟨row.incarnation.timers.retransmit, rfl,
+          fun h => by
+            rcases h with h1 | h2 | h3
+            · exact absurd heq h1
+            · exact absurd h2 hu0
+            · exact absurd h3 notHeld,
+          fun _ => ⟨fun _ => rfl, fun hn => absurd ⟨hd.1, hd.2.1⟩ hn,
+            fun ⟨_, hlt⟩ => absurd hd.2.2 (by omega)⟩⟩
+      have hndue : ¬ (row.incarnation.ecn.timer_hold && decide (row.incarnation.timers.persist.val ≤ now.val ∧
+          row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
+        rintro ⟨h1, h3, h2⟩
+        exact hd ⟨h1, fun hf => by rw [hf] at h2; exact Nat.lt_irrefl _ h2, h3⟩
+      rw [ite_eq_right hndue]
       by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
       · have hcond_b : (decide (row.incarnation.timers.persist = seq.FAR) ||
             decide (row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
@@ -456,8 +502,12 @@ theorem arm_persist_spec {B E : Type}
         rw [hr, bind_ok]
         simp only [lift, bind_ok]
         exact ⟨core.num.U64.saturating_add now r, rfl,
-          fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
-          fun _ => ⟨fun _ => by rw [u64_sat_add_val, hrv], fun ⟨hnf, hlt⟩ => by
+          fun h => by
+            rcases h with h1 | h2 | h3
+            · exact absurd heq h1
+            · exact absurd h2 hu0
+            · exact absurd h3 notHeld,
+          fun _ => ⟨fun hd' => absurd hd' hd, fun _ _ => by rw [u64_sat_add_val, hrv], fun ⟨hnf, hlt⟩ => by
             rcases hpf with hfar | hle
             · exact absurd hfar hnf
             · omega⟩⟩
@@ -470,8 +520,13 @@ theorem arm_persist_spec {B E : Type}
           · omega
         rw [ite_eq_right hcond_f]
         exact ⟨row.incarnation.timers.persist, rfl,
-          fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
-          fun _ => ⟨fun h => by rcases h with h1 | h2; exact absurd h1 hpf.1; omega, fun _ => rfl⟩⟩
+          fun h => by
+            rcases h with h1 | h2 | h3
+            · exact absurd heq h1
+            · exact absurd h2 hu0
+            · exact absurd h3 notHeld,
+          fun _ => ⟨fun hd' => absurd hd' hd, fun _ h => by rcases h with h1 | h2; exact absurd h1 hpf.1; omega,
+            fun _ => rfl⟩⟩
 
 
 theorem hold_spec_with_timestamp_wake {B E : Type}
@@ -480,6 +535,8 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
     (row : conn.Conn B E) (now : U64)
     (hprev_pers : row.incarnation.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.persist.val)
+    (hrt_floor : row.incarnation.ecn.timer_hold = true → row.incarnation.timers.retransmit ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.retransmit.val)
     (hrto_lo : 1 ≤ row.incarnation.rtt.rto.val) :
     ∃ p' w' : U64,
       output.Conn.hold bR bM eR eM row now =
@@ -487,10 +544,13 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
       w'.val = min row.incarnation.timers.retransmit.val
         (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min p'.val row.incarnation.timers.idle.val))) ∧
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
-      (row.incarnation.send.next = row.incarnation.send.una ∧
-        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) →
-        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) ∧
-      (p' ≠ seq.FAR → row.incarnation.send.next ≠ row.incarnation.send.una →
+      (row.incarnation.send.max = row.incarnation.send.una ∧
+        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
+        ¬ EcnHoldBlocksPersist row →
+        p' ≠ seq.FAR ∨
+          (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.retransmit = seq.FAR) ∨
+          seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) ∧
+      (p' ≠ seq.FAR → row.incarnation.send.max ≠ row.incarnation.send.una →
         row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
           (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) := by
@@ -516,19 +576,26 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
     simpa [next_ms] using u64_sat_add_val now 1#u64
   have hp1_floor : p1 ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p1.val := by
     intro hne
-    by_cases hcond : row.incarnation.send.next = row.incarnation.send.una ∧
-        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val)
+    by_cases hcond : row.incarnation.send.max = row.incarnation.send.una ∧
+        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
+        ¬ EcnHoldBlocksPersist row
     · by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
-      · have hv := (hp1_on hcond).1 hpf
+      · by_cases hd : row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR
+        · have hrt := (hp1_on hcond).1 ⟨hd.1, hd.2, hpf.resolve_left hd.2⟩
+          rw [hrt] at hne ⊢; exact hrt_floor hd.1 hne
+        have hv := (hp1_on hcond).2.1 hd hpf
         refine ⟨now.val, le_refl _, ?_⟩
         have hfar_pos : 1 ≤ seq.FAR.val := by rw [seq_FAR_nat]; decide
         omega
       · push Not at hpf
-        rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hprev_pers hpf.1
-    · have hdisj : row.incarnation.send.next ≠ row.incarnation.send.una ∨
-          row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 := by
-        by_cases h1 : row.incarnation.send.next = row.incarnation.send.una
-        · right; by_contra h2; exact hcond ⟨h1, by omega⟩
+        rw [(hp1_on hcond).2.2 ⟨hpf.1, hpf.2⟩]; exact hprev_pers hpf.1
+    · have hdisj : row.incarnation.send.max ≠ row.incarnation.send.una ∨
+          row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 ∨
+          EcnHoldBlocksPersist row := by
+        by_cases h1 : row.incarnation.send.max = row.incarnation.send.una
+        · by_cases hold : EcnHoldBlocksPersist row
+          · exact Or.inr (Or.inr hold)
+          · exact Or.inr (Or.inl (by by_contra h2; exact hcond ⟨h1, by omega, hold⟩))
         · exact Or.inl h1
       exact absurd (hp1_off hdisj) hne
   set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
@@ -579,21 +646,31 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
       · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_right hlt]
         rw [hp2_v]
         by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
-        · have hv := (hp1_on hcond).1 hpf
+        · by_cases hd : row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR
+          · have hrt := (hp1_on hcond).1 ⟨hd.1, hd.2, hpf.resolve_left hd.2⟩
+            by_cases rf : row.incarnation.timers.retransmit = seq.FAR
+            · exact Or.inr (Or.inl ⟨hd.1, rf⟩)
+            · exact Or.inl (by rw [hrt]; exact rf)
+          have hv := (hp1_on hcond).2.1 hd hpf
           by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val
-          · exact Or.inr hsat
+          · exact Or.inr (Or.inr hsat)
           · left; intro hf; rw [hf] at hv; omega
         · push Not at hpf
-          left; rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
+          left; rw [(hp1_on hcond).2.2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
     · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right hts]
       rw [hp2_v]
       by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
-      · have hv := (hp1_on hcond).1 hpf
+      · by_cases hd : row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR
+        · have hrt := (hp1_on hcond).1 ⟨hd.1, hd.2, hpf.resolve_left hd.2⟩
+          by_cases rf : row.incarnation.timers.retransmit = seq.FAR
+          · exact Or.inr (Or.inl ⟨hd.1, rf⟩)
+          · exact Or.inl (by rw [hrt]; exact rf)
+        have hv := (hp1_on hcond).2.1 hd hpf
         by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val
-        · exact Or.inr hsat
+        · exact Or.inr (Or.inr hsat)
         · left; intro hf; rw [hf] at hv; omega
       · push Not at hpf
-        left; rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
+        left; rw [(hp1_on hcond).2.2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
   · intro finite ahead
     have noPersist : p1 = seq.FAR := hp1_off (Or.inl ahead)
     by_cases capped : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
@@ -615,6 +692,8 @@ theorem hold_spec {B E : Type}
     (row : conn.Conn B E) (now : U64)
     (hprev_pers : row.incarnation.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.persist.val)
+    (hrt_floor : row.incarnation.ecn.timer_hold = true → row.incarnation.timers.retransmit ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.retransmit.val)
     (hrto_lo : 1 ≤ row.incarnation.rtt.rto.val) :
     ∃ p' w' : U64,
       output.Conn.hold bR bM eR eM row now =
@@ -622,11 +701,14 @@ theorem hold_spec {B E : Type}
       w'.val = min row.incarnation.timers.retransmit.val
         (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min p'.val row.incarnation.timers.idle.val))) ∧
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
-      (row.incarnation.send.next = row.incarnation.send.una ∧
-        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) →
-        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) := by
+      (row.incarnation.send.max = row.incarnation.send.una ∧
+        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
+        ¬ EcnHoldBlocksPersist row →
+        p' ≠ seq.FAR ∨
+          (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.retransmit = seq.FAR) ∨
+          seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) := by
   obtain ⟨persist, wake, result, settled, floor, armed, _⟩ :=
-    hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrto_lo
+    hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrt_floor hrto_lo
   exact ⟨persist, wake, result, settled, floor, armed⟩
 
 /-- A finite hold wake with the cursor still past UNA is the timestamp
@@ -637,16 +719,18 @@ theorem hold_timestamp_wake {B E : Type}
     (row : conn.Conn B E) (now : U64)
     (hprev_pers : row.incarnation.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.persist.val)
+    (hrt_floor : row.incarnation.ecn.timer_hold = true → row.incarnation.timers.retransmit ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.retransmit.val)
     (hrto_lo : 1 ≤ row.incarnation.rtt.rto.val) :
     ∃ p' w' : U64,
       output.Conn.hold bR bM eR eM row now =
         ok { row with incarnation.timers := { row.incarnation.timers with persist := p', wake := w' } } ∧
-      (p' ≠ seq.FAR → row.incarnation.send.next ≠ row.incarnation.send.una →
+      (p' ≠ seq.FAR → row.incarnation.send.max ≠ row.incarnation.send.una →
         row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
           (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) := by
   obtain ⟨persist, wake, result, _, _, _, timestamp⟩ :=
-    hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrto_lo
+    hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrt_floor hrto_lo
   exact ⟨persist, wake, result, timestamp⟩
 
 

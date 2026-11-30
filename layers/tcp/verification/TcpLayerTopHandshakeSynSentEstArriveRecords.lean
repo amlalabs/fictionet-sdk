@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynSentEstRecords
 import TcpLayerTopDataPhaseSelectPlus
 import TcpLayerTopRowsInvPlusProc
+import TcpLayerTopRowReadsFrame
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the bare arrival, with its records
 
@@ -142,16 +143,13 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
     (sacked : row'.sacked = row.sacked)
     (finAck : TcpLayerTopRowReads.FinAckOwed row')
-    (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit) :
+    (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (finTaken : row'.state = .CloseWait → row'.recv.fin = true) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
   have notSS0 : row.state ≠ .SynSent := by rw [est]; intro e; cases e
   have notSS : row'.state ≠ .SynSent := by
-    rcases st' with e | e <;> rw [e] <;> intro e' <;> cases e'
-  have notSR : row'.state ≠ .SynReceived := by
-    rcases st' with e | e <;> rw [e] <;> intro e' <;> cases e'
-  have notTW : row'.state ≠ .TimeWait := by
     rcases st' with e | e <;> rw [e] <;> intro e' <;> cases e'
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rec.append_quiet (es := []) (inc' := inc) (fun _ => four) (by rw [send]) (by rw [send])
@@ -173,6 +171,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           non_live_no_handoff := fun hnl => by
             exfalso
             rcases st' with e | e <;> rcases hnl with h | h | h <;> rw [e] at h <;> cases h
+          fin_acked_no_handoff := fun hfw => by
+            exfalso
+            rcases st' with e | e <;> rw [e] at hfw <;> cases hfw
           syn_prefix_sync := old.syn_prefix_sync
           idle_probe_sync := fun _ huna hdef o ho => by
             rw [send] at huna ⊢; rw [hfh] at hdef
@@ -183,53 +184,68 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (fun fc => TcpLayerTopRowRecovery.flightCover_of_same fc (fun _ => four) send
         (by rw [sendCold]) rfl ⟨[], (List.append_nil _).symm⟩)
       (by rw [sendCold])
-  · exact
-      { ka_off_probes := fun _ hka => by
-          rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
-        tw_probes_zero := fun st => absurd st notTW
-        ecn_off_quiet := fun _ hoff => by
-          rw [agreed] at hoff; rw [ecn]; exact rd.ecn_off_quiet four hoff
-        ecn_may_mark := fun _ _ _ hon => by
-          rw [agreed] at hon
-          exact rd.ecn_may_mark four notSS0 (by intro syn; rw [est] at syn; cases syn) hon
-        tw_no_handoff := fun st => absurd st notTW
-        challenge_sync := fun _ => by rw [challenge, now]; exact rd.challenge_sync four
-        syn_sent := fun st => absurd st notSS
-        probe_sync := fun _ => by rw [retrans, answered]; exact rd.probe_sync four
-        crossing_taken := fun st => absurd st notSR
-        crossing_awaited := fun st => absurd st notSR
-        unsent_wnd := fun st => absurd st notSR
-        unsent_crossing := fun st => absurd st notSR
-        awaited_syns := fun st => absurd st notSR
-        reopened_settled := fun st => absurd st notSR
-        fin_ack_owed := finAck
-        awaited_fresh := fun st => absurd st notSR
-        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR
-        awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSR
-        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSR
-        syn_unseen := fun _ =>
-          TcpLayerTopRowSynUnacked.unseen_of_step
-            (rd.syn_unseen (by rw [est]; exact conn.State.noConfusion)) (fun _ => four)
-            (fun same => by rw [← send]; exact same)
-            (fun seen => by rw [← retrans]; exact seen)
-        synack_head := fun _ _ => rd.synack_head four (by rw [est]; exact conn.State.noConfusion)
-        shift_off := fun _ _ off => by
-          rw [agreed] at off ⊢
-          exact rd.shift_off four notSS0 off
-        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
-          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
-        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
-          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
-        synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
-          rcases st' with e | e <;> rw [e] <;> rintro (h | h | h) <;> cases h)
-        seat_reads := TcpLayerTopRowReads.seatReads_of_state ⟨notSS, notSR⟩
-        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
-        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSR
-        rto_armed := fun _ hold lt => by
-          rw [ecn] at hold
-          rw [send] at lt
-          exact TcpLayerTopRowReads.rtoDisj_of_same retransmit (by rw [rtt]) (by rw [now])
-            (rd.rto_armed four hold lt) }
+  · -- The row is in ESTABLISHED or CLOSE-WAIT: only the clauses those states leave to prove.
+    refine TcpLayerTopRowReads.RowReads.of_states [.Established, .CloseWait] (by
+      rcases st' with e | e <;> rw [e] <;> simp) ?_
+    states_rest
+    case fin_past_iss =>
+      exact TcpLayerTopRowReads.finPastIss_of_send rd.fin_past_iss (fun _ => four) send
+    case fast_recover_lt_ru =>
+      exact fun _ on fast => by
+        rw [agreed] at on
+        rw [congestion] at fast
+        rw [congestion, ecn]
+        exact rd.fast_recover_lt_ru four on fast
+    case fast_una_le =>
+      exact fun _ fast => by
+        rw [congestion] at fast
+        rw [send, congestion]
+        exact rd.fast_una_le four fast
+    case cwnd_le_largest =>
+      exact fun _ => by
+        rw [congestion]
+        exact rd.cwnd_le_largest four
+    case mss_pos =>
+      exact fun _ => by
+        rw [congestion]
+        exact rd.mss_pos four
+    case ka_off_probes =>
+      exact fun _ hka => by
+        rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
+    case ecn_off_quiet =>
+      exact fun _ hoff => by
+        rw [agreed] at hoff; rw [ecn]; exact rd.ecn_off_quiet four hoff
+    case ecn_may_mark =>
+      exact fun _ _ _ hon => by
+        rw [agreed] at hon
+        exact rd.ecn_may_mark four notSS0 (by intro syn; rw [est] at syn; cases syn) hon
+    case challenge_sync =>
+      exact fun _ => by rw [challenge, now]; exact rd.challenge_sync four
+    case probe_sync =>
+      exact fun _ => by rw [retrans, answered]; exact rd.probe_sync four
+    case fin_ack_owed =>
+      exact finAck
+    case syn_unseen =>
+      exact fun _ =>
+        TcpLayerTopRowSynUnacked.unseen_of_step
+          (rd.syn_unseen (by rw [est]; exact conn.State.noConfusion)) (fun _ => four)
+          (fun same => by rw [← send]; exact same)
+          (fun seen => by rw [← retrans]; exact seen)
+    case synack_head =>
+      exact fun _ _ => rd.synack_head four (by rw [est]; exact conn.State.noConfusion)
+    case shift_off =>
+      exact fun _ _ off => by
+        rw [agreed] at off ⊢
+        exact rd.shift_off four notSS0 off
+    case rto_armed =>
+      exact fun _ hold lt => by
+        rw [ecn] at hold
+        rw [send] at lt
+        exact TcpLayerTopRowReads.rtoDisj_of_same retransmit (by rw [rtt]) (by rw [now])
+          (rd.rto_armed four hold lt) 
+    case recv_fin_state =>
+      exact ⟨finTaken, fun e' => absurd e' (by
+        rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)⟩
   · exact path.of_append (es := []) (inc' := inc)
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm
@@ -545,6 +561,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
             ⟨(fx.recovery.deferred_origin f).unheld_deferred,
               (fx.recovery.deferred_origin f).flight_no_handoff,
               (fx.recovery.deferred_origin f).non_live_no_handoff,
+              (fx.recovery.deferred_origin f).fin_acked_no_handoff,
               (fx.recovery.deferred_origin f).syn_prefix_sync,
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
@@ -832,7 +849,8 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     fxc.ts_bytes_small fxc.ts_bytes_at_le fx.prev_loss_zero fx.ece_clear fx.hold_clear hdata
     (notBefore.rtt_min_floor at_ row slot).2 hf ackVal hle hedge hnext hfinR hkf heq
     ⟨rfl, rfl, rfl⟩ hobs noProc fx.bytes_zero hsa0 hnoLoss hrp hcn fx.contains rfl noPendNew hest
-    hacks rfl specAckOn specSynOn htaken hlen rfl rfl callTime.symm hws htsv hlas hseqw hackw hwin
+    hacks rfl specAckOn specSynOn htaken hlen rfl rfl callTime.symm hws optionsRep.sp htsv hlas
+    hseqw hackw hwin
     hflags
   have hw : peerWindow x.seg 0 = (core.convert.num.FromU64U16.from sg.window).val := by
     unfold peerWindow
@@ -863,7 +881,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -876,7 +894,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     (by
       show after.incarnation.retrans.negative_advice_owed = _
       rw [hf.retrans])
-    rowClauses
+    rowClauses est
   have repEq : afterHost.reports_owed =
       (base.reports_owed || row.reports.pending || after.reports.pending) := by
     show (after.reports.pending || (row.reports.pending || base.reports_owed)) = _
@@ -893,11 +911,11 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
-      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading out
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
         (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-        maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR
+        maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR
         rtoEst)
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         have e : after.state = .Established := hf.state

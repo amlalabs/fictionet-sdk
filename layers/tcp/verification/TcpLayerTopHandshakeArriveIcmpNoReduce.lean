@@ -100,6 +100,26 @@ private theorem u64_sat_sub_val (x y : U64) :
   change (BitVec.ofNat _ (x.val - y.val)).toNat = _
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
 
+/-- A lowered SMSS is positive: the report's room is above the IP and TCP headers and the
+options (icmp.rs: `room > ip + 20 + options`), so `room - ip - 20 - options >= 1`. -/
+theorem pmtu_cmss_pos {Bf Rn : Type}
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
+    (path : RowPathCong row inc) (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (mtu : U32) (total ihl : U16)
+    (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced) :
+    reduced.congestion.mss.val < row.congestion.mss.val → 0 < reduced.congestion.mss.val := by
+  rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four liveRow with
+      same | ⟨reported, _, big, write, _⟩
+  · subst reduced
+    exact fun h => absurd h (Nat.lt_irrefl _)
+  · obtain ⟨_, _, cmss, _, _, _, hcm_min, _, _, _, _, _, _, hshape⟩ := write
+    have hcm : reduced.congestion.mss = cmss := by rw [hshape]
+    rw [hcm]
+    intro hlt
+    omega
+
 /-- Under `noCut`, `icmp.Conn.path_mtu` preserves `RowPathCong` against any log with the
 same protocol projection (`inc'.proto = inc.proto`), leaves `congestion.mss` unchanged
 on established rows, and never triggers the RFC 3390 `una = iss + 1` cwnd rescale. -/
@@ -1577,6 +1597,28 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       · exact Or.inr ⟨j, te, hji, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [inResponse_snoc_le tr e (by omega)], by rwa [inResponse_snoc_le tr e (by omega)]⟩
 
+/-- `RowReads.iss_guard` across the PMTU update. The state, SND.UNA, ISS, the data end, the
+hold and the marker are kept. At SND.UNA = ISS a lowered SMSS follows `PathMtuWindow`: a window of
+at most one SMSS stays at most the old one (the old guard), and a larger one becomes
+`min cwnd (initialWindow cmss)`, above `cmss` since a cut SMSS is positive (icmp.rs:
+`room > ip + 20 + options`); an unlowered SMSS keeps the window. -/
+theorem issGuard_of_pmtu_no_reduce {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {pmss smss cmss cwnd : U64} {ow : Bool}
+    (old : TcpLayerTopRowReads.IssGuard row)
+    (hshape : row' = { row with
+      owes := ow,
+      incarnation.agreed := { row.agreed with send_mss := smss },
+      incarnation.congestion := { row.congestion with mss := cmss, cwnd := cwnd },
+      incarnation.send_cold := { row.send_cold with path_mss := pmss } })
+    (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val)
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
+    TcpLayerTopRowReads.IssGuard row' := by
+  subst hshape
+  intro st hu
+  obtain ⟨hold, guard⟩ := old st hu
+  exact ⟨hold, fun hle => guard (hwin.small_of_small hcmle (Or.inr hu) hcpos hle)⟩
+
+
 /-- `RowRecords` across a PMTU no-reduction update that appends `[.icmp t ie]`
 and updates `(owes, agreed.send_mss, congestion.mss, send_cold.path_mss)` while
 preserving `RowPathCong`. -/
@@ -1593,7 +1635,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.icmp t ie])
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
-    (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val) :
+    (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val)
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, _, sack⟩ := h
   have hproto : inc'.proto = inc.proto := by
@@ -1629,87 +1672,117 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) hag ⟨_, hlog⟩)
       (by rw [hshape])
-  · exact reads.of_same (row' := row') (inc' := inc') (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-      (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-      hag [.icmp t ie] hlog
-      (TcpLayerTopRowReads.ecnMayMarkReady_of_same (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
-      (by rw [hproto]; exact id)
-      (fun old st => TcpLayerTopRowReads.synSent_of_same old (by rw [hshape]) (by rw [hshape])
+  · refine TcpLayerTopRowReads.RowReads.frame reads ([.agreed, .congestion] ++ TcpLayerTopRowReads.unreadParts)
+      (by parts_by [hshape, TcpLayerUser.connSynTimestampOffer])
+      []
+      (by xparts_by [hshape])
+      TcpLayerTopRowReads.RObs.all
+      (TcpLayerTopRowReads.RObs.kept_of_quiet hag _ hlog hproto (fun x hx => by
+        obtain rfl := List.mem_singleton.mp hx
+        exact True.intro))
+      TcpLayerTopRowReads.allStates
+      (TcpLayerTopRowReads.mem_allStates _) ?_
+    reads_rest
+    case ecn_off_quiet =>
+      exact TcpLayerTopRowReads.ecnOffQuiet_of_same reads.ecn_off_quiet (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+    case ecn_may_mark =>
+      exact TcpLayerTopRowReads.ecnMayMark_of_mono reads.ecn_may_mark (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.ecnMayMarkReady_of_same (by rw [hshape]) (by rw [hshape]) (by rw [hshape])) (by rw [hproto]; exact id)
+    case syn_sent =>
+      have old := reads.syn_sent
+      intro st
+      exact TcpLayerTopRowReads.synSent_of_same old (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+          (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
+          (by rw [hshape]) (by rw [hshape])
+          (fun ourSyn => TcpLayerTopRowReads.ourSynIss_of_same ourSyn
+            (by rw [hshape]) (by rw [hshape]) htx)
+          (by rw [hshape]) (by rw [hshape])
+          (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h)
+          (fun _ h => by rw [hshape]; exact h) st
+    case awaited_fresh =>
+      have old := reads.awaited_fresh
+      exact TcpLayerTopRowReads.awaitedFresh_of_same old (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]; rfl) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) passive
+          (fun t => by rw [hproto]) (by rw [hag, hproto]) (by rw [hproto])
+    case awaited_open =>
+      have old := reads.awaited_open
+      exact TcpLayerTopRowReads.awaitedOpen_of_same old (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx)
+    case shift_off =>
+      have old := reads.shift_off
+      exact TcpLayerTopRowReads.shiftOff_of_same old (by rw [hshape]) (by rw [hshape])
+          (by rw [hshape])
+    case syn_recv_fresh =>
+      have old := reads.syn_recv_fresh
+      intro st
+      have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
+      have h0 := old st0
+      have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
+      subst hshape
+      exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩
+    case syn_recv_lost =>
+      have old := reads.syn_recv_lost
+      intro st
+      -- RFC 5681 section 3.1: `lowered_before_data` keeps a one-SMSS window at one SMSS
+      have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
+      have h0 := old st0
+      have cap := hwin.synRecv_cap hcmle (Or.inl st0) (reads.syn_recv_fresh st0).iw_cap
+      rw [hproto]
+      subst hshape
+      exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩
+    case fw1_syn_cong =>
+      have old := reads.fw1_syn_cong
+      intro st hu
+      -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
+      -- window together (`icmp.rs` `path_mtu`)
+      have st0 : row.state = .FinWait1 ∨ row.state = .Closing := by rw [hshape] at st; exact st
+      have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
+      obtain ⟨h0, hl0⟩ := old st0 hu0
+      have cap := hwin.synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
+      rw [hproto]
+      subst hshape
+      exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
+        fun hl => cap.2 (hl0 hl)⟩
+    case fast_recover_lt_ru =>
+      have o := reads.fast_recover_lt_ru
+      rw [hshape]; exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept o rfl rfl rfl rfl rfl
+    case fast_una_le =>
+      have o := reads.fast_una_le
+      rw [hshape]; exact TcpLayerTopRowReads.fastUnaLe_of_kept o rfl rfl rfl rfl
+    case cwnd_le_largest =>
+      have o := reads.cwnd_le_largest
+      rw [hshape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hwin.cwnd_le rfl
+    case iss_guard =>
+      exact issGuard_of_pmtu_no_reduce reads.iss_guard hshape hwin hcmle hcpos
+    case seat_reads =>
+      -- an unseated row keeps a window above the (lowered) SMSS (`PathMtuWindow.wide_of_wide`)
+      exact TcpLayerTopRowReads.seatReads_of_append reads.seat_reads (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
-        (by rw [hshape]) (by rw [hshape])
-        (fun ourSyn => TcpLayerTopRowReads.ourSynIss_of_same ourSyn
-          (by rw [hshape]) (by rw [hshape]) htx)
-        (by rw [hshape]) (by rw [hshape])
-        (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h)
-        (fun _ h => by rw [hshape]; exact h) st)
-      (fun hold => TcpLayerTopRowReads.probeSync_of_same hold (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by unfold TcpLayerTopRowReads.effProbeAny; rw [hag, hproto]))
-      (fun old => TcpLayerTopRowReads.crossingTaken_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hproto]) (by rw [hproto]; exact id))
-      (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hproto]) (by rw [hproto]; exact id))
-      (fun old => TcpLayerTopRowReads.unsentWnd_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.unsentCrossing_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.awaitedSyns_of_same old (by rw [hshape]) (by rw [hshape]) passive
-        (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1 (by rw [hshape]) hrx,
-          TcpLayerTopRowReads.ourSynIss_of_same syns.2 (by rw [hshape]) (by rw [hshape]) htx⟩))
-      (fun old => TcpLayerTopRowReads.reopenedSettled_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.finAckOwed_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (fun h => by rw [hshape]; exact h))
-      (fun old => TcpLayerTopRowReads.awaitedFresh_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]; rfl) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) passive
-        (fun t => by rw [hproto]) (by rw [hag, hproto]) (by rw [hproto]))
-      (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.awaitedOpen_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx))
-      (fun old => TcpLayerTopRowReads.awaitedQuiet_of_same old (by rw [hshape]) (by rw [hshape]) passive
-        (by rw [hshape]) (by rw [hproto]))
-      (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]))
-      (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hag hproto)
-      (fun old => TcpLayerTopRowReads.shiftOff_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.closingNoText_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.synAckAck_of_same old (by rw [hshape]) hag hproto
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
-      (fun old => TcpLayerTopRowReads.seatReads_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
-      (fun old st => by
-        have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
-        have h0 := old st0
-        have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
-        subst hshape
-        exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩)
-      (fun old => TcpLayerTopRowReads.rtoArmed_of_same old (by rw [hshape]) (by rw [hshape])
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-        (Nat.le_of_eq (by rw [hshape])))
-      (fun old st => by
-        -- RFC 5681 section 3.1: `lowered_before_data` keeps a one-SMSS window at one SMSS
-        have st0 : row.state = .SynReceived := by rw [hshape] at st; exact st
-        have h0 := old st0
-        have cap := hwin.synRecv_cap hcmle (Or.inl st0) (reads.syn_recv_fresh st0).iw_cap
-        rw [hproto]
-        subst hshape
-        exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩)
-      (fun old st hu => by
-        -- RFC 5681 section 3.1: at SND.UNA = ISS `lowered_before_data` lowers SMSS and the
-        -- window together (`icmp.rs` `path_mtu`)
-        have st0 : row.state = .FinWait1 := by rw [hshape] at st; exact st
-        have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
-        obtain ⟨h0, hl0⟩ := old st0 hu0
-        have cap := hwin.synRecv_cap hcmle (Or.inr hu0) h0.iw_cap
-        rw [hproto]
-        subst hshape
-        exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
-          fun hl => cap.2 (hl0 hl)⟩)
+        (fun h => by rw [hshape]; exact hwin.wide_of_wide hcmle hcpos h) (by rw [hshape]) hag _
+        hlog (fun _ _ _ => TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
+    case mss_pos =>
+      -- the SMSS is kept or cut to a positive value
+      intro four
+      have four0 : HasFourTuple row.state := by rw [hshape] at four; exact four
+      have o := reads.mss_pos four0
+      subst hshape
+      show 0 < cmss.val
+      by_cases hlt : cmss.val < row.congestion.mss.val
+      · exact hcpos hlt
+      · omega
+    case syn_sent_timeout =>
+      -- at SND.UNA = ISS a window of one SMSS stays at one (lowered) SMSS (`PathMtuWindow`)
+      intro st hr hu
+      have st0 : row.state = .SynSent := by rw [hshape] at st; exact st
+      have hr0 : row.congestion.recovery = .Timeout := by rw [hshape] at hr; exact hr
+      have hu0 : row.send.una = row.send.iss := by rw [hshape] at hu; exact hu
+      have h0 := reads.syn_sent_timeout st0 hr0 hu0
+      have cap := hwin.synRecv_cap hcmle (Or.inr hu0)
+        (Nat.le_trans h0 (TcpLayerTopRowReads.le_initialWindow _))
+      subst hshape
+      exact cap.2 h0
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
@@ -2319,6 +2392,15 @@ theorem arrive_icmp_path_mtu_no_reduce_records
       incarnation.congestion := { row.congestion with mss := cmss, cwnd := reduced.congestion.cwnd },
       incarnation.send_cold := { row.send_cold with path_mss := pmss } }
   have hred_eq : reduced = row' := hshape
+  have hcm_pos : cmss.val < row.congestion.mss.val → 0 < cmss.val := by
+    have pos := pmtu_cmss_pos
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      hpath_row hft hlive_tw mtu total ihl hpmtu_run
+    rw [hshape] at pos
+    exact pos
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
     cases hcs : cs nm with
     | nil => rw [hcs] at hinc_last; cases hinc_last
@@ -2536,6 +2618,8 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         dsimp only; rw [hlc_eq, haw_eq]
         exact hrm.syn_recv_listen_carried hsr hop hftw
       agreed_scaling_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
+      agreed_sack_sync := fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
+      repair_sack_sync := hrm.repair_sack_sync
       live_sync := fun hft0 => by
         obtain ⟨a1, a2⟩ := hrm.live_sync hft0
         exact ⟨by rw [hinc'_ent, connectionLive_snoc_icmp]; exact a1,
@@ -2567,6 +2651,12 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           fun p => lastCall_snoc_icmp (entries inc.log) t ie p
         simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
           ttlNow, openedPassively, hlc] using hrm.settings_sync
+      cubic_sync := fun four notTimeWait active => by
+        have prior := hrm.cubic_sync four notTimeWait active
+        have cwnd : row'.congestion.cwnd = row.congestion.cwnd := (hcm_est prior.1).2
+        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent, cwnd, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
+        exact prior
       cong_sync := fun hft0 hest => by
         rw [hinc'_proto] at hest
         obtain ⟨hcm_eq, hcwnd_eq⟩ := hcm_est hest
@@ -2624,7 +2714,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
           by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7,
-          ?_, reductionWindow_keep ⟨window, bound⟩ ?_ ?_ ?_ rfl rfl rfl⟩
+          ?_, reductionWindow_keep ⟨window, bound⟩ ?_ ?_ ?_ rfl rfl rfl rfl id rfl⟩
         · intro hntw
           dsimp only
           intro i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt
@@ -3014,13 +3104,13 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           · exact hrows.unique_listen i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hja, ha0⟩
-        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body⟩ :=
+        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body, bodySeat⟩ :=
             hrows.reopen_saved_sync at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hftw
           have hinit_eq : init = pre ++ [prev] := by
             have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
               rw [← hcs_nm, hcs_eq]; simp [List.append_assoc]
             exact List.append_cancel_right h1
-          refine ⟨state, reopened, sv, pre, prev, saved, ?_, ?_⟩
+          refine ⟨state, reopened, sv, pre, prev, saved, ?_, ?_, by reopen_seat bodySeat⟩
           · simp [cs', show slotRecordId at_ row' = nm from rfl, hinit_eq, List.append_assoc]
           · change TcpLayerTopTimersTickSlot.ReopenBody config key inc' prev sv row.settings
               row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length
@@ -3055,10 +3145,10 @@ theorem arrive_icmp_path_mtu_no_reduce_records
             obtain ⟨nagle, cubic, r2, ut, ka, reports, diffserv, ttl⟩ := observers
             rw [nagle, cubic, r2, ut, ka, reports, diffserv, ttl]
             exact body
-        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body⟩ :=
+        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body, bodySeat⟩ :=
             hrows.reopen_saved_sync j rj c0 ha0 hftw
           exact ⟨state, reopened, sv, pre, prev, saved,
-            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body⟩ }
+            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body, bodySeat⟩ }
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3142,6 +3232,14 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
           exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
+      unacked_retransmit_armed := fun j rj c0 ha hlt => by
+        rw [hf_clk]
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · have h0 := hdue.unacked_retransmit_armed at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hlt
+          dsimp only [row']
+          exact h0.imp id (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
+        · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
+            (fun h => h.imp (fun hfar => hfar.clock_mono hclk_le) id)
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3169,12 +3267,12 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (Or.inl d3))
           · exact Or.inr (Or.inr (Or.inr (by omega)))
-      fin_queued_ready := fun j rj c0 ha hq huna hbuf => by
+      fin_queued_ready := fun j rj c0 ha hq huna hbuf hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rcases hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hq huna hbuf with ho | hc
+        · rcases hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hq huna hbuf hfree with ho | hc
           · exact Or.inl (how ho)
           · exact Or.inr hc
-        · exact hdue.fin_queued_ready j rj c0 ha0 hq huna hbuf
+        · exact hdue.fin_queued_ready j rj c0 ha0 hq huna hbuf hfree
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3263,7 +3361,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         exact hpath_next inc' hinc'_proto
       have hrec_new : RowRecords (runsLaw laws) row' inc' :=
         rowRecords_of_pmtu_no_reduce t ie old.snoc_last hpath'_inc' rfl rfl hinc'_ent hsm_eq
-          hwindow hcm
+          hwindow hcm hcm_pos
       exact LastRecords.snoc hrec_new (old.saved.of_snoc (ReopenKept.of_same rfl rfl))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]

@@ -490,6 +490,21 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
       pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
       (pl.seq = c.incarnation.send.una ∨ pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val) := by
   unfold output.Conn.plan_first at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨d0, hd0, h⟩ := bind_ok_inv h
+  split at h
+  · -- The zero-window probe: one octet at SND.UNA, inside the flight.
+    rename_i hc
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain rfl := Option.some.inj (ok_inj h)
+    have hd_le := data_mss_le iR iM eR eM _ d0 hd0
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨⟨⟨_, _⟩, hum⟩, _⟩, _⟩, hdpos⟩ := hc
+    have hd1 : 0 < d0.val := hdpos
+    have hum' : c.incarnation.send.una.val < c.incarnation.send.max.val := hum
+    have hsm : d0.val ≤ c.incarnation.agreed.send_mss.val := hd_le
+    refine ⟨Nat.le_refl _, ?_, ?_, Or.inl rfl⟩ <;> simp <;> omega
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   have hiv := min64_val _ _ _ hi
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
@@ -547,74 +562,54 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
   obtain ⟨mss, hmss, h⟩ := bind_ok_inv h
   have hmss_le := data_mss_cold_le iR iM eR eM c mss hmss
   obtain ⟨ts_room, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨f, finSent⟩, hf, h⟩ := bind_ok_inv h
+  have sameFin : f = c.incarnation.send.fin := by
+    cases tag : c.incarnation.send.fin <;> rw [tag] at hf <;>
+      exact (Prod.mk.inj (ok_inj hf)).1.symm
+  subst f
+  simp only [uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   have handle_fin_tail :
       (do
         let b ← output.Conn.fin_goes iR iM eR eM c 0#u64 u
-        if b = true then
+        if (finSent && b) = true then
           let i ← lift (arrive.ACK ||| arrive.FIN)
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i })
         else
-          let b1 ← seq.reached c.timers.persist c.now
-          if (((b1 && decide (u > 0#u64)) && decide (mss > 0#u64)) && decide (ts_room > 0#u64)) = true then
-            let i ← output.Conn.fits iR iM eR eM c u mss
-            let fits ← seq.min64 i ts_room
-            let i1 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := fits, flags := i1 })
-            else
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 1#u64, flags := i1 })
+          let b2 ← match c.incarnation.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if ((b2 && decide (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.ack_owed)) = true then
+            let i ← c.incarnation.send.next - 1#u64
+            ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
           else
-            let b2 ← match c.incarnation.keep_alive_owed with
-              | conn.KeepAlive.No => ok false
-              | conn.KeepAlive.Owed => ok true
-            if ((b2 && decide (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.ack_owed)) = true then
-              let i ← c.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-            else
-              let o ← output.Conn.plan_ack iR iM eR eM c
-              match o with
-              | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) → PlanOk c pl := by
+            let o ← output.Conn.plan_ack iR iM eR eM c
+            match o with
+            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) → PlanOk c pl := by
     intro ht
     obtain ⟨_, -, ht⟩ := bind_ok_inv ht
     split at ht
     · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
       have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
       exact Or.inl ⟨rfl, Or.inl rfl⟩
-    · obtain ⟨b1, hb1, ht⟩ := bind_ok_inv ht
+    · obtain ⟨b2, -, ht⟩ := bind_ok_inv ht
       split at ht
-      · rename_i hc
+      · rename_i hc2
         obtain ⟨i, hi, ht⟩ := bind_ok_inv ht
-        obtain ⟨f, hf, ht⟩ := bind_ok_inv ht
-        have hfv := min64_val _ _ _ hf
-        obtain ⟨_, -, ht⟩ := bind_ok_inv ht
-        have hbt : b1 = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1
+        have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
+        obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
+        have one : (1#u64 : U64).val = 1 := rfl
+        have hmu : c.incarnation.send.max = c.incarnation.send.una := by
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.1.2
+        refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
+        simp only; omega
+      · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
         split at ht
-        · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
-          rcases fits_val iR iM eR eM _ _ _ _ hi with h1 | h0
-          · have hfm := fits_mss iR iM eR eM _ _ _ _ hi
-            exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega⟩)⟩
-          · exact Or.inl ⟨rfl, Or.inl (by dsimp only; omega)⟩
-        · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
-          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb1, hbt]⟩))⟩
-      · obtain ⟨b2, -, ht⟩ := bind_ok_inv ht
-        split at ht
-        · rename_i hc2
-          obtain ⟨i, hi, ht⟩ := bind_ok_inv ht
+        · split at ht <;> simp at ht
+        · rename_i p
           have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
-          obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
-          have one : (1#u64 : U64).val = 1 := rfl
-          have hmu : c.incarnation.send.max = c.incarnation.send.una := by
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.1.2
-          refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
-          simp only; omega
-        · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
-          split at ht
-          · split at ht <;> simp at ht
-          · rename_i p
-            have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
-            exact plan_ack_ok iR iM eR eM _ _ ho
+          exact plan_ack_ok iR iM eR eM _ _ ho
   split at h
   · obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv := sendable_unsent_val iR iM eR eM c u mss i hi
@@ -789,7 +784,8 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           c1.now = c'.now →
           (do
             let b ← seq.reached c'.timers.persist c'.now
-            if (((((¬ (in_fast && hold)) && b) &&
+            if ((((((¬ (in_fast && hold)) && b) &&
+                (c'.incarnation.send.max = c'.incarnation.send.una)) &&
                 (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)) then
               let i0 ← output.Conn.fits iR iM eR eM c1 u mss
               let fits ← seq.min64 i0 ts_room
@@ -818,7 +814,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           obtain ⟨f, hf, ht⟩ := bind_ok_inv ht
           have hfv := min64_val _ _ _ hf
           obtain ⟨_, -, ht⟩ := bind_ok_inv ht
-          have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.2
+          have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1.1.2
           split at ht
           · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
             rcases fits_val iR iM eR eM c1 u mss i0 hi0 with h1 | h0
@@ -932,7 +928,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       · rename_i hc
         obtain ⟨f, hf, hs⟩ := bind_ok_inv hs
         obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-        have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1
+        have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1.1
         split at hs
         · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
           rcases fits_val iR iM eR eM _ _ _ _ hf with h1 | h0

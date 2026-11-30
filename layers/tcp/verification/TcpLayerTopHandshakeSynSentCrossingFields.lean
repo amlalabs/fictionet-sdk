@@ -291,7 +291,7 @@ theorem crossing_snd_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _
   rw [sndState_crossingInc hs hnp hact hackf hinit]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · show (sndState inc.agreed inc.proto).iss = _
     rw [hs.iss, hiss]
   · show (sndState inc.agreed inc.proto).una = _
@@ -310,6 +310,8 @@ theorem crossing_snd_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     simp only [Prod.mk.injEq] at hw'
     obtain ⟨rfl, rfl, rfl⟩ := hw'
     exact ⟨hwl1, hwl2, hwin⟩
+  · intro _ _ _ hn
+    cases hn
 
 /-- `sent_before`: no octet past SND.MAX = ISS + 1 has been sent. -/
 theorem crossing_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -670,6 +672,22 @@ theorem crossing_agreed_scaling_sync (hnp : NoProc inc.proto) (hact : x.d.action
   rw [e, hscale]
   cases x.seg.wsValues.isEmpty <;> simp
 
+/-- `agreed_sack_sync`: SACK is on exactly when the crossing `<SYN>`, the one
+peer SYN, permits it (RFC 2018 section 2); our SYNs, all sent in SYN-SENT,
+permit it (`syn_sent_syns`). -/
+theorem crossing_agreed_sack_sync (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hst : row.state = .SynSent) (hnp : NoProc inc.proto) (hact : x.d.action = .process)
+    (hsyn : x.seg.isSyn = true)
+    (hsack : row'.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true) :
+    Fld.agreed_sack_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_proto]
+  intro _ _ _
+  rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyn_snoc_syn hnp hact hsyn,
+    TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h)]
+  refine ⟨by simpa using hsack, fun _ hne => ?_⟩
+  obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hne
+  exact List.any_eq_true.mpr ⟨s, hs, (hm.syn_sent_syns hst s hs).2.2.2.2.2⟩
+
 /-- `agreed_sync` under an Agreed `a'` with the row's shifts and Timestamps
 (as `crossingAgreed` is): the effective send MSS bound named, and no
 crossing-options obligation before establishment. -/
@@ -776,6 +794,8 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hopen : row'.opened = conn.Opened.Active) (htw : row'.reopen.from_tw = false)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true)
     (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false)
+    (hsack : row'.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true)
+    (hrepair : row'.congestion.repair = .Sack → row'.agreed.sack = .On)
     (hsm : row'.agreed.send_mss.val ≤
       min a'.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
@@ -817,7 +837,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -830,6 +850,8 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
       hstart).2.2.2
   · exact crossing_agreed_scaling_sync hnp hact hsyn hscale
+  · exact crossing_agreed_sack_sync hm hst hnp hact hsyn hsack
+  · exact fun _ => hrepair
   · exact crossing_live_sync hm hst hsent hst' hact hph'
   · exact crossing_snd_sync hs hnp hact hackf hinit huna0 hmax hiss huna hmx hwin hmw hwl1 hwl2
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_unsent_syn_no_syns
@@ -915,6 +937,7 @@ end TcpLayerTopHandshakeSynSentCrossingFields
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.rcvdData_crossing
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_rcv_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_scaling_sync
+#print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_sack_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_crossing_offers
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_recv_crossing_offer

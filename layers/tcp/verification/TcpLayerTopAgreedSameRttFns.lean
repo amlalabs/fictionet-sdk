@@ -164,7 +164,7 @@ theorem adoptedZero_same {p : List Event} (h : Same a a' p) :
 
 theorem isProbe_same {p : List Event} (h : Same a a' p) (s : Segment) :
     isProbe a p s = isProbe a' p s := by
-  unfold isProbe; rw [peerAckWindow_same a a' h]
+  unfold isProbe effectiveWindow; rw [sndState_agreed_same a a' p h]
 
 theorem acksNew_same {p : List Event} (h : Same a a' p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by

@@ -19,7 +19,9 @@ given the remaining count `note_urgent` leaves (RCV.UP less the octets
 consumed). It reads no text, FIN or verdict.
 
 `text_urgent_open`: from the row `c` `arrive_text` starts from to the row
-`c6` it leaves, on a segment without FIN,
+`c6` it leaves, on a segment `sg` without FIN (the decoded segment is that of
+`sl`, which agrees with `sg` on the sequence number and the URG bit: the same
+segment, or the segment with the FIN that `sg` is without),
 
 * `c6` meets `RxUrgentAt` (`RowMatchesInc.rx_urgent_sync`) against the log
   with the arrival appended;
@@ -48,6 +50,74 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoTextUrg
 
+/-- The urgent part of `ArriveTextOpenPost`: `note_urgent`'s effect on RCV.UP,
+the consumed count, the signal and the reports (RFC 9293 section 3.10.7.4,
+sixth check), with the state and IRS kept. It holds for every text stage on
+an ESTABLISHED row, a retained FIN or not. -/
+def ArriveTextUrgentPost {B E : Type} (c c' : conn.Conn B E) (seg : arrive.Seg) : Prop :=
+  let urg_on := ((seg.flags &&& arrive.URG) != 0#u8)
+  let cons := c.recv.next.val - c.recv_buffer.len.val
+  let up := lifted c.recv.next.val ((seg.seq.val + seg.urgent.val) % 4294967296)
+  let newUrg := if urg_on then max c.recv.urgent.val up else c.recv.urgent.val
+  let notify := urg_on && decide (cons < up) &&
+    ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))
+  c'.state = c.state ∧ c'.recv.irs = c.recv.irs ∧
+  c'.recv.urgent.val = newUrg ∧
+  c'.recv_cold.urgent_signaled = (notify || c.recv_cold.urgent_signaled) ∧
+  (notify = true →
+    c'.reports = { c.reports with urgent := true, urgent_remaining := c'.reports.urgent_remaining, pending := true } ∧
+    c'.reports.urgent_remaining.val = newUrg - cons) ∧
+  (notify = false → c'.reports = c.reports)
+
+/-- `ArriveTextOpenPost` carries its urgent part. -/
+theorem urgentPost_of_open {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (hpost : ArriveTextOpenPost lwB lwE c c' seg bytes) : ArriveTextUrgentPost c c' seg := by
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨heq, hU, -, -, hS, hN1, hN2, -⟩ := hpost
+  exact ⟨by rw [heq], by rw [heq], hU, hS, hN1, hN2⟩
+
+/-- A text stage on a segment with URG clear that keeps RCV.UP, the cold
+receive state, the reports, the state and IRS meets `ArriveTextUrgentPost`. -/
+theorem urgentPost_of_kept {B E : Type} {c c' : conn.Conn B E} {seg : arrive.Seg}
+    (noUrg : (seg.flags &&& arrive.URG) = 0#u8)
+    (state : c'.state = c.state) (irs : c'.recv.irs = c.recv.irs)
+    (urgent : c'.recv.urgent = c.recv.urgent) (cold : c'.recv_cold = c.recv_cold)
+    (reports : c'.reports = c.reports) : ArriveTextUrgentPost c c' seg := by
+  have off : ((seg.flags &&& arrive.URG) != 0#u8) = false := by rw [noUrg]; rfl
+  dsimp only [ArriveTextUrgentPost]
+  rw [off]
+  refine ⟨state, irs, ?_, ?_, fun h => ?_, fun _ => reports⟩
+  · rw [urgent]; rfl
+  · rw [cold]; rfl
+  · simp at h
+
+/-- A text stage whose urgent step (`note_urgent` when URG is set, the row itself
+when not) leaves `u`, and which then keeps `u`'s RCV.UP, cold receive state and
+reports, with the state and IRS of `c`, meets `ArriveTextUrgentPost`. -/
+theorem urgentPost_of_stage {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) {c u c' : conn.Conn B E} {seg : arrive.Seg}
+    (ring : RingWf lwB c.recv_buffer) (bounded : c.recv.next.val < 2 ^ 62)
+    (fresh : c.recv.fin = false)
+    (stage : (if ((seg.flags &&& arrive.URG) != 0#u8) = true then
+      arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok u)
+    (state : c'.state = c.state) (irs : c'.recv.irs = c.recv.irs)
+    (urgent : c'.recv.urgent = u.recv.urgent) (cold : c'.recv_cold = u.recv_cold)
+    (reports : c'.reports = u.reports) : ArriveTextUrgentPost c c' seg := by
+  obtain ⟨u', stage', -, -, -, -, -, pointer, -, -, signal, notified, quiet⟩ :=
+    arrive_urgent_stage_spec lwB c seg ring bounded fresh
+  obtain rfl := TcpLayerArrive.ok_inj (stage'.symm.trans stage)
+  dsimp only [ArriveTextUrgentPost]
+  refine ⟨state, irs, by rw [urgent]; exact pointer, by rw [cold]; exact signal, fun h => ?_,
+    fun h => by rw [reports]; exact quiet h⟩
+  rw [reports]
+  exact notified h
+
 /-- A control bit as `arrive.has` reads it is the octet test the run makes. -/
 theorem bne_zero_eq_flag {f b : U8} {v : Bool} (hh : arrive.has f b = ok v) :
     ((f &&& b) != 0#u8) = v := by
@@ -72,6 +142,15 @@ when `note_urgent` signalled. -/
 def urgentReport {B E : Type} (c c6 : conn.Conn B E) (sg : arrive.Seg) : Option Nat :=
   if urgentNotify c sg then some c6.reports.urgent_remaining.val else none
 
+/-- `note_urgent` reads only the segment's sequence number, urgent pointer and
+URG bit, so two segments that agree on them (a segment and the same segment
+without its FIN) signal alike. -/
+theorem urgentNotify_congr {B E : Type} (c : conn.Conn B E) {sg sl : arrive.Seg}
+    (hslq : sl.seq = sg.seq) (hslp : sl.urgent.val = sg.urgent.val)
+    (hslu : ((sl.flags &&& arrive.URG) != 0#u8) = ((sg.flags &&& arrive.URG) != 0#u8)) :
+    urgentNotify c sl = urgentNotify c sg := by
+  simp only [urgentNotify, hslq, hslp, hslu]
+
 /-- **The urgent report against the log** (RFC 9293 section 3.10.7.4, sixth
 check): the report `urgentReport c c6 sg` of a run whose `note_urgent`, on the
 row `c`, leaves `c6`'s remaining count at RCV.UP (`max` of the old RCV.UP and
@@ -83,7 +162,7 @@ theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
     (hseg : SegRel sg x.seg)
     (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hph : phase a p ≠ .synSent)
-    (hest : established a (p ++ [.received x]) = true)
+    (hest : phase a (p ++ [.received x]) = .synchronized)
     (hpfin : (peerFinSeq a p).isNone = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hnxt_rcvd : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p)
@@ -95,13 +174,13 @@ theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
       max c.recv.urgent.val (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
         (c.recv.next.val - c.recv_buffer.len.val)) :
     (∀ n, urgentReport c c6 sg = some n →
-      established a (p ++ [.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
+      phase a (p ++ [.received x]) = .synchronized ∧ (peerFinSeq a p).isNone = true ∧
       ∃ uOff, rxUrgentOffset a p x = some uOff ∧ dl < uOff ∧
         (match rcvUpOffset a p with
          | none => true
          | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧
         n = uOff - dl) ∧
-    (established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    (phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
       ∀ uOff, rxUrgentOffset a p x = some uOff → dl < uOff →
       (match rcvUpOffset a p with
        | none => true
@@ -221,17 +300,15 @@ theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
 #print axioms urgent_report_log
 
 theorem text_urgent_open {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {c c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {c c6 : conn.Conn B E} {sg sl : arrive.Seg}
     {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
-    (hpost : ArriveTextOpenPost lwB lwE c c6 sg bytes)
-    (hseg : SegRel sg x.seg)
+    (hpost : ArriveTextUrgentPost c c6 sg)
+    (hseg : SegRel sl x.seg) (hslq : sl.seq = sg.seq)
+    (hslu : ((sl.flags &&& arrive.URG) != 0#u8) = ((sg.flags &&& arrive.URG) != 0#u8))
     (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hact : x.d.action = .process)
     (hph : phase a p ≠ .synSent)
-    (hest : established a (p ++ [.received x]) = true)
+    (hest : phase a (p ++ [.received x]) = .synchronized)
     (hpfin : (peerFinSeq a p).isNone = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hnxt_rcvd : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p)
@@ -251,9 +328,8 @@ theorem text_urgent_open {B E : Type}
     c6.recv.irs.val + 1 ≤ c6.recv.urgent.val ∧
     (c6.recv_cold.urgent_signaled = false →
       ∀ v, rcvUpOffset a (p ++ [.received x]) = some v → v ≤ dl) := by
-  dsimp only [ArriveTextOpenPost] at hpost
-  obtain ⟨heq, hU6, -, -, hS6, hN1, hN2, -⟩ := hpost
-  have hirs6 : c6.recv.irs = c.recv.irs := by rw [heq]
+  dsimp only [ArriveTextUrgentPost] at hpost
+  obtain ⟨-, hirs6, hU6, hS6, hN1, hN2⟩ := hpost
   -- The remaining count `note_urgent` reports, when it signals.
   have hrem : urgentNotify c sg = true → c6.reports.urgent_remaining.val =
       max c.recv.urgent.val (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
@@ -268,11 +344,11 @@ theorem text_urgent_open {B E : Type}
   refine (fun (H : _ ∧ _) => ⟨H.1, hrem, H.2⟩) ?_
   -- The run's URG test is the decoded flag.
   have hurg_eq : ((sg.flags &&& arrive.URG) != 0#u8) = x.seg.header.flags.urg := by
-    rw [bne_zero_eq_flag (TcpLayerArrive.has_urg sg.flags), ← hseg.flags]
+    rw [← hslu, bne_zero_eq_flag (TcpLayerArrive.has_urg sl.flags), ← hseg.flags]
   -- The urgent pointer in sequence numbers.
   have hu : (x.seg.header.seq + UInt32.ofNat x.seg.header.urgent.toNat).toNat =
       (sg.seq.val + sg.urgent.val) % 4294967296 := by
-    simp only [UInt32.toNat_add, hseg.seq_toNat, ofNat32, hurgp, Nat.reducePow]
+    simp only [UInt32.toNat_add, hseg.seq_toNat, hslq, ofNat32, hurgp, Nat.reducePow]
     omega
   have hrx : rxUrgentOffset a p x =
       if x.seg.header.flags.urg then

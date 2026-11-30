@@ -1787,6 +1787,99 @@ theorem hasIss_first {V : Nat → UInt8 → Prop} {p : List Event} {x : Tx}
 
 end Log
 
+section WndNone
+
+/-- Once SND.WND is set, no event clears it. -/
+theorem sndStep_wnd_isSome (a : Agreed) (st : SndState) (pe : List Event × Event)
+    (h : st.wnd.isSome = true) : (sndStep a st pe).wnd.isSome = true := by
+  unfold sndStep
+  cases pe.2 with
+  | sent x =>
+    dsimp only
+    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
+    · simp only [h1, ↓reduceIte]; exact h
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+      cases hiss : st.iss with
+      | none =>
+        by_cases hs : x.seg.isSyn
+        · simp only [hs, ↓reduceIte]; exact h
+        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
+      | some _ => exact h
+  | received r =>
+    dsimp only
+    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
+    · simp only [h1, ↓reduceIte]
+      split_ifs
+      · rfl
+      · exact h
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
+      · simp [h2]
+      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
+  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
+  | pathProbeRequested _ _ _ | closeRequested _ => exact h
+
+/-- One event with no window set before or after it keeps our SYN
+unacknowledged: an ACK that advances SND.UNA lies in (SND.UNA, SND.NXT] and,
+with our SYN unacknowledged, passes the update test, so it sets the window. -/
+private theorem sndStep_wnd_none_step (a : Agreed) (st : SndState) (pre : List Event)
+    (e : Event) (hw : st.wnd = none) (hsa : st.synAcked = false)
+    (h' : (sndStep a st (pre, e)).wnd = none) :
+    (sndStep a st (pre, e)).synAcked = false := by
+  cases e with
+  | sent x =>
+    unfold sndStep
+    dsimp only
+    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
+    · simp only [h1, ↓reduceIte]; exact hsa
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+      cases hiss : st.iss with
+      | none =>
+        by_cases hs : x.seg.isSyn
+        · simp only [hs, ↓reduceIte]; exact hsa
+        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact hsa
+      | some _ => exact hsa
+  | received r =>
+    unfold sndStep at h' ⊢
+    dsimp only at h' ⊢
+    by_cases h1 : (r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome) = true
+    · simp only [h1, ↓reduceIte] at h' ⊢
+      by_cases hadv : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true
+      · exfalso
+        have hb := Bool.and_eq_true _ _ |>.mp hadv
+        have hle : le32 st.una r.seg.header.ack = true := by
+          unfold le32; rw [hb.1, Bool.or_true]
+        simp [hsa, hw, hle, hb.1, hb.2] at h'
+      · have hadv' : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = false := by
+          simpa using hadv
+        simp [hsa, hadv']
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at h' ⊢
+      by_cases h2 : (r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome &&
+          st.wnd.isNone) = true
+      · simp [h2] at h'
+      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact hsa
+  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
+  | pathProbeRequested _ _ _ | closeRequested _ => exact hsa
+
+/-- **Until SND.WND is set, our SYN is not acknowledged** (RFC 9293 section
+3.10.7.4, fifth check): only a processed ACK in (SND.UNA, SND.NXT]
+acknowledges our SYN, and with our SYN unacknowledged such an ACK passes the
+window update test, so it sets SND.WND. -/
+theorem synAcked_false_of_wnd_none (a : Agreed) :
+    ∀ p : List Event, (sndState a p).wnd = none → (sndState a p).synAcked = false := by
+  refine snoc_induct (fun _ => rfl) ?_
+  intro pre ev ih hw'
+  rw [ZeroWindow.sndState_append] at hw' ⊢
+  have hw : (sndState a pre).wnd = none := by
+    cases h : (sndState a pre).wnd with
+    | none => rfl
+    | some _ =>
+      have hs := sndStep_wnd_isSome a (sndState a pre) (pre, ev) (by simp [h])
+      simp [hw'] at hs
+  exact sndStep_wnd_none_step a _ pre ev hw (ih hw) hw'
+
+end WndNone
+
 /-! ## The outstanding span
 
 Along every log whose entries meet `EventOk`, SND.NXT - SND.UNA is at most
@@ -2178,8 +2271,12 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
               have h1 : (le32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true := by
                 simp only [adv, ak, Bool.and_eq_true, lt32_iff, le32_iff] at hadv_t ⊢
                 exact ⟨hadv_t.1.2, hadv_t.2⟩
+              have hsaF : st.synAcked = false := synAcked_false_of_wnd_none a pre hnw0
+              have hadv' : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true :=
+                hadv_t
               rw [hst'_eq] at hnw; dsimp only at hnw
-              simp only [h1, hnw0, Bool.or_true, Bool.and_true, ↓reduceIte] at hnw
+              simp only [h1, hnw0, hsaF, hadv', Bool.not_false, Bool.true_and, Bool.true_or,
+                Bool.or_true, Bool.and_true, ↓reduceIte] at hnw
               cases hnw
             rw [hst'_una, hnadv]; exact (hiss_eq iss' hiss).2 hnw0
         · intro _
@@ -2670,7 +2767,12 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
           have hnofin : t.seg.header.flags.fin = false := hsyn_nofin hsyn_t
           have hfin'_none : ourFinSeq (pre ++ [.sent t]) = none := by
             rw [hfin'_eq, hfin0]; simp [hnofin]
-          have hst'_val : st' = { st with iss := some t.seg.header.seq, nxt := e_seg, una := t.seg.header.seq } := by
+          have hst'_val : st' =
+              { st with
+                iss := some t.seg.header.seq
+                nxt := e_seg
+                una := t.seg.header.seq
+                maxWnd := st'.maxWnd } := by
             rw [hst'_eq]; simp [sndStep, hskip_f, hiss, Segment.isSyn, hsyn_t, e_seg]
           have hnxt_sub : (e_seg - t.seg.header.seq).toNat = t.seg.segLen := by
             dsimp only [e_seg]
@@ -3235,68 +3337,21 @@ end Outstanding
 #print axioms sndFlight_lt_half_of_eventOk
 #print axioms sentOctets_held_of_eventOk
 
-/-! ## The send window is taken before the peer's FIN
+/-! ## The send window once set, and our SYN's acknowledgment
 
 RFC 9293 section 3.10.7.4, fifth check: "If SND.UNA =< SEG.ACK =< SND.NXT,
-the send window should be updated". With the RFC 5961 section 5.2 ACK check
-and MAX.SND.WND uncapped, no ACK is processed before SND.WND is first set
-except one that sets it: until then MAX.SND.WND is 0, so a processed ACK lies
-in [SND.UNA, SND.NXT], and the update test passes with no window to compare.
+the send window should be updated". An ACK that acknowledges our SYN always
+passes the update test, so it sets SND.WND.
 
 * `sndStep_wnd_isSome`: once SND.WND is set, no event clears it.
-* `sndStep_wnd_isSome_of_range`: a processed ACK in [SND.UNA, SND.NXT] sets
-  SND.WND when none is set.
 * `synced_process_ack_range`: a segment the synchronized checks process
   carries an ACK, in [SND.UNA, SND.NXT] while MAX.SND.WND is 0.
-* `process_ack_of_wnd_none`: with no window set, a processed segment carries
-  an ACK once the peer's SYN is processed, and its ACK lies in
-  [SND.UNA, SND.NXT].
-* `wnd_none_maxWnd_zero`: with no window set, MAX.SND.WND is 0 and our SYN is
-  not acknowledged.
+* `synAcked_false_of_wnd_none`: with no window set, our SYN is not
+  acknowledged.
 * `iss_isSome_of_ourFinSeq`: a log with our FIN has its ISS chosen.
 -/
 
 section WndSet
-
-/-- Once SND.WND is set, no event clears it. -/
-theorem sndStep_wnd_isSome (a : Agreed) (st : SndState) (pe : List Event × Event)
-    (h : st.wnd.isSome = true) : (sndStep a st pe).wnd.isSome = true := by
-  unfold sndStep
-  cases pe.2 with
-  | sent x =>
-    dsimp only
-    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
-    · simp only [h1, ↓reduceIte]; exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      cases hiss : st.iss with
-      | none =>
-        by_cases hs : x.seg.isSyn
-        · simp only [hs, ↓reduceIte]; exact h
-        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
-      | some _ => exact h
-  | received r =>
-    dsimp only
-    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
-    · simp only [h1, ↓reduceIte]
-      split_ifs
-      · rfl
-      · exact h
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
-      · simp [h2]
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
-  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-  | pathProbeRequested _ _ _ | closeRequested _ => exact h
-
-/-- A processed ACK in [SND.UNA, SND.NXT] sets SND.WND when none is set: with
-no window to compare the update test passes. -/
-theorem sndStep_wnd_isSome_of_range (a : Agreed) (st : SndState) (pre : List Event) (r : Rx)
-    (hw : st.wnd = none) (hp : r.d.action = .process) (hack : r.seg.header.flags.ack = true)
-    (hiss : st.iss.isSome = true)
-    (h1 : le32 st.una r.seg.header.ack = true) (h2 : le32 r.seg.header.ack st.nxt = true) :
-    (sndStep a st (pre, .received r)).wnd.isSome = true := by
-  unfold sndStep
-  simp [hp, hack, hiss, hw, h1, h2]
 
 /-- A segment the synchronized checks process (`SyncedActionOk`) carries an
 ACK ("if the ACK bit is off, drop the segment and return", RFC 9293 §3.10.7.4);
@@ -3346,189 +3401,25 @@ theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Even
             rw [hrep] at h
             cases h
 
-/-- **Before any window, a processed segment's ACK lies in
-[SND.UNA, SND.NXT]** (RFC 9293 sections 3.10.7.3 and 3.10.7.4; RFC 5961
-section 5.2 with MAX.SND.WND uncapped and 0, our SYN unacknowledged): before
-the peer's SYN only a SYN or SYN,ACK is processed, a SYN,ACK in SYN-SENT with
-ISS < SEG.ACK =< SND.NXT (SND.UNA is ISS); once the peer's SYN is processed
-the segment carries an ACK, and the RFC 5961 check keeps it in
-[SND.UNA - 0, SND.NXT]. -/
-theorem process_ack_of_wnd_none {net : Network} {cfg : LocalConfig} {a : Agreed}
-    {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) {r : Rx}
-    (hev : EventOk net cfg a (p, .received r))
-    (hmit : cfg.rfc5961Ack = true) (hcap : cfg.maxSndWndCap = none)
-    (hmw : (sndState a p).maxWnd = 0) (hsa : (sndState a p).synAcked = false)
-    (hp : r.d.action = .process) (hiss : (sndState a p).iss.isSome = true) :
-    (phase a p = .synReceived ∨ phase a p = .synchronized → r.seg.header.flags.ack = true) ∧
-    (r.seg.header.flags.ack = true →
-      le32 (sndState a p).una r.seg.header.ack = true ∧
-        le32 r.seg.header.ack (sndState a p).nxt = true) := by
-  have hro : RecvOk net cfg a p r := hev.2.2.2.2.2.2
-  have hao0 := hro.2.2.2.2.2.2.2.1
-  have hao : ActionOk cfg a p r := by
-    split at hao0
-    · rw [hp] at hao0; cases hao0
-    · exact hao0
-  unfold ActionOk at hao
-  dsimp only at hao
-  split at hao
-  · rw [hp] at hao; cases hao
-  cases hph : phase a p
-  case start =>
-    rw [hph] at hao; dsimp only at hao
-    refine ⟨fun h => (by rcases h with h | h <;> cases h), fun hack => ?_⟩
-    exfalso
-    rw [ite_eq_left hack, hp] at hao
-    split at hao <;> cases hao
-  case synSent =>
-    rw [hph] at hao; dsimp only at hao
-    refine ⟨fun h => (by rcases h with h | h <;> cases h), fun hack => ?_⟩
-    by_cases hc : r.seg.header.flags.ack = true ∧
-        (le32 r.seg.header.ack ((sndState a p).iss.getD 0) = true ∨
-          lt32 (sndState a p).nxt r.seg.header.ack = true)
-    · exfalso
-      rw [ite_eq_left hc, hp] at hao
-      split at hao <;> cases hao
-    · -- SYN-SENT: ISS < SEG.ACK =< SND.NXT, with SND.UNA = ISS and SND.NXT - ISS
-      -- between 1 and 2^31.
-      obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp hiss
-      obtain ⟨hui, hnu⟩ := ((sndOctetsInv_of_eventOk events).2.1 i hi).1 hsa
-      have hfl := sndFlight_lt_half_of_eventOk events hiss
-      have hA : ¬ le32 r.seg.header.ack i = true := by
-        intro h
-        apply hc
-        refine ⟨hack, Or.inl ?_⟩
-        rw [hi]
-        exact h
-      have hB : ¬ lt32 (sndState a p).nxt r.seg.header.ack = true :=
-        fun h => hc ⟨hack, Or.inr h⟩
-      rw [SendStream.le32_iff] at hA
-      rw [SendStream.lt32_iff] at hB
-      rw [SendStream.le32_iff, SendStream.le32_iff, hui]
-      rw [hui] at hfl hnu
-      rw [SendStream.u32_sub_toNat] at hA hB hfl hnu
-      rw [SendStream.u32_sub_toNat, SendStream.u32_sub_toNat]
-      have h1 : r.seg.header.ack.toNat < 4294967296 := r.seg.header.ack.toBitVec.isLt
-      have h2 : i.toNat < 4294967296 := i.toBitVec.isLt
-      have h3 : (sndState a p).nxt.toNat < 4294967296 := (sndState a p).nxt.toBitVec.isLt
-      omega
-  all_goals
-    rw [hph] at hao
-    dsimp only at hao
-    have hsy : SyncedActionOk cfg a p r .process := by
-      rcases hao with ⟨-, -, -, htw⟩ | hao
-      · exfalso
-        rcases htw with ⟨-, -, -, hre⟩ | ⟨-, hre⟩
-        · unfold twReopenOk at hre
-          rw [hp] at hre
-          rcases hre with h | ⟨-, h⟩ <;> cases h
-        · split at hre
-          · unfold twReopenOk at hre
-            rw [hp] at hre
-            rcases hre with h | ⟨-, h⟩ <;> cases h
-          · rw [hp] at hre; cases hre
-      · split at hao
-        · rw [hp] at hao; cases hao
-        split at hao
-        · rw [hp] at hao; cases hao
-        split at hao
-        · rwa [hp] at hao
-        split at hao
-        · rwa [hp] at hao
-        split at hao
-        · rwa [hp] at hao
-        rcases hao with hao | ⟨-, -, -, -, hch⟩ | ⟨-, -, -, hao⟩
-        · rw [hp] at hao; split at hao <;> cases hao
-        · unfold ChallengeOk at hch
-          rw [hp] at hch
-          rcases hch with h | ⟨-, -, h⟩ <;> cases h
-        · rwa [hp] at hao
-    obtain ⟨hack, hrange⟩ := synced_process_ack_range hmit hcap hmw hsy
-    exact ⟨fun _ => hack, fun _ => hrange⟩
-
-/-- One event with no window set before or after it keeps MAX.SND.WND at 0
-and our SYN unacknowledged, given that a processed ACK there lies in
-[SND.UNA, SND.NXT] (which sets the window). -/
-private theorem sndStep_wnd_none_step (a : Agreed) (st : SndState) (pre : List Event)
-    (e : Event) (hw : st.wnd = none) (hmw : st.maxWnd = 0) (hsa : st.synAcked = false)
-    (hrange : ∀ r, e = .received r → r.d.action = .process → r.seg.header.flags.ack = true →
-      st.iss.isSome = true →
-      le32 st.una r.seg.header.ack = true ∧ le32 r.seg.header.ack st.nxt = true)
-    (h' : (sndStep a st (pre, e)).wnd = none) :
-    (sndStep a st (pre, e)).maxWnd = 0 ∧ (sndStep a st (pre, e)).synAcked = false := by
-  cases e with
-  | sent x =>
-    unfold sndStep
-    dsimp only
-    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
-    · simp only [h1, ↓reduceIte]; exact ⟨hmw, hsa⟩
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      cases hiss : st.iss with
-      | none =>
-        by_cases hs : x.seg.isSyn
-        · simp only [hs, ↓reduceIte]; exact ⟨hmw, hsa⟩
-        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact ⟨hmw, hsa⟩
-      | some _ => exact ⟨hmw, hsa⟩
-  | received r =>
-    by_cases h1 : (r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome) = true
-    · exfalso
-      have hb : r.d.action = .process ∧ r.seg.header.flags.ack = true ∧ st.iss.isSome = true := by
-        simp only [Bool.and_eq_true, beq_iff_eq] at h1
-        exact ⟨h1.1.1, h1.1.2, h1.2⟩
-      obtain ⟨hle1, hle2⟩ := hrange r rfl hb.1 hb.2.1 hb.2.2
-      unfold sndStep at h'
-      simp [hb.1, hb.2.1, hb.2.2, hle1, hle2, hw] at h'
-    · unfold sndStep at h' ⊢
-      dsimp only at h' ⊢
-      simp only [h1, Bool.false_eq_true, ↓reduceIte] at h' ⊢
-      by_cases h2 : (r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome &&
-          st.wnd.isNone) = true
-      · simp [h2] at h'
-      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact ⟨hmw, hsa⟩
-  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-  | pathProbeRequested _ _ _ | closeRequested _ => exact ⟨hmw, hsa⟩
-
-/-- **Until SND.WND is set, MAX.SND.WND is 0 and our SYN is not
-acknowledged** (RFC 9293 section 3.10.7.4, fifth check, with the RFC 5961
-section 5.2 ACK check and MAX.SND.WND uncapped): every processed ACK before
-the first window lies in [SND.UNA, SND.NXT] (`process_ack_of_wnd_none`), and
-such an ACK sets the window; only processed ACKs move MAX.SND.WND or
-acknowledge our SYN. -/
-theorem wnd_none_maxWnd_zero {net : Network} {cfg : LocalConfig} {a : Agreed}
-    (hmit : cfg.rfc5961Ack = true) (hcap : cfg.maxSndWndCap = none) :
-    ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cfg a pe) →
-      (sndState a p).wnd = none →
-      (sndState a p).maxWnd = 0 ∧ (sndState a p).synAcked = false := by
-  refine snoc_induct (fun _ _ => ⟨rfl, rfl⟩) ?_
-  intro pre ev ih hall hw'
-  obtain ⟨hpre, hev⟩ := allOk_snoc hall
-  rw [ZeroWindow.sndState_append] at hw' ⊢
-  have hw : (sndState a pre).wnd = none := by
-    cases h : (sndState a pre).wnd with
-    | none => rfl
-    | some _ =>
-      have hs := sndStep_wnd_isSome a (sndState a pre) (pre, ev) (by simp [h])
-      simp [hw'] at hs
-  obtain ⟨hmw, hsa⟩ := ih hpre hw
-  refine sndStep_wnd_none_step a _ pre ev hw hmw hsa ?_ hw'
-  intro r he hp hack hiss
-  subst he
-  exact (process_ack_of_wnd_none hpre hev hmit hcap hmw hsa hp hiss).2 hack
-
 /-- A log with our FIN has its ISS chosen. -/
 theorem iss_isSome_of_ourFinSeq {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
     {f : UInt32} (h : ourFinSeq p = some f) : (sndState a p).iss.isSome = true :=
   ((sndOctetsInv_of_eventOk events).2.2.2.1 f h).1
 
+/-- A log with our FIN has SND.NXT one past the FIN. -/
+theorem nxt_eq_of_ourFinSeq {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
+    {f : UInt32} (h : ourFinSeq p = some f) : (sndState a p).nxt = f + 1 :=
+  ((sndOctetsInv_of_eventOk events).2.2.2.1 f h).2.1
+
 end WndSet
 
 #print axioms sndStep_wnd_isSome
-#print axioms sndStep_wnd_isSome_of_range
 #print axioms synced_process_ack_range
-#print axioms process_ack_of_wnd_none
-#print axioms wnd_none_maxWnd_zero
+#print axioms synAcked_false_of_wnd_none
 #print axioms iss_isSome_of_ourFinSeq
+#print axioms nxt_eq_of_ourFinSeq
 
 section Entries
 

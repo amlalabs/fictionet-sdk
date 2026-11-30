@@ -1,3 +1,4 @@
+import TcpLayerTopDataGeneralGoTakesText
 import TcpLayerTopDataGeneralGoTextRecv
 import TcpLayerTopDataGeneralClassifyRun
 import TcpLayerTopDataGeneralPredictedSpec
@@ -54,15 +55,17 @@ theorem text_open_accept {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {c c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {c c6 : conn.Conn B E} {sg sl : arrive.Seg} {bytes : Slice U8}
     {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (hfin0 : c.recv.fin = false)
-    (hseg : SegRel sg x.seg)
+    (hseg : SegRel sl x.seg) (hslq : sl.seq = sg.seq) (hslt : sl.text = sg.text)
+    (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hfin0' : (sg.flags &&& arrive.FIN) = 0#u8)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       x.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hnosyn : x.seg.header.flags.syn = false) (hnofin : x.seg.header.flags.fin = false)
+    (hnosyn : x.seg.header.flags.syn = false)
+    (hnoOffer : FinNotOffered x c.recv.next.val c.recv.edge.val)
     (hverd : x.d.verdict = .accept) (hact : x.d.action = .process)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
@@ -89,10 +92,6 @@ theorem text_open_accept {B E : Type}
     RecvEarlyAt lwB lwE c6 a (p ++ [.received x]) ∧
     ArriveTextOpenPost lwB lwE c c6 sg bytes := by
   -- The Rust run.
-  have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (by rw [← hseg.flags]; exact hnosyn)
-  have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin)
   obtain ⟨c', hc', hpost, hnoKeptOut⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes hstate hfin0
     hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes hnoKept
   rw [hrun] at hc'
@@ -108,9 +107,9 @@ theorem text_open_accept {B E : Type}
   have hfin6 : c6.recv.fin = c.recv.fin := by rw [heq]
   have hirs6 : c6.recv.irs = c.recv.irs := by rw [heq]
   -- The segment's place and length in the log's terms.
-  have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
-  have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
-  have hdlen : x.seg.data.length ≤ 1073741824 := by have := hseg.text_le; omega
+  have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := by rw [← hslq]; exact hseg.seq_toNat
+  have hlen_eq : x.seg.data.length = sg.text.val := by rw [← hslt]; exact hseg.text.symm
+  have hdlen : x.seg.data.length ≤ 1073741824 := by rw [hlen_eq, ← hslt]; have := hseg.text_le; omega
   -- The receive state before.
   obtain ⟨rs, hrs, hrn, hrfd, hrfin, hpf, hsa1, hsa2, hqu⟩ := hrcv
   have hrfd' : rs.finDone = false := by rw [hrfd, hfin0]
@@ -149,13 +148,13 @@ theorem text_open_accept {B E : Type}
     rw [hpos_eq, hlen_eq]; exact hb1sub
   -- The log after the arrival.
   obtain ⟨hrq, hrs', hpf', hrcvd'⟩ := receiveArrival_open_nofin a p x rs b0 b1
-    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn hnofin hpeer hest hrs hrn
+    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn hnoOffer hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hrs hrn
     hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hn_ge hn_le hcov' hstop'
     hb1_win hb1sub' hq
   have hoct := recvOctets_and_acceptedBytes_snoc_process_nofin a p x rs b0 b1 c.recv.irs.val
     c.recv.next.val c6.recv.next.val c.recv.edge.val
     (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
-    hverd hact hnosyn hnofin hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
+    hverd hact hnosyn hnoOffer hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
     hspan hdlen hsa1 hn_ge hn_le hcov' hstop' hb1_win hb1sub' hq hnxt_rcvd'
     (fun q hin => by
       obtain ⟨r, hr, h1, h2⟩ := hin
@@ -310,7 +309,7 @@ theorem receive_from_completed_retained_fin {B E : Type}
          q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) c.recv.edge.val) := by
     rw [← pos', textLen]
     exact covers
-  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn noFin
+  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn (Or.inl noFin)
     rxNext receiveWindow liftable bound span lengthBound acks).2
   have modelCovers : ∀ q, c.recv.next.val ≤ q → q < c.recv_cold.early_fin.val →
       UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p x := by
@@ -328,7 +327,7 @@ theorem receive_from_completed_retained_fin {B E : Type}
   obtain ⟨accepted, peerBefore, peerNew⟩ := recvOctets_and_acceptedBytes_snoc_process_backed_fin a p x rs
     board c.recv.irs.val c.recv.next.val c.recv_cold.early_fin.val c.recv.edge.val
     (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
-    verdict action noSyn noFin peer before oldNext pending marker modelNext boardBounds queued
+    verdict action noSyn peer before oldNext pending marker modelNext boardBounds queued
     rxNext receiveWindow liftable ahead inside.le span lengthBound acks covers' oldCursor'
     (fun q ⟨run, member, lo, hi⟩ => hearly run member q lo hi)
   have finalLen : c6.recv_buffer.len.val =
@@ -494,7 +493,7 @@ theorem receive_from_pending_fin_prefix {B E : Type}
          q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) c.recv.edge.val) := by
     rw [← pos', textLen]
     exact covers
-  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn noFin
+  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn (Or.inl noFin)
     rxNext receiveWindow liftable receiveBounds span textBound acks).2
   have covered : ∀ q, c.recv.next.val ≤ q → q < final.recv.next.val →
       UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p x := by
@@ -565,7 +564,7 @@ theorem receive_from_pending_fin_prefix {B E : Type}
     recvOctets_and_acceptedBytes_snoc_process_before_pending_fin a p x rs board remaining
       c.recv.irs.val c.recv.next.val final.recv.next.val c.recv_cold.early_fin.val c.recv.edge.val
       (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
-      verdict action noSyn noFin peer prior priorNext priorPending priorMarker (by
+      verdict action noSyn peer prior priorNext priorPending priorMarker (by
         rw [outputQueue] at after
         exact after)
       oldBounds queueForm rxNext receiveWindow liftable progress short finishInside.le span textBound
@@ -862,7 +861,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
     rw [hr, hf]
     exact kept
   obtain ⟨beforeFin, _, actual, arrived, _, _, _, _, _, consumed, next, received, sameRing,
-    empty, finalEdge, finalIrs, closes⟩ :=
+    empty, finalEdge, finalIrs, closes, -⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
       input sg bytes position textPosition c.recv.next.val (Or.inl state)
       mask (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
@@ -873,13 +872,13 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
   obtain rfl := TcpLayerArrive.ok_inj arrived
   have outputState := (closes state).1
   have closed := finalState.trans outputState
-  have ack := (closes state).2
+  have ack := (closes state).2.1
   obtain ⟨clockAfterText, rttAfterText, _, timerAfterText⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE state mask
+    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame iR iM eR eM lwB lwE (Or.inl state) mask
       (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
       (by rw [hr]; exact kept.1.trans kept.2.le) (by rw [hr]; exact edge) fit textInput
   have survives : output.timers.retransmit = input.timers.retransmit := by
-    rcases timerAfterText with same | ⟨reset, _⟩
+    rcases timerAfterText with same | ⟨_, reset, _⟩
     · exact same
     · rw [outputState] at reset
       cases reset
@@ -926,7 +925,10 @@ theorem advancing_ack_without_text {B E : Type}
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
       go liftAck advancing sent
   have same := TcpLayerTopDataGeneralPredictedSpec.arrive_text_empty_eq iR iM eR eM input sg bytes
-    state flags (by rw [recv]; exact position) empty
+    (Or.inl state) (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).1
+    (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).2.2.1
+    (TcpLayerTopDataGeneralPredictedSpec.pred_has sg.flags flags).2.2.2.1
+    (by rw [recv]; exact position) empty
   have bounded : ¬ input.recv.next ≥ seq.LIMIT := by
     change ¬ seq.LIMIT.val ≤ input.recv.next.val
     rw [recv]
@@ -1049,16 +1051,16 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       held.2 = input.recv_cold.early_fin.val := by
     rw [early, marker]
     exact backed
-  have staysOpen : output.state = .Established ∨
+  have staysOpen : output.state = input.state ∨
       TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE input sg textPosition :=
-    remains.imp (stateAfter.symm.trans ·) (by
+    remains.imp (fun h => (stateAfter.symm.trans h).trans state.symm) (by
       intro short
       unfold TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun at *
       rw [recv, buffer, early, marker]
       exact short)
   obtain ⟨stillOpen, pending, held, pointer, reports, textHost, _, preserved, textSound⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
-      state mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
+      (Or.inl state) mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
       (by rw [recv]; exact fresh) keptInput (by rw [recv]; exact edge)
       (by rw [recv]; exact lifted) textLifted (by rw [recv]; exact inOrder)
       (by rw [recv]; exact newText) noFin noUrg fit textRun staysOpen
@@ -1068,10 +1070,10 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     rw [held, reports]
   have fields := finalCold.trans (textFields.trans cold)
   have live : final.state ≠ .Closed := by
-    rw [stateAfter, stillOpen]
+    rw [stateAfter, stillOpen, state]
     intro impossible
     cases impossible
-  refine ⟨una, noReply, stateAfter.trans stillOpen, by rw [finalRecv]; exact pending,
+  refine ⟨una, noReply, (stateAfter.trans stillOpen).trans state, by rw [finalRecv]; exact pending,
     finalMarker.trans ((congrArg conn.RecvCold.early_fin held).trans marker), ?_, ?_, ?_,
     congrArg Prod.fst fields, by rw [finalRecv, pointer, recv], congrArg Prod.snd fields,
     (inputHost.trans textHost).trans finalHost, finalAck ack, finalOwes live ack, finalSound textSound,
@@ -1480,10 +1482,11 @@ theorem recvOk_of_advancing_ack {B E : Type}
 
 #print axioms recvOk_of_advancing_ack
 
-/-- An accepted partial receive reads its decision and octets from the row
-that keeps the peer FIN pending. The receive facts carry into the log after
-the allowed reaction entries. -/
-theorem pending_fin_receive_of_row {B E Secret : Type}
+/-- An accepted partial receive that stops before the backed peer FIN: the
+decision's queue and the receive sync, buffer and run clauses after it, from
+the row's earlier clauses and the native readback. It reads no URG bit; the
+urgent state enters only through the consumed count when the signal is set. -/
+theorem pending_fin_receive_queue {B E Secret : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -1495,20 +1498,17 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
-    (establishedRow : c.state = .Established)
+    (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (establishedHistory : established inc.agreed inc.proto = true)
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
     (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
-    (noUrg : arv.segment.header.flags.urg = false)
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (room : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (position : textPosition.val = lifted c.recv.next.val sg.seq.val)
-    (inOrder : textPosition.val ≤ c.recv.next.val)
-    (newText : c.recv.next.val - textPosition.val < sg.text.val)
     (runs : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
         ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
@@ -1516,8 +1516,9 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     (short : final.recv.next.val < c.recv_cold.early_fin.val)
     (native : TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM
       lwB lwE c final sg bytes textPosition)
-    (cold : recvColdText final.recv_cold = recvColdText c.recv_cold)
-    (pointer : final.recv.urgent = c.recv.urgent)
+    (marker : final.recv_cold.early_fin = c.recv_cold.early_fin)
+    (urgent : final.recv_cold.urgent_signaled = true →
+      final.recv_cold.consumed.val = final.recv.irs.val + 1 + (receivedStream (entries inc.log)).length)
     (ceHonored : Bool) (sample : Option UInt32) :
     let queued := boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) ++
       [UInt32.ofNat c.recv_cold.early_fin.val]
@@ -1525,28 +1526,10 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     ReceiveQueueOk inc.agreed inc.proto x ∧
     RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     RecvBufAt lwB final inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length ∧
-    RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
-    RxUrgentAt final inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length ∧
-    needsAck inc.agreed inc.proto x = true ∧
-    (∀ (m : RecvMore) (rest : List (Entry Msg)),
-      (∀ e ∈ rest, TcpLayerTopDataGeneralGoLog.BurstEntry e) →
-      (∀ e ∈ rest, ∀ y m', e ≠ .received y m') →
-      let inc' := TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: rest)
-      RcvSyncAt lwE final inc'.agreed inc'.proto ∧
-      RecvBufAt lwB final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
-      RecvEarlyAt lwB lwE final inc'.agreed inc'.proto ∧
-      RxUrgentAt final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
-      final.recv.irs.val + 1 ≤ final.recv.urgent.val ∧
-      (final.recv_cold.urgent_signaled = false → ∀ v,
-        rcvUpOffset inc'.agreed inc'.proto = some v → v ≤ (receivedStream (entries inc'.log)).length)) := by
+    RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) := by
   intro queued x
-  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
-  have marker : final.recv_cold.early_fin = c.recv_cold.early_fin := congrArg Prod.fst cold
-  have signal : final.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled :=
-    congrArg (fun fields => fields.2.1) cold
-  have consumed : final.recv_cold.consumed = c.recv_cold.consumed :=
-    congrArg (fun fields => fields.2.2) cold
+  have connected : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple establishedRow
+  have notSynSent : c.state ≠ .SynSent := by rcases establishedRow with e | e | e <;> rw [e] <;> intro h <;> cases h
   have markerPresent : (keptPeerFin c).isSome = true := by
     rw [keptPeerFin, ite_eq_left ⟨fresh, kept.1, kept.2⟩]
     rfl
@@ -1570,212 +1553,13 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     exact valid.2.2.2.2.2.1
   have priorBuf := rowMatch.recv_buf_bytes connected notSynSent
   have priorSync := rowMatch.rcv_sync connected notSynSent
-  have urgent : final.recv_cold.urgent_signaled = true →
-      final.recv_cold.consumed.val = final.recv.irs.val + 1 + (receivedStream (entries inc.log)).length := by
-    rw [signal, consumed, native.2.2.1]
-    exact fun signaled => priorBuf.2.2.1 signaled fresh
-  obtain ⟨queueOk, sync, buffer, early⟩ := receive_from_pending_fin_prefix lwB lwE (x := x)
+  exact receive_from_pending_fin_prefix lwB lwE (x := x)
     segment data noSyn noFin verdict rfl rfl rfl env.peer_syn establishedAfter fresh kept
     env.next_lo env.wnd_le room queueHistory position priorSync
     priorBuf (rowMatch.recv_early_bytes connected notSynSent) runs
     (rowMatch.kept_fin_backed connected markerPresent) rfl pending marker short urgent native
-  have noPeerFin : (peerFinSeq inc.agreed inc.proto).isNone = true := by
-    obtain ⟨_, _, _, _, _, peer, _⟩ := priorSync
-    rw [fresh] at peer
-    cases mark : peerFinSeq inc.agreed inc.proto with
-    | none => rfl
-    | some finish => rw [mark] at peer; cases peer
-  have noOffset : rxUrgentOffset inc.agreed inc.proto x = none := by
-    have clear : x.seg.header.flags.urg = false := noUrg
-    simp only [rxUrgentOffset, rxUrgent, clear, Bool.false_eq_true, ↓reduceIte]
-  have urgentOffset : rcvUpOffset inc.agreed (inc.proto ++ [.received x]) =
-      rcvUpOffset inc.agreed inc.proto := by
-    rw [rcvUpOffset_snoc_process_open inc.agreed inc.proto x rfl establishedAfter noPeerFin, noOffset]
-  have urgentSync : RxUrgentAt final inc.agreed (inc.proto ++ [.received x])
-      (receivedStream (entries inc.log)).length := by
-    unfold RxUrgentAt
-    rw [urgentOffset, signal, native.2.2.1, pointer]
-    exact rowMatch.rx_urgent_sync connected notSynSent fresh
-  refine ⟨queueOk, sync, buffer, early, urgentSync, ?_, fun m rest burst noReceive => ?_⟩
-  · obtain ⟨after, afterState, afterNext, _⟩ := sync
-    obtain ⟨progress, _, _, _, _, _, _, _, physicalGap, _⟩ := native
-    have beforeEdge : final.recv.next.val < c.recv.edge.val := short.trans kept.2
-    have advanced : c.recv.next.val < final.recv.next.val := by
-      by_contra! notAdvanced
-      have same := Nat.le_antisymm notAdvanced progress
-      have gap := physicalGap room
-      rw [same] at gap beforeEdge
-      exact gap ⟨Nat.max_le.mpr ⟨inOrder, Nat.le_refl _⟩, Nat.lt_min.mpr ⟨by omega, beforeEdge⟩⟩
-    have taken : x.taken = true := by
-      have accepted : x.d.verdict = .accept := verdict
-      rw [Rx.taken, accepted]
-      rfl
-    have span : final.recv.next.val - c.recv.next.val < 2147483648 := by
-      have width := env.wnd_le
-      omega
-    rw [needsAck_of_receiveState _ _ _ env.rcv afterState, taken, Bool.true_and, env.rcv_next,
-      afterNext, ← TcpProtoSpec.SerialEquivalence.lt32_eq]
-    change TcpProtoSpec.Before.lt32 (UInt32.ofNat c.recv.next.val)
-      (UInt32.ofNat final.recv.next.val) = true
-    unfold TcpProtoSpec.Before.lt32
-    rw [ofNat32_sub_toNat progress (by omega)]
-    simp only [decide_eq_true_eq, Bool.and_eq_true]
-    omega
-  · obtain ⟨processedSync, processedBuffer, processedEarly, processedUrgent⟩ :=
-      TcpLayerTopDataGeneralGoTextRecv.rx_clauses_procInc
-        (c6 := final) (c' := final) burst noReceive rfl rfl rfl rfl sync buffer early urgentSync
-    refine ⟨processedSync, processedBuffer, processedEarly, processedUrgent, ?_⟩
-    let logged := TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: rest)
-    have agreement : logged.agreed = inc.agreed := rfl
-    have protocol : logged.proto = inc.proto ++ [.received x] ++ proj rest :=
-      TcpLayerTopDataGeneralGoTextRecv.procInc_proto inc x m rest
-    have delivered : (receivedStream (entries logged.log)).length =
-        (receivedStream (entries inc.log)).length := by
-      rw [show entries logged.log = _ from
-        TcpLayerTopDataGeneralGoLog.procInc_entries inc (Entry.received x m :: rest)]
-      rw [TcpLayerTopDataGeneralGoTextRecv.receivedStream_burst _ _ x m burst]
-    obtain ⟨_, _, _, _, _, offset, _⟩ :=
-      TcpLayerTopDataGeneralGoTextRecv.obs_append_cwnd inc.agreed (inc.proto ++ [.received x]) (proj rest)
-        (TcpLayerTopDataGeneralGoTextRecv.proj_burst_cwnd rest burst noReceive)
-    change _ ∧ (final.recv_cold.urgent_signaled = false → ∀ v,
-      rcvUpOffset logged.agreed logged.proto = some v → v ≤ (receivedStream (entries logged.log)).length)
-    rw [agreement, protocol, delivered, offset, urgentOffset, signal, native.2.2.1, pointer]
-    exact rowMatch.rx_urgent_floor connected notSynSent fresh
 
-#print axioms pending_fin_receive_of_row
-
-/-- The actual advancing ACK selects the pending FIN route when its
-in-order text stops before the backing run. Its selected row and receive
-event agree through the processed log. -/
-theorem advancing_ack_receives_pending_fin {B E Secret : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
-    {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {nm : Nat}
-    {inc : TcpProtoSpec.HostForm.Inc Msg} {rs : ReceiveState}
-    {original c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
-    {wireNet : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
-    {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
-    {bts : Bytes} {arv : Arrival}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (rowMatch : RowMatchesInc lwB lwE l nm c inc)
-    (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
-    (establishedRow : c.state = .Established)
-    (establishedHistory : established inc.agreed inc.proto = true)
-    (segment : SegRel sg arv.segment)
-    (data : ∀ i, i < sg.text.val →
-      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (noRst : arv.segment.header.flags.rst = false) (noSyn : arv.segment.header.flags.syn = false)
-    (noFin : arv.segment.header.flags.fin = false) (noUrg : arv.segment.header.flags.urg = false)
-    (hasAck : arv.segment.header.flags.ack = true)
-    (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
-    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
-    (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
-    (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
-    (endpoints : ends_of wireNet sourcePort destPort = ok ends)
-    (run : arrive_row_with iR iM eR eM original key decoded sg bytes wireNet
-      sourcePort destPort ce now = ok (reply, final))
-    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
-    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
-    (ring : RingWf lwB c.recv_buffer)
-    (runs : RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
-    (room : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
-    (fresh : c.recv.fin = false)
-    (liftedStart : seq.lift_seq c.recv.next sg.seq = ok position)
-    (textStart : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
-      ok textPosition)
-    (inOrder : textPosition.val ≤ c.recv.next.val)
-    (newText : c.recv.next.val - textPosition.val < sg.text.val)
-    (fit : sg.at.val + sg.text.val ≤ bytes.length)
-    (gap : TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition)
-    (rx : Received net bts (.accept arv.segment))
-    (dispatched : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (ceForward : ce = true → arv.ce = true)
-    (ceBack : arv.ce = true → c.agreed.ecn = .On → ce = true)
-    (sample : Option UInt32)
-    (sampleOk : ∀ queue value, sample = some value →
-      tsOkNow inc.agreed inc.proto = true ∧
-      acksNew inc.agreed inc.proto (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
-        (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) queue sample) = true ∧
-      ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
-        value = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
-          arv.segment.header.srcPort c.now.val - v.2) :
-    ∃ sacks sackLen marked afterAck,
-    arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked = ok (reply, final) ∧
-    arrive.Conn.arrive_ack_with iR iM eR eM c sg sacks sackLen = ok (.Go, afterAck) ∧
-    afterAck.send.una = ack ∧ reply = .None ∧ final.state = .Established ∧
-    (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) ∧
-    final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
-    final.recv.next.val < c.recv_cold.early_fin.val ∧
-    (∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
-      held.2 = c.recv_cold.early_fin.val) ∧
-    final.reports = c.reports ∧ TextHostFrame c final ∧
-    final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
-    final.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8 ∧
-    TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE c final sg bytes textPosition ∧
-    let queue := boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) ++
-      [UInt32.ofNat c.recv_cold.early_fin.val]
-    let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
-      (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) queue sample
-    RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x ∧
-    RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
-    RecvBufAt lwB final inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length ∧
-    RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
-    RxUrgentAt final inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length ∧
-    needsAck inc.agreed inc.proto x = true ∧
-    (∀ (m : RecvMore) (rest : List (Entry Msg)),
-      (∀ e ∈ rest, TcpLayerTopDataGeneralGoLog.BurstEntry e) →
-      (∀ e ∈ rest, ∀ y m', e ≠ .received y m') →
-      let inc' := TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: rest)
-      RcvSyncAt lwE final inc'.agreed inc'.proto ∧
-      RecvBufAt lwB final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
-      RecvEarlyAt lwB lwE final inc'.agreed inc'.proto ∧
-      RxUrgentAt final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
-      final.recv.irs.val + 1 ≤ final.recv.urgent.val ∧
-      (final.recv_cold.urgent_signaled = false → ∀ v,
-        rcvUpOffset inc'.agreed inc'.proto = some v → v ≤ (receivedStream (entries inc'.log)).length)) := by
-  obtain ⟨runBacks, found, finish, stops⟩ := gap
-  have backing : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
-      held.2 = c.recv_cold.early_fin.val := ⟨runBacks, found, finish⟩
-  have finBit := and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (segment.flags ▸ noFin)
-  have urgBit := and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) (segment.flags ▸ noUrg)
-  have textLifted : textPosition.val = lifted c.recv.next.val sg.seq.val := by
-    have synBit := and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (segment.flags ▸ noSyn)
-    have limit : c.recv.next.val < 2 ^ 62 := by
-      simpa only [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] using env.next_lim
-    obtain ⟨actual, lift, positionValue⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq limit)
-    rw [liftedStart] at lift
-    obtain rfl := TcpLayerArrive.ok_inj lift
-    have start : position + 0#u64 = ok textPosition := by
-      simpa only [synBit, bne_self_eq_false, TcpLayerTopDataGeneralPredictedSpec.from_false] using textStart
-    rw [TcpLayerArrive.add_ok _ _ _ start, show (0#u64).val = 0 by rfl, Nat.add_zero]
-    exact positionValue
-  obtain ⟨sacks, sackLen, marked, afterAck, native, go, una, quiet, stillOpen, markForward, markBack,
-    pending, marker, short, stillBacked, octets, cold, pointer, reports, host, finalAck, finalOwes, finalMask, counted⟩ :=
-    arrive_row_advancing_ack_keeps_pending_fin lwB lwE key env establishedRow ready endpoints run
-      (segment.flags ▸ noRst) stamp checks (segment.flags ▸ noSyn) (segment.flags ▸ hasAck)
-      liftAck advancing sent ring runs kept edge backing fresh liftedStart textStart inOrder newText
-      finBit urgBit fit (Or.inr ⟨runBacks, found, finish, stops⟩)
-  obtain ⟨queueOk, sync, buffer, early, urgent, needs, processed⟩ :=
-    pending_fin_receive_of_row lwB lwE (bts := bts) env rowMatch history establishedRow establishedHistory
-      segment data noSyn noFin noUrg verdict fresh kept room textLifted inOrder newText runs pending short
-      octets cold pointer (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) sample
-  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  exact ⟨sacks, sackLen, marked, afterAck, native, go, una, quiet, stillOpen, markForward, markBack,
-    pending, marker, short, stillBacked, reports, host, finalAck, finalOwes, finalMask, counted, octets,
-    recvOk_of_advancing_ack rb key net env segment verdict noRst noSyn hasAck liftAck advancing sent
-      rx dispatched ce ceForward ceBack (fun h0 => (rowMatch.ecn_sync connected).2.2.1 h0 env.peer_syn) _ sample (sampleOk _) queueOk,
-    sync, buffer, early, urgent, needs, processed⟩
-
-#print axioms advancing_ack_receives_pending_fin
+#print axioms pending_fin_receive_queue
 
 /-- An accepted advancing ACK that fills the gap to a retained FIN
 produces a CLOSE-WAIT row and the receive decision for that row. -/
@@ -1786,9 +1570,8 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {nm : Nat}
     {inc : TcpProtoSpec.HostForm.Inc Msg} {rs : ReceiveState}
-    {original c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
-    {wireNet : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
+    {c afterAck final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ce : Bool} {reply : arrive.Reply} {ack : U64}
     {bts : Bytes} {arv : Arrival}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
@@ -1802,10 +1585,9 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
     (hasAck : arv.segment.header.flags.ack = true)
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
-    (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
-    (endpoints : ends_of wireNet sourcePort destPort = ok ends)
-    (run : arrive_row_with iR iM eR eM original key decoded sg bytes wireNet
-      sourcePort destPort ce now = ok (reply, final))
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
+      ok (reply, final))
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sackLen = ok (.Go, afterAck))
     (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
     (ring : RingWf lwB c.recv_buffer)
@@ -1837,13 +1619,9 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
       ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
         value = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
-    ∃ sacks sackLen marked afterAck,
-    arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked = ok (reply, final) ∧
-    arrive.Conn.arrive_ack_with iR iM eR eM c sg sacks sackLen = ok (.Go, afterAck) ∧
     afterAck.send.una = ack ∧ reply = .None ∧ final.state = .CloseWait ∧
     final.ack_owed = true ∧ final.owes = true ∧
     final.timers.retransmit = afterAck.timers.retransmit ∧ final.now = afterAck.now ∧ final.rtt = afterAck.rtt ∧
-    (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) ∧
     let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
       (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) [] sample
     RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x ∧
@@ -1860,16 +1638,6 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
       RcvSyncAt lwE final inc'.agreed inc'.proto ∧
       RecvBufAt lwB final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
       RecvEarlyAt lwB lwE final inc'.agreed inc'.proto) := by
-  rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM original c key
-    decoded sg bytes wireNet sourcePort destPort ce now ends ready (Or.inr (Or.inl establishedRow))
-    endpoints] at run
-  have backing : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
-      held.2 = c.recv_cold.early_fin.val := by
-    obtain ⟨held, member, finish, _⟩ := backed
-    exact ⟨held, member, finish⟩
-  obtain ⟨sacks, sackLen, marked, afterAck, native, go, _, _, _, markForward, markBack⟩ :=
-    TcpLayerTopDataGeneralClassifyRun.arrive_open_options_advancing_ack_with_backed_fin
-      lwB lwE env establishedRow backing liftAck advancing sent run
   open TcpLayerTopDataGeneralRx in
   have noMissing : rxMissing c arv.segment = false := by
     cases h : rxMissing c arv.segment
@@ -1920,7 +1688,7 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     simpa only [same] using run
   obtain ⟨una, noReply, closed, consumed, next, empty, edgeFrame, irs, ackOwed, owes,
     timer, clock, rtt, _, _, beforeFin, _, _, _, _, _, _, _, received, ringFrame⟩ :=
-    advancing_ack_joins_retained_fin lwB lwE env establishedRow native
+    advancing_ack_joins_retained_fin lwB lwE env establishedRow run
       (segment.flags ▸ noRst) receiveChecks.1 receiveChecks.2 synFlag
       (segment.flags ▸ hasAck) go liftAck advancing sent ring runs kept edge fresh positionRun
       noAdvance (positionLifted.symm ▸ inOrder) (positionLifted.symm ▸ newText)
@@ -1932,8 +1700,8 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     received ringFrame empty edgeFrame irs (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) sample
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   obtain ⟨queueOk, sync, buffer, early⟩ := receiveProof
-  refine ⟨sacks, sackLen, marked, afterAck, native, go, una, noReply, closed, ackOwed, owes,
-    timer, clock, rtt, markForward, markBack, ?_, queueOk, sync, buffer, early, ?_, ?_⟩
+  refine ⟨una, noReply, closed, ackOwed, owes,
+    timer, clock, rtt, ?_, queueOk, sync, buffer, early, ?_, ?_⟩
   · exact recvOk_of_advancing_ack rb key net env segment verdict noRst noSyn hasAck liftAck
       advancing sent rx dispatched ce ceForward ceBack (fun h0 => (rowMatch.ecn_sync connected).2.2.1 h0 env.peer_syn)
       [] sample sampleOk queueOk
@@ -1963,8 +1731,61 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
       (c6 := final) (c' := final) burst noReceive rfl rfl rfl rfl sync buffer early
 
 
+/-- An accepted segment without data, SYN or FIN takes no receive positions
+and counts as taken. -/
+theorem empty_accept_taken {B E : Type} {c : conn.Conn B E} {now : Nat} {bts : Bytes}
+    {arv : Arrival} {ceHonored : Bool} {queue : List UInt32} {sample : Option UInt32}
+    {a : Agreed} {p : List Event}
+    (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
+    (empty : arv.segment.data = [])
+    (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false) :
+    let x := TcpLayerTopDataGeneralRx.openRx c now bts arv .process ceHonored queue sample
+    x.taken = true ∧ receivePositions a p x = [] := by
+  intro x
+  have acceptedVerdict : x.d.verdict = .accept := verdict
+  have length : x.seg.segLen = 0 := by
+    change arv.segment.segLen = 0
+    simp [Segment.segLen, empty, noSyn, noFin]
+  refine ⟨?_, by simp [receivePositions, length]⟩
+  unfold Rx.taken
+  rw [acceptedVerdict]
+  rfl
+
+/-- A received segment that adds no receive positions, whose new receive
+state is the old one with a queue holding the same positions, keeps
+`RecvBufAt`: the octets RCV.NXT passed, the peer's octets and the accepted
+bytes stay. -/
+theorem recvBuf_without_new_positions {B : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {E : Type} (lwB : PoolProofs.Lawful iR iM)
+    {row : conn.Conn B E} {a : Agreed} {p : List Event} {x : Rx} {rs : ReceiveState} {dl : Nat}
+    (prior : receiveState a p = some rs)
+    (after : receiveState a (p ++ [.received x]) = some { rs with queued := x.d.queued })
+    (keepsQueue : ∀ y, y ∈ x.d.queued ↔ y ∈ rs.queued)
+    (nothing : receivePositions a p x = [])
+    (buffer : RecvBufAt lwB row a p dl) :
+    RecvBufAt lwB row a (p ++ [.received x]) dl := by
+  have counted : rcvdData a (p ++ [.received x]) = rcvdData a p := by
+    unfold rcvdData
+    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.map_append, List.sum_append]
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+    rw [prior, after]
+    have zero : (rs.next - rs.next).toNat = 0 := by
+      change (rs.next.toBitVec - rs.next.toBitVec).toNat = 0
+      simp
+    simp [zero]
+  obtain ⟨octets, accepted⟩ :=
+    receiveBytes_unchanged_without_positions a p x rs prior after keepsQueue nothing
+  have stream : peerOctets a (p ++ [.received x]) = peerOctets a p := by
+    unfold peerOctets
+    rw [octets]
+  obtain ⟨b1, b2, b3, b4⟩ := buffer
+  exact ⟨by rw [counted]; exact b1, by rw [counted]; exact b2, b3,
+    by rw [stream, accepted]; exact b4⟩
+
 /-- A processed arrival with no new receive positions retains the queued FIN
-and its backing data while RCV.NXT stays below every held position. -/
+and its backing data while RCV.NXT stays below every held position. The
+arrival's queue holds the row's held positions and the FIN's. -/
 theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -1975,7 +1796,7 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
-    (establishedRow : c.state = .Established)
+    (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (runs : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
@@ -1985,13 +1806,16 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     (accepted : x.taken = true) (noFin : x.seg.header.flags.fin = false)
     (noPositions : receivePositions inc.agreed inc.proto x = [])
     (nextRx : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (decision : x.d.queued = rs.queued) :
+    (decision : ∀ y, y ∈ x.d.queued ↔
+      y ∈ boardSeqs (boardOf (lwE.view c.early.rows) c.early.len) ∨
+        y = UInt32.ofNat c.recv_cold.early_fin.val) :
     ReceiveQueueOk inc.agreed inc.proto x ∧
     RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
-    needsAck inc.agreed inc.proto x = false := by
-  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
+    needsAck inc.agreed inc.proto x = false ∧
+    RecvBufAt lwB c inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length := by
+  have connected : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple establishedRow
+  have notSynSent : c.state ≠ .SynSent := by rcases establishedRow with e | e | e <;> rw [e] <;> intro h <;> cases h
   obtain ⟨old, state, next, done, oldMarker, peerFin, _, remainder, inQueue⟩ :=
     rowMatch.rcv_sync connected notSynSent
   rw [env.rcv] at state
@@ -2055,16 +1879,21 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     obtain ⟨front, back⟩ := receiveState_queuedInOrder inc.agreed inc.proto queueHistory rs env.rcv y member
     rw [marker]
     exact (Bool.and_eq_true _ _).mpr ⟨front, back _ marker⟩
+  have keepsQueue : ∀ y, y ∈ x.d.queued ↔ y ∈ rs.queued := by
+    intro y
+    rw [decision y, queued_iff_board_or_fin lwB lwE c inc.agreed inc.proto rs env.rcv pending
+      inQueue (rowMatch.recv_early_bytes connected notSynSent) y, marker, Option.some.injEq]
+    exact or_congr_right ⟨Eq.symm, Eq.symm⟩
   obtain ⟨queueOk, newState⟩ := receiveState_open_keeps_pending_fin inc.agreed inc.proto x rs
-    env.rcv pending accepted noFin noPositions gap eligible finAhead decision
+    env.rcv pending accepted noFin noPositions gap eligible finAhead keepsQueue
   have peerUnchanged : peerFinSeq inc.agreed (inc.proto ++ [.received x]) =
       peerFinSeq inc.agreed inc.proto := by
-    unfold peerFinSeq
-    rw [newState, env.rcv]
+    simp [peerFinSeq, newState, env.rcv]
   obtain ⟨ackWindows, remaining⟩ := sentAcks_advance inc.agreed inc.proto x c.recv.next.val c.recv.next.val
     c.recv.edge.val env.peer_syn nextRx (Nat.le_refl _) nextEdge env.wnd_le remainder
-  refine ⟨queueOk, ?_, ?_, ?_⟩
-  · refine ⟨rs, newState, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨queueOk, ?_, ?_, ?_, recvBuf_without_new_positions lwB env.rcv newState keepsQueue
+    noPositions (rowMatch.recv_buf_bytes connected notSynSent)⟩
+  · refine ⟨{ rs with queued := x.d.queued }, newState, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [finalRecv]; exact next
     · rw [finalRecv]; exact done
     · simp only [keptPeerFin, finalRecv, finalMarker]
@@ -2072,15 +1901,17 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
     · rw [peerUnchanged, finalRecv]; exact peerFin
     · rw [finalRecv]; exact ackWindows
     · rw [finalRecv]; exact remaining
-    · rw [finalEarly]; exact inQueue
+    · rw [finalEarly]
+      exact fun y member => inQueue y ((keepsQueue y).mp member)
   · obtain ⟨octets, acceptedBytesEq⟩ := receiveBytes_unchanged_without_positions inc.agreed inc.proto
-      x rs env.rcv newState noPositions
+      x rs env.rcv newState keepsQueue noPositions
     unfold RecvEarlyAt
     rw [finalRecv, finalBuffer, finalEarly, octets, acceptedBytesEq]
     exact rowMatch.recv_early_bytes connected notSynSent
   · rw [needsAck_of_receiveState _ _ _ env.rcv newState, accepted, Bool.true_and,
       ← TcpProtoSpec.SerialEquivalence.lt32_eq]
     unfold TcpProtoSpec.Before.lt32
+    try dsimp only
     have zero : (rs.next - rs.next).toNat = 0 := by
       change (rs.next.toBitVec - rs.next.toBitVec).toNat = 0
       simp
@@ -2132,7 +1963,9 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
     afterAck.send.una = ack ∧ reply = .None ∧ final.state = .Established ∧
     final.recv_buffer = c.recv_buffer ∧
     let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
-      (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) rs.queued sample
+      (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c)
+      (boardSeqs (boardOf (lwE.view c.early.rows) c.early.len) ++
+        [UInt32.ofNat c.recv_cold.early_fin.val]) sample
     ReceiveQueueOk inc.agreed inc.proto x ∧
     RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
@@ -2155,21 +1988,18 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
   obtain ⟨una, noReply, state, recv, buffer, early, marker⟩ :=
     advancing_ack_without_text lwB lwE env established native (segment.flags ▸ noRst) stamp checks
       (segment.flags ▸ noSyn) (segment.flags ▸ hasAck) go liftAck advancing sent pureAck atNext noText
-  let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
-    (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) rs.queued sample
-  have accepted : x.taken = true := by
-    have acceptedVerdict : x.d.verdict = .accept := verdict
-    unfold Rx.taken
-    rw [acceptedVerdict]
-    rfl
-  have noPositions : receivePositions inc.agreed inc.proto x = [] := by
-    have length : x.seg.segLen = 0 := by
-      change arv.segment.segLen = 0
-      simp [Segment.segLen, empty, noSyn, noFin]
-    simp [receivePositions, length]
+  obtain ⟨accepted, noPositions⟩ := empty_accept_taken (now := c.now.val) (bts := bts)
+    (ceHonored := ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c)
+    (queue := boardSeqs (boardOf (lwE.view c.early.rows) c.early.len) ++
+      [UInt32.ofNat c.recv_cold.early_fin.val]) (sample := sample)
+    (a := inc.agreed) (p := inc.proto) verdict empty noSyn noFin
+  obtain ⟨queueOk, sync, held, needs, -⟩ := retained_fin_queue_without_new_positions env rowMatch
+    (Or.inl established) history fresh kept runs recv buffer early marker accepted noFin noPositions rfl
+    (fun y => by
+      show y ∈ _ ++ [_] ↔ _
+      rw [List.mem_append, List.mem_singleton])
   exact ⟨sacks, sackLen, marked, afterAck, native, go, una, noReply, state, buffer,
-    retained_fin_queue_without_new_positions env rowMatch
-    established history fresh kept runs recv buffer early marker accepted noFin noPositions rfl rfl⟩
+    queueOk, sync, held, needs⟩
 
 #print axioms receive_from_completed_retained_fin
 #print axioms text_open_fin_from_queue

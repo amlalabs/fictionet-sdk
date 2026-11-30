@@ -1,5 +1,6 @@
 import RfcFormTcpCalls
 import TcpLayerCalls
+import TcpLayerTier1
 
 /-! # The TCP layer in the call form
 
@@ -1129,6 +1130,7 @@ private theorem offer_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     ∃ t', Tcp.offer mem s at' now = ok (none, { s with rows := t' }) ∧
       ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t' := by
   unfold Tcp.offer
+  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   obtain ⟨o, back, ho, hmut⟩ := hRows.1 s.rows at'
   rw [hmut, bind_ok]
   simp only [uncurry]
@@ -1140,7 +1142,8 @@ private theorem offer_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   | some row =>
     dsimp only
     obtain ⟨hst, howes, hwake⟩ := hcl.2 at' row hat ho
-    simp only [hwake, lt_irrefl, ↓reduceIte, bind_ok, uncurry_apply_pair, howes, Bool.false_eq_true]
+    simp only [TcpLayerTier1.offerWakeActive, hst, hwake, lt_irrefl, decide_false,
+      Bool.and_false, Bool.or_false, ↓reduceIte, bind_ok, uncurry_apply_pair, howes, Bool.false_eq_true]
     obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s.rows at' row back hmut row
     refine ⟨back (some row), rfl, ?_, ?_⟩
     · rw [hcnt', hcl.1]

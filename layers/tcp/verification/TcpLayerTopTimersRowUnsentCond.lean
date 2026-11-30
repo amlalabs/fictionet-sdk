@@ -1,5 +1,6 @@
 import TcpLayerTopTimersRowUnsent
 import TcpLayerTopTimersRowEmitInputs
+import TcpLayerTopRowReadsFrame
 
 /-! # `Layer.unsent` condition and `HostLinkMtuZero` producers (`TcpLayerTopTimersRowUnsentCond`)
 
@@ -1587,6 +1588,8 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
           · exact Or.inr hle
         · exact Or.inr (Or.inr h3)
       unacked_rto_armed := fun t0 _ => by rw [hclk_eq]; exact hCDue.unacked_rto_armed t0 hact_emit
+      unacked_retransmit_armed := fun _ hlt => by
+        rw [hclk_eq]; exact hCDue.unacked_retransmit_armed hact_emit hlt
       zwp_armed := fun b _ window buffer => by
         rw [hclk_eq]
         refine ⟨?_, ?_⟩
@@ -1607,11 +1610,13 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
       fin_queued_progress := fun _ queued => by
         rw [hclk_eq]
         rcases persist with kept | ⟨_, advanced⟩
-        · rw [kept]
+        · simp only [TcpLayerTopInv.QueuedOutputTimer, TcpLayerTopInv.QueuedTimerArmed]
+          rw [kept]
           exact hCDue.fin_queued_progress hact_emit queued
         · exact Or.inr (Or.inl (advanced.trans_le nextBounds.2))
       fin_queued_ready := fun _ => hCDue.fin_queued_ready hact_emit
       unsent_progress := fun _ connected notSyn queued allAcked => by
+        simp only [TcpLayerTopInv.QueuedOutputTimer, TcpLayerTopInv.QueuedTimerArmed]
         rw [hclk_eq, persist_of_no_progress (nextBounds.2.trans_eq (congrArg UScalar.val allAcked).symm)]
         exact hCDue.unsent_progress hact_emit connected notSyn queued allAcked
       pending_reset_tracked := hCDue.pending_reset_tracked }
@@ -1631,68 +1636,49 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
     h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
     fun f => ⟨(h.1.deferred_origin f).unheld_deferred, (h.1.deferred_origin f).flight_no_handoff,
-      (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).syn_prefix_sync,
+      (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).fin_acked_no_handoff,
+      (h.1.deferred_origin f).syn_prefix_sync,
       (h.1.deferred_origin f).idle_probe_sync⟩,
     h.1.una_since_far, h.1.flight_cover, h.1.resent_sync⟩,
-   { ka_off_probes := h.2.1.ka_off_probes
-     tw_probes_zero := h.2.1.tw_probes_zero
-     ecn_off_quiet := h.2.1.ecn_off_quiet
-     ecn_may_mark := h.2.1.ecn_may_mark
-     tw_no_handoff := h.2.1.tw_no_handoff
-     challenge_sync := h.2.1.challenge_sync
-     syn_sent := fun hss => { h.2.1.syn_sent hss with }
-     probe_sync := h.2.1.probe_sync
-     crossing_taken := h.2.1.crossing_taken
-     crossing_awaited := h.2.1.crossing_awaited
-     unsent_wnd := h.2.1.unsent_wnd
-     unsent_crossing := h.2.1.unsent_crossing
-     awaited_syns := h.2.1.awaited_syns
-     reopened_settled := h.2.1.reopened_settled
-     fin_ack_owed := h.2.1.fin_ack_owed
-     awaited_fresh := h.2.1.awaited_fresh
-     synrecv_max := h.2.1.synrecv_max
-     awaited_open := h.2.1.awaited_open
-     awaited_quiet := h.2.1.awaited_quiet
-     syn_unseen := h.2.1.syn_unseen
-     synack_head := h.2.1.synack_head
-     shift_off := h.2.1.shift_off
-     closing_no_text := h.2.1.closing_no_text
-     synack_ack := h.2.1.synack_ack
-     seat_reads := h.2.1.seat_reads
-     syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_kept h.2.1.syn_recv_fresh rfl rfl rfl rfl rfl
-     rto_armed := h.2.1.rto_armed
-     syn_recv_lost := fun st => by
-       obtain ⟨h1, h2⟩ := h.2.1.syn_recv_lost st
-       refine ⟨h1, fun hl => ?_⟩
-       rcases hl with hl | ⟨hnxt, hsa⟩
-       · exact h2 (Or.inl hl)
-       · have hlt := h1 hsa
-         dsimp only [unsentAfterSent, conn.Conn.send] at hnxt
-         cases hrec : after.incarnation.congestion.recovery with
-         | Timeout =>
-           rw [hrec] at hnxt
-           have := congrArg UScalar.val hnxt
-           change after.send.max.val = after.send.iss.val at this
-           omega
-         | None | Fast =>
-           rw [hrec] at hnxt
-           exact h2 (Or.inr ⟨hnxt, hsa⟩)
-     fw1_syn_cong := fun state una => by
-       obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
-       refine ⟨⟨base.mss_eq, base.not_fast, base.prev_loss_zero, base.iw_cap⟩, fun loss => ?_⟩
-       rcases loss with lost | ⟨next, synAck⟩
-       · exact small (.inl lost)
-       · dsimp only [unsentAfterSent, conn.Conn.send] at next
-         cases mode : after.incarnation.congestion.recovery with
-         | Timeout =>
-           rw [mode] at next
-           have maxEq : after.send.max.val = after.send.iss.val := congrArg UScalar.val next
-           have oldNext : after.send.next = after.send.iss :=
-             UScalar.eq_of_val_eq (by obtain ⟨lo, hi⟩ := nextBounds; omega)
-           exact small (.inr ⟨oldNext, synAck⟩)
-         | None | Fast =>
-           rw [mode] at next
-           exact small (.inr ⟨next, synAck⟩) },
+   -- `unsentAfterSent` moves only SND.NXT (and the persist timer) of the row.
+   TcpLayerTopRowReads.RowReads.frame h.2.1 [.sendNext] (by parts_same) [] (by xparts_same)
+     TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
+     TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by
+       reads_rest
+       case syn_recv_lost =>
+         intro st
+         obtain ⟨h1, h2⟩ := h.2.1.syn_recv_lost st
+         refine ⟨h1, fun hl => ?_⟩
+         rcases hl with hl | ⟨hnxt, hsa⟩
+         · exact h2 (Or.inl hl)
+         · have hlt := h1 hsa
+           dsimp only [unsentAfterSent, conn.Conn.send] at hnxt
+           cases hrec : after.incarnation.congestion.recovery with
+           | Timeout =>
+             rw [hrec] at hnxt
+             have := congrArg UScalar.val hnxt
+             change after.send.max.val = after.send.iss.val at this
+             omega
+           | None | Fast =>
+             rw [hrec] at hnxt
+             exact h2 (Or.inr ⟨hnxt, hsa⟩)
+       case fw1_syn_cong =>
+         intro state una
+         obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
+         refine ⟨⟨base.mss_eq, base.not_fast, base.prev_loss_zero, base.iw_cap⟩, fun loss => ?_⟩
+         rcases loss with lost | ⟨next, synAck⟩
+         · exact small (.inl lost)
+         · dsimp only [unsentAfterSent, conn.Conn.send] at next
+           cases mode : after.incarnation.congestion.recovery with
+           | Timeout =>
+             rw [mode] at next
+             have maxEq : after.send.max.val = after.send.iss.val := congrArg UScalar.val next
+             have oldNext : after.send.next = after.send.iss :=
+               UScalar.eq_of_val_eq (by obtain ⟨lo, hi⟩ := nextBounds; omega)
+             exact small (.inr ⟨oldNext, synAck⟩)
+           | None | Fast =>
+             rw [mode] at next
+             exact small (.inr ⟨next, synAck⟩)),
    ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
    ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist⟩⟩
 

@@ -91,7 +91,7 @@ def Settled (r : conn.Conn B E) (now : U64) : Prop :=
   ¬ (r.timers.ack.val ≤ now.val ∧ r.timers.ack.val < seq.FAR.val) ∧
   ((r.timers.persist.val ≤ now.val ∧ r.timers.persist.val < seq.FAR.val) →
     ¬ (r.send_buffer.len.val - (r.send.next.val - r.send.una.val) = 0 ∨
-       r.send.next ≠ r.send.una ∨ r.state = .SynSent ∨ r.state = .SynReceived)) ∧
+       r.send.max ≠ r.send.una ∨ r.state = .SynSent ∨ r.state = .SynReceived)) ∧
   r.timers.wake.val = min r.timers.retransmit.val
     (min r.timers.ack.val (min r.timers.time_wait.val
       (min r.timers.persist.val r.timers.idle.val)))
@@ -355,7 +355,7 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
     exact hcl k.symm
   · have p10' : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X :=
       fun h => (p10.2.2 h).2
-    rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', persist',
+    rcases miss with ⟨-, hwait⟩ | ⟨-, c', cb', rtt', mask, cwr, red, pls, ple, next', resend',
         retrans', -, -, -, hlo, -, -, -, hret, -, -, -, -, hrow, -⟩
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
@@ -363,8 +363,8 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
           rfl rfl rfl p1 p9 p10'
     · rcases ite_cases (fun R : conn.Conn B E => row2 = ({ R with
             incarnation.cold_mask := mask,
-            incarnation.resend := conn.Resend.No,
-            incarnation.timers := { R.timers with persist := persist', retransmit := retrans' },
+            incarnation.resend := resend',
+            incarnation.timers := { R.timers with persist := seq.FAR, retransmit := retrans' },
             incarnation.send := { R.send with next := next' },
             incarnation.congestion := c',
             incarnation.rtt := rtt',
@@ -462,7 +462,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
             obtain ⟨mask, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
               ({ owed row now with
                 incarnation.timers.retransmit := seq.FAR,
-                incarnation.ecn.timer_hold := false } : conn.Conn B E)
+                incarnation.ecn := TcpLayerTier1.releasedEcn (owed row now) } : conn.Conn B E)
             obtain rfl := TcpLayerArrive.ok_inj (hm.symm.trans h3)
             exact ⟨rfl, rfl, not_reached_of_far rfl, hut0, hfar0⟩
           | Deferred =>
@@ -472,7 +472,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
             split at h3
             · obtain ⟨o, n, r, u, f⟩ := rto_settles bR bM eR eM
                 ({ owed row now with
-                  incarnation.ecn.timer_hold := false,
+                  incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn (owed row now) deadline now,
                   incarnation.timers.retransmit := deadline,
                   incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX state h3 kept2
               exact ⟨o, n, r, u hut0, fun h => hfar0 (f h)⟩
@@ -1097,7 +1097,7 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
       rw [hcLnow, ← hnow1_t]; exact atT
     show (tcpHostForm config.receive_bytes key).clock (L ++ esT) now = t
     rw [clock_append_at hat, hcLnow]
-  obtain ⟨es, hrel', hat, htime⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
+  obtain ⟨es, hrel', hat, htime, -⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
     config key now b rel1b
     hR hRows hNb hDue hact hcs_eq hla0 (by rw [hs1b_clk]) (by rw [hcL1now]; exact hnow1_t)
     hb_eq haddr hnet hbytes
@@ -1383,7 +1383,7 @@ theorem closing_tick_closes_of_closed
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           { rowI with
             incarnation.timers.retransmit := seq.FAR,
-            incarnation.ecn.timer_hold := false }
+            incarnation.ecn := TcpLayerTier1.releasedEcn rowI }
         have sameRow2 := TcpLayerScoreboard.ok_inj (hrow2_spec.symm.trans hmask)
         have stEq : row2.state = rowI.state := by rw [sameRow2]
         exact False.elim (rowI_notClosed (stEq.symm.trans row2Closed))
@@ -1396,7 +1396,7 @@ theorem closing_tick_closes_of_closed
             rowI eff hfhI
         rw [hrel] at hrow2_spec
         let ready : conn.Conn Bf Rn := { rowI with
-          incarnation.ecn.timer_hold := false,
+          incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn rowI deadline eff,
           incarnation.timers.retransmit := deadline,
           incarnation.cold_mask := mask }
         have dueDead : deadline.val ≤ eff.val ∧ deadline.val < seq.FAR.val := by

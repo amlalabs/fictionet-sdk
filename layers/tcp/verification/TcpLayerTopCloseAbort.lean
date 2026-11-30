@@ -923,8 +923,8 @@ private theorem call_abort_tw_expired
     reopen_saved_sync := fun j r' c hact hftw => by
       obtain ⟨hji, ha0⟩ := hactBack j r' c hact
       have hnid := hne_nmId j r' hji
-      obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
+      obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody, hbodySeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ }
   have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
     constructor
     · exact {
@@ -961,8 +961,8 @@ private theorem call_abort_tw_expired
         owed_conn_replies := fun j r' c hact ho => hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho
         active_open_syn_due := fun j r' c hact hst hni =>
           (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
-        fin_queued_ready := fun j r' c hact h1 h2 h3 =>
-          hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3
+        fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
+          hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩
@@ -977,6 +977,11 @@ private theorem call_abort_tw_expired
           · exact Or.inl h0
           · exact Or.inr (Or.inl h0)
           · exact Or.inr (Or.inr (h0.clock_mono (by show s.clock.val ≤ now1.val; omega)))
+        unacked_retransmit_armed := fun j r' c hact hlt => by
+          rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h0 | h0 | h0
+          · exact Or.inl h0
+          · exact Or.inr (Or.inl (h0.clock_mono (by show s.clock.val ≤ now1.val; omega)))
+          · exact Or.inr (Or.inr h0)
         zwp_armed := fun j r' c b0 hact hpw hlen0 => by
           obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
           refine ⟨fun h0 => ?_, fun h0 => ?_⟩
@@ -1720,8 +1725,8 @@ private theorem call_abort_no_sends
     reopen_saved_sync := fun j r' c hact hftw => by
       obtain ⟨hji, ha0⟩ := hactBack j r' c hact
       have hnid := hne_nmId j r' hji
-      obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
+      obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody, hbodySeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+      exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ }
   have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
     constructor
     · exact {
@@ -1758,8 +1763,8 @@ private theorem call_abort_no_sends
         owed_conn_replies := fun j r' c hact ho => hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho
         active_open_syn_due := fun j r' c hact hst hni =>
           (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
-        fin_queued_ready := fun j r' c hact h1 h2 h3 =>
-          hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3
+        fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
+          hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩
@@ -1774,6 +1779,11 @@ private theorem call_abort_no_sends
           · exact Or.inl h
           · exact Or.inr (Or.inl h)
           · exact Or.inr (Or.inr (h.clock_mono (by show s.clock.val ≤ now1.val; omega)))
+        unacked_retransmit_armed := fun j r' c hact hlt => by
+          rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h0 | h0 | h0
+          · exact Or.inl h0
+          · exact Or.inr (Or.inl (h0.clock_mono (by show s.clock.val ≤ now1.val; omega)))
+          · exact Or.inr (Or.inr h0)
         zwp_armed := fun j r' c b0 hact hpw hlen0 => by
           obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
           refine ⟨fun h => ?_, fun h => ?_⟩
@@ -2069,7 +2079,7 @@ theorem call_abort_records
           have his_le : r.send.iss.val ≤ r.send.max.val := by
             have h1 := hwf4.2.1; have h2 := hwf4.2.2.1; have h3 := hwf4.2.2.2.1; omega
           have heq_im : r.send.max.val = r.send.iss.val := by omega
-          have hnosyn := hm.unsent_syn_no_syns hft heq_im
+          have hnosyn := (hm.unsent_syn_no_syns hft heq_im).1
           rw [hwv, sndState_init_of_ourSyns_nil inc.agreed inc.proto hnosyn]
           rfl
       -- Construct `tx` (with RFC 7323 Timestamps when negotiated) and `more` for `CallsEv.abortOwe`
@@ -2812,8 +2822,8 @@ theorem call_abort_records
         reopen_saved_sync := fun j r' c hact hftw => by
           obtain ⟨hji, ha0⟩ := hactBack j r' c hact
           have hnid := hne_nmId j r' hji
-          obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-          exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
+          obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody, hbodySeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+          exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ }
       have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
         constructor
         · -- `NotBeforeInv`
@@ -2852,8 +2862,8 @@ theorem call_abort_records
             owed_conn_replies := fun j r' c hact ho => hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho
             active_open_syn_due := fun j r' c hact hst hni =>
           (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
-            fin_queued_ready := fun j r' c hact h1 h2 h3 =>
-              hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3
+            fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
+              hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
             ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
               obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
               refine ⟨h1, h2, h3, ?_⟩
@@ -2868,6 +2878,11 @@ theorem call_abort_records
               · exact Or.inl h
               · exact Or.inr (Or.inl h)
               · exact Or.inr (Or.inr (h.clock_mono (by show s.clock.val ≤ now1.val; omega)))
+            unacked_retransmit_armed := fun j r' c hact hlt => by
+              rcases hdue.unacked_retransmit_armed j r' c (hactBack j r' c hact).2 hlt with h0 | h0 | h0
+              · exact Or.inl h0
+              · exact Or.inr (Or.inl (h0.clock_mono (by show s.clock.val ≤ now1.val; omega)))
+              · exact Or.inr (Or.inr h0)
             zwp_armed := fun j r' c b0 hact hpw hlen0 => by
               obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
               refine ⟨fun h => ?_, fun h => ?_⟩

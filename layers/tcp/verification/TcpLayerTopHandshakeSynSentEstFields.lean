@@ -53,11 +53,18 @@ theorem maxWnd_noProc (a : Agreed) :
       have hb : (r.d.action == .process) = false := beq_false_of_ne (noProc_snoc_received hnp)
       simp [sndStep, hb, ih']
     | sent t =>
+      -- no processed segment, so no peer SYN for our SYN to take a window from
+      have hps : peerSyn p = none := by
+        unfold peerSyn
+        rw [List.find?_eq_none]
+        intro r hr
+        have hnp' := TcpLayerTopHandshakeSynSentAgreedBase.noProc_append_left hnp r hr
+        simp [hnp']
       simp only [sndStep]
       split
       · exact ih'
       · split
-        · split <;> simp [ih']
+        · split <;> simp [ih', hps]
         · simp [ih']
     | _ => simp [sndStep, ih']
 
@@ -133,7 +140,7 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   intro _ _
   rw [sndState_synAckInc hs hnp hact hackf hack hackw]
   rw [show row.send = _ from hsend]
-  refine ⟨hs.iss, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨hs.iss, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · show (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val
     rw [hs.nxt, hmax, ofNat_succ]
   · show true = decide (c.send.iss.val < ack.val)
@@ -146,6 +153,8 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     simp only [Prod.mk.injEq] at hwnd'
     obtain ⟨rfl, rfl, rfl⟩ := hwnd'
     exact ⟨hseqw, rfl, hw⟩
+  · intro _ _ _ hn
+    cases hn
 
 /-- Nothing is outstanding on the ESTABLISHED row (`retrans_sync`). -/
 theorem synAck_retrans_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -1067,6 +1076,44 @@ theorem synAck_agreed_scaling_sync {lwB : PoolProofs.Lawful bR bM}
       | cons _ _ => rfl
     simp [TcpLayerTopHandshakeSynSentEstFacts.agreeWs, hne]
 
+/-- `agreed_sack_sync`: SACK is on exactly when the `<SYN,ACK>`, the one peer
+SYN, permits it (RFC 2018 section 2); every SYN of ours sent in SYN-SENT
+permitted it (`hours`, from `syn_sent_syns`). -/
+theorem synAck_agreed_sack_sync {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
+    {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
+    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
+      irs nxt ours smss cg' rtt' kact row)
+    (hnp : NoProc inc.proto) (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true)
+    (hsp : TcpSegmentRfc.isYes sack = x.seg.hasSackPermitted)
+    (hours : ∀ s ∈ ourSyns inc.proto, s.hasSackPermitted = true) :
+    Fld.agreed_sack_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+  simp only [Fld.holds, synAckInc_proto]
+  intro _ _ _
+  rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyn_snoc_syn hnp hact hsyn,
+    TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h)]
+  have hsack : row.agreed.sack = TcpLayerTopHandshakeSynSentEstFacts.sackOf sack := by
+    have keep : ∀ (a : conn.Agreed) (e : conn.Ecn) (f : U8),
+        (TcpLayerTopHandshakeSynSentEstRow.synAckAgreed a e f).sack = a.sack := by
+      intro a e f
+      unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
+      exact (apply_ite conn.Agreed.sack _ _ _).trans (ite_self _)
+    show row.incarnation.agreed.sack = _
+    rw [h.agreed]
+    exact (keep _ _ _).trans rfl
+  rw [hsack]
+  refine ⟨?_, fun _ hne => ?_⟩
+  · show _ ↔ x.seg.hasSackPermitted = true
+    rw [← hsp]
+    cases sack <;> simp [TcpLayerTopHandshakeSynSentEstFacts.sackOf, TcpSegmentRfc.isYes]
+  · obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hne
+    exact List.any_eq_true.mpr ⟨s, hs, hours s hs⟩
+
 /-- The effective send MSS `agree` sets is at most SendMSS capped by this
 end's MSS, less the Timestamps option when it is on (RFC 9293 section 3.7.1:
 Eff.snd.MSS = min(SendMSS + 20, MMS_S) - TCPhdrsize - IPoptionsize). -/
@@ -1564,7 +1611,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have hold := rowMatchesInc_field hm .ecn_sync
   have hsyns := rowMatchesInc_field hm .syn_sent_syns
   simp only [Fld.holds] at hold hsyns
-  obtain ⟨o1, -, -, o4, o5, o6, o7, -, o10, o11⟩ := hold hft
+  obtain ⟨o1, -, -, o4, o5, o6, o7, -, o10, o11, o12⟩ := hold hft
   have hecn : row.incarnation.ecn = c.incarnation.ecn := h.ecn
   have hon : ∀ t ∈ txs inc.proto, t.seg.isEcnSetup = true → x.seg.isEcnSetup = true →
       row.incarnation.agreed.ecn = .On := by
@@ -1605,7 +1652,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, synAckInc_entries]
   intro _
   refine ⟨fun he => ?_, fun he => ?_, fun he _ => ?_, ?_, fun hp => ?_, fun hco he => ?_,
-    fun hr => ?_, fun _ => ?_, ⟨fun hr => ?_, ?_⟩⟩
+    fun hr => ?_, fun _ => ?_, ⟨fun hr => ?_, ?_, ?_⟩⟩
   · rw [hect] at he
     have h1 := o1 he
     show row.incarnation.agreed.ecn = .On
@@ -1641,13 +1688,20 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     rw [hecn] at h2
     exact o6 h2 he
   · have hu : row.incarnation.send.una = ack := by simp [h.send]
-    have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
+    have hde : TcpLayerTier1.eceDataEnd row.incarnation.send =
+        TcpLayerTier1.eceDataEnd c.incarnation.send :=
+      TcpLayerTier1.eceDataEnd_congr (by simp [h.send]) (by simp [h.send])
     have hr' : row.incarnation.send.una.val < row.incarnation.ecn.reduced_until.val ∨
-        row.incarnation.send.max.val ≤ row.incarnation.ecn.reduced_until.val := hr
-    rw [hu, hmx, hecn] at hr'
+        (TcpLayerTier1.eceDataEnd row.incarnation.send).val ≤ row.incarnation.ecn.reduced_until.val := hr
+    rw [hu, hde, hecn] at hr'
     have hmax' : c.incarnation.send.max.val = c.incarnation.send.iss.val + 1 := hmax
     have hack' : ack.val = c.incarnation.send.iss.val + 1 := hack
-    have hru : c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by omega
+    have hle := TcpLayerTier1.eceDataEnd_le_max c.incarnation.send
+    have hru : (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤
+        c.incarnation.ecn.reduced_until.val := by
+      rcases hr' with h1 | h1
+      · omega
+      · exact h1
     rw [hred]
     exact o7 (Or.inr hru)
   · intro i x0 m0 hi hp _ _ _ cc hcc _ _
@@ -1670,13 +1724,20 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
         cases hre
   · -- the reduction window's offsets: the `<SYN,ACK>` records no reduction and sends nothing
     have hu : row.incarnation.send.una = ack := by simp [h.send]
-    have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
+    have hde : TcpLayerTier1.eceDataEnd row.incarnation.send =
+        TcpLayerTier1.eceDataEnd c.incarnation.send :=
+      TcpLayerTier1.eceDataEnd_congr (by simp [h.send]) (by simp [h.send])
     have hr' : row.incarnation.send.una.val < row.incarnation.ecn.reduced_until.val ∨
-        row.incarnation.send.max.val ≤ row.incarnation.ecn.reduced_until.val := hr
-    rw [hu, hmx, hecn] at hr'
+        (TcpLayerTier1.eceDataEnd row.incarnation.send).val ≤ row.incarnation.ecn.reduced_until.val := hr
+    rw [hu, hde, hecn] at hr'
     have hmax' : c.incarnation.send.max.val = c.incarnation.send.iss.val + 1 := hmax
     have hack' : ack.val = c.incarnation.send.iss.val + 1 := hack
-    have hru : c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by omega
+    have hle := TcpLayerTier1.eceDataEnd_le_max c.incarnation.send
+    have hru : (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤
+        c.incarnation.ecn.reduced_until.val := by
+      rcases hr' with h1 | h1
+      · omega
+      · exact h1
     obtain ⟨off, hl, -, h3⟩ := o10 (Or.inr hru)
     have hlro : lastReductionOffset a'
         (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) = some off := by
@@ -1689,11 +1750,28 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       rw [TcpLayerTopHandshakeEstRxTrace.sentNew_estBurst,
         ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
     exact ⟨off, hlro, fun _ => Or.inl (by rw [hsn]; exact h3 hru), fun _ => by rw [hsn]; exact h3 hru⟩
-  · -- `reduced_until` stays at most SND.MAX
+  · -- The SYN acknowledgment preserves the reduction ceiling.
     have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
-    show row.incarnation.ecn.reduced_until.val ≤ row.incarnation.send.max.val
-    rw [hmx, hecn]
+    have hiss : row.send.iss = c.send.iss := by simp [h.send]
+    change row.incarnation.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row.send
+    rw [TcpLayerTier1.ecnReductionCeiling_congr hiss hmx, hecn]
     exact o11
+  · -- the marker's cover: the `<SYN,ACK>` records no reduction, sends nothing and keeps the
+    -- data end, ISS and `reduced_until`; the old row was SYN-SENT, so the old guard holds
+    have hde : TcpLayerTier1.eceDataEnd row.incarnation.send =
+        TcpLayerTier1.eceDataEnd c.incarnation.send :=
+      TcpLayerTier1.eceDataEnd_congr (by simp [h.send]) (by simp [h.send])
+    have hiss : row.incarnation.send.iss = c.incarnation.send.iss := by simp [h.send]
+    intro _ off hoff
+    rw [lastReductionOffset_estBurst a' _ x m rtt cg urg hcn,
+      ← TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA inc.agreed a' hnp'] at hoff
+    rw [TcpLayerTopHandshakeEstRxTrace.sentNew_estBurst,
+      ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
+    have hcov := o12 (Or.inr hst) off hoff
+    show off + (max (TcpLayerTier1.eceDataEnd row.incarnation.send).val
+      (row.incarnation.send.iss.val + 1) - row.incarnation.ecn.reduced_until.val) ≤ _
+    rw [hde, hiss, hecn]
+    exact hcov
 
 
 /-- `rto_sync` after the `<SYN,ACK>`, with the estimator containment carried
@@ -1864,6 +1942,7 @@ end TcpLayerTopHandshakeSynSentEstFields
 #print axioms TcpLayerTopHandshakeSynSentEstFields.sentAcks_synAck
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_no_pending_obl
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_agreed_scaling_sync
+#print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_agreed_sack_sync
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_agreed_sync
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_alive_sync
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_karn_off

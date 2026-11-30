@@ -113,6 +113,8 @@ theorem rmi_reports {Bf Rn : Type}
   syn_recv_not_resumed := h.syn_recv_not_resumed
   syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
   agreed_scaling_sync := h.agreed_scaling_sync
+  agreed_sack_sync := h.agreed_sack_sync
+  repair_sack_sync := h.repair_sack_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
   fin_called_iff := h.fin_called_iff
@@ -133,6 +135,7 @@ theorem rmi_reports {Bf Rn : Type}
     have _ := hen
     exact h.settings_sync
   cong_sync := h.cong_sync
+  cubic_sync := h.cubic_sync
   ecn_sync := h.ecn_sync
   owed_sync := h.owed_sync
   receive_mss_ok := h.receive_mss_ok
@@ -445,6 +448,11 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           · exact Or.inl h2
           · exact Or.inr (Or.inl h2)
           · exact Or.inr (Or.inr (h2.clock_mono hnow))
+        unacked_retransmit_armed := fun i r inc ha hlt => by
+          rcases hdue.unacked_retransmit_armed i r inc ((hactIff i r inc).mp ha) hlt with h2 | h2 | h2
+          · exact Or.inl h2
+          · exact Or.inr (Or.inl (h2.clock_mono hnow))
+          · exact Or.inr (Or.inr h2)
         zwp_armed := fun i r inc b ha hpw hbuf => by
           obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ((hactIff i r inc).mp ha) hpw hbuf
           refine ⟨fun he => ?_, fun he => ?_⟩
@@ -861,6 +869,16 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact Or.inl h2
           · exact Or.inr (Or.inl h2)
           · exact Or.inr (Or.inr (h2.clock_mono hnow))
+        unacked_retransmit_armed := fun j r' inc ha hlt => by
+          have h0 : r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s.clock ∨
+              r'.state = .Listen := by
+            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+            · subst j; subst r'; exact hdue.unacked_retransmit_armed i r inc ha0 hlt
+            · exact hdue.unacked_retransmit_armed j r' inc ha0 hlt
+          rcases h0 with h2 | h2 | h2
+          · exact Or.inl h2
+          · exact Or.inr (Or.inl (h2.clock_mono hnow))
+          · exact Or.inr (Or.inr h2)
         zwp_armed := fun j r' inc b ha hpw hbuf => by
           have h0 :
               (r'.send.una = r'.send.next →
@@ -883,14 +901,13 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (h.clock_mono hnow))
-        fin_queued_ready := fun j r' inc ha h1 h2 h3 => by
+        fin_queued_ready := fun j r' inc ha h1 h2 h3 hfree => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3
-          · exact hdue.fin_queued_ready j r' inc ha0 h1 h2 h3
+          · subst j; subst r'; exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3 hfree
+          · exact hdue.fin_queued_ready j r' inc ha0 h1 h2 h3 hfree
         fin_queued_progress := fun j r' inc ha hf => by
           have h0 : RowReadyOrDeferred r' ∨ r'.send.una.val < r'.send.max.val ∨
-              r'.timers.persist ≠ seq.FAR ∨
-              seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val := by
+              TcpLayerTopInv.QueuedOutputTimer r' s.clock := by
             rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
             · subst j; subst r'; exact hdue.fin_queued_progress i r inc ha0 hf
             · exact hdue.fin_queued_progress j r' inc ha0 hf
@@ -900,8 +917,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact Or.inr (Or.inr (Or.inl h))
           · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _))))
         unsent_progress := fun j r' inc ha hft hne hbuf huna => by
-          have h0 : RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
-              seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val := by
+          have h0 : RowReadyOrDeferred r' ∨ TcpLayerTopInv.QueuedOutputTimer r' s.clock := by
             rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
             · subst j; subst r'; exact hdue.unsent_progress i r inc ha0 hft hne hbuf huna
             · exact hdue.unsent_progress j r' inc ha0 hft hne hbuf huna

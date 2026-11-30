@@ -8,6 +8,7 @@ import TcpLayerTopTimersTickRtoRmiLog
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopTimersTickRecordInputs
 import TcpLayerTopDataGeneralEnv
+import TcpLayerTopRowReadsFrame
 
 /-! # Phase 4 (`TcpLayerTopTimersIdleRestart`): idle-restart (`PLAN_AGAIN`) receipt & audit
 
@@ -34,7 +35,7 @@ shrinks `cwnd` to `initialWindow mss`.
    - `ValidTraceUntimed`, `EndpointTraceUntimed`, `NoPendingEndpointObligations`, and `Inc.Ok`
      when appending the record.
    - `HostReads` via `hostReads_append_tick_reopens`.
-   - `RowMatchesInc` via `TcpLayerTopFrame.rowMatchesInc_frame` (`changed := [.congestion]`),
+   - `RowMatchesInc` via `TcpLayerTopFrame.rowMatchesInc_frame` (`changed := [.congestion, .cubic]`),
      preserving `rowAvoidanceHistory` (`avoidance_sum_snoc_zero`) and `rowRepairHistory` (a restart
      after a repair ends its claim, as a loss or a timeout does).
    - `SlotInv`, `TcpTopRel`, `RowsInv`, `NotBeforeInv`, `DueInv`, `At`, `OnTime`
@@ -230,18 +231,17 @@ private theorem plan_new_zero_of_empty {B E : Type}
     intro r0 counted htx
     unfold output.Conn.plan_new_tx at htx
     split at htx
-    · unfold output.Conn.plan_ecn_hold at htx
-      obtain ⟨mss, _, htx⟩ := bind_ok_inv htx
-      obtain ⟨ts_room, _, htx⟩ := bind_ok_inv htx
-      obtain ⟨retx_room, _, htx⟩ := bind_ok_inv htx
+    · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
       simp only [hf0, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htx
       obtain ⟨b, _, htx⟩ := bind_ok_inv htx
       split at htx
       · obtain ⟨_, _, htx⟩ := bind_ok_inv htx
         have heq := output.Planned.Segment.inj (ok_inj htx)
         rw [← heq]
-      · obtain ⟨b1, _, htx⟩ := bind_ok_inv htx
-        obtain ⟨b2, _, htx⟩ := bind_ok_inv htx
+      · obtain ⟨b2, _, htx⟩ := bind_ok_inv htx
         split at htx
         · obtain ⟨_, _, htx⟩ := bind_ok_inv htx
           have heq := output.Planned.Segment.inj (ok_inj htx)
@@ -440,12 +440,25 @@ private theorem plan_open_zero_of_empty {B E : Type}
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at ho
             unfold output.Conn.plan_first at ho
+            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨u0, hu0, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            split at ho
+            · rename_i hc
+              exfalso
+              obtain ⟨u1, hu1, hu1v⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
+              have hu0' : conn.Conn.unsent bR bM eR eM row = ok u0 := hu0
+              rw [hu1] at hu0'
+              obtain rfl := ok_inj hu0'
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+              have hupos : 0 < u1.val := hc.1.2
+              have hlen0 : row.send_buffer.len.val = 0 := by rw [hempty]; rfl
+              omega
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨hs, he⟩, _, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨start, avail⟩, hav, ho⟩ := bind_ok_inv ho
             have hav0 : avail = 0#u64 := by
-              dsimp only at hav
               split at hav
               · simp only [lift, bind_ok, hcast] at hav
                 obtain ⟨i2, _, hav⟩ := bind_ok_inv hav
@@ -794,7 +807,9 @@ theorem cubicCaBounds_ge_of_open_ack_tail {M : Type} (a : Agreed) (tr : List (En
       match congestionNow pe.1 with
       | some pc => if c.cwnd < pc.cwnd then (0, 0) else b
       | none => (0, 0)
-    | .timerExpired _ => if (earliestOutstanding a (proj pe.1)).isSome = true then (0, 0) else b
+    | .timerExpired _ =>
+      if ((earliestOutstanding a (proj pe.1)).isSome && !zeroWindowRegime a (proj pe.1)) = true
+      then (0, 0) else b
     | _ => b
   have hfold_tail : ∀ (xs : List (List (Entry M) × Entry M)) (b : Nat × Nat),
       (∀ pe ∈ xs, pe.2.isCongestion = false ∧
@@ -840,7 +855,9 @@ theorem cubicCaBounds_ge_of_open_ack_tail {M : Type} (a : Agreed) (tr : List (En
           match congestionNow pe.1 with
           | some pc => if c.cwnd < pc.cwnd then (0, 0) else b
           | none => (0, 0)
-        | .timerExpired _ => if (earliestOutstanding a (proj pe.1)).isSome then (0, 0) else b
+        | .timerExpired _ =>
+          if (earliestOutstanding a (proj pe.1)).isSome && !zeroWindowRegime a (proj pe.1) then (0, 0)
+          else b
         | _ => b) = stepFn := by
     funext b pe
     rcases pe with ⟨p, e⟩
@@ -881,6 +898,8 @@ private structure IdleRestartFullFrame {B E : Type} (row restarted : conn.Conn B
   duplicate_acks : restarted.incarnation.congestion.duplicate_acks = row.incarnation.congestion.duplicate_acks
   repair : restarted.incarnation.congestion.repair = row.incarnation.congestion.repair
   round_end : restarted.incarnation.congestion.round_end = row.incarnation.congestion.round_end
+  active_epoch : restarted.cc.cubic.epoch_active = true →
+    row.cc.cubic.epoch_active = true ∧ row.settings.algorithm = .Reno
 
 private theorem IdleRestartFullFrame.state {B E : Type} {r1 r2 : conn.Conn B E}
     (h : IdleRestartFullFrame r1 r2) : r2.state = r1.state := by rw [h.eq]
@@ -1000,7 +1019,7 @@ private theorem restart_after_idle_full_frame {B E : Type}
         simp only [hgt, ↓reduceIte] at hlt ⊢
         omega
       · omega
-    exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre⟩
+    exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre, fun active => ⟨active, halg⟩⟩
   | Cubic =>
     obtain ⟨c2', cb2', hc2', hcwnd, hss, hmss, hrec, hrv, hda, hrp, hre⟩ :=
       TcpLayerTopTimersEmitSent.cubic_idle_restart_spec row.incarnation.congestion row.incarnation.cc.cubic
@@ -1016,7 +1035,17 @@ private theorem restart_after_idle_full_frame {B E : Type}
         simp only [hgt, ↓reduceIte] at hlt ⊢
         omega
       · omega
-    exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre⟩
+    have stopped : cb2'.epoch_active = false := by
+      unfold congestion.cubic_idle_restart at hc2'
+      split at hc2'
+      · obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
+        obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
+        rw [← (Prod.mk.inj (ok_inj hc2')).2]
+      · have before := (Prod.mk.inj (ok_inj hc2')).1
+        exact ((Nat.ne_of_lt hlt) (congrArg (fun c : congestion.Congestion => c.cwnd.val) before.symm)).elim
+    exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre, fun active => by
+      rw [stopped] at active
+      cases active⟩
 
 /-- The restart after idle lowers cwnd only after a gap longer than the RTO (RFC 5681
 section 4.1): both `congestion::idle_restart` and `cubic_idle_restart` lower cwnd only when
@@ -2247,7 +2276,28 @@ private theorem sentOnce_snoc_idleRestart (a : Agreed) (tr : List (Entry Msg))
     rw [← hproj l hl_le]
     exact hout l hl1 hl2
 
-private def idleRestartChangedParts : List Part := [.congestion]
+private def idleRestartChangedParts : List Part := [.congestion, .cubic]
+
+/-- An idle restart keeps every part of the row but the congestion and CUBIC state. -/
+private theorem idleRestart_unchanged {B E : Type} {row restarted : conn.Conn B E}
+    (hframe : IdleRestartFullFrame row restarted) :
+    ∀ p, p ∉ idleRestartChangedParts → p.Same row restarted := by
+  intro p hp
+  cases p
+  case congestion => exact absurd (by decide : Part.congestion ∈ idleRestartChangedParts) hp
+  case cubic => exact absurd (by decide : Part.cubic ∈ idleRestartChangedParts) hp
+  case repair => exact hframe.repair
+  all_goals
+    dsimp only [Part.Same]
+    try rw [hframe.eq]
+    repeat (first | exact rfl | apply And.intro)
+
+/-- An idle restart keeps every row field `RowReads` reads outside `Part`. -/
+private theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
+    (hframe : IdleRestartFullFrame row restarted) :
+    ∀ p, p ∉ ([] : List TcpLayerTopRowReads.XPart) → p.Same row restarted := by
+  intro p _
+  cases p <;> (dsimp only [TcpLayerTopRowReads.XPart.Same]; rw [hframe.eq])
 
 private def idleRestartKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
@@ -2405,7 +2455,10 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       rw [rtoAtReaction_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv hilt]
       exact h2
     · rw [hlro, hsn_s]
-      exact ⟨e9, e10⟩
+      exact ⟨e9, e10.1, fun g off hoff => by
+        rw [hlro] at hoff
+        rw [hsn_s]
+        exact e10.2 g off hoff⟩
   case karnF =>
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
     dsimp only [Fld.holds] at h ⊢
@@ -2479,14 +2532,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row restarted now mssBound hrun
-  have unchanged : ∀ p, p ∉ idleRestartChangedParts → p.Same row restarted := by
-    intro p hp
-    cases p
-    case congestion => exact absurd (by decide : Part.congestion ∈ idleRestartChangedParts) hp
-    all_goals
-      dsimp only [Part.Same]
-      try rw [hframe.eq]
-      repeat (first | exact rfl | apply And.intro)
+  have unchanged := idleRestart_unchanged hframe
   have kept := idleRestart_log_kept nm l inc now.val cv hstarted hno'
   have bounds := rowBounds_of_rowsInv hRows hslot
   refine rowMatchesInc_frame hrm bounds idleRestartChangedParts unchanged idleRestartKept kept ?_
@@ -2496,6 +2542,12 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     rw [unchanged .state (by decide)] at hlisten
     rw [hlisten] at four
     exact absurd four (by simp [HasFourTuple])
+  case cubic_sync =>
+    intro _ _ active
+    obtain ⟨previous, reno⟩ := hframe.active_epoch active
+    have cubic := (hrm.cubic_sync four noTw previous).2.1
+    rw [reno] at cubic
+    cases cubic
   case cong_sync =>
     intro _ hest'
     have hent : entries inc'.log = entries inc.log ++ [eIdle] := by
@@ -2827,6 +2879,11 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
         rw [hagr', hproto'] at heo
         simpa only [hframe.send, RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.timers,
           hframe.rtt, RtoProgressClock, hframe.ecn] using hold.unacked_rto_armed inc t0 ha_old heo
+      unacked_retransmit_armed := fun inc0 ha hlt => by
+        obtain ⟨rfl, ha_old⟩ := hback inc0 ha
+        simpa only [hframe.send, hframe.timers, hframe.rtt, RtoProgressClock, hframe.ecn,
+          RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.state] using
+          hold.unacked_retransmit_armed inc ha_old (by rw [← hframe.send]; exact hlt)
       zwp_armed := fun inc0 b ha hpaw hlen => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         rw [hagr', hproto'] at hpaw
@@ -2835,18 +2892,21 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
           hold.zwp_armed inc b ha_old hpaw (by rw [← hframe.send_buffer]; exact hlen)
       fin_queued_progress := fun inc0 ha hfin => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.send,
-          hframe.timers, hframe.rtt] using
+        simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,
+          TcpLayerTopInv.QueuedTimerArmed, hframe.owes, hframe.cold_mask, hframe.send,
+          hframe.timers, hframe.rtt, hframe.ecn] using
           hold.fin_queued_progress inc ha_old (by rw [← hframe.send]; exact hfin)
-      fin_queued_ready := fun inc0 ha hfin huna hlen => by
+      fin_queued_ready := fun inc0 ha hfin huna hlen hfree => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask] using
           hold.fin_queued_ready inc ha_old (by rw [← hframe.send]; exact hfin)
             (by rw [← hframe.send]; exact huna) (by rw [← hframe.send_buffer]; exact hlen)
+            (by rw [hframe.eq] at hfree; exact hfree)
       unsent_progress := fun inc0 ha hft hns hlen huna => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
-        simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask, hframe.timers,
-          hframe.rtt] using hold.unsent_progress inc ha_old
+        simpa only [RowReadyOrDeferred, TcpLayerTopInv.QueuedOutputTimer,
+          TcpLayerTopInv.QueuedTimerArmed, hframe.owes, hframe.cold_mask, hframe.timers,
+          hframe.rtt, hframe.ecn] using hold.unsent_progress inc ha_old
             (by rw [← hframe.state]; exact hft) (by rw [← hframe.state]; exact hns)
             (by rw [← hframe.send_buffer]; exact hlen) (by rw [← hframe.send]; exact huna)
       pending_reset_tracked := fun hnr => by
@@ -3254,53 +3314,43 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.state]; exact id) hframe.send (by rw [hframe.send_cold]) hagr'
             ⟨_, hent'⟩)
           (by rw [hframe.send_cold]),
-        TcpLayerTopRowReads.RowReads.of_same hOldRec.2.1 hframe.state hframe.keep_alive_ms
-          hframe.probes_unanswered (by rw [hframe.agreed]) (by rw [hframe.ecn])
-          (by rw [hframe.retrans]) (by rw [hframe.now]) hframe.challenge hagr'
-          [.idleRestart s.clock.val cv] hent'
-          (TcpLayerTopRowReads.ecnMayMarkReady_of_same hframe.state (congrArg (·.iss) hframe.send) (congrArg (·.max) hframe.send))
-          (by rw [hproto']; exact id)
-          (fun _ hs_ss => by rw [hframe.state] at hs_ss; exact (noSs hs_ss).elim)
-          (fun hp hft => by
-            rw [hproto', hagr']
-            simpa only [hframe.state, hframe.retrans, hframe.probe_answered] using hp (by rw [← hframe.state]; exact hft))
-          (fun h => TcpLayerTopRowReads.crossingTaken_of_same h hframe.state
-            (by rw [hframe.eq]) (by rw [hproto']) (by rw [hproto']; exact id))
-          (fun h => TcpLayerTopRowReads.crossingAwaited_of_same h hframe.state
-            (by rw [hframe.eq]) (by rw [hproto']) (by rw [hproto']; exact id))
-          (fun _ => (TcpLayerTopRowReads.unsent_of_not (Or.inl (by rw [hframe.state]; exact noSr))).1)
-          (fun _ => (TcpLayerTopRowReads.unsent_of_not (Or.inl (by rw [hframe.state]; exact noSr))).2)
-          (fun _ => TcpLayerTopRowReads.awaitedSyns_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.reopenedSettled_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun old => TcpLayerTopRowReads.finAckOwed_of_same old hframe.state
-            (by rw [hframe.recv]) (by rw [hframe.timers]) (fun owed => by rw [hframe.eq]; exact owed))
-          (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u hframe.state (by rw [hframe.send])
-            (by rw [hframe.send]) (by rw [hframe.retrans]))
-          (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hagr' hproto')
-          (fun old => TcpLayerTopRowReads.shiftOff_of_same old hframe.state (by rw [hframe.agreed])
-            (by rw [hframe.agreed]))
-          (fun old => TcpLayerTopRowReads.closingNoText_of_same old hframe.state
-            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.send_buffer]))
-          (fun old => TcpLayerTopRowReads.synAckAck_of_same old hframe.state hagr' hproto'
-            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq]) (by rw [hframe.send]))
-          (fun old => TcpLayerTopRowReads.seatReads_of_same old hframe.state
-            (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.ecn]) (by rw [hframe.eq])
-            (by rw [hframe.retrans]))
-          (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
-          (fun old => TcpLayerTopRowReads.rtoArmed_of_frame old hframe.state hframe.send
-            hframe.ecn hframe.timers hframe.rtt (by rw [hframe.now]))
-          (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by rw [hframe.state]; exact noSr))
+        (by
+          -- An idle restart changes only the congestion state and appends a quiet entry.
+          refine TcpLayerTopRowReads.RowReads.frame hOldRec.2.1 idleRestartChangedParts
+            (idleRestart_unchanged hframe) [] (idleRestart_xsame hframe)
+            TcpLayerTopRowReads.RObs.all
+            (TcpLayerTopRowReads.RObs.kept_of_quiet hagr' _ hent' hproto'
+              (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
+            TcpLayerTopRowReads.syncedStates
+            (by
+              rw [hframe.state]
+              exact TcpLayerTopRowReads.mem_syncedStates_of_four four noTw noSr noSs) ?_
+          reads_rest
           -- RFC 5681 section 4.1: the restart window is below the window before it
-          (fun old => TcpLayerTopRowReads.fw1SynCong_of_cut old hframe.state (by rw [hframe.send])
-            (by rw [hframe.send]) hframe.mss (by rw [hframe.agreed]) hframe.recovery
-            (by rw [hframe.send_cold]) (by rw [hframe.send]) (Nat.le_of_lt hframe.cwnd_lt)
-            (fun h => Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt)
-              (Nat.le_trans h (Nat.le_of_eq (congrArg UScalar.val hframe.mss.symm))))
-            (by rw [hproto']) (by rw [hproto'])),
+          case fw1_syn_cong =>
+              exact TcpLayerTopRowReads.fw1SynCong_of_cut hOldRec.2.1.fw1_syn_cong hframe.state (by rw [hframe.send])
+                (by rw [hframe.send]) hframe.mss (by rw [hframe.agreed]) hframe.recovery
+                (by rw [hframe.send_cold]) (by rw [hframe.send]) (Nat.le_of_lt hframe.cwnd_lt)
+                (fun h => Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt)
+                  (Nat.le_trans h (Nat.le_of_eq (congrArg UScalar.val hframe.mss.symm))))
+                (by rw [hproto']) (by rw [hproto'])
+          case fast_recover_lt_ru =>
+              exact TcpLayerTopRowReads.fastRecoverLtRu_of_kept hOldRec.2.1.fast_recover_lt_ru
+                hframe.state (by rw [hframe.agreed]) hframe.recovery hframe.recover
+                (by rw [hframe.ecn])
+          case fast_una_le =>
+              exact TcpLayerTopRowReads.fastUnaLe_of_kept hOldRec.2.1.fast_una_le hframe.state
+                hframe.recovery hframe.recover (by rw [hframe.send])
+          case cwnd_le_largest =>
+              exact TcpLayerTopRowReads.cwndLeLargest_of_lower hOldRec.2.1.cwnd_le_largest
+                hframe.state (Nat.le_of_lt hframe.cwnd_lt) hframe.ssthresh
+          case mss_pos =>
+              exact TcpLayerTopRowReads.mssPos_of_kept hOldRec.2.1.mss_pos
+                (fun h => hframe.state ▸ h) hframe.mss
+          case iss_guard =>
+              exact TcpLayerTopRowReads.issGuard_of_restart hOldRec.2.1.iss_guard hOldRec.2.1.mss_pos
+                hframe.state (by rw [hframe.send]) (by rw [hframe.ecn]) (by rw [hframe.ecn]) hframe.mss
+                (Or.inr hframe.cwnd_iw)),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])

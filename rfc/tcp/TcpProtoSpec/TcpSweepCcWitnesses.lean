@@ -7,11 +7,12 @@ One section per rule the 2026-11-26 congestion-control sweep changed. Each
 negative witness is a log the RFC forbids and the rule now rejects; each
 positive witness is the nearest log the RFC allows, which the rule accepts.
 
-* RFC 9438 §§4.2-4.5, RFC 5681 §3.1: CUBIC congestion avoidance grows cwnd
-  by at most one SMSS per new ACK and stays within RFC 9438's own growth
-  (half an SMSS per ACK, or `W_est` with α_cubic up to 3), summed from the log
-  (`CongestionStepOk`, `cubicCaBounds`); a cwnd kept in whole segments is
-  accepted (cold audit row 6).
+* RFC 9438 §§4.2-4.5, RFC 5681 §3.1: CUBIC congestion avoidance stays
+  within RFC 9438's own growth (half an SMSS per ACK, or `W_est` with
+  α_cubic up to 3), summed from the log (`CongestionStepOk`,
+  `cubicCaBounds`); outside the `W_est` bound (the Reno-friendly region of
+  §4.3) one ACK raises cwnd by at most one SMSS; a cwnd kept in whole
+  segments is accepted (cold audit row 6).
 * RFC 3168 §§5, 6.1.2: only a reaction to a congestion signal makes a window
   "reduced"; a voluntary cut does not excuse the ECN-Echo response
   (`lastReductionOffset`, `congestionSignal`, `EcnResponseOk`).
@@ -112,12 +113,14 @@ theorem rfc9438_4_4_unbounded_jump_rejected :
     ¬ CongestionStepOk cubicAgreed oneSegment (some cubicStart) { cubicStart with cwnd := 1000000 } := by
   cubic_one
 
-/-- RFC 5681 §3.1, congestion avoidance: "MUST NOT increment cwnd by more
-than SMSS bytes". After a three-segment ACK `W_est` may reach 25, but one
-ACK raises cwnd by at most one SMSS: 20 is accepted, 21 rejected. -/
-theorem rfc5681_3_1_cubic_one_smss_per_ack :
-    CongestionStepOk cubicAgreed threeSegments (some cubicStart) { cubicStart with cwnd := 20 } ∧
-    ¬ CongestionStepOk cubicAgreed threeSegments (some cubicStart) { cubicStart with cwnd := 21 } := by
+/-- RFC 9438 §4.3: in the Reno-friendly region "_cwnd_ SHOULD be set to
+_W_est_ at each reception of a new ACK", a step that may exceed one SMSS.
+After a three-segment ACK `W_est` may reach 25, so cwnd 25 is accepted
+(more than one SMSS above 16), and 26, beyond the `W_est` bound, is
+rejected. -/
+theorem rfc9438_4_3_reno_friendly_west :
+    CongestionStepOk cubicAgreed threeSegments (some cubicStart) { cubicStart with cwnd := 25 } ∧
+    ¬ CongestionStepOk cubicAgreed threeSegments (some cubicStart) { cubicStart with cwnd := 26 } := by
   exact ⟨by cubic_three, by cubic_three⟩
 
 /-- RFC 9438 §4.10: "When _cwnd_ is no more than _ssthresh_, CUBIC MUST employ

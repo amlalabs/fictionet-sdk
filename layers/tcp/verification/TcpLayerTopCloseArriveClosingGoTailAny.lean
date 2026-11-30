@@ -13,8 +13,8 @@ module reads the two other cases from the same translated steps:
   TIME-WAIT state. Restart the 2 MSL time-wait timeout."): `arrive_fin` re-enters TIME-WAIT at
   the row's clock.
 
-* `aogw_go_tail_shape`: `TcpLayerTopCloseArriveClosingGoStep.aogw_go_tail_keep` with the final
-  row exact (the text stage's row but for the ACK owed and `owes`).
+* `TcpLayerTopDataGeneralGo.aogw_go_tail_shape` (in `TcpLayerTopDataGeneralOpenBranch`, below
+  the ESTABLISHED slice that also reads it): the final row exact.
 * `pre_text_shape_any`: `TcpLayerTopCloseArriveClosingGoTail.pre_text_shape` for any receive test
   result.
 * `arrive_text_closing_any`: `TcpLayerTopCloseArriveClosingGoTail.arrive_text_closing` with a FIN
@@ -30,7 +30,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralOpenBranch
-open TcpLayerTopDataGeneralGo (tailEcn ecnB tailOwes IdleClauses IdleView heard_on_clauses)
+open TcpLayerTopDataGeneralGo (tailEcn ecnB tailOwes IdleClauses IdleView heard_on_clauses aogw_go_tail_shape)
 
 set_option autoImplicit false
 
@@ -38,300 +38,6 @@ namespace TcpLayerTopCloseArriveClosingGoTailAny
 
 open TcpLayerArrive (ok_inj bind_ok_inv has_rst has_syn has_ack has_urg has_cwr paws_rejects_eq)
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
-
-private theorem stamps_match_eq {B E : Type} (c : conn.Conn B E) (s : conn.Stamps) (b : Bool)
-    (h : (match c.agreed.stamps with
-          | conn.Stamps.Off => (ok (conn.Stamps.Off, false) : Result (conn.Stamps × Bool))
-          | conn.Stamps.On => ok (conn.Stamps.On, true)) = ok (s, b)) :
-    s = c.agreed.stamps ∧ b = (match c.agreed.stamps with | .On => true | .Off => false) := by
-  cases hst : c.agreed.stamps <;> simp only [hst] at h <;>
-    (have e := Prod.mk.inj (ok_inj h); exact ⟨e.1.symm, by simp [e.2]⟩)
-
-private theorem ecn_match_eq {B E : Type} (c : conn.Conn B E) (e : conn.Ecn) (b : Bool)
-    (h : (match c.agreed.ecn with
-          | conn.Ecn.Off => (ok (conn.Ecn.Off, false) : Result (conn.Ecn × Bool))
-          | conn.Ecn.On => ok (conn.Ecn.On, true)) = ok (e, b)) :
-    e = c.agreed.ecn ∧ (b = true ↔ c.agreed.ecn = .On) := by
-  cases hst : c.agreed.ecn <;> simp only [hst] at h <;>
-    (have e' := Prod.mk.inj (ok_inj h); refine ⟨e'.1.symm, ?_⟩; rw [← e'.2]; simp)
-
-private theorem step_match_eq (step : arrive.Step) (b : Bool)
-    (h : (match step with
-          | arrive.Step.Go => (ok true : Result Bool)
-          | arrive.Step.Drop => ok false
-          | arrive.Step.Reset _ => ok false) = ok b) :
-    (b = true ↔ step = .Go) := by
-  cases step <;> simp only at h <;> rw [← ok_inj h] <;> simp
-
-private theorem ite_t {α : Type} {p : Bool} {a b : α} (h : p = true) :
-    (if p = true then a else b) = a := by rw [h]; rfl
-
-private theorem ite_f {α : Type} {p : Bool} {a b : α} (h : p = false) :
-    (if p = true then a else b) = b := by rw [h]; rfl
-
-private theorem cond_false_of (P acc syn ack urg w0 e1 e2 : Bool)
-    (hp : P = false)
-    (hgo : acc = true ∨ ((w0 && !syn) && ((e1 && (ack || urg)) || (e2 && ack))) = true) :
-    (P || (decide (¬ acc = true) && decide (¬
-      ((w0 && decide (¬ syn = true)) && ((e1 && (ack || urg)) || (e2 && ack))) = true))) = false := by
-  subst hp
-  revert hgo
-  cases acc <;> cases syn <;> cases ack <;> cases urg <;> cases w0 <;> cases e1 <;> cases e2 <;>
-    decide
-
-private theorem ecn_bool_eq {e : conn.Ecn} {b : Bool} (h : b = true ↔ e = .On) : b = ecnB e := by
-  cases b <;> cases e
-  · rfl
-  · exact absurd rfl (fun hh => Bool.false_ne_true (h.mpr hh))
-  · exact absurd (h.mp rfl) (fun hh => by cases hh)
-  · rfl
-
-private theorem state_match_eq {B E : Type} (c : conn.Conn B E) (s : conn.State) (b : Bool)
-    (h : (match c.state with
-          | conn.State.Closed => (ok (conn.State.Closed, true) : Result (conn.State × Bool))
-          | conn.State.Listen => ok (conn.State.Listen, false)
-          | conn.State.SynSent => ok (conn.State.SynSent, false)
-          | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-          | conn.State.Established => ok (conn.State.Established, false)
-          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-          | conn.State.Closing => ok (conn.State.Closing, false)
-          | conn.State.LastAck => ok (conn.State.LastAck, false)
-          | conn.State.TimeWait => ok (conn.State.TimeWait, false)) = ok (s, b)) :
-    s = c.state ∧ (b = true ↔ c.state = .Closed) := by
-  cases hst : c.state <;> simp only [hst] at h <;>
-    (have e := Prod.mk.inj (ok_inj h); rw [← e.1, ← e.2]; simp)
-
-private theorem fin_match_eq {B E : Type} (c : conn.Conn B E) (f : conn.Fin) (b : Bool)
-    (h : (match c.send.fin with
-          | conn.Fin.None => (ok (conn.Fin.None, true) : Result (conn.Fin × Bool))
-          | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-          | conn.Fin.Sent _ => ok (c.send.fin, false)) = ok (f, b)) :
-    f = c.send.fin ∧ b = (match c.send.fin with | .None => true | _ => false) := by
-  cases hst : c.send.fin <;> simp only [hst] at h <;>
-    (have e := Prod.mk.inj (ok_inj h); rw [← e.1, ← e.2]; simp)
-
-private theorem resend_match_eq {B E : Type} (c : conn.Conn B E) (r : conn.Resend) (b : Bool)
-    (h : (match c.resend with
-          | conn.Resend.No => (ok (conn.Resend.No, true) : Result (conn.Resend × Bool))
-          | conn.Resend.First => ok (conn.Resend.First, false)
-          | conn.Resend.Lost => ok (conn.Resend.Lost, false)) = ok (r, b)) :
-    r = c.resend ∧ b = (match c.resend with | .No => true | _ => false) := by
-  cases hst : c.resend <;> simp only [hst] at h <;>
-    (have e := Prod.mk.inj (ok_inj h); rw [← e.1, ← e.2]; exact ⟨rfl, rfl⟩)
-
-private theorem ka_match_eq {B E : Type} (c : conn.Conn B E) (k : conn.KeepAlive) (b : Bool)
-    (h : (match c.keep_alive_owed with
-          | conn.KeepAlive.No => (ok (conn.KeepAlive.No, false) : Result (conn.KeepAlive × Bool))
-          | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)) = ok (k, b)) :
-    k = c.keep_alive_owed ∧ b = (match c.keep_alive_owed with | .Owed => true | .No => false) := by
-  cases hst : c.keep_alive_owed <;> simp only [hst] at h <;>
-    (have e := Prod.mk.inj (ok_inj h); rw [← e.1, ← e.2]; exact ⟨rfl, rfl⟩)
-
-/-- `TcpLayerTopCloseArriveClosingGoStep.aogw_go_tail_keep` with the final row exact: for an
-acceptable segment or one with the zero-window allowance (RFC 9293 §3.10.7.4, first check:
-"special allowance should be made to accept valid ACKs"), unless the text closed the row, no
-reply and the final row is the text stage's row but for the ACK owed (an unacceptable segment
-owes an ACK) and `owes`; an ACK owed or our FIN queued or sent raises `owes`, and an unacceptable
-segment leaves the ACK owed and `owes` raised. -/
-theorem aogw_go_tail_shape {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
-    (reply : arrive.Reply) (c' c2 : conn.Conn B E)
-    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
-    (hm : missingStamp c sg = false)
-    (hpass : ChecksPass iR iM eR eM c sg)
-    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
-    (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
-    ∃ L W isAcc c3 c4 c5 c6,
-      arrive.segment_length sg = ok L ∧
-      conn.Conn.receive_window iR iM eR eM c = ok W ∧
-      arrive.acceptable c.recv.next W sg.seq L = ok isAcc ∧
-      alive.Conn.heard iR iM eR eM c2 c2.now = ok c3 ∧
-      (isAcc = true → c3.agreed.stamps = .On →
-        arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4) ∧
-      ((isAcc = true → c3.agreed.stamps = .Off) → c4 = c3) ∧
-      (isAcc = true → ce = true → c4.agreed.ecn = .On →
-        conn.Conn.refresh_cold_mask iR iM eR eM
-          { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5) ∧
-      ((isAcc = true → ce = true → c4.agreed.ecn = .Off) →
-        c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) ∧
-      arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
-      (c6.state ≠ .Closed → reply = .None ∧
-        c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } ∧
-        (c6.incarnation.ack_owed = true →
-          c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
-        (c6.send.fin ≠ .None → c'.owes = true) ∧
-        (isAcc = false → c'.incarnation.ack_owed = true ∧ c'.owes = true)) := by
-  have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
-  unfold arrive.Conn.arrive_open_general_with at h
-  rw [has_rst, bind_ok, ite_f hr, hunsent] at h
-  simp only [bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
-  obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
-  simp only [uncurry_apply_pair] at h
-  rw [ite_f (show ((match c.agreed.stamps with | .On => true | .Off => false) &&
-      core.option.Option.is_none sg.stamps) = false from hm)] at h
-  obtain ⟨L, hL, h⟩ := bind_ok_inv h
-  obtain ⟨P, hP, h⟩ := bind_ok_inv h
-  have hPv : P = pawsRejects c sg := by
-    rw [paws_rejects_eq] at hP; exact (ok_inj hP).symm
-  obtain ⟨W, hW, h⟩ := bind_ok_inv h
-  obtain ⟨isAcc, hacc, h⟩ := bind_ok_inv h
-  obtain ⟨ls, hls, h⟩ := bind_ok_inv h
-  obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
-  obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
-  obtain ⟨b5, hb5, h⟩ := bind_ok_inv h
-  obtain ⟨sat, hsat, h⟩ := bind_ok_inv h
-  rw [has_syn] at hb3
-  rw [has_ack] at hb4
-  rw [has_urg] at hb5
-  obtain rfl := ok_inj hb3
-  obtain rfl := ok_inj hb4
-  obtain rfl := ok_inj hb5
-  have hsat' : sat = core.num.U64.saturating_add c.recv.next 1#u64 := by
-    simp only [lift] at hsat; exact (ok_inj hsat).symm
-  subst hsat' hPv
-  have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := hW
-  have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
-  rw [ite_f hcond, ite_f hsyn, ite_t hya] at h
-  simp only [↓reduceIte] at h
-  obtain ⟨⟨step, c2'⟩, hstep, h⟩ := bind_ok_inv h
-  rw [hgo] at hstep
-  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (ok_inj hstep)
-  subst hs1 hs2
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b6, hb6, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj hb6
-  try rw [ite_t (rfl : true = true)] at h
-  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-  obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-  obtain ⟨⟨e0, b7⟩, he0, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, hb7⟩ := ecn_match_eq c4 e0 b7 he0
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b8, hb8, h⟩ := bind_ok_inv h
-  rw [has_cwr] at hb8
-  obtain rfl := ok_inj hb8
-  obtain ⟨es, hes, h⟩ := bind_ok_inv h
-  obtain ⟨b9, hb9, h⟩ := bind_ok_inv h
-  obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
-  obtain ⟨c6, hc6, h⟩ := bind_ok_inv h
-  obtain ⟨c7, hc7, hrest⟩ := bind_ok_inv h
-  have hb7' : b7 = ecnB c4.agreed.ecn := ecn_bool_eq hb7
-  have hb9' : b9 = ecnB c4.agreed.ecn := by
-    cases hx : c4.agreed.ecn <;> simp only [hx] at hb9 <;> exact (ok_inj hb9).symm
-  have hes' : es = tailEcn c4 sg := by
-    rw [hb7'] at hes
-    unfold tailEcn
-    cases hc : (ecnB c4.agreed.ecn && (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr)
-    · rw [ite_f hc] at hes; exact (ok_inj hes).symm
-    · rw [ite_t hc] at hes; exact (ok_inj hes).symm
-  subst hes'
-  refine ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW', hacc, hc3, fun hA hS => ?_, fun hA => ?_,
-    fun hA hce he => ?_, fun hce => ?_, hc6, fun hncl6 => ?_⟩
-  · rw [ite_t hA] at hc4
-    obtain ⟨⟨s1, b10⟩, hsb, hc4⟩ := bind_ok_inv hc4
-    obtain ⟨rfl, rfl⟩ := stamps_match_eq c3 s1 b10 hsb
-    simp only [uncurry_apply_pair] at hc4
-    change (if (match c3.agreed.stamps with | .On => true | .Off => false) = true then
-      arrive.Conn.note_timestamp iR iM eR eM c3 sg else ok c3) = ok c4 at hc4
-    rw [hS] at hc4
-    exact hc4
-  · cases hI : isAcc
-    · rw [hI] at hc4; exact (ok_inj hc4).symm
-    · have hS := hA hI
-      rw [ite_t hI] at hc4
-      obtain ⟨⟨s1, b10⟩, hsb, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨rfl, rfl⟩ := stamps_match_eq c3 s1 b10 hsb
-      simp only [uncurry_apply_pair] at hc4
-      change (if (match c3.agreed.stamps with | .On => true | .Off => false) = true then
-        arrive.Conn.note_timestamp iR iM eR eM c3 sg else ok c3) = ok c4 at hc4
-      rw [hS] at hc4
-      exact (ok_inj hc4).symm
-  · rw [hb9', ite_t (show (ce && isAcc && ecnB c4.agreed.ecn) = true by
-      rw [hce, hA, he]; rfl)] at hc5
-    exact hc5
-  · have hoff : (ce && isAcc && ecnB c4.agreed.ecn) = false := by
-      cases hce' : ce
-      · rfl
-      · cases hI : isAcc
-        · rfl
-        · rw [hce hI hce']
-          rfl
-    rw [hb9', ite_f hoff] at hc5
-    exact (ok_inj hc5).symm
-  · -- `self7`: an unacceptable segment owes an ACK; the row is otherwise kept.
-    have k7 : ∃ ao : Bool, c7 = { c6 with incarnation.ack_owed := ao } ∧
-        (c6.incarnation.ack_owed = true → ao = true) ∧ (isAcc = false → ao = true) := by
-      cases hA : isAcc
-      · rw [ite_f hA] at hc7
-        obtain ⟨⟨s1, b10⟩, hs1, hc7⟩ := bind_ok_inv hc7
-        obtain ⟨rfl, hb10⟩ := state_match_eq c6 s1 b10 hs1
-        try simp only [uncurry_apply_pair] at hc7
-        obtain ⟨b11, hb11, hc7⟩ := bind_ok_inv hc7
-        obtain rfl := ok_inj hc7
-        -- `b11` is the kept `ack_owed` on a CLOSED row and `true` otherwise; the row is not CLOSED.
-        cases b10
-        · rw [ite_f rfl] at hb11
-          have hb : b11 = true := (ok_inj hb11).symm
-          exact ⟨b11, rfl, fun _ => hb, fun _ => hb⟩
-        · exact absurd (hb10.mp rfl) hncl6
-      · rw [ite_t hA] at hc7
-        obtain rfl := ok_inj hc7
-        exact ⟨c6.incarnation.ack_owed, rfl, fun h => h, fun h => by cases h⟩
-    obtain ⟨ao, hk7, hao7, hout7⟩ := k7
-    obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv hrest
-    try simp only [uncurry_apply_pair] at h
-    obtain ⟨rfl, hb10⟩ := state_match_eq c7 s1 b10 hs1
-    have hncl7 : c7.state ≠ .Closed := by rw [hk7]; exact hncl6
-    cases hb : b10
-    · rw [hb] at hb10 h
-      try rw [ite_f (rfl : false = false)] at h
-      obtain ⟨i1, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨f, b11⟩, hf, h⟩ := bind_ok_inv h
-      try simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨r, b12⟩, hrr, h⟩ := bind_ok_inv h
-      try simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨ka, b13⟩, hka, h⟩ := bind_ok_inv h
-      try simp only [uncurry_apply_pair] at h
-      obtain ⟨rfl, hb11v⟩ := fin_match_eq c7 f b11 hf
-      obtain ⟨rfl, -⟩ := resend_match_eq c7 r b12 hrr
-      obtain ⟨rfl, -⟩ := ka_match_eq c7 ka b13 hka
-      split at h
-      · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr1.symm, ?_, fun hao => ⟨?_, ?_⟩, fun _ => ?_, fun hI => ⟨?_, ?_⟩⟩
-        · rw [← hr2, hk7]
-        · rw [← hr2, hk7]; exact hao7 hao
-        · rw [← hr2]
-        · rw [← hr2]
-        · rw [← hr2, hk7]; exact hout7 hI
-        · rw [← hr2]
-      · rename_i hcond
-        obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr1.symm, ?_, fun hao => absurd ?_ hcond, fun hf6 => absurd ?_ hcond,
-          fun hI => absurd ?_ hcond⟩
-        · rw [← hr2, hk7]
-        · rw [hk7]; simp [hao7 hao]
-        · -- our FIN queued or sent raises `owes`
-          have hf7 : c7.send.fin ≠ .None := by rw [hk7]; exact hf6
-          have hb : b11 = false := by
-            rw [hb11v]
-            cases hx : c7.send.fin with
-            | None => exact absurd hx hf7
-            | Queued => rfl
-            | Sent _ => rfl
-          simp [hb]
-        · -- a segment outside the window owes an ACK
-          rw [hk7]; simp [hout7 hI]
-    · exact absurd (hb10.mp hb) hncl7
-
-#print axioms aogw_go_tail_shape
 
 section Tail
 
@@ -373,7 +79,8 @@ segment without a FIN when the row is in TIME-WAIT: the row as it was, or,
 with a FIN (a duplicate of the peer's, eighth check: "Remain in the CLOSING
 state", "Remain in the LAST-ACK state"), the row owing an ACK. -/
 theorem arrive_text_closing_any (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hst : c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .TimeWait)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck ∨
+      c.state = .TimeWait)
     (hfin : c.recv.fin = true)
     (bounded : c.recv.next.val < seq.LIMIT.val) :
     ∃ final, arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧
@@ -394,7 +101,7 @@ theorem arrive_text_closing_any (c : conn.Conn B E) (seg : arrive.Seg) (bytes : 
       | .FinWait2 => ok (conn.State.FinWait2, true) | .CloseWait => ok (conn.State.CloseWait, false)
       | .Closing => ok (conn.State.Closing, false) | .LastAck => ok (conn.State.LastAck, false)
       | .TimeWait => ok (conn.State.TimeWait, false)) = ok (c.state, false) := by
-    rcases hst with h | h | h <;> rw [h]
+    rcases hst with h | h | h | h <;> rw [h]
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   obtain ⟨position, lifted, positionValue⟩ := ok_of_spec
     (lift_seq_spec c.recv.next seg.seq (by rw [limit] at bounded; omega))
@@ -758,11 +465,12 @@ timers as they were), or, for a FIN on a row in TIME-WAIT (eighth check: "Restar
 time-wait timeout"), TIME-WAIT re-entered at the row's clock: every timer off but the 2 MSL
 timer, at `min (now + 2 MSL) FAR`. Off that re-entry the delayed-ACK timer is `c2`'s. The cold
 mask stays sound with `c2`'s deferred bit, an ACK owed stays owed, our FIN queued or sent
-raises `owes`, and a segment outside the window leaves an ACK owed. -/
+raises `owes`, and a segment outside the window leaves an ACK owed and raises `owes`. -/
 theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hrfin : c.recv.fin = true)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
@@ -776,7 +484,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c')) :
     reply = .None ∧
-    (c2.state = .Closing ∨ c2.state = .LastAck ∨ c2.state = .TimeWait) ∧
+    (c2.state = .CloseWait ∨ c2.state = .Closing ∨ c2.state = .LastAck ∨ c2.state = .TimeWait) ∧
     c'.state = c2.state ∧ c'.now = c2.now ∧ c'.rtt = c2.rtt ∧ c'.retrans = c2.retrans ∧
     c'.outstanding_since = c2.outstanding_since ∧ c'.reopen = c2.reopen ∧ c'.send = c2.send ∧
     c'.agreed = c2.agreed ∧ c'.idle = c2.idle ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
@@ -843,7 +551,10 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
      (c2.ack_owed = true → c'.ack_owed = true) ∧
      (c2.send.fin ≠ .None → c'.owes = true) ∧
-     (rxInWin c s = false → c'.ack_owed = true)) := by
+     (rxInWin c s = false → c'.ack_owed = true) ∧
+     (c2.ack_owed = true → c'.owes = true) ∧ (c2.owes = true → c'.owes = true) ∧
+     (c2.send.next.val - c2.send.una.val < c2.send_buffer.len.val → c'.owes = true) ∧
+     (rxInWin c s = false → c'.owes = true)) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -855,14 +566,16 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
-  -- The ACK check: CLOSING or LAST-ACK kept, or CLOSING to TIME-WAIT; the receive side kept.
+  -- The ACK check: CLOSE-WAIT, CLOSING or LAST-ACK kept, or CLOSING to TIME-WAIT; the receive
+  -- side kept.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   have hstate6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
-    rcases hst with h | h
+    rcases hst with h | h | h
+    · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
   obtain ⟨ack, step', c2', hstep', -, hout, hin2⟩ :=
@@ -884,18 +597,23 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ := hin2 hrange
-  have hst2 : c2.state = .Closing ∨ c2.state = .LastAck ∨ c2.state = .TimeWait := by
+  have hst2 : c2.state = .CloseWait ∨ c2.state = .Closing ∨ c2.state = .LastAck ∨
+      c2.state = .TimeWait := by
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false) (fun h => ?_) (fun h => ?_)
     · obtain ⟨-, hs, -⟩ := hfa.1 h
       rw [hs]
-      rcases hst with h' | h'
+      rcases hst with h' | h' | h'
       · exact Or.inl h'
       · exact Or.inr (Or.inl h')
-    · rcases hst with h' | h'
+      · exact Or.inr (Or.inr (Or.inl h'))
+    · rcases hst with h' | h' | h'
+      · obtain ⟨-, hs, -⟩ := (hfa.2 h).2.2.2 (by rw [h']; intro h0; cases h0)
+          (by rw [h']; intro h0; cases h0) (by rw [h']; intro h0; cases h0)
+        exact Or.inl (hs.trans h')
       · obtain ⟨-, hs, -⟩ := (hfa.2 h).2.1 h'
-        exact Or.inr (Or.inr hs)
+        exact Or.inr (Or.inr (Or.inr hs))
       · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
         cases hdrop
   -- `heard`, the Timestamps step and the ECN steps.
@@ -926,8 +644,8 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact ⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hnc6 : c6.state ≠ .Closed := by
-    rw [k65.1, k52.1]; rcases hst2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hreply, hc', hao6, hfin6, hout6⟩ := htail hnc6
+    rw [k65.1, k52.1]; rcases hst2 with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  obtain ⟨hreply, hc', hao6, hfin6, hout6, howes6⟩ := htail hnc6
   have kc : c'.state = c6.state ∧ c'.now = c6.now ∧ c'.rtt = c6.rtt ∧ c'.retrans = c6.retrans ∧
       c'.outstanding_since = c6.outstanding_since ∧ c'.reopen = c6.reopen ∧ c'.send = c6.send ∧
       c'.agreed = c6.agreed ∧ c'.idle = c6.idle ∧ c'.keep_alive_ms = c6.keep_alive_ms ∧
@@ -949,7 +667,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     kc.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.1),
     kc.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.2.1),
     fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_⟩
+    ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨-, -, -, t4, t5, t6, -⟩ := h5off hoff
     exact ⟨kc.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.1.trans t4),
       kc.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.1.trans t5),
@@ -1051,9 +769,82 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       obtain rfl := TcpLayerArrive.ok_inj hW'
       exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
     exact (hout6 (hAcc.trans hout)).1
+  · -- an ACK owed raises `owes`
+    intro hak
+    refine (hao6 ?_).2
+    rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
+    rw [hc5s]
+    exact hak
+  · -- `owes` raised stays raised
+    intro ho
+    refine howes6 (Or.inl ?_)
+    have e : c6.owes = c2.owes := by
+      rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h] <;> rw [hc5s]
+    rw [e]
+    exact ho
+  · -- text not yet sent raises `owes`
+    intro hu
+    refine howes6 (Or.inr ?_)
+    have e1 : c6.send = c2.send := by
+      rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h] <;> rw [hc5s]
+    have e2 : c6.send_buffer = c2.send_buffer := by
+      rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h] <;> rw [hc5s]
+    rw [e1, e2]
+    exact hu
+  · -- a segment outside the window raises `owes` with its ACK
+    intro hout
+    have hAcc : isAcc = rxInWin c s := by
+      obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+      rw [hW] at hW'
+      obtain rfl := TcpLayerArrive.ok_inj hW'
+      exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
+    exact (hout6 (hAcc.trans hout)).2
 
 #print axioms close_tail_any
 
 end Tail
+
+section CloseWait
+
+/-- **A CLOSE-WAIT row has not sent its FIN**: the row took the peer's FIN
+(`rcv_sync`), and its log is neither CLOSING nor LAST-ACK nor TIME-WAIT
+(`state_sync`). An active close with the peer's FIN taken is CLOSING or
+TIME-WAIT, so there is none, and LAST-ACK false then leaves no FIN of ours in
+the log; a sent FIN would be in it (`fin_sent_iff`). -/
+theorem closeWait_fin_not_sent {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hcw : c.state = .CloseWait)
+    (hrfin : c.recv.fin = true) :
+    ∀ at' : U64, c.send.fin ≠ .Sent at' := by
+  intro at' hsf
+  have hft : HasFourTuple c.state := by rw [hcw]; trivial
+  obtain ⟨_, _, _, _, _, hpf, -⟩ := hmatch0.rcv_sync hft (by rw [hcw]; intro h; cases h)
+  have hpf1 : (peerFinSeq inc.agreed inc.proto).isSome = true := hpf.trans hrfin
+  have hof1 : ourFinSeq inc.proto = some (UInt32.ofNat at'.val) :=
+    (hmatch0.fin_sent_iff hft).1 at' hsf
+  obtain ⟨htw0, hcl0, hla0, hofa0⟩ := hmatch0.state_sync hft
+  rw [hcw] at htw0 hcl0 hla0 hofa0
+  cases hac : activeClose inc.agreed inc.proto with
+  | true => unfold closing at hcl0; simp [hac, hpf1, hofa0] at hcl0
+  | false => unfold lastAck at hla0; simp [hac, hof1, hpf1] at hla0
+
+#print axioms closeWait_fin_not_sent
+
+/-- `closeWait_fin_not_sent` in the form the close-go lemmas take. -/
+theorem closeWait_fin_of_match {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hrfin : c.recv.fin = true) :
+    c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at' :=
+  fun hcw => closeWait_fin_not_sent hmatch0 hcw hrfin
+
+#print axioms closeWait_fin_of_match
+
+end CloseWait
 
 end TcpLayerTopCloseArriveClosingGoTailAny

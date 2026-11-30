@@ -68,6 +68,32 @@ theorem rtoAfter_append_react (p : RtoProfile) (a : Agreed) (tr es : List (Entry
         · cases he'
         all_goals trivial), ih hpre hpre']
 
+/-- The estimator containment kept by a receive that takes no RTT sample (RFC 6298
+section 2): the row keeps its estimator, and the receive and reactions without a sample
+leave the RTO state of an established log. -/
+theorem rtoEst_append_noSample {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (old : TcpLayerTopRowRecovery.RtoEst row inc) (four : HasFourTuple row.state)
+    (rtt : row'.rtt = row.rtt)
+    (hestL : established inc.agreed inc.proto = true)
+    (hestAfter : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hes : ∀ e ∈ es, ReactEntry e) (hno : ∀ e ∈ es, e.isRtt = false) :
+    TcpLayerTopRowRecovery.RtoEst row' (procInc inc (.received x m :: es)) := by
+  intro _
+  have hrec : rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log ++ [Entry.received x m]) =
+      rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) :=
+    TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est tcpEndpointConfig.rto inc.agreed
+      (entries inc.log) (.received x m) hestL trivial
+  have hestRec : established inc.agreed (proj (entries inc.log ++ [Entry.received x m])) = true := by
+    rw [TcpLayerTopDataRfcRx.proj_snoc_received]; exact hestAfter
+  have hlog : entries (procInc inc (.received x m :: es)).log =
+      (entries inc.log ++ [Entry.received x m]) ++ es := by
+    rw [procInc_entries]; simp
+  show RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate
+    (rtoAfter tcpEndpointConfig.rto inc.agreed (entries (procInc inc (.received x m :: es)).log)).estimate
+  rw [hlog, rtoAfter_append_react tcpEndpointConfig.rto inc.agreed _ es hestRec hes hno, hrec, rtt]
+  exact old four
+
 /-- Reaction entries without an RTT sample send nothing and keep `lastSend`. -/
 theorem lastSend_append_react (p : RtoProfile) (a : Agreed) (tr es : List (Entry Msg))
     (y : UInt32) (hes : ∀ e ∈ es, ReactEntry e) (hno : ∀ e ∈ es, e.isRtt = false) :
@@ -592,7 +618,7 @@ theorem advancing_ack_retrans_sync {B E : Type}
     rw [procInc_entries]; simp
   have hprojRx : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] :=
     TcpLayerTopDataRfcRx.proj_snoc_received (entries inc.log) x m
-  obtain ⟨sIss, sUna, sNxt, sSyn, -, sWnd⟩ := hsnd four (Nat.lt_trans hiss outstandingRow)
+  obtain ⟨sIss, sUna, sNxt, sSyn, -, sWnd, -⟩ := hsnd four (Nat.lt_trans hiss outstandingRow)
   rw [hproto, hagreed, sndState_cwnd _ _ _ (cwndOnly_proj hes)] at sIss sUna sNxt sSyn sWnd
   have hissSome : (sndState inc.agreed (inc.proto ++ [.received x])).iss.isSome = true := by
     rw [sIss]; rfl

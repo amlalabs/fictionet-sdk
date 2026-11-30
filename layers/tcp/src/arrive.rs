@@ -761,7 +761,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// three duplicate ACKs arrive (RFC 6675 section 5).
     #[cold]
     #[inline(never)]
-    fn enter_sack_recovery(&mut self, ece_block: bool) {
+    fn enter_sack_recovery(&mut self, ece_block: bool, advancing_ack: bool) {
         let una = self.incarnation.send.una;
         let next = self.incarnation.send.max;
         let old = self.incarnation.congestion;
@@ -771,6 +771,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             || self.sacked.lost_edge(old.mss) <= una
         {
             return;
+        }
+        // Record the ACK's growth or deflation before changing congestion
+        // for the new loss episode.
+        if advancing_ack {
+            self.recovery_exit = Some(crate::RecoveryExit {
+                cwnd: old.cwnd,
+                ssthresh: old.ssthresh,
+                mss: old.mss,
+            });
         }
         let flight = congestion::flight(una, next);
         let data_flight = sub0(flight, self.incarnation.send_cold.limited_sent);
@@ -807,6 +816,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send_cold.sack_resent = 0;
         self.init_recovery_budget(flight, una, next);
         self.incarnation.resend = Resend::First;
+        if matches!(self.incarnation.agreed.ecn, Ecn::On) {
+            self.incarnation.ecn.cwr_owed = true;
+            self.incarnation.ecn.reduced_until = next;
+        }
         self.refresh_cold_mask();
     }
 
@@ -857,6 +870,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub const fn listen_again(&mut self) {
         self.flight.clear();
+        self.recovery_exit = None;
         self.incarnation.state = State::Listen;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.send_buffer.clear();
@@ -980,6 +994,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     & (text <= self.receive_window())
                     & (text <= self.room())
                 {
+                    self.recovery_exit = None;
                     self.incarnation.has_rx_ack_window = true;
                     self.incarnation.last_rx_ack_window = seg.window;
                     let offered = u64::from(seg.window) << self.incarnation.agreed.send_shift;
@@ -1131,15 +1146,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
     }
 
-    /// The options of the first crossed SYN,ACK `seg`, its Timestamps and
-    /// `window_scale`, when the segment just taken was one (`Crossing::
-    /// Arrived`), taken where the peer's SYN left them off (RFC 7323
-    /// sections 2.2 and 3.2): Timestamps when this end's SYN offered them,
-    /// window scaling with the shift this end's SYN offered. A SYN,ACK that
-    /// is not ECN-setup (ECE set, CWR clear) turns ECN off (RFC 3168
-    /// section 6.1.1: a host that received a non-ECN-setup SYN-ACK SHOULD
-    /// NOT set ECT). Only a SYN,ACK marks the row `Arrived`; the SYN test
-    /// states that here.
+    /// Apply the first crossed SYN,ACK's window scale and ECN options after
+    /// its arrival marks the crossing `Arrived`. The peer's initial SYN
+    /// decides Timestamp negotiation. A SYN,ACK without ECE set and CWR
+    /// clear turns ECN off (RFC 3168 section 6.1.1).
     #[cold]
     #[inline(never)]
     fn crossing_syn_ack(&mut self, seg: &Seg, window_scale: Option<u8>) {
@@ -1150,20 +1160,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if has(seg.flags, SYN) & !(has(seg.flags, ECE) & !has(seg.flags, CWR)) {
             self.incarnation.agreed.ecn = Ecn::Off;
             self.incarnation.ecn.ece_owed = false;
-        }
-        if self.syn_timestamp_offer() & matches!(self.incarnation.agreed.stamps, Stamps::Off)
-            && let Some((value, _)) = seg.stamps
-        {
-            self.incarnation.agreed.stamps = Stamps::On;
-            self.incarnation.ts_recent = value;
-            self.incarnation.recv_cold.ts_recent_at = self.now;
-            self.incarnation.karn.active = false;
-            self.incarnation.agreed.send_mss =
-                sub0(self.incarnation.agreed.send_mss, TIMESTAMPS_LEN);
-            self.incarnation.congestion = self
-                .incarnation
-                .congestion
-                .lowered_before_data(sub0(self.incarnation.congestion.mss, TIMESTAMPS_LEN));
         }
         if matches!(self.incarnation.agreed.scaling, Scaling::Off)
             && let Some(shift) = window_scale
@@ -1484,6 +1480,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[inline(always)]
     fn accept_ack(&mut self, seg: &Seg, sack: &[SackBlock; 4], sack_len: u8, ack: u64) -> Step {
+        self.recovery_exit = None;
         // MAX.SND.WND: "the largest window that the local sender has ever
         // received from its peer" (RFC 5961 section 5.2), from every ACK
         // processed, newer than the last window update or not.
@@ -1523,7 +1520,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.duplicate(seg.window, ece_block, new_sack);
         }
         if has_sack && (una <= ack) && (ack <= self.incarnation.send.max) {
-            self.enter_sack_recovery(ece_block);
+            self.enter_sack_recovery(ece_block, una < ack);
         }
         self.incarnation.has_rx_ack_window = true;
         self.incarnation.last_rx_ack_window = seg.window;
@@ -1615,13 +1612,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn handle_ece(&mut self) {
+        let data_end = self.incarnation.send.data_end();
         if (self.incarnation.send.una < self.incarnation.ecn.reduced_until)
-            | (self.incarnation.send.max <= self.incarnation.ecn.reduced_until)
+            | (data_end <= self.incarnation.ecn.reduced_until)
         {
             return;
         }
         self.incarnation.ecn.cwr_owed = true;
-        self.incarnation.ecn.reduced_until = self.incarnation.send.max;
+        self.incarnation.ecn.reduced_until = data_end;
         let flight = congestion::flight(self.incarnation.send.una, self.incarnation.send.max);
         let prev_cwnd = self.incarnation.congestion.cwnd;
         let prev_ssthresh = self.incarnation.congestion.ssthresh;
@@ -1799,6 +1797,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn advance_una(&mut self, ack: u64, stamps: Option<(u32, u32)>) {
+        self.recovery_exit = None;
         self.advance_una_inner(ack, stamps, false);
     }
 
@@ -2430,12 +2429,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// A FIN at `at`, ahead of RCV.NXT and inside the window: kept when
-    /// held text ends at it, so it is taken once that text joins RCV.NXT
-    /// (RFC 9293 section 3.10.7.4, SHLD-31: "segments with higher beginning
-    /// sequence numbers SHOULD be held for later processing"). The earliest
-    /// retained FIN ends the stream and discards any later held runs. A FIN
-    /// at or past the right window edge is outside the window.
+    /// A FIN at `at`, ahead of RCV.NXT and inside the window: kept at the
+    /// first held run that reaches it, so it is taken once that text joins
+    /// RCV.NXT (RFC 9293 section 3.10.7.4, SHLD-31: "segments with higher
+    /// beginning sequence numbers SHOULD be held for later processing").
+    /// Octets past the peer's FIN cannot be stream data (RFC 9293 sections
+    /// 3.4 and 3.10.7.4), so that run is cut at the FIN and the held runs
+    /// after it are dropped; a run that starts at or after the FIN is
+    /// dropped with them, and then no run reaches the FIN and it is not
+    /// kept. The earliest retained FIN ends the stream. A FIN at or past the
+    /// right window edge is outside the window.
     #[cold]
     #[inline(never)]
     fn hold_fin(&mut self, at: u64) {
@@ -2444,12 +2447,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (at <= next) | (at >= self.incarnation.recv.edge) | ((next <= kept) & (kept <= at)) {
             return;
         }
-        let rows = self.early.rows.as_ref();
         let mut i = 0;
         while i < self.early.len {
-            if rows[i].end == at {
-                self.incarnation.recv_cold.early_fin = at;
-                self.early.len = i + 1;
+            let run = self.early.rows.as_ref()[i];
+            if run.end >= at {
+                if run.start < at {
+                    self.early.rows.as_mut()[i].end = at;
+                    self.incarnation.recv_cold.early_fin = at;
+                    self.early.len = i + 1;
+                } else {
+                    self.incarnation.recv_cold.early_fin = FAR;
+                    self.early.len = i;
+                    self.refresh_cold_mask();
+                }
                 return;
             }
             i += 1;

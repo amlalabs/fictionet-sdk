@@ -613,6 +613,82 @@ fn the_earliest_retained_fin_ends_the_stream() {
     assert_eq!(word(&out[..n], 8), first.wrapping_add(11));
 }
 
+/// RFC 9293 sections 3.4 and 3.10.7.4: octets past the peer's FIN cannot be
+/// stream data. A FIN inside a held run is kept at that run, which is cut at
+/// the FIN, and the held runs after it are dropped; when the gap fills, the
+/// FIN is taken and RCV.NXT is one past it. A held run that starts at or
+/// after the FIN is dropped, and no FIN is kept.
+#[test]
+fn a_fin_inside_a_held_run_cuts_the_run() {
+    for later_run in [false, true] {
+        let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+        let segs = small_segments(&mut a, &mut b, 1);
+        let first = word(&segs[0], 4);
+        let next = b.rows[0].incarnation.recv.next;
+        // Held [40, 70), and [80, 85) for the second case.
+        let _ = b.take(
+            &up(),
+            &text_at(&segs[0], first.wrapping_add(40), 30),
+            Syns::Taken,
+            3,
+        );
+        if later_run {
+            let _ = b.take(
+                &up(),
+                &text_at(&segs[0], first.wrapping_add(80), 5),
+                Syns::Taken,
+                3,
+            );
+        }
+        // [50, 60) with a FIN at 60, inside the held run.
+        let mut fin = text_at(&segs[0], first.wrapping_add(50), 10);
+        fin[13] |= 1;
+        let sum = checksum_up(&fin);
+        fin[16..18].copy_from_slice(&sum.to_be_bytes());
+        let _ = b.take(&up(), &fin, Syns::Taken, 3);
+        assert_eq!(
+            b.rows[0].incarnation.recv_cold.early_fin,
+            next + 60,
+            "later run {later_run}: the FIN is kept at the run that reaches it"
+        );
+        assert_eq!(b.rows[0].early.len, 1, "later run {later_run}");
+        assert_eq!(b.rows[0].early.rows[0].start, next + 40);
+        assert_eq!(
+            b.rows[0].early.rows[0].end,
+            next + 60,
+            "later run {later_run}: the run is cut at the FIN"
+        );
+        // [0, 40) fills the gap: the FIN is taken.
+        let _ = b.take(&up(), &text_at(&segs[0], first, 40), Syns::Taken, 3);
+        assert_eq!(b.rows[0].receive_queue(), 60, "later run {later_run}");
+        assert_eq!(b.rows[0].incarnation.state, State::CloseWait);
+        let mut out = vec![0u8; 1600];
+        let (n, _) = b.pull(&mut out, 3).unwrap();
+        assert_eq!(word(&out[..n], 8), first.wrapping_add(61));
+    }
+    // Held [40, 70); a bare FIN at 40 finds no run that reaches it.
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+    let segs = small_segments(&mut a, &mut b, 1);
+    let first = word(&segs[0], 4);
+    let _ = b.take(
+        &up(),
+        &text_at(&segs[0], first.wrapping_add(40), 30),
+        Syns::Taken,
+        3,
+    );
+    let mut fin = text_at(&segs[0], first.wrapping_add(40), 0);
+    fin[13] |= 1;
+    let sum = checksum_up(&fin);
+    fin[16..18].copy_from_slice(&sum.to_be_bytes());
+    let _ = b.take(&up(), &fin, Syns::Taken, 3);
+    assert_eq!(
+        b.rows[0].incarnation.recv_cold.early_fin,
+        fictionet_layer_tcp::FAR,
+        "no run reaches the FIN: it is not kept"
+    );
+    assert_eq!(b.rows[0].early.len, 0, "the run past the FIN is dropped");
+}
+
 /// A FIN kept ahead of RCV.NXT stays kept while its held text is: the
 /// early text is a map of the receive buffer, so no run is evicted for a
 /// new one (RFC 2018 section 8: reneging is "discouraged"). When the hole

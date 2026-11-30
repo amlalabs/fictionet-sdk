@@ -260,7 +260,8 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
       { c with
         incarnation.has_rx_ack_window := true
         incarnation.last_rx_ack_window := seg.window
-        incarnation.send := { c.incarnation.send with max_window := mw } }
+        incarnation.send := { c.incarnation.send with max_window := mw }
+        recovery_exit := none }
     obtain ⟨self1, hself1, hself1_eq, -⟩ :=
       TcpLayerTopDataArriveCore.arrive_update_window_spec iR iM eR eM c_uw
         c.incarnation.recv.next c.incarnation.send.una seg.window shift
@@ -355,7 +356,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
         incarnation.send := { c.incarnation.send with max_window := mw } }
     obtain ⟨self1, hself1_inner, _⟩ :=
       TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec iR iM eR eM
-        (bufLaw laws) (runsLaw laws) c_au ack seg.stamps false
+        (bufLaw laws) (runsLaw laws) { c_au with recovery_exit := none } ack seg.stamps false
         sound sendRing sackBoard issFloor
         (Nat.lt_of_le_of_lt (issUna.trans unaMax) maxLimit)
         issUna hltv hlev (Nat.le_of_lt maxLimit)
@@ -641,7 +642,7 @@ def DataQuietGoInputs : Prop :=
       (c.send.una = c.send.iss →
         crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) ∧
       (∀ n, optUrg = some n →
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
         (peerFinSeq inc.agreed inc.proto).isNone = true ∧
         ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
           (receivedStream (entries inc.log)).length < uOff ∧
@@ -650,7 +651,7 @@ def DataQuietGoInputs : Prop :=
            | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                decide (v < uOff)) = true ∧
           n = uOff - (receivedStream (entries inc.log)).length) ∧
-      (established inc.agreed (inc.proto ++ [.received x]) = true →
+      (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
         (peerFinSeq inc.agreed inc.proto).isNone = true →
         ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
           (receivedStream (entries inc.log)).length < uOff →
@@ -673,7 +674,8 @@ def DataQuietGoInputs : Prop :=
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → UrgentSet c c' n) ∧
-      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc'
+      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc' ∧
+      TcpLayerTopRowRecovery.RtoEst c' inc'
 
 /-- Build `DataQuietGoStep` from `DataQuietGoInputs` via `old_ack_deadlines`,
 `go_slice_reads_open`, and `procOut_of_adv`. -/
@@ -684,7 +686,7 @@ theorem dataQuietGoStep_of_inputs (inputs : DataQuietGoInputs) : DataQuietGoStep
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hsettled,
-    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok⟩ :=
+    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok, est⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -738,7 +740,7 @@ theorem dataQuietGoStep_of_inputs (inputs : DataQuietGoInputs) : DataQuietGoStep
   exact ⟨arv.ce && ecnOn c, q, samp, _, _, optUrg,
     procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
       (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
-      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok⟩
+      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est⟩
 
 end GoProducer
 

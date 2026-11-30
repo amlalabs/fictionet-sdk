@@ -1452,7 +1452,7 @@ theorem lastAck_fin_acked_due_closed
       rw [hcLnow, ← hnow1_t]; exact atT
     show (tcpHostForm config.receive_bytes key).clock (L ++ esT) now = t
     rw [clock_append_at hat, hcLnow]
-  obtain ⟨es, hrel', hat, htime⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
+  obtain ⟨es, hrel', hat, htime, -⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
     config key now b rel1b
     hR hRows hNb hDue hact hcs_eq hla0 (by rw [hs1b_clk]) (by rw [hcL1now]; exact hnow1_t)
     hb_eq haddr hnet hbytes
@@ -1578,10 +1578,10 @@ private theorem arrive_open_sync_total_est_data
           state := s, idle := i8,
           has_rx_ack_window := true, last_rx_ack_window := seg.window,
           agreed := { c.incarnation.agreed with stamps := s1 },
-          send := { c.incarnation.send with max_window := mw, fin := f } } } : conn.Conn Bf Rn) =
+          send := { c.incarnation.send with max_window := mw, fin := f } }, recovery_exit := none } : conn.Conn Bf Rn) =
       { c with incarnation := { c.incarnation with
           has_rx_ack_window := true, last_rx_ack_window := seg.window,
-          send := { c.incarnation.send with max_window := mw } } } := by
+          send := { c.incarnation.send with max_window := mw } }, recovery_exit := none } := by
     intro s i8 s1 f mw hs' hi' hst' hf'; subst hs' hi' hst' hf'; rfl
   dsimp only at hce hceW
   cases hst : c.incarnation.agreed.stamps with
@@ -1613,7 +1613,8 @@ private theorem arrive_open_sync_total_est_data
           incarnation := { c.incarnation with
             has_rx_ack_window := true
             last_rx_ack_window := seg.window
-            send := { c.incarnation.send with max_window := i13 } } }
+            send := { c.incarnation.send with max_window := i13 } },
+          recovery_exit := none }
         obtain ⟨self1, hupd, hself1_eq, -, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1709,7 +1710,8 @@ private theorem arrive_open_sync_total_est_data
             incarnation := { c.incarnation with
               has_rx_ack_window := true
               last_rx_ack_window := seg.window
-              send := { c.incarnation.send with max_window := i13 } } }
+              send := { c.incarnation.send with max_window := i13 } },
+            recovery_exit := none }
           obtain ⟨self1, hupd, hself1_eq, -, -⟩ := TcpLayerTopDataArriveCore.arrive_update_window_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1873,11 +1875,13 @@ private theorem arrive_open_sync_total_est_ack
           TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            (bufLaw laws) (runsLaw laws) cW ack seg.stamps false hcmsW wfTx hsacked issLo hissLim
+            (bufLaw laws) (runsLaw laws) { cW with recovery_exit := none } ack seg.stamps false hcmsW
+            wfTx hsacked issLo hissLim
             issUna huna_lt hack_le (Nat.le_of_lt maxLim) congWf rttCfg rttB hacked_u
         have hadv' : arrive.Conn.advance_una mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack seg.stamps = ok self1 := hadv
+            mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack seg.stamps = ok self1 := by
+          rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq]; exact hadv
         rw [hceW _ _ _ _ i10 hEst.symm hi.symm hst.symm hf.symm, hadv', bind_ok]
         obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveAckSpec.update_window_scaled_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -2002,11 +2006,13 @@ private theorem arrive_open_sync_total_est_ack
             TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              (bufLaw laws) (runsLaw laws) cW ack (some (value, ecr)) false hcmsW wfTx hsacked issLo hissLim
+              (bufLaw laws) (runsLaw laws) { cW with recovery_exit := none } ack (some (value, ecr)) false
+              hcmsW wfTx hsacked issLo hissLim
               issUna huna_lt hack_le (Nat.le_of_lt maxLim) congWf rttCfg rttB hacked_u
           have hadv' : arrive.Conn.advance_una mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-              mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack (some (value, ecr)) = ok self1 := hadv
+              mem.coreconvertAsMutSelf_RunsSliceRunInst cW ack (some (value, ecr)) = ok self1 := by
+            rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq]; exact hadv
           rw [hceW _ _ _ _ i10 hEst.symm hi.symm hst.symm hf.symm, hadv', bind_ok]
           obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveAckSpec.update_window_scaled_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -2375,7 +2381,7 @@ def OpenDataGoInputs : Prop :=
             arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
       TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto x ∧
       (∀ n, optUrg = some n →
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
         (peerFinSeq inc.agreed inc.proto).isNone = true ∧
         ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
           (receivedStream (entries inc.log)).length < uOff ∧
@@ -2384,7 +2390,7 @@ def OpenDataGoInputs : Prop :=
            | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                decide (v < uOff)) = true ∧
           n = uOff - (receivedStream (entries inc.log)).length) ∧
-      (established inc.agreed (inc.proto ++ [.received x]) = true →
+      (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
         (peerFinSeq inc.agreed inc.proto).isNone = true →
         ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
           (receivedStream (entries inc.log)).length < uOff →
@@ -2409,7 +2415,8 @@ def OpenDataGoInputs : Prop :=
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → TcpLayerTopDataGeneralGo.UrgentSet c c' n) ∧
-      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc'
+      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc' ∧
+      TcpLayerTopRowRecovery.RtoEst c' inc'
 
 /-- Build `OpenDataGoStep` from `OpenDataGoInputs` through
 `go_slice_reads_open_compatible` and `procOut_of_adv`. -/
@@ -2420,7 +2427,7 @@ theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep :=
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hcompat,
-    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok⟩ :=
+    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok, est⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc
       hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -2464,7 +2471,7 @@ theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep :=
     TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (x := x) (m := m)
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
       (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
-      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok⟩
+      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est⟩
 
 /-- **Complete discharge of `dataStillDue`** on a tick-fixed open data row
 (`hclk : base.clock.val ≤ effective.val`, `hfixed : TickRun ... row effective row`,

@@ -811,10 +811,10 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.active_open_syn_due at_ row inc ha0 hst hne
         · exact hdue.active_open_syn_due i r0 inc ha0 hst hne
-      fin_queued_ready := fun i r0 inc ha h1 h2 h3 => by
+      fin_queued_ready := fun i r0 inc ha h1 h2 h3 hfree => by
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
-        · exact hdue.fin_queued_ready at_ row inc ha0 h1 h2 h3
-        · exact hdue.fin_queued_ready i r0 inc ha0 h1 h2 h3
+        · exact hdue.fin_queued_ready at_ row inc ha0 h1 h2 h3 hfree
+        · exact hdue.fin_queued_ready i r0 inc ha0 h1 h2 h3 hfree
       ack_deadline_armed := fun i r0 inc idx rx ha h1 h2 h3 => by
         rw [hf_clk]
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
@@ -825,6 +825,11 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.unacked_rto_armed at_ row inc t0 ha0 he
         · exact hdue.unacked_rto_armed i r0 inc t0 ha0 he
+      unacked_retransmit_armed := fun i r0 inc ha hlt => by
+        rw [hf_clk]
+        rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
+        · exact hdue.unacked_retransmit_armed at_ row inc ha0 hlt
+        · exact hdue.unacked_retransmit_armed i r0 inc ha0 hlt
       zwp_armed := fun i r0 inc b ha hw hb => by
         rw [hf_clk]
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
@@ -1291,6 +1296,11 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega)))
+          unacked_retransmit_armed := fun j rj c0 ha hlt => by
+            rcases hdue.unacked_retransmit_armed j rj c0 (hact_cases j rj c0 ha).2 hlt with d1 | d2 | d3
+            · exact Or.inl d1
+            · exact Or.inr (Or.inl (by rw [hfl_clk]; exact d2.clock_mono (by omega)))
+            · exact Or.inr (Or.inr d3)
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_cases j rj c0 ha).2 hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1670,6 +1680,11 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
             · exact Or.inr (Or.inr (by dsimp only [s1]; exact d3.clock_mono (by omega)))
+          unacked_retransmit_armed := fun i r0 c0 ha hlt => by
+            rcases hdue.unacked_retransmit_armed i r0 c0 (hact_mp i r0 c0 ha) hlt with d1 | d2 | d3
+            · exact Or.inl d1
+            · exact Or.inr (Or.inl (by dsimp only [s1]; exact d2.clock_mono (by omega)))
+            · exact Or.inr (Or.inr d3)
           zwp_armed := fun i r0 c0 b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i r0 c0 b (hact_mp i r0 c0 ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1918,6 +1933,8 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         syn_recv_crossing_offer := fun h _ => by rw [hr'_st] at h; cases h
         syn_recv_listen_carried := fun h => by rw [hr'_st] at h; cases h
         agreed_scaling_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        agreed_sack_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        repair_sack_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         live_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         state_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         fin_called_iff := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -1943,6 +1960,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
             conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos,
             conn.Conn.hop_limit, TcpLayerTopTimersTickRow.seq_FAR_nat]
         cong_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        cubic_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ecn_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         owed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         receive_mss_ok := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -2275,6 +2293,13 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
               · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
+          unacked_retransmit_armed := fun j rj c0 ha hlt => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exact Or.inr (Or.inr hr'_st)
+            · rcases hdue.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
+              · exact Or.inl d1
+              · exact Or.inr (Or.inl (by dsimp only [s']; rw [hi_clk]; exact d2.clock_mono (by dsimp only; omega)))
+              · exact Or.inr (Or.inr d3)
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc_proto] at hpw; cases hpw
@@ -2916,6 +2941,10 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         syn_recv_crossing_offer := fun h _ => by rw [hr'_st] at h; cases h
         syn_recv_listen_carried := fun h => by rw [hr'_st] at h; cases h
         agreed_scaling_sync := fun _ hns => False.elim (hns hr'_st)
+        agreed_sack_sync := fun _ hns => False.elim (hns hr'_st)
+        repair_sack_sync := fun _ repair => by
+          rw [open_active_repair_partial _ _ _ _ (bufLaw laws) href hoa] at repair
+          cases repair
         live_sync := fun _ => ⟨by rw [hinc_log]; rfl, fun _ => rfl⟩
         state_sync := fun _ => by rw [hinc_proto, hr'_st]; exact ⟨rfl, rfl, rfl, rfl⟩
         fin_called_iff := fun _ => by rw [hinc_log]; simp [Entry.closeCall, hr'_sfin]
@@ -2924,7 +2953,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           ⟨(fun _ h => by rw [hr'_sfin] at h; cases h),
            (fun _ => by rw [hinc_proto]; rfl)⟩
         snd_sync := fun _ hlt => by rw [hr'_iss, hr'_max] at hlt; omega
-        unsent_syn_no_syns := fun _ _ => by rw [hinc_proto]; rfl
+        unsent_syn_no_syns := fun _ _ => by
+          rw [hinc_proto, hr'_mwnd]; exact ⟨rfl, rfl, fun _ h _ => by cases h⟩
         rcv_sync := fun _ hns => False.elim (hns hr'_st)
         rx_ack_window_sync := fun _ => by rw [hinc_proto, hr'_hrx]; rfl
         rx_urgent_sync := fun _ hns => False.elim (hns hr'_st)
@@ -2951,6 +2981,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             TcpLayerTopTimersTickRow.seq_FAR_nat]
         cong_sync := fun _ hest => by
           rw [hinc_proto] at hest; simp [established, sndState, withPrefix, withPrefixAux, SndState.init] at hest
+        cubic_sync := fun _ _ active => by
+          simp [hr'_cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL] at active
         ecn_sync := fun _ =>
           ⟨(fun h => by rw [hinc_proto] at h; simp [ectEver, txs] at h),
            (fun h => by rw [hinc_proto] at h; simp [ecnMayMark, ourSyns, txs] at h),
@@ -2959,16 +2991,20 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
            (fun h => by rw [hinc_proto] at h; simp [cwrPending, withPrefix, withPrefixAux] at h),
            (fun h _ => by rw [hr'_ecn] at h; simp [conn.EcnState.OFF] at h),
            (fun h => by
-             rw [hr'_una, hr'_max, hr'_ecn] at h
+             rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
            (fun _ _ _ _ hi => by
              have received := List.mem_of_getElem? hi
              rw [hinc_log, List.mem_singleton] at received
              cases received),
            (fun h => by
-             rw [hr'_una, hr'_max, hr'_ecn] at h
+             rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
-           (by rw [hr'_ecn]; simp [conn.EcnState.OFF])⟩
+           (by rw [hr'_ecn]; simp [conn.EcnState.OFF]),
+           -- the fresh log (the open call alone) records no reduction
+           (fun _ off hoff => by
+             rw [hinc_log, ← List.nil_append [Entry.user t uc], TcpLayerTopInv.lro_snoc_user] at hoff
+             cases hoff)⟩
         owed_sync := fun _ r hr => by rw [hinc_proto] at hr; cases hr
         receive_mss_ok := fun _ => hr'_rmss_ok
         path_room := fun _ he => by rw [hinc_proto] at he; cases he
@@ -3340,6 +3376,15 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
               · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
+          unacked_retransmit_armed := fun j rj c0 ha hlt => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exfalso
+              change row'.send.una.val < row'.send.max.val at hlt
+              rw [hr'_una, hr'_max] at hlt; omega
+            · rcases hdue0.unacked_retransmit_armed j rj c0 ha0 hlt with d1 | d2 | d3
+              · exact Or.inl d1
+              · exact Or.inr (Or.inl (by dsimp only [s']; rw [hi_clk]; exact d2.clock_mono (by dsimp only; omega)))
+              · exact Or.inr (Or.inr d3)
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc_proto] at hpw; cases hpw

@@ -213,3 +213,79 @@ fn ece_after_zero_window_timeout_does_not_cut_again() {
     assert_eq!(after.congestion.ssthresh, before.ssthresh);
     assert!(!after.ecn.cwr_owed);
 }
+
+fn check_fin_only_ece(first_ack_flags: u8) {
+    let mut a = host(1 << 16, 9);
+    let mut out = vec![0u8; 70000];
+    a.connect(
+        0,
+        Ends {
+            network: AB,
+            local_port: 10000,
+            remote_port: 20000,
+        },
+        1,
+    )
+    .unwrap();
+    a.rows[0].set_timestamps(false);
+    a.rows[0].set_ecn(true);
+    a.pull(&mut out, 1).expect("SYN");
+    let iss = a.rows[0].incarnation.send.iss;
+    let peer_iss = 5_000_000;
+    from_b(
+        &mut a,
+        &mut out,
+        peer_iss,
+        iss + 1,
+        SYN | ACK | ECE,
+        u16::MAX,
+        2,
+    );
+    while a.pull(&mut out, 2).is_some() {}
+    assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::On);
+    a.rows[0].send(b"data").unwrap();
+    a.pull(&mut out, 3).expect("data");
+    let data_end = a.rows[0].incarnation.send.max;
+    from_b(
+        &mut a,
+        &mut out,
+        peer_iss + 1,
+        data_end,
+        first_ack_flags,
+        u16::MAX,
+        4,
+    );
+    let first = &a.rows[0].incarnation;
+    if first_ack_flags & ECE == 0 {
+        assert!(first.ecn.reduced_until < data_end);
+    } else {
+        assert_eq!(first.ecn.reduced_until, data_end);
+    }
+    assert_eq!(first.send.una, data_end);
+    a.rows[0].close().unwrap();
+    let (len, net) = a.pull(&mut out, 5).expect("FIN");
+    let fin = segment::decode(&net, &out[..len]).unwrap();
+    assert_ne!(fin.fields.flags & fictionet_layer_tcp::FIN, 0);
+    assert_eq!(len, usize::from(fin.fields.data_offset) * 4);
+    assert_eq!(a.rows[0].incarnation.send.max, data_end + 1);
+    from_b(
+        &mut a,
+        &mut out,
+        peer_iss + 1,
+        data_end,
+        ACK | ECE,
+        u16::MAX,
+        6,
+    );
+    assert_eq!(a.rows[0].incarnation.ecn.reduced_until, data_end);
+}
+
+#[test]
+fn ece_after_fin_only_does_not_cut_the_previous_data_window() {
+    check_fin_only_ece(ACK | ECE);
+}
+
+#[test]
+fn first_ece_after_sending_fin_records_the_data_end() {
+    check_fin_only_ece(ACK);
+}

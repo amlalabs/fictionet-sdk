@@ -535,6 +535,84 @@ private theorem sndStep_synAcked_imp_wnd (a : Agreed) (st : SndState) (pe : List
   | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
   | pathProbeRequested _ _ _ | closeRequested _ => exact h
 
+private theorem sndStep_effWnd_le_wnd (a : Agreed) (st : SndState) (pe : List Event × Event)
+    (h : ∀ w, st.wnd = some w → st.effWnd ≤ w.2.2) :
+    ∀ w, (sndStep a st pe).wnd = some w → (sndStep a st pe).effWnd ≤ w.2.2 := by
+  unfold sndStep
+  cases pe.2 with
+  | sent x =>
+    dsimp only
+    by_cases h1 : x.seg.header.flags.rst || keepAliveForm st x.seg
+    · simp only [h1, ↓reduceIte]; exact h
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+      cases hiss : st.iss with
+      | none =>
+        by_cases hs : x.seg.isSyn
+        · simp only [hs, ↓reduceIte]; exact h
+        · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact h
+      | some _ => exact h
+  | received r =>
+    dsimp only
+    by_cases h1 : r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome
+    · simp only [h1, ↓reduceIte]
+      split_ifs
+      · intro w hw
+        obtain rfl := Option.some.inj hw
+        exact le_rfl
+      · intro w hw
+        exact (Nat.sub_le _ _).trans (h w hw)
+      · exact h
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+      by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
+      · simp only [h2, ↓reduceIte]
+        intro w hw
+        obtain rfl := Option.some.inj hw
+        exact le_rfl
+      · simp only [h2, Bool.false_eq_true, ↓reduceIte]; exact h
+  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
+  | pathProbeRequested _ _ _ | closeRequested _ => exact h
+
+/-- The effective window `(sndState a p).effWnd` never exceeds the adopted raw window `w.2.2`
+in `(sndState a p).wnd = some w`. -/
+theorem sndState_effWnd_le_wnd (a : Agreed) (p : List Event) :
+    ∀ w, (sndState a p).wnd = some w → (sndState a p).effWnd ≤ w.2.2 := by
+  have hfold : ∀ (xs : List (List Event × Event)) (st : SndState),
+      (∀ w, st.wnd = some w → st.effWnd ≤ w.2.2) →
+      ∀ w, (xs.foldl (sndStep a) st).wnd = some w → (xs.foldl (sndStep a) st).effWnd ≤ w.2.2 := by
+    intro xs; induction xs with
+    | nil => intro st hst; exact hst
+    | cons pe rest ih =>
+      intro st hst
+      simp only [List.foldl_cons]
+      exact ih (sndStep a st pe) (sndStep_effWnd_le_wnd a st pe hst)
+  unfold sndState
+  exact hfold (withPrefix p) SndState.init (fun _ hw => by cases hw)
+
+/-- An adopted zero window is also zero in the native send row. -/
+theorem send_window_zero_of_peerAckWindow_zero {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg} {base : UInt32}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (live : row.state ≠ .TimeWait) (issued : row.send.iss.val < row.send.max.val)
+    (zero : peerAckWindow inc.agreed inc.proto = some (base, 0)) :
+    row.send.window = 0#u64 := by
+  unfold peerAckWindow at zero
+  cases window : (sndState inc.agreed inc.proto).wnd with
+  | none => rw [window] at zero; cases zero
+  | some w =>
+    rw [window, Option.map_some, Option.some.injEq, Prod.mk.injEq] at zero
+    obtain ⟨_, _, effective⟩ := (matched.snd_sync four issued).2.2.2.2.2.1 live
+      w.1 w.2.1 w.2.2 window
+    have bounded := sndState_effWnd_le_wnd inc.agreed inc.proto w window
+    apply UScalar.eq_of_val_eq
+    change row.send.window.val = 0
+    omega
+
+#print axioms sndState_effWnd_le_wnd
+#print axioms send_window_zero_of_peerAckWindow_zero
+
 theorem sndState_wnd_isSome_of_synAcked (a : Agreed) (p : List Event)
     (h : (sndState a p).synAcked = true) :
     (sndState a p).wnd.isSome = true := by
@@ -964,7 +1042,7 @@ theorem reached_of_row {Bf Rn : Type}
     cases hw : (sndState inc.agreed inc.proto).wnd with
     | none => rw [hw] at hwnd_some; cases hwnd_some
     | some w =>
-      obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 hw
+      obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2.1 hnot_tw w.1 w.2.1 w.2.2 hw
       have hadz : adoptedZero inc.agreed inc.proto = (row.send.window.val == 0) := by
         unfold adoptedZero effectiveWindow
         dsimp only
@@ -1204,7 +1282,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     cases read : (sndState inc.agreed inc.proto).wnd with
     | none => rw [read] at window; cases window
     | some w =>
-      obtain ⟨_, _, equal⟩ := hss.2.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 read
+      obtain ⟨_, _, equal⟩ := hss.2.2.2.2.2.1 hnot_tw w.1 w.2.1 w.2.2 read
       have zero : adoptedZero inc.agreed inc.proto = (row.send.window.val == 0) := by
         unfold adoptedZero effectiveWindow
         dsimp only

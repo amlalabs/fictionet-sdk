@@ -753,7 +753,9 @@ theorem sndStep_maxWnd (a : Agreed) (st : SndState) (pe : List Event × Event) :
   · split
     · exact Nat.le_refl _
     · split
-      · split <;> exact Nat.le_refl _
+      · split
+        · exact Nat.le_max_left _ _
+        · exact Nat.le_refl _
       · exact Nat.le_refl _
   · split
     · exact Nat.le_max_left _ _

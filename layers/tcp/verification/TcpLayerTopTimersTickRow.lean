@@ -54,11 +54,7 @@ theorem uscalar_gt_iff {ty : UScalarTy} (a b : UScalar ty) : (a > b) ↔ b.val <
 theorem uscalar_ge_iff {ty : UScalarTy} (a b : UScalar ty) : (a >= b) ↔ b.val ≤ a.val :=
   UScalar.le_equiv b a
 
-theorem seq_reached_eq (a now : U64) :
-    seq.reached a now = ok (decide (a.val ≤ now.val ∧ a.val < seq.FAR.val)) := by
-  unfold seq.reached
-  by_cases h1 : a.val ≤ now.val <;> by_cases h2 : a.val < seq.FAR.val <;>
-    simp [h1, h2, UScalar.le_equiv, UScalar.lt_equiv]
+export TcpLayerTier1 (seq_reached_eq)
 
 theorem seq_min64_spec (a b : U64) :
     ∃ r, seq.min64 a b = ok r ∧ r.val = min a.val b.val := by
@@ -393,25 +389,7 @@ theorem close_row_spec {B E : Type}
 
 /-! ## 4. `conn.Conn.time_wait_due` -/
 
-theorem time_wait_due_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (now : U64) :
-    ∃ b, conn.Conn.time_wait_due bR bM eR eM row now = ok b ∧
-      (b = true ↔ row.incarnation.state = conn.State.TimeWait ∧
-        ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
-         (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
-  unfold conn.Conn.time_wait_due
-  cases hs : row.incarnation.state with
-  | TimeWait =>
-    simp only [bind_ok, ↓reduceIte, seq_reached_eq]
-    by_cases h1 : row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val
-    · refine ⟨true, by simp [h1], by simp [h1]⟩
-    · refine ⟨(now = seq.FAR) && row.incarnation.tw_at_far, by simp [h1], ?_⟩
-      simp [h1]
-  | Closed | Listen | SynSent | SynReceived | Established
-  | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    exact ⟨false, by simp, by simp⟩
+export TcpLayerTier1 (time_wait_due_spec)
 
 theorem time_wait_due_iff_rfc {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1356,7 +1334,7 @@ theorem earliestOutstanding_of_row {Bf Rn : Type}
       simp
     · have hmeq : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
       have hnosyn := hrm.unsent_syn_no_syns hft hmeq
-      have hiss_n := sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnosyn
+      have hiss_n := sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnosyn.1
       rw [hiss_n]; simp
 
 /-- When `idle_due` returns `closed = false` (so `user_timeout_at` was not reached),

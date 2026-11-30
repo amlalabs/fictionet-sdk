@@ -1578,7 +1578,7 @@ theorem output_tick_open_spec {B E : Type}
                         rw [hends2, htxb2, htxm2]; exact h }
                   exact Or.inr ⟨hwf2, by rw [hdef2, hc1eq], fun h => by rw [hack2, hc1eq]; exact h⟩
             · -- The hold release restores a retained deadline and runs the ordinary retry when due.
-              simp only [hhold, ↓reduceIte]
+              simp only [hhold, ↓reduceIte, TcpLayerTier1.eceDataEnd_read, bind_ok]
               refine take_bind_cont (P := fun _ : conn.FirstHandoff × Bool => True) ?_ ?_
               · cases c1.incarnation.retrans.first_handoff <;> exact ⟨_, rfl, trivial⟩
               rintro ⟨fh, pending⟩ -
@@ -1591,14 +1591,14 @@ theorem output_tick_open_spec {B E : Type}
                   exact ⟨_, by rw [hr, bind_ok]⟩
                 · exact ⟨_, rfl⟩
               intro deadline
+              refine take_bind_exists_cont (by split <;> exact ⟨_, rfl⟩) ?_
+              intro reduced
               obtain ⟨c2, hc2, hc2eq, hdef2, hsync2⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM
                 ({ c1 with
                   incarnation.timers.retransmit := deadline,
                   incarnation.retrans.first_handoff := fh,
-                  incarnation.ecn.timer_hold := false } : conn.Conn B E)
-              refine take_bind_cont (P := fun r => r = c2) ⟨c2, hc2, rfl⟩ ?_
-              intro r2 hr2
-              rw [hr2]
+                  incarnation.ecn := { c1.ecn with timer_hold := false, reduced_until := reduced } } : conn.Conn B E)
+              rw [hc2, bind_ok]
               have hwf2 : OpenRowWf lwB lwE c2 :=
                 { hwf1 with
                   open_state := by rw [hc2eq]; exact hwf1.open_state
@@ -1729,14 +1729,14 @@ theorem output_tick_open_spec {B E : Type}
             ∃ c', (do
               let i3 ←
                 if ((c2.incarnation.timers.persist <= now) && (c2.incarnation.timers.persist < seq.FAR)) &&
-                    (((uns2 = 0#u64) || (c2.incarnation.send.next != c2.incarnation.send.una)) || b6)
+                    (((uns2 = 0#u64) || (c2.incarnation.send.max != c2.incarnation.send.una)) || b6)
                 then ok seq.FAR else ok c2.incarnation.timers.persist
               let t ← conn.Timers.settle { c2.incarnation.timers with persist := i3, ack := i1 }
               ok { c2 with incarnation.state := s, incarnation.ack_owed := b5, incarnation.timers := t }) = ok c' ∧
             OpenArrivePost lwB lwE c c' ∧ c'.now.val = max now.val c.now.val := by
           intro s b6 hs; subst hs
           set pers_due := ((c2.incarnation.timers.persist <= now) && (c2.incarnation.timers.persist < seq.FAR)) &&
-            (((uns2 = 0#u64) || (c2.incarnation.send.next != c2.incarnation.send.una)) || b6)
+            (((uns2 = 0#u64) || (c2.incarnation.send.max != c2.incarnation.send.una)) || b6)
           set i3 := if pers_due = true then seq.FAR else c2.incarnation.timers.persist
           have hpers_step : (if pers_due = true then ok seq.FAR else ok c2.incarnation.timers.persist) = ok i3 := by
             by_cases hp : pers_due = true <;> simp only [hp, Bool.false_eq_true, ↓reduceIte, i3]
@@ -2005,7 +2005,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
       apply Nat.pow_le_pow_right (by decide)
       rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
     omega
-  obtain ⟨ack, step, c', run, -, outside, inside, -, hpers0, hackt, htw, hwin, -, -, -, hpers_est⟩ :=
+  obtain ⟨ack, step, c', run, -, outside, inside, -, hpers0, hackt, htw, hwin, -, -, -, hpers_est, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec bR bM eR eM lwB lwE c seg
       sack sack_len hstate sound hwf.wf_tx hwf.sack_inv hwf.send_cycle (by omega_c) h1 (by omega_c)
       (Nat.le_of_lt h4) (by omega_c) hwf.recv_nxt_lim hwf.send_shift hwf.cong_wf hwf.rtt_cfg hwf.rtt_b

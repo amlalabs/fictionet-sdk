@@ -59,8 +59,8 @@ private theorem ofNat32_lifted (base s : Nat) (hge : 4294967296 ≤ base) (hs : 
 /-- `RowMatchesInc.snd_sync` of the row `c'` after an ACK that `arrive_ack_with`
 answered `Go` (row `c2`), with `c'`'s send fields those of `c2`, on an open
 row with a four-tuple, not in TIME-WAIT, whose SYN is acknowledged, or whose
-SND.UNA the ACK leaves where it was on a log with the send window set
-(`hsa`; `go_snd_sync` reads no more of the state). -/
+SND.UNA the ACK leaves where it was, with IRS kept (`hsa`; `go_snd_sync`
+reads no more of the state). -/
 theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
@@ -70,7 +70,7 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (htw : c.state ≠ .TimeWait)
     (hsa : c.send.iss.val < c.send.una.val ∨
-      (c'.send.una = c.send.una ∧ (sndState inc.agreed inc.proto).wnd.isSome = true))
+      (c'.send.una = c.send.una ∧ c'.recv.irs = c.recv.irs))
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -89,8 +89,11 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
         wl1 = UInt32.ofNat c'.send.wl1.val ∧
         wl2 = UInt32.ofNat c'.send.wl2.val ∧
-        st.effWnd = c'.send.window.val) := by
-  intro hft' hlt'
+        st.effWnd = c'.send.window.val) ∧
+    (c'.state ≠ .TimeWait →
+      WndUnsetSync c'.send.wl1 c'.recv.irs c'.send.wl2 c'.send.iss
+        (peerSyn (procInc inc [.received x m]).proto) st.wnd) := by
+  intro _ hlt'
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una
@@ -175,12 +178,6 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     have h := hlt'
     rw [hsend, h2iss, h2max] at h
     exact h
-  have hwnd_some : (sndState inc.agreed inc.proto).wnd.isSome = true := by
-    rcases hsa with hsa | ⟨-, hw⟩
-    · obtain ⟨-, -, -, hsa', -⟩ := hm.snd_sync hft hiss_max
-      exact TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked _ _
-        (by rw [hsa']; exact decide_eq_true hsa)
-    · exact hw
   have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
   have hxwin : x.seg.header.window.toNat = sg.window.val := by
     rw [hxseg, hseg.window]
@@ -192,15 +189,35 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       ¬ c.send.una.val < lifted c.send.una.val sg.ack.val := by
     rw [← hackv]; exact hnadv
   rw [hackv] at hupd hkeep hrange
-  exact snd_sync_go (es := []) (aw := sg.ack.val) (wv := sg.window.val) hm hft
-    htw (by simp) hiss_max hsa2 hU env.una_le_max env.flight_le
-    env.max_window_le hshift hwnd_some hact (by rw [hxseg]; exact hack)
-    (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack) haw hxwin hrange.1 hrange.2
-    (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
-    (by rw [hsend, h2una, ← hackv]; by_cases h : c.send.una.val < ack.val <;> simp [h])
-    (by rw [hsend]; exact h2mw)
-    (fun h1 h2 => by rw [hsend]; exact hupd h1 h2)
-    (fun h => by rw [hsend]; exact hkeep h) hft' hlt'
+  obtain ⟨iss, una, nxt, acked, maxWnd, window, last⟩ :=
+    snd_sync_go (es := []) (aw := sg.ack.val) (wv := sg.window.val) hm hft
+      htw (by simp) hiss_max hsa2 hU env.una_le_max env.flight_le
+      env.max_window_le hshift env.peer_syn hact (by rw [hxseg]; exact hack)
+      (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack) haw hxwin hrange.1 hrange.2
+      (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
+      (by rw [hsend, h2una, ← hackv]; by_cases h : c.send.una.val < ack.val <;> simp [h])
+      (by rw [hsend]; exact h2mw)
+      (fun h1 h2 => by rw [hsend]; exact hupd h1 h2)
+      (fun h => by rw [hsend]; exact hkeep h)
+  refine ⟨iss, una, nxt, acked, maxWnd, fun _ => window, fun _ ps hps hw => ?_⟩
+  rcases hsa with hsa | ⟨-, hirs⟩
+  · -- our SYN acknowledged: the log has its window, before the ACK and after it
+    have hwnd_some : (sndState inc.agreed inc.proto).wnd.isSome = true := by
+      obtain ⟨-, -, -, hsa', -⟩ := hm.snd_sync hft hiss_max
+      exact TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked _ _
+        (by rw [hsa']; exact decide_eq_true hsa)
+    exact wnd_none_clause (P := True)
+      (wnd_isSome_procInc (es := []) (fun _ h => by cases h) hwnd_some) trivial ps hps hw
+  · have hxsyn : x.seg.isSyn = false := by
+      unfold Segment.isSyn; rw [hxseg]; simp [hsyn]
+    have hpsx : peerSyn (procInc inc [.received x m]).proto = peerSyn inc.proto := by
+      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]
+      simp only [proj, List.filterMap_nil, List.append_nil]
+      exact TcpLayerTopInv.peerSyn_snoc_rx_keep _ _ (Or.inl hxsyn)
+    obtain ⟨e1, e2, e3⟩ := last ps (hpsx ▸ hps) hw
+    refine ⟨e1.trans hirs.symm, e2, ?_⟩
+    rw [hirs]
+    exact e3
 
 #print axioms go_snd_sync_open
 
@@ -211,7 +228,7 @@ is `c2`'s SND.UNA, at most SND.MAX, with ISS and SND.MAX kept. -/
 theorem close_go_send_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
@@ -270,7 +287,7 @@ for an acceptable segment). -/
 theorem close_go_send (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
@@ -290,8 +307,9 @@ theorem close_go_send (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
 
 /-- **`snd_sync` of the processed CLOSING or LAST-ACK row** against the
 record's new last log (the arrival and its reaction), for a row whose SYN is
-acknowledged or whose SND.UNA the ACK leaves where it was, on a log with the
-send window set (`TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin`). -/
+acknowledged or whose SND.UNA the ACK leaves where it was (with no send window
+yet, the log's update test reads SND.WL1 = IRS and SND.WL2 = ISS as the row
+does: `snd_sync_go`). -/
 theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -299,9 +317,8 @@ theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
-    (hsa : c.send.iss.val < c.send.una.val ∨
-      (c'.send.una = c.send.una ∧ (sndState inc.agreed inc.proto).wnd.isSome = true))
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hsa : c.send.iss.val < c.send.una.val ∨ c'.send.una = c.send.una)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -317,14 +334,23 @@ theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
       ok (reply, c'))
     (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
-  have htw : c.state ≠ .TimeWait := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
+  have htw : c.state ≠ .TimeWait := by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   obtain ⟨hsend, -⟩ := close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
+  -- the receive tail of a row that took the peer's FIN keeps IRS
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
+  have hirs : c'.recv.irs = c.recv.irs :=
+    (congrArg (fun r : conn.Conn B E => r.incarnation.recv.irs) hshape).trans
+      (congrArg (fun r => r.irs) hrecv)
   dsimp only [Fld.holds]
   intro hft' hlt
-  have h := go_snd_sync_open (m := m) (x := x) lwB lwE env hm hft htw hsa hshift hseg hsyn hack hxa
+  have h := go_snd_sync_open (m := m) (x := x) lwB lwE env hm hft htw
+    (hsa.imp id (fun h => ⟨h, hirs⟩)) hshift hseg hsyn hack hxa
     hact hgo hsend hft' hlt
-  rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes]
+  rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes,
+    TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes]
   exact h
 
 #print axioms close_go_snd_sync
@@ -422,7 +448,7 @@ theorem close_go_unacked_una_lt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hsa : c.send.iss.val < c.send.una.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
@@ -450,7 +476,7 @@ theorem close_go_unacked_una_lt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   obtain ⟨-, hstate, -, hiss, hmax, -, hle⟩ :=
     close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hft' : HasFourTuple c'.state := by
-    rw [hstate]; rcases hst2 with h | h | h <;> rw [h] <;> trivial
+    rw [hstate]; rcases hst2 with h | h | h | h <;> rw [h] <;> trivial
   have hiss' : c'.send.iss.val < c'.send.max.val := by
     rw [hiss, hmax]; have := env.una_le_max; omega
   exact una_lt_max_of_earliest hsnd hft' hiss' hle ht0

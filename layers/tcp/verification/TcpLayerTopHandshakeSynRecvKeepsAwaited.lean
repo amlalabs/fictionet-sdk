@@ -136,7 +136,7 @@ theorem recovery_acked_kc (x d : conn.Conn B E)
     cases hp : x.incarnation.congestion.repair with
     | Partial => rw [h2 hr hp]
     | Sack =>
-      obtain ⟨_, _, _, e⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d (h3 hr hp)
+      obtain ⟨_, _, _, e, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d (h3 hr hp)
       rw [e]
   | None | Timeout =>
     rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]
@@ -274,6 +274,7 @@ theorem advance_una_inner_kc (x d : conn.Conn B E) (ack : U64)
 theorem handle_ece_kc (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
     Kc d = Kc x := by
   unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rw [← ok_inj h]
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -349,7 +350,7 @@ theorem duplicate_kc (x d : conn.Conn B E) (window : U16) (ece_block new_sack : 
   · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨_, _, _, hd⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
+    · obtain ⟨_, _, _, hd, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
       rw [hd]
       exact firstFrame
     · rw [← ok_inj h]
@@ -418,7 +419,7 @@ theorem duplicate_kc (x d : conn.Conn B E) (window : U16) (ece_block new_sack : 
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨_, _, _, hd⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
+    · obtain ⟨_, _, _, hd, -⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM _ d h
       rw [hd]
       exact thirdFrame
     · rw [← ok_inj h]
@@ -485,7 +486,7 @@ theorem ingest_sack_kc (x d : conn.Conn B E)
   exact (refresh_cold_mask_kc iR iM eR eM _ _ refresh).trans midStorage
 
 theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
-    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) : Kc d = Kc x := by
+    {ended : Bool} (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece ended = ok d) : Kc d = Kc x := by
   unfold arrive.Conn.enter_sack_recovery at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -499,6 +500,7 @@ theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
         split at h
         · rw [← ok_inj h]
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           simp only [uncurry_apply_pair] at h
@@ -524,6 +526,7 @@ theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
             (clear_limited_kc iR iM eR eM _ _ clearRun).trans limitStorage
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨budget, budgetRun, h⟩ := bind_ok_inv h
+          replace h := (TcpLayerArrive.sack_entry_refresh iR iM eR eM budget x.incarnation.send.max).symm.trans h
           exact (refresh_cold_mask_kc iR iM eR eM _ _ h).trans
             ((init_recovery_budget_kc iR iM eR eM _ _ _ _ _ budgetRun).trans clearStorage)
   · rw [← ok_inj h]
@@ -1138,7 +1141,7 @@ theorem arrive_text_keeps (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
       · rw [← ok_inj hc3]; exact Keeps.of_kc rfl
     · split at hc3
       · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        obtain ⟨_, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
+        obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
         exact Keeps.of_kc rfl
       · rw [← ok_inj hc3]; exact Keeps.of_kc rfl
   have k : Keeps c c3 := ((Keeps.of_kc h1).trans h2).trans h3

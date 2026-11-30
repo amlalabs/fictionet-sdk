@@ -91,9 +91,9 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       send_max_le_buf := h.send_max_le_buf
       slot_wf := ?_
       reopen_saved_sync := fun inc ha htw => by
-        obtain ⟨hst, hstart, saved, pre, prev, found, hcs, hb⟩ :=
+        obtain ⟨hst, hstart, saved, pre, prev, found, hcs, hb, hbSeat⟩ :=
           h.reopen_saved_sync inc (hback inc ha) htw
-        exact ⟨hst, hstart, saved, pre, prev, found, hcs, reopenBody_now_mono hb hle⟩
+        exact ⟨hst, hstart, saved, pre, prev, found, hcs, reopenBody_now_mono hb hle, by reopen_seat hbSeat⟩
       rto_floor := fun inc ha hne => by
         obtain ⟨t, ht, hm⟩ := h.rto_floor inc (hback inc ha) hne
         exact ⟨t, le_trans ht hle, hm⟩
@@ -114,6 +114,7 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       active_open_syn_due := fun inc ha => h.active_open_syn_due inc (hback inc ha)
       ack_deadline_armed := fun inc idx rx ha => h.ack_deadline_armed inc idx rx (hback inc ha)
       unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (hback inc ha)
+      unacked_retransmit_armed := fun inc ha => h.unacked_retransmit_armed inc (hback inc ha)
       zwp_armed := fun inc b ha => h.zwp_armed inc b (hback inc ha)
       fin_queued_progress := fun inc ha => h.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h.fin_queued_ready inc (hback inc ha)

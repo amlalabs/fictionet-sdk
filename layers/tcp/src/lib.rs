@@ -47,7 +47,7 @@ pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
     Conn, Crossing, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
     INVALID_RATELIMIT_MS, IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS,
-    MIN_SEND_MSS, MSL_MS, Nagle, Opened, PartialAck, R1_RETRANSMISSIONS, RecvCold, ReopenState,
+    MIN_SEND_MSS, MSL_MS, Nagle, Opened, PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState,
     Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps,
     State, TCP_FIN_TIMEOUT_MS, TCP_KEEPALIVE_INTVL_MS, TCP_KEEPALIVE_PROBES, Timers,
 };
@@ -1284,6 +1284,7 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
+                            row.recovery_exit = None;
                             row.incarnation.has_rx_ack_window = true;
                             row.incarnation.last_rx_ack_window = window;
                             let offered = u64::from(window) << row.incarnation.agreed.send_shift;
@@ -1865,7 +1866,10 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        if row.incarnation.timers.wake < FAR {
+        // An exact TIME-WAIT deadline at FAR still expires.
+        if (row.incarnation.timers.wake < FAR)
+            | (row.incarnation.tw_at_far & (row.incarnation.state == State::TimeWait))
+        {
             let eff = if now < self.clock { self.clock } else { now };
             if row.incarnation.timers.wake <= eff {
                 return self.offer_after_tick(at, now, eff);

@@ -347,8 +347,11 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     · split at finRun
       · obtain ⟨positionFin, _, finRun⟩ := TcpLayerArrive.bind_ok_inv finRun
         rcases TcpLayerTier1.hold_fin_cases iR iM eR eM body next positionFin finRun with
-          same | ⟨_, held, _, _⟩
+          same | ⟨_, _, held, _, _⟩ | ⟨_, _, -, held, _⟩
         · rw [same]; exact ⟨TextKeep.refl lwB _, bodyBound⟩
+        · rw [held]
+          exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _,
+            rfl, rfl⟩, bodyBound⟩
         · rw [held]
           exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _,
             rfl, rfl⟩, bodyBound⟩
@@ -1057,9 +1060,10 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         simp
       rw [heo] at ht0
       cases ht0
+    unacked_retransmit_armed := fun hlt => absurd hlt (by omega)
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
-    fin_queued_ready := fun _ _ _ => Or.inl hA_owes
+    fin_queued_ready := fun _ _ _ _ => Or.inl hA_owes
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun h => absurd hmatchA.no_pending_obl h

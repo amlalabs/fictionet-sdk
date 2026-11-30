@@ -59,6 +59,9 @@ package layerTcp where
 -- RFC 9438 fixed-point CUBIC congestion control against rfc/tcp/TcpProtoSpec/Cubic.
 @[default_target] lean_lib TcpLayerCubic
 
+-- CUBIC avoidance state against the log (rowCubicSync): native bounds, cubicCaBounds steps.
+@[default_target] lean_lib TcpLayerTopCubicSync
+
 -- RFC 6582 NewReno and RFC 5681 equation (2) against rfc/tcp/TcpProtoSpec/NewReno.
 @[default_target] lean_lib TcpLayerNewReno
 
@@ -85,6 +88,21 @@ package layerTcp where
 
 -- Loss-recovery row facts carried next to RowMatchesInc (NewReno recover, Limited Transmit, RTO origin).
 @[default_target] lean_lib TcpLayerTopRowRecovery
+
+-- The ACK-stage arms of RowRecovery for a processed open row (advancing ACK outside recovery).
+@[default_target] lean_lib TcpLayerTopRowRecoveryAck
+
+-- Whole-step facts of a processed open row past the ACK stage (Agreed kept, four-tuple, match, records).
+@[default_target] lean_lib TcpLayerTopOpenGoFacts
+
+-- SCAFFOLD (rebuild/scaffold-open-go-row-records only): OpenGoRowRecords top-down.
+@[default_target] lean_lib TcpLayerTopOpenGoRowRecords
+
+-- The receive tail of a processed open row past the ACK stage (ESTABLISHED / FIN-WAIT, CLOSE-WAIT / CLOSING / LAST-ACK).
+@[default_target] lean_lib TcpLayerTopOpenGoTail
+
+-- Row reads of a processed open row past the ACK stage (what the step keeps; the fields that read only that).
+@[default_target] lean_lib TcpLayerTopOpenGoReads
 
 -- The deferred first-handoff record across received segments and closes.
 @[default_target] lean_lib TcpLayerTopRowDeferredOriginRx
@@ -301,9 +319,20 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowPeerFinSynAcked
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRest
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoReplies
+@[default_target] lean_lib TcpLayerTopCloseArriveLastSend
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTiming
 @[default_target] lean_lib TcpLayerTopRowSynUnacked
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
+-- Phase 2 (data): other_go's arm where the text reaches a retained FIN on an advancing ACK (otherGoKeptJoinAdv).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
+-- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
+-- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
+-- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoCloseWait
+-- Phase 2 (data): other_go's ESTABLISHED SACK entry on an ACK of nothing new (otherGoEstSackEntryStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoSackEntry
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -319,6 +348,9 @@ package layerTcp where
 
 -- Phase 3 (close): the take path of a FIN segment to arrive_fin (decode, take_general, arrive_open, arrive_text).
 @[default_target] lean_lib TcpLayerTopCloseArriveFinTake
+
+-- The receive queue of an accepted FIN segment on a row before the peer's FIN.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextFin
 
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
@@ -503,6 +535,9 @@ package layerTcp where
 
 -- Phase 2 Data: open-row no-FIN `.process` RFC RX/urgent bridge.
 @[default_target] lean_lib TcpLayerTopDataProcRfc
+
+-- A FIN offered to the receive state on an open row (ReceiveQueueOk).
+@[default_target] lean_lib TcpLayerTopDataProcRfcFin
 
 -- Phase 2 Data: byte-exact `arrive.Conn.arrive_text` specs for open rows.
 @[default_target] lean_lib TcpLayerTopDataProcText
@@ -1038,16 +1073,24 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextBounds
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextZero
+-- The states that take segment text (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2) and their facts by state.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTakesText
 
 -- The frame of the TCP invariant: RowMatchesInc field by field, what each reads.
 @[default_target] lean_lib TcpLayerTopFrameFields
 @[default_target] lean_lib TcpLayerTopFrameReads
 @[default_target] lean_lib TcpLayerTopFrame
+@[default_target] lean_lib TcpLayerTopRowReadsFrame
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstStep
 @[default_target] lean_lib TcpLayerTopFrameEvents
 -- The frame of the TCP invariant across a host step that changes one row slot.
 @[default_target] lean_lib TcpLayerTopFrameHost
 @[default_target] lean_lib TcpLayerTopFrameHostDue
+@[default_target] lean_lib TcpLayerTopFrameHostDueClauses
+-- The per-row clauses of SlotInv and RowsInv, kept by a step that keeps what they read.
+@[default_target] lean_lib TcpLayerTopSlotRowFrame
+-- The per-slot clauses of HostQueueInv, split into row reads and host reads.
+@[default_target] lean_lib TcpLayerTopHostQueueFrame
 
 -- Phase 2 Data: Conn::arrive_open's header-predicted branches (in-order data at SND.UNA,
 -- and a pure ACK that advances SND.UNA) answer the reply and row of the general path.
@@ -1120,6 +1163,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
+@[default_target] lean_lib TcpLayerTopReducedWindowCut
+@[default_target] lean_lib TcpLayerTopEceCutReaction
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTail
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRow
@@ -1222,10 +1267,20 @@ lean_lib TcpLayerTopCloseArriveDuePlus
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuietResidual
 
+-- The SACK entry on a same ACK: `cong_sync` of the processed row.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckEntry
 
+
+
+-- The receive queue of a peer FIN segment on an open row (other_fin, ReceiveQueueOk).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinQueue
 
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinResidual
+
+@[default_target]
+lean_lib TcpLayerTopDataGeneralGoAdvSackStep
 
 @[default_target]
 lean_lib TcpLayerTopHandshakeSynRecvDuePlus
@@ -1237,10 +1292,16 @@ lean_lib TcpLayerTopTimersRowEmitActive
 lean_lib TcpLayerTopHandshakeSynRecvGoCong
 
 @[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvGoReact
+
+@[default_target]
 lean_lib TcpLayerTopDataArriveDuePlus
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveOpenData
+
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveClosing
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynSentSteps

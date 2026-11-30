@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveDue
 import TcpLayerTopHandshakeArriveListenSyn
 import TcpLayerTopCloseArriveTwAccept
+import TcpLayerTopRowsInvPlusArrive
 
 /-! # Phase 3 (close): the listener found after the TIME-WAIT timeout takes the segment
 
@@ -16,7 +17,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopRowsInvPlus
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeConnOps
@@ -170,9 +171,8 @@ theorem finish_after_listener {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   · intro x impossible
     cases impossible
 
-/-- A listener selected after the timeout answers a non-reset ACK with a
-reset placed in the owed ring. -/
-theorem finish_listener_reset_ack
+/-- The selected listener's reset writeback and records after TIME-WAIT expiry. -/
+theorem listener_reset_ack_after_timeout
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -200,13 +200,21 @@ theorem finish_listener_reset_ack
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ events)) cs)
+    (rows : RowsInv mem laws config key after cs (l ++ events))
+    (notBefore : NotBeforeInv mem laws after cs (l ++ events))
+    (due : DueInv mem laws after cs (l ++ events)) :
+    ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
+      TcpTopRel mem laws config key final (l ++ events ++ suffix)
+        (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
+      (tcpHostForm config.receive_bytes key).At clock.val suffix ∧
+      OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val ∧
+      RecordsStep mem laws config key after cs final (l ++ events ++ suffix) := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -344,7 +352,8 @@ theorem finish_listener_reset_ack
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
   let base : Tcp M Bf Rn Rw Ow := { final with rows := after.rows }
   have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
-  obtain ⟨baseRel, atTime, onTime⟩ := step_host_reply_owe
+  obtain ⟨baseRel, atTime, onTime, nextReads, baseRows, baseNotBefore, baseDue⟩ :=
+    TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
@@ -361,16 +370,68 @@ theorem finish_listener_reset_ack
     (by simp [ev, CallsEv.down, downs, answer])
     rfl finalKey finalTurn (finalReports.trans reportsKeep) finalAdvice finalMask finalDeferred
     finalClock finalStart finalCap finalLen room finalOld finalNew itemMatches
+    reads rows notBefore due
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate ready
-  have related := replace_listen_row_now_rel (s := after) (s_a := final) (s_b := base)
-    index clock row listens rfl rfl rfl rfl rfl rfl rfl rfl rfl finalClock finalClock
-    (by rw [finalRows]; exact sameCount) rfl
-    (fun j other => by
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows j
-      rw [finalRows, rowReads j, ite_eq_right other])
-    (by rw [finalRows, rowReads index, ite_eq_left rfl]) readRow baseRel
+  have finalCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count final.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count after.rows := by
+    rw [finalRows]; exact sameCount
+  have otherRows : ∀ j, j ≠ index → mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows j := by
+    intro j other
+    rw [finalRows, rowReads j, ite_eq_right other]
+  have atRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows index = ok (some ready) := by
+    rw [finalRows, rowReads index, ite_eq_left rfl]
+  obtain ⟨related, finalRowsInv, finalNotBefore, finalDue⟩ :=
+    TcpLayerTopRowsInvPlusArrive.replace_listen_row_now_with (s := after) (s_a := final) (s_b := base)
+      index clock row listens rfl rfl rfl rfl rfl rfl rfl rfl rfl finalClock finalClock
+      finalCount rfl otherRows atRow slot baseRel nextReads baseRows baseNotBefore baseDue
   rw [suffixClock] at atTime onTime
+  refine ⟨final, [ev], arrived, related, atTime, onTime,
+    cs, nextReads, finalRowsInv, finalNotBefore, finalDue, fun old => ?_⟩
+  exact recordsInv_gone old finalCount otherRows slot atRow
+    (by change ¬ HasFourTuple row.state; rw [listens]; exact id) (fun _ _ => rfl)
+
+/-- A listener selected after the timeout answers a non-reset ACK with a reset. -/
+theorem finish_listener_reset_ack
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {initial index : Usize} {row : conn.Conn Bf Rn}
+    (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (syns : syns_of dg = ok sy)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (admitted : syn_ignored seg.flags sy net = ok false)
+    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
+    (advance : Tcp.step_clock mem starting now = ok (clock, clocked))
+    (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some initial))
+    (tick : Tcp.tick_row_for_take mem clocked initial clock = ok (true, after))
+    (next : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some index))
+    (slot : SlotSome mem after index row) (listens : row.state = .Listen)
+    (noRst : (seg.flags &&& arrive.RST) = 0#u8) (ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8)
+    (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
+    (clockAfter : after.clock = clock)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (prior : TcpTopRel mem laws config key after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
+  obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
+    listener_reset_ack_after_timeout now clock proto dg addresses network data syns decode segment admitted
+      unicast advance find tick next slot listens noRst ackSet room clockAfter prior publicRun
+      reads rows notBefore due
   exact finish_after_listener now clock _ clockBefore priorAt priorOnTime arrived related atTime onTime
 
 #print axioms finish_listener_reset_ack
@@ -383,9 +444,8 @@ def OfferTimestampsRead {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
     row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened
 
-/-- A listener selected after the timeout resets a SYN whose MSS leaves no
-send room, through the owed ring, and stays the same listener record. -/
-theorem finish_listener_zero_mss
+/-- The listener's zero-MSS reset writeback keeps its records after TIME-WAIT expiry. -/
+theorem listener_zero_mss_after_timeout
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -416,13 +476,21 @@ theorem finish_listener_zero_mss
     (rejected : ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ events)) cs)
+    (rows : RowsInv mem laws config key after cs (l ++ events))
+    (notBefore : NotBeforeInv mem laws after cs (l ++ events))
+    (due : DueInv mem laws after cs (l ++ events)) :
+    ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
+      TcpTopRel mem laws config key final (l ++ events ++ suffix)
+        (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
+      (tcpHostForm config.receive_bytes key).At clock.val suffix ∧
+      OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val ∧
+      RecordsStep mem laws config key after cs final (l ++ events ++ suffix) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h
@@ -592,7 +660,8 @@ theorem finish_listener_zero_mss
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
   let base : Tcp M Bf Rn Rw Ow := { final with rows := after.rows }
   have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
-  obtain ⟨baseRel, atTime, onTime⟩ := step_host_reply_owe
+  obtain ⟨baseRel, atTime, onTime, nextReads, baseRows, baseNotBefore, baseDue⟩ :=
+    TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
@@ -612,7 +681,7 @@ theorem finish_listener_zero_mss
     (by simp [ev, CallsEv.up, ups, answer])
     (by simp [ev, CallsEv.down, downs, answer])
     rfl finalKey finalTurn reportsKeep finalAdvice finalMask finalDeferred finalClock finalStart
-    finalCap finalLen room finalOld stored itemMatches
+    finalCap finalLen room finalOld stored itemMatches reads rows notBefore due
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate listener
   have replaced : TcpLayerTopTimersTickFrame.SlotUpdate mem base final index listener := by
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
@@ -623,17 +692,69 @@ theorem finish_listener_zero_mss
   have port : ends.local_port = row.ends.local_port := by
     obtain ⟨cs1, reads1, rows1, _, _⟩ := prior.witness
     exact endsLocal.trans (listener_dispatch reads1 rows1 slot listens network next).1.symm
-  have related := TcpLayerTopHandshakeArriveListenSyn.replace_listener_after_zero_mss baseRel
-    (show SlotSome mem base index row from slot) listens port finalClock accepts restore shape cold clear
-    replaced rfl rfl
+  obtain ⟨related, finalRowsInv, finalNotBefore, finalDue⟩ :=
+    TcpLayerTopRowsInvPlusArrive.replace_listener_after_zero_mss_with baseRel
+      nextReads baseRows baseNotBefore baseDue (show SlotSome mem base index row from slot)
+      listens port finalClock accepts restore shape cold clear replaced rfl rfl
   rw [suffixClock] at atTime onTime
+  refine ⟨final, [ev], arrived, related, atTime, onTime,
+    cs, nextReads, finalRowsInv, finalNotBefore, finalDue, fun old => ?_⟩
+  have state : listener.state = .Listen := by
+    rw [shape]
+    exact (TcpLayerArrive.listen_again_state _ _ _ _ _ _ restore :)
+  exact recordsInv_gone old replaced.count replaced.other slot replaced.at_row
+    (by rw [state]; exact id) (fun _ _ => rfl)
+
+/-- A listener selected after the timeout resets a SYN with no send room. -/
+theorem finish_listener_zero_mss
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {initial index : Usize} {row : conn.Conn Bf Rn}
+    (offerRead : OfferTimestampsRead laws)
+    (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (syns : syns_of dg = ok sy)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (admitted : syn_ignored seg.flags sy net = ok false)
+    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
+    (advance : Tcp.step_clock mem starting now = ok (clock, clocked))
+    (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some initial))
+    (tick : Tcp.tick_row_for_take mem clocked initial clock = ok (true, after))
+    (next : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some index))
+    (slot : SlotSome mem after index row) (listens : row.state = .Listen)
+    (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
+    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (rejected : ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
+    (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
+    (clockAfter : after.clock = clock)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (prior : TcpTopRel mem laws config key after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
+  obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
+    listener_zero_mss_after_timeout offerRead now clock proto dg addresses network data syns decode
+      segment admitted unicast advance find tick next slot listens noRst noAck synSet rejected room
+      clockAfter prior publicRun reads rows notBefore due
   exact finish_after_listener now clock _ clockBefore priorAt priorOnTime arrived related atTime onTime
 
 #print axioms finish_listener_zero_mss
 
-/-- A listener selected after the timeout accepts a SYN whose MSS leaves send
-room: the row becomes SYN-RECEIVED in the same slot. -/
-theorem finish_listener_accept
+/-- The selected listener installs the child and its records after TIME-WAIT expiry. -/
+theorem listener_accept_after_timeout
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -662,13 +783,21 @@ theorem finish_listener_accept
     (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
     (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (clockAfter : after.clock = clock)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ events)) cs)
+    (rows : RowsInv mem laws config key after cs (l ++ events))
+    (notBefore : NotBeforeInv mem laws after cs (l ++ events))
+    (due : DueInv mem laws after cs (l ++ events)) :
+    ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
+      TcpTopRel mem laws config key final (l ++ events ++ suffix)
+        (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
+      (tcpHostForm config.receive_bytes key).At clock.val suffix ∧
+      OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val ∧
+      RecordsStep mem laws config key after cs final (l ++ events ++ suffix) := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -686,7 +815,7 @@ theorem finish_listener_accept
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept wireSegment) := by
     cases net <;> exact received
-  obtain ⟨sequence, _, flags, _, _, _, _, stamps⟩ :=
+  obtain ⟨sequence, _, flags, window, _, _, _, stamps⟩ :=
     TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
   have decodedFlags : wireSegment.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
   have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
@@ -789,19 +918,9 @@ theorem finish_listener_accept
       synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false := by
     rw [stampsPresent]
     exact usable
-  have nonzeroMss : accepted.agreed.send_mss ≠ 0#u64 := by
-    intro zero
-    obtain ⟨m, decodedMss, small⟩ :=
-      TcpLayerDispatch.accept_syn_zero _ _ _ _ row1 accepted _ _ _ seg ends clock acceptRun zero
-    rw [decodedMss] at usableStampMss
-    have rejectedMss : m.val + 20 ≤ synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) := by
-      rcases small with atZero | ⟨under, offer, stamp⟩
-      · rw [atZero]
-        cases stampsOn : row.settings.offer_timestamps && seg.stamps.isSome <;> decide
-      · change row.settings.offer_timestamps = true at offer
-        rw [offer, stamp]
-        simpa [synHdrSize, fixedHeaderLen] using under
-    simp [rejectedMss] at usableStampMss
+  have nonzeroMss : accepted.agreed.send_mss ≠ 0#u64 :=
+    TcpLayerTopHandshakeArriveListenSyn.accept_syn_send_mss_ne_zero _ _ _ _ row1 accepted _ _ _ seg ends clock acceptRun
+      usableStampMss
   have listened : listen bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock = ok (.None, stamped) := by
     rw [(listen_spec bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
@@ -853,20 +972,66 @@ theorem finish_listener_accept
   have arrived := publicRun _ final run
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate stamped
   have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
-  obtain ⟨suffix, related, atTime, onTime⟩ :=
+  obtain ⟨suffix, related, atTime, onTime, records⟩ :=
     TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel clock proto dg src dst net bytes sy input
       decoded wireSegment index row prior network decode admitSyn next slot listens wireRst wireNoAck
-      wireSyn receivedWire header mssChoice scaleChoice timestampChoice inputBytes inputLocal ipOptions
+      wireSyn receivedWire header mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal
+      ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read
-      clock offset final accepted seg ends effective sequence flags stamps endsLocal endsRemote
-      (by cases net <;> exact endsNet) offsetRun acceptRun rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
+      clock offset final accepted seg ends effective sequence flags stamps window endsLocal endsRemote
+      (by cases net <;> exact endsNet) offsetRun acceptRun nonzeroMss rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
       sameCount (by rw [rowReads index, ite_eq_left rfl])
       (fun j other => by rw [rowReads j, ite_eq_right other])
+      reads rows notBefore due
   let form := tcpHostForm config.receive_bytes key
   have suffixClock : form.clock (l ++ events) clock = clock.val := by
     unfold form Rfc.clock
     rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
   rw [suffixClock] at atTime onTime
+  exact ⟨final, suffix, arrived, related, atTime, onTime, records⟩
+
+/-- A listener selected after the timeout accepts a SYN with usable MSS. -/
+theorem finish_listener_accept
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {initial index : Usize} {row : conn.Conn Bf Rn}
+    (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (syns : syns_of dg = ok sy)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (admitted : syn_ignored seg.flags sy net = ok false)
+    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
+    (advance : Tcp.step_clock mem starting now = ok (clock, clocked))
+    (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some initial))
+    (tick : Tcp.tick_row_for_take mem clocked initial clock = ok (true, after))
+    (next : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some index))
+    (slot : SlotSome mem after index row) (listens : row.state = .Listen)
+    (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
+    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
+    (clockAfter : after.clock = clock)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (prior : TcpTopRel mem laws config key after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
+  obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
+    listener_accept_after_timeout now clock proto dg addresses network data syns decode
+      segment admitted unicast advance find tick next slot listens noRst noAck synSet usable
+      clockAfter prior publicRun reads rows notBefore due
   exact finish_after_listener now clock _ clockBefore priorAt priorOnTime arrived related atTime onTime
 
 #print axioms finish_listener_accept

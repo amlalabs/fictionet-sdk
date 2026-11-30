@@ -72,6 +72,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.user_timeout_at := seq.FAR,
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
+        recovery_exit := none,
         reopen := rs } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row'.incarnation.timers.wake = seq.FAR ∧
@@ -101,6 +102,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.user_timeout_at := seq.FAR,
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
+        recovery_exit := none,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE], hftw, htw⟩
   unfold arrive.Conn.listen_again
   simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
@@ -180,6 +182,33 @@ theorem restore_time_wait_spec {B E : Type}
   obtain ⟨mask, restored, deferred, _⟩ :=
     restore_time_wait_refresh_spec bR bM eR eM row saved present
   exact ⟨mask, restored, deferred⟩
+
+/-- Checking the saved deadline is total and returns the restored row while it is live. -/
+theorem restore_time_wait_at_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row restored : conn.Conn B E) (now : U64) (saved : conn.Incarnation)
+    (present : row.reopen.saved = some saved)
+    (restore : arrive.Conn.restore_time_wait bR bM eR eM row = ok restored) :
+    ∃ after, arrive.Conn.restore_time_wait_at bR bM eR eM row now = ok after ∧
+      (TcpLayerTier1.restoredTimeWaitState saved now = .TimeWait → after = restored) := by
+  obtain ⟨_, _, _, _, _, clock⟩ := TcpLayerTier1.restore_time_wait_fields
+    bR bM eR eM row restored restore (by simp [present])
+  rw [present] at clock
+  obtain ⟨deadline, atFar⟩ := Prod.mk.inj (Option.some.inj clock)
+  obtain ⟨due, run, read⟩ := time_wait_due_spec bR bM eR eM restored now
+  unfold arrive.Conn.restore_time_wait_at
+  rw [restore, bind_ok, run, bind_ok]
+  cases due
+  · exact ⟨restored, rfl, fun _ => rfl⟩
+  · obtain ⟨_, after, _, closed, _⟩ := close_row_spec bR bM eR eM
+      { restored with reports := { restored.reports with close := .Normal, pending := true } }
+    refine ⟨after, closed, ?_⟩
+    intro live
+    have elapsed := (read.mp rfl).2
+    rw [← deadline, ← atFar] at elapsed
+    rw [TcpLayerTier1.restoredTimeWaitState, ite_eq_left elapsed] at live
+    cases live
 
 #print axioms restore_time_wait_spec
 

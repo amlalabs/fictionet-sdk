@@ -224,7 +224,8 @@ const fn first_hole(rows: &[Run], len: usize, from: u64, max: u64) -> (u64, u64)
 
 /// The start of the highest of the `len` runs of `rows` from which the
 /// runs on number three, all starting at or past `dropped`, or hold more
-/// than two segments of `mss` octets, or 0 with no such run.
+/// than two segments of `mss` octets (counted only when `mss` is positive,
+/// as RFC 6675 section 4 counts SMSS), or 0 with no such run.
 const fn lost_edge(rows: &[Run], len: usize, mss: u64, dropped: u64) -> u64 {
     let mut above_bytes: u64 = 0;
     let mut above_runs: u64 = 0;
@@ -239,7 +240,7 @@ const fn lost_edge(rows: &[Run], len: usize, mss: u64, dropped: u64) -> u64 {
         if above_runs >= 3 {
             return run.start;
         }
-        if above_bytes > 2 * mss {
+        if (mss > 0) & (above_bytes > 2 * mss) {
             return run.start;
         }
     }

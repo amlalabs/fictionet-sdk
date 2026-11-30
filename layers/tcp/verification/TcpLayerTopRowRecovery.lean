@@ -92,8 +92,9 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 * `unheld_deferred`: with nothing outstanding and no ECN hold, an armed
   retransmission timer of a live row (not CLOSED, LISTEN or TIME-WAIT) belongs
   to a first segment still held by the layer below (`FirstHandoff.Deferred`).
-* `flight_no_handoff`, `non_live_no_handoff`: no hand-off is pending with data
-  outstanding, or in a CLOSED, LISTEN or TIME-WAIT row.
+* `flight_no_handoff`, `non_live_no_handoff`, `fin_acked_no_handoff`: no hand-off
+  is pending with data outstanding, in a CLOSED, LISTEN or TIME-WAIT row, or once
+  our FIN is acknowledged (FIN-WAIT-2).
 * `syn_prefix_sync`: the deferred origin after every prefix of the log is a
   SYN origin exactly while our SYN is unacknowledged after that prefix.
 * `idle_probe_sync`: while a hand-off waits, the deferred origin's probe clock
@@ -111,6 +112,8 @@ structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc
   non_live_no_handoff :
     (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait) →
     row.retrans.first_handoff = .None
+  fin_acked_no_handoff :
+    row.state = .FinWait2 → row.retrans.first_handoff = .None
   syn_prefix_sync :
     ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
       o.syn = !(sndState inc.agreed (proj pre)).synAcked
@@ -1124,6 +1127,8 @@ theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn B
     rw [send] at hfl; rw [handoff]; exact h.flight_no_handoff hfl
   non_live_no_handoff := fun hnl => by
     rw [state] at hnl; rw [handoff]; exact h.non_live_no_handoff hnl
+  fin_acked_no_handoff := fun hfw => by
+    rw [state] at hfw; rw [handoff]; exact h.fin_acked_no_handoff hfw
   syn_prefix_sync := by
     rw [agreed, log]
     exact syn_prefix_sync_append_quiet inc.agreed (entries inc.log) es quiet h.syn_prefix_sync
@@ -1144,6 +1149,7 @@ theorem DeferredOriginRowInv.of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {i
   unheld_deferred := fun _ _ _ idle _ _ => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
+  fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := sync
   idle_probe_sync := fun _ idle => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
 
@@ -1158,6 +1164,7 @@ theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn 
     (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
       o.syn = !(sndState inc.agreed (proj pre)).synAcked)
     (live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
+    (finUnacked : row.state ≠ .FinWait2)
     (state : row'.state = row.state) (send : row'.send = row.send)
     (idle : row.send.una = row.send.max)
     (handoff : row'.retrans.first_handoff = .Deferred)
@@ -1188,6 +1195,8 @@ theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn 
         · exact absurd h live.1
         · exact absurd h live.2.1
         · exact absurd h live.2.2
+      fin_acked_no_handoff := fun hfw => by
+        rw [state] at hfw; exact absurd hfw finUnacked
       syn_prefix_sync := ?_
       idle_probe_sync := ?_ }
   · rw [agreed, log]
@@ -1245,6 +1254,7 @@ theorem DeferredOriginRowInv.of_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc
   unheld_deferred := fun _ _ _ _ armed _ => absurd disarmed armed
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
+  fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := sync
   idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
 
@@ -1267,6 +1277,7 @@ theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     · exact absurd h h3
   flight_no_handoff := fun _ => handoff
   non_live_no_handoff := fun _ => handoff
+  fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := fun pre hpre o ho => by rw [noOrigin pre hpre] at ho; cases ho
   idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
 
@@ -2492,27 +2503,30 @@ theorem rtoEst_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : I
   rw [rtt, rto]
   exact old (four f)
 
-/-- Appending an entry that is no send keeps which earlier sends were sent once. -/
-theorem sentOnce_snoc_iff {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
-    (he : ∀ z m, e ≠ .sent z m) {i : Nat} (hi : i < tr.length) {s : Tx} :
-    sentOnce a (tr ++ [e]) i s ↔ sentOnce a tr i s := by
+/-- A send in a log with entries that are no sends appended is a send of the old log. -/
+theorem lt_of_sent_append {tr es : List (Entry Msg)} (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
+    {j : Nat} {z : Tx} {m : SendMore} (h : (tr ++ es)[j]? = some (.sent z m)) :
+    j < tr.length := by
+  by_contra hge
+  rw [List.getElem?_append_right (by omega)] at h
+  exact hes _ (List.mem_of_getElem? h) z m rfl
+
+/-- Appending entries that are no sends keeps which earlier sends were sent once
+(`sentOnce_snoc_iff` for a list). -/
+theorem sentOnce_append_iff {a : Agreed} {tr es : List (Entry Msg)}
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) {i : Nat} (hi : i < tr.length) {s : Tx} :
+    sentOnce a (tr ++ es) i s ↔ sentOnce a tr i s := by
   constructor
   · intro h j hj hji z m hzj hss y hocc hout
-    apply h j (by simp only [List.length_append, List.length_singleton]; omega) hji z m (by rwa [List.getElem?_append_left hj])
+    apply h j (by simp only [List.length_append]; omega) hji z m
+      (by rwa [List.getElem?_append_left hj])
       (by rwa [List.take_append_of_le_length (Nat.le_of_lt hj)]) y hocc
     intro l hl1 hl2
     have hle : l ≤ tr.length := by omega
     rw [List.take_append_of_le_length hle]
     exact hout l hl1 hl2
   · intro h j hj hji z m hzj hss y hocc hout
-    have hjlt : j < tr.length := by
-      simp only [List.length_append, List.length_singleton] at hj
-      by_contra hge
-      have hjeq : j = tr.length := by omega
-      subst hjeq
-      have last : (tr ++ [e])[tr.length]? = some e := by simp
-      rw [last] at hzj
-      exact he z m (Option.some.inj hzj)
+    have hjlt : j < tr.length := lt_of_sent_append hes hzj
     rw [List.getElem?_append_left hjlt] at hzj
     rw [List.take_append_of_le_length (Nat.le_of_lt hjlt)] at hss
     apply h j hjlt hji z m hzj hss y hocc
@@ -2521,48 +2535,69 @@ theorem sentOnce_snoc_iff {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
     have h0 := hout l hl1 hl2
     rwa [List.take_append_of_le_length hle] at h0
 
+/-- Appending an entry that is no send keeps which earlier sends were sent once. -/
+theorem sentOnce_snoc_iff {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
+    (he : ∀ z m, e ≠ .sent z m) {i : Nat} (hi : i < tr.length) {s : Tx} :
+    sentOnce a (tr ++ [e]) i s ↔ sentOnce a tr i s :=
+  sentOnce_append_iff (fun e' he' => by
+    rw [List.mem_singleton] at he'
+    rw [he']
+    exact he) hi
+
+/-- **The frame of Karn's clause.** A step whose marker, while active, is the old one,
+that does not lower SND.UNA, does not raise SND.MAX, keeps the timestamp option and
+appends entries that are no sends: every position the new row reads is one the old
+row read, and every send and witness of the old log is in the new one. -/
+theorem karnBefore_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (old : KarnBefore row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (stamps : row'.agreed.stamps = row.agreed.stamps)
+    (karn : row'.karn.active = true → row'.karn = row.karn)
+    (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' := by
+  intro f off act j sk nk hj hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
+  have hk := karn act
+  rw [stamps] at off
+  rw [hk] at act hskt hocc
+  rw [log] at hj hjs hso his hss hsoi ⊢
+  rw [agreed] at hso hss hsoi ⊢
+  have hjlt : j < (entries inc.log).length := lt_of_sent_append hes hjs
+  have hilt : i < (entries inc.log).length := by omega
+  rw [List.getElem?_append_left hjlt] at hjs
+  rw [List.getElem?_append_left hilt] at his
+  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+  rw [sentOnce_append_iff hes hjlt] at hso
+  rw [sentOnce_append_iff hes hilt] at hsoi
+  rcases old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hij his hss hsoi y
+      (Nat.le_trans una hy1) (Nat.lt_of_lt_of_le hy2 smax) hyocc
+    with ⟨k, t, r, hik, hkl, hkr⟩ | ⟨k, e', hik, hkl, hke, hm⟩
+  · left
+    refine ⟨k, t, r, hik, by simp only [List.length_append]; omega, ?_⟩
+    rw [List.getElem?_append_left hkl]
+    exact hkr
+  · right
+    refine ⟨k, e', hik, by simp only [List.length_append]; omega,
+      by rw [List.getElem?_append_left hkl]; exact hke, ?_⟩
+    rw [List.take_append_of_le_length (Nat.le_of_lt hkl)]
+    exact hm
+
+#print axioms karnBefore_frame
+
 /-- Karn's clause over a step that keeps the marker, SND.UNA, SND.MAX and the
-timestamp option, and appends one entry that is no send. -/
+timestamp option, and appends one entry that is no send (`karnBefore_frame`). -/
 theorem karnBefore_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {e : Entry Msg} (old : KarnBefore row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
-    (he : ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' := by
-  intro f off act j sk nk hj hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
-  rw [stamps] at off
-  rw [karn] at act hskt hocc
-  rw [una] at hy1
-  rw [smax] at hy2
-  rw [log] at hj hjs hso his hss hsoi ⊢
-  rw [agreed] at hso hss hsoi ⊢
-  have hjlt : j < (entries inc.log).length := by
-    simp only [List.length_append, List.length_singleton] at hj
-    by_contra hge
-    have hjeq : j = (entries inc.log).length := by omega
-    subst hjeq
-    have last : (entries inc.log ++ [e])[(entries inc.log).length]? = some e := by simp
-    rw [last] at hjs
-    exact he sk nk (Option.some.inj hjs)
-  have hilt : i < (entries inc.log).length := by omega
-  rw [List.getElem?_append_left hjlt] at hjs
-  rw [List.getElem?_append_left hilt] at his
-  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  rw [sentOnce_snoc_iff he hjlt] at hso
-  rw [sentOnce_snoc_iff he hilt] at hsoi
-  rcases old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
-    with ⟨k, t, r, hik, hk, hkr⟩ | ⟨k, e', hik, hk, hke, hm⟩
-  · left
-    refine ⟨k, t, r, hik, by simp only [List.length_append, List.length_singleton]; omega, ?_⟩
-    rw [List.getElem?_append_left hk]
-    exact hkr
-  · right
-    refine ⟨k, e', hik, by simp only [List.length_append, List.length_singleton]; omega, by rw [List.getElem?_append_left hk]; exact hke, ?_⟩
-    have key : (entries inc.log ++ [e]).take k = (entries inc.log).take k :=
-      List.take_append_of_le_length (Nat.le_of_lt hk)
-    rw [key]
-    exact hm
+    (he : ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' :=
+  karnBefore_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
+    (Nat.le_of_eq (by rw [smax])) agreed log (fun e' he' => by
+      rw [List.mem_singleton] at he'
+      rw [he']
+      exact he)
 
 /-! ## `karn_after` producers -/
 
@@ -2579,38 +2614,47 @@ theorem karnAfter_of_stamps {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
 theorem karnAfter_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : KarnAfter row inc := fun four => absurd four h
 
+/-- **The frame of Karn's after-clause** (`karnBefore_frame`'s premises). -/
+theorem karnAfter_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (old : KarnAfter row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (stamps : row'.agreed.stamps = row.agreed.stamps)
+    (karn : row'.karn.active = true → row'.karn = row.karn)
+    (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnAfter row' inc' := by
+  intro f off act j sk nk hj hjs hskt hso hocc i s n hji his hss hsoi y hy1 hy2 hyocc
+  have hk := karn act
+  rw [stamps] at off
+  rw [hk] at act hskt hocc ⊢
+  rw [log] at hj hjs hso his hss hsoi
+  rw [agreed] at hso hss hsoi
+  have hilt : i < (entries inc.log).length := lt_of_sent_append hes his
+  have hjlt : j < (entries inc.log).length := by omega
+  rw [List.getElem?_append_left hjlt] at hjs
+  rw [List.getElem?_append_left hilt] at his
+  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+  rw [sentOnce_append_iff hes hjlt] at hso
+  rw [sentOnce_append_iff hes hilt] at hsoi
+  exact old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hji his hss hsoi y
+    (Nat.le_trans una hy1) (Nat.lt_of_lt_of_le hy2 smax) hyocc
+
+#print axioms karnAfter_frame
+
 /-- Karn's after-clause over a step that keeps the marker, SND.UNA, SND.MAX and the
-timestamp option, and appends one entry that is no send. -/
+timestamp option, and appends one entry that is no send (`karnAfter_frame`). -/
 theorem karnAfter_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {e : Entry Msg} (old : KarnAfter row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
-    (he : ∀ z m, e ≠ .sent z m) : KarnAfter row' inc' := by
-  intro f off act j sk nk hj hjs hskt hso hocc i s n hji his hss hsoi y hy1 hy2 hyocc
-  rw [stamps] at off
-  rw [karn] at act hskt hocc ⊢
-  rw [una] at hy1
-  rw [smax] at hy2
-  rw [log] at hj hjs hso his hss hsoi
-  rw [agreed] at hso hss hsoi
-  have hilt : i < (entries inc.log).length := by
-    have hlt : i < (entries inc.log ++ [e]).length := (List.getElem?_eq_some_iff.mp his).1
-    simp only [List.length_append, List.length_singleton] at hlt
-    by_contra hge
-    have hieq : i = (entries inc.log).length := by omega
-    subst hieq
-    have last : (entries inc.log ++ [e])[(entries inc.log).length]? = some e := by simp
-    rw [last] at his
-    exact he s n (Option.some.inj his)
-  have hjlt : j < (entries inc.log).length := by omega
-  rw [List.getElem?_append_left hjlt] at hjs
-  rw [List.getElem?_append_left hilt] at his
-  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  rw [sentOnce_snoc_iff he hjlt] at hso
-  rw [sentOnce_snoc_iff he hilt] at hsoi
-  exact old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hji his hss hsoi y hy1 hy2 hyocc
+    (he : ∀ z m, e ≠ .sent z m) : KarnAfter row' inc' :=
+  karnAfter_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
+    (Nat.le_of_eq (by rw [smax])) agreed log (fun e' he' => by
+      rw [List.mem_singleton] at he'
+      rw [he']
+      exact he)
 
 #print axioms karnAfter_snoc
 
@@ -2729,7 +2773,302 @@ theorem lastTextSendAt_append_quiet (tr es : List (Entry Msg)) (q : ∀ e ∈ es
   unfold lastTextSendAt
   rw [append_quiet_of_snoc (fun tr => txs (proj tr)) txs_snoc_quiet tr es q]
 
+/-! ## The reaction frame
+
+An arrival's reaction entries after its segment (an RTT sample, an urgent
+report, a congestion record, a `cwndReduced`, a loss detection) are no timer
+expiry, arrival or path-MTU event. Every `RowRecovery` log observer that reads
+none of them is unchanged across them; a loss detection moves NewReno's
+recovery end, the loss episode and the timer-resent observer, so those three
+belong to the loss-entry step. -/
+
+/-- The reaction entries of a processed arrival (`ReactEntry` of
+`TcpLayerTopDataGeneralGoAckObs`, unfolded) are reaction entries. -/
+theorem reaction_of_react {e : Entry Msg}
+    (h : (∃ t r, e = .rtt t r) ∨ (∃ t n, e = .report t (.urgent n)) ∨
+      (∃ t c, e = .congestion t c) ∨ (∃ t, e = .wire (.cwndReduced t)) ∨
+      (∃ t y, e = .lossDetected t y)) : Reaction e := by
+  rcases h with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, y, rfl⟩
+  · exact Or.inl ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h)⟩
+  · exact Or.inl ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h)⟩
+  · exact Or.inl ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h)⟩
+  · exact Or.inl ⟨Or.inr ⟨t, rfl⟩, (fun _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ h => by cases h)⟩
+  · exact Or.inr ⟨t, y, rfl⟩
+
+theorem Reaction.not_timer {e : Entry Msg} (r : Reaction e) : ∀ t, e ≠ .timerExpired t := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact q.2.1
+  · intro t' h; cases h
+
+theorem Reaction.not_received {e : Entry Msg} (r : Reaction e) : ∀ x m, e ≠ .received x m := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · rintro x m rfl
+    rcases q.1 with ev | ⟨t, h⟩
+    · simp [Entry.event?] at ev
+    · cases h
+  · intro x m h; cases h
+
+/-- A reaction entry logs no path-MTU event (the form `RowPathCong.of_append`
+takes). -/
+theorem Reaction.not_pathMtu {e : Entry Msg} (r : Reaction e) :
+    ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n) := by
+  intro t n
+  rcases r with q | ⟨t', y, rfl⟩
+  · rcases q.1 with ev | ⟨t', rfl⟩
+    · constructor
+      · rintro rfl; simp [Entry.event?] at ev
+      · rintro rfl; simp [Entry.event?] at ev
+    · constructor
+      · intro h; cases h
+      · intro h; cases h
+  · constructor
+    · intro h; cases h
+    · intro h; cases h
+
+/-- A run of reaction entries with no loss detection is quiet. -/
+theorem quiet_of_reaction {es : List (Entry Msg)} (react : ∀ e ∈ es, Reaction e)
+    (noLoss : ¬ ∃ t y, Entry.lossDetected t y ∈ es) : ∀ e ∈ es, Quiet e := by
+  intro e he
+  rcases react e he with q | ⟨t, y, rfl⟩
+  · exact q
+  · exact absurd ⟨t, y, he⟩ noLoss
+
+theorem deferredRtoOrigin_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact deferredRtoOrigin_snoc_quiet a tr e q
+  · unfold deferredRtoOrigin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem ourSyns_snoc_reaction (tr : List (Entry Msg)) (e : Entry Msg) (r : Reaction e) :
+    ourSyns (proj (tr ++ [e])) = ourSyns (proj tr) := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact ourSyns_snoc_quiet tr e q
+  · rw [proj_snoc_none tr _ rfl]
+
+theorem established_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : established a (proj (tr ++ [e])) = established a (proj tr) := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact established_snoc_quiet a tr e q
+  · rw [proj_snoc_none tr _ rfl]
+
+theorem txs_snoc_reaction (tr : List (Entry Msg)) (e : Entry Msg) (r : Reaction e) :
+    txs (proj (tr ++ [e])) = txs (proj tr) := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact txs_snoc_quiet tr e q
+  · rw [proj_snoc_none tr _ rfl]
+
+theorem lastTextSendAt_append_reaction (tr es : List (Entry Msg)) (r : ∀ e ∈ es, Reaction e) :
+    lastTextSendAt (tr ++ es) = lastTextSendAt tr := by
+  unfold lastTextSendAt
+  rw [append_reaction_of_snoc (fun tr => txs (proj tr)) txs_snoc_reaction tr es r]
+
+/-- **The reaction frame.** `RowRecovery.append_quiet` for a run of reaction
+entries: without a loss detection the run is quiet; with one, the fields that
+read no loss detection (the RTO position, origin and count, the post-RTO
+RecoveryPoint, the deferred origin, our SYNs) carry over, and NewReno's end,
+the Limited Transmit bound and the timer-resent record come from the
+loss-entry step (`loss`). -/
+theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
+    (since : row'.retrans.una_since = row.retrans.una_since)
+    (count : row'.retrans.retransmissions = row.retrans.retransmissions)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es) (react : ∀ e ∈ es, Reaction e)
+    (synSent : row'.state = .SynSent → row.state = .SynSent)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
+    (rtoEst : RtoEst row inc → RtoEst row' inc')
+    (lastSend : LastSendLe row inc → LastSendLe row' inc')
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
+    (sinceFar : UnaSinceFar row → UnaSinceFar row')
+    (flightCover : FlightCover row inc → FlightCover row' inc')
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (loss : (∃ t y, Entry.lossDetected t y ∈ es) →
+      (HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
+        (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
+          e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
+          row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
+          row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
+          row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
+      (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
+        (lossEpisode inc'.agreed (entries inc'.log)).1 = none →
+        dupAcks inc'.agreed (entries inc'.log) < 3 →
+        limitedSent inc'.agreed (entries inc'.log) ≤ row'.send_cold.limited_sent.val) ∧
+      ResentSync row' inc') :
+    RowRecovery row' inc' := by
+  by_cases hl : ∃ t y, Entry.lossDetected t y ∈ es
+  · obtain ⟨hnew, hlim, hres⟩ := loss hl
+    refine ⟨hnew, hlim, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
+      lastSend h.last_send_sync, karnAfter h.karn_after,
+      fun f => origin (h.deferred_origin (four f)), sinceFar h.una_since_far,
+      flightCover h.flight_cover, hres⟩
+    · intro hf hflight
+      rw [una, smax] at hflight
+      obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
+      obtain ⟨p1, p2, p3⟩ := rto_append_reaction inc.agreed (entries inc.log) es react _ hpos
+      rw [agreed, log, una, since, count, p1, p2, p3]
+      exact ⟨rfl, hsince, hcount⟩
+    · intro hf hsyn rp hrp
+      rw [agreed, log,
+        append_reaction_of_snoc _ (rtoRecoveryPoint_snoc_reaction inc.agreed) _ _ react] at hrp
+      rw [una, smax, recover]
+      rw [iss, smax] at hsyn
+      exact h.rto_sync (four hf) hsyn rp hrp
+    · intro hf hidle
+      rw [una, smax] at hidle
+      obtain ⟨hdef, hnone⟩ := h.handoff_sync (four hf) hidle
+      have hd : deferredRtoOrigin inc'.agreed (entries inc'.log) =
+          deferredRtoOrigin inc.agreed (entries inc.log) := by
+        rw [agreed, log,
+          append_reaction_of_snoc _ (deferredRtoOrigin_snoc_reaction inc.agreed) _ _ react]
+      rw [handoff, hd, una, since, count]
+      refine ⟨fun held => ?_, hnone⟩
+      obtain ⟨o, ho, hseq, htime, hpos, hcount⟩ := hdef held
+      obtain ⟨p1, _, p3⟩ := rto_append_reaction inc.agreed (entries inc.log) es react _ hpos
+      rw [agreed, log, p1, p3]
+      exact ⟨o, ho, hseq, htime, rfl, hcount⟩
+    · intro hst hsyns
+      have hs : ourSyns inc'.proto = ourSyns inc.proto := by
+        change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
+        rw [log, append_reaction_of_snoc (fun tr => ourSyns (proj tr)) ourSyns_snoc_reaction _ _
+          react]
+      rw [hs] at hsyns
+      rw [recovery]
+      exact h.syn_resent_timeout (synSent hst) hsyns
+  · exact h.append_quiet four iss una smax recover limited since count handoff agreed log
+      (quiet_of_reaction react hl) synSent recovery karnBefore rtoEst lastSend karnAfter origin
+      sinceFar flightCover resentEnd
+
+/-- The row parts the recovery record reads that the receive tail of a
+processed arrival keeps (`heard`, `note_timestamp`, the ECN echo, `arrive_text`,
+the ACK and owes bits): the send side, the congestion and cold send state, the
+retransmission, Karn and RTT state, the agreement, `last_send` and the ECN
+timer hold. -/
+structure TailKeep {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
+  send : row'.send = row.send
+  cong : row'.congestion = row.congestion
+  cold : row'.send_cold = row.send_cold
+  retrans : row'.retrans = row.retrans
+  karn : row'.karn = row.karn
+  rtt : row'.rtt = row.rtt
+  agreed : row'.agreed = row.agreed
+  lastSend : row'.incarnation.last_send = row.incarnation.last_send
+  hold : row'.ecn.timer_hold = row.ecn.timer_hold
+
+theorem TailKeep.refl {Bf Rn : Type} (row : conn.Conn Bf Rn) : TailKeep row row :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem TailKeep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : TailKeep a b)
+    (h2 : TailKeep b c) : TailKeep a c :=
+  ⟨h2.send.trans h1.send, h2.cong.trans h1.cong, h2.cold.trans h1.cold,
+    h2.retrans.trans h1.retrans, h2.karn.trans h1.karn, h2.rtt.trans h1.rtt,
+    h2.agreed.trans h1.agreed, h2.lastSend.trans h1.lastSend, h2.hold.trans h1.hold⟩
+
+/-- **The tail frame.** The receive tail of a processed arrival keeps
+every row part the record reads (`TailKeep`); the retransmission timer is kept, or set to `seq.FAR` on
+entering TIME-WAIT. A row that leaves the live states had no hand-off
+pending (`nonLive`). The log is unchanged. `RowPathCong.of_same` and
+`RowSackCong.of_same_hist` are the frames of the other two records. -/
+theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowRecovery row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (synSent : row'.state = .SynSent → row.state = .SynSent)
+    (live : row'.state ≠ .Closed → row'.state ≠ .Listen → row'.state ≠ .TimeWait →
+      row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
+    (nonLive : (row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait) →
+      row.retrans.first_handoff = .None)
+    (finAcked : row'.state = .FinWait2 → row.retrans.first_handoff = .None)
+    (k : TailKeep row row')
+    (timer : row'.timers.retransmit = row.timers.retransmit ∨
+      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
+    RowRecovery row' inc := by
+  obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold⟩ := k
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
+  · intro hf; rw [cold]; exact h.limited_sync (four hf)
+  · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)
+  · intro hf; rw [send, cong]; exact h.rto_sync (four hf)
+  · intro hf; rw [send, retrans]; exact h.handoff_sync (four hf)
+  · intro hst; rw [cong]; exact h.syn_resent_timeout (synSent hst)
+  · intro hf; rw [agreed, karn, send]; exact h.karn_before (four hf)
+  · intro hf; rw [rtt]; exact h.rto_est_sync (four hf)
+  · intro hf; rw [lastSend]; exact h.last_send_sync (four hf)
+  · intro hf; rw [agreed, karn, send]; exact h.karn_after (four hf)
+  · intro hf
+    have d := h.deferred_origin (four hf)
+    refine ⟨fun c l t idle armed hh => ?_, fun fl => ?_, fun nl => ?_, fun fw => ?_,
+      d.syn_prefix_sync, fun hf' idle held o ho => ?_⟩
+    · obtain ⟨c0, l0, t0⟩ := live c l t
+      rw [send] at idle
+      rw [hold] at hh
+      rw [retrans]
+      have armed0 : row.timers.retransmit ≠ seq.FAR := by
+        rcases timer with e | ⟨tw, -⟩
+        · rw [← e]; exact armed
+        · exact absurd tw t
+      exact d.unheld_deferred c0 l0 t0 idle armed0 hh
+    · rw [send] at fl
+      rw [retrans]
+      exact d.flight_no_handoff fl
+    · rw [retrans]
+      exact nonLive nl
+    · rw [retrans]
+      exact finAcked fw
+    · rw [send] at idle
+      rw [retrans] at held
+      rcases d.idle_probe_sync (four hf') idle held o ho with typed | ⟨p, ps, far⟩
+      · left
+        rw [send, retrans]
+        exact typed
+      · right
+        refine ⟨p, by rw [retrans]; exact ps, ?_⟩
+        rcases timer with e | ⟨-, f⟩
+        · rw [e]; exact far
+        · exact f
+  · intro hf hcase hs
+    rw [send, retrans] at hcase
+    rw [retrans] at hs
+    rcases timer with e | ⟨-, f⟩
+    · rw [e]; exact h.una_since_far (four hf) hcase hs
+    · exact f
+  · exact flightCover_of_same h.flight_cover four send (by rw [cold]) rfl
+      ⟨[], (List.append_nil _).symm⟩
+  · exact h.resent_sync.of_same four (by rw [send]) (by rw [send]) (by rw [send]) (by rw [cold])
+      (by rw [cong]) (fun _ => rfl) (fun _ => rfl)
+
+/-- **The tail frame on a row whose tail keeps its state** (the rows that
+already took the peer's FIN: CLOSE-WAIT, CLOSING, LAST-ACK, TIME-WAIT): a
+TIME-WAIT row has no hand-off pending by its own record
+(`DeferredOriginRowInv.non_live_no_handoff`). -/
+theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowRecovery row inc) (four : HasFourTuple row.state)
+    (state : row'.state = row.state) (k : TailKeep row row')
+    (timer : row'.timers.retransmit = row.timers.retransmit ∨
+      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
+    RowRecovery row' inc :=
+  h.of_tail (fun _ => four) (fun hs => by rw [← state]; exact hs)
+    (fun c l t => by rw [state] at c l t; exact ⟨c, l, t⟩)
+    (fun nl => by rw [state] at nl; exact (h.deferred_origin four).non_live_no_handoff nl)
+    (fun fw => by rw [state] at fw; exact (h.deferred_origin four).fin_acked_no_handoff fw)
+    k timer
+
 #print axioms lastSendLe_of
+#print axioms RowRecovery.of_tail
+#print axioms RowRecovery.of_tail_state
+#print axioms RowRecovery.append_reaction
 #print axioms karnBefore_snoc
 #print axioms lastSendLe_of_same
 #print axioms karnBefore_of_inactive

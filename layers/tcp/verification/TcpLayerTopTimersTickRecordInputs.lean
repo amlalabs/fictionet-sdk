@@ -144,6 +144,26 @@ theorem ecnRelease_no_rto_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     (hrec.handoff_sync four unaEq).2 marker
   simp [earliestRtoPosition, noOut, noDef]
 
+/-- The row reads an ECN hold release needs (`TcpLayerTopTimersTickEcnRel`): no hold while our
+SYN is unacknowledged (`RowReads.iss_guard`) and our FIN, once sent, between ISS and SND.MAX
+(`RowReads.fin_past_iss`), from the row's last record. -/
+theorem ecnRelease_reads_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
+    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (slot : SlotSome mem s i r) :
+    TickEcnRelease r clk → r.retrans.first_handoff = .None →
+      TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r := by
+  intro rel _
+  have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot rel.2.1.2
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := rowsPlus.rows.slot_wf i r slot
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    inc0, last0, _, _⟩ := hft4 four
+  have rd := rowsPlus.reads slot last0
+  exact ⟨rd.iss_guard, rd.fin_past_iss⟩
+
 /-! ## 2. `SynRetryMatches` and `BackoffRetry` SMSS cap (100% closed on in-flight rows) -/
 
 /-- **Unconditional discharge of `SynRetryMatches`** from `RowsInvPlus` on any
@@ -232,7 +252,7 @@ theorem zeroWindowRegime_eq_rtoZwp {Bf Rn : Type}
     cases window : (sndState inc.agreed inc.proto).wnd with
     | none => rw [window] at hasWindow; cases hasWindow
     | some w =>
-      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2 noTimeWait
+      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2.1 noTimeWait
         w.1 w.2.1 w.2.2 window).2.2
       unfold zeroWindowRegime adoptedZero effectiveWindow
       dsimp only
@@ -517,7 +537,8 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     (slot : SlotSome mem s i r) :
     TickRecordInputsCs laws config key cs i r clk := by
-  refine ⟨?_, ?_, ecnRelease_no_rto_of_rowsInvPlus rowsPlus slot⟩
+  refine ⟨?_, ?_, ecnRelease_no_rto_of_rowsInvPlus rowsPlus slot,
+    ecnRelease_reads_of_rowsInvPlus rowsPlus slot⟩
   · intro branch init inc hcs
     have last : (cs (slotRecordId i r)).getLast? = some inc := by simp [hcs]
     have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot branch.2.1.2
@@ -576,6 +597,7 @@ theorem timerTickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
   tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot
 
 #print axioms ecnRelease_no_rto_of_rowsInvPlus
+#print axioms ecnRelease_reads_of_rowsInvPlus
 #print axioms synRetryMatches_of_rowsInvPlus_flight
 #print axioms synRetryMatches_of_rowsInvPlus_wake
 #print axioms smss_le_smssCap_of_rowsInvPlus

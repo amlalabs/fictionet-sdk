@@ -49,7 +49,7 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
     (hu : arrive.Conn.update_window iR iM eR eM
       { c with
         incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
-        incarnation.send := { c.send with max_window := mw } }
+        incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
       p c.send.una seg.window = ok y)
     (hsw : c.send.window ≠ 0#u64) (hy0 : y.send.window ≠ 0#u64)
     (hyid : y.idle = .Off) (hyfin : y.send.fin = .None) :
@@ -70,7 +70,7 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
   have htw : arrive.Conn.take_window iR iM eR eM
       { c with
         incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
-        incarnation.send := { c.send with max_window := mw } } p c.send.una c.send.una off = ok y := by
+        incarnation.send := { c.send with max_window := mw }, recovery_exit := none } p c.send.una c.send.una off = ok y := by
     exact take_window_same_ack iR iM eR eM _ y p c.send.una off seg.window hoff hsw hu
   clear hu
   cases c
@@ -107,7 +107,7 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     (hoff : core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift = ok off)
     (hmw : mw = (if off > c.send.max_window then off else c.send.max_window))
     (ha : arrive.Conn.advance_una_inner iR iM eR eM
-      { c with incarnation.send := { c.send with max_window := mw } }
+      { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
       ack seg.stamps false = ok z)
     (hzmax : ack ≤ z.send.max)
     (hpos : seq.lift_seq z.recv.next seg.seq = ok p)

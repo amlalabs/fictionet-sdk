@@ -418,7 +418,10 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
          c'.owes = c.owes ∧
          c'.incarnation.ack_owed = c.incarnation.ack_owed ∧
          c'.reset = c.reset ∧
-         (c.incarnation.send.max ≠ c.incarnation.send.una → c'.incarnation.resend = .No) ∧
+         (c.incarnation.send.max ≠ c.incarnation.send.una →
+           (c'.incarnation.resend = .No ∨
+           (c'.incarnation.resend = .First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
+             c.incarnation.send.window = 0#u64))) ∧
          c'.incarnation.idle = c.incarnation.idle ∧
          c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
          (c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∨
@@ -530,7 +533,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     · -- Back off the RTO and rearm enabled idle deadlines.
       rename_i hmu
       unfold output.Conn.backoff_waiting_first
-      refine bind_ok_cont (TcpLayerTier1.waiting_first_ecn_read c) ?_
+      refine bind_ok_cont (TcpLayerTier1.waiting_first_ecn_read _ _) ?_
       obtain ⟨t_rtt, ht_rtt, ht_rtt_eq⟩ := ok_of_spec
         (RttProofs.tcp_expire_spec c.incarnation.rtt_config c.incarnation.rtt
           (decide (c.incarnation.send.una = c.incarnation.send.iss)) hrtt_cfg hrtt_b)
@@ -549,8 +552,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           incarnation.retrans := { c.incarnation.retrans with
             retransmissions := cnt, r1_advised := b1, negative_advice_owed := b2 }
           reports := r
-          incarnation.ecn.reduced_until := if c.send.max = c.send.iss then
-            c.ecn.reduced_until else c.send.max
+          incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss))
           incarnation.timers.retransmit := core.num.U64.saturating_add now rto
           incarnation.rtt := t_rtt }
       have rearm : ∃ ka ut idle wake : U64,
@@ -694,11 +696,15 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       rintro nxt rfl
       refine bind_exists_cont (conn_unsent_ok bR bM eR eM _) ?_
       intro uns
-      refine bind_cont (P := fun t : conn.Timers =>
-          t.ack = c.incarnation.timers.ack ∧ t.time_wait = c.incarnation.timers.time_wait ∧
-          t.idle = c.incarnation.timers.idle) ?_ ?_
-      · split <;> exact ⟨_, rfl, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq]⟩
-      rintro t1 ⟨ht1a, ht1tw, ht1i⟩
+      refine bind_cont (P := fun r : conn.Resend => r = .No ∨
+          (r = .First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
+            c.incarnation.send.window = 0#u64)) ?_ ?_
+      · split
+        · rename_i h
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+          exact ⟨_, rfl, Or.inr ⟨rfl, h.1.1, h.1.2⟩⟩
+        · exact ⟨_, rfl, Or.inl rfl⟩
+      rintro r4 hr4
       refine bind_exists_cont (rto_ms_ok bR bM eR eM _) ?_
       intro rto
       refine bind_ok_cont rfl ?_
@@ -708,11 +714,12 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], Or.inr ?_⟩
       exact ⟨by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
-        by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => rfl,
+        by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => hr4,
         by rw [hs2eq], by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
         by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact hcg_rec, by rw [hs2eq]; exact hcg_cw,
-        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, ht1a, ht1tw, Or.inl ht1i, fun _ => rfl,
+        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, by rw [hs2eq], by rw [hs2eq],
+        Or.inl (by rw [hs2eq]), fun _ => rfl,
         fun h => absurd h hmu⟩
 
 theorem output_retransmit_timeout_spec {B E : Type}
@@ -756,7 +763,9 @@ theorem output_retransmit_timeout_spec {B E : Type}
          c'.owes = c.owes ∧
          c'.incarnation.ack_owed = c.incarnation.ack_owed ∧
          c'.reset = c.reset ∧
-         c'.incarnation.resend = .No ∧
+         (c'.incarnation.resend = .No ∨
+          (c'.incarnation.resend = .First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
+            c.incarnation.send.window = 0#u64)) ∧
          c'.incarnation.idle = c.incarnation.idle ∧
          c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
          (c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∨
@@ -937,6 +946,7 @@ theorem output_tick_spec {B E : Type}
         · split
           · split
             · -- The hold release restores a retained deadline, then runs a due retry.
+              rw [TcpLayerTier1.eceDataEnd_read]
               refine bind_cont (P := fun _ : conn.FirstHandoff × Bool => True) ?_ ?_
               · cases c1.incarnation.retrans.first_handoff <;> exact ⟨_, rfl, trivial⟩
               rintro ⟨fh, pending⟩ -
@@ -949,6 +959,8 @@ theorem output_tick_spec {B E : Type}
                   exact ⟨_, by rw [hr, bind_ok]⟩
                 · exact ⟨_, rfl⟩
               intro deadline
+              refine bind_exists_cont (by split <;> exact ⟨_, rfl⟩) ?_
+              intro reduced
               refine bind_cont (refresh_cold_mask_spec bR bM eR eM _) ?_
               rintro c2 ⟨hc2eq, hdef2⟩
               split

@@ -35,8 +35,8 @@ namespace TcpLayerTopHandshakeSynSentEstBare
 
 /-- The fields of `synAckNeeds_bare` that CLAUDE-tcp-est-fields proves. -/
 def synAckTen : List Fld :=
-  [.no_pending_obl, .agreed_scaling_sync, .agreed_sync, .ts_sync, .cong_sync, .ecn_sync,
-    .alive_sync, .rto_sync, .karn_sync, .rcv_sync]
+  [.no_pending_obl, .agreed_scaling_sync, .agreed_sack_sync, .agreed_sync, .ts_sync, .cong_sync,
+    .ecn_sync, .alive_sync, .rto_sync, .karn_sync, .rcv_sync]
 
 section
 variable {Bf Rn : Type}
@@ -149,11 +149,13 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact hten _ (by simp [synAckTen])
   · exact synAck_phase_eq hst' hest
   · exact hten _ (by simp [synAckTen])
+  · exact hten _ (by simp [synAckTen])
+  · exact fun _ => h.repair_sack_sync
   · exact synAck_live_sync hm hst hst' hact hest
   · exact synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
       (by rw [hmw]; exact Nat.zero_le _) hsend
@@ -166,6 +168,14 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   · exact hten _ (by simp [synAckTen])
   · exact hten _ (by simp [synAckTen])
   · exact hten _ (by simp [synAckTen])
+  · intro _ _ active
+    have oldEpoch : c.cc.cubic.epoch_active = true := by
+      change row.incarnation.cc.cubic.epoch_active = true at active
+      rwa [h.cc] at active
+    have previous := (hm.cubic_sync hft (by rw [hst]; intro impossible; cases impossible) oldEpoch).2.2.2.1
+    rw [huna0] at previous
+    exfalso
+    omega
   · exact hten _ (by simp [synAckTen])
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf h.ack_owed
   · exact synAck_receive_mss_ok h

@@ -93,14 +93,19 @@ theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       unacked_rto_armed := fun inc t active outstanding =>
         let ⟨flight, armed⟩ := h.unacked_rto_armed inc t active outstanding
         ⟨flight, armed.imp_right (fun rest => rest.imp_right (fun progress => progress.clock_mono hclk))⟩
+      unacked_retransmit_armed := fun inc active flight =>
+        (h.unacked_retransmit_armed inc active flight).imp_right
+          (fun rest => rest.imp_left (fun progress => progress.clock_mono hclk))
       zwp_armed := fun inc b active wnd nonempty => by
         obtain ⟨idle, backlog⟩ := h.zwp_armed inc b active wnd nonempty
         exact ⟨fun eq => (idle eq).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right (fun progress => progress.clock_mono hclk))),
           fun lt => (backlog lt).imp_right (fun rest => rest.imp_right (fun progress => progress.clock_mono hclk))⟩
       fin_queued_progress := fun inc active fin =>
-        (h.fin_queued_progress inc active fin).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right floor))
+        (h.fin_queued_progress inc active fin).imp_right (fun rest =>
+          rest.imp_right (fun progress => progress.clock_mono hclk))
       unsent_progress := fun inc active tuple ss payload idle =>
-        (h.unsent_progress inc active tuple ss payload idle).imp_right (fun rest => rest.imp_right floor)
+        (h.unsent_progress inc active tuple ss payload idle).imp_right (fun progress =>
+          progress.clock_mono hclk)
       reports_owed_sound := fun h0 => h.reports_owed_sound (hro' h0)
       advice_owed_sound := fun h0 => h.advice_owed_sound (hao' h0)
       pending_report_pullable := fun inc ha hnp => by
@@ -307,6 +312,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
       ack_deadline_armed := fun j r inc idx rx ha =>
         (hall j r ha.1).ack_deadline_armed inc idx rx ha.2
       unacked_rto_armed := fun j r inc t0 ha => (hall j r ha.1).unacked_rto_armed inc t0 ha.2
+      unacked_retransmit_armed := fun j r inc ha => (hall j r ha.1).unacked_retransmit_armed inc ha.2
       zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2

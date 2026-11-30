@@ -2,6 +2,7 @@ import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopTimersTickReturnTwStep
 import TcpLayerTopTimersTickReturnOut
 import TcpLayerTopTimersTickEcnRel
+import TcpLayerTopRowReadsFrame
 
 /-! # `RowsInvPlus` over the R2 return to TIME-WAIT
 
@@ -570,9 +571,6 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       simp only [hgt, ↓reduceIte]; omega
     · simp only [hgt, ↓reduceIte]; exact Nat.le_refl _
   have hsacked1 : row1.sacked.len = 0#usize := by rw [hrow1]; rfl
-  have notSynRecv : row1.state ≠ .SynReceived := by
-    rw [htw1]; exact conn.State.noConfusion
-  obtain ⟨hwnd, hucross⟩ := TcpLayerTopRowReads.unsent_of_not (Or.inl notSynRecv)
   have hRec1 : RowRecovery row1 d :=
     { newreno_sync := fun _ hlt => by
         rw [hsend1] at hlt ⊢
@@ -604,6 +602,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         { unheld_deferred := fun _ _ htw _ _ _ => absurd htw1 htw
           flight_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           non_live_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
+          fin_acked_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           syn_prefix_sync := by
             rw [hag, hent]
             exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet prev.agreed _ sfx hquiet
@@ -626,15 +625,47 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
             rw [hag, hent, TcpLayerTopRowRecovery.timerResentPosition_append_quiet _ _ _ hquiet]
             exact savedRec.resent.2.2.1)
           (by rw [hcong1]; exact savedRec.resent.2.2.2) }
-  have hReads1 : RowReads row1 d :=
-    { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
-      tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hprobes1
-      ecn_off_quiet := fun _ hoff => by
+  have hReads1 : RowReads row1 d := by
+    -- The restored row is in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
+    refine TcpLayerTopRowReads.RowReads.of_states [.TimeWait]
+      (TcpLayerTopRowReads.state_mem_single htw1) ?_
+    states_rest
+    case fin_past_iss =>
+      exact fun _ at' h => by rw [hsend1] at h ⊢; exact savedRec.fin_past_iss at' h
+    case fast_una_le =>
+      intro _ fast
+      rw [hcong1] at fast
+      rw [hsend1, hcong1]
+      exact savedRec.fast_una_le fast
+    case fast_recover_lt_ru =>
+      intro _ on fast
+      have hru1 : row1.ecn.reduced_until = sv.ecn.reduced_until := by rw [hrow1]; rfl
+      rw [hag1] at on
+      rw [hcong1] at fast
+      rw [hcong1, hru1]
+      exact savedRec.fast_recover_lt_ru on fast
+    case cwnd_le_largest =>
+      intro _
+      rw [hcong1]
+      exact savedRec.cwnd_le_largest
+    case mss_pos =>
+      intro _
+      rw [hcong1]
+      exact savedRec.mss_pos
+    case ka_off_probes =>
+      exact TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
+    case tw_probes_zero =>
+      exact TcpLayerTopRowReads.twProbesZero_of_zero hprobes1
+    case ecn_off_quiet =>
+      exact fun _ hoff => by
         rw [hece1]; exact savedRec.ecn_off_quiet (hag1 ▸ hoff)
-      ecn_may_mark := fun _ _ _ hon => by
+    case ecn_may_mark =>
+      exact fun _ _ _ hon => by
         rw [hproto]; exact savedRec.ecn_may_mark (hag1 ▸ hon)
-      tw_no_handoff := fun _ => hhf1.trans savedRec.no_handoff
-      challenge_sync := fun _ =>
+    case tw_no_handoff =>
+      exact fun _ => hhf1.trans savedRec.no_handoff
+    case challenge_sync =>
+      exact fun _ =>
         ⟨by rw [hchal_win, hnow1]; exact Nat.le_trans savedRec.challenge_window hle_now,
          fun rb k => by
            rw [hag, hent, hchal_win]
@@ -642,40 +673,20 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
              (TcpLayerTopDataRfcRx.challengeCountSince_le_append
                (tcpLocalConfigOf rb k) prev.agreed (entries prev.log.dropLast) sfx
                sv.challenge.window_ms.val))⟩
-      syn_sent := TcpLayerTopRowReads.synSent_of_not_synSent
-        (by rw [htw1]; exact conn.State.noConfusion)
-      probe_sync := fun _ => by
+    case probe_sync =>
+      exact fun _ => by
         refine ⟨?_, ?_⟩
         · change row1.retrans.probe_seen = true ↔
             ((withPrefix d.proto).any fun pe => match pe.2 with
               | .sent x => isEffProbe d.agreed pe.1 x.seg | _ => false) = true
           rw [hpseen1, hag, hproto]; exact savedRec.probe_seen
         · rw [hpans1, hpseen1]; exact savedRec.probe_answered
-      crossing_taken := TcpLayerTopRowReads.crossingTaken_of_not_synRecv notSynRecv
-      crossing_awaited := TcpLayerTopRowReads.crossingAwaited_of_not_synRecv notSynRecv
-      unsent_wnd := hwnd
-      unsent_crossing := hucross
-      awaited_syns := TcpLayerTopRowReads.awaitedSyns_of_not_synRecv notSynRecv
-      reopened_settled := TcpLayerTopRowReads.reopenedSettled_of_not_synRecv notSynRecv
-      fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_tw htw1
-      awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv
-      awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv
-      awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv
-      syn_unseen := TcpLayerTopRowReads.synUnseen_of_tw htw1
-      synack_head := TcpLayerTopRowReads.synackHead_of_tw htw1
-      shift_off := fun _ _ off => by
+    case shift_off =>
+      exact fun _ _ off => by
         rw [hag1] at off ⊢
         exact savedRec.shift_off off
-      closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
-        (by rw [htw1]; exact conn.State.noConfusion)
-      fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1
-        (by rw [htw1]; exact conn.State.noConfusion)
-      synack_ack := TcpLayerTopRowReads.synAckAck_of_tw htw1
-      seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1
-      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv
-      syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSynRecv
-      rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend1]; exact hunaMax) }
+    case rto_armed =>
+      exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend1]; exact hunaMax)
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl) (fun _ => by
       show sackedBlocksSinceRto d.agreed (entries d.log) = []
@@ -716,7 +727,7 @@ theorem rowRecords_restored_of_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   obtain rfl := Option.some.inj last0
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, by rw [hsr]; exact conn.State.noConfusion, hlastInc, rmi0⟩
-  obtain ⟨_, _, sv0, pre0, prev0, hsv0, hcs0, hbody0⟩ := hRows.reopen_saved_sync i row inc hact hftw
+  obtain ⟨_, _, sv0, pre0, prev0, hsv0, hcs0, hbody0, -⟩ := hRows.reopen_saved_sync i row inc hact hftw
   obtain rfl := Option.some.inj (hsv.symm.trans hsv0)
   obtain ⟨_, hcons⟩ := List.append_inj' (hL.symm.trans hcs0) rfl
   obtain rfl := (List.cons.inj hcons).1

@@ -148,6 +148,7 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -197,9 +198,9 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
       hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin hws aw hshift
   exact ⟨crossingAgreed inc.agreed c', hlog,
-    TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm F hRel hRows hNB hslot
+    TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm F hRel hRows hNB hDue hslot
       hsr hcs_nm hm env hseg hrep hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross aw.active
-      reads.awaited_fresh reads.awaited_quiet⟩
+      reads.awaited_quiet⟩
 
 #print axioms synRecvCrossing_step
 
@@ -209,9 +210,9 @@ theorem synRecvCrossingStepOk : SynRecvCrossingStepOk := by
   unfold SynRecvCrossingStepOk
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
-    F hRel hR hRows hNB _ hslot hsr hcs_nm hm hreads _ _ _ _ _ _ hunicast
+    F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads _ _ _ _ _ _ hunicast
     _ hloc_eq hret hbelow_eq hnet_pair _ _ _ env hseg hrep _ _ hgen crossing hfin _
-  exact synRecvCrossing_step F hRel hR hRows hNB hslot hsr hcs_nm hm hunicast hloc_eq hret hbelow_eq
+  exact synRecvCrossing_step F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hunicast hloc_eq hret hbelow_eq
     hnet_pair env hseg hrep hgen crossing hfin hreads
 
 #print axioms synRecvCrossingStepOk

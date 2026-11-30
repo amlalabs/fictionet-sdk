@@ -345,7 +345,7 @@ private theorem sndState_maxWnd_mono (a : Agreed) (p : List Event) (e : Event) :
     · simp only [hskip, Bool.false_eq_true, ↓reduceIte]
       cases h : st.iss with
       | none =>
-        by_cases hs : t.seg.isSyn = true <;> simp [hs]
+        by_cases hs : t.seg.isSyn = true <;> simp [hs, Nat.le_max_left]
       | some _ => simp
   | received r =>
     dsimp only
@@ -478,7 +478,10 @@ private theorem sndState_wnd_le_maxWnd (a : Agreed) :
       · simp only [hskip, Bool.false_eq_true, ↓reduceIte]
         cases hiss : st.iss with
         | none =>
-          by_cases hs : t.seg.isSyn = true <;> simp only [hs, ↓reduceIte, Bool.false_eq_true] <;> exact ih
+          by_cases hs : t.seg.isSyn = true
+          · simp only [hs, ↓reduceIte]
+            exact fun wl1 wl2 ww hw => le_trans (ih wl1 wl2 ww hw) (Nat.le_max_left _ _)
+          · simp only [hs, Bool.false_eq_true, ↓reduceIte]; exact ih
         | some _ => exact ih
     | received r =>
       unfold sndStep; dsimp only
@@ -903,7 +906,8 @@ private theorem snd_prefix_invariants {Secret : Type}
                 { st with
                   iss := some t.seg.header.seq,
                   nxt := t.seg.header.seq + UInt32.ofNat t.seg.segLen,
-                  una := t.seg.header.seq } := by
+                  una := t.seg.header.seq,
+                  maxWnd := (sndState a (xs ++ [.sent t])).maxWnd } := by
               rw [hsnd_step]; unfold sndStep; simp [st, hskip, hiss, hsyn]
             have hfsyn : t.seg.header.flags.syn = true := by
               exact hsyn
@@ -1683,6 +1687,32 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
 
 /-! ## 4. `rmi_ecn_hold_clear_expired` -/
 
+/-- The data end passes ISS at an ECN hold release with nothing outstanding: the release
+(CLAUDE-ecn-hold, `TcpLayerTier1.releasedEcn`, src/output.rs) writes `reduced_until := data end`,
+so the reduction marker (ecn_sync clause 11, `MarkerCovers`) covers the data end and ISS + 1
+exactly when the data end is at least ISS + 1. With our FIN sent at `at'`, ISS < `at'` < SND.MAX
+(`RowReads.fin_past_iss`), so the data end SND.MAX - 1 is at least `at'` >= ISS + 1. With none
+sent the data end is SND.MAX = SND.UNA, and SND.UNA > ISS: a hold is never set while our SYN is
+unacknowledged (`RowReads.iss_guard`, `hnoHold`). -/
+theorem rmi_ecn_hold_clear_expired_markerCovers {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (huna_eq : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = true)
+    (hiss : row.send.iss.val ≤ row.send.una.val)
+    (hnoHold : row.send.una = row.send.iss → row.ecn.timer_hold = false)
+    (hfin : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+      row.send.iss.val < at'.val ∧ at'.val < row.send.max.val) :
+    row.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd row.send).val := by
+  have hne : row.send.una.val ≠ row.send.iss.val := fun h => by
+    rw [hnoHold (UScalar.eq_of_val_eq h)] at hhold; cases hhold
+  have hmax : row.send.una.val = row.send.max.val := congrArg UScalar.val huna_eq
+  unfold TcpLayerTier1.eceDataEnd
+  split
+  · rename_i at' hf
+    obtain ⟨h1, h2⟩ := hfin at' hf
+    rw [RttProofs.saturating_sub_u64_val]
+    have hone : (1#u64).val = 1 := rfl
+    omega
+  · omega
+
 theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -1692,7 +1722,10 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hnot_lis : row.state ≠ .Listen)
     (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
-    (huna_eq : row.send.una = row.send.max)
+    (huna_eq : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = true)
+    (hnoHold : row.send.una = row.send.iss → row.ecn.timer_hold = false)
+    (hfin : HasFourTuple row.state → ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+      row.send.iss.val < at'.val ∧ at'.val < row.send.max.val)
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hcong_clean : HasFourTuple row.state → established inc.agreed inc.proto = true →
       dupAcks inc.agreed (entries inc.log) = 0 ∧
@@ -1706,7 +1739,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       { row with
         incarnation.cold_mask := mask,
         incarnation.timers := { row.timers with retransmit := seq.FAR },
-        incarnation.ecn := { row.ecn with timer_hold := false } }
+        incarnation.ecn := TcpLayerTier1.releasedEcn row }
       (extendLast inc (.entry (.timerExpired now.val))) := by
   set inc' := extendLast inc (.entry (.timerExpired now.val)) with hinc'_def
   have htr' : entries inc'.log = entries inc.log ++ [.timerExpired now.val] := by
@@ -1794,6 +1827,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         dsimp only [inc', extendLast] at hlc ⊢
         simpa [hlc, haw] using hrm.syn_recv_listen_carried hsr hp hftw
       agreed_scaling_sync := fun hft hns => by rw [hproto']; exact hrm.agreed_scaling_sync hft hns
+      agreed_sack_sync := fun hft hns htw => by rw [hproto']; exact hrm.agreed_sack_sync hft hns htw
+      repair_sack_sync := hrm.repair_sack_sync
       live_sync := fun hft => ⟨by rw [hlive']; exact (hrm.live_sync hft).1,
         fun hs => by rw [hlist']; exact (hrm.live_sync hft).2 hs⟩
       state_sync := fun hft => by rw [hproto']; exact hrm.state_sync hft
@@ -1824,6 +1859,17 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           by simpa [diffservNow, hlc_call] using s9,
           by simpa [ttlNow, hlc_call] using s10,
           by simpa [openedPassively, hlc_call] using s11⟩
+      cubic_sync := fun four notTimeWait active => by
+        have bound : cubicCaBounds inc.agreed (entries inc'.log) =
+            cubicCaBounds inc.agreed (entries inc.log) := by
+          rw [htr']
+          unfold cubicCaBounds
+          rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          change (if (earliestOutstanding inc.agreed inc.proto).isSome && _ then _ else _) = _
+          rw [heo_none four]
+          rfl
+        rw [show inc'.agreed = inc.agreed from rfl, hproto', bound]
+        exact hrm.cubic_sync four notTimeWait active
       cong_sync := fun hft hest => by
         rw [hproto'] at hest
         obtain ⟨hdup0, hir0, hle0⟩ := hcong_clean hft hest
@@ -1862,11 +1908,15 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         rw [huna_eq] at hy1
         omega
       ecn_sync := fun hft => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, e11⟩ := hrm.ecn_sync hft
+        obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _⟩ := hrm.ecn_sync hft
         refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2, by rw [hproto']; exact e3,
           by rw [hproto']; exact e4, by rw [hproto']; exact e5, by rw [hproto']; exact e6,
           (fun _ => hred_true), ?_,
-          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm)) e11⟩
+          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm))
+            ((TcpLayerTier1.eceDataEnd_le_max row.send).trans (Nat.le_max_left _ _))
+            (Nat.max_le.mpr ⟨Nat.le_refl _,
+              rmi_ecn_hold_clear_expired_markerCovers (row := row) huna_eq hhold (hiss hft) hnoHold
+                (hfin hft)⟩)⟩
         intro _ tr i x m hi _ _ _ _ _ _ _ hno_te
         dsimp only [tr] at hi hno_te
         have hilt : i < (entries inc.log).length := by

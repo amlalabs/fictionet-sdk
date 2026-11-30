@@ -1052,11 +1052,11 @@ theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cub
   simp only [hw', bind_ok, lift, hi2, hi3, hi4, hi5, hi6]
 
 /-- ECE does not start or end loss recovery and does not change its duplicate
-ACK count. Its congestion update only reduces the current window or threshold. -/
+ACK count or repair mode. Its congestion update only reduces the current window or threshold. -/
 def EceAckFrame (old new : congestion.Congestion) : Prop :=
   new.mss = old.mss ∧ new.recover = old.recover ∧ new.recovery = old.recovery ∧
   new.duplicate_acks = old.duplicate_acks ∧ new.cwnd.val ≤ old.cwnd.val ∧
-  new.ssthresh.val ≤ old.ssthresh.val
+  new.ssthresh.val ≤ old.ssthresh.val ∧ new.repair = old.repair
 
 private theorem min64_le_left {a b n : U64} (h : seq.min64 a b = ok n) :
     n.val ≤ a.val := by
@@ -1097,10 +1097,11 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
          incarnation.cold_mask := c.incarnation.cold_mask, incarnation.timers := c.incarnation.timers, incarnation.congestion := c.incarnation.congestion,
          incarnation.ecn := c.incarnation.ecn, incarnation.cc := { c.incarnation.cc with cubic := c.incarnation.cc.cubic } } : conn.Conn B E) = c := rfl
   unfold arrive.Conn.handle_ece
-  by_cases hguard : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (c.incarnation.send.max <= c.incarnation.ecn.reduced_until)) = true
+  simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
+  by_cases hguard : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
   · refine ⟨c.incarnation.cold_mask, c.incarnation.timers, c.incarnation.congestion, c.incarnation.ecn, c.incarnation.cc.cubic, ?_,
       hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
-      fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩⟩
+      fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl, rfl⟩⟩
     simp only [hguard, ↓reduceIte, heta_c]
   · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl ∧
@@ -1109,7 +1110,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
     simp only [hfl, bind_ok]
     by_cases hle : c.incarnation.congestion.cwnd <= c.incarnation.congestion.mss
     · simp only [hle, ↓reduceIte]
-      set ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max, timer_hold := true }
+      set ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send, timer_hold := true }
       set c_ecn : conn.Conn B E := { c with incarnation.ecn := ecn1 }
       have hrto := TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM c_ecn
       simp only [hrto, bind_ok, lift]
@@ -1174,7 +1175,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       refine ⟨cm, tm, cg1, ecn1, c.incarnation.cc.cubic, ?_, hwf, hdef, fun _ => hsound,
         hta, httw, htp, hti, htrt, htwk, rfl, rfl, hdeadline, ?_⟩
       swap
-      · refine ⟨rfl, rfl, rfl, rfl, le_rfl, ?_⟩
+      · refine ⟨rfl, rfl, rfl, rfl, le_rfl, ?_, rfl⟩
         cases halg : c.settings.algorithm
         · rw [halg] at halg_w
           obtain ⟨th, i2, _, hi2, hi3⟩ := halg_w
@@ -1213,7 +1214,8 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
                  i4 = c1.round_end ∧ i5 = c1.recover ∧ r1 = c1.repair) ∧
           i2 = c.incarnation.congestion.mss ∧ i5 = c.incarnation.congestion.recover ∧
           r = c.incarnation.congestion.recovery ∧ i3 = c.incarnation.congestion.duplicate_acks ∧
-          i.val ≤ c.incarnation.congestion.cwnd.val ∧ i1.val ≤ c.incarnation.congestion.ssthresh.val := by
+          i.val ≤ c.incarnation.congestion.cwnd.val ∧ i1.val ≤ c.incarnation.congestion.ssthresh.val ∧
+          r1 = c.incarnation.congestion.repair := by
         cases c.settings.algorithm
         · obtain ⟨i6, hi6, hi6v⟩ := UScalar.div_spec (x := c.incarnation.congestion.cwnd) (y := 2#u64) (by decide)
           obtain ⟨nc, hnc, hncv⟩ := seq_max64_spec i6 c.incarnation.congestion.mss
@@ -1223,23 +1225,23 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
           refine ⟨nc, i8, c.incarnation.congestion.mss, c.incarnation.congestion.duplicate_acks, c.incarnation.congestion.recovery,
             c.incarnation.send.max, c.incarnation.congestion.recover, c.incarnation.congestion.repair, c.incarnation.cc.cubic,
             ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            rfl, rfl, rfl, rfl, ?_, (min64_le_left hi8).trans (min64_le_left hi7)⟩
+            rfl, rfl, rfl, rfl, ?_, (min64_le_left hi8).trans (min64_le_left hi7), rfl⟩
           rw [hncv, hi6v]
           change ¬ c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val at hle
           exact max_le (Nat.div_le_self c.incarnation.congestion.cwnd.val (2#u64).val)
             (Nat.le_of_lt (Nat.lt_of_not_ge hle))
-        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, hrec, _, _, hdup⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
+        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, hrec, repair, _, hdup⟩ := cubic_on_ece_total_spec c.incarnation.congestion c.incarnation.cc.cubic flight hmss
           obtain ⟨i6, hi6, _⟩ := seq_min64_spec c.incarnation.congestion.cwnd c1.cwnd
           obtain ⟨i7, hi7, _⟩ := seq_min64_spec c.incarnation.congestion.ssthresh c1.ssthresh
           exact ⟨i6, i7, c1.mss, c1.duplicate_acks, c1.recovery, c1.round_end,
             c1.recover, c1.repair, cb1,
             ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-            hm_eq, hr_eq, hrec, hdup, min64_le_left hi6, min64_le_left hi7⟩
-      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le⟩ := halg_ex
+            hm_eq, hr_eq, hrec, hdup, min64_le_left hi6, min64_le_left hi7, repair⟩
+      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩ := halg_ex
       let cg1 : congestion.Congestion :=
         { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
           recovery := r, round_end := i4, recover := i5, repair := r1 }
-      let ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max }
+      let ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send }
       let s2 : conn.Conn B E := { c with incarnation.congestion := cg1, incarnation.ecn := ecn1, incarnation.cc := { c.incarnation.cc with cubic := cb } }
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
       refine ⟨cm, c.incarnation.timers, cg1, ecn1, cb, ?_,
@@ -1247,7 +1249,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.2⟩,
         hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
-        fun _ => Nat.le_refl _, ⟨hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le⟩⟩
+        fun _ => Nat.le_refl _, ⟨hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩⟩
       refine (congrArg (fun x => Std.bind x _)
         (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, ({ cubic := cb } : conn.Cc)))).trans ?_
       · cases halg : c.settings.algorithm
@@ -1295,14 +1297,15 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     d.ecn.ece_owed = x.ecn.ece_owed ∧
     (x.ecn.timer_hold = true → d.ecn.timer_hold = true) ∧
     (d.ecn.timer_hold = true → x.ecn.timer_hold = true ∨
-      (¬ (x.send.una.val < x.ecn.reduced_until.val ∨ x.send.max.val ≤ x.ecn.reduced_until.val) ∧
+      (¬ (x.send.una.val < x.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) ∧
         x.congestion.cwnd.val ≤ x.congestion.mss.val)) := by
   unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rw [← TcpLayerArrive.ok_inj h]; exact ⟨rfl, id, fun h => Or.inl h⟩
   rename_i hnoguard
   have hnotg : ¬ (x.send.una.val < x.ecn.reduced_until.val ∨
-      x.send.max.val ≤ x.ecn.reduced_until.val) := by
+      (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) := by
     intro hg; apply hnoguard
     simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
   obtain ⟨flight, -, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -1315,7 +1318,7 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     obtain ⟨⟨i1, cc1⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
     obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
     have he : self1.ecn =
-        ({ x.ecn with cwr_owed := true, reduced_until := x.send.max, timer_hold := true } :
+        ({ x.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true } :
           conn.EcnState) := by
       split at hself1
       · unfold conn.Conn.set_retransmit at hself1
@@ -1330,6 +1333,59 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
     rw [hm]
     exact ⟨rfl, id, fun h => Or.inl h⟩
+
+/-- `handle_ece` inside the reduced window (SND.UNA below `reduced_until`, or
+the data end at most `reduced_until`) returns at its guard and leaves the row
+as it was (RFC 3168 section 6.1.2: at most one reduction per window of data). -/
+theorem handle_ece_guard_same {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d)
+    (hg : x.send.una.val < x.ecn.reduced_until.val ∨
+      (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) :
+    d = x := by
+  unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
+  split at h
+  · exact (TcpLayerArrive.ok_inj h).symm
+  rename_i hnoguard
+  exact absurd (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg) hnoguard
+
+/-- `handle_ece` moves the retransmission deadline only on a cut at one segment, and
+there it sets the RFC 3168 section 6.1.2 hold (arrive.rs `handle_ece`: `timer_hold = true`
+before `set_retransmit`). -/
+theorem handle_ece_rearm_held {iR : core.convert.AsRef B (Slice U8)}
+    {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {x d : conn.Conn B E}
+    (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
+    d.timers.retransmit = x.timers.retransmit ∨ d.ecn.timer_hold = true := by
+  unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
+  split at h
+  · rw [← TcpLayerArrive.ok_inj h]; exact Or.inl rfl
+  obtain ⟨flight, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+  split at h
+  · obtain ⟨rto, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨self1, hself1, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨⟨i1, cc1⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
+    have he : self1.ecn =
+        ({ x.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true } :
+          conn.EcnState) := by
+      split at hself1
+      · unfold conn.Conn.set_retransmit at hself1
+        obtain ⟨t, -, hself1⟩ := TcpLayerArrive.bind_ok_inv hself1
+        rw [← TcpLayerArrive.ok_inj hself1]
+      · rw [← TcpLayerArrive.ok_inj hself1]
+    rw [hm]
+    dsimp only
+    rw [he]
+    exact Or.inr rfl
+  · obtain ⟨⟨ci, ci1, ci2, ci3, cr, ci4, ci5, cr1, cb_out⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
+    rw [hm]
+    exact Or.inl rfl
 
 /-- A saturated hold came from a retained deadline or an allocation with the
 pre-ACK timeout estimate. -/
@@ -1358,7 +1414,7 @@ theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
       · exact (previous already).elim
       · obtain ⟨_, cut⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
         have lower : x.ecn.reduced_until.val ≤ x.send.una.val := by omega
-        have upper : x.ecn.reduced_until.val < x.send.max.val := by omega
+        have upper : x.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd x.send).val := by omega
         obtain ⟨_, rto, rtoRun, set, _⟩ := (cut lower upper).2.2.1 small
         rw [TcpLayerTopCloseSpec.rto_ms_spec] at rtoRun
         obtain rfl := TcpLayerArrive.ok_inj rtoRun

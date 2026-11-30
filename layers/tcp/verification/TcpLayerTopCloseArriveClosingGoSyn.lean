@@ -18,7 +18,8 @@ reads (`TcpLayerTopRowReads.RowReads.synack_head` and `syn_unseen`):
   probe was seen while SND.UNA = ISS (`SynUnackedUnseen`).
 
 `close_go_procRowOk_reads` is `close_go_procRowOk` with these three
-`CloseGoOpenFields` fields produced. -/
+`CloseGoOpenFields` fields produced, and `urgent_sync` (`close_go_urgent_sync`,
+from the old row's slot facts). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,18 +53,23 @@ theorem noSynAck_of_head {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     {net : Network} (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net (cfgOf secret) inc.agreed pe)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .Closing ∨ c.state = .LastAck)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hiss_max : c.send.iss.val < c.send.max.val) (hrfin : c.recv.fin = true)
     (hun_nx : c.send.una.val ≤ c.send.next.val) (hhead : SynAckOwedHead inc) :
     Reply.synAck ∉ owedReplies inc.agreed inc.proto := by
   intro h
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by
-    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnone : ourFinSeq inc.proto = none := (hhead h).1
   cases hf : c.send.fin with
   | None =>
-    exact hm.fin_in_closing (by rcases hst with h | h <;> simp [h]) hf
+    rcases hst with h0 | h0 | h0
+    · have hiu := TcpLayerTopRowPeerFinSynAcked.iss_lt_una_of_peerFin lwB lwE hEvs hm hft hnss
+        hiss_max hrfin (Or.inr (Or.inl hf))
+      exact TcpLayerTopCloseArriveClosingGoReplies.noSynAck_of_synAcked hm hft hiu hun_nx h
+    · exact hm.fin_in_closing (by simp [h0]) hf
+    · exact hm.fin_in_closing (by simp [h0]) hf
   | Sent at' =>
     have hs := (hm.fin_sent_iff hft).1 at' hf
     rw [hnone] at hs
@@ -77,9 +83,9 @@ theorem noSynAck_of_head {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
 
 /-- `hunseen` of the reply fields, from the old row's `SynUnackedUnseen`. -/
 theorem unseen_of_reads {c : conn.Conn B E} (hu : SynUnackedUnseen c)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) :
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) :
     c.send.una = c.send.iss → c.retrans.probe_seen = false := by
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   exact hu hft
 
 #print axioms unseen_of_reads
@@ -91,25 +97,25 @@ section ProcRow
 open TcpLayerTopCloseArriveClosingGoRest (CloseGoOpenFields close_go_procRowOk)
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
-/-- The fields of `CloseGoOpenFields` other than `owed_sync`, `alive_sync` and
-`syn_probe_unanswered`, which `close_go_procRowOk_reads` produces. -/
+/-- The fields of `CloseGoOpenFields` other than `owed_sync`, `alive_sync`,
+`syn_probe_unanswered` and `urgent_sync`, which `close_go_procRowOk_reads`
+produces, and `no_pending_obl`, which it takes on its own (it reads only the
+record's log, the caller's reactions). -/
 structure CloseGoRestFields {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
     {iM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn B E) (inc : Inc Msg) : Prop where
-  no_pending_obl : Fld.no_pending_obl.holds lwB lwE l nm row inc
   ts_sync : Fld.ts_sync.holds lwB lwE l nm row inc
   cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
   ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
-  urgent_sync : Fld.urgent_sync.holds lwB lwE l nm row inc
   retrans_sync : Fld.retrans_sync.holds lwB lwE l nm row inc
   rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
   retrans_timer_ge_lastSend : Fld.retrans_timer_ge_lastSend.holds lwB lwE l nm row inc
   last_send_rto : Fld.last_send_rto.holds lwB lwE l nm row inc
   karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
 
-/-- **`ProcRowOk` of the processed CLOSING or LAST-ACK row, its reply fields
+/-- **`ProcRowOk` of the processed CLOSE-WAIT, CLOSING or LAST-ACK row, its reply fields
 read from the old row** (`RowReads.synack_head` and `syn_unseen`, SND.UNA =
 ISS included):
 `close_go_procRowOk` with `owed_sync` (`close_go_owed_sync`, `hnoSynAck` by
@@ -131,7 +137,8 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -154,15 +161,25 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hes : ∀ e ∈ es, ReactEntry e)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
+    (hcw_rto : c.state = .CloseWait → c'.send.una.val < c'.send.max.val →
+      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
+    (hretx : c'.send.una.val < c'.send.max.val →
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
+        c'.state = .Listen)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
+    (hnpo : Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+      (procInc inc (Entry.received x m :: es)))
     (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
-    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
+    (hecn_hold_clock : EcnHoldClock c' s'.clock)
+    (issued : c.send.iss.val < c.send.una.val)
+    (single : c'.cc.cubic.epoch_active = true → (es.filter Entry.isCongestion).length ≤ 1)
+    (saved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
-    rcases hst with h | h <;> simp [h]
+    rcases hst with h | h | h <;> simp [h]
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [hcs_nm]; simp
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, hun_nx, -⟩ := w_four hft
@@ -171,20 +188,45 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
   have hntw : c.state ≠ .TimeWait := by
-    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnoSynAck := noSynAck_of_head (bufLaw laws) (runsLaw laws)
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
   have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
+  -- `urgent_sync`, from the old row's slot facts
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos, -⟩ :=
+    w_four hft
+  have hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val := by
+    by_cases hsa : c.send.iss.val < c.send.una.val
+    · exact TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hst6 hlast hmatch0 hsa
+        env.una_le_max
+    · exact TcpLayerTopCloseArriveClosingGoRest.close_shift hR hlast hmatch0 hst hreads.shift_off
+  have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
+      c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
+    rcases hst with h | h | h
+    · intro at' hs
+      exact absurd hs
+        (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_not_sent hmatch0 h hrfin at')
+    · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
+        (Or.inl h)
+    · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
+        (Or.inr (Or.inl h))
+  have hurg := TcpLayerTopCloseArriveClosingGoReplies.close_go_urgent_sync (l' := l ++ r)
+    (nm' := slotRecordId at_ c) (x := x) (m := m) (es := es) (bufLaw laws) (runsLaw laws) htr env
+    hmatch0 hst hrfin hseg hrst hsyn hack hverd hxa hact hgo hrun hes hiss_max hshift (hRows.send_max_le_buf at_ c hslot hft)
+    hfinpos hfin_flight
+  have cubic := TcpLayerTopCloseArriveClosingGoRest.close_go_cubic_sync (x := x) (m := m)
+    (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin issued hshift hseg hrst hsyn hack hverd
+      hxa hact hgo hrun hes single saved rest.cong_sync
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
-    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hreads
-    { no_pending_obl := rest.no_pending_obl
+    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hcw_rto hretx hreads
+    { no_pending_obl := hnpo
       ts_sync := rest.ts_sync
       cong_sync := rest.cong_sync
       ecn_sync := rest.ecn_sync
       owed_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_owed_sync (bufLaw laws)
         (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hact hacc hnxt hgo hrun hes
         hnoSynAck
-      urgent_sync := rest.urgent_sync
+      urgent_sync := hurg
       alive_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_alive_sync hR hRows hslot
         hcs_nm hmatch0 env hst hrfin hseg hrst hsyn hack hverd hxa hact hxt hgo hrun hes
         hreads hunseen
@@ -195,7 +237,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       rto_sync := rest.rto_sync
       retrans_timer_ge_lastSend := rest.retrans_timer_ge_lastSend
       last_send_rto := rest.last_send_rto
-      karn_sync := rest.karn_sync } hecn_hold_clock
+      karn_sync := rest.karn_sync } hecn_hold_clock cubic
 
 #print axioms close_go_procRowOk_reads
 

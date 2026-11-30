@@ -243,6 +243,7 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss)
@@ -259,7 +260,7 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -295,11 +296,11 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
         (entries (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).log)).estimate := by
   have hft : HasFourTuple c.state := by
     rw [show c.state = .SynReceived from state]; trivial
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, r_rtt, -⟩ :=
-    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
   obtain ⟨ack, xr, valid, hlift, hadv, cfg, began, obs, xnow, xkarn, xagr, xoff⟩ := r_rtt hui
   -- the old log is not established: our SYN is not acknowledged (SND.UNA = ISS)

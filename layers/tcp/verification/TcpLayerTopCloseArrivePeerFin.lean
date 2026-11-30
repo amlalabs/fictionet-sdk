@@ -786,7 +786,7 @@ def PeerFinGoInputs : Prop :=
             arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
       CrossingAckCompatible inc.agreed inc.proto x ∧
       (∀ n, optUrg = some n →
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
+        phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
         (peerFinSeq inc.agreed inc.proto).isNone = true ∧
         ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
           (receivedStream (entries inc.log)).length < uOff ∧
@@ -795,7 +795,7 @@ def PeerFinGoInputs : Prop :=
            | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                decide (v < uOff)) = true ∧
           n = uOff - (receivedStream (entries inc.log)).length) ∧
-      (established inc.agreed (inc.proto ++ [.received x]) = true →
+      (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
         (peerFinSeq inc.agreed inc.proto).isNone = true →
         ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
           (receivedStream (entries inc.log)).length < uOff →
@@ -818,7 +818,8 @@ def PeerFinGoInputs : Prop :=
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → UrgentSet c c' n) ∧
-      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc'
+      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc' ∧
+      TcpLayerTopRowRecovery.RtoEst c' inc'
 
 /-- Build `PeerFinGoStep` from `PeerFinGoInputs` through `go_slice_reads_open_compatible` and
 `procOut_of_adv`. -/
@@ -829,7 +830,7 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hcompat,
-    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok⟩ :=
+    hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok, est⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc
       hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -872,7 +873,7 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   exact ⟨arv.ce && ecnOn c, q, samp, _, _, optUrg,
     procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
       (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
-      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok⟩
+      hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est⟩
 
 #print axioms peerFinGoStep_of_inputs
 

@@ -103,7 +103,7 @@ private theorem bind_exists_of_ok_gen {α β : Type _} {m : Result α} {f : α �
 private theorem retransmit_rto_tail {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (self1 : conn.Conn B E) (una iss now : U64)
+    (self1 : conn.Conn B E) (una iss win now : U64)
     (huna : self1.send.una = una) (hiss : self1.send.iss = iss)
     (hcfg : self1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
                                  minimum := 1000#u64, maximum := some 60000#u64 })
@@ -112,33 +112,33 @@ private theorem retransmit_rto_tail {B E : Type}
     (hrto_lo : 1000 ≤ self1.rtt.rto.val) (hrto_hi : self1.rtt.rto.val ≤ 60000) :
     let syn : Bool := decide (una = iss)
     let next' : U64 := if syn then iss else una
-    let persist' : U64 :=
-      if (self1.send.window = 0#u64) ∧ !syn ∧
+    let resend' : conn.Resend :=
+      if (win = 0#u64) ∧ !syn ∧
          0 < self1.send_buffer.len.val - (next'.val - una.val)
-      then now else self1.timers.persist
+      then conn.Resend.First else conn.Resend.No
     ∃ (rtt' : fictionet_core.rtt.Tcp) (retrans' : U64),
       (do
         let t ← fictionet_core.rtt.Tcp.expire self1.rtt_config self1.rtt (una = iss)
-        let i3 ← if una = iss then ok self1.send.iss else ok self1.send.una
-        let i4 ← conn.Conn.unsent bR bM eR eM
-          { self1 with incarnation.resend := conn.Resend.No, incarnation.send := { self1.send with next := i3 }, incarnation.rtt := t }
-        let t1 ←
-          if ((self1.send.window = 0#u64) && (i4 > 0#u64)) && (¬ (una = iss))
-          then ok { self1.timers with persist := now }
-          else ok self1.timers
-        let i5 ← conn.Conn.rto_ms bR bM eR eM
-          { self1 with incarnation.resend := conn.Resend.No, incarnation.timers := t1, incarnation.send := { self1.send with next := i3 }, incarnation.rtt := t }
-        let i6 ← lift (core.num.U64.saturating_add now i5)
+        let i4 ← if una = iss then ok self1.send.iss else ok self1.send.una
+        let i5 ← conn.Conn.unsent bR bM eR eM
+          { self1 with incarnation.send := { self1.send with next := i4 }, incarnation.rtt := t }
+        let r4 ←
+          if ((¬ (una = iss)) && (win = 0#u64)) && (i5 > 0#u64)
+          then ok conn.Resend.First
+          else ok conn.Resend.No
+        let i6 ← conn.Conn.rto_ms bR bM eR eM
+          { self1 with incarnation.resend := r4, incarnation.timers := { self1.timers with persist := seq.FAR }, incarnation.send := { self1.send with next := i4 }, incarnation.rtt := t }
+        let i7 ← lift (core.num.U64.saturating_add now i6)
         ok
           { self1 with
-            incarnation.resend := conn.Resend.No,
-            incarnation.timers := { t1 with retransmit := i6 },
-            incarnation.send := { self1.send with next := i3 },
+            incarnation.resend := r4,
+            incarnation.timers := { self1.timers with retransmit := i7, persist := seq.FAR },
+            incarnation.send := { self1.send with next := i4 },
             incarnation.rtt := t }) =
       ok
         { self1 with
-          incarnation.resend := conn.Resend.No,
-          incarnation.timers := { self1.timers with retransmit := retrans', persist := persist' },
+          incarnation.resend := resend',
+          incarnation.timers := { self1.timers with retransmit := retrans', persist := seq.FAR },
           incarnation.send := { self1.send with next := next' },
           incarnation.rtt := rtt' } ∧
       (RttProofs.tcp rtt').Bounded ∧
@@ -150,10 +150,10 @@ private theorem retransmit_rto_tail {B E : Type}
   dsimp only
   set syn : Bool := decide (una = iss)
   set next' : U64 := if syn then iss else una
-  set persist' : U64 :=
-    if (self1.send.window = 0#u64) ∧ !syn ∧
+  set resend' : conn.Resend :=
+    if (win = 0#u64) ∧ !syn ∧
        0 < self1.send_buffer.len.val - (next'.val - una.val)
-    then now else self1.timers.persist
+    then conn.Resend.First else conn.Resend.No
   obtain ⟨rtt', hrtt_ex, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss⟩ :=
     rtt_expire_spec self1.rtt_config self1.rtt syn hcfg hvalid hbounded hrto_lo hrto_hi
   have estimate : (RttProofs.tcp rtt').estimate = (RttProofs.tcp self1.rtt).estimate := by
@@ -170,34 +170,31 @@ private theorem retransmit_rto_tail {B E : Type}
     · simp only [next', syn, h1, decide_true, ↓reduceIte]
     · simp only [next', syn, h1, decide_false, Bool.false_eq_true, ↓reduceIte]
   set rowUns : conn.Conn B E :=
-    { self1 with incarnation.resend := conn.Resend.No, incarnation.send := { self1.send with next := next' }, incarnation.rtt := rtt' }
+    { self1 with incarnation.send := { self1.send with next := next' }, incarnation.rtt := rtt' }
   obtain ⟨u, hu, huv⟩ := conn_unsent_spec bR bM eR eM rowUns
   have huv' : u.val = self1.send_buffer.len.val - (next'.val - una.val) := by
     dsimp only [rowUns] at huv; rw [huna] at huv; exact huv
-  have ht1 :
-      (if ((decide (self1.send.window = 0#u64) && decide (u > 0#u64)) &&
-          decide (¬ (una = iss))) = true
-       then ok { self1.timers with persist := now }
-       else ok self1.timers) = ok { self1.timers with persist := persist' } := by
-    by_cases hcond : (self1.send.window = 0#u64) ∧ !syn ∧
+  have hr4 :
+      (if ((decide (¬ (una = iss)) && decide (win = 0#u64)) && decide (u > 0#u64)) = true
+       then ok conn.Resend.First
+       else ok conn.Resend.No) = ok resend' := by
+    by_cases hcond : (win = 0#u64) ∧ !syn ∧
         0 < self1.send_buffer.len.val - (next'.val - una.val)
-    · have hcb : ((decide (self1.send.window = 0#u64) && decide (u > 0#u64)) &&
-          decide (¬ (una = iss))) = true := by
+    · have hcb : ((decide (¬ (una = iss)) && decide (win = 0#u64)) && decide (u > 0#u64)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq, uscalar_gt_iff, huv']
         have hns : una ≠ iss := by
           intro h; have := hcond.2.1; simp only [syn, h, decide_true, Bool.not_true, Bool.false_eq_true] at this
-        exact ⟨⟨hcond.1, hcond.2.2⟩, hns⟩
-      rw [ite_eq_left hcb]; dsimp only [persist']; rw [ite_eq_left hcond]
-    · have hcb : ¬ (((decide (self1.send.window = 0#u64) && decide (u > 0#u64)) &&
-          decide (¬ (una = iss))) = true) := by
+        exact ⟨⟨hns, hcond.1⟩, hcond.2.2⟩
+      rw [ite_eq_left hcb]; dsimp only [resend']; rw [ite_eq_left hcond]
+    · have hcb : ¬ (((decide (¬ (una = iss)) && decide (win = 0#u64)) && decide (u > 0#u64)) = true) := by
         simp only [Bool.and_eq_true, decide_eq_true_eq, uscalar_gt_iff, huv']
-        rintro ⟨⟨h1, h2'⟩, h3⟩
+        rintro ⟨⟨h3, h1⟩, h2'⟩
         exact hcond ⟨h1, by simp only [syn, h3, decide_false, Bool.not_false], h2'⟩
-      rw [ite_eq_right hcb]; dsimp only [persist']; rw [ite_eq_right hcond]
+      rw [ite_eq_right hcb]; dsimp only [resend']; rw [ite_eq_right hcond]
   set rowRto : conn.Conn B E :=
     { self1 with
-      incarnation.resend := conn.Resend.No,
-      incarnation.timers := { self1.timers with persist := persist' },
+      incarnation.resend := resend',
+      incarnation.timers := { self1.timers with persist := seq.FAR },
       incarnation.send := { self1.send with next := next' },
       incarnation.rtt := rtt' }
   obtain ⟨rto_u64, hrto_ms, hrto_ms_v⟩ := conn_rto_ms_spec bR bM eR eM rowRto
@@ -209,7 +206,7 @@ private theorem retransmit_rto_tail {B E : Type}
       rw [this] at hrto_ms_v; omega
     rw [show retrans' = core.num.U64.saturating_add now rto_u64 from rfl, u64_sat_add_val, hms_eq]
   refine ⟨rtt', retrans', ?_, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, hretrans_v, estimate⟩
-  rw [hrtt_ex, bind_ok, hi3, bind_ok, hu, bind_ok, ht1, bind_ok, hrto_ms, bind_ok]
+  rw [hrtt_ex, bind_ok, hi3, bind_ok, hu, bind_ok, hr4, bind_ok, hrto_ms, bind_ok]
   simp only [lift, bind_ok]
   rfl
 
@@ -394,7 +391,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
   by_cases hrtw : row.incarnation.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true
   · have hrtw_b : ((isSynRx && row.reopen.from_tw) &&
         row.reopen.saved.isSome) = true := by simp [hisSynRx_iff.mpr hrtw.1, hrtw.2.1, hrtw.2.2]
-    simp only [hrtw_b, ↓reduceIte, hrowR1_eq]
+    simp only [hrtw_b, ↓reduceIte, hrowR1_eq, arrive.Conn.restore_time_wait_at]
     obtain ⟨saved, existsSaved⟩ := Option.isSome_iff_exists.mp hrtw.2.2
     have present : rowR1.reopen.saved = some saved := by
       dsimp only [rowR1]
@@ -478,8 +475,7 @@ def WaitingBackoff {B E : Type}
       (marked.rtt.short_syn_timeout || decide (marked.send.una = marked.send.iss)) ∧
     deadline.val = min (now.val + rtt.rto.val) seq.FAR.val ∧
     let backed := { marked with
-      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-        marked.ecn.reduced_until else marked.send.max,
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
     (marked.incarnation.idle = .On ∧ ∃ ka ut idle wake,
@@ -510,8 +506,7 @@ private theorem retransmit_rto_waiting {B E : Type}
   obtain ⟨rto, rtoRead, rtoValue⟩ := conn_rto_ms_spec bR bM eR eM
     { marked with
       incarnation.rtt := rtt
-      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-        marked.ecn.reduced_until else marked.send.max }
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
   change rto.val = min rtt.rto.val seq.FAR.val at rtoValue
   have far : 60000 ≤ seq.FAR.val := by rw [seq_FAR_nat]; decide
   rw [Nat.min_eq_left (le_trans rttCap far)] at rtoValue
@@ -525,8 +520,7 @@ private theorem retransmit_rto_waiting {B E : Type}
   subst actual
   let backed : conn.Conn B E :=
     { marked with
-      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
-        marked.ecn.reduced_until else marked.send.max,
+      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
@@ -610,7 +604,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
       ((row.send.max = row.send.una ∧ WaitingBackoff bR bM eR eM rowR1 row' now) ∨
        (row.send.max ≠ row.send.una ∧
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
-        (cwr_owed' : Bool) (red_until' pls' ple' next' persist' retrans' : U64),
+        (cwr_owed' : Bool) (red_until' pls' ple' next' : U64) (resend' : conn.Resend) (retrans' : U64),
         (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         (RttProofs.tcp rtt').Bounded ∧
         rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
@@ -644,13 +638,13 @@ private theorem retransmit_timeout_backoff {B E : Type}
               fl.val = row.send.max.val - row.send.una.val ∧
               congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
                 (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb'))) ∧
-        (persist' = if (row.send.window = 0#u64) ∧ !syn ∧
+        (resend' = if (row.send.window = 0#u64) ∧ !syn ∧
             0 < row.send_buffer.len.val - (next'.val - row.send.una.val)
-          then now else row.timers.persist) ∧
+          then conn.Resend.First else conn.Resend.No) ∧
         row' = { rowR1 with
           incarnation.cold_mask := mask,
-          incarnation.resend := conn.Resend.No,
-          incarnation.timers := { rowR1.timers with persist := persist', retransmit := retrans' },
+          incarnation.resend := resend',
+          incarnation.timers := { rowR1.timers with persist := seq.FAR, retransmit := retrans' },
           incarnation.send := { rowR1.send with next := next' },
           incarnation.congestion := c',
           incarnation.rtt := rtt',
@@ -935,26 +929,26 @@ private theorem retransmit_timeout_backoff {B E : Type}
   have hsend_m : rowM.send = row.send := (congrArg conn.Conn.send hrowM).trans hrowR1_fields.2.2.2.1
   have htim_m : rowM.timers = row.timers := (congrArg conn.Conn.timers hrowM).trans hrowR1_fields.2.2.2.2.1
   obtain ⟨rtt', retrans', htail_eq, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, hretrans_v, estimate⟩ :=
-    retransmit_rto_tail bR bM eR eM rowM row.send.una row.send.iss now
+    retransmit_rto_tail bR bM eR eM rowM row.send.una row.send.iss row.send.window now
       (congrArg (·.una) hsend_m) (congrArg (·.iss) hsend_m)
       (hcfg_m.trans hcfg) (by rw [hcfg_m]; exact hvalid) (by rw [hrtt_m]; exact hbounded)
       (by rw [hrtt_m]; exact hrto_lo) (by rw [hrtt_m]; exact hrto_hi)
   rw [hrtt_m] at hrtt_v hrtt_ss estimate
   set next' : U64 := if syn then row.send.iss else row.send.una
-  set persist' : U64 :=
+  set resend' : conn.Resend :=
     if (row.send.window = 0#u64) ∧ !syn ∧
        0 < row.send_buffer.len.val - (next'.val - row.send.una.val)
-    then now else row.timers.persist
-  have hpers_m :
-      (if (rowM.send.window = 0#u64) ∧ !syn ∧
+    then conn.Resend.First else conn.Resend.No
+  have hres_m :
+      (if (row.send.window = 0#u64) ∧ !syn ∧
           0 < rowM.send_buffer.len.val - (next'.val - row.send.una.val)
-       then now else rowM.timers.persist) = persist' := by
-    rw [hsend_m, htim_m, buffer]
+       then conn.Resend.First else conn.Resend.No) = resend' := by
+    rw [buffer]
   refine ⟨_, htail_eq,
-    Or.inr ⟨waiting, c', cb', rtt', mask, cwr_owed', red_until', pls', ple', next', persist', retrans',
+    Or.inr ⟨waiting, c', cb', rtt', mask, cwr_owed', red_until', pls', ple', next', resend', retrans',
      hcm_orig, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, rfl, hretrans_v,
      hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_, ?_⟩, ?_⟩
-  · rw [hpers_m]
+  · rw [hres_m]
     cases hrowM
     rfl
   · have sound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound
@@ -1041,7 +1035,7 @@ theorem retransmit_timeout_spec {B E : Type}
         (row.send.max = row.send.una ∧ WaitingBackoff bR bM eR eM rowR1 row' now) ∨
         (row.send.max ≠ row.send.una ∧
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
-          (cwr_owed' : Bool) (red_until' pls' ple' next' persist' retrans' : U64),
+          (cwr_owed' : Bool) (red_until' pls' ple' next' : U64) (resend' : conn.Resend) (retrans' : U64),
           (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
           (RttProofs.tcp rtt').Bounded ∧
           rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
@@ -1075,13 +1069,13 @@ theorem retransmit_timeout_spec {B E : Type}
                 fl.val = row.send.max.val - row.send.una.val ∧
                 congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
                   (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb'))) ∧
-          (persist' = if (row.send.window = 0#u64) ∧ !syn ∧
+          (resend' = if (row.send.window = 0#u64) ∧ !syn ∧
               0 < row.send_buffer.len.val - (next'.val - row.send.una.val)
-            then now else row.timers.persist) ∧
+            then conn.Resend.First else conn.Resend.No) ∧
           row' = { rowR1 with
             incarnation.cold_mask := mask,
-            incarnation.resend := conn.Resend.No,
-            incarnation.timers := { rowR1.timers with persist := persist', retransmit := retrans' },
+            incarnation.resend := resend',
+            incarnation.timers := { rowR1.timers with persist := seq.FAR, retransmit := retrans' },
             incarnation.send := { rowR1.send with next := next' },
             incarnation.congestion := c',
             incarnation.rtt := rtt',

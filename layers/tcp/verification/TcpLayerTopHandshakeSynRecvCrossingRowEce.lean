@@ -162,6 +162,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hRel : TcpTopRel mem laws config key s l h)
     (hRows : RowsInv mem laws config key s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -186,11 +187,6 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
         rs.queued) = true)
     (hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
     (hpass : passiveOpen inc.proto = false)
-    (hfresh : row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
-      row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
-      (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
-      row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
-      (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
     (hmay : ecnMayMark (inc.proto ++ [.received
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)]) = true → ecnMayMark inc.proto = true)
@@ -237,9 +233,9 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hecn := crossing_run_ecn { row with now := eff } c1 sg bytes sack sack_len ce' reply
     env.state hsent env.send_max_lim env.recv_nxt_lim F.text_limit hft hop hrst' hsyn' crossing.awaited
     harr hgen
-  exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk F hRel hRows hNB hslot hsr
+  exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk F hRel hRows hNB hDue hslot hsr
     hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
-    (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hfresh hmay hquiet
+    (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hmay hquiet
 
 #print axioms synRecvCrossing_procRowOk_of_run
 

@@ -60,7 +60,7 @@ theorem agree_crossing_frame {B E : Type}
     c'.incarnation.probe_answered = c.incarnation.probe_answered ∧
     c'.incarnation.outstanding_since = c.incarnation.outstanding_since ∧
     c'.incarnation.rtt = c.incarnation.rtt ∧
-    c'.incarnation.retrans = c.incarnation.retrans := by
+    c'.incarnation.retrans = c.incarnation.retrans ∧ c'.cc.cubic = c.cc.cubic := by
   unfold arrive.Conn.agree at h
   obtain ⟨ours, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨i, i1, s⟩, -, h⟩ := bind_ok_inv h
@@ -104,7 +104,7 @@ theorem agree_crossing_frame {B E : Type}
         obtain ⟨-, -, -, e4, -⟩ := e
         subst e4
         exact ⟨rfl, rfl, rfl⟩
-  exact ⟨rfl, rfl, hrc.1, hrc.2.1, hrc.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, hrc.1, hrc.2.1, hrc.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 #print axioms agree_crossing_frame
 
@@ -115,7 +115,7 @@ and what `heard` refreshes. -/
 def crossingChanged : List Part :=
   [.state, .agreed, .crossing, .sendNext, .sendWindow, .sendWl, .sendMaxWindow,
     .recvNext, .recvEdge, .recvIrs, .recvUrgent, .recvColdUrgent, .recvColdTs,
-    .tsRecent, .lastAckSent, .ackOwed, .congestion, .karn, .lastHeard, .probesUnanswered,
+    .tsRecent, .lastAckSent, .ackOwed, .congestion, .repair, .karn, .lastHeard, .probesUnanswered,
     .keepAliveOwed, .keepAliveFrom]
 
 /-- The fields whose log reads a received `<SYN>` under the Agreed it fixes keeps. -/
@@ -126,13 +126,15 @@ def crossingKept : List Fld :=
 
 /-- What the case proves itself. -/
 def crossingNeeds : List Fld :=
-  Fld.all.filter (Fld.Needs crossingChanged [] crossingKept false .SynSent .SynReceived)
+  Fld.all.filter fun f =>
+    decide (f ≠ .cubic_sync) && f.Needs crossingChanged [] crossingKept false .SynSent .SynReceived
 
-/-- The 40 fields of 63 the case proves. -/
+/-- The fields the case proves. -/
 theorem crossingNeeds_eq :
     crossingNeeds =
       [.no_owed_rst, .no_pending_obl, .phase_eq, .syn_recv_passive, .syn_recv_reopened,
-        .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .live_sync,
+        .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
+        .repair_sack_sync, .live_sync,
         .snd_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
         .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok,
         .syn_ack_peer_sync, .ecn_setup_syn_ack, .alive_sync, .ack_allowance_sync,
@@ -164,9 +166,24 @@ theorem crossing_rowMatchesInc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   refine rowMatchesInc_step hm crossingChanged hrow hsame [] (fun _ h => absurd h List.not_mem_nil)
     crossingKept hkept false (fun h => absurd h Bool.false_ne_true) ?_
   intro f hf
-  refine hrest f ?_
-  rw [crossingNeeds, List.mem_filter]
-  exact ⟨Fld.mem_all f, by rw [hst, hst'] at hf; exact hf⟩
+  by_cases cubic : f = .cubic_sync
+  · subst f
+    intro _ _ active
+    have kept : row'.cc.cubic = row.cc.cubic := hrow .cubic (by decide)
+    rw [kept] at active
+    have four : HasFourTuple row.state := by rw [hst]; trivial
+    have established := (hm.cubic_sync four (by rw [hst]; intro impossible; cases impossible) active).1
+    have phased := hm.phase_eq
+    unfold phase at phased
+    simp only [established, Bool.true_or, ↓reduceIte] at phased
+    unfold rowPhase at phased
+    rw [hst] at phased
+    by_cases sent : row.send.iss.val < row.send.max.val <;> simp [sent] at phased
+  · refine hrest f ?_
+    rw [crossingNeeds, List.mem_filter]
+    refine ⟨Fld.mem_all f, ?_⟩
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨cubic, by rwa [hst, hst'] at hf⟩
 
 end
 
@@ -215,7 +232,7 @@ theorem crossing_hrow {B E : Type}
   rw [hheard] at hd
   obtain rfl := ok_inj hd
   obtain ⟨fsettings, fsend_cold, furg, -, ffin, fhas, flast, fprobes, fidle, -, -, -, fanswered,
-    foutst, frtt, fretrans⟩ := fr
+    foutst, frtt, fretrans, fepoch⟩ := fr
   intro p hp
   cases hid : row.incarnation.idle with
   | Off =>
@@ -230,7 +247,7 @@ theorem crossing_hrow {B E : Type}
           conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer, conn.Conn.congestion, conn.Conn.timers, conn.Conn.idle,
           conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
           conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.outstanding_since,
-          conn.Conn.rtt, conn.Conn.karn, conn.Conn.retrans, conn.Conn.opened] at *
+          conn.Conn.rtt, conn.Conn.karn, conn.Conn.retrans, conn.Conn.opened, conn.Conn.cc] at *
          simp [*])
   | On =>
     obtain ⟨tm, e, htr, hta, -, -, -, -⟩ := hon hid
@@ -244,7 +261,7 @@ theorem crossing_hrow {B E : Type}
           conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer, conn.Conn.congestion, conn.Conn.timers, conn.Conn.idle,
           conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
           conn.Conn.keep_alive_owed, conn.Conn.probe_answered, conn.Conn.outstanding_since,
-          conn.Conn.rtt, conn.Conn.karn, conn.Conn.retrans, conn.Conn.opened] at *
+          conn.Conn.rtt, conn.Conn.karn, conn.Conn.retrans, conn.Conn.opened, conn.Conn.cc] at *
          simp [*])
 
 #print axioms crossing_hrow

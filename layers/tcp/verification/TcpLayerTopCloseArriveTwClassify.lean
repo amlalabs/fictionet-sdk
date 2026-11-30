@@ -552,11 +552,11 @@ private theorem tick_timeWait_live_step {B E : Type}
     rw [htw]
     simp only [bind_ok, uncurry_apply_pair]
     set i3 := if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-      (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true then seq.FAR else s2.incarnation.timers.persist
+      (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true then seq.FAR else s2.incarnation.timers.persist
     have hi3 : (if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true then ok seq.FAR else ok s2.incarnation.timers.persist) = ok i3 := by
+        (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true then ok seq.FAR else ok s2.incarnation.timers.persist) = ok i3 := by
       by_cases h : (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true
+        (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true
       · simp only [i3, h, ↓reduceIte]
       · simp only [i3, h, Bool.false_eq_true, ↓reduceIte]
     rw [hi3, bind_ok]
@@ -4294,7 +4294,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
   have hiss_lt : row.send.iss.val < row.send.max.val := by
     by_contra hge
     have heq : row.send.max.val = row.send.iss.val := by omega
-    have hns := hrmi.unsent_syn_no_syns h4t heq
+    have hns := (hrmi.unsent_syn_no_syns h4t heq).1
     have hofa : ourFinAcked inc.agreed inc.proto = true := by
       have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
     exact ourFinAcked_implies_ourSyns_ne_nil hvu0 hofa hns

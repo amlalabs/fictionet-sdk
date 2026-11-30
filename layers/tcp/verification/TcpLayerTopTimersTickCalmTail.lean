@@ -254,6 +254,7 @@ theorem slotInv_ecn_hold_clear
         · exact Or.inr (Or.inr hd)
       unacked_rto_armed := fun inc t0 ha ht0 =>
         absurd (h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl) ht0).1 hnlt
+      unacked_retransmit_armed := fun _ _ hlt => absurd hlt hnlt
       zwp_armed := fun inc b ha hp hpos => by
         obtain ⟨z1, _⟩ := h.zwp_armed inc b (activeAt_back' h ha rfl rfl) hp hpos
         refine ⟨fun he => ?_, fun hlt => absurd hlt hnlt2⟩
@@ -263,11 +264,13 @@ theorem slotInv_ecn_hold_clear
         · exact absurd flight.1 hnlt
         · exact Or.inr (Or.inr (Or.inr (sat.of_frame (le_refl _) (fun hh => by rw [hhold] at hh; cases hh) (le_refl _))))
       fin_queued_progress := fun inc ha hq =>
-        (h.fin_queued_progress inc (activeAt_back' h ha rfl rfl) hq).imp_left hrd
-      fin_queued_ready := fun inc ha hq hm hl =>
-        hrd (h.fin_queued_ready inc (activeAt_back' h ha rfl rfl) hq hm hl)
+        (h.fin_queued_progress inc (activeAt_back' h ha rfl rfl) hq).imp hrd
+          (fun rest => rest.imp id (fun q => Or.imp (fun (a : TcpLayerTopInv.QueuedTimerArmed row) => TcpLayerTopInv.QueuedTimerArmed.of_frame (before := row) a id (fun hh => by rw [hhold] at hh; cases hh)) id q))
+      fin_queued_ready := fun inc ha hq hm hl hfree =>
+        hrd (h.fin_queued_ready inc (activeAt_back' h ha rfl rfl) hq hm hl hhold)
       unsent_progress := fun inc ha hf hs hp he =>
-        (h.unsent_progress inc (activeAt_back' h ha rfl rfl) hf hs hp he).imp_left hrd
+        (h.unsent_progress inc (activeAt_back' h ha rfl rfl) hf hs hp he).imp hrd
+          (fun q => Or.imp (fun (a : TcpLayerTopInv.QueuedTimerArmed row) => TcpLayerTopInv.QueuedTimerArmed.of_frame (before := row) a id (fun hh => by rw [hhold] at hh; cases hh)) id q)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (activeAt_back' h ha rfl rfl) }
 
@@ -349,9 +352,11 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         · exact hd
       unacked_rto_armed := fun inc t0 ha ht0 =>
         ⟨(h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl) ht0).1, Or.inl hrd⟩
+      unacked_retransmit_armed := fun inc ha hlt =>
+        h.unacked_retransmit_armed inc (activeAt_back' h ha rfl rfl) hlt
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
       fin_queued_progress := fun _ _ _ => Or.inl hrd
-      fin_queued_ready := fun _ _ _ _ _ => hrd
+      fin_queued_ready := fun _ _ _ _ _ _ => hrd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl hrd
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (activeAt_back' h ha rfl rfl) }

@@ -232,6 +232,8 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx (hact_mp i r inc ha)
           unacked_rto_armed := fun i r inc t0 ha => by
             rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 (hact_mp i r inc ha)
+          unacked_retransmit_armed := fun i r inc ha => by
+            rw [hclk]; exact hdue.unacked_retransmit_armed i r inc (hact_mp i r inc ha)
           zwp_armed := fun i r inc b ha => by
             rw [hclk]; exact hdue.zwp_armed i r inc b (hact_mp i r inc ha)
           fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc (hact_mp i r inc ha)
@@ -764,6 +766,11 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+          unacked_retransmit_armed := fun i row inc ha hlt => by
+            rcases hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt with h1 | h2 | h3
+            · exact Or.inl h1
+            · exact Or.inr (Or.inl (h2.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
+            · exact Or.inr (Or.inr h3)
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1121,6 +1128,11 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
+          unacked_retransmit_armed := fun i row inc ha hlt => by
+            rcases hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt with h1 | h2 | h3
+            · exact Or.inl h1
+            · exact Or.inr (Or.inl (h2.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
+            · exact Or.inr (Or.inr h3)
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1510,7 +1522,9 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
 
 /-- A reset delivered to an unmatched port records a closed-port input and
 cannot owe another reset. This also covers an expiry that leaves the host's
-reset ring full, since the native queue view is unchanged. -/
+reset ring full, since the native queue view is unchanged. The last conjunct
+names the one recorded event and its check at every witness of `s`, from which
+`TcpLayerTopRowsInvPlusArrive.observe_closed_port_reset_with` carries the witness. -/
 theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1535,7 +1549,11 @@ theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     let form := tcpHostForm config.receive_bytes key
     ∃ es, TcpTopRel mem laws config key { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
-      form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
+      form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
+      (es = [.host (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)] ∧
+        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+          RowsInv mem laws config key s cs l →
+          EvOk cs (toHostLog l) (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)) := by
   let form := tcpHostForm config.receive_bytes key
   let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let he : HostEv Msg := .closed (form.clock l clock) arr none
@@ -1555,10 +1573,10 @@ theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have formClock : form.clock l clock = clock.val := by
     unfold form Rfc.clock
     rw [← related.clock_inv.clock_eq, atClock, Nat.max_self]
-  obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
-    (xs := [.below (.Upward (.Transport proto dg))])
-    clock clock he related effective (fun _ _ bad => by unfold he at bad; cases bad) rfl rfl
-    (fun cs reads rows => by
+  have evOk : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l → EvOk cs (toHostLog l) he :=
+    fun cs reads rows => by
       obtain ⟨count, counted, _⟩ := rows.count_ok
       obtain ⟨found, read, _, absent⟩ := find_for_spec laws.rows s count counted net
         decoded.fields.source_port decoded.fields.destination_port
@@ -1574,7 +1592,11 @@ theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         obtain ⟨i, row, slot, listener, bound⟩ := (mem_held_listening_iff reads rows w).mp hw
         rw [← bound, pair] at takes
         exact (absent rfl i row slot).2
-          ((matchesPeerListen_iff_takes row src dst net _ _ networkEq).mpr ⟨listener, takes⟩))
+          ((matchesPeerListen_iff_takes row src dst net _ _ networkEq).mpr ⟨listener, takes⟩)
+  obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
+    (xs := [.below (.Upward (.Transport proto dg))])
+    clock clock he related effective (fun _ _ bad => by unfold he at bad; cases bad) rfl rfl
+    evOk
     (fun _ _ _ bad => by unfold he at bad; cases bad)
     (by simp [he, arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, below])
     (by simp [he, CallsEv.above, HostEv.above, tookAbove])
@@ -1586,7 +1608,7 @@ theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have packed := tcpTopRel_of_owed_view_eq (s0 := { s with owed := owed }) (s := s)
     view rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) after
   rw [formClock] at instant timing
-  exact ⟨[.host he], packed, instant, timing⟩
+  exact ⟨[.host he], packed, instant, timing, rfl, evOk⟩
 
 #print axioms observe_closed_port_reset
 
@@ -1916,6 +1938,11 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
           · subst j; subst r; exact hdue.unacked_rto_armed at_ row inc t0 hab
           · exact hdue.unacked_rto_armed j r inc t0 hab
+        unacked_retransmit_armed := fun j r inc ha => by
+          rw [h_ca, ← h_cb]
+          rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
+          · subst j; subst r; exact hdue.unacked_retransmit_armed at_ row inc hab
+          · exact hdue.unacked_retransmit_armed j r inc hab
         zwp_armed := fun j r inc b ha => by
           rw [h_ca, ← h_cb]
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
@@ -1973,7 +2000,12 @@ theorem observe_listener_ignored_segment
       rows := back (some { row with now := clock })
       reports_owed := row.reports.pending || s.reports_owed }
     ∃ es, TcpTopRel mem laws config key final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
-      form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
+      form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
+      (es = [.host (.listen (form.clock l clock) (slotRecordId index row) arr none)] ∧
+        TcpTopRel mem laws config key s (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+          RowsInv mem laws config key s cs l →
+          EvOk cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none)) := by
   let form := tcpHostForm config.receive_bytes key
   let recordName := slotRecordId index row
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
@@ -1986,11 +2018,10 @@ theorem observe_listener_ignored_segment
   have oldRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows index = ok (some row) := by
     obtain ⟨_, _, _, read⟩ := selected
     exact read
-  obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
-    (xs := [.below (.Upward (.Transport proto dg))])
-    clock clock he related effective (fun _ _ bad => by unfold he at bad; cases bad)
-    rfl rfl
-    (fun cs reads rows => by
+  have evOk : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l → EvOk cs (toHostLog l) he :=
+    fun cs reads rows => by
       obtain ⟨count, counted, _⟩ := rows.count_ok
       obtain ⟨found, read, present, _⟩ := find_for_spec laws.rows s count counted net
         decoded.fields.source_port decoded.fields.destination_port
@@ -2019,7 +2050,12 @@ theorem observe_listener_ignored_segment
       have listed : awaits ∈ (held cs (toHostLog l)).listening :=
         (mem_held_listening_iff reads rows awaits).mpr ⟨index, row, selected, listens, rfl⟩
       exact ⟨localAddress, accepted, trivial, awaits, ⟨eligible, free, listed, takes⟩,
-        congrArg Lookup.Records.listening (recordAt_listen reads rows selected listens), ignored _⟩)
+        congrArg Lookup.Records.listening (recordAt_listen reads rows selected listens), ignored _⟩
+  obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
+    (xs := [.below (.Upward (.Transport proto dg))])
+    clock clock he related effective (fun _ _ bad => by unfold he at bad; cases bad)
+    rfl rfl
+    evOk
     (fun _ _ _ bad => by unfold he at bad; cases bad)
     (by simp [he, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, below])
     (by simp [he, CallsEv.above, HostEv.above, tookAbove])
@@ -2040,7 +2076,7 @@ theorem observe_listener_ignored_segment
     index clock row listens rfl rfl rfl rfl rfl reports rfl rfl rfl atClock atClock sameCount rfl
     (fun j other => by rw [reads j, ite_eq_right other]) (by rw [reads index, ite_eq_left rfl]) oldRead after
   rw [formClock] at instant timing
-  exact ⟨[.host he], kept, instant, timing⟩
+  exact ⟨[.host he], kept, instant, timing, rfl, after, evOk⟩
 
 #print axioms observe_listener_ignored_segment
 

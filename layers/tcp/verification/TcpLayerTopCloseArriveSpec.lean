@@ -1839,7 +1839,7 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
     incarnation.send := { c.incarnation.send with
       iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
       window := core.convert.num.FromU64U16.from seg.window,
-      max_window := 0#u64,
+      max_window := core.convert.num.FromU64U16.from seg.window,
       wl1 := irs,
       fin := conn.Fin.None },
     incarnation.recv := { c.incarnation.recv with
@@ -1899,6 +1899,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
       mssU64.val = sendMss ∧
       CongestionWf cg congestion.Cubic.INITIAL ∧
       cg.mss = mssU64 ∧ cg.recover = seq.CYCLE ∧
+      (cg.repair = .Sack → optSack sack_permitted = .On) ∧
       cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
       cg.ssthresh.val = 1073725440 ∧
       cg.cwnd.val = (if sendMss > 2190 then 2 * sendMss else if sendMss > 1095 then 3 * sendMss else 4 * sendMss) ∧
@@ -1977,7 +1978,8 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
     incarnation.recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
     incarnation.cc := { cubic := congestion.Cubic.INITIAL } }
-  obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, _, hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
+  obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, hcg_repair,
+    hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
     agree_reopen_spec iR iM eR eM c2 (by simp [c2, hcg0_ry])
       (by simp [c2, conn.SendCold.EMPTY])
       (by simp [TcpLayerUser.connSynTimestampOffer, c2, hclosed, conn.SendCold.EMPTY]) (Nat.le_refl _)
@@ -1996,7 +1998,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
       sack := optSack sack_permitted, ecn := reopenEcn c.settings seg },
     incarnation.send := { c2.incarnation.send with
       window := core.convert.num.FromU64U16.from seg.window,
-      max_window := 0#u64,
+      max_window := core.convert.num.FromU64U16.from seg.window,
       wl1 := irsU64 },
     incarnation.congestion := cg }
   obtain ⟨cm3, hrcm3, hdef3, _⟩ := refresh_cold_mask_spec iR iM eR eM c3
@@ -2052,8 +2054,11 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
         Bool.false_eq_true, hflags, ↓reduceIte]
   have hdef_zero : (cm3.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [hdef3, hdef2]; exact hdef1_zero
+  have hrepair : cg.repair = .Sack → optSack sack_permitted = .On := by
+    rw [hcg_repair]
+    cases sack_permitted <;> simp [optSack]
   refine ⟨txSum, txMaxLen, shU8, mssU64, cg, cm3, irsU64, nxtU64, edge,
-    ?_, ⟨pc, hpc, by omega⟩, htxMaxLen, hsh_eq, hsh_le, hmss_eq, hcg_wf, hcg_mss, hcg_rec,
+    ?_, ⟨pc, hpc, by omega⟩, htxMaxLen, hsh_eq, hsh_le, hmss_eq, hcg_wf, hcg_mss, hcg_rec, hrepair,
     hcg_ry, hcg_da, hcg_ss, hcg_cw, by omega, by have h1v : (1#u64).val = 1 := rfl; omega,
     hedge_ge, hedge_diff, hedge_lim, hedge_sh, hedge_cap, hdef_zero⟩
   rw [hrun]
@@ -2126,7 +2131,7 @@ structure ReopenNativeFacts
   send_max : c'.send.max = seq.CYCLE
   send_wl2 : c'.send.wl2 = seq.CYCLE
   send_window : c'.send.window.val = seg.window.val
-  send_max_window : c'.send.max_window = 0#u64
+  send_max_window : c'.send.max_window.val = seg.window.val
   send_wl1 : c'.send.wl1.val = seq.CYCLE.val + seg.seq.val
   send_fin : c'.send.fin = conn.Fin.None
   send_buffer : c'.send_buffer = { c.send_buffer with start := 0#usize, len := 0#usize }
@@ -2171,6 +2176,7 @@ structure ReopenNativeFacts
     (match decoded.options.window_scale with | none => conn.Scaling.Off | some _ => conn.Scaling.On)
   agreed_sack : c'.agreed.sack =
     (match decoded.options.sack_permitted with | .Yes => conn.Sack.On | .No => conn.Sack.Off)
+  repair_sack_sync : c'.congestion.repair = .Sack → c'.agreed.sack = .On
   agreed_ecn : c'.agreed.ecn = reopenEcn c.settings seg
   karn : c'.karn = conn.KarnRtt.OFF
   keep_alive_from : c'.keep_alive_from = now
@@ -2256,9 +2262,9 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     ∃ c', arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c' ∧
       ReopenNativeFacts lwB c c' decoded seg ends now := by
   obtain ⟨fresh, hEmpty, hClosed, hTs, hKarn, _, hR2, hFar⟩ := empty_reopen_incarnation
-  let base := { c with incarnation := fresh }
+  let base := { c with incarnation := fresh, recovery_exit := none }
   obtain ⟨txSum, txMaxLen, shift, mss, cg, mask, irs, next, edge, hAccept, hPc, hLen,
-    hShift, hShiftLe, hMss, hCwnd, hCgMss, hRec, hRecovery, hDups, hThresh, hWindow,
+    hShift, hShiftLe, hMss, hCwnd, hCgMss, hRec, hRepair, hRecovery, hDups, hThresh, hWindow,
     hIrs, hNext, hEdgeGe, hEdgeDiff, hEdgeLim, hEdgeScaled, hEdgeCap, hDef⟩ :=
     accept_syn_reopen_spec iR iM eR eM lwB base hClosed decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg ends now
@@ -2370,7 +2376,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     send_max := rfl
     send_wl2 := rfl
     send_window := hWin
-    send_max_window := rfl
+    send_max_window := hWin
     send_wl1 := hIrs
     send_fin := rfl
     send_buffer := rfl
@@ -2405,6 +2411,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     agreed_sack := by
       change optSack decoded.options.sack_permitted = _
       cases decoded.options.sack_permitted <;> rfl
+    repair_sack_sync := hRepair
     agreed_ecn := rfl
     karn := by simp [d, resumed, accepted, acceptedReopenRow, base, hKarn, conn.KarnRtt.OFF]
     keep_alive_from := rfl
@@ -2463,6 +2470,7 @@ theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
     (can : canReopenTw c seg = true)
     (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d)
     (state : d.incarnation.state = .SynReceived)
+    (live : TcpLayerTier1.restoredTimeWaitState c.incarnation d.now = .TimeWait)
     (empty : d.incarnation.agreed.send_mss = 0#u64) :
     ∃ mask, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = (do
       let reply ← arrive.reset_for seg
@@ -2479,7 +2487,8 @@ theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
     deferred⟩
   rw [arrive_open_with_reopen_spec iR iM eR eM c decoded seg bytes ends ce now can,
     run, bind_ok, ite_eq_left empty]
-  have reset : arrive.Conn.reset iR iM eR eM d = arrive.Conn.restore_time_wait iR iM eR eM d := by
+  have reset : arrive.Conn.reset iR iM eR eM d =
+      arrive.Conn.restore_time_wait_at iR iM eR eM d d.now := by
     unfold arrive.Conn.reset
     rw [state]
     simp only [bind_ok, uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, saved,
@@ -2487,7 +2496,10 @@ theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
     have same : ({ d with incarnation.state := .SynReceived } : conn.Conn B E) = d := by
       rw [← state]
     rw [same]
-  rw [reset, restored, bind_ok]
+  obtain ⟨after, checked, keeps⟩ :=
+    TcpLayerTopTimersTickRto.restore_time_wait_at_spec iR iM eR eM d _ d.now c.incarnation saved restored
+  rw [keeps live] at checked
+  rw [reset, checked, bind_ok]
 
 /-- Reopening saves the previous incarnation and retains its actual RTT estimator. -/
 theorem reopen_saved_rtt

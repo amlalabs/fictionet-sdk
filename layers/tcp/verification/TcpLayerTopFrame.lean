@@ -136,6 +136,13 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
     exact ⟨e1.trans q1, e2.trans q2, e3.trans q3, fun hv => q4 (by rw [← e4]; exact hv), q5, q6⟩
   case cong_sync => exact (hk .congF (by decide)) _ _ _ _ _ _ lwB lwE row h
+  case cubic_sync =>
+    have ks := hk .syns (by decide)
+    have kc := hk .cubicCa (by decide)
+    simp only [Obs.KeptTo, keptOf] at ks kc
+    intro hft hntw hep
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := h hft hntw hep
+    exact ⟨ks.2.2.2.2.2.2.trans e1, e2, e3, e4, le_trans e5 (max_le_max kc le_rfl), e6, e7⟩
   case ecn_sync => exact (hk .ecnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case karn_sync => exact (hk .karnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case rcv_sync =>
@@ -274,6 +281,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     obtain ⟨a1, a2, a3⟩ := h1.2 y hy
     obtain ⟨b1, b2, b3⟩ := h2.2 y (by rw [h1.1]; exact hy)
     exact ⟨b1.trans a1, b2.trans a2, fun k hk => b3 k (a3 k hk)⟩
+  case cubicCa => exact h1.trans h2
   all_goals first
     | exact h2.trans h1
     | simp only [h2, h1, and_self, implies_true]
@@ -417,7 +425,9 @@ ESTABLISHED and the Agreed is swapped. This section widens the frame:
 * `Fld.stateBlind f` and `StateNeutral s`: `f` reads the state only through
   `HasFourTuple` and the TIME-WAIT, CLOSING, LAST-ACK, FIN-WAIT-2 and LISTEN
   tests, which agree on SYN-SENT, ESTABLISHED and CLOSE-WAIT.
-  `Fld.state_frame` carries `f` across a state change inside `StateNeutral`.
+  `Fld.state_frame` carries `f` across a state change inside `StateNeutral`
+  that does not enter SYN-SENT from another state (`NotIntoSynSent`, for the
+  guard of `ecn_sync`'s marker clause).
 * `CrossingStates s s'`: SYN-SENT -> SYN-RECEIVED (a crossing `<SYN>`), across
   which the same tests agree. `Fld.state_frame_crossing`.
 * `rowMatchesInc_step`: the generic producer. The log side is any log `inc'`
@@ -443,10 +453,12 @@ def Fld.all : List Fld :=
   [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .no_owed_rst,
     .no_pending_obl, .sent_le_now, .pair_eq, .phase_eq, .listening_eq, .listen_sync,
     .syn_sent_syns, .syn_recv_passive, .syn_recv_reopened, .syn_recv_not_resumed,
-    .syn_recv_listen_carried, .agreed_scaling_sync, .live_sync, .state_sync, .fin_called_iff,
+    .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
+    .repair_sack_sync, .live_sync, .state_sync,
+    .fin_called_iff,
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
-    .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
+    .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
     .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync,
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
     .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
@@ -470,6 +482,7 @@ def Fld.offIn : Fld → conn.State → Bool
   | .syn_unacked_no_text, s => match s with | .FinWait1 => false | _ => true
   | .syn_ack_peer_sync, s => match s with | .SynReceived | .FinWait1 => false | _ => true
   | .tw_una_max, s | .tw_retransmit_clear, s => match s with | .TimeWait => false | _ => true
+  | .cubic_sync, s => match s with | .Closed | .Listen | .TimeWait => true | _ => false
   | _, _ => false
 
 /-- Field `f` says nothing once our SYN is acknowledged. -/
@@ -487,7 +500,8 @@ def StateNeutral : conn.State → Bool
 and the LISTEN, TIME-WAIT, CLOSING, LAST-ACK and FIN-WAIT-2 tests. -/
 def Fld.stateBlind : Fld → Bool
   | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync
-  | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .ecn_sync | .owed_sync
+  | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .cubic_sync | .ecn_sync
+  | .owed_sync | .repair_sack_sync
   | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
@@ -501,6 +515,19 @@ theorem hasFourTuple_eq_of_neutral {s s' : conn.State} (hn : StateNeutral s = tr
 theorem timeWait_eq_of_neutral {s s' : conn.State} (hn : StateNeutral s = true)
     (hn' : StateNeutral s' = true) : (s' = .TimeWait) = (s = .TimeWait) := by
   cases s <;> cases s' <;> simp_all [StateNeutral]
+
+/-- The change from `s` to `s'` does not enter SYN-SENT from another state. The
+guard of `RowMatchesInc.ecn_sync`'s marker clause (`MarkerCovers`) reads
+SYN-SENT; no step enters SYN-SENT from ESTABLISHED or CLOSE-WAIT. -/
+def NotIntoSynSent : conn.State → conn.State → Bool
+  | .SynSent, _ => true
+  | _, .SynSent => false
+  | _, _ => true
+
+theorem synSent_of_notIntoSynSent {s s' : conn.State} (h : NotIntoSynSent s s' = true)
+    (h' : s' = .SynSent) : s = .SynSent := by
+  subst h'
+  cases s <;> first | rfl | (simp [NotIntoSynSent] at h)
 
 /-- The state changes outside `StateNeutral` across which every state test of a
 `stateBlind` field agrees: SYN-SENT -> SYN-RECEIVED (a crossing `<SYN>`, RFC 9293
@@ -518,6 +545,10 @@ theorem timeWait_eq_of_crossing {s s' : conn.State} (hc : CrossingStates s s' = 
     (s' = .TimeWait) = (s = .TimeWait) := by
   cases s <;> cases s' <;> simp_all [CrossingStates]
 
+theorem synSent_of_crossing {s s' : conn.State} (hc : CrossingStates s s' = true) :
+    s = .SynSent := by
+  cases s <;> cases s' <;> first | rfl | (simp [CrossingStates] at hc)
+
 section
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -528,6 +559,9 @@ theorem Fld.off_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : f.offIn row.state = true) : f.holds lwB lwE l nm row inc := by
   cases f
+  case cubic_sync =>
+    cases state : row.state <;> rw [state] at h <;> simp [Fld.offIn] at h <;>
+      simp [Fld.holds, rowCubicSync, state, HasFourTuple]
   all_goals first
     | exact absurd h Bool.false_ne_true
     | (dsimp only [Fld.holds]
@@ -550,12 +584,13 @@ theorem Fld.offAcked_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   case ecn_setup_syn_ack => intro _ _ he; exact absurd he hne
   case syn_probe_unanswered => intro _ he; exact absurd he hne
 
-/-- A state-blind field holds after a change of state inside `StateNeutral` that
-keeps every other part it reads. -/
+/-- A state-blind field holds after a change of state inside `StateNeutral`, not
+into SYN-SENT from another state, that keeps every other part it reads. -/
 theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hb : f.stateBlind = true) (hn : StateNeutral row.state = true) (hn' : StateNeutral row'.state = true)
+    (hns : NotIntoSynSent row.state row'.state = true)
     (hs : ∀ p ∈ f.rowReads, p ≠ .state → p.Same row row')
     (h : f.holds lwB lwE l nm row inc) : f.holds lwB lwE l nm row' inc := by
   have hft := hasFourTuple_eq_of_neutral hn hn'
@@ -572,6 +607,27 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     rw [hft] at hf'
     have e := h hf'
     cases hst : row.state <;> cases hst' : row'.state <;> simp_all [StateNeutral]
+  case ecn_sync =>
+    have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide) (by decide)
+    have emax : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide) (by decide)
+    have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
+      TcpLayerTier1.eceDataEnd_congr efin emax
+    -- The marker clause's guard: SYN-SENT after the change was SYN-SENT before it.
+    have hG : (row.agreed.ecn = .On ∨ row'.state = .SynSent) →
+        (row.agreed.ecn = .On ∨ row.state = .SynSent) :=
+      fun g => g.imp id (synSent_of_notIntoSynSent hns)
+    simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+      forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
+      not_false_eq_true, true_implies, true_and, and_true] at hs
+    simp only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs, hft, htw, ne_eq] at h ⊢
+    intro hf
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := h hf
+    exact ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, fun g => e11 (hG g)⟩
+  case cubic_sync =>
+    exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
+      (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
+      (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -601,6 +657,25 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     rw [hft] at hf'
     have e := h hf'
     cases hst : row.state <;> cases hst' : row'.state <;> simp_all [CrossingStates]
+  case ecn_sync =>
+    have efin : row'.send.fin = row.send.fin := hs .sendFin (by decide) (by decide)
+    have emax : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide) (by decide)
+    have ede : TcpLayerTier1.eceDataEnd row'.send = TcpLayerTier1.eceDataEnd row.send :=
+      TcpLayerTier1.eceDataEnd_congr efin emax
+    -- The marker clause's guard held before the change: the row was in SYN-SENT.
+    have hss : row.state = .SynSent := synSent_of_crossing hc
+    simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+      forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
+      not_false_eq_true, true_implies, true_and, and_true] at hs
+    simp only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs, hft, htw, ne_eq] at h ⊢
+    intro hf
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := h hf
+    exact ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, fun _ => e11 (Or.inr hss)⟩
+  case cubic_sync =>
+    exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
+      (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
+      (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -611,7 +686,7 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
 /-- The parts of `f`'s row reads that need case work. -/
 def Fld.rowOk (changed : List Part) (s s' : conn.State) (f : Fld) : Bool :=
   f.rowReads.all (fun p => decide (p ∉ changed)) ||
-    (f.stateBlind && StateNeutral s && StateNeutral s' &&
+    (f.stateBlind && StateNeutral s && StateNeutral s' && NotIntoSynSent s s' &&
       f.rowReads.all (fun p => decide (p = .state) || decide (p ∉ changed))) ||
     (f.stateBlind && CrossingStates s s' &&
       f.rowReads.all (fun p => decide (p = .state) || decide (p ∉ changed)))
@@ -668,9 +743,9 @@ theorem rowMatchesInc_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
           (rowMatchesInc_field hm f)
     simp only [Fld.rowOk, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
       decide_eq_true_eq] at hk
-    rcases hk.2 with (hA | ⟨⟨⟨hb, hn⟩, hn'⟩, hB⟩) | ⟨⟨hb, hc⟩, hB⟩
+    rcases hk.2 with (hA | ⟨⟨⟨⟨hb, hn⟩, hn'⟩, hns⟩, hB⟩) | ⟨⟨hb, hc⟩, hB⟩
     · exact f.row_frame (fun p hp => hrow p (hA p hp)) h1
-    · refine f.state_frame hb hn hn' (fun p hp hne => hrow p ?_) h1
+    · refine f.state_frame hb hn hn' hns (fun p hp hne => hrow p ?_) h1
       rcases hB p hp with e | e
       · exact absurd e hne
       · exact e

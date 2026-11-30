@@ -694,6 +694,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               idleAt.val = min keepAliveAt.val userTimeoutAt.val) ∧
             c' = { synR1Row c with
               incarnation.rtt := rtt1,
+              incarnation.ecn.reduced_until :=
+                TcpLayerTier1.waitingFirstReducedUntil c.send true,
               incarnation.timers := { c.timers with
                 retransmit := core.num.U64.saturating_add now rto, idle := idleAt, wake := wakeAt },
               incarnation.keep_alive_at := keepAliveAt,
@@ -710,7 +712,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         c'.ack_delay_ms = c.ack_delay_ms ∧ c'.ends = c.ends ∧
         c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
         c'.agreed = c.agreed ∧
-        c'.timers.persist = c.timers.persist ∧ c'.timers.time_wait = c.timers.time_wait ∧
+        c'.timers.persist = seq.FAR ∧ c'.timers.time_wait = c.timers.time_wait ∧
         c'.timers.ack = c.timers.ack ∧ c'.timers.idle = c.timers.idle ∧
         c'.timers.retransmit.val = min (now.val + min (RttProofs.tcp c'.rtt).rto seq.FAR.val) U64.max ∧
         c'.send = { c.send with next := c.send.iss } ∧
@@ -904,7 +906,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           apply bind_ok_congr (a := true)
           · unfold conn.ReopenState.has_saved; rw [hsaved]
           rw [htw.1]
-          simp only [Bool.and_self, ↓reduceIte]
+          simp only [Bool.and_self, ↓reduceIte, arrive.Conn.restore_time_wait_at]
           exact bind_ok_congr hrtw hpost
         · rename_i hc
           exact absurd (hR2c _) hc
@@ -970,11 +972,14 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     have hrtt1_bnd : (RttProofs.tcp rtt1).Bounded := by
       rw [hrtt1_eq]; exact RttSpec.FiniteTcp.expire_bounded ⟨RttProofs.config c.rtt_config, hvalid⟩ _ true hbnd
     by_cases hfl : c.incarnation.send.max = c.incarnation.send.una
-    · -- Nothing in flight: only the estimator and the timer back off.
+    · -- No flight: mark the pending SYN and back off the estimator and timer.
       obtain ⟨rto, hrto, hrto_v⟩ := TcpLayerTopHandshakeSynSentSpecs.rto_ms_spec bR bM eR eM
-        ({ R1x with incarnation.rtt := rtt1 } : conn.Conn B E)
+        ({ R1x with
+          incarnation.rtt := rtt1,
+          incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true } : conn.Conn B E)
       let armed : conn.Conn B E := { R1x with
         incarnation.rtt := rtt1,
+        incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true,
         incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto } }
       obtain ⟨idleOn, hIdleOn⟩ := TcpLayerTopHandshakeRowSpecs.idle_on_spec bR bM eR eM armed
       obtain ⟨idleAt, wakeAt, hArm, hIdleAt, -⟩ :=
@@ -992,7 +997,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         · rename_i hc
           exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
         · unfold output.Conn.backoff_waiting_first
-          simp only [hfl, huna', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok]
+          simp only [huna', decide_true]
           apply bind_ok_congr (a := rtt1)
           · simpa [huna'] using hrtt1
           apply bind_ok_congr (a := rto)
@@ -1073,18 +1079,21 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }
       obtain ⟨m1, hm1, hm1_def⟩ := refresh_cold_mask_spec bR bM eR eM pre1
       have hcms1 := refresh_cold_mask_sound bR bM eR eM pre1 m1 hm1
-      let pre2 : conn.Conn B E :=
+      let preU : conn.Conn B E :=
         { pre1 with
           incarnation.cold_mask := m1,
-          incarnation.resend := conn.Resend.No,
           incarnation.send := { c.incarnation.send with next := c.incarnation.send.iss },
           incarnation.rtt := rtt1 }
-      obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM pre2
+      let pre2 : conn.Conn B E :=
+        { preU with
+          incarnation.resend := conn.Resend.No,
+          incarnation.timers := { c.incarnation.timers with persist := seq.FAR } }
+      obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM preU
       obtain ⟨rto1, hrto1, hrto1_v⟩ := TcpLayerTopHandshakeSynSentSpecs.rto_ms_spec bR bM eR eM pre2
       let c_out : conn.Conn B E :=
         { pre2 with
           incarnation.timers := { c.incarnation.timers with
-            retransmit := core.num.U64.saturating_add now rto1 } }
+            retransmit := core.num.U64.saturating_add now rto1, persist := seq.FAR } }
       have hrun : output.Conn.retransmit_timeout bR bM eR eM c now = ok c_out := by
         rto_prefix
         split
@@ -1118,8 +1127,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           · simpa [huna'] using hrtt1
           apply bind_ok_congr (a := u)
           · exact hu
-          apply bind_ok_congr (a := c.incarnation.timers)
-          · simp [huna']; rfl
+          apply bind_ok_congr (a := conn.Resend.No)
+          · simp [huna']
           apply bind_ok_congr (a := rto1)
           · exact hrto1
           simp only [lift, bind_ok]; rfl
@@ -1130,8 +1139,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         rfl, rfl, rfl, rfl, rfl, rfl, hwf1, hmss1, hcwnd1, hrec1, hrtt1_bnd, hrtt1_eq, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        (fun hon => by simp [c_out, pre2, pre1, cwr1, red1, ecnOn, hon]),
-        (fun hoff => by simp [c_out, pre2, pre1, cwr1, red1, ecnOn, hoff]),
+        (fun hon => by simp [c_out, pre2, preU, pre1, cwr1, red1, ecnOn, hon]),
+        (fun hoff => by simp [c_out, pre2, preU, pre1, cwr1, red1, ecnOn, hoff]),
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ## `output.Conn.tick` on `SynSent` / `SynReceived` -/
@@ -1203,7 +1212,7 @@ private theorem tick_tail_exists {B E : Type}
         | conn.State.Closing => ok (conn.State.Closing, false)
         | conn.State.LastAck => ok (conn.State.LastAck, false)
         | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-      let i3 ← if b5 && (((i2 = 0#u64) || (r.incarnation.send.next != r.incarnation.send.una)) || b6)
+      let i3 ← if b5 && (((i2 = 0#u64) || (r.incarnation.send.max != r.incarnation.send.una)) || b6)
         then ok seq.FAR else ok r.incarnation.timers.persist
       let t ← conn.Timers.settle { r.incarnation.timers with persist := i3, ack := i1 }
       ok { r with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok c' ∧
@@ -1302,7 +1311,8 @@ ACK timer, the owed ACK and the persist timer of `c`. -/
 private theorem tail_ack_persist {B E : Type} (c s2 : conn.Conn B E) (now w : U64)
     (hack2 : s2.incarnation.timers.ack = c.incarnation.timers.ack)
     (hao2 : s2.incarnation.ack_owed = c.incarnation.ack_owed)
-    (hper2 : s2.incarnation.timers.persist = c.incarnation.timers.persist) :
+    (hper2 : s2.incarnation.timers.persist = c.incarnation.timers.persist ∨
+      s2.incarnation.timers.persist = seq.FAR) :
     let ackDue := (s2.incarnation.timers.ack != seq.FAR) && (s2.incarnation.timers.ack <= now)
     let b4 := if ackDue then true else s2.incarnation.ack_owed
     let i1 := if ackDue then seq.FAR else s2.incarnation.timers.ack
@@ -1315,13 +1325,11 @@ private theorem tail_ack_persist {B E : Type} (c s2 : conn.Conn B E) (now w : U6
     (c.timers.ack = seq.FAR ∨ now.val < c.timers.ack.val →
       c_out.ack_owed = c.ack_owed ∧ c_out.timers.ack = c.timers.ack) ∧
     (c.timers.persist ≠ seq.FAR ∧ c.timers.persist.val ≤ now.val → c_out.timers.persist = seq.FAR) ∧
-    (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val → c_out.timers.persist = c.timers.persist) := by
+    (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val →
+      c_out.timers.persist = c.timers.persist ∨ c_out.timers.persist = seq.FAR) := by
   intro ackDue b4 i1 perDue i3 c_out
   have hack_eq : ackDue = ((c.incarnation.timers.ack != seq.FAR) && (c.incarnation.timers.ack <= now)) := by
     simp only [ackDue, hack2]
-  have hper_eq : perDue =
-      ((c.incarnation.timers.persist != seq.FAR) && (c.incarnation.timers.persist <= now)) := by
-    simp only [perDue, hper2]
   refine ⟨fun ha => ?_, fun ha => ?_, fun hp => ?_, fun hp => ?_⟩
   · have ht : ackDue = true := by
       rw [hack_eq]; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]; exact ⟨ha.1, ha.2⟩
@@ -1338,21 +1346,27 @@ private theorem tail_ack_persist {B E : Type} (c s2 : conn.Conn B E) (now w : U6
     show b4 = c.incarnation.ack_owed ∧ i1 = c.incarnation.timers.ack
     simp only [b4, i1, hf, Bool.false_eq_true, ↓reduceIte]
     exact ⟨hao2, hack2⟩
-  · have ht : perDue = true := by
-      rw [hper_eq]; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]; exact ⟨hp.1, hp.2⟩
-    show i3 = seq.FAR
-    simp only [i3, ht, ↓reduceIte]
-  · have hf : perDue = false := by
-      rw [hper_eq]; simp only [Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not]
-      rcases hp with h1 | h2
-      · left; exact h1
-      · right; intro hle
-        change c.incarnation.timers.persist.val ≤ now.val at hle
-        change now.val < c.incarnation.timers.persist.val at h2
-        omega
-    show i3 = c.incarnation.timers.persist
-    simp only [i3, hf, Bool.false_eq_true, ↓reduceIte]
-    exact hper2
+  · show i3 = seq.FAR
+    rcases hper2 with same | far
+    · have ht : perDue = true := by
+        simp only [perDue, same, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]; exact ⟨hp.1, hp.2⟩
+      simp only [i3, ht, ↓reduceIte]
+    · simp only [i3]; split <;> first | rfl | exact far
+  · show i3 = c.incarnation.timers.persist ∨ i3 = seq.FAR
+    rcases hper2 with same | far
+    · have hf : perDue = false := by
+        simp only [perDue, same, Bool.and_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not]
+        rcases hp with h1 | h2
+        · left; exact h1
+        · right; intro hle
+          change c.incarnation.timers.persist.val ≤ now.val at hle
+          change now.val < c.incarnation.timers.persist.val at h2
+          omega
+      left
+      simp only [i3, hf, Bool.false_eq_true, ↓reduceIte]
+      exact same
+    · right
+      simp only [i3]; split <;> first | rfl | exact far
 
 set_option hygiene false in
 /-- The ACK, persist and settle steps at the end of `tick` on the row `s2`.
@@ -1499,7 +1513,9 @@ theorem tick_syn_spec {B E : Type}
              c'.send.next = c.send.next ∧ c'.resend = c.resend ∧
              c'.karn = c.karn ∧ c'.sacked = c.sacked ∧
              c'.retrans = c.retrans ∧ c'.reports = c.reports ∧
-             c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until ∧
+             c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
+             c'.ecn.reduced_until = (if c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val
+               then TcpLayerTier1.eceDataEnd c.send else c.ecn.reduced_until) ∧
              (c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val →
                c'.timers.retransmit = seq.FAR ∧ c'.ecn.timer_hold = false) ∧
              (c.timers.retransmit = seq.FAR ∨ now.val < c.timers.retransmit.val →
@@ -1520,11 +1536,15 @@ theorem tick_syn_spec {B E : Type}
                (c.agreed.ecn = .Off → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.send.max)) ∧
              (c.send.max = c.send.una →
                c'.send.next = c.send.next ∧ c'.resend = c.resend ∧ c'.karn = c.karn ∧
-               c'.sacked = c.sacked ∧ c'.ecn = c.ecn ∧ c'.congestion = c.congestion ∧ c'.cc = c.cc)) ∧
+               c'.sacked = c.sacked ∧
+               c'.ecn = { c.ecn with reduced_until :=
+                 (TcpLayerTier1.waitingFirstReducedUntil c.send true) } ∧
+               c'.congestion = c.congestion ∧ c'.cc = c.cc)) ∧
            (c.timers.ack ≠ seq.FAR ∧ c.timers.ack.val ≤ now.val → c'.ack_owed = true ∧ c'.timers.ack = seq.FAR) ∧
            (c.timers.ack = seq.FAR ∨ now.val < c.timers.ack.val → c'.ack_owed = c.ack_owed ∧ c'.timers.ack = c.timers.ack) ∧
            (c.timers.persist ≠ seq.FAR ∧ c.timers.persist.val ≤ now.val → c'.timers.persist = seq.FAR) ∧
-           (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val → c'.timers.persist = c.timers.persist)
+           (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val →
+             c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR)
        | .heldDeferredRelease _ _ _ _ =>
            ∃ ready r2 : conn.Conn B E,
              ready.state = c.state ∧ ready.send = c.send ∧ ready.retrans = c.retrans ∧
@@ -1685,7 +1705,7 @@ theorem tick_syn_spec {B E : Type}
                 | conn.State.FinWait2 => ok (conn.State.FinWait2, false) | conn.State.CloseWait => ok (conn.State.CloseWait, false)
                 | conn.State.Closing => ok (conn.State.Closing, false) | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              let i3 ← if b5 && (((i2 = 0#u64) || (x.incarnation.send.next != x.incarnation.send.una)) || b6)
+              let i3 ← if b5 && (((i2 = 0#u64) || (x.incarnation.send.max != x.incarnation.send.una)) || b6)
                 then ok seq.FAR else ok x.incarnation.timers.persist
               let t ← conn.Timers.settle { x.incarnation.timers with persist := i3, ack := i1 }
               ok { x with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok x := by
@@ -1858,7 +1878,7 @@ theorem tick_syn_spec {B E : Type}
               unfold synR1Row at h
               rw [hLS] at h
               exact h
-            obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c _ now w_out hs1_ack hs1_ao hs1_per
+            obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c _ now w_out hs1_ack hs1_ao (Or.inl hs1_per)
             exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
               hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hIdleAt hs1_id,
               congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
@@ -1877,7 +1897,8 @@ theorem tick_syn_spec {B E : Type}
               (by show s1.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms; rw [hs1_rtr]),
               (by show s1.incarnation.retrans.una_since = c.incarnation.retrans.una_since; rw [hs1_rtr]),
               (by show s1.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since; rw [hs1_rtr]),
-              congrArg conn.EcnState.enabled hs1_ecn, congrArg conn.EcnState.ece_owed hs1_ecn,
+              (by change s1.incarnation.ecn.enabled = c.incarnation.ecn.enabled; rw [hs1_ecn]),
+              (by change s1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed; rw [hs1_ecn]),
               (by show s1.reports.close = c.reports.close; rw [hs1_rep]),
               (by show s1.reports.urgent = c.reports.urgent; rw [hs1_rep]),
               (by show s1.reports.urgent_remaining = c.reports.urgent_remaining; rw [hs1_rep]),
@@ -1898,7 +1919,11 @@ theorem tick_syn_spec {B E : Type}
                   show (if synR1On s1 = true then true else s1.reports.pending) = _
                   rw [hR1on, hs1_rep]),
                 (fun hne => absurd hfl hne),
-                (fun _ => ⟨congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack, hs1_ecn,
+                (fun _ => ⟨congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack,
+                  (by
+                    change { s1.incarnation.ecn with reduced_until :=
+                      (TcpLayerTier1.waitingFirstReducedUntil s1.incarnation.send true) } = _
+                    rw [hs1_ecn, hs1_send]),
                   hs1_cg, hs1_cc⟩)⟩),
               ta1, ta2, tp1, tp2⟩
           · have hfl1 : s1.send.max ≠ s1.send.una := by
@@ -1926,7 +1951,7 @@ theorem tick_syn_spec {B E : Type}
             refine ⟨c_out, .stayedLive hw_p true ⟨fun _ => hret_due, fun _ => rfl⟩ (fun _ => hr2), ?_, ?_⟩
             · tick_tail
             obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out (f24.trans hs1_ack)
-              (f3.trans hs1_ao) (f22.trans hs1_per)
+              (f3.trans hs1_ao) (Or.inr f22)
             have hag_on : c.agreed.ecn = .On → s1.agreed.ecn = .On := fun h => by
               show s1.incarnation.agreed.ecn = _; rw [hs1_ag]; exact h
             have hag_off : c.agreed.ecn = .Off → s1.agreed.ecn = .Off := fun h => by
@@ -2018,6 +2043,7 @@ theorem tick_syn_spec {B E : Type}
           have hhold_t : (decide (s1.incarnation.send.max = s1.incarnation.send.una) &&
               s1.incarnation.ecn.timer_hold) = true := hhold_eq.mpr hhold
           simp only [hr_b, hhold_t, ↓reduceIte]
+          rw [TcpLayerTier1.eceDataEnd_read]
           rcases (show s1.incarnation.retrans.first_handoff = .None ∨
               s1.incarnation.retrans.first_handoff = .Deferred by
             cases s1.incarnation.retrans.first_handoff <;> simp) with hmark | hmark
@@ -2042,16 +2068,29 @@ theorem tick_syn_spec {B E : Type}
                 (P := fun d => d = core.num.U64.saturating_add s1.incarnation.retrans.una_since rto)
                 ⟨_, by rw [hrto, bind_ok], rfl⟩ ?_
               rintro d rfl
+              let deadline := core.num.U64.saturating_add s1.incarnation.retrans.una_since rto
+              refine syn_bind_cont
+                (P := fun due => due = ((deadline != seq.FAR) && (deadline <= now)))
+                ⟨_, reached_spec _ _, rfl⟩ ?_
+              intro due deadlineDue
+              simp only [not_true_eq_false, decide_false, Bool.false_eq_true, Bool.false_or]
+              let reduced := if due then TcpLayerTier1.eceDataEnd s1.send else s1.ecn.reduced_until
+              have marker : (if due = true then ok (TcpLayerTier1.eceDataEnd s1.send)
+                  else ok s1.ecn.reduced_until) = ok reduced := by
+                cases due <;> rfl
+              rw [marker, bind_ok]
               obtain ⟨m3, hm3, _⟩ := refresh_cold_mask_spec bR bM eR eM
                 ({ s1 with
                   incarnation.timers.retransmit := core.num.U64.saturating_add s1.incarnation.retrans.una_since rto,
                   incarnation.retrans.first_handoff := conn.FirstHandoff.Deferred,
-                  incarnation.ecn.timer_hold := false } : conn.Conn B E)
+                  incarnation.ecn := { s1.ecn with
+                    timer_hold := false, reduced_until := reduced } } : conn.Conn B E)
               refine syn_bind_cont (P := fun r => r = _) ⟨_, hm3, rfl⟩ ?_
               intro ready hready
-              refine syn_bind_cont (P := fun b => b = ((ready.incarnation.timers.retransmit != seq.FAR) &&
-                  (ready.incarnation.timers.retransmit <= now))) ⟨_, reached_spec _ _, rfl⟩ ?_
-              intro due hdue
+              have hdue : due = ((ready.incarnation.timers.retransmit != seq.FAR) &&
+                  (ready.incarnation.timers.retransmit <= now)) := by
+                rw [hready]
+                exact deadlineDue
               have rState : ready.state = c.state := by rw [hready]; exact hs1_st
               have rSend : ready.send = c.send := by rw [hready]; exact hs1_send
               have rRetrans : ready.retrans = c.retrans := by
@@ -2116,23 +2155,25 @@ theorem tick_syn_spec {B E : Type}
               obtain ⟨c', hrun, t1, t2, t3, t4, t5, t6⟩ := tick_tail_exists bR bM eR eM r2 now
               exact ⟨c', .heldDeferredRelease hw_p hr_p hhold hpend, hrun, ready, r2,
                 f1, f2, f3, f4, f5, f6, f7, t1, t2, t3, t4, t5, t6⟩
-          simp only [hmark, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+          simp only [hmark, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+            reached_spec seq.FAR now, bne_self_eq_false, Bool.false_and, not_false_eq_true, decide_true,
+            Bool.true_or]
           obtain ⟨m2, hm2, hm2_def⟩ := refresh_cold_mask_spec bR bM eR eM
             { s1 with
               incarnation.timers := { s1.incarnation.timers with retransmit := seq.FAR },
               incarnation.retrans := { s1.incarnation.retrans with first_handoff := conn.FirstHandoff.None },
-              incarnation.ecn := { s1.incarnation.ecn with timer_hold := false } }
+              incarnation.ecn := { s1.ecn with timer_hold := false, reduced_until := TcpLayerTier1.eceDataEnd s1.send } }
           have hcms2 := refresh_cold_mask_sound bR bM eR eM
             { s1 with
               incarnation.timers := { s1.incarnation.timers with retransmit := seq.FAR },
               incarnation.retrans := { s1.incarnation.retrans with first_handoff := conn.FirstHandoff.None },
-              incarnation.ecn := { s1.incarnation.ecn with timer_hold := false } } m2 hm2
-          rw [hm2, bind_ok, reached_spec, bind_ok]
+              incarnation.ecn := { s1.ecn with timer_hold := false, reduced_until := TcpLayerTier1.eceDataEnd s1.send } } m2 hm2
+          rw [hm2, bind_ok]
           simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
           set s2 : conn.Conn B E := { ({ s1 with
               incarnation.timers := { s1.incarnation.timers with retransmit := seq.FAR },
               incarnation.retrans := { s1.incarnation.retrans with first_handoff := conn.FirstHandoff.None },
-              incarnation.ecn := { s1.incarnation.ecn with timer_hold := false } } : conn.Conn B E) with
+              incarnation.ecn := { s1.ecn with timer_hold := false, reduced_until := TcpLayerTier1.eceDataEnd s1.send } } : conn.Conn B E) with
             incarnation.cold_mask := m2 } with hs2def
           have hs2_rtr : s2.incarnation.retrans = c.incarnation.retrans := by
             show ({ s1.incarnation.retrans with first_handoff := conn.FirstHandoff.None } :
@@ -2162,7 +2203,7 @@ theorem tick_syn_spec {B E : Type}
               incarnation.timers := { s2.incarnation.timers with persist := i3, ack := i1, wake := w_out } }
           refine ⟨c_out, .stayedLive hw_p false hiff (fun h => by cases h), ?_, ?_⟩
           · tick_tail
-          obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao hs1_per
+          obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
             hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hs1_id,
             congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
@@ -2187,7 +2228,7 @@ theorem tick_syn_spec {B E : Type}
             (fun _ => ⟨hs1_rtt, hs1_cg, hs1_cc, congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack,
               hs2_rtr, hs1_rep,
               (by show s1.incarnation.ecn.cwr_owed = c.incarnation.ecn.cwr_owed; rw [hs1_ecn]),
-              (by show s1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until; rw [hs1_ecn]),
+              (by rw [ite_eq_left hr_p]; exact congrArg TcpLayerTier1.eceDataEnd hs1_send),
               hret_y, hret_n⟩),
             (fun h => by cases h),
             ta1, ta2, tp1, tp2⟩
@@ -2225,7 +2266,7 @@ theorem tick_syn_spec {B E : Type}
               incarnation.timers := { s2.incarnation.timers with persist := i3, ack := i1, wake := w_out } }
           refine ⟨c_out, .stayedLive hw_p false hiff (fun h => by cases h), ?_, ?_⟩
           · tick_tail
-          obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao hs1_per
+          obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
             hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hs1_id,
             congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
@@ -2250,7 +2291,9 @@ theorem tick_syn_spec {B E : Type}
             (fun _ => ⟨hs1_rtt, hs1_cg, hs1_cc, congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack,
               hs1_rtr, hs1_rep,
               (by show s1.incarnation.ecn.cwr_owed = c.incarnation.ecn.cwr_owed; rw [hs1_ecn]),
-              (by show s1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until; rw [hs1_ecn]),
+              (by
+                rw [ite_eq_right (fun hit => hr_f.elim (fun far => hit.1 far) (fun future => (Nat.not_le_of_lt future) hit.2))]
+                exact congrArg conn.EcnState.reduced_until hs1_ecn),
               hret_y, hret_n⟩),
             (fun h => by cases h),
             ta1, ta2, tp1, tp2⟩

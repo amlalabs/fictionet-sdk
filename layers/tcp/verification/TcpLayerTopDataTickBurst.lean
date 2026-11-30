@@ -78,7 +78,7 @@ theorem eventOk_cwndReduced_of_open {Secret : Type}
     (hend : ended p = false)
     (hrst : awaitingRstClose p = false)
     (hab : pendingAbort a p = false)
-    (hla : lastAck a p = false)
+    (hla : lastAck a p = true → ourFinAcked a p = false)
     (htw : timeWait a p = false) :
     EventOk net (cfgOf secret) a (p, .cwndReduced t) := by
   have hag := TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu
@@ -86,9 +86,56 @@ theorem eventOk_cwndReduced_of_open {Secret : Type}
     hend,
     (fun h => by rw [hrst] at h; cases h),
     (fun h => by rw [hab] at h; cases h),
-    (fun h _ => by rw [hla] at h; cases h),
+    (fun h hf => by rw [hla h] at hf; cases hf),
     (fun h _ => by rw [htw] at h; cases h),
     trivial⟩
+
+/-- `eventOk_cwndReduced_of_open` for the window cut a processed receive `x` owes, with no
+TIME-WAIT premise. The receive was itself a correct next entry, so when the log is in TIME-WAIT
+after it the timer runs past `x.t`: it started at `x.t` when `x` entered TIME-WAIT or restarted
+the timer, and otherwise `x` came before the expiry (at or after it the entry must be the
+deletion, RFC 9293 section 3.10.8). RFC 3168 section 6.1.2 reduces the window on the ACK's
+ECN-Echo in the ACK processing, before the FIN moves the state (Linux `tcp_ack` calls
+`tcp_enter_cwr` before `tcp_fin`), so the cut on the way into TIME-WAIT is a correct entry. -/
+theorem eventOk_cwndReduced_of_rx {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {a : Agreed} {p : List Event} {x : Rx}
+    (hvu : ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.received x]))
+    (hend : ended (p ++ [.received x]) = false)
+    (hrst : awaitingRstClose (p ++ [.received x]) = false)
+    (hab : pendingAbort a (p ++ [.received x]) = false)
+    (hla : lastAck a (p ++ [.received x]) = true → ourFinAcked a (p ++ [.received x]) = false) :
+    EventOk net (cfgOf secret) a (p ++ [.received x], .cwndReduced x.t) := by
+  have hag := TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu
+  refine ⟨agreedOk_snoc_cwndReduced net.version (cfgOf secret).rcvShiftWanted _ x.t a hag,
+    hend,
+    (fun h => by rw [hrst] at h; cases h),
+    (fun h => by rw [hab] at h; cases h),
+    (fun h hf => by rw [hla h] at hf; cases hf),
+    ?_, trivial⟩
+  intro htw hlate
+  dsimp only at htw hlate
+  have hfold : twAnchor a (p ++ [.received x]) =
+      if timeWait a (p ++ [.received x]) then
+        (if !timeWait a p then x.t else if restartsTimeWait a p x then x.t else twAnchor a p)
+      else twAnchor a p := by
+    unfold twAnchor
+    rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append, List.foldl_cons,
+      List.foldl_nil]
+    rfl
+  rw [hfold, htw] at hlate
+  have hmsl : 0 < 2 * mslMs := by unfold mslMs; omega
+  cases hpre : timeWait a p with
+  | false =>
+    simp [hpre, Event.time] at hlate; omega
+  | true =>
+    by_cases hr : restartsTimeWait a p x
+    · simp [hpre, hr, Event.time] at hlate; omega
+    · simp [hpre, hr, Event.time] at hlate
+      have hev := hvu.2.2.2.2.2.2.2.2.2.2 (p, .received x)
+        (by rw [TcpProtoSpec.Progress.withPrefix_append]; simp)
+      obtain ⟨t, ht⟩ := hev.2.2.2.2.2.1 hpre (by simp only [Event.time]; omega)
+      cases ht
 
 private theorem entry_event?_time {e : Entry Message} {ev : Event} (h : e.event? = some ev) :
     ev.time = e.time := by
@@ -301,7 +348,10 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
         (fun t0 ht0 => by obtain rfl := Entry.timerExpired.inj ht0; exact hno_ut)
       rw [← htr2_eq] at htail2
       refine endpointTraceUntimed_snoc_cwndReduced htr2 htime2 (proj_time_le_of_all htime2)
-        (by rw [hproj2]; exact eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab hla htw)
+        (by
+          rw [hproj2]
+          exact eventOk_cwndReduced_of_open htr.2.2.2.2.1 hend hrst hab
+            (fun h => by rw [hla] at h; cases h) htw)
         htail2.1 htail2.2.1 htail2.2.2.1 htail2.2.2.2.1 htail2.2.2.2.2.1 htail2.2.2.2.2.2 ?_
       refine ⟨tr.length, by simp [tr2, tr1], ?_, Or.inr (Or.inl ⟨t, by simp [tr2, tr1]⟩)⟩
       intro k hk1 hk2 t' hk
@@ -538,7 +588,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
     rw [getElem?_snoc_lt hlt] at hi; have := h2 i t0 c hi hc; simp [tr1]; omega
   have hnp1_3 : ∀ i x m, tr1[i]? = some (.received x m) → x.d.action = .process →
       let p := proj (tr1.take i)
-      established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+      phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
       ∀ uOff, rxUrgentOffset a p x = some uOff → (receivedStream (tr1.take i)).length < uOff →
       (match rcvUpOffset a p with
        | none => true

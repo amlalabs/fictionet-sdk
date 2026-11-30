@@ -155,10 +155,13 @@ theorem lt32_self_succ (x : UInt32) : lt32 x (x + 1) = true := by
 
 /-! ## `receivePositions` and `consumePositions` for open no-FIN arrivals -/
 
-theorem receivePositions_open_nofin (a : Agreed) (p : List Event) (r : Rx) (nxt edge : Nat)
+/-- The positions an open-row segment without SYN brings, with or without FIN
+(RFC 9293 section 3.9, SEG.LEN counts the FIN): the sequence numbers from
+`max pos RCV.NXT` to `min (pos + SEG.LEN) RCV.EDGE`, `pos` the segment's start
+lifted at RCV.NXT. -/
+theorem receivePositions_open (a : Agreed) (p : List Event) (r : Rx) (nxt edge : Nat)
     (hpeer : (peerSyn p).isSome = true)
     (hnosyn : r.seg.header.flags.syn = false)
-    (hnofin : r.seg.header.flags.fin = false)
     (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
     (hwnd : r.d.rcvWnd = edge - nxt)
     (hnxt_ge : 4294967296 ≤ nxt)
@@ -171,12 +174,12 @@ theorem receivePositions_open_nofin (a : Agreed) (p : List Event) (r : Rx) (nxt 
       inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true) :
     let pos := lifted nxt r.seg.header.seq.toNat
     let lo_acc := max pos nxt
-    let hi_acc := min (pos + r.seg.data.length) edge
+    let hi_acc := min (pos + r.seg.segLen) edge
     (receivePositions a p r).Nodup ∧
     (∀ y, y ∈ receivePositions a p r ↔ ∃ q, lo_acc ≤ q ∧ q < hi_acc ∧ y = UInt32.ofNat q) := by
   dsimp only
-  have hseglen : r.seg.segLen = r.seg.data.length := by
-    unfold Segment.segLen; simp [hnosyn, hnofin]
+  have hseglen : r.seg.segLen ≤ r.seg.data.length + 1 := by
+    cases hfn : r.seg.header.flags.fin <;> simp [Segment.segLen, hnosyn, hfn]
   have hpeer_none : (peerSyn p).isNone = false := by
     cases h : peerSyn p <;> simp [h] at hpeer ⊢
   have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
@@ -186,13 +189,13 @@ theorem receivePositions_open_nofin (a : Agreed) (p : List Event) (r : Rx) (nxt 
   have hnodup_map : ((List.range r.seg.segLen).map (fun i => r.seg.header.seq + UInt32.ofNat i)).Nodup := by
     rw [List.nodup_map_iff_inj_on List.nodup_range]
     intro i hi j hj heq
-    rw [List.mem_range, hseglen] at hi hj
+    rw [List.mem_range] at hi hj
     rw [← hpos_mod, ofNat32_add_eq, ofNat32_add_eq] at heq
     have hmod : (pos + i) % 4294967296 = (pos + j) % 4294967296 := by
       have := congrArg UInt32.toNat heq; simpa [ofNat32] using this
     omega
   refine ⟨hnodup_map.filter _, fun y => ?_⟩
-  simp only [receivePositions, List.mem_filter, List.mem_map, List.mem_range, hseglen,
+  simp only [receivePositions, List.mem_filter, List.mem_map, List.mem_range,
     hpeer_none, Bool.false_eq_true, ↓reduceIte, hnxt, hwnd, Bool.and_eq_true, Bool.or_eq_true,
     List.any_eq_true]
   constructor
@@ -228,7 +231,7 @@ theorem receivePositions_open_nofin (a : Agreed) (p : List Event) (r : Rx) (nxt 
         Nat.lt_min.mpr ⟨Nat.add_lt_add_left hj pos, hlt_edge⟩, rfl⟩
   · rintro ⟨q, hq1, hq2, rfl⟩
     rw [Nat.max_le] at hq1; rw [Nat.lt_min] at hq2
-    have hq_sub_len : q - pos < r.seg.data.length := Nat.sub_lt_left_of_lt_add hq1.1 hq2.1
+    have hq_sub_len : q - pos < r.seg.segLen := Nat.sub_lt_left_of_lt_add hq1.1 hq2.1
     have hq_add : pos + (q - pos) = q := Nat.add_sub_of_le hq1.1
     have hq_sub_edge : q - nxt < edge - nxt := Nat.sub_lt_sub_right hq1.2 hq2.2
     have hq_sub_2g : q - nxt < 2147483648 := Nat.lt_of_lt_of_le hq_sub_edge (Nat.le_trans hspan (by omega))
@@ -236,6 +239,114 @@ theorem receivePositions_open_nofin (a : Agreed) (p : List Event) (r : Rx) (nxt 
     refine ⟨⟨q - pos, hq_sub_len, ?_⟩, le32_ofNat_true hq1.2 hq_sub_2g, Or.inl ?_⟩
     · rw [← hpos_mod, ofNat32_add_eq, hq_add]
     · rw [inRange32_iff_nat, ofNat32_sub_toNat hq1.2 hq_sub_4g]; exact hq_sub_edge
+
+/-- A segment's FIN is not offered (`receiveArrival`'s `offersFin`): the
+segment has no FIN, or its place (the octet after the text, RFC 9293 section
+3.9) is below RCV.NXT or at or past RCV.EDGE. -/
+def FinNotOffered (r : Rx) (nxt edge : Nat) : Prop :=
+  r.seg.header.flags.fin = false ∨
+    lifted nxt r.seg.header.seq.toNat + r.seg.data.length < nxt ∨
+    edge ≤ lifted nxt r.seg.header.seq.toNat + r.seg.data.length
+
+/-- The positions of an open-row segment whose FIN is not offered are those of
+its text: from `max pos RCV.NXT` to `min (pos + text) RCV.EDGE`. Without FIN
+SEG.LEN is the text; with a FIN below RCV.NXT every position is below RCV.NXT,
+and with a FIN at or past RCV.EDGE the FIN's place is cut by the window. -/
+theorem receivePositions_open_nofin (a : Agreed) (p : List Event) (r : Rx) (nxt edge : Nat)
+    (hpeer : (peerSyn p).isSome = true)
+    (hnosyn : r.seg.header.flags.syn = false)
+    (hnoOffer : FinNotOffered r nxt edge)
+    (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
+    (hwnd : r.d.rcvWnd = edge - nxt)
+    (hnxt_ge : 4294967296 ≤ nxt)
+    (hle : nxt ≤ edge)
+    (hspan : edge - nxt ≤ 1073741824)
+    (hdlen : r.seg.data.length ≤ 1073741824)
+    (hsa : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true) :
+    let pos := lifted nxt r.seg.header.seq.toNat
+    let lo_acc := max pos nxt
+    let hi_acc := min (pos + r.seg.data.length) edge
+    (receivePositions a p r).Nodup ∧
+    (∀ y, y ∈ receivePositions a p r ↔ ∃ q, lo_acc ≤ q ∧ q < hi_acc ∧ y = UInt32.ofNat q) := by
+  dsimp only
+  obtain ⟨hnd, hmem⟩ := receivePositions_open a p r nxt edge hpeer hnosyn hnxt hwnd hnxt_ge hle
+    hspan hdlen hsa
+  have hsl : r.seg.segLen = r.seg.data.length + (if r.seg.header.flags.fin then 1 else 0) := by
+    simp [Segment.segLen, hnosyn]
+  refine ⟨hnd, fun y => ?_⟩
+  rw [hmem y]
+  unfold FinNotOffered at hnoOffer
+  generalize lifted nxt r.seg.header.seq.toNat = pos at hnoOffer ⊢
+  constructor
+  · rintro ⟨q, h1, h2, rfl⟩
+    refine ⟨q, h1, ?_, rfl⟩
+    have h1' := Nat.max_le.mp h1
+    have h2' := Nat.lt_min.mp h2
+    refine Nat.lt_min.mpr ⟨?_, h2'.2⟩
+    rcases hnoOffer with hf | hlo | hhi
+    · rw [hsl, hf] at h2'
+      simpa using h2'.1
+    · rw [hsl] at h2'
+      split at h2' <;> omega
+    · omega
+  · rintro ⟨q, h1, h2, rfl⟩
+    refine ⟨q, h1, ?_, rfl⟩
+    have h2' := Nat.lt_min.mp h2
+    refine Nat.lt_min.mpr ⟨?_, h2'.2⟩
+    rw [hsl]
+    split <;> omega
+
+/-- `receiveArrival`'s `offersFin` is false for a segment whose FIN is not
+offered (`FinNotOffered`). -/
+theorem offersFin_false_open (a : Agreed) (p : List Event) (r : Rx) (nxt edge : Nat)
+    (hpeer : (peerSyn p).isSome = true)
+    (hnosyn : r.seg.header.flags.syn = false)
+    (hnoOffer : FinNotOffered r nxt edge)
+    (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
+    (hwnd : r.d.rcvWnd = edge - nxt)
+    (hnxt_ge : 4294967296 ≤ nxt)
+    (hle : nxt ≤ edge)
+    (hspan : edge - nxt ≤ 1073741824)
+    (hdlen : r.seg.data.length ≤ 1073741824)
+    (hsa : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true) :
+    (r.seg.header.flags.fin &&
+      (receivePositions a p r).contains
+        (r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1))) = false := by
+  cases hf : r.seg.header.flags.fin with
+  | false => rfl
+  | true =>
+    have hsl : r.seg.segLen = r.seg.data.length + 1 := by
+      simp [Segment.segLen, hnosyn, hf]
+    have hout : lifted nxt r.seg.header.seq.toNat + r.seg.data.length < nxt ∨
+        edge ≤ lifted nxt r.seg.header.seq.toNat + r.seg.data.length := by
+      unfold FinNotOffered at hnoOffer
+      rcases hnoOffer with h | h
+      · rw [hf] at h; cases h
+      · exact h
+    have hmem := (receivePositions_open a p r nxt edge hpeer hnosyn hnxt hwnd hnxt_ge hle
+      hspan hdlen hsa).2
+    have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
+      ofNat32_lifted_eq nxt r.seg.header.seq hnxt_ge
+    have hpos_bd := lifted_bounds nxt r.seg.header.seq.toNat hnxt_ge r.seg.header.seq.toBitVec.isLt
+    rw [Bool.true_and, Bool.eq_false_iff]
+    intro hc
+    obtain ⟨q, h1, h2, heq⟩ := (hmem _).mp (List.contains_iff_mem.mp hc)
+    rw [hsl, Nat.add_sub_cancel] at heq
+    rw [hsl] at h2
+    generalize lifted nxt r.seg.header.seq.toNat = pos at hpos_mod hpos_bd hout h1 h2
+    rw [← hpos_mod, ofNat32_add_eq] at heq
+    have h1' := Nat.max_le.mp h1
+    have h2' := Nat.lt_min.mp h2
+    have hmod : (pos + r.seg.data.length) % 4294967296 = q % 4294967296 := by
+      have := congrArg UInt32.toNat heq; simpa [ofNat32] using this
+    have hqq : q = pos + r.seg.data.length := by omega
+    omega
 
 theorem mem_receivePositions_iff_nat (a : Agreed) (p : List Event) (r : Rx) (nxt edge q : Nat)
     (hpeer : (peerSyn p).isSome = true)
@@ -254,7 +365,7 @@ theorem mem_receivePositions_iff_nat (a : Agreed) (p : List Event) (r : Rx) (nxt
     (hq1 : nxt ≤ q) (hq2 : q < edge) :
     UInt32.ofNat q ∈ receivePositions a p r ↔
       (lifted nxt r.seg.header.seq.toNat ≤ q ∧ q < lifted nxt r.seg.header.seq.toNat + r.seg.data.length) := by
-  have hmem := (receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnofin hnxt hwnd
+  have hmem := (receivePositions_open_nofin a p r nxt edge hpeer hnosyn (Or.inl hnofin) hnxt hwnd
     hnxt_ge hle hspan hdlen hsa).2 (UInt32.ofNat q)
   rw [hmem]
   clear hmem
@@ -430,7 +541,9 @@ theorem filterMap_range_all_some {α : Type} (d : Nat) (f : Nat → Option α)
 
 
 #print axioms inRange32_iff_nat
+#print axioms receivePositions_open
 #print axioms receivePositions_open_nofin
+#print axioms offersFin_false_open
 #print axioms mem_receivePositions_iff_nat
 #print axioms consumePositions_eq_of_prefix
 

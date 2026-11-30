@@ -247,8 +247,9 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               rw [toHostLog_append]; rfl
             obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
               dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
+                rfl
                 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-                rfl rfl rfl rfl rfl rfl rfl rfl rfl
+                rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
@@ -323,6 +324,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                     ⟨none, none, .entry ent⟩ rfl]
                 exact hmatch0.syn_recv_listen_carried hsr hop hftw
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
+              agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
+              repair_sack_sync := hmatch0.repair_sack_sync
               live_sync := fun hft => by
                 obtain ⟨a1, a2⟩ := hmatch0.live_sync hft
                 exact ⟨by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.1.trans a1,
@@ -352,6 +355,13 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 exact ⟨t1, t2, t3, fun hf => Nat.lt_of_lt_of_le (t4 hf) (Nat.sub_le_sub_right hnow_mono _), t5, t6⟩
               settings_sync := hsync_set
               cong_sync := hsync_cong
+              cubic_sync := by
+                unfold rowCubicSync
+                rw [hproto_eq, hent_eq, cubicCaBounds_snoc_quiet _ _ ent
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.cubic_sync
               ecn_sync := hsync_ecn
               owed_sync := fun hft => by rw [hproto_eq]; exact hmatch0.owed_sync hft
               syn_ack_peer_sync := fun hft hst huna => by rw [hproto_eq]; exact hmatch0.syn_ack_peer_sync hft hst huna
@@ -398,7 +408,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.recv_buf_bytes hft hne
               recv_early_bytes := fun hft hne => by rw [hproto_eq]; exact hmatch0.recv_early_bytes hft hne }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := rfl) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at rfl
@@ -667,7 +677,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
                 hr_state hr_ends hr_agreed
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_timers
-                (by rw [hr_send]) (by rw [hr_send])
+                (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reports
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -766,6 +776,12 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   (by rw [← show row1.reopen = row.reopen from by rw [hrow'_eq]]; exact fromTw)
               agreed_scaling_sync := fun hft hne => by
                 rw [hproto_eq, hr_agreed]; exact hmatch0.agreed_scaling_sync (hr_state ▸ hft) (hr_state ▸ hne)
+              agreed_sack_sync := fun hft hne htw => by
+                rw [hproto_eq, hr_agreed]
+                exact hmatch0.agreed_sack_sync (hr_state ▸ hft) (hr_state ▸ hne) (hr_state ▸ htw)
+              repair_sack_sync := fun hft => by
+                rw [hr_agreed, show row1.congestion.repair = row.congestion.repair from by rw [hrow'_eq]]
+                exact hmatch0.repair_sack_sync (hr_state ▸ hft)
               live_sync := fun hft => by
                 obtain ⟨a1, a2⟩ := hmatch0.live_sync (hr_state ▸ hft)
                 exact ⟨by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.1.trans a1,
@@ -777,9 +793,12 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hlog_eq, hlog0, hr_send, hmeta.2.2.2.2.2.2.2.2.2.1]; exact hmatch0.fin_called_iff (hr_state ▸ hft)
               fin_in_closing := fun hc => by rw [hr_send]; exact hmatch0.fin_in_closing (hr_state ▸ hc)
               fin_sent_iff := fun hft => by rw [hproto_eq, hr_send]; exact hmatch0.fin_sent_iff (hr_state ▸ hft)
-              snd_sync := fun hft hlt => by rw [hproto_eq, hr_send, hr_state]; exact hmatch0.snd_sync (hr_state ▸ hft) (hr_send ▸ hlt)
+              snd_sync := fun hft hlt => by
+                rw [hproto_eq, hr_send, hr_state, show row1.recv.irs = row.recv.irs from by rw [hrow'_eq]]
+                exact hmatch0.snd_sync (hr_state ▸ hft) (hr_send ▸ hlt)
               unsent_syn_no_syns := fun hft heq => by
-                rw [hproto_eq]; exact hmatch0.unsent_syn_no_syns (hr_state ▸ hft) (hr_send ▸ heq)
+                rw [hproto_eq, hr_send, show row1.recv.irs = row.recv.irs from by rw [hrow'_eq]]
+                exact hmatch0.unsent_syn_no_syns (hr_state ▸ hft) (hr_send ▸ heq)
               rcv_sync := fun hft hne => by
                 rw [hproto_eq]
                 simpa only [keptPeerFin, hr_rnext, hr_rfin, hr_redge, hr_rearly, marker] using
@@ -969,6 +988,13 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.last_send_rto (hr_state ▸ hft) he y t0 r0 hout hls
               settings_sync := hsync_set
               cong_sync := hsync_cong
+              cubic_sync := by
+                unfold rowCubicSync
+                rw [hrow'_eq, hproto_eq, hent_eq, cubicCaBounds_snoc_quiet _ _ ent
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.cubic_sync
               ecn_sync := hsync_ecn
               karn_sync := hsync_karn
               sent_before := fun hft => by
@@ -1036,7 +1062,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hbyte_eq]
                 exact hmatch0.recv_early_bytes hft0 hne0 r_run hr_mem p hp_lo hp_hi }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
@@ -1220,7 +1246,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
                 (by rw [hr_now]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du hr_state hr_send
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du hr_state hr_send
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq hsc) hr_agreed hr_ends (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) hecn (by rw [hr_now]; exact hnow_mono) (by rw [hrow'_eq]) fresh

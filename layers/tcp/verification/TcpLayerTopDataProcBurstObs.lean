@@ -314,7 +314,11 @@ theorem congestion_specific_obs (a : Agreed) (tr : List (Entry Message)) (t : Na
          let floorEce := decide (c.cwnd ≤ c.smss) &&
            (match lastTrigger tr with
             | some (j, .received x _) =>
-              x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj (tr.take j))
+              x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj (tr.take j)) &&
+                (match lastReductionOffset a tr with
+                 | some off => !(decide (ackedStreamOffset a (proj (tr.take j)) < off ∨
+                     sentNew a (tr.take j) ≤ off))
+                 | none => true)
             | some (_, .timerExpired _) => true
             | _ => false)
          if strictDrop || floorEce then some (sentNew a tr) else lastReductionOffset a tr

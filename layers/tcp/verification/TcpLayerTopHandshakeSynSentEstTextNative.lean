@@ -605,9 +605,13 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
     have holdKeep : ∀ (y y' : conn.Conn B E) (at_ : U64), y.early.len = 0#usize →
         arrive.Conn.hold_fin bR bM eR eM y at_ = ok y' → y' = y := by
       intro y y' at_ hy hrun
-      rcases TcpLayerTier1.hold_fin_cases bR bM eR eM y y' at_ hrun with same | ⟨n, -, pos0, le0⟩
+      rcases TcpLayerTier1.hold_fin_cases bR bM eR eM y y' at_ hrun with same | ⟨_, n, -, pos0, le0⟩ |
+        ⟨n, _, -, -, lt0⟩
       · exact same
       · rw [hy] at le0
+        have : (0#usize : Usize).val = 0 := rfl
+        omega
+      · rw [hy] at lt0
         have : (0#usize : Usize).val = 0 := rfl
         omega
     have hc1early : c1.early.len = 0#usize := by rw [e_early]; exact hearly
@@ -1254,9 +1258,13 @@ theorem arrive_text_synAck_finPast (lwB : PoolProofs.Lawful bR bM) {c c' : conn.
   have holdKeep : ∀ (y y' : conn.Conn B E) (at_ : U64), y.early.len = 0#usize →
       arrive.Conn.hold_fin bR bM eR eM y at_ = ok y' → y' = y := by
     intro y y' at_ hy hrun
-    rcases TcpLayerTier1.hold_fin_cases bR bM eR eM y y' at_ hrun with same | ⟨n, -, pos0, le0⟩
+    rcases TcpLayerTier1.hold_fin_cases bR bM eR eM y y' at_ hrun with same | ⟨_, n, -, pos0, le0⟩ |
+      ⟨n, _, -, -, lt0⟩
     · exact same
     · rw [hy] at le0
+      have : (0#usize : Usize).val = 0 := rfl
+      omega
+    · rw [hy] at lt0
       have : (0#usize : Usize).val = 0 := rfl
       omega
   by_cases htx : 0 < sg.text.val

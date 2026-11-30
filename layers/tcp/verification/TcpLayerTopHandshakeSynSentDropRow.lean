@@ -279,6 +279,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       syn_recv_listen_carried := fun h =>
         absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       agreed_scaling_sync := fun _ h => hnot h
+      agreed_sack_sync := fun _ h => hnot h
+      repair_sack_sync := hm.repair_sack_sync
       live_sync := fun h => by
         obtain ⟨h1, h2⟩ := hm.live_sync h
         refine ⟨by rw [hent, connectionLive_snoc_drop hact]; exact h1, fun hs => ?_⟩
@@ -288,8 +290,11 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       fin_called_iff := fun h => by rw [hent, any_closeCall_snoc_rx]; exact hm.fin_called_iff h
       fin_in_closing := fun h => hm.fin_in_closing h
       fin_sent_iff := fun h => by rw [hproto, ourFinSeq_snoc_rx]; exact hm.fin_sent_iff h
-      snd_sync := fun h hiss => by rw [hproto, hsnd]; exact hm.snd_sync h hiss
-      unsent_syn_no_syns := fun h hmax => by rw [hproto, ourSyns_snoc_rx]; exact hm.unsent_syn_no_syns h hmax
+      snd_sync := fun h hiss => by rw [hproto, hsnd, peerSyn_snoc_np hne]; exact hm.snd_sync h hiss
+      unsent_syn_no_syns := fun h hmax => by
+        rw [hproto, ourSyns_snoc_rx,
+          peerSyn_snoc_rx_keep _ _ (Or.inr (by rw [hact]; intro he; cases he))]
+        exact hm.unsent_syn_no_syns h hmax
       rcv_sync := fun _ h => hnot h
       rx_ack_window_sync := fun h => by
         rw [hproto, rxs_process_filter_snoc_np hne]; exact hm.rx_ack_window_sync h
@@ -324,6 +329,10 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         exact hm.settings_sync
       cong_sync := fun _ he => by
         rw [hproto, established_snoc_np hne, hest] at he; exact absurd he (by decide)
+      cubic_sync := fun four _ active => by
+        have prior := (hm.cubic_sync four (by rw [hss]; intro impossible; cases impossible) active).1
+        rw [hest] at prior
+        cases prior
       ecn_sync := fun h => by
         obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync h
         rw [hproto, hent, hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, eceOn_snoc_rx hce hne,
@@ -331,7 +340,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         refine ⟨e1, e2, e3, e4, e5, e6, e7, fun htw i y m' hi hproc hece hmay hred c hc hcw hno => ?_,
           TcpLayerTopInv.reductionWindow_keep e10 (TcpLayerTopInv.lro_snoc_received _ _ _ _)
             (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _) (ackedStreamOffset_snoc_np hne _ _)
-            rfl rfl rfl⟩
+            rfl rfl rfl rfl id rfl⟩
         have hil : i < (entries inc.log).length := by
           rcases Nat.lt_or_ge i (entries inc.log).length with hlt | hge
           · exact hlt

@@ -877,12 +877,15 @@ theorem state_sync_after_emit {Bf Rn : Type}
     (hfin_has_iss : tx.seg.header.flags.fin = true → row.send.iss.val < row.send.max.val)
     (hfin_seq_ge : tx.seg.header.flags.fin = true → row.send.una.val ≤ pl.seq.val)
     (hfin_span_lt : tx.seg.header.flags.fin = true → pl.seq.val + pl.text.val - row.send.una.val < 2147483648)
-    (hsyn_no_fin : tx.seg.isSyn = true → row.send.fin = conn.Fin.None ∨ row.send.fin = conn.Fin.Queued)
+    (hsyn_fin_iss : tx.seg.isSyn = true → (ourFinSeq inc.proto).isSome = true →
+      (sndState inc.agreed inc.proto).iss.isSome = true)
     (hfin_not_tw : tx.seg.header.flags.fin = true → row.state ≠ .TimeWait ∧ row.state ≠ .FinWait2)
     (hfin_not_synSent : tx.seg.header.flags.fin = true → row.state ≠ .SynSent)
     (hfin_called : tx.seg.header.flags.fin = true → row.send.fin ≠ conn.Fin.None)
-    (hpeer_fin_iff : row.state ≠ .SynSent →
-      row.recv.fin = (match row.state with | .CloseWait | .Closing | .LastAck | .TimeWait => true | _ => false)) :
+    (hpeer_fin : tx.seg.header.flags.fin = true →
+      ((row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .FinWait1) →
+        row.recv.fin = false) ∧
+      (row.state = .CloseWait → row.recv.fin = true)) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       timeWait inc2.agreed inc2.proto = (match row'.state with | .TimeWait => true | _ => false) ∧
@@ -917,9 +920,7 @@ theorem state_sync_after_emit {Bf Rn : Type}
       exact lt32_false_of_nat_le (by have := hfin_seq_ge hfin; omega) (hfin_span_lt hfin)
     · intro hof
       by_cases hs : tx.seg.isSyn = true
-      · exfalso
-        have hno := (hrm0.fin_sent_iff hft).2 (hsyn_no_fin hs)
-        rw [hno] at hof; cases hof
+      · exact Or.inl (hsyn_fin_iss hs hof)
       · exact Or.inr (Bool.eq_false_iff.mpr hs)
   -- When `tx.seg.header.flags.fin = false`, `activeClose` and `ourFinSeq` and `row'.state` are all unchanged!
   by_cases hfin : tx.seg.header.flags.fin = true
@@ -947,7 +948,7 @@ theorem state_sync_after_emit {Bf Rn : Type}
       show row'.incarnation.state = _; rw [hfin_step, hfin]; rfl
     have hnss : row.state ≠ .SynSent := hfin_not_synSent hfin
     obtain ⟨_, _, _, _, _, hpfin_r, _, _, _⟩ := hrm0.rcv_sync hft hnss
-    have hpfin_st := hpeer_fin_iff hnss
+    have hpfin_st := hpeer_fin hfin
     rw [hst']
     cases hrs : row.state with
     | Closed | Listen => rw [hrs] at hft; cases hft
@@ -955,16 +956,17 @@ theorem state_sync_after_emit {Bf Rn : Type}
     | FinWait2 => exact absurd hrs (hfin_not_tw hfin).2
     | TimeWait => exact absurd hrs (hfin_not_tw hfin).1
     | SynReceived | Established =>
-      rw [hrs] at hpfin_st hst0
-      have hpn : (peerFinSeq inc.agreed inc.proto).isSome = false := hpfin_r.trans hpfin_st
+      rw [hrs] at hst0
+      have hpn : (peerFinSeq inc.agreed inc.proto).isSome = false :=
+        hpfin_r.trans (hpfin_st.1 (by rw [hrs]; simp))
       refine ⟨?_, ?_, ?_, ?_⟩
       · unfold timeWait; rw [hpfin_eq, hpn]; simp
       · unfold closing; rw [hpfin_eq, hpn]; simp
       · unfold lastAck; rw [hpfin_eq, hpn]; simp
       · rw [hofa_eq]; exact hst0.2.2.2
     | CloseWait =>
-      rw [hrs] at hpfin_st hst0
-      have hps : (peerFinSeq inc.agreed inc.proto).isSome = true := hpfin_r.trans hpfin_st
+      rw [hrs] at hst0
+      have hps : (peerFinSeq inc.agreed inc.proto).isSome = true := hpfin_r.trans (hpfin_st.2 hrs)
       have hofa_f : ourFinAcked inc.agreed inc.proto = false := hst0.2.2.2
       have hcl_f : closing inc.agreed inc.proto = false := hst0.2.1
       have hac_f : activeClose inc.agreed inc.proto = false := by
@@ -975,8 +977,9 @@ theorem state_sync_after_emit {Bf Rn : Type}
       · unfold lastAck; rw [hac_eq, hac_f, hof_some, hpfin_eq, hps]; rfl
       · rw [hofa_eq, hofa_f]
     | FinWait1 =>
-      rw [hrs] at hpfin_st hst0
-      have hpn : (peerFinSeq inc.agreed inc.proto).isSome = false := hpfin_r.trans hpfin_st
+      rw [hrs] at hst0
+      have hpn : (peerFinSeq inc.agreed inc.proto).isSome = false :=
+        hpfin_r.trans (hpfin_st.1 (by rw [hrs]; simp))
       refine ⟨?_, ?_, ?_, ?_⟩
       · unfold timeWait; rw [hpfin_eq, hpn]; simp
       · unfold closing; rw [hpfin_eq, hpn]; simp
@@ -993,11 +996,13 @@ theorem state_sync_after_emit {Bf Rn : Type}
       · unfold lastAck; rw [hac_eq, hac]; simp
       · rw [hofa_eq]; exact hst0.2.2.2
     | LastAck =>
-      rw [hrs] at hpfin_st hst0
-      have hps : (peerFinSeq inc.agreed inc.proto).isSome = true := hpfin_r.trans hpfin_st
+      rw [hrs] at hst0
       have hla : lastAck inc.agreed inc.proto = true := hst0.2.2.1
-      have hac_f : activeClose inc.agreed inc.proto = false := by
-        unfold lastAck at hla; simp only [Bool.and_eq_true, Bool.not_eq_true'] at hla; exact hla.1.1
+      have hla' := hla
+      unfold lastAck at hla'
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hla'
+      have hps : (peerFinSeq inc.agreed inc.proto).isSome = true := hla'.2
+      have hac_f : activeClose inc.agreed inc.proto = false := hla'.1.1
       refine ⟨?_, ?_, ?_, ?_⟩
       · unfold timeWait; rw [hac_eq, hac_f]; simp
       · unfold closing; rw [hac_eq, hac_f]; simp
@@ -1204,7 +1209,7 @@ theorem synMask_testBit (f : U8) :
 
 /-- **`RowMatchesInc.snd_sync` discharge** across `Layer.emit`:
 handles both subsequent sends (`row.send.iss.val < row.send.max.val`, unconditional) and the
-first SYN / SYN-ACK (`row.send.max.val = row.send.iss.val`, requiring `row.send.max_window = 0#u64`
+first SYN / SYN-ACK (`row.send.max.val = row.send.iss.val`, requiring native `max_window` = the peer SYN window, or 0 with none
 which `start_sending` and `accept_syn` both establish). -/
 theorem snd_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -1222,19 +1227,21 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     (hsyn : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
     (hfin : tx.seg.header.flags.fin = pl.flags.val.testBit 0)
     (hiss_le : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
-    (huna_next : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (_huna_next : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (huna_le : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
     (hmax_span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (hseq_ge : row.incarnation.send.una.val ≤ pl.seq.val ∨
-      pl.seq.val + 1 = row.incarnation.send.next.val)
+      pl.seq.val + 1 = row.incarnation.send.una.val)
     (hseq_le : pl.seq.val ≤ row.incarnation.send.max.val)
     (hmax_bound : row.incarnation.send.max.val < end1.val →
       end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (hfirst_syn : row.incarnation.send.max.val = row.incarnation.send.iss.val →
       row.incarnation.send.iss.val < row'.incarnation.send.max.val →
       tx.seg.isSyn = true ∧ pl.seq = row.incarnation.send.iss ∧
-      row.incarnation.send.max_window = 0#u64 ∧
-      (sndState inc.agreed inc.proto).maxWnd = 0 ∧ (sndState inc.agreed inc.proto).wnd = none) :
+      row.incarnation.send.max_window.val = (peerSyn inc.proto).elim 0 (fun r => peerWindow r.seg 0) ∧
+      (sndState inc.agreed inc.proto).maxWnd = 0 ∧ (sndState inc.agreed inc.proto).wnd = none ∧
+      WndUnsetSync row.send.wl1 row.recv.irs row.send.wl2 row.send.iss
+        (peerSyn inc.proto) (sndState inc.agreed inc.proto).wnd) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state → row'.send.iss.val < row'.send.max.val →
       let st := sndState inc2.agreed inc2.proto
@@ -1247,10 +1254,54 @@ theorem snd_sync_after_emit {Bf Rn : Type}
         ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
           wl1 = UInt32.ofNat row'.send.wl1.val ∧
           wl2 = UInt32.ofNat row'.send.wl2.val ∧
-          st.effWnd = row'.send.window.val) := by
+          st.effWnd = row'.send.window.val) ∧
+      (row'.state ≠ .TimeWait → WndUnsetSync row'.send.wl1 row'.recv.irs row'.send.wl2 row'.send.iss
+        (peerSyn inc2.proto) st.wnd) := by
   intro inc2 _ hlt'
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl
+  -- The wnd-none conjunct: a sent segment keeps the log's window and the peer's SYN, and
+  -- emitting keeps SND.WL1, SND.WL2, IRS and ISS (`SentCorePreserved`).
+  have h7 : row'.state ≠ .TimeWait →
+      WndUnsetSync row'.send.wl1 row'.recv.irs row'.send.wl2 row'.send.iss
+        (peerSyn inc2.proto) (sndState inc2.agreed inc2.proto).wnd := by
+    intro hntw ps hps hw
+    have hwk : (sndStep inc.agreed (sndState inc.agreed inc.proto) (inc.proto, .sent tx)).wnd =
+        (sndState inc.agreed inc.proto).wnd := by
+      unfold sndStep; dsimp only
+      split <;> (try split) <;> (try split) <;> rfl
+    rw [hproto2, hag2, TcpLayerTopTimersSendRfc.sndState_snoc_sent, hwk] at hw
+    rw [hproto2, TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)] at hps
+    have htw0 : row.state ≠ .TimeWait := by
+      intro h
+      apply hntw
+      have h' : row.incarnation.state = .TimeWait := h
+      rcases hcore.state_step with e | ⟨e1, _⟩ | ⟨e1, _⟩ | ⟨e1, _⟩
+      · exact e.trans h'
+      · rw [h'] at e1; cases e1
+      · rw [h'] at e1; cases e1
+      · rw [h'] at e1; cases e1
+    show row'.incarnation.send.wl1 = row'.incarnation.recv.irs ∧
+      UInt32.ofNat row'.incarnation.send.wl2.val =
+        initialWl2 ps (UInt32.ofNat row'.incarnation.send.iss.val) ∧
+      ps.seg.header.seq = UInt32.ofNat row'.incarnation.recv.irs.val
+    rw [hcore.send_wl1_eq, hcore.send_wl2_eq, hcore.recv_irs_eq, hcore.send_iss_eq]
+    by_cases hlt0 : row.incarnation.send.iss.val < row.incarnation.send.max.val
+    · exact (hrm0.snd_sync hft hlt0).2.2.2.2.2.2 htw0 ps hps hw
+    · have hmi : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
+      exact (hfirst_syn hmi (by rw [← hcore.send_iss_eq]; exact hlt')).2.2.2.2.2 ps hps hw
+  suffices H : let st := sndState inc2.agreed inc2.proto
+      st.iss = some (UInt32.ofNat row'.send.iss.val) ∧
+      st.una = UInt32.ofNat row'.send.una.val ∧
+      st.nxt = UInt32.ofNat row'.send.max.val ∧
+      st.synAcked = decide (row'.send.iss.val < row'.send.una.val) ∧
+      st.maxWnd = row'.send.max_window.val ∧
+      (row'.state ≠ .TimeWait →
+        ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
+          wl1 = UInt32.ofNat row'.send.wl1.val ∧
+          wl2 = UInt32.ofNat row'.send.wl2.val ∧
+          st.effWnd = row'.send.window.val) by
+    exact ⟨H.1, H.2.1, H.2.2.1, H.2.2.2.1, H.2.2.2.2.1, H.2.2.2.2.2, h7⟩
   dsimp only [conn.Conn.send] at hlt' ⊢
   rw [hproto2, hag2, TcpLayerTopTimersSendRfc.sndState_snoc_sent]
   have htw_iff : row'.state = .TimeWait ↔ row.state = .TimeWait := by
@@ -1311,7 +1362,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     rw [UInt32.toNat_add, UInt32.toNat_ofNat', UInt32.toNat_ofNat', UInt32.toNat_ofNat', ← Nat.add_mod]
     congr 1; omega
   by_cases hlt0 : row.incarnation.send.iss.val < row.incarnation.send.max.val
-  · obtain ⟨hiss0, huna0, hnxt0, hsa0, hmw0, hwnd0⟩ := hrm0.snd_sync hft hlt0
+  · obtain ⟨hiss0, huna0, hnxt0, hsa0, hmw0, hwnd0, -⟩ := hrm0.snd_sync hft hlt0
     dsimp only [conn.Conn.send] at hiss0 huna0 hnxt0
     unfold sndStep; dsimp only
     rw [hno_rst, Bool.false_or]
@@ -1373,7 +1424,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     have hmi : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
     have hlt'_row : row.incarnation.send.iss.val < row'.incarnation.send.max.val := by
       rw [← hcore.send_iss_eq]; exact hlt'
-    obtain ⟨hsyn_t, hseq_iss, hmw_zero, hmw_st0, hwnd_none⟩ := hfirst_syn hmi hlt'_row
+    obtain ⟨hsyn_t, hseq_iss, hmw_zero, hmw_st0, hwnd_none, -⟩ := hfirst_syn hmi hlt'_row
     have hns := hrm0.unsent_syn_no_syns hft hmi
     have hiss_none : (sndState inc.agreed inc.proto).iss = none ∧
         (sndState inc.agreed inc.proto).synAcked = false := by
@@ -1406,7 +1457,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
             · simp [hi, hns_t, hsa]
           | received r => unfold sndStep; dsimp only; simp [hi, hsa]
           | _ => exact ⟨hi, hsa⟩
-      exact hgen inc.proto hns
+      exact hgen inc.proto hns.1
     have hkf : keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false := by
       unfold keepAliveForm; simp [hiss_none.2]
     unfold sndStep; dsimp only
@@ -1414,8 +1465,11 @@ theorem snd_sync_after_emit {Bf Rn : Type}
     have huna_iss : row.incarnation.send.una.val = row.incarnation.send.iss.val := by omega
     have hmax_end : row'.incarnation.send.max.val = end1.val := by
       rw [hcur.max_val]; rw [hcur.max_val] at hlt'_row; omega
-    rw [hcore.send_iss_eq, hcore.send_una_eq, hcore.send_max_window_eq, hend_u32, hseq, hseq_iss, hmax_end, hmw_zero]
-    refine ⟨rfl, congrArg UInt32.ofNat huna_iss.symm, rfl, ?_, hmw_st0, fun _ _ _ _ h => by rw [hwnd_none] at h; cases h⟩
+    rw [hcore.send_iss_eq, hcore.send_una_eq, hcore.send_max_window_eq, hend_u32, hseq, hseq_iss, hmax_end]
+    -- (a''): our first SYN takes the peer SYN's window (0 with none) into MAX.SND.WND; the native
+    -- row already holds it (accept_syn, a3e0445d86)
+    refine ⟨rfl, congrArg UInt32.ofNat huna_iss.symm, rfl, ?_,
+      by rw [hmw_st0, Nat.zero_max]; exact hmw_zero.symm, fun _ _ _ _ h => by rw [hwnd_none] at h; cases h⟩
     rw [huna_iss]; simp [hiss_none.2]
 
 /-- **100% unconditional `RowMatchesInc.crossing_offers` discharge** across `Layer.emit`
@@ -2484,7 +2538,8 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
         (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row' ∧
         s.isEcnSetup = (match row'.ecn.enabled with | .On => true | .Off => false) ∧
         s.isNonEcnSetup = (match row'.ecn.enabled with | .Off => true | .On => false) ∧
-        s.header.window.toNat = min (lwB.view row'.recv_buffer.storage).length 65535 := by
+        s.header.window.toNat = min (lwB.view row'.recv_buffer.storage).length 65535 ∧
+        s.hasSackPermitted = true := by
   intro inc2 hss'
   have hss0 : row.state = .SynSent := by
     have h : row'.incarnation.state = .SynSent := hss'
@@ -2517,7 +2572,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
       have hack_f : b.plan.flags.val.testBit 4 = false := hno_ack_synSent hss0
       have hwf := write_wire_facts bR bM eR eM row b len out out' tx.seg ready hspan
         hno_urg hno_ece hno_cwr hwr hencs
-      obtain ⟨_, hws, _, hts, _, hece, hcwr, _⟩ := hwf
+      obtain ⟨_, hws, hsp, hts, _, hece, hcwr, _⟩ := hwf
       have hwin := TcpLayerTopTimersRowEmitInputs.emit_syn_window bR bM eR eM lwB row b len out out'
         tx.seg ready hspan hbuf hwr hencs hsyn_t hring (hempty hss0)
       have hst_off : row.incarnation.agreed.stamps = .Off := hstamps_off hss0
@@ -2527,7 +2582,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
       have hnsa : tx.seg.isSynAck = false := by
         unfold Segment.isSynAck; simp [htx_ack_f]
       rw [heq_shift, hoffer_eq, heq_en, heq_rb]
-      refine ⟨?_, ?_, ?_, ?_, hwin⟩
+      refine ⟨?_, ?_, ?_, ?_, hwin, ?_⟩
       · simpa [hsyn_t, hack_f] using hws
       · simpa [hsyn_t, hack_f, hst_off] using hts
       · unfold Segment.isEcnSetup Segment.isEcnSetupSyn Segment.isEcnSetupSynAck
@@ -2536,6 +2591,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
       · unfold Segment.isNonEcnSetup Segment.isEcnSetup Segment.isEcnSetupSyn Segment.isEcnSetupSynAck
         rw [hisSyn, hinit, hnsa, hece, hcwr, hsyn_t, hack_f]
         cases hen : row.incarnation.ecn.enabled <;> simp [hen]
+      · simpa [hsyn_t, hack_f] using hsp
 
 /-- **`RowMatchesInc.our_syns_ws` discharge** across non-crossing sends:
 - on any non-SYN send, `ourSyns` is unchanged;
@@ -3305,8 +3361,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
         row'.probes_unanswered.val ≤ row.probes_unanswered.val + 1 ∧
         (row.idle = .On → row.now.val ≤ row'.keep_alive_from.val)) ∧
       (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
-        row'.probes_unanswered = row.probes_unanswered ∧
-        row'.keep_alive_from = row.keep_alive_from))
+        row'.probes_unanswered = row.probes_unanswered))
     (hlast_heard_eq : row'.last_heard = row.last_heard)
     (hka_from_mono : row.idle = .On → row.keep_alive_from.val ≤ row'.keep_alive_from.val)
     (hadopted_eq : adoptedZero inc.agreed (inc.proto ++ [.sent tx]) = adoptedZero inc.agreed inc.proto)
@@ -3350,7 +3405,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
     | true =>
       have := (hka_step.1 hka).1; simp only [↓reduceIte]; omega
     | false =>
-      have := (hka_step.2 hka).1; simp only [Bool.false_eq_true, ↓reduceIte]; rw [this]; exact hpu0
+      have := hka_step.2 hka; simp only [Bool.false_eq_true, ↓reduceIte]; rw [this]; exact hpu0
   · intro hid'
     have hid0 : row.idle = .On := hidle_eq.symm.trans hid'
     obtain ⟨hlh0, hkf0, hlt0⟩ := hidle0 hid0
@@ -3364,7 +3419,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
       rw [ht_now]; exact (hka_step.1 hka).2 hid0
     | false =>
       simp only [hka, Bool.false_eq_true, ↓reduceIte] at ht0
-      rw [(hka_step.2 hka).2]; exact hlt0 t0 ht0
+      exact Nat.le_trans (hlt0 t0 ht0) (hka_from_mono hid0)
   · intro hntw'
     have hntw0 : row.state ≠ .TimeWait := fun h => hntw' (htw_iff.mpr h)
     rw [probesAnswered_snoc_sent _ _ _ hadopted_eq]
@@ -3499,7 +3554,7 @@ theorem karn_sync_after_emit {Bf Rn : Type}
     have hlt_iss : row.send.iss.val < row.send.max.val := by
       by_contra hle_i
       have hmi : row.send.max.val = row.send.iss.val := by omega
-      have hns := hrm0.unsent_syn_no_syns hft hmi
+      have hns := (hrm0.unsent_syn_no_syns hft hmi).1
       have hgen : ∀ (p : List Event), ourSyns p = [] →
           (sndState inc.agreed p).iss = none ∧ (sndState inc.agreed p).synAcked = false := by
         intro p hp; induction p using List.reverseRecOn with
@@ -4061,6 +4116,138 @@ theorem tx_tos_ect_iff {B E : Type}
       have h0 := hmod0 row.settings.tos
       exact ⟨fun h2 => by omega, fun ⟨_, hc⟩ => absurd hc hcond⟩
 
+/-- No segment is a window probe (`isProbe`, RFC 3168 §6.1.6) while the
+native send window is open: `isProbe` reads the effective window, which
+`snd_sync` ties to `send.window` once a window is adopted, and before that
+nothing is a probe. -/
+theorem isProbe_false_of_window_pos {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hiss_max : row.send.iss.val < row.send.max.val)
+    (hntw : row.state ≠ .TimeWait)
+    (hwin : 0 < row.send.window.val) (s : Segment) :
+    isProbe inc.agreed inc.proto s = false := by
+  obtain ⟨_, _, _, _, _, hwnd, -⟩ := hrm0.snd_sync hft hiss_max
+  unfold isProbe effectiveWindow
+  dsimp only
+  cases hwd : (sndState inc.agreed inc.proto).wnd with
+  | none => simp
+  | some w =>
+    obtain ⟨_, _, heff⟩ := hwnd hntw w.1 w.2.1 w.2.2 hwd
+    have hne : row.send.window.val ≠ 0 := by omega
+    simp [heff, hne]
+
+/-- The segment carries new data exactly when at least one octet extends the stream. -/
+theorem newData_iff_newOctets_pos (a : Agreed) (p : List Event) (s : Segment) :
+    newData a p s = true ↔ 0 < newOctets a p s := by
+  cases rst : s.header.flags.rst <;> cases ka : keepAliveForm (sndState a p) s <;>
+    simp [newData, newOctets, streamSend, rst, ka, List.any_eq_true,
+      List.length_pos_iff_exists_mem, List.mem_filter]
+
+/-- The native sender marks eligible text with ECT(0), independently of the
+Diffserv bits. It never emits ECT(1). -/
+theorem tx_tos_ect_zero_of_ect {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (seqNo text : U64) (flags tos : U8)
+    (run : conn.Conn.tx_tos iR iM eR eM row seqNo text flags = ok tos)
+    (ect : (tos.val % 4 == 2 || tos.val % 4 == 1) = true) :
+    tos.val % 4 = 2 := by
+  have low : (tos &&& 3#u8).val = tos.val % 4 := by
+    rw [UScalar.val_and, show (3#u8 : U8).val = 2 ^ 2 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+  have exactCode := TcpLayerSackEcn.tx_tos_ecn_rfc iR iM eR eM row seqNo text flags tos run
+  simp only [Bool.or_eq_true, beq_iff_eq] at ect
+  cases setting : row.incarnation.agreed.ecn with
+  | Off =>
+    have tosOff := exactCode.1 setting
+    have zero : (tos &&& 3#u8).val = 0 := by
+      rw [tosOff]
+      simp only [UScalar.val_and, Nat.and_assoc]
+      rw [show (252#u8 : U8).val &&& (3#u8 : U8).val = 0 by decide, Nat.and_zero]
+    omega
+  | On =>
+    obtain ⟨_, marked, unmarked⟩ := exactCode.2 setting
+    by_cases eligible : 0 < text.val ∧ (flags &&& (arrive.SYN ||| arrive.RST)) = 0#u8 ∧
+        row.incarnation.send.max.val ≤ seqNo.val ∧ 0 < row.incarnation.send.window.val
+    · have value := congrArg UScalar.val (marked.mpr eligible)
+      rw [low] at value
+      exact value
+    · have zero := congrArg UScalar.val (unmarked eligible)
+      rw [low] at zero
+      change tos.val % 4 = 0 at zero
+      omega
+
+/-- Once the SYN is acknowledged, the adopted effective window determines data probes. -/
+theorem isProbe_iff_zero_window_of_synAcked {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hft : HasFourTuple row.state) (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hissMax : row.send.iss.val < row.send.max.val)
+    (hissUna : row.send.iss.val < row.send.una.val) (hntw : row.state ≠ .TimeWait)
+    (s : Segment) (text : s.data ≠ []) :
+    isProbe inc.agreed inc.proto s = true ↔ row.send.window.val = 0 := by
+  obtain ⟨_, _, _, acked, _, window, -⟩ := hrm0.snd_sync hft hissMax
+  have synAcked : (sndState inc.agreed inc.proto).synAcked = true :=
+    acked.trans (decide_eq_true hissUna)
+  have someWindow := TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked
+    inc.agreed inc.proto synAcked
+  cases hw : (sndState inc.agreed inc.proto).wnd with
+  | none => simp [hw] at someWindow
+  | some w =>
+    obtain ⟨_, _, eff⟩ := window hntw w.1 w.2.1 w.2.2 hw
+    cases data : s.data with
+    | nil => exact (text data).elim
+    | cons byte bytes => simp [isProbe, effectiveWindow, hw, eff, data]
+
+/-- An emitted ECT codepoint identifies a new non-probe data send. -/
+theorem ect_clears_cwr {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row : conn.Conn B E} {plan : output.Plan} {tos : U8}
+    {a : Agreed} {p : List Event} {tx : Tx}
+    (run : conn.Conn.tx_tos bR bM eR eM row plan.seq plan.text plan.flags = ok tos)
+    (wireEct : tx.ect = (tos.val % 4 == 2 || tos.val % 4 == 1))
+    (synBit : tx.seg.header.flags.syn = plan.flags.val.testBit 1)
+    (newCount : newOctets a p tx.seg =
+      plan.seq.val + plan.text.val - max row.send.max.val plan.seq.val)
+    (probeZero : 0 < plan.text.val → row.send.max.val < plan.seq.val + plan.text.val →
+      (isProbe a p tx.seg = true ↔ row.send.window.val = 0)) :
+    tx.ect = true →
+      (!tx.seg.header.flags.syn && newData a p tx.seg && !isProbe a p tx.seg) = true := by
+  intro ect
+  rw [wireEct] at ect
+  have code := tx_tos_ect_zero_of_ect bR bM eR eM row plan.seq plan.text plan.flags tos run ect
+  obtain ⟨_, flags, text, start, window⟩ :=
+    (tx_tos_ect_iff bR bM eR eM row plan.seq plan.text plan.flags tos run).mp code
+  have noSyn : tx.seg.header.flags.syn = false := by
+    rw [synBit]
+    have bits := congrArg (fun value : U8 => value.val.testBit 1) flags
+    rw [UScalar.val_and, Nat.testBit_and] at bits
+    have mask : ((arrive.SYN ||| arrive.RST).val).testBit 1 = true := by
+      unfold arrive.SYN arrive.RST
+      decide
+    rw [mask, Bool.and_true] at bits
+    exact bits
+  have newData : newData a p tx.seg = true := by
+    rw [newData_iff_newOctets_pos, newCount, Nat.max_eq_right start]
+    omega
+  have noProbe : isProbe a p tx.seg = false := by
+    apply Bool.eq_false_iff.mpr
+    intro probes
+    have extendsStream : row.send.max.val < plan.seq.val + plan.text.val := by
+      change row.incarnation.send.max.val < _
+      omega
+    have zero := (probeZero text extendsStream).mp probes
+    change row.incarnation.send.window.val = 0 at zero
+    omega
+  simp [noSyn, newData, noProbe]
+
 /-- `RowMatchesInc.ecn_sync` across `Layer.emit`. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -4077,10 +4264,12 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       (!tx.seg.header.flags.syn && newData inc.agreed inc.proto tx.seg &&
         !isProbe inc.agreed inc.proto tx.seg) = true)
     (hacked_flight_le_sentNew : row.send.una.val < row.ecn.reduced_until.val →
+      0 < newOctets inc.agreed inc.proto tx.seg →
       ackedStreamOffset inc.agreed inc.proto + (row.ecn.reduced_until.val - row.send.una.val) ≤
         sentNew inc.agreed (entries inc.log))
     (hecn_setup_ecn : tx.seg.isEcnSetup = true →
-      ((peerSyns inc.proto).any (·.isEcnSetup) = true ∨ !(peerSyns inc.proto).any (·.isNonEcnSetup) = true) →
+      ((peerSyns inc.proto).any (·.isEcnSetup) = true ∨
+        (!(peerSyns inc.proto).any (·.isNonEcnSetup) = true ∧ (peerSyn inc.proto).isSome = true)) →
       row.agreed.ecn = .On)
     (hcwr_step :
       let clearCwr : Bool :=
@@ -4096,9 +4285,15 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       row.timers.retransmit.val ≤ row'.timers.retransmit.val)
     (hnew_octets : newOctets inc.agreed inc.proto tx.seg =
       pl.seq.val + pl.text.val - max row.send.max.val pl.seq.val)
-    (htext_max_eq : row'.send.max.val > row.send.max.val →
-      row'.ecn.reduced_until.val < row'.send.max.val ∨
-      newOctets inc.agreed inc.proto tx.seg = 0) :
+    (newTextSynSent : 0 < newOctets inc.agreed inc.proto tx.seg →
+      row.send.iss.val < row.send.max.val)
+    (hde_mono : (TcpLayerTier1.eceDataEnd row.send).val ≤
+      (TcpLayerTier1.eceDataEnd row'.send).val)
+    (hdata_end : newOctets inc.agreed inc.proto tx.seg = 0 ∨
+      pl.seq.val + pl.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val)
+    (hde_le : max (TcpLayerTier1.eceDataEnd row'.send).val (row'.send.iss.val + 1) ≤
+      max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) +
+        newOctets inc.agreed inc.proto tx.seg) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       (ectEver inc2.proto = true → row'.agreed.ecn = .On) ∧
@@ -4109,7 +4304,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       (row'.ecn.cwr_owed = true → ectEver inc2.proto = true →
         cwrPending inc2.agreed inc2.proto = true) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
-          row'.send.max.val ≤ row'.ecn.reduced_until.val) →
+          (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
         reducedThisWindow inc2.agreed (entries inc2.log) = true) ∧
       (row'.state ≠ .TimeWait →
         let tr := entries inc2.log
@@ -4123,21 +4318,23 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
           min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc2.agreed tr i)
             (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat)) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
-          row'.send.max.val ≤ row'.ecn.reduced_until.val) →
+          (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
         ∃ off, lastReductionOffset inc2.agreed (entries inc2.log) = some off ∧
           (row'.send.una.val < row'.ecn.reduced_until.val →
             sentNew inc2.agreed (entries inc2.log) ≤ off ∨
             ackedStreamOffset inc2.agreed inc2.proto +
               (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
-          (row'.send.max.val ≤ row'.ecn.reduced_until.val →
+          ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val →
             sentNew inc2.agreed (entries inc2.log) ≤ off)) ∧
-      row'.ecn.reduced_until.val ≤ row'.send.max.val := by
+      row'.ecn.reduced_until.val ≤ TcpLayerTier1.ecnReductionCeiling row'.send ∧
+      MarkerCovers (row'.agreed.ecn = .On ∨ row'.state = .SynSent) inc2.agreed (entries inc2.log)
+        (TcpLayerTier1.eceDataEnd row'.send).val row'.send.iss.val row'.ecn.reduced_until.val := by
   intro inc2 _
   have hent2 : entries inc2.log = entries inc.log ++ [.sent tx more] := by
     rw [appendOwn_entries]; rfl
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl
-  obtain ⟨hect0, hmm0, hreq0, hece0, hcwr1, hcwr2, hrtw0, hrec0, hoff0, hru_le0⟩ :=
+  obtain ⟨hect0, hmm0, hreq0, hece0, hcwr1, hcwr2, hrtw0, hrec0, hoff0, hru_le0, hcov0⟩ :=
     hrm0.ecn_sync hft
   have hecn_eq : row'.agreed.ecn = row.agreed.ecn := by
     show row'.incarnation.agreed.ecn = row.incarnation.agreed.ecn; rw [hcore.agreed_eq]
@@ -4206,7 +4403,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       Bool.or_false]
     rintro ⟨hsetup | htx_setup, hpeer⟩ hpeer_seen
     · exact hreq0 (by unfold ecnRequired; simp [hsetup, hpeer]) hpeer_seen
-    · exact hecn_setup_ecn htx_setup (Or.inr (by simp [hpeer]))
+    · exact hecn_setup_ecn htx_setup (Or.inr ⟨by simp [hpeer], hpeer_seen⟩)
   have h4 : eceOn (inc.proto ++ [.sent tx]) = true ↔ row.ecn.ece_owed = true := by
     rw [TcpLayerTopTimersSendRfc.eceOn_snoc_sent]; exact hece0
   have h5 : cwrPending inc.agreed (inc.proto ++ [.sent tx]) = true → row'.ecn.cwr_owed = true := by
@@ -4236,42 +4433,43 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       · have := hect_clear_cwr htx_ect
         rw [this] at hcl; cases hcl
   have h10 : (row.send.una.val < row.ecn.reduced_until.val ∨
-        row'.send.max.val ≤ row.ecn.reduced_until.val) →
+        (TcpLayerTier1.eceDataEnd row'.send).val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log ++ [.sent tx more]) = some off ∧
         (row.send.una.val < row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log ++ [.sent tx more]) ≤ off ∨
           ackedStreamOffset inc.agreed (inc.proto ++ [.sent tx]) +
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
-        (row'.send.max.val ≤ row.ecn.reduced_until.val →
+        ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log ++ [.sent tx more]) ≤ off) := by
     intro hdisj
     have hdisj0 : row.send.una.val < row.ecn.reduced_until.val ∨
-        row.send.max.val ≤ row.ecn.reduced_until.val := by
-      rcases hdisj with h | h; exact Or.inl h; exact Or.inr (by omega)
+        (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val :=
+      hdisj.imp id (fun h => Nat.le_trans hde_mono h)
     obtain ⟨off, hoff, h_u, h_m⟩ := hoff0 hdisj0
     refine ⟨off, by rw [hlro_eq]; exact hoff, fun hlt_u => ?_, fun hle_m => ?_⟩
     · rw [hack_off_eq, hsn_eq]
       rcases h_u hlt_u with hsn | ha
-      · have := hacked_flight_le_sentNew hlt_u
-        exact Or.inr (by omega)
+      · rcases Nat.eq_zero_or_pos (newOctets inc.agreed inc.proto tx.seg) with empty | positive
+        · exact Or.inl (by omega)
+        · have := hacked_flight_le_sentNew hlt_u positive
+          exact Or.inr (by omega)
       · exact Or.inr ha
     · rw [hsn_eq]
       have hno_new : newOctets inc.agreed inc.proto tx.seg = 0 := by
-        by_cases hgrow : row.send.max.val < row'.send.max.val
-        · rcases htext_max_eq hgrow with hlt | h0
-          · rw [hru_eq] at hlt
-            omega
-          · exact h0
-        · rw [hnew_octets]
-          have hle_end : pl.seq.val + pl.text.val ≤ row'.send.max.val := by
-            show pl.seq.val + pl.text.val ≤ row'.incarnation.send.max.val
-            rw [hcur.max_val, hcur.end_val]; omega
-          dsimp only [conn.Conn.send] at hgrow hle_end ⊢; omega
-      have hle_m0 : row.send.max.val ≤ row.ecn.reduced_until.val := by omega
-      have := h_m hle_m0
+        rcases hdata_end with h0 | hle
+        · exact h0
+        · by_contra nonzero
+          have sent := newTextSynSent (Nat.pos_of_ne_zero nonzero)
+          have marker : row.ecn.reduced_until.val ≤ row.send.max.val := by
+            simpa only [TcpLayerTier1.ecnReductionCeiling_eq_max sent] using hru_le0
+          have hmax_le : row.send.max.val ≤ max row.send.max.val pl.seq.val := Nat.le_max_left _ _
+          apply nonzero
+          rw [hnew_octets]
+          exact Nat.sub_eq_zero_of_le (hle.trans (hle_m.trans (marker.trans hmax_le)))
+      have := h_m (Nat.le_trans hde_mono hle_m)
       omega
   have h7 : (row.send.una.val < row.ecn.reduced_until.val ∨
-        row'.send.max.val ≤ row.ecn.reduced_until.val) →
+        (TcpLayerTier1.eceDataEnd row'.send).val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log ++ [.sent tx more]) = true := by
     intro hdisj
     obtain ⟨off, hoff, h_u, h_m⟩ := h10 hdisj
@@ -4288,7 +4486,28 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         have hpos : 0 < row.ecn.reduced_until.val - row.send.una.val := by omega
         omega
     · exact Or.inr (h_m hle_m)
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, h10, Nat.le_trans hru_le0 hmax_mono⟩
+  -- The send keeps the last reduction and `reduced_until`; the data end, from
+  -- ISS + 1, moves by at most the new data sent.
+  have h11 : MarkerCovers (row.agreed.ecn = .On ∨ row'.state = .SynSent) inc.agreed
+      (entries inc.log ++ [.sent tx more]) (TcpLayerTier1.eceDataEnd row'.send).val
+      row'.send.iss.val row.ecn.reduced_until.val := by
+    intro g off hoff
+    rw [hlro_eq] at hoff
+    have hG : row.agreed.ecn = .On ∨ row.state = .SynSent := by
+      refine g.imp id (fun h => ?_)
+      rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+      · exact e.symm.trans h
+      · change row'.incarnation.state = .SynSent at h; rw [e] at h; cases h
+      · change row'.incarnation.state = .SynSent at h; rw [e] at h; cases h
+      · change row'.incarnation.state = .SynSent at h; rw [e] at h; cases h
+    have hc := hcov0 hG off hoff
+    have hd := hde_le
+    rw [hsn_eq]
+    generalize max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) = X at hc hd
+    generalize max (TcpLayerTier1.eceDataEnd row'.send).val (row'.send.iss.val + 1) = X' at hd ⊢
+    omega
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, h10,
+    hru_le0.trans (TcpLayerTier1.ecnReductionCeiling_mono hcore.send_iss_eq.symm hmax_mono), h11⟩
   · intro hntw'
     dsimp only
     intro i x m hget hact hece hmm hrtw c hcong hcwnd hno_exp
@@ -5009,16 +5228,24 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
     (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
+    (hrecv_fin_state : TcpLayerTopRowReads.RecvFinState row')
+    (hfin_past_iss : TcpLayerTopRowReads.FinPastIss row')
+    (hfast_una_le : TcpLayerTopRowReads.FastUnaLe row')
+    (hcwnd_le : TcpLayerTopRowReads.CwndLeLargest row')
+    (hfast_recover_lt_ru : TcpLayerTopRowReads.FastRecoverLtRu row')
+    (hiss_guard : TcpLayerTopRowReads.IssGuard row')
+    (hsst : TcpLayerTopRowReads.SynSentTimeoutCwnd row')
+    (hmss_pos : TcpLayerTopRowReads.MssPos row')
     (hrst : tx.seg.header.flags.rst = false)
-    (hseat : TcpLayerTopRowReads.SeatReads row')
+    (hseat : TcpLayerTopRowReads.SeatReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         row'.congestion.cwnd = row.congestion.cwnd)
-    -- a FIN-WAIT-1 row whose SYN is unacknowledged sends with its congestion state kept, a
+    -- a FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged sends with its congestion state kept, a
     -- SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by sending no SYN
-    (hfw1_keep : row'.state = .FinWait1 → row'.send.una = row'.send.iss →
-      row.state = .FinWait1 ∧ row.send.una = row.send.iss ∧
+    (hfw1_keep : (row'.state = .FinWait1 ∨ row'.state = .Closing) → row'.send.una = row'.send.iss →
+      (row.state = .FinWait1 ∨ row.state = .Closing) ∧ row.send.una = row.send.iss ∧
         row'.congestion = row.congestion ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         tx.seg.isInitialSyn = false ∧
@@ -5208,6 +5435,34 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           (hrr0.synack_head (hfour_back four) (htw_back ntw))
       shift_off := hshift_off
       closing_no_text := hclosing_no_text
+      recv_fin_state := hrecv_fin_state
+      fin_past_iss := hfin_past_iss
+      fast_una_le := hfast_una_le
+      cwnd_le_largest := hcwnd_le
+      fast_recover_lt_ru := hfast_recover_lt_ru
+      iss_guard := hiss_guard
+      syn_sent_timeout := hsst
+      mss_pos := hmss_pos
+      isn_due_passive := fun hsr' hmax' hdue' => by
+        -- Sending keeps ISS, the ISS choice and how the row was opened; SND.MAX only grows,
+        -- so a SYN-RECEIVED row at SND.MAX = ISS after the send was there before it.
+        have hsr0 := hst_synRecv hsr'
+        have hm' := hcur.max_val
+        have hi' := congrArg UScalar.val hcore.send_iss_eq
+        have h0 : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := hiss_le_max
+        have h1 := congrArg UScalar.val hmax'
+        change row'.incarnation.send.max.val = row'.incarnation.send.iss.val at h1
+        have hmi : row.send.max = row.send.iss := by
+          apply UScalar.eq_of_val_eq
+          change row.incarnation.send.max.val = row.incarnation.send.iss.val
+          omega
+        have hdue0 : row.isn = .Due := by
+          change row'.incarnation.isn = .Due at hdue'
+          change row.incarnation.isn = .Due
+          rw [← hcore.isn_eq]; exact hdue'
+        have hop : row'.opened = row.opened := hcore.opened_eq
+        rw [hop, hreopen_from_tw_sr hsr']
+        exact hrr0.isn_due_passive hsr0 hmi hdue0
       synack_ack := fun st _ hm => by
         have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
         have ntw' : row'.state ≠ .TimeWait := by
@@ -5336,6 +5591,7 @@ end OwedCongSendRulesAndRowReads
 #print axioms retrans_sync_after_emit
 #print axioms retrans_timer_ge_lastSend_after_emit
 #print axioms tx_tos_ect_iff
+#print axioms isProbe_false_of_window_pos
 #print axioms ecn_sync_after_emit
 #print axioms owed_sync_after_emit
 #print axioms cong_sync_preserved_after_emit

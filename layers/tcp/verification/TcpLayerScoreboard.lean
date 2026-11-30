@@ -382,10 +382,10 @@ private def bytes (l : Board) : Nat := (l.map fun r => r.2 - r.1).sum
 highest dropped range. The byte threshold uses every stored range. -/
 def isLostKept (b : Board) (dropped smss s : Nat) : Bool :=
   decide (dupThresh ≤ runsAbove (b.filter (fun r => dropped ≤ r.1)) s) ||
-    decide ((dupThresh - 1) * smss < octetsAbove b s)
+    (decide (0 < smss) && decide ((dupThresh - 1) * smss < octetsAbove b s))
 
 @[reducible] private def crit (dropped smss : Nat) (l : Board) : Prop :=
-  3 ≤ (l.filter (fun r => dropped ≤ r.1)).length ∨ 2 * smss < bytes l
+  3 ≤ (l.filter (fun r => dropped ≤ r.1)).length ∨ (0 < smss ∧ 2 * smss < bytes l)
 
 theorem isLostKept_zero (b : Board) (smss s : Nat) :
     isLostKept b 0 smss s = isLost b smss s := by
@@ -395,7 +395,7 @@ theorem isLostKept_zero (b : Board) (smss s : Nat) :
 unfiltered board. -/
 theorem isLostKept_sound {b : Board} {dropped smss s : Nat}
     (h : isLostKept b dropped smss s = true) : isLost b smss s = true := by
-  simp only [isLostKept, isLost, Bool.or_eq_true, decide_eq_true_eq] at h ⊢
+  simp only [isLostKept, isLost, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
   refine h.imp_left fun enough => enough.trans ?_
   unfold runsAbove
   have same :
@@ -657,19 +657,22 @@ private theorem lost_edge_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (le
         have hi3v : i3.val = 2 * mss.val := mul_ok 2#u64 mss i3 hi3
         split at h
         · rename_i hgt2
-          have hgt2' : i3.val < ab1.val := hgt2
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hgt2
+          have hpos' : 0 < mss.val := hgt2.1
+          have hgt2' : i3.val < ab1.val := hgt2.2
           have he := ok_inj h
           subst he
-          refine Or.inl ⟨i1.val, hib, hb1.symm, Or.inr ?_, ?_⟩
+          refine Or.inl ⟨i1.val, hib, hb1.symm, Or.inr ⟨hpos', ?_⟩, ?_⟩
           · rw [hbd]; omega
           · rw [hii]; exact hnc
         · rename_i hle2
-          have hle2' : ¬ (i3.val < ab1.val) := hle2
+          simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at hle2
           refine ih ab1 ar1 i1 (by omega) (by omega) (fun _ => hbl') (by rw [hbd]; omega)
             har1v ?_ h
-          rintro (h3 | h2)
+          rintro (h3 | ⟨hpos', h2⟩)
           · exact hlt3' (har1v.symm ▸ h3)
-          · rw [hbd] at h2; omega
+          · have hle2' : ¬ (i3.val < ab1.val) := hle2 hpos'
+            rw [hbd] at h2; omega
     · rename_i hng
       have hi0 : i.val = 0 := by
         have : ¬ (0 < i.val) := hng
@@ -739,22 +742,24 @@ theorem lost_edge_implies_lostKept (rows : Slice assemble.Run) (len : Usize) (ms
     unfold isLostKept runsAbove octetsAbove dupThresh
     conv_lhs => rw [← List.take_append_drop k b]
     simp only [List.filter_append, keptSuffix, List.length_append, List.map_append,
-      bytesSuffix, List.sum_append_nat, Bool.or_eq_true, decide_eq_true_eq]
-    rcases evidence with runs | octets
+      bytesSuffix, List.sum_append_nat, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    rcases evidence with runs | ⟨pos, octets⟩
     · have kept : 3 ≤ ((b.drop k).filter (fun r => dropped.val ≤ r.1)).length := runs
       exact Or.inl (kept.trans (Nat.le_add_left _ _))
     · change 2 * mss.val < ((b.drop k).map fun r => r.2 - r.1).sum at octets
-      exact Or.inr (by omega)
+      exact Or.inr ⟨pos, by omega⟩
   · omega
 
 /-- A positive native edge is the start of a run of the board from which the
-runs starting at or past the dropped marker number three, or the runs hold
-more than two segments of `mss` octets (the suffix the scan stopped on). -/
+runs starting at or past the dropped marker number three, or, with a positive
+`mss`, the runs hold more than two segments of `mss` octets (the suffix the
+scan stopped on). -/
 theorem lost_edge_suffix (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
     (h : assemble.lost_edge rows len mss dropped = ok e) (pos : 0 < e.val) :
     ∃ k, ∃ hk : k < (board⟦rows, len⟧).length, e.val = (board⟦rows, len⟧)[k].1 ∧
       (3 ≤ (((board⟦rows, len⟧).drop k).filter (fun r => decide (dropped.val ≤ r.1))).length ∨
-        2 * mss.val < (((board⟦rows, len⟧).drop k).map fun r => r.2 - r.1).sum) := by
+        (0 < mss.val ∧
+          2 * mss.val < (((board⟦rows, len⟧).drop k).map fun r => r.2 - r.1).sum)) := by
   rcases lost_edge_scan rows len mss dropped e h with ⟨k, hk, edge, evidence, -⟩ | ⟨edge, -⟩
   · exact ⟨k, hk, edge, evidence⟩
   · omega
@@ -1240,8 +1245,8 @@ private theorem le_highest {b : Board} {r : Nat × Nat} (hr : r ∈ b) : r.2 ≤
 private theorem lost_above {b : Board} {smss s : Nat} (h : isLost b smss s = true) :
     ∃ r ∈ b, s + 1 < r.2 := by
   unfold isLost dupThresh at h
-  simp only [Bool.or_eq_true, decide_eq_true_eq] at h
-  rcases h with h | h
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  rcases h with h | ⟨-, h⟩
   · unfold runsAbove at h
     obtain ⟨r, hr⟩ := List.exists_mem_of_length_pos
       (l := b.filter fun r => decide (max r.1 (s + 1) < r.2)) (by omega)

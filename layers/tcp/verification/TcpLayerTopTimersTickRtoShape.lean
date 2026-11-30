@@ -63,15 +63,16 @@ def RtoR1Due {B E : Type} (row : conn.Conn B E) (_now : U64) : Prop :=
 
 /-- An expiry clears ECN pacing and leaves the received ECE signal intact.
 Outside zero-window probing, an ECN connection owes CWR, and its reduction
-window runs to SND.MAX (RFC 3168 section 6.1.2); otherwise `reduced_until`
-is kept. -/
+window runs to SND.MAX (RFC 3168 section 6.1.2). Every expiry, a
+zero-window probe's included, sets `reduced_until` to SND.MAX
+(layers/tcp/src/output.rs:1751). -/
 def EcnBackoff {B E : Type} (row row' : conn.Conn B E) : Prop :=
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   row'.ecn.ece_owed = row.ecn.ece_owed ∧ row'.ecn.timer_hold = false ∧
     row'.ecn.cwr_owed =
       (if zwp then row.ecn.cwr_owed else
         match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true) ∧
-    (row'.ecn.reduced_until = row.ecn.reduced_until ∨ row'.ecn.reduced_until = row.send.max)
+    row'.ecn.reduced_until = row.send.max
 
 /-- The congestion state after the timer expires. A zero-window probe
 keeps the window sizes and an ordinary timeout applies the loss rule. -/
@@ -98,6 +99,30 @@ theorem CongestionBackoff.not_fast {B E : Type} {row : conn.Conn B E}
   split at hr
   · exact nomatch hr
   · exact nomatch hr
+
+/-- A timeout keeps cwnd and ssthresh within the largest window, 65535 * 2^14
+octets: cwnd becomes one SMSS (or stays when probing a zero window) and
+ssthresh stays or becomes the loss threshold of a flight of at most
+1073741826 octets (RFC 5681 section 3.1 equation (4), RFC 9438 section 4.6). -/
+theorem CongestionBackoff.le_largest {B E : Type} {row : conn.Conn B E}
+    {after : congestion.Congestion} (h : CongestionBackoff row after)
+    (hcw : row.congestion.cwnd.val ≤ 1073725440) (hss : row.congestion.ssthresh.val ≤ 1073725440)
+    (hmss : row.congestion.mss.val ≤ 65535)
+    (hfl : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    after.cwnd.val ≤ 1073725440 ∧ after.ssthresh.val ≤ 1073725440 := by
+  dsimp only [CongestionBackoff] at h
+  obtain ⟨hm, -, -, -, -, hz, hnz⟩ := h
+  cases hzwp : (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64))
+  · obtain ⟨hc, hs⟩ := hnz hzwp
+    refine ⟨by rw [hc]; omega, ?_⟩
+    rw [hs]
+    split
+    · exact hss
+    · cases row.settings.algorithm <;>
+        simp only [lossThresholdFor, lossThreshold, ↓reduceIte, Bool.false_eq_true] <;> omega
+  · obtain ⟨hc, hs⟩ := hz hzwp
+    rw [hc, hs]
+    exact ⟨hcw, hss⟩
 
 /-- A timeout with our SYN unacknowledged (SND.UNA = ISS, so no zero-window
 probe) leaves a window of one SMSS (RFC 5681 section 3.1, RFC 6298 section
@@ -129,14 +154,14 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
         ∃ flight : U64, flight.val = row.send.max.val - row.send.una.val ∧
           congestion.cubic_timeout row.congestion row.cc.cubic flight row.send.max
             (row.send.una < row.send_cold.timer_resent_end) = ok (after, cubicAfter))) :
-    CongestionBackoff row after := by
+    CongestionBackoff row after ∧ after.repair = row.congestion.repair := by
   unfold CongestionBackoff
   dsimp only at zero openWindow ⊢
   set zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   cases window : zwp with
   | true =>
     obtain ⟨fields, recover⟩ := zero window
-    refine ⟨?_, ?_, recover, ?_, ?_, ?_, fun impossible => by cases impossible⟩
+    refine ⟨⟨?_, ?_, recover, ?_, ?_, ?_, fun impossible => by cases impossible⟩, by rw [fields]⟩
     · rw [fields]
     · rw [fields]
     · change after.recovery = .None
@@ -150,12 +175,12 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
     cases algorithm : row.settings.algorithm with
     | Reno =>
       obtain ⟨flight, size, run⟩ := reno algorithm
-      obtain ⟨next, actual, cwnd, smss, dup, state, recover, threshold, round, _⟩ :=
+      obtain ⟨next, actual, cwnd, smss, dup, state, recover, threshold, ⟨round, repair⟩⟩ :=
         TcpLayerTopTimersTickRto.congestion_timeout_spec row.congestion flight row.send.max
           (row.send.una < row.send_cold.timer_resent_end) mss
       have eq : after = next := ok_inj (run.symm.trans actual)
       subst after
-      refine ⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩
+      refine ⟨⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩, repair⟩
       · change next.recovery = .Timeout
         exact state
       · intro impossible
@@ -163,12 +188,12 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
       · simpa [size, lossThresholdFor, lossThreshold] using threshold
     | Cubic =>
       obtain ⟨flight, size, run⟩ := cubic algorithm
-      obtain ⟨next, nextCubic, actual, cwnd, smss, dup, state, recover, threshold, round, _⟩ :=
+      obtain ⟨next, nextCubic, actual, cwnd, smss, dup, state, recover, threshold, ⟨round, repair⟩⟩ :=
         TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec row.congestion row.cc.cubic flight
           row.send.max (row.send.una < row.send_cold.timer_resent_end) mss
       have eq : after = next := (Prod.mk.inj (ok_inj (run.symm.trans actual))).1
       subst after
-      refine ⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩
+      refine ⟨⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩, repair⟩
       · change next.recovery = .Timeout
         exact state
       · intro impossible
@@ -221,9 +246,14 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   reopen_eq : after.reopen = row.reopen
   keep_alive_from_le : after.keep_alive_from.val ≤ now.val
   ts_offset_eq : after.send_cold.ts_offset = row.send_cold.ts_offset
-  resend_none : after.resend = .No
+  resend_none : after.resend = .No ∨ (after.resend = .First ∧ after.congestion.recovery = .None)
   counted_expiry : after.retrans.retransmissions = rtoExpiryCount row
   handoff_eq : after.retrans.first_handoff = row.retrans.first_handoff
+  isn_eq : after.isn = row.isn
+  cubic_probe : after.cc.cubic.epoch_active = true →
+    (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
+    after.cc.cubic = row.cc.cubic ∧
+      (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = true
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -240,7 +270,7 @@ def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
 /-- The parts a retransmission backoff can change, including its idle and
 delayed ACK work. The row clock can advance under `Part.Same`. -/
 def backoffChangedParts : List Part :=
-  [.keepAliveFrom, .ecnState, .retransState, .congestion, .sendColdLoss,
+  [.keepAliveFrom, .ecnState, .retransState, .congestion, .cubic, .sendColdLoss,
     .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck]
 
 /-- The fields `idle_due` keeps beyond `idleKept_fields`. -/
@@ -256,6 +286,13 @@ theorem idleKept_more {B E : Type} {row row' : conn.Conn B E} {now : U64}
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `idle_due` keeps the ISN state. -/
+theorem idleKept_isn {B E : Type} {row row' : conn.Conn B E} {now : U64}
+    (h : IdleKept row row' now) : row'.isn = row.isn := by
+  rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+  · rfl
+  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 /-- `RtoR2Hit` reads only fields `idle_due` keeps. -/
 theorem rtoR2Hit_idleKept {B E : Type} {row row' : conn.Conn B E} {now : U64}
@@ -322,7 +359,7 @@ theorem tick_rto_shape_with_estimate
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
       (if (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val) ∧
           (r2.send_buffer.len.val - (r2.send.next.val - r2.send.una.val) = 0 ∨
-           r2.send.next ≠ r2.send.una ∨
+           r2.send.max ≠ r2.send.una ∨
            r2.state = .SynSent ∨ r2.state = .SynReceived)
        then pt' = seq.FAR
        else pt' = r2.timers.persist) ∧
@@ -430,12 +467,12 @@ theorem tick_rto_shape_with_estimate
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨cg, cb, _, mask, cwr, red, lossStart, lossEnd, _, persist, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
-    lossWindow, zeroWindow, openWindow, persistValue, afterRto, coldSound⟩ :=
+  obtain ⟨cg, cb, _, mask, cwr, red, lossStart, lossEnd, _, resendAfter, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
+    lossWindow, zeroWindow, openWindow, resendValue, afterRto, coldSound⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   have ecnSame : rowI.agreed = row.agreed := (idleKept_more hk).2.1
-  have cwndAfter : CongestionBackoff row cg := by
+  obtain ⟨cwndAfter, repairAfter⟩ : CongestionBackoff row cg ∧ cg.repair = rowI.congestion.repair := by
     have values := congestion_backoff_values rowI cg cb (by rw [f19]; exact a26.1)
       (fun zwp => ⟨(zeroWindow zwp).1, (zeroWindow zwp).2.1⟩)
       (fun zwp =>
@@ -446,7 +483,33 @@ theorem tick_rto_shape_with_estimate
           obtain ⟨flight, _, size, run⟩ := (openWindow zwp).2.2.2 algo
           exact ⟨flight, size, run⟩⟩)
     unfold CongestionBackoff at values ⊢
-    simpa only [f10, f19, settings, (idleKept_more hk).2.2.2.1] using values
+    refine ⟨?_, values.2⟩
+    simpa only [f10, f19, settings, (idleKept_more hk).2.2.2.1] using values.1
+  have cubicProbe : cb.epoch_active = true →
+      (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
+      cb = row.cc.cubic ∧ zwp = true := by
+    intro active known
+    have oldCc : rowI.cc.cubic = row.cc.cubic := congrArg (·.cubic) (idleKept_more hk).2.2.1
+    cases probe : zwp
+    · have openRun := openWindow (by simpa only [f10, zwp] using probe)
+      cases algorithm : row.settings.algorithm
+      · obtain ⟨_, _, _, _, cc⟩ := openRun.2.2.1
+          (show rowI.settings.algorithm = .Reno by rw [settings, algorithm])
+        rw [cc, oldCc] at active
+        have impossible : row.settings.algorithm = .Cubic := known active
+        rw [algorithm] at impossible
+        cases impossible
+      · obtain ⟨_, _, _, run⟩ := openRun.2.2.2
+          (show rowI.settings.algorithm = .Cubic by rw [settings, algorithm])
+        unfold congestion.cubic_timeout at run
+        obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+        have cc := (Prod.mk.inj (ok_inj run)).2
+        rw [← cc] at active
+        cases active
+    · exact ⟨((zeroWindow (by simpa only [f10, zwp] using probe)).2.2.1).trans oldCc, rfl⟩
   have congestionWf : CongestionWf cg cb := by
     obtain ⟨mss, _, recover, _⟩ := cwndAfter
     refine ⟨by rw [mss]; exact a26.1, ?_, ?_⟩ <;> rw [recover] <;> omega
@@ -471,8 +534,7 @@ theorem tick_rto_shape_with_estimate
     | true =>
       have actual := zeroWindow (by simpa only [f10, zwp] using hzwp)
       exact actual.2.2.2.1.trans (congrArg (·.cwr_owed) f12)
-  have redAfter : red = row.ecn.reduced_until ∨ red = row.send.max := by
-    refine Or.inr ?_
+  have redAfter : red = row.send.max := by
     cases hzwp : zwp with
     | false =>
       have actual := openWindow (by simpa only [f10, zwp] using hzwp)
@@ -499,10 +561,16 @@ theorem tick_rto_shape_with_estimate
     split at hpers_s
     · exact Or.inl hpers_s
     · exact Or.inr hpers_s
-  have persistCases : persist = now ∨ persist = row.timers.persist := by
-    split at persistValue
-    · exact Or.inl persistValue
-    · exact Or.inr (persistValue.trans f17)
+  have resendCases : resendAfter = .No ∨ (resendAfter = .First ∧ cg.recovery = .None) := by
+    rw [resendValue]
+    split
+    · rename_i cond
+      refine Or.inr ⟨rfl, ?_⟩
+      have hz : (!(decide (rowI.send.una = rowI.send.iss)) && (rowI.send.window == 0#u64)) = true := by
+        rw [Bool.and_eq_true]
+        exact ⟨cond.2.1, by simp [cond.1]⟩
+      rw [(zeroWindow hz).1]
+    · exact Or.inl rfl
   have sacked : ({ rowI.sacked with len := 0#usize, dropped := 0#u64 } : assemble.Runs Rn) =
       { row.sacked with len := 0#usize, dropped := 0#u64 } := by
     rw [(idleKept_more hk).2.2.2.2.1]
@@ -523,6 +591,9 @@ theorem tick_rto_shape_with_estimate
     rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨idleDelay, idleChallenge, idleTxBase, idleTxMax⟩ := idle_preserves_slot_constants hk
   have reopenEq : rowI.reopen = row.reopen := (idleKept_more hk).2.2.2.2.2.2.2.2.1
+  have idleIsn : rowI.isn = row.isn := by
+    have kept := idleKept_isn hk
+    exact kept
   have closeKept : (TcpLayerTopTimersTickReturnRows.r1Reports rowI).close = row.reports.close := by
     unfold TcpLayerTopTimersTickReturnRows.r1Reports
     cases r1 : rowI.retrans.r1_advised <;> cases enabled : rowI.settings.reports <;>
@@ -598,9 +669,9 @@ theorem tick_rto_shape_with_estimate
       · refine ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
-          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
-          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
-          congrArg (·.first_handoff) f7⟩
+          Or.inl (tailPersist.elim id id), ?_, timeWait, f21,
+          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -609,8 +680,11 @@ theorem tick_rto_shape_with_estimate
         · simpa only [hrow1, rtoEq, afterRto] using wakeEq
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
-      cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer] <;>
-        exact False.elim (outside (by decide))
+      cases part
+      case repair => exact repairAfter
+      all_goals first
+        | exact False.elim (outside (by decide))
+        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
     · have oldAdvice : ¬ RtoR1Due row now := fun old => advice (sameAdvice.mpr old)
       unfold RtoR1Due at advice
       dsimp only at advice
@@ -634,14 +708,18 @@ theorem tick_rto_shape_with_estimate
           by rw [afterRto] at coldSound; exact coldSound, fun impossible => (oldAdvice impossible).elim,
           fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) f7⟩,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
-          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)),
+          Or.inl (tailPersist.elim id id),
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
-          idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount,
-          congrArg (·.first_handoff) f7⟩
+          idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
-      cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer] <;> exact False.elim (outside (by decide))
+      cases part
+      case repair => exact repairAfter
+      all_goals first
+        | exact False.elim (outside (by decide))
+        | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
   obtain ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed,
     ackCause, next, aliveAfter, ecn, cwnd, loss, host, ready, ackHandled, frame⟩ := after
   exact ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed, ackCause, next,
@@ -673,7 +751,7 @@ theorem tick_rto_shape
        else a' = r2.ack_owed ∧ at' = r2.timers.ack) ∧
       (if (r2.timers.persist.val ≤ now.val ∧ r2.timers.persist.val < seq.FAR.val) ∧
           (r2.send_buffer.len.val - (r2.send.next.val - r2.send.una.val) = 0 ∨
-           r2.send.next ≠ r2.send.una ∨
+           r2.send.max ≠ r2.send.una ∨
            r2.state = .SynSent ∨ r2.state = .SynReceived)
        then pt' = seq.FAR
        else pt' = r2.timers.persist) ∧
@@ -725,7 +803,7 @@ theorem tick_unheld_retransmit_shape
        else ack = rtoRow.ack_owed ∧ ackAt = rtoRow.timers.ack) ∧
       (if (rtoRow.timers.persist.val ≤ now.val ∧ rtoRow.timers.persist.val < seq.FAR.val) ∧
           (rtoRow.send_buffer.len.val - (rtoRow.send.next.val - rtoRow.send.una.val) = 0 ∨
-           rtoRow.send.next ≠ rtoRow.send.una ∨
+           rtoRow.send.max ≠ rtoRow.send.una ∨
            rtoRow.state = .SynSent ∨ rtoRow.state = .SynReceived)
        then persistAt = seq.FAR
        else persistAt = rtoRow.timers.persist) ∧

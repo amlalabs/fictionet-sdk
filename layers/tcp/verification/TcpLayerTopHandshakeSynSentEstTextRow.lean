@@ -57,8 +57,8 @@ theorem plainChanged_sub : ∀ p ∈ plainChanged,
 /-- The fields of `synAckTen` other than `rcv_sync`: for a `<SYN,ACK>` with
 text they are read of the row before the text. -/
 def synAckNine : List Fld :=
-  [.no_pending_obl, .agreed_scaling_sync, .agreed_sync, .ts_sync, .cong_sync, .ecn_sync,
-    .alive_sync, .rto_sync, .karn_sync]
+  [.no_pending_obl, .agreed_scaling_sync, .agreed_sack_sync, .agreed_sync, .ts_sync, .cong_sync,
+    .ecn_sync, .alive_sync, .rto_sync, .karn_sync]
 
 section
 variable {Bf Rn : Type}
@@ -388,11 +388,13 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · exact fr .repair_sack_sync (by decide) (fun _ => h.repair_sack_sync)
   · exact synAck_live_sync hm hst hst' hact hest
   · exact fr _ (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
       (by rw [hmw]; exact Nat.zero_le _) hsend)
@@ -408,6 +410,16 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
         revert hp hne
         cases p <;> decide)) hnextLe (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · intro _ _ active
+    have oldEpoch : c.cc.cubic.epoch_active = true := by
+      have kept := hrow .cubic (by decide)
+      change _ = c.cc.cubic at kept
+      rw [← kept]
+      exact active
+    have previous := (hm.cubic_sync hft (by rw [hst]; intro impossible; cases impossible) oldEpoch).2.2.2.1
+    rw [huna0] at previous
+    exfalso
+    omega
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf hao'
   · exact fr _ (by decide) (synAck_receive_mss_ok h)
@@ -792,11 +804,13 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · exact fr .repair_sack_sync (by decide) (fun _ => h.repair_sack_sync)
   · exact synAck_live_sync hm hst hst' hact hest
   · exact fr _ (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
       (by rw [hmw]; exact Nat.zero_le _) hsend)
@@ -811,6 +825,16 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
         revert hp hne
         cases p <;> decide)) hnextLe (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · intro _ _ active
+    have oldEpoch : c.cc.cubic.epoch_active = true := by
+      have kept := hrow .cubic (by decide)
+      change _ = c.cc.cubic at kept
+      rw [← kept]
+      exact active
+    have previous := (hm.cubic_sync hft (by rw [hst]; intro impossible; cases impossible) oldEpoch).2.2.2.1
+    rw [huna0] at previous
+    exfalso
+    omega
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf hao'
   · exact fr _ (by decide) (synAck_receive_mss_ok h)
@@ -850,9 +874,11 @@ theorem finChanged_sub : ∀ p ∈ finChanged,
 /-- The fields read of the row before the text that carry from ESTABLISHED to
 CLOSE-WAIT. -/
 def swapFields : List Fld :=
-  [.no_pending_obl, .agreed_scaling_sync, .snd_sync, .rx_ack_window_sync, .agreed_sync, .ts_sync,
+  [.no_pending_obl, .agreed_scaling_sync, .agreed_sack_sync, .snd_sync, .rx_ack_window_sync,
+    .agreed_sync, .ts_sync,
     .cong_sync, .ecn_sync, .receive_mss_ok, .alive_sync, .retrans_sync, .rto_sync,
-    .retrans_timer_ge_lastSend, .karn_sync, .sent_before, .written_eq, .send_buf_bytes]
+    .retrans_timer_ge_lastSend, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
+    .repair_sack_sync]
 
 section
 variable {Bf Rn : Type}
@@ -868,7 +894,7 @@ theorem fld_closeWait_of_est {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
     f.holds lwB lwE l nm { row with incarnation.state := .CloseWait } inc := by
   simp only [swapFields, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl
   · exact h
   all_goals
     simp only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
@@ -1168,11 +1194,13 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · exact frs .repair_sack_sync (by decide) (by decide) (fun _ => h.repair_sack_sync)
   · exact synAck_live_sync hm hst hst' hact hest
   · exact frs _ (by decide) (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
       (by rw [hmw]; exact Nat.zero_le _) hsend)
@@ -1188,6 +1216,16 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
         revert hp hne
         cases p <;> decide)) hnextLe hmidSt (hnine _ (by simp [synAckNine]))
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
+  · intro _ _ active
+    have oldEpoch : c.cc.cubic.epoch_active = true := by
+      have kept := hrow .cubic (by decide)
+      change _ = c.cc.cubic at kept
+      rw [← kept]
+      exact active
+    have previous := (hm.cubic_sync hft (by rw [hst]; intro impossible; cases impossible) oldEpoch).2.2.2.1
+    rw [huna0] at previous
+    exfalso
+    omega
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf (by show mid.incarnation.ack_owed = true; rw [hM])
   · exact frs _ (by decide) (by decide) (synAck_receive_mss_ok h)
@@ -1501,11 +1539,13 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · exact fr .repair_sack_sync (by decide) (fun _ => h.repair_sack_sync)
   · exact synAck_live_sync hm hst hst' hact hest
   · exact fr _ (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
       (by rw [hmw]; exact Nat.zero_le _) hsend)
@@ -1521,6 +1561,16 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
         revert hp hne
         cases p <;> decide)) hnextLe (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
+  · intro _ _ active
+    have oldEpoch : c.cc.cubic.epoch_active = true := by
+      have kept := hrow .cubic (by decide)
+      change _ = c.cc.cubic at kept
+      rw [← kept]
+      exact active
+    have previous := (hm.cubic_sync hft (by rw [hst]; intro impossible; cases impossible) oldEpoch).2.2.2.1
+    rw [huna0] at previous
+    exfalso
+    omega
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf hao'
   · exact fr _ (by decide) (synAck_receive_mss_ok h)

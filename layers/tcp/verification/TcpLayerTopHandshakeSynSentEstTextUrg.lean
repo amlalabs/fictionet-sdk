@@ -295,7 +295,8 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
     (hok : ProcRowOk mem laws config key s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
-      at_ after (synAckInc inc a' x m rtt cg urg)) :
+      at_ after (synAckInc inc a' x m rtt cg urg))
+    (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg urg)) :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l t at_ row after init inc x m
       (synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg) (synAckInc inc a' x m rtt cg urg)
       urg where
@@ -335,6 +336,8 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
   reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
     htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch htr
   carried := rfl
+  agreed := fun hs => absurd (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hs)
+    (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
   syns := by
     rw [synAckInc_proto]
     exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hact hsyn hours
@@ -357,6 +360,21 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
     exact ⟨by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], h2⟩
   advice := hadvice
   ok := hok
+  rto_est := est
+  burst := by
+    refine ⟨TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg, ?_, ?_⟩
+    · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
+    · intro e he
+      simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.mem_append, List.mem_singleton] at he
+      rcases he with (he | he) | he
+      · cases rtt with
+        | none => simp at he
+        | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
+      · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
+      · cases urg with
+        | none => simp at he
+        | some n => exact Or.inr (Or.inl ⟨x.t, n, List.mem_singleton.mp he⟩)
 
 /-! ## URG, and no FIN or a FIN at or past the window -/
 
@@ -604,6 +622,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
             ⟨(fx.recovery.deferred_origin f).unheld_deferred,
               (fx.recovery.deferred_origin f).flight_no_handoff,
               (fx.recovery.deferred_origin f).non_live_no_handoff,
+              (fx.recovery.deferred_origin f).fin_acked_no_handoff,
               (fx.recovery.deferred_origin f).syn_prefix_sync,
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
@@ -903,7 +922,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
-    hacks rfl specAckOn specSynOn rfl callTime.symm hws htsv hlas hackw hwin hflags
+    hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
   have matchedAfter := matchedOf hnine
   -- The host fields `arrive_text` keeps, and the urgent report it queued.
   obtain ⟨frame, -⟩ := TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host _ _ _ _ textRun
@@ -937,7 +956,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := synAck_urgProcOut (s' := afterHost)
+  have out := fun est => synAck_urgProcOut (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -952,7 +971,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     (frame.advice.trans (by
       show offered.incarnation.retrans.negative_advice_owed = _
       rw [hf.retrans]))
-    rowClauses
+    rowClauses est
   have repEq : afterHost.reports_owed =
       (base.reports_owed || row.reports.pending || after.reports.pending) := by
     show (after.reports.pending || (row.reports.pending || base.reports_owed)) = _
@@ -965,18 +984,18 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     · simp
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
-      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading out
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-          maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
+          maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
           (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
             (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
         hf.state (Or.inl stateA) hsendK hcongK hretK hscK hagK hendsK hkaK hprK hecnK hnowK
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_not_fin hfinA)
-        hisnK hrtxK)
+        hisnK hrtxK (fun e' => nomatch e'.symm.trans stateA))
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         rw [stateA]; intro e'; cases e'))
   rw [clock] at atTime onTime
@@ -1261,6 +1280,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
             ⟨(fx.recovery.deferred_origin f).unheld_deferred,
               (fx.recovery.deferred_origin f).flight_no_handoff,
               (fx.recovery.deferred_origin f).non_live_no_handoff,
+              (fx.recovery.deferred_origin f).fin_acked_no_handoff,
               (fx.recovery.deferred_origin f).syn_prefix_sync,
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
@@ -1494,7 +1514,8 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       core.convert.num.FromU64U16.from_val_eq]
     exact hwin
   let urg := synAckUrg sg.urgent.val
-  obtain ⟨-, closeWait, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
+  obtain ⟨-, closeWait, finTaken, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv,
+      hnextO,
       hedgeO, hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK,
       hkaK, hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, haoK, hisnK, hrtxK,
       matchOf⟩ :=
@@ -1562,7 +1583,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
-    hacks rfl specAckOn specSynOn rfl callTime.symm hws htsv hlas hackw hwin hflags
+    hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
   have matchedAfter := matchOf hnine
   -- The host fields `arrive_text` keeps, and the urgent report it queued.
   obtain ⟨frame, -⟩ := TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host _ _ _ _ textRun
@@ -1596,7 +1617,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := synAck_urgProcOut (s' := afterHost)
+  have out := fun est => synAck_urgProcOut (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -1611,7 +1632,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     (frame.advice.trans (by
       show offered.incarnation.retrans.negative_advice_owed = _
       rw [hf.retrans]))
-    rowClauses
+    rowClauses est
   have repEq : afterHost.reports_owed =
       (base.reports_owed || row.reports.pending || after.reports.pending) := by
     show (after.reports.pending || (row.reports.pending || base.reports_owed)) = _
@@ -1624,18 +1645,18 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     · simp
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
-      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading out
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-          maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
+          maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
           (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
             (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
         hf.state (Or.inr closeWait) hsendK hcongK hretK hscK hagK hendsK hkaK hprK hecnK hnowK
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK)
-        hisnK hrtxK)
+        hisnK hrtxK (fun _ => finTaken))
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         rw [closeWait]; intro e'; cases e'))
   rw [clock] at atTime onTime

@@ -407,10 +407,11 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     {seg : arrive.Seg} {bytes : Slice U8} {v : U64}
     -- the relation before the arrival, at the SYN-SENT row's slot
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hst : row.state = .SynSent) (hsent : row.send.iss.val < row.send.max.val)
-    (hclock : row.now.val ≤ clock.val)
+    (hclock : row.now.val ≤ clock.val) (hclk : s.clock.val ≤ s'.clock.val)
     -- the native crossing branch on the row at the arrival's clock
     (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
@@ -425,7 +426,7 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } mss ws sack seg bytes
       row.agreed.receive_shift = ok (.None, after))
     -- the new row's match
-    (hhold : after.ecn.timer_hold = false)
+    (hholdRow : row.ecn.timer_hold = false) (hhold : after.ecn.timer_hold = false)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after (crossingInc inc a' x m)) :
@@ -699,9 +700,15 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       ⟨(by rw [hA_st]; intro h; cases h), (by rw [hA_st]; intro h; cases h),
         (by rw [hA_st]; intro h; cases h), Or.inl ⟨hA_ack, hA_owes⟩⟩
     unacked_rto_armed := fun _ _ => ⟨hlt, Or.inl (Or.inl hA_owes)⟩
+    unacked_retransmit_armed := fun _ => by
+      rcases hDue.unacked_retransmit_armed at_ row inc hact (by omega) with h1 | h2 | h3
+      · exact Or.inl (by rw [hA_tr]; exact h1)
+      · exact Or.inr (Or.inl (h2.of_frame (Nat.le_of_eq (by rw [n_rtt]))
+          (fun h => by rw [hholdRow] at h; cases h) hclk))
+      · rw [hst] at h3; cases h3
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
-    fin_queued_ready := fun _ _ _ => Or.inl hA_owes
+    fin_queued_ready := fun _ _ _ _ => Or.inl hA_owes
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun h => absurd hmatchA.no_pending_obl h

@@ -313,6 +313,72 @@ private theorem plan_syn_facts {B E : Type}
     rw [h0]; split <;> constructor <;> omega
   · exact plan_ack_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max h
 
+private theorem plan_keepalive_tail_facts {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c_ack : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (hc_ack : c_ack.incarnation.send = c.incarnation.send ∧ c_ack.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_ack.incarnation.state = c.incarnation.state)
+    (hiss_una : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (huna_max : c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
+    (hiss_next : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
+    (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
+    (hntw : c.incarnation.state ≠ .TimeWait)
+    (h : (do
+      let b2 ← match c.incarnation.keep_alive_owed with
+        | conn.KeepAlive.No => ok false
+        | conn.KeepAlive.Owed => ok true
+      if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
+        let i ← c.incarnation.send.next - 1#u64
+        ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+      else do
+        let o ← output.Conn.plan_ack iR iM eR eM c_ack
+        match o with
+        | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+        | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) :
+    PlanFacts c pl ∧ PlanCursor c pl := by
+  obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
+  have hb2_iff : b2 = true ↔ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed := by
+    cases hka : c.incarnation.keep_alive_owed <;> rw [hka] at hb2 <;> obtain rfl := ok_inj hb2 <;> simp
+  split at h
+  · rename_i hka
+    have hka' : c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.send.max = c.incarnation.send.una := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
+      exact ⟨hb2_iff.1 hka.1.1, hka.1.2⟩
+    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+    obtain rfl := output.Planned.Segment.inj (ok_inj h)
+    obtain ⟨h1le, hi1v⟩ := sub_ok_val64 c.incarnation.send.next 1#u64 i1 hi1
+    have h1v : (1#u64).val = 1 := rfl
+    rw [h1v] at h1le hi1v
+    refine ⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
+      Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; unfold arrive.ACK arrive.FIN; decide,
+        ack_bits_syn_fin, hka'.2, hntw⟩)))⟩, quiet_cursor c _ rfl ack_bits_syn_fin⟩
+  · obtain ⟨o, ho, h⟩ := bind_ok_inv h
+    cases o with
+    | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
+    | some p =>
+      obtain rfl := output.Planned.Segment.inj (ok_inj h)
+      have hq := plan_ack_quiet iR iM eR eM c_ack p ho
+      have hpf := (plan_ack_facts iR iM eR eM c_ack p
+        (by rw [hc_ack.1]; exact hiss_una) (by rw [hc_ack.1]; exact huna_max)
+        (by rw [hc_ack.1]; exact hiss_next) (by rw [hc_ack.1]; exact hnext_max) ho).1
+      refine ⟨⟨?_, by rw [← hc_ack.1]; exact hpf.seq_le_max, ?_⟩, quiet_cursor c p hq.1 hq.2⟩
+      · rcases hpf.seq_ge_una_or_ka with h1 | ⟨h1, h2, h3, _, _⟩
+        · exact Or.inl (by rw [← hc_ack.1]; exact h1)
+        · unfold output.Conn.plan_ack at ho
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          split at ho
+          · obtain rfl := Option.some.inj (ok_inj ho)
+            exact Or.inl (by dsimp only; rw [hc_ack.1]; exact le_trans hiss_una huna_max)
+          · cases ok_inj ho
+      · unfold output.Conn.plan_ack at ho
+        obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+        split at ho
+        · rename_i hac
+          have hao : c.incarnation.ack_owed = true := by rw [← hc_ack.2.1]; simp only [Bool.and_eq_true] at hac; exact hac.1
+          obtain rfl := Option.some.inj (ok_inj ho)
+          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))
+        · cases ok_inj ho
+
 private theorem plan_persist_tail_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -325,7 +391,8 @@ private theorem plan_persist_tail_facts {B E : Type}
     (hntw : c.incarnation.state ≠ .TimeWait)
     (h : (do
       let b1 ← seq.reached c.incarnation.timers.persist c.now
-      if (((gate && b1) && (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64) then do
+      if ((((gate && b1) && (c.incarnation.send.max = c.incarnation.send.una)) && (u > 0#u64)) &&
+          (mss > 0#u64)) && (ts_room > 0#u64) then do
         let i ← output.Conn.fits iR iM eR eM c_ack u mss
         let fits ← seq.min64 i ts_room
         let i1 ← lift (arrive.ACK ||| arrive.PSH)
@@ -351,7 +418,7 @@ private theorem plan_persist_tail_facts {B E : Type}
   · rename_i hgo
     have hreached : seq.reached c.incarnation.timers.persist c.now = ok true := by
       have hb : b1 = true := by
-        simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1.2
+        simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1.1.2
       rw [← hb]; exact hb1
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨fits, _, h⟩ := bind_ok_inv h
@@ -365,48 +432,8 @@ private theorem plan_persist_tail_facts {B E : Type}
     · obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact ⟨⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; have : (1#u64).val = 1 := rfl; constructor <;> omega)⟩,
         fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl hreached)))⟩⟩
-  · obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-    have hb2_iff : b2 = true ↔ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed := by
-      cases hka : c.incarnation.keep_alive_owed <;> rw [hka] at hb2 <;> obtain rfl := ok_inj hb2 <;> simp
-    split at h
-    · rename_i hka
-      have hka' : c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.send.max = c.incarnation.send.una := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
-        exact ⟨hb2_iff.1 hka.1.1, hka.1.2⟩
-      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-      obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      obtain ⟨h1le, hi1v⟩ := sub_ok_val64 c.incarnation.send.next 1#u64 i1 hi1
-      have h1v : (1#u64).val = 1 := rfl
-      rw [h1v] at h1le hi1v
-      refine ⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
-        Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; unfold arrive.ACK arrive.FIN; decide,
-          ack_bits_syn_fin, hka'.2, hntw⟩)))⟩, quiet_cursor c _ rfl ack_bits_syn_fin⟩
-    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      cases o with
-      | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        have hq := plan_ack_quiet iR iM eR eM c_ack p ho
-        have hpf := (plan_ack_facts iR iM eR eM c_ack p
-          (by rw [hc_ack.1]; exact hiss_una) (by rw [hc_ack.1]; exact huna_max)
-          (by rw [hc_ack.1]; exact hiss_next) (by rw [hc_ack.1]; exact hnext_max) ho).1
-        refine ⟨⟨?_, by rw [← hc_ack.1]; exact hpf.seq_le_max, ?_⟩, quiet_cursor c p hq.1 hq.2⟩
-        · rcases hpf.seq_ge_una_or_ka with h1 | ⟨h1, h2, h3, _, _⟩
-          · exact Or.inl (by rw [← hc_ack.1]; exact h1)
-          · unfold output.Conn.plan_ack at ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            split at ho
-            · obtain rfl := Option.some.inj (ok_inj ho)
-              exact Or.inl (by dsimp only; rw [hc_ack.1]; exact le_trans hiss_una huna_max)
-            · cases ok_inj ho
-        · unfold output.Conn.plan_ack at ho
-          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-          split at ho
-          · rename_i hac
-            have hao : c.incarnation.ack_owed = true := by rw [← hc_ack.2.1]; simp only [Bool.and_eq_true] at hac; exact hac.1
-            obtain rfl := Option.some.inj (ok_inj ho)
-            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))
-          · cases ok_inj ho
+  · exact plan_keepalive_tail_facts iR iM eR eM c c_ack u pl hc_ack
+      hiss_una huna_max hiss_next hnext_max hntw h
 
 private theorem plan_ecn_hold_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -419,44 +446,33 @@ private theorem plan_ecn_hold_facts {B E : Type}
     (hntw : c.incarnation.state ≠ .TimeWait)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) :
     PlanFacts c pl ∧ PlanCursor c pl := by
-  unfold output.Conn.plan_ecn_hold at h
-  obtain ⟨mss, _, h⟩ := bind_ok_inv h
-  obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
+  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨rroom, _, h⟩ := bind_ok_inv h
   have hfb :
       (do
         let b ← output.Conn.fin_goes iR iM eR eM c 0#u64 u
-        if b then do
+        if TcpLayerTopTimersPlan.finSent c && b then do
           let i2 ← lift (arrive.ACK ||| arrive.FIN)
           ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := i2 })
         else do
-          let b1 ← seq.reached c.incarnation.timers.persist c.now
-          if ((b1 && (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64) then do
-            let i2 ← output.Conn.fits iR iM eR eM c u mss
-            let fits ← seq.min64 i2 ts_room
-            let i3 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := fits, flags := i3 })
-            else
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 1#u64, flags := i3 })
+          let b2 ← match c.incarnation.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
+            let i2 ← c.incarnation.send.next - 1#u64
+            ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
           else do
-            let b2 ← match c.incarnation.keep_alive_owed with
-              | conn.KeepAlive.No => ok false
-              | conn.KeepAlive.Owed => ok true
-            if (b2 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.incarnation.ack_owed) then do
-              let i2 ← c.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
-            else do
-              let o ← output.Conn.plan_ack iR iM eR eM c
-              match o with
-              | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
+            let o ← output.Conn.plan_ack iR iM eR eM c
+            match o with
+            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       PlanFacts c pl ∧ PlanCursor c pl := by
     intro h0
     obtain ⟨bf, _, h0⟩ := bind_ok_inv h0
-    cases bf with
-    | true =>
-      simp only [↓reduceIte, lift, bind_ok] at h0
+    split at h0
+    · simp only [lift, bind_ok] at h0
       obtain rfl := output.Planned.Segment.inj (ok_inj h0)
       have hfinb : ((((arrive.ACK ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
         unfold arrive.SYN arrive.ACK arrive.FIN; decide
@@ -465,10 +481,8 @@ private theorem plan_ecn_hold_facts {B E : Type}
       refine ⟨⟨Or.inl hiss_next, hnext_max, Or.inl ?_⟩,
         fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, hfinb, hsynb⟩))⟩⟩
       dsimp only; rw [hfinb]; simp
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h0
-      exact plan_persist_tail_facts iR iM eR eM c c u mss ts_room true pl ⟨rfl, rfl, rfl⟩
-        hiss_una huna_max hiss_next hnext_max hntw (by simpa [Bool.true_and] using h0)
+    · exact plan_keepalive_tail_facts iR iM eR eM c c u pl ⟨rfl, rfl, rfl⟩
+        hiss_una huna_max hiss_next hnext_max hntw h0
   split at h
   · obtain ⟨i, hi, h⟩ := bind_ok_inv h
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
@@ -639,7 +653,7 @@ private theorem plan_new_text_facts {B E : Type}
       simp only [lift, bind_ok] at h
       have hreached : seq.reached c.incarnation.timers.persist c.now = ok true := by
         have h' : b2 = true := by
-          simp only [Bool.and_eq_true] at hgo; exact hgo.1.1
+          simp only [Bool.and_eq_true] at hgo; exact hgo.1.1.1
         rw [← h']; exact h2
       obtain ⟨fits, _, h⟩ := bind_ok_inv h
       split at h
@@ -1266,7 +1280,7 @@ private abbrev SentTup (B E : Type) : Type :=
     conn.Opened × conn.Isn × U8 × conn.Answered ×
     U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
-    conn.SendCold × conn.RecvCold × conn.Cc × Bool × conn.Settings ×
+    conn.SendCold × conn.RecvCold × conn.Cc × Bool × Option conn.RecoveryExit × conn.Settings ×
     Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
     assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
 
@@ -1276,7 +1290,7 @@ private def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
     recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
     lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, settings,
+    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
     owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, _) =>
     { incarnation := {
@@ -1290,7 +1304,7 @@ private def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
         last_heard := lastHeard, keep_alive_from := keepAliveFrom, outstanding_since := outstandingSince,
         keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
         retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar },
-      settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
+      recovery_exit := recoveryExit, settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
       send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
 
 /-- The translated step of `output.Conn.sent` before final timer settlement. -/
@@ -1299,31 +1313,34 @@ private def sentTupStep {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (self5 : conn.Conn B E) (plan : output.Plan) (end1 prev_max now : U64) (tc_in : Bool) :
     Result (SentTup B E) :=
-    if (plan.text > 0#u64) || ((end1 != plan.seq) &&
+    if ((plan.text > 0#u64) || ((end1 != plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
-      (prev_max = self5.incarnation.send.una)))
+      (prev_max = self5.incarnation.send.una)))) ||
+      (((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
+      (plan.seq < prev_max))
     then
       do
       let rto ←
         conn.Conn.rto_ms iR
           iM eR
-          eM self5
-      let (s3, b8, i35, r9, ka1, i36, i37, b9, i38, i39, i40, e1, i41, i42, a2,
-        i43, i44, i45, i46, i47, i48, s4, r10, c2, t1, tc1, o2, i49, i50, a3,
-        i51, i52, i53, i54, i55, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, s5,
-        b11, b12, i56, b13, r11, i57, r12, rs1, r13, r14, r15, r16,
-        timer_changed2) ←
+          eM
+          self5
+      let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
+        a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o2, i40,
+        i41, a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
+        b11, rexB, s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17,
+        tc_in2) ←
         if plan.text > 0#u64
         then
           do
-          let i58 ←
+          let i49 ←
             seq.max64 self5.incarnation.send_cold.largest_flight_segment
               plan.text
-          let i59 ← lift (conn.COLD_TX ||| conn.COLD_IW)
-          let i60 ← lift (i59 ||| conn.COLD_LIMITED)
-          let i61 ← lift (self5.incarnation.cold_mask &&& i60)
+          let i50 ← lift (conn.COLD_TX ||| conn.COLD_IW)
+          let i51 ← lift (i50 ||| conn.COLD_LIMITED)
+          let i52 ← lift (self5.incarnation.cold_mask &&& i51)
           let self6 ←
-            if i61 != 0#u8
+            if i52 != 0#u8
             then
               output.Conn.sent_cold iR
                 iM eR
@@ -1339,7 +1356,7 @@ private def sentTupStep {B E : Type}
                             {
                               self5.incarnation.send_cold
                                 with
-                                largest_flight_segment := i58
+                                largest_flight_segment := i49
                             }
                       }
                 } plan prev_max end1 now
@@ -1356,11 +1373,11 @@ private def sentTupStep {B E : Type}
                             {
                               self5.incarnation.send_cold
                                 with
-                                largest_flight_segment := i58
+                                largest_flight_segment := i49
                             }
                       }
                 }
-          let (i63, b14) ←
+          let (i53, b15) ←
             if self6.incarnation.timers.persist != seq.FAR
             then ok (seq.FAR, true)
             else ok (self6.incarnation.timers.persist, tc_in)
@@ -1371,7 +1388,7 @@ private def sentTupStep {B E : Type}
             self6.incarnation.last_rx_ack_window,
             self6.incarnation.last_ack_sent, now, self6.incarnation.ends,
             self6.incarnation.tx_base_sum, self6.incarnation.tx_max_len,
-            self6.incarnation.agreed, self6.incarnation.timers.retransmit, i63,
+            self6.incarnation.agreed, self6.incarnation.timers.retransmit, i53,
             self6.incarnation.timers.time_wait, self6.incarnation.timers.ack,
             self6.incarnation.timers.idle, self6.incarnation.timers.wake,
             self6.incarnation.send, self6.incarnation.recv,
@@ -1386,10 +1403,10 @@ private def sentTupStep {B E : Type}
             self6.incarnation.karn, self6.incarnation.challenge,
             self6.incarnation.ecn, self6.incarnation.send_cold,
             self6.incarnation.recv_cold, self6.incarnation.cc,
-            self6.incarnation.tw_at_far, self6.settings, self6.owes,
+            self6.incarnation.tw_at_far, self6.recovery_exit, self6.settings, self6.owes,
             self6.changed, self6.now, self6.bound, self6.reset,
             self6.generation, self6.reports, self6.reopen, self6.sacked,
-            self6.send_buffer, self6.recv_buffer, self6.early, b14)
+            self6.send_buffer, self6.recv_buffer, self6.early, b15)
         else
           ok (self5.incarnation.state, self5.incarnation.ack_owed,
             self5.incarnation.idle, self5.incarnation.resend,
@@ -1404,9 +1421,10 @@ private def sentTupStep {B E : Type}
             self5.incarnation.timers.time_wait, self5.incarnation.timers.ack,
             self5.incarnation.timers.idle, self5.incarnation.timers.wake,
             self5.incarnation.send, self5.incarnation.recv,
-            self5.incarnation.congestion, self5.incarnation.rtt,
-            self5.incarnation.rtt_config, self5.incarnation.opened,
-            self5.incarnation.isn, self5.incarnation.probes_unanswered,
+            self5.incarnation.congestion,
+            self5.incarnation.rtt, self5.incarnation.rtt_config,
+            self5.incarnation.opened, self5.incarnation.isn,
+            self5.incarnation.probes_unanswered,
             self5.incarnation.probe_answered, self5.incarnation.last_heard,
             self5.incarnation.keep_alive_from,
             self5.incarnation.outstanding_since,
@@ -1415,13 +1433,13 @@ private def sentTupStep {B E : Type}
             self5.incarnation.karn, self5.incarnation.challenge,
             self5.incarnation.ecn, self5.incarnation.send_cold,
             self5.incarnation.recv_cold, self5.incarnation.cc,
-            self5.incarnation.tw_at_far, self5.settings, self5.owes,
+            self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings, self5.owes,
             self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
-      let (i58, rl2, es2, b14) ←
-        if (end1 != plan.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
-          (prev_max = self5.incarnation.send.una))
+      let (i49, rl2, es2, b15) ←
+        if (end1 != plan.seq) && ((self5.incarnation.timers.retransmit =
+          seq.FAR) || (prev_max = self5.incarnation.send.una))
         then
           do
           let (fh, first_deferred) ←
@@ -1429,7 +1447,7 @@ private def sentTupStep {B E : Type}
             | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
             | conn.FirstHandoff.Deferred =>
               ok (conn.FirstHandoff.Deferred, true)
-          let (i59, i60, fh1, b15, es3) ←
+          let (i50, i51, fh1, b16, es3) ←
             if first_deferred
             then
               do
@@ -1440,43 +1458,55 @@ private def sentTupStep {B E : Type}
               ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
             else
               do
-              let (i61, i62, b16) ←
-                if (i43 = seq.FAR) || es1.timer_hold
+              let (i52, i53, b17) ←
+                if («at» = seq.FAR) || es1.timer_hold
                 then ok (now, 0#u8, false)
                 else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
-              ok (i61, i62, fh, b16, es1)
+              ok (i52, i53, fh, b17, es1)
           let (es4, at1) ←
             if first_deferred
             then
               do
-              let i61 ←
+              let i52 ←
                 if es3.timer_hold
-                then ok i43
+                then ok «at»
                 else ok (core.num.U64.saturating_add now rto)
-              ok (es3, i61)
+              ok (es3, i52)
             else
               do
               let at2 ← lift (core.num.U64.saturating_add now rto)
               ok (es3, at2)
-          let (i61, b16) ←
-            if ((i43 = seq.FAR) && (¬ es4.timer_hold)) || (at1 > i43)
+          let (i52, b17) ←
+            if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at»)
             then ok (at1, true)
-            else ok (i43, timer_changed2)
-          ok (i61,
+            else ok («at», tc_in2)
+          ok (i52,
             {
               rl1
                 with
-                una_since := i59,
-                retransmissions := i60,
+                una_since := i50,
+                retransmissions := i51,
                 first_handoff := fh1,
-                r1_advised := b15
-            }, es4, b16)
-        else ok (i43, rl1, es1, timer_changed2)
-      ok (s3, b8, i35, r9, ka1, i36, i37, b9, i38, i39, i40, e1, i41, i42, a2,
-        i58, i44, i45, i46, i47, i48, s4, r10, c2, t1, tc1, o2,
-        i49, i50, a3, i51, i52, i53, i54, i55, o3, rl2, kr1, cl1, es2, sc1,
-        rc1, c3, b10, s5, b11, b12, i56, b13, r11, i57, r12, rs1, r13, r14,
-        r15, r16, b14)
+                r1_advised := b16
+            }, es4, b17)
+        else
+          do
+          let (i50, b16) ←
+            if ((end1 != plan.seq) && (plan.seq =
+              self5.incarnation.send.una)) && (plan.seq <
+              prev_max)
+            then
+              do
+              let at1 ← lift (core.num.U64.saturating_add now rto)
+              if at1 > «at»
+              then ok (at1, true)
+              else ok («at», tc_in2)
+            else ok («at», tc_in2)
+          ok (i50, rl1, es1, b16)
+      ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
+        a2, i49, i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o2, i40, i41,
+        a3, i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b11, rexB,
+        s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
         self5.incarnation.idle, self5.incarnation.resend,
@@ -1489,7 +1519,8 @@ private def sentTupStep {B E : Type}
         self5.incarnation.timers.persist, self5.incarnation.timers.time_wait,
         self5.incarnation.timers.ack, self5.incarnation.timers.idle,
         self5.incarnation.timers.wake, self5.incarnation.send,
-        self5.incarnation.recv, self5.incarnation.congestion,
+        self5.incarnation.recv,
+        self5.incarnation.congestion,
         self5.incarnation.rtt, self5.incarnation.rtt_config,
         self5.incarnation.opened, self5.incarnation.isn,
         self5.incarnation.probes_unanswered, self5.incarnation.probe_answered,
@@ -1499,7 +1530,7 @@ private def sentTupStep {B E : Type}
         self5.incarnation.retrans, self5.incarnation.karn,
         self5.incarnation.challenge, self5.incarnation.ecn,
         self5.incarnation.send_cold, self5.incarnation.recv_cold,
-        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.settings,
+        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings,
         self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
         self5.generation, self5.reports, self5.reopen, self5.sacked,
         self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
@@ -1534,7 +1565,16 @@ private theorem sent_tup_facts_with_timer {B E : Type}
        self5.ecn.timer_hold = false →
        cp.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
      (self5.ecn.timer_hold = true →
-       self5.timers.retransmit.val ≤ cp.timers.retransmit.val)) ∧
+       self5.timers.retransmit.val ≤ cp.timers.retransmit.val) ∧
+     (self5.incarnation.timers.retransmit ≠ seq.FAR →
+       self5.incarnation.timers.retransmit.val ≤ cp.incarnation.timers.retransmit.val) ∧
+     (end1 ≠ plan.seq → plan.seq = self5.incarnation.send.una →
+       self5.incarnation.send.una.val ≤ prev_max.val →
+       (self5.ecn.timer_hold = true → self5.retrans.first_handoff = .Deferred →
+         plan.seq.val < prev_max.val) →
+       cp.incarnation.timers.retransmit ≠ seq.FAR →
+       min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max ≤
+         cp.incarnation.timers.retransmit.val)) ∧
     (tupToConn tup).send_cold.iw_sent = if plan.text > 0#u64 then
        if (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8 then
          if (self5.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
@@ -1648,9 +1688,19 @@ private theorem sent_tup_facts_with_timer {B E : Type}
         (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
           self5.ecn.timer_hold = false →
           i56 = core.num.U64.saturating_add now rto) ∧
-        (self5.ecn.timer_hold = true → self5.timers.retransmit.val ≤ i56.val) := by
+        (self5.ecn.timer_hold = true → self5.timers.retransmit.val ≤ i56.val) ∧
+        (self5.incarnation.timers.retransmit ≠ seq.FAR →
+          self5.incarnation.timers.retransmit.val ≤ i56.val) ∧
+        (end1 ≠ plan.seq → plan.seq = self5.incarnation.send.una →
+          self5.incarnation.send.una.val ≤ prev_max.val →
+          (self5.ecn.timer_hold = true → self5.retrans.first_handoff = .Deferred →
+            plan.seq.val < prev_max.val) →
+          i56 ≠ seq.FAR → (core.num.U64.saturating_add now rto).val ≤ i56.val) := by
+      have innerMarker : rl1_t.first_handoff = self5.retrans.first_handoff :=
+        htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       split at hi56
-      · obtain ⟨⟨fh, deferred⟩, handoff, hi56⟩ := bind_ok_inv hi56
+      · rename_i armedCond
+        obtain ⟨⟨fh, deferred⟩, handoff, hi56⟩ := bind_ok_inv hi56
         simp only [uncurry_apply_pair] at hi56
         obtain ⟨⟨origin, count, marker, r1, hold⟩, clock, hi56⟩ := bind_ok_inv hi56
         simp only [uncurry_apply_pair] at hi56
@@ -1693,36 +1743,136 @@ private theorem sent_tup_facts_with_timer {B E : Type}
             · simp only [bind_ok] at select
               have eq := (Prod.mk.inj (ok_inj select)).2
               exact ⟨Or.inr eq.symm, fun _ => eq.symm⟩
+        -- The deadline is now plus the RTO except for a deferred first segment under the hold.
+        have selectedHeld : deadline = core.num.U64.saturating_add now rto ∨
+            (deadline = i39_t ∧ self5.ecn.timer_hold = true ∧
+              self5.retrans.first_handoff = .Deferred) := by
+          cases observed : rl1_t.first_handoff <;> simp [observed] at handoff
+          · obtain ⟨rfl, rfl⟩ := handoff
+            simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at select
+            exact Or.inl (Prod.mk.inj (ok_inj select)).2.symm
+          · obtain ⟨rfl, rfl⟩ := handoff
+            simp only [↓reduceIte] at select
+            split at select
+            · rename_i held
+              simp only [bind_ok] at select
+              exact Or.inr ⟨(Prod.mk.inj (ok_inj select)).2.symm,
+                innerHold.symm.trans (holdRead ▸ held), innerMarker.symm.trans observed⟩
+            · simp only [bind_ok] at select
+              exact Or.inl (Prod.mk.inj (ok_inj select)).2.symm
+        -- A deferred first segment under the hold rearms only a stopped timer here.
+        have heldFar : end1 ≠ plan.seq → plan.seq = self5.incarnation.send.una →
+            (self5.ecn.timer_hold = true → self5.retrans.first_handoff = .Deferred →
+              plan.seq.val < prev_max.val) →
+            self5.ecn.timer_hold = true → self5.retrans.first_handoff = .Deferred →
+            i39_t = seq.FAR := by
+          intro _ atUna guard held deferredMark
+          have lt := guard held deferredMark
+          have armed := armedCond
+          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true, decide_eq_true_eq] at armed
+          rcases armed.2 with far | same
+          · rw [inner_timer]; exact far
+          · exfalso; rw [same, ← atUna] at lt; exact Nat.lt_irrefl _ lt
         split at write
         · rename_i update
           obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj write)
-          refine ⟨selected.1.imp (·.trans inner_timer) id, fun _ _ => selected.2, ?_⟩
-          intro held
-          have heldEcn : ecn.timer_hold = true := ecnRead.trans held
-          simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
-            Bool.not_eq_true', heldEcn, Bool.true_eq_false, and_false, false_or] at update
-          rw [← inner_timer]
-          exact Nat.le_of_lt (update.resolve_left (fun h => h.2 trivial))
+          refine ⟨selected.1.imp (·.trans inner_timer) id, fun _ _ => selected.2, ?_, ?_, ?_⟩
+          · intro held
+            have heldEcn : ecn.timer_hold = true := ecnRead.trans held
+            simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+              Bool.not_eq_true', heldEcn, Bool.true_eq_false, and_false, false_or] at update
+            rw [← inner_timer]
+            exact Nat.le_of_lt (update.resolve_left (fun h => h.2 trivial))
+          · intro armedOld
+            simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+              Bool.not_eq_true'] at update
+            rcases update with ⟨far, _⟩ | later
+            · exact absurd (inner_timer.symm.trans far) armedOld
+            · rw [← inner_timer]; exact Nat.le_of_lt later
+          · intro occ atUna _ guard notFar
+            rcases selectedHeld with now_rto | ⟨kept, held, deferredMark⟩
+            · rw [now_rto]
+            · exfalso
+              have far := heldFar occ atUna guard held deferredMark
+              exact notFar (kept.trans far)
         · rename_i noUpdate
           obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj write)
-          refine ⟨Or.inl inner_timer, fun _ far notHeld => ?_, fun _ => ?_⟩
+          refine ⟨Or.inl inner_timer, fun _ far notHeld => ?_, fun _ => ?_, fun _ => ?_, ?_⟩
           · simp [inner_timer, far, ecnRead, notHeld] at noUpdate
           · rw [inner_timer]
+          · rw [inner_timer]
+          · intro occ atUna _ guard notFar
+            simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+              Bool.not_eq_true', not_or, not_and, not_lt] at noUpdate
+            rcases selectedHeld with now_rto | ⟨_, held, deferredMark⟩
+            · rw [← now_rto]; exact noUpdate.2
+            · exact absurd (heldFar occ atUna guard held deferredMark) notFar
       · rename_i noArm
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
-        refine ⟨Or.inl inner_timer, fun occupied far _ => ?_, fun _ => ?_⟩
+        obtain ⟨⟨i50, b16⟩, hfast, hi56⟩ := bind_ok_inv hi56
+        simp only [uncurry_apply_pair] at hi56
+        have h1 : i50 = i56 := (Prod.mk.inj (ok_inj hi56)).1
+        rw [← h1]
+        -- the head-retransmission rearm: the later of the old deadline and now + RTO
+        have hpick : (i50 = i39_t ∨ i50 = core.num.U64.saturating_add now rto) ∧
+            i39_t.val ≤ i50.val := by
+          split at hfast
+          · simp only [lift, bind_ok] at hfast
+            split at hfast
+            · rename_i later
+              obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
+              exact ⟨Or.inr rfl, Nat.le_of_lt later⟩
+            · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
+              exact ⟨Or.inl rfl, Nat.le_refl _⟩
+          · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
+            exact ⟨Or.inl rfl, Nat.le_refl _⟩
+        refine ⟨hpick.1.imp (·.trans inner_timer) id, fun occupied far _ => ?_, fun _ => ?_,
+          fun _ => ?_, ?_⟩
         · simp [bne_iff_ne.mpr occupied, far] at noArm
-        · rw [inner_timer]
+        · rw [← inner_timer]; exact hpick.2
+        · rw [← inner_timer]; exact hpick.2
+        · intro occ atUna below _ _
+          -- No rearm: the timer runs and SND.MAX was past SND.UNA, so this is the head resend.
+          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true, decide_eq_true_eq,
+            not_and, not_or] at noArm
+          have notSame := (noArm occ).2
+          have head : plan.seq.val < prev_max.val := by
+            rw [atUna]
+            have : self5.incarnation.send.una.val ≠ prev_max.val := fun e =>
+              notSame (UScalar.eq_of_val_eq e.symm)
+            omega
+          split at hfast
+          · simp only [lift, bind_ok] at hfast
+            split at hfast
+            · rename_i later
+              obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
+              exact Nat.le_refl _
+            · rename_i notLater
+              obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfast)
+              exact Nat.le_of_not_lt notLater
+          · rename_i notHead
+            exfalso; apply notHead
+            simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq]
+            exact ⟨⟨occ, atUna⟩, head⟩
     have timer_info :
         (i56 = self5.timers.retransmit ∨ i56.val =
           min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
         (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
           self5.ecn.timer_hold = false →
           i56.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
-        (self5.ecn.timer_hold = true → self5.timers.retransmit.val ≤ i56.val) :=
+        (self5.ecn.timer_hold = true → self5.timers.retransmit.val ≤ i56.val) ∧
+        (self5.incarnation.timers.retransmit ≠ seq.FAR →
+          self5.incarnation.timers.retransmit.val ≤ i56.val) ∧
+        (end1 ≠ plan.seq → plan.seq = self5.incarnation.send.una →
+          self5.incarnation.send.una.val ≤ prev_max.val →
+          (self5.ecn.timer_hold = true → self5.retrans.first_handoff = .Deferred →
+            plan.seq.val < prev_max.val) →
+          i56 ≠ seq.FAR →
+          min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max ≤ i56.val) :=
       ⟨timerPick.1.imp id (fun next => (congrArg UScalar.val next).trans allocated),
         (fun occupied far allowed => (congrArg UScalar.val (timerPick.2.1 occupied far allowed)).trans allocated),
-        timerPick.2.2⟩
+        timerPick.2.2.1, timerPick.2.2.2.1,
+        fun occ atUna below guard notFar => by
+          rw [← allocated]; exact timerPick.2.2.2.2 occ atUna below guard notFar⟩
     have hi56_le : timerReached i56 now ≤ timerReached self5.incarnation.timers.retransmit now := by
       rcases timerPick.1 with kept | updated
       · rw [kept]
@@ -1740,10 +1890,23 @@ private theorem sent_tup_facts_with_timer {B E : Type}
       hi56_le⟩, timer_info, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
   · obtain rfl := ok_inj htup
     refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      ⟨rfl, rfl⟩, rfl, rfl, rfl, le_refl _⟩, ⟨Or.inl rfl, ?_, fun _ => le_rfl⟩, ?_⟩
+      ⟨rfl, rfl⟩, rfl, rfl, rfl, le_refl _⟩, ⟨Or.inl rfl, ?_, fun _ => le_rfl, fun _ => le_rfl, ?_⟩, ?_⟩
     · rename_i no_step
       intro occupies was_far _
       simp [bne_iff_ne.mpr occupies, was_far] at no_step
+    · rename_i no_step
+      intro occ atUna below _ _
+      exfalso; apply no_step
+      by_cases same : prev_max = self5.incarnation.send.una
+      · simp [bne_iff_ne.mpr occ, same]
+      · have head : self5.incarnation.send.una < prev_max := by
+          have : self5.incarnation.send.una.val ≠ prev_max.val := fun e =>
+            same (UScalar.eq_of_val_eq e.symm)
+          show self5.incarnation.send.una.val < prev_max.val
+          omega
+        have occ' : ¬ (end1.val = self5.incarnation.send.una.val) := fun e =>
+          occ (by rw [atUna]; exact UScalar.eq_of_val_eq e)
+        simp [atUna, head, occ']
     · rename_i no_step
       have no_text : ¬ plan.text > 0#u64 := by
         intro text
@@ -1780,7 +1943,7 @@ private theorem sent_tup_keeps_armed_stall {B E : Type}
     all_goals
       simp only [marker, bind_ok, uncurry_apply_pair, armed, unheld, decide_false,
         Bool.false_or, Bool.false_eq_true, ↓reduceIte, lift] at selected
-      repeat' (split at selected <;> simp only [bind_ok, uncurry_apply_pair] at selected)
+      repeat' (split at selected <;> (try simp only [bind_ok, uncurry_apply_pair, lift] at selected))
       all_goals
         have eq := (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1
         rw [← eq]
@@ -1879,7 +2042,7 @@ private abbrev textColdTail (mask : U8) : Prop :=
   ((mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8) = true ∧
     ¬ (mask &&& conn.COLD_IW ≠ 0#u8 ∧ mask &&& conn.COLD_TX = 0#u8)
 
-private theorem textColdTail_of_tx (mask : U8)
+theorem textColdTail_of_tx (mask : U8)
     (tx : (mask.val &&& conn.COLD_TX.val) ≠ 0) : textColdTail mask := by
   have txBit := bne_iff_ne.mp ((cold_tx_ne_iff mask).mpr tx)
   refine ⟨bne_iff_ne.mpr fun zero => txBit ?_, fun quiet => txBit quiet.2⟩
@@ -3371,7 +3534,7 @@ private theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64
 private def sentTupChanged {B E : Type} : SentTup B E → Bool
   | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, changedTimer) => changedTimer
+    _, _, changedTimer) => changedTimer
 
 /-- The native send continuation after its text and retransmit step. -/
 private def sentAfterTuple {B E : Type}
@@ -3389,7 +3552,7 @@ private def sentAfterTuple {B E : Type}
     else ok row
   let unsent ← conn.Conn.unsent iR iM eR eM cold
   let (persist, timerChanged) ←
-    if (unsent = 0#u64) || (cold.incarnation.send.next != cold.incarnation.send.una) then
+    if (unsent = 0#u64) || (cold.incarnation.send.max != cold.incarnation.send.una) then
       if cold.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
       else ok (cold.incarnation.timers.persist, timerChanged)
     else if cold.incarnation.timers.persist = seq.FAR then do
@@ -3657,7 +3820,7 @@ private theorem sent_walk_prefix {B E : Type}
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
     recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
     lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, settings,
+    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
     owes, changed, rowNow, bound, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, changedTimer⟩
     unfold sentAfterTuple sentTupChanged
@@ -3896,7 +4059,16 @@ private theorem sent_walk {B E : Type}
         (endSeq ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
           c.ecn.timer_hold = false →
           c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
-        (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c1.timers.retransmit.val)) ∧
+        (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c1.timers.retransmit.val) ∧
+        (c.incarnation.timers.retransmit ≠ seq.FAR →
+          c.incarnation.timers.retransmit.val ≤ c1.incarnation.timers.retransmit.val) ∧
+        (endSeq ≠ built.plan.seq → built.plan.seq = c.incarnation.send.una →
+          c.incarnation.send.una.val ≤ c.incarnation.send.max.val →
+          (c.ecn.timer_hold = true → c.retrans.first_handoff = .Deferred →
+            built.plan.seq.val < c.incarnation.send.max.val) →
+          c1.incarnation.timers.retransmit ≠ seq.FAR →
+          min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max ≤
+            c1.incarnation.timers.retransmit.val)) ∧
       (1000 ≤ c.incarnation.rtt.rto.val → c1.incarnation.send_cold.iw_sent = if built.plan.text > 0#u64 then
           if (c.incarnation.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
             if (c.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
@@ -4005,7 +4177,16 @@ private theorem sent_walk {B E : Type}
       (end1 ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
         c.ecn.timer_hold = false →
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
-      (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c1.timers.retransmit.val) := by as_aux_lemma =>
+      (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c1.timers.retransmit.val) ∧
+      (c.incarnation.timers.retransmit ≠ seq.FAR →
+          c.incarnation.timers.retransmit.val ≤ c1.incarnation.timers.retransmit.val) ∧
+        (end1 ≠ built.plan.seq → built.plan.seq = c.incarnation.send.una →
+          c.incarnation.send.una.val ≤ c.incarnation.send.max.val →
+          (c.ecn.timer_hold = true → c.retrans.first_handoff = .Deferred →
+            built.plan.seq.val < c.incarnation.send.max.val) →
+          c1.incarnation.timers.retransmit ≠ seq.FAR →
+          min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max ≤
+            c1.incarnation.timers.retransmit.val) := by as_aux_lemma =>
     have stage := htup_all (by rw [s5_rtt]; exact hrto)
     have final_rtt : c1.incarnation.rtt = c.incarnation.rtt := by
       obtain ⟨tail_state, tail_shape, _⟩ :=
@@ -4032,13 +4213,24 @@ private theorem sent_walk {B E : Type}
       (end1 ≠ built.plan.seq → self5.incarnation.timers.retransmit = seq.FAR →
         self5.ecn.timer_hold = false →
         c_tup.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
-      (self5.ecn.timer_hold = true → self5.timers.retransmit.val ≤ c_tup.timers.retransmit.val) at info
+      (self5.ecn.timer_hold = true → self5.timers.retransmit.val ≤ c_tup.timers.retransmit.val) ∧
+      (self5.incarnation.timers.retransmit ≠ seq.FAR →
+        self5.incarnation.timers.retransmit.val ≤ c_tup.incarnation.timers.retransmit.val) ∧
+      (end1 ≠ built.plan.seq → built.plan.seq = self5.incarnation.send.una →
+        self5.incarnation.send.una.val ≤ c.incarnation.send.max.val →
+        (self5.ecn.timer_hold = true → self5.retrans.first_handoff = .Deferred →
+          built.plan.seq.val < c.incarnation.send.max.val) →
+        c_tup.incarnation.timers.retransmit ≠ seq.FAR →
+        min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max ≤
+          c_tup.incarnation.timers.retransmit.val) at info
     rw [final_timer]
     have marker : self5.retrans.first_handoff = c.retrans.first_handoff := by
       rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     have hold : self5.ecn.timer_hold = c.ecn.timer_hold := by
       rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
-    simpa only [s5_ret, s5_rtt, marker, hold] using info
+    have una5 : self5.incarnation.send.una = c.incarnation.send.una := by
+      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
+    simpa only [s5_ret, s5_rtt, marker, hold, una5] using info
   have hcount (hrto : 1000 ≤ c.incarnation.rtt.rto.val) : c1.incarnation.send_cold.iw_sent = if built.plan.text > 0#u64 then
           if (c.incarnation.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
             if (c.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
@@ -4266,7 +4458,16 @@ theorem sent_retransmit_timer {B E : Type}
       (endSeq ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
         c.ecn.timer_hold = false →
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
-      (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c1.timers.retransmit.val) := by
+      (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ c1.timers.retransmit.val) ∧
+      (c.incarnation.timers.retransmit ≠ seq.FAR →
+          c.incarnation.timers.retransmit.val ≤ c1.incarnation.timers.retransmit.val) ∧
+        (endSeq ≠ built.plan.seq → built.plan.seq = c.incarnation.send.una →
+          c.incarnation.send.una.val ≤ c.incarnation.send.max.val →
+          (c.ecn.timer_hold = true → c.retrans.first_handoff = .Deferred →
+            built.plan.seq.val < c.incarnation.send.max.val) →
+          c1.incarnation.timers.retransmit ≠ seq.FAR →
+          min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max ≤
+            c1.incarnation.timers.retransmit.val) := by
   obtain ⟨endSeq, cursor, timer, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
   exact ⟨endSeq, cursor, (timer hrto).2⟩
 
@@ -4713,7 +4914,7 @@ private theorem sent_tup_noText_fields {B E : Type}
     all_goals
       simp only [marker, bind_ok, uncurry_apply_pair, decide_false,
         Bool.false_or, Bool.false_eq_true, ↓reduceIte, lift] at selected
-      repeat' (split at selected <;> simp only [bind_ok, uncurry_apply_pair] at selected)
+      repeat' (split at selected <;> (try simp only [bind_ok, uncurry_apply_pair, lift] at selected))
       all_goals
         have eqR := (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1
         have eqE := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1

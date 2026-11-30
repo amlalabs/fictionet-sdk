@@ -127,31 +127,37 @@ theorem congestion_open_ack_spec (c : congestion.Congestion) (bytes una next : U
       c'.recover = c.recover ∧
       c'.repair = c.repair ∧
       (c'.round_end = c.round_end ∨ c'.round_end = next) ∧
-      c.cwnd.val ≤ c'.cwnd.val ∧
+      min c.cwnd.val 1073725440 ≤ c'.cwnd.val ∧
       (∀ cb, CongestionWf c cb → CongestionWf c' cb) := by
   unfold congestion.open_ack
-  have hsat_ge : ∀ x y : U64, x.val ≤ (core.num.U64.saturating_add x y).val := by
-    intro x y
-    rw [core.num.U64.saturating_add_val_eq, u64_scalar_max_val]
-    have hx : x.val < 2 ^ 64 := x.bv.isLt
+  obtain ⟨lw, hlw, hlwv⟩ := largest_window_spec
+  have hsat_ge : ∀ y v : U64, seq.min64 (core.num.U64.saturating_add c.cwnd y) lw = ok v →
+      min c.cwnd.val 1073725440 ≤ v.val := by
+    intro y v hv
+    obtain ⟨v', hv', hv'v⟩ := min64_spec (core.num.U64.saturating_add c.cwnd y) lw
+    rw [hv] at hv'
+    rw [ok_inj hv', hv'v, core.num.U64.saturating_add_val_eq, u64_scalar_max_val, hlwv]
+    have hx : c.cwnd.val < 2 ^ 64 := c.cwnd.bv.isLt
     omega
   by_cases h0 : bytes = 0#u64
   · simp only [h0, ↓reduceIte]
-    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Nat.le_refl _, fun _ h => h⟩
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Nat.min_le_left _ _, fun _ h => h⟩
   · simp only [h0, ↓reduceIte]
     by_cases hss : c.cwnd < c.ssthresh
     · simp only [hss, ↓reduceIte]
       obtain ⟨i, hi, -⟩ := min64_spec bytes c.mss
-      simp only [hi, lift, bind_ok]
-      exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, hsat_ge c.cwnd i, fun _ h => h⟩
+      obtain ⟨v, hv, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd i) lw
+      simp only [hi, lift, bind_ok, hlw, hv]
+      exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, hsat_ge i v hv, fun _ h => h⟩
     · simp only [hss, ↓reduceIte]
       by_cases hrd : una < c.round_end
       · simp only [hrd, ↓reduceIte]
-        exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Nat.le_refl _, fun _ h => h⟩
+        exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Nat.min_le_left _ _, fun _ h => h⟩
       · simp only [hrd, ↓reduceIte]
         obtain ⟨i, hi, -⟩ := min64_spec bytes c.mss
-        simp only [hi, lift, bind_ok]
-        exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, hsat_ge c.cwnd i, fun _ h => h⟩
+        obtain ⟨v, hv, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd i) lw
+        simp only [hi, lift, bind_ok, hlw, hv]
+        exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, hsat_ge i v hv, fun _ h => h⟩
 
 theorem congestion_recovery_ack_spec (c : congestion.Congestion) (bytes ack : U64) :
     ∃ c', congestion.recovery_ack c bytes ack = ok c' ∧
@@ -173,7 +179,9 @@ theorem congestion_recovery_ack_spec (c : congestion.Congestion) (bytes ack : U6
     simp only [hgt, ↓reduceIte]
     cases hrep : c.repair with
     | Sack =>
-      simp only [lift, bind_ok, ↓reduceIte]
+      obtain ⟨lw, hlw, -⟩ := largest_window_spec
+      obtain ⟨v, hv, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd c.mss) lw
+      simp only [lift, bind_ok, ↓reduceIte, hlw, hv]
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => by omega, fun _ => rfl,
         fun _ h => h⟩
     | Partial =>
@@ -242,7 +250,9 @@ theorem congestion_duplicate_ack_spec (c : congestion.Congestion) (flight una ne
   set i := core.num.U64.saturating_add c.duplicate_acks 1#u64
   cases hr : c.recovery with
   | Fast =>
-    simp only [bind_ok, ↓reduceIte, lift]
+    obtain ⟨lw, hlw, -⟩ := largest_window_spec
+    obtain ⟨v, hv, -⟩ := min64_spec (core.num.U64.saturating_add c.cwnd c.mss) lw
+    simp only [bind_ok, ↓reduceIte, lift, hlw, hv]
     exact ⟨_, _, rfl, rfl, rfl, rfl, Or.inl rfl, fun _ _ _ h => h⟩
   | None | Timeout =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -669,7 +679,8 @@ theorem arrive_handle_ece_spec {B E : Type}
              (min c'.incarnation.timers.ack.val
                (min c'.incarnation.timers.time_wait.val (min c'.incarnation.timers.persist.val c'.incarnation.timers.idle.val))))) := by
   unfold arrive.Conn.handle_ece
-  by_cases hskip : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (c.incarnation.send.max <= c.incarnation.ecn.reduced_until)) = true
+  simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
+  by_cases hskip : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
   · simp only [hskip, ↓reduceIte]
     exact ⟨c, rfl, rfl, fun h => h, rfl, fun h => h, rfl, rfl, rfl, rfl, Or.inl rfl⟩
   · simp only [hskip, Bool.false_eq_true, ↓reduceIte]
@@ -678,7 +689,7 @@ theorem arrive_handle_ece_spec {B E : Type}
     by_cases hle : c.incarnation.congestion.cwnd <= c.incarnation.congestion.mss
     · simp only [hle, ↓reduceIte]
       set c0 : conn.Conn B E :=
-        { c with incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max, timer_hold := true } }
+        { c with incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send, timer_hold := true } }
       obtain ⟨rto_v, hrto, hrtov⟩ := conn_rto_ms_spec bR bM eR eM c0
       set at_ := core.num.U64.saturating_add c.now rto_v
       have hatv : at_.val = min (c.now.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val := by
@@ -762,7 +773,7 @@ theorem arrive_handle_ece_spec {B E : Type}
           (CongestionWf c.incarnation.congestion c.incarnation.cc.cubic → CongestionWf cg cb') →
           ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM
               { c with incarnation.congestion := cg,
-                       incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max },
+                       incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send },
                        incarnation.cc := { c.incarnation.cc with cubic := cb' } } = ok c' ∧
             c' = { c with
               incarnation.timers := c'.incarnation.timers, incarnation.congestion := c'.incarnation.congestion, incarnation.ecn := c'.incarnation.ecn,
@@ -784,7 +795,7 @@ theorem arrive_handle_ece_spec {B E : Type}
         intro cg cb' hcc_wf
         set c1 : conn.Conn B E := { c with
           incarnation.congestion := cg
-          incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max }
+          incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send }
           incarnation.cc := { c.incarnation.cc with cubic := cb' } }
         obtain ⟨c', hc', hc'eq, hdef, hsync⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c1
         refine ⟨c', hc', ?_, fun h => ?_, hdef, fun _ => hsync, ?_, ?_, ?_, ?_, Or.inl ?_⟩

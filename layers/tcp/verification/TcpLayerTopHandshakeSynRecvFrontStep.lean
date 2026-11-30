@@ -335,6 +335,7 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       arrive_row := harr
       source_eq := hsource_eq
       accepted := hacc
+      bytes_eq := hbytes_eq
       disc := hdisc_false
       pair_eq := hpair_row
       dispatch := fun cs hreads hrows => ⟨⟨
@@ -351,5 +352,44 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hlat, heff']
 
 #print axioms synRecv_front
+
+/-- **The segment's text is the octets the row reads** (the `RecvBufAt` premise
+`hdata` of `TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk`): the
+host form accepts the octets the row decodes (`SynRecvFront.bytes_eq`), whose
+header is the decoded one (`decode_received_rfc_with_options`), so the
+segment's data starts at the decoded data offset, which is `sg.at`
+(`SynRecvFront.sg_fields`). -/
+theorem synRecv_front_seg_data {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends) :
+    ∀ i, i < sg.text.val →
+      seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val := by
+  obtain ⟨net', -, hrecv⟩ := F.accepted
+  have hrecv' : Received net' (tcpOcts bytes.val) (.accept seg) := by
+    rw [← F.bytes_eq]; exact hrecv
+  obtain ⟨s0', hr0, hh0, -⟩ := TcpLayerCalls.decode_received_rfc_with_options net bytes _ F.dec
+  have hhdr : seg.header = s0'.header := hrecv'.2.2.2.2.2.1.trans hr0.2.2.2.2.2.1.symm
+  have hdo : (parseHeader (tcpOcts bytes.val)).dataOffset = decoded.fields.data_offset.val := by
+    rw [← hrecv'.2.2.2.2.2.1, hhdr, hh0]
+  have hdata : seg.data = (tcpOcts bytes.val).drop (4 * decoded.fields.data_offset.val) := by
+    rw [hrecv'.2.2.2.2.2.2.1, ← hdo]; rfl
+  obtain ⟨-, -, -, -, -, hat, -, -⟩ := F.sg_fields
+  have hfit := F.text_fit
+  have hblen : bytes.length = bytes.val.length := rfl
+  intro i hi
+  rw [hdata, hat, tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_drop, List.getElem?_map,
+    List.getD_eq_getElem?_getD]
+  rw [List.getElem?_eq_getElem (by omega)]
+  rfl
+
+#print axioms synRecv_front_seg_data
 
 end TcpLayerTopHandshakeSynRecvFrontStep

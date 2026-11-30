@@ -334,7 +334,7 @@ theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
   · rw [hlp] at hiss hi hU
     have hlt_im : row.send.iss.val < row.send.max.val := by
       by_contra hge
-      have hnil := hm.unsent_syn_no_syns hft (by omega)
+      have hnil := (hm.unsent_syn_no_syns hft (by omega)).1
       have hno : (sndState last.agreed last.proto).iss = none := by
         have hgo : ∀ p0, ourSyns p0 = [] → (sndState last.agreed p0).iss = none := by
           intro p0
@@ -713,8 +713,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               rw [toHostLog_append]; rfl
             obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
               dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
+                rfl
                 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-                rfl rfl rfl rfl rfl rfl rfl rfl rfl
+                rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
@@ -789,6 +790,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     ⟨none, none, .entry ent⟩ rfl]
                 exact hmatch0.syn_recv_listen_carried hsr hop hftw
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
+              agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
+              repair_sack_sync := hmatch0.repair_sack_sync
               live_sync := fun hft => by
                 obtain ⟨a1, a2⟩ := hmatch0.live_sync hft
                 exact ⟨by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.1.trans a1,
@@ -818,6 +821,13 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact ⟨t1, t2, t3, fun hf => Nat.lt_of_lt_of_le (t4 hf) (Nat.sub_le_sub_right hnow_mono _), t5, t6⟩
               settings_sync := hsync_set
               cong_sync := hsync_cong
+              cubic_sync := by
+                unfold rowCubicSync
+                rw [hproto_eq, hent_eq, cubicCaBounds_snoc_quiet _ _ ent
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.cubic_sync
               ecn_sync := hsync_ecn
               owed_sync := fun hft => by rw [hproto_eq]; exact hmatch0.owed_sync hft
               syn_ack_peer_sync := fun hft hst huna => by rw [hproto_eq]; exact hmatch0.syn_ack_peer_sync hft hst huna
@@ -864,7 +874,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.recv_buf_bytes hft hne
               recv_early_bytes := fun hft hne => by rw [hproto_eq]; exact hmatch0.recv_early_bytes hft hne }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
@@ -937,7 +947,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
                   (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -1036,7 +1046,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
                 hr_state hr_ends hr_agreed
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_timers
-                hr_una hr_max
+                hr_una hr_max (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reports
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -1103,6 +1113,12 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   (by rw [← show row0'.reopen = row.reopen from by rw [hrow'_eq]]; exact hftw)
               agreed_scaling_sync := fun _ hne => by
                 rw [hproto_eq, hr_agreed]; exact hmatch0.agreed_scaling_sync hft (hr_state ▸ hne)
+              agreed_sack_sync := fun _ hne htw => by
+                rw [hproto_eq, hr_agreed]
+                exact hmatch0.agreed_sack_sync hft (hr_state ▸ hne) (hr_state ▸ htw)
+              repair_sack_sync := fun _ => by
+                rw [hr_agreed, show row0'.congestion.repair = row.congestion.repair from by rw [hrow'_eq]]
+                exact hmatch0.repair_sack_sync hft
               live_sync := fun _ => by
                 obtain ⟨a1, a2⟩ := hmatch0.live_sync hft
                 exact ⟨by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.1.trans a1,
@@ -1117,10 +1133,15 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq],
                     show row0'.send.wl1 = row.send.wl1 from by rw [hrow'_eq],
                     show row0'.send.wl2 = row.send.wl2 from by rw [hrow'_eq],
-                    show row0'.send.window = row.send.window from by rw [hrow'_eq]]
+                    show row0'.send.window = row.send.window from by rw [hrow'_eq],
+                    show row0'.recv.irs = row.recv.irs from by rw [hrow'_eq]]
                 exact hmatch0.snd_sync hft (by rw [hr_iss, hr_max] at hlt; exact hlt)
               unsent_syn_no_syns := fun _ heq => by
-                rw [hproto_eq]; exact hmatch0.unsent_syn_no_syns hft (by rw [hr_iss, hr_max] at heq; exact heq)
+                rw [hproto_eq, show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq],
+                    show row0'.send.wl1 = row.send.wl1 from by rw [hrow'_eq],
+                    show row0'.send.wl2 = row.send.wl2 from by rw [hrow'_eq],
+                    show row0'.recv.irs = row.recv.irs from by rw [hrow'_eq], hr_iss]
+                exact hmatch0.unsent_syn_no_syns hft (by rw [hr_iss, hr_max] at heq; exact heq)
               rcv_sync := fun _ hne => by
                 rw [hproto_eq]
                 simpa only [keptPeerFin, hr_recv, hr_early, hr_rcold] using
@@ -1157,6 +1178,13 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact ⟨t1, t2, t3, fun hf => Nat.lt_of_lt_of_le (t4 hf) (Nat.sub_le_sub_right hnow_mono _), t5, t6⟩
               settings_sync := hsync_set
               cong_sync := hsync_cong
+              cubic_sync := by
+                unfold rowCubicSync
+                rw [hrow'_eq, hproto_eq, hent_eq, cubicCaBounds_snoc_quiet _ _ ent
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ _ h => by dsimp only [ent] at h; cases h)
+                  (fun _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.cubic_sync
               ecn_sync := hsync_ecn
               owed_sync := fun _ => by
                 rw [hproto_eq, hr_ack, hr_recv, hr_next, hr_iss]
@@ -1318,7 +1346,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     · left
                       have heq_im : row.send.max.val = row.send.iss.val := by
                         have := hfw.2.1; have := hfw.2.2.1; have := hfw.2.2.2.1; omega
-                      have hos_nil := hmatch0.unsent_syn_no_syns hft heq_im
+                      have hos_nil := (hmatch0.unsent_syn_no_syns hft heq_im).1
                       have hiss_none : ∀ p0, ourSyns p0 = [] → (sndState last.agreed p0).iss = none := by
                         intro p0
                         induction p0 using List.reverseRecOn with
@@ -1399,7 +1427,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               recv_early_bytes := fun _ hne => by
                 rw [hproto_eq, hr_recv, hr_rbuf, hr_early]; exact hmatch0.recv_early_bytes hft (hr_state ▸ hne) }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
@@ -1546,7 +1574,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
                    by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩

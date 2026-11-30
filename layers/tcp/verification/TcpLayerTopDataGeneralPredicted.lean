@@ -190,7 +190,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
   · have hx := hL1 hlim2
     have hxcl : x.state = .Closed := by
       have := TcpLayerArrive.reset_state iR iM eR eM c2 x hx
-      rw [show c2.incarnation.state = .Established from hc2st] at this
+      rw [TcpLayerArrive.resetStateAfter, show c2.incarnation.state = .Established from hc2st] at this
       exact this
     have htext' : arrive.Conn.arrive_text iR iM eR eM (tsAfter y seg.stamps) seg bytes = ok x := by
       rw [htext]; simp only [hlim2, ↓reduceIte]; exact hx
@@ -316,9 +316,9 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
     rw [rxw_rxw, hz'] at this
     exact ok_inj this
   have ha : arrive.Conn.advance_una_inner iR iM eR eM
-      { c with incarnation.send := { c.send with max_window := mw } }
+      { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
       ack seg.stamps false = ok (rxw c.has_rx_ack_window c.last_rx_ack_window z) := by
-    rw [← advance_una_eq]; exact hz0
+    have h := hz0; rw [advance_una_eq] at h; exact h
   have hz0w : (rxw c.has_rx_ack_window c.last_rx_ack_window z).send.window ≠ 0#u64 := by
     show z.send.window ≠ 0#u64
     rw [hzw']; exact ne_zero_of_gt _ hsw
@@ -373,7 +373,9 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
   have hpos4 : seq.lift_seq (tsAfter y seg.stamps).recv.next seg.seq =
       ok (tsAfter y seg.stamps).recv.next := by
     rw [hx4recv, hyrecv]; exact hpos
-  have htext := arrive_text_empty_eq iR iM eR eM (tsAfter y seg.stamps) seg bytes hx4st hflg hpos4 htz
+  have htext := arrive_text_empty_eq iR iM eR eM (tsAfter y seg.stamps) seg bytes (Or.inl hx4st)
+    (pred_has seg.flags hflg).1 (pred_has seg.flags hflg).2.2.1 (pred_has seg.flags hflg).2.2.2.1
+    hpos4 htz
   have hx4fin : (tsAfter y seg.stamps).send.fin = .None := by rw [hx4send]; exact hyfin
   refine ⟨hr, ⟨y, hack2⟩, ?_⟩
   rw [arrive_open_general_eq]
@@ -381,7 +383,8 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
   · have hx := hL1 hlim2
     have hxcl : x.state = .Closed := by
       have := TcpLayerArrive.reset_state iR iM eR eM _ x hx
-      rw [show (tsAfter y seg.stamps).incarnation.state = .Established from hx4st] at this
+      rw [TcpLayerArrive.resetStateAfter,
+        show (tsAfter y seg.stamps).incarnation.state = .Established from hx4st] at this
       exact this
     have htext' : arrive.Conn.arrive_text iR iM eR eM (tsAfter y seg.stamps) seg bytes = ok x := by
       rw [htext, hx4recv]; simp only [hlim2, ↓reduceIte]; exact hx

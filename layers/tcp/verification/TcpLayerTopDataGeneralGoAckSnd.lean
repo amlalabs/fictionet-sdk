@@ -52,7 +52,7 @@ theorem unsent_syn_no_syns_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.C
       ourSyns (procInc inc (.received x m :: es)).proto = [] := by
   intro _ h
   rw [proto_procInc, (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).2.1]
-  exact hm.unsent_syn_no_syns hft (by rw [← hmax, ← hiss]; exact h)
+  exact (hm.unsent_syn_no_syns hft (by rw [← hmax, ← hiss]; exact h)).1
 
 theorem fin_sent_iff_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
@@ -108,6 +108,68 @@ theorem rx_ack_window_go {c' : conn.Conn Bf Rn}
   rw [hx, List.getLast?_concat, hhas, hlast]
   simp [hwx]
 
+/-- A processed in-range ACK advances the log's sender state exactly when
+its lifted sequence number advances the native SND.UNA. This also covers
+the ACK of our SYN and arrivals carrying FIN. -/
+theorem snd_after_lifted_ack {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {aw : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (synSent : c.send.iss.val < c.send.max.val)
+    (cycle : 4294967296 ≤ c.send.una.val) (ordered : c.send.una.val ≤ c.send.max.val)
+    (flight : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (maxWindow : c.send.max_window.val ≤ 1073725440)
+    (processed : x.d.action = .process) (ackFlag : x.seg.header.flags.ack = true)
+    (wire : x.seg.header.ack = UInt32.ofNat aw) (wireBound : aw < 4294967296)
+    (low : c.send.una.val - c.send.max_window.val ≤ lifted c.send.una.val aw)
+    (high : lifted c.send.una.val aw ≤ c.send.max.val) :
+    let ack := lifted c.send.una.val aw
+    let after := sndState inc.agreed (inc.proto ++ [.received x])
+    acksNew inc.agreed inc.proto x = decide (c.send.una.val < ack) ∧
+    after.iss = some (UInt32.ofNat c.send.iss.val) ∧
+    after.nxt = UInt32.ofNat c.send.max.val ∧
+    after.una = UInt32.ofNat (if c.send.una.val < ack then ack else c.send.una.val) := by
+  obtain ⟨iss, una, nxt⟩ := snd_una_nxt hm four synSent
+  obtain ⟨liftWire, advance, _, inRange, _⟩ := lifted_ack_cmp
+    c.send.una.val c.send.max.val c.send.max_window.val aw cycle ordered
+    (by omega) maxWindow wireBound low high
+  have hasIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [iss]; rfl
+  have advancing :
+      (lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack &&
+        le32 x.seg.header.ack (sndState inc.agreed inc.proto).nxt) =
+      decide (c.send.una.val < lifted c.send.una.val aw) := by
+    rw [wire, una, nxt, advance, inRange, Bool.and_true]
+  dsimp only
+  refine ⟨(TcpLayerTopCloseArriveOpenFinRfc.acksNew_iff_process_ack _ _ _ processed ackFlag hasIss).trans
+    advancing, ?_⟩
+  rw [TcpLayerTopCloseArriveOpenFinRfc.sndState_snoc_received_process_ack _ _ _ processed ackFlag hasIss]
+  dsimp only
+  refine ⟨iss, nxt, ?_⟩
+  rw [advancing, wire, ← liftWire, una]
+  by_cases advances : c.send.una.val < lifted c.send.una.val aw
+  · simp only [advances, decide_true, ↓reduceIte]
+  · simp only [advances, decide_false, Bool.false_eq_true, ↓reduceIte]
+
+/-- An arrival and its reaction keep a send window that is set: the log's
+`sndStep` only ever replaces `wnd` by `some`. This is why the `wnd = none`
+conjunct of `snd_sync` holds vacuously after every ACK step whose log had a
+window before (`wnd_none_clause`). -/
+theorem wnd_isSome_procInc {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hes : ∀ e ∈ es, ReactEntry e) (h : (sndState inc.agreed inc.proto).wnd.isSome = true) :
+    (sndState (procInc inc (.received x m :: es)).agreed
+      (procInc inc (.received x m :: es)).proto).wnd.isSome = true := by
+  have hst' : sndState (procInc inc (.received x m :: es)).agreed
+      (procInc inc (.received x m :: es)).proto =
+      sndStep inc.agreed (sndState inc.agreed inc.proto) (inc.proto, .received x) := by
+    rw [proto_procInc]
+    exact (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).1
+  rw [hst']
+  exact TcpProtoSpec.SendStream.sndStep_wnd_isSome _ _ _ h
+
+/-- `snd_sync`'s `wnd = none` conjunct, for a log whose send window is set. -/
+theorem wnd_none_clause {st : SndState} {P : Prop} {wl1 irs wl2 iss : U64} {ps : Option Rx}
+    (h : st.wnd.isSome = true) : P → WndUnsetSync wl1 irs wl2 iss ps st.wnd :=
+  fun _ _ _ hw => by rw [hw] at h; cases h
+
 /-- SND.UNA, SND.NXT, ISS, SND.WND with SND.WL1 and SND.WL2, and MAX.SND.WND
 after an ACK on a row whose SYN is acknowledged (`iss < una`) or whose
 SND.UNA the ACK does not move (`hsa`), in a state other than TIME-WAIT. `aw` is SEG.ACK, `A = lifted U aw` its lift against
@@ -129,7 +191,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     (hspan : c.send.max.val - c.send.una.val ≤ 1073741826)
     (hmw : c.send.max_window.val ≤ 1073725440)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
-    (hwnd_some : (sndState inc.agreed inc.proto).wnd.isSome = true)
+    (hps : (peerSyn inc.proto).isSome = true)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hsynx : x.seg.header.flags.syn = false)
     (hackw : x.seg.header.ack = UInt32.ofNat aw) (haw : aw < 4294967296)
@@ -153,7 +215,6 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
           le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true) →
       c'.send.window.val = c.send.window.val - (lifted c.send.una.val aw - c.send.una.val) ∧
         c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) :
-    HasFourTuple c'.state → c'.send.iss.val < c'.send.max.val →
     let st := sndState (procInc inc (.received x m :: es)).agreed
       (procInc inc (.received x m :: es)).proto
     st.iss = some (UInt32.ofNat c'.send.iss.val) ∧
@@ -161,13 +222,15 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     st.nxt = UInt32.ofNat c'.send.max.val ∧
     st.synAcked = decide (c'.send.iss.val < c'.send.una.val) ∧
     st.maxWnd = c'.send.max_window.val ∧
-    (c'.state ≠ .TimeWait →
-      ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
-        wl1 = UInt32.ofNat c'.send.wl1.val ∧
-        wl2 = UInt32.ofNat c'.send.wl2.val ∧
-        st.effWnd = c'.send.window.val) := by
-  intro _ _
-  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, hs_wnd⟩ := hm.snd_sync hft hsyn
+    (∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
+      wl1 = UInt32.ofNat c'.send.wl1.val ∧
+      wl2 = UInt32.ofNat c'.send.wl2.val ∧
+      st.effWnd = c'.send.window.val) ∧
+    (∀ ps, peerSyn inc.proto = some ps → st.wnd = none →
+      c'.send.wl1 = c.recv.irs ∧
+      UInt32.ofNat c'.send.wl2.val = initialWl2 ps (UInt32.ofNat c'.send.iss.val) ∧
+      ps.seg.header.seq = UInt32.ofNat c.recv.irs.val) := by
+  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, hs_wnd, hs_last⟩ := hm.snd_sync hft hsyn
   set U := c.send.una.val with hU
   set N := c.send.max.val with hN
   set A := lifted U aw with hA
@@ -179,16 +242,83 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     rw [proto_procInc]
     exact (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).1
   rw [hst']
-  obtain ⟨wl1₀, wl2₀, wnd₀, hw0⟩ : ∃ a b d, (sndState inc.agreed inc.proto).wnd = some (a, b, d) := by
-    cases h : (sndState inc.agreed inc.proto).wnd with
-    | none => rw [h] at hwnd_some; cases hwnd_some
-    | some v => exact ⟨v.1, v.2.1, v.2.2, rfl⟩
-  obtain ⟨hw1, hw2, hw3⟩ := hs_wnd htw wl1₀ wl2₀ wnd₀ hw0
   have hpw : peerWindow x.seg (sndShiftNow inc.agreed inc.proto) = wv * 2 ^ c.agreed.send_shift.val := by
     unfold peerWindow
     have : x.seg.isSyn = false := by unfold Segment.isSyn; simp [hsynx]
     rw [this, hshift, hwin]; rfl
   have hisSome : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hs_iss]; rfl
+  by_cases hwn : (sndState inc.agreed inc.proto).wnd = none
+  · -- No window yet (a passive open with our SYN unacknowledged): the update test reads
+    -- SND.WL1 = IRS and SND.WL2 = ISS (the peer's SYN and ours), which the row holds
+    -- (`snd_sync`'s last conjunct); the ACK does not move SND.UNA.
+    have hsaF : (sndState inc.agreed inc.proto).synAcked = false :=
+      TcpProtoSpec.SendStream.synAcked_false_of_wnd_none _ _ hwn
+    have hnadv : ¬ U < A := by
+      rcases hsa with h | h
+      · exfalso
+        rw [hs_sa] at hsaF
+        exact (of_decide_eq_false hsaF) h
+      · exact h
+    obtain ⟨ps, hpsEq⟩ := Option.isSome_iff_exists.mp hps
+    obtain ⟨hwl1, hwl2, hl⟩ := hs_last htw ps hpsEq hwn
+    have hdF : decide (U < A) = false := decide_eq_false hnadv
+    have hfresh0 : (lt32 ps.seg.header.seq x.seg.header.seq ||
+        (ps.seg.header.seq == x.seg.header.seq &&
+          le32 (initialWl2 ps (UInt32.ofNat c.send.iss.val)) (UInt32.ofNat aw))) =
+        (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+          (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+            le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) := by
+      rw [hl, hwl1, ← hwl2, hackw]
+    unfold sndStep
+    simp only [hact, hackf, hisSome, beq_self_eq_true, Bool.and_self, ↓reduceIte, hpw]
+    rw [hs_una, hs_nxt, hackw, hlt, hnxt32, hwn, hpsEq, hs_iss, hdF]
+    simp only [initialNewer, Bool.and_true, Bool.and_false, Bool.or_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte]
+    rw [hfresh0]
+    refine ⟨by rw [hiss'], ?_, by rw [hmax'], ?_, ?_, ?_, ?_⟩
+    · rw [huna']
+      simp only [hnadv, ↓reduceIte]
+    · rw [hs_sa, huna', hiss']
+      simp only [hnadv, ↓reduceIte]
+    · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
+        c'.send.max_window.val
+      rw [hs_mw, hmw']
+    · intro wl1 wl2 wnd hwnd
+      by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+          (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+            le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
+      · rw [hle32, hc] at hwnd
+        simp only [↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
+        obtain ⟨rfl, rfl, rfl⟩ := hwnd
+        rw [hle32, hc]
+        simp only [↓reduceIte]
+        rw [Bool.and_eq_true, decide_eq_true_eq] at hc
+        obtain ⟨hw', hl1', hl2'⟩ := hupd hc.1 hc.2
+        refine ⟨hl1'.symm, ?_, hw'.symm⟩
+        rw [hl2', hofA]
+      · rw [hle32, Bool.eq_false_iff.mpr hc] at hwnd
+        simp at hwnd
+    · intro ps' hps' hw
+      by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+          (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+            le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
+      · rw [hle32, hc] at hw
+        simp at hw
+      · have hnot : ¬ (U ≤ A ∧ (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+            (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+              le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true) := by
+          intro hh
+          apply hc
+          rw [Bool.and_eq_true, decide_eq_true_eq]
+          exact hh
+        obtain ⟨-, hk1, hk2⟩ := hkeep hnot
+        obtain rfl := Option.some.inj hps'
+        exact ⟨hk1.trans hwl1, by rw [hk2, hiss']; exact hwl2, hl⟩
+  obtain ⟨wl1₀, wl2₀, wnd₀, hw0⟩ : ∃ a b d, (sndState inc.agreed inc.proto).wnd = some (a, b, d) := by
+    cases h : (sndState inc.agreed inc.proto).wnd with
+    | none => exact absurd h hwn
+    | some v => exact ⟨v.1, v.2.1, v.2.2, rfl⟩
+  obtain ⟨hw1, hw2, hw3⟩ := hs_wnd htw wl1₀ wl2₀ wnd₀ hw0
   have hfresh : (lt32 wl1₀ x.seg.header.seq || (wl1₀ == x.seg.header.seq && le32 wl2₀ (UInt32.ofNat aw))) =
       (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
         (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
@@ -202,7 +332,8 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     rw [hs_una, hs_nxt, hackw, hlt, hnxt32, hsa_true, hw0]
     simp only [Bool.and_true, Bool.not_true, Bool.false_and, Bool.false_or, Bool.true_or]
     rw [hfresh]
-    refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_⟩
+    refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_,
+      fun _ _ hw => by split at hw <;> simp at hw⟩
     · by_cases h : U < A
       · rw [decide_eq_true h, huna']
         simp only [h, ↓reduceIte]
@@ -215,7 +346,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
         c'.send.max_window.val
       rw [hs_mw, hmw']
-    · intro _ wl1 wl2 wnd hwnd
+    · intro wl1 wl2 wnd hwnd
       by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
           (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
             le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
@@ -266,7 +397,8 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     simp only [Bool.and_true, Bool.and_false, Bool.or_false, Bool.false_or, Bool.false_eq_true,
       ↓reduceIte]
     rw [hfresh]
-    refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_⟩
+    refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_,
+      fun _ _ hw => by split at hw <;> simp at hw⟩
     · rw [huna']
       simp only [hnadv, ↓reduceIte]
     · rw [hs_sa, huna', hiss']
@@ -274,7 +406,7 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
         c'.send.max_window.val
       rw [hs_mw, hmw']
-    · intro _ wl1 wl2 wnd hwnd
+    · intro wl1 wl2 wnd hwnd
       by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
           (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
             le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true

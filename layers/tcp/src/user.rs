@@ -350,6 +350,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             + u64::from(ends.remote_port);
         self.incarnation.tx_max_len = segment::max_segment_len(&ends.network);
         self.incarnation.opened = Opened::Active;
+        self.recovery_exit = None;
         self.generation = self.generation.wrapping_add(1);
         self.now = now;
         self.start_sending();
@@ -406,6 +407,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.ends.remote_port = 0;
         self.bound = bound;
         self.incarnation.opened = Opened::Passive;
+        self.recovery_exit = None;
         self.generation = self.generation.wrapping_add(1);
         self.listen_again();
         Ok(())
@@ -467,7 +469,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.agreed.ecn = Ecn::On;
         }
         self.incarnation.send.window = u64::from(seg.window);
-        self.incarnation.send.max_window = 0;
+        self.incarnation.send.max_window = self.incarnation.send.window;
         self.incarnation.send.wl1 = self.incarnation.recv.irs;
         self.incarnation.state = State::SynReceived;
         self.refresh_cold_mask();

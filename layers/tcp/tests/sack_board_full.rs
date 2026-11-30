@@ -14,8 +14,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Algorithm, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
-    Runs, Sack, State, Syns, Tcp, layout, runs_for, wire,
+    ACK, Algorithm, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Repair,
+    Run, Runs, Sack, State, Syns, Tcp, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, SackBlock, Summary};
 
@@ -367,4 +367,58 @@ fn clearing_forgets_the_drops() {
     assert!(runs.add(20, 21));
     assert!(runs.add(30, 31));
     assert_eq!(runs.lost_edge(mss), 10);
+}
+
+/// RFC 6675 section 4, `IsLost`: the octet rule (more than
+/// (`DupThresh` - 1) times SMSS octets) counts only with a positive SMSS.
+/// With SMSS zero, one run above SND.UNA marks no loss; three runs still do.
+#[test]
+fn zero_mss_octet_rule_marks_no_loss() {
+    let mut runs = Runs::new([Run::EMPTY; 3]);
+    assert!(runs.add(10, 20));
+    assert_eq!(runs.lost_edge(0), 0);
+    assert_eq!(runs.lost_edge(4), 10);
+    assert!(runs.add(30, 31));
+    assert!(runs.add(40, 41));
+    assert_eq!(runs.lost_edge(0), 10);
+}
+
+/// The fast-recovery cwnd bounds the TCP proof reads (`PartialAck`'s cwnd
+/// conjunct and `FullAck`, `adv_reaction_ok_fast`) with SACK repair: each
+/// partial ACK raises cwnd by at most SMSS (RFC 6675; RFC 5681 section 3.1)
+/// and keeps fast recovery, and the full ACK leaves cwnd at ssthresh.
+#[test]
+fn sack_partial_acks_raise_cwnd_by_at_most_smss_and_the_full_ack_deflates() {
+    let mut l = Link::open();
+    let mss = l.mss();
+    l.grow(10);
+    l.write(12);
+    let sent = l.drain();
+    assert!(sent >= 8, "first flight of {sent} segments");
+    let una = l.una();
+    let v = l.max();
+    l.ack(una, &[(una + mss, una + 4 * mss)]);
+    assert_eq!(l.recovery(), Recovery::Fast);
+    assert_eq!(l.a.rows[0].incarnation.congestion.repair, Repair::Sack);
+    let mut ack = una;
+    while ack + 2 * mss < v {
+        ack += mss;
+        let before = l.a.rows[0].incarnation.congestion;
+        l.ack(ack, &[(ack + mss, v)]);
+        let after = l.a.rows[0].incarnation.congestion;
+        assert_eq!(after.recovery, Recovery::Fast, "partial ACK of {ack}");
+        assert!(
+            after.cwnd <= before.cwnd + before.mss,
+            "partial ACK of {ack}: cwnd {} after {}",
+            after.cwnd,
+            before.cwnd
+        );
+        assert!(after.ssthresh <= before.ssthresh);
+        l.drain();
+    }
+    let recover = l.a.rows[0].incarnation.congestion.recover;
+    l.ack(recover + 1, &[]);
+    let done = l.a.rows[0].incarnation.congestion;
+    assert_ne!(done.recovery, Recovery::Fast);
+    assert_eq!(done.cwnd, done.ssthresh);
 }

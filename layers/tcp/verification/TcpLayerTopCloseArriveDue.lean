@@ -780,7 +780,7 @@ theorem arrive_time_wait_due_rst {M Bf Rn Rw Ow : Type}
       rw [header, ← flags]
       exact (Result.ok_injective nativeRst).symm
     have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
-    obtain ⟨suffix, related, later, timed⟩ :=
+    obtain ⟨suffix, related, later, timed, -⟩ :=
       TcpLayerTopHandshakeArriveDispatch.observe_closed_port_reset (effNow start now) proto dg
         kept clockAfter view network unmatched wire (by rw [header]) (by rw [header])
         wireRst inputBytes inputLocal (broadcast.trans (unicast _ _ _ _ _ input addresses network))
@@ -803,13 +803,12 @@ theorem arrive_time_wait_due_rst {M Bf Rn Rw Ow : Type}
     · intro x impossible
       cases impossible
 
-/-- A listener selected after expiry consumes an ignored segment using
-its actual writeback, with the timeout and listener observation at one time. -/
-theorem finish_time_wait_due_listener_ignored
+/-- Expose the actual listener writeback after TIME-WAIT expiry to its caller. -/
+theorem finish_time_wait_due_listener_ignored_cases
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
-    {initial index : Usize} {row : conn.Conn Bf Rn}
+    {P : Prop} {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -833,13 +832,24 @@ theorem finish_time_wait_due_listener_ignored
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8))
     (clockAfter : after.clock = clock)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (onIgnored : ∀ (back : Option (conn.Conn Bf Rn) → Rw) (arriving : HostForm.Arriving),
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after.rows index = ok (some row, back) →
+      arriving.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
+        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ →
+      arriving.s.ip.localAddress = arriving.destination →
+      arriving.Accepted →
+      (discardsBroadcast arriving.arrival || discardsSyn arriving.arrival) = false →
+      (∀ offer, TcpProtoSpec.ListenOk offer arriving.arrival .ignore) →
+      tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+        .host (.segment arriving.source arriving.destination arriving.s) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+        ok (.Done, { after with
+          rows := back (some { row with now := clock })
+          reports_owed := row.reports.pending || after.reports_owed }) →
+      P) : P := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
@@ -914,8 +924,49 @@ theorem finish_time_wait_due_listener_ignored
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore
     mem laws starting clocked after net bytes sy ce now clock decoded seg initial index row ends
     advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
-  have arrived := publicRun _ _ raw
-  obtain ⟨suffix, related, atTime, onTime⟩ :=
+  exact onIgnored back arriving mutate pair inputLocal accepted eligible ignores below (publicRun _ _ raw)
+
+/-- A listener selected after expiry consumes an ignored segment using
+its actual writeback, with the timeout and listener observation at one time. -/
+theorem finish_time_wait_due_listener_ignored
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {initial index : Usize} {row : conn.Conn Bf Rn}
+    (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (syns : syns_of dg = ok sy)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (admitted : syn_ignored seg.flags sy net = ok false)
+    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
+    (advance : Tcp.step_clock mem starting now = ok (clock, clocked))
+    (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some initial))
+    (tick : Tcp.tick_row_for_take mem clocked initial clock = ok (true, after))
+    (next : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some index))
+    (slot : SlotSome mem after index row) (listens : row.state = .Listen)
+    (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8))
+    (clockAfter : after.clock = clock)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (prior : TcpTopRel mem laws config key after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  refine finish_time_wait_due_listener_ignored_cases now clock proto dg addresses network data syns
+    decode segment admitted unicast advance find tick next slot listens ignore clockAfter prior publicRun ?_
+  intro back arriving mutate pair inputLocal accepted eligible ignores below arrived
+  obtain ⟨suffix, related, atTime, onTime, -⟩ :=
     TcpLayerTopHandshakeArriveDispatch.observe_listener_ignored_segment clock proto dg prior
       clockAfter slot listens mutate network next pair inputLocal accepted eligible ignores below
   refine ⟨.Done, _, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩

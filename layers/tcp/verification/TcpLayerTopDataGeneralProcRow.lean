@@ -198,6 +198,9 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.una.val < row'.send.max.val ∧
     (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row' s'.clock)
+  unacked_retransmit_armed : row'.send.una.val < row'.send.max.val →
+    row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s'.clock ∨
+      row'.state = .Listen
   zwp_armed : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
     0 < row'.send_buffer.len.val →
     (row'.send.una = row'.send.next →
@@ -210,18 +213,17 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   fin_queued_progress : row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨
-    row'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+    TcpLayerTopInv.QueuedOutputTimer row' s'.clock
   fin_queued_ready : row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max → row'.send_buffer.len = 0#usize →
+    row'.ecn.timer_hold = false →
     RowReadyOrDeferred row'
   unsent_progress : HasFourTuple row'.state →
     row'.state ≠ .SynSent →
     0 < row'.send_buffer.len.val →
     row'.send.una = row'.send.max →
     RowReadyOrDeferred row' ∨
-    row'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+    TcpLayerTopInv.QueuedOutputTimer row' s'.clock
   pending_reset_tracked : row'.reset ≠ conn.Reset.None → row'.owes = true
   pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened →

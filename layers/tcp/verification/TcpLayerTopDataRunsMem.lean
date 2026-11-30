@@ -527,35 +527,85 @@ theorem assemble_runs_stops_before_backed_fin {E : Type}
 
 #print axioms assemble_runs_stops_before_backed_fin
 
-/-- After the native FIN store changes a row, the backing run it read is
-the last active entry in the resulting receive board. -/
+/-- Cutting the run at `index` (the last kept) at `at_`, inside it, and
+keeping the runs up to it keeps a well-formed table. -/
+theorem sliceRunsOk_cut {l : List assemble.Run} {n lo hi : Nat} (h : SliceRunsOk l n lo hi)
+    (index : Nat) (run : assemble.Run) (at_ : U64) (hidx : index < n)
+    (hget : l[index]? = some run) (hstart : run.start.val < at_.val)
+    (hend : at_.val ≤ run.end.val) :
+    SliceRunsOk (l.set index { run with «end» := at_ }) (index + 1) lo hi := by
+  have hlen : index < l.length := Nat.lt_of_lt_of_le hidx h.le_len
+  have hrun : l[index]'hlen = run := by
+    rw [List.getElem?_eq_getElem hlen] at hget
+    exact Option.some.inj hget
+  refine ⟨by rw [List.length_set]; omega, ?_, ?_⟩
+  · intro i hi
+    dsimp only
+    rw [List.getElem_set]
+    by_cases same : index = i
+    · rw [ite_eq_left same]
+      have hb := h.bounds index hidx
+      dsimp only at hb
+      rw [hrun] at hb
+      exact ⟨hb.1, hstart, Nat.le_trans hend hb.2.2⟩
+    · rw [ite_eq_right same]
+      exact h.bounds i (by omega)
+  · intro i hi
+    have ha := h.apart i (by omega)
+    have ne : index ≠ i := by omega
+    rw [List.getElem_set, List.getElem_set, ite_eq_right ne]
+    by_cases same : index = i + 1
+    · rw [ite_eq_left same]
+      have next : l[i + 1]? = some run := by rw [← same]; exact hget
+      rw [List.getElem?_eq_getElem (by omega)] at next
+      rw [Option.some.inj next] at ha
+      exact ha
+    · rw [ite_eq_right same]
+      exact ha
+
+#print axioms sliceRunsOk_cut
+
+/-- After the native FIN store changes a row: either the FIN is kept at `at_`
+and the run it cut is the last active entry of the resulting board, ending
+at `at_`; or no FIN is kept (`FAR`) and held runs were dropped from the end
+of the table. -/
 theorem hold_fin_changes_backed_board {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) {c final : conn.Conn B E} {at_ : U64}
     (fits : c.early.len.val ≤ (lwE.view c.early.rows).length)
     (run : arrive.Conn.hold_fin bR bM eR eM c at_ = ok final) (changed : final ≠ c) :
-    final.recv_cold.early_fin = at_ ∧
+    (final.recv_cold.early_fin = at_ ∧
       ∃ i : Nat, ∃ valid : i < (boardOf (lwE.view final.early.rows) final.early.len).length,
         i + 1 = (boardOf (lwE.view final.early.rows) final.early.len).length ∧
-        ((boardOf (lwE.view final.early.rows) final.early.len)[i]'valid).2 = at_.val := by
-  rcases TcpLayerTier1.hold_fin_reads_backing_run bR bM lwE run with same | stored
+        ((boardOf (lwE.view final.early.rows) final.early.len)[i]'valid).2 = at_.val) ∨
+    (final.recv_cold.early_fin = seq.FAR ∧ final.early.rows = c.early.rows ∧
+      final.early.len.val < c.early.len.val) := by
+  obtain ⟨final', run', cases⟩ := TcpLayerTier1.hold_fin_exact bR bM lwE c at_ fits
+  rw [run] at run'
+  obtain rfl := ok_inj run'
+  rcases cases with ⟨same, -⟩ |
+    ⟨-, -, -, index, held, hidx, -, -, -, ⟨-, tbl, n, hn, hview, rfl⟩ | ⟨-, _, -, rfl⟩⟩
   · exact (changed same).elim
-  obtain ⟨n, index, held, shape, fitsOld, retained, read, ending⟩ := stored
-  have below : index.val < (lwE.view c.early.rows).length := by omega
-  obtain ⟨actual, readActual, selected⟩ :=
-    ok_of_spec (Slice.index_usize_spec (lwE.view c.early.rows) index below)
-  rw [read] at readActual
-  obtain rfl := ok_inj readActual
-  have short : n.val ≤ (lwE.view c.early.rows).length := fitsOld.trans fits
-  have length : (boardOf (lwE.view c.early.rows) n).length = n.val := by
-    simp [boardOf, Nat.min_eq_left short]
-  have valid : index.val < (boardOf (lwE.view c.early.rows) n).length := by rw [length]; omega
-  rw [shape]
-  refine ⟨rfl, index.val, valid, by rw [length, retained], ?_⟩
-  change ((boardOf (lwE.view c.early.rows) n)[index.val]'valid).2 = at_.val
-  simp only [boardOf, List.getElem_map, List.getElem_take]
-  rw [← selected, ending]
+  · left
+    have hlen : index.val < (lwE.view c.early.rows).length := by omega
+    have short : n.val ≤ (lwE.view tbl).length := by
+      have fits' : c.early.len.val ≤ (lwE.view c.early.rows).val.length := fits
+      show n.val ≤ (lwE.view tbl).val.length
+      rw [hview, List.length_set]
+      omega
+    have length : (boardOf (lwE.view tbl) n).length = n.val := by
+      simp [boardOf, Nat.min_eq_left short]
+    have valid : index.val < (boardOf (lwE.view tbl) n).length := by rw [length]; omega
+    have entry : (lwE.view tbl).val[index.val]? = some { held with «end» := at_ } := by
+      rw [hview]
+      exact List.getElem?_set_self hlen
+    obtain ⟨_, entry'⟩ := List.getElem?_eq_some_iff.mp entry
+    refine ⟨rfl, index.val, valid, by rw [length, hn], ?_⟩
+    change ((boardOf (lwE.view tbl) n)[index.val]'valid).2 = at_.val
+    simp only [boardOf, List.getElem_map, List.getElem_take]
+    rw [entry']
+  · exact Or.inr ⟨rfl, rfl, hidx⟩
 
 #print axioms hold_fin_changes_backed_board
 
@@ -1501,7 +1551,8 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
       (let b0 := boardOf (lwE.view c.early.rows) c.early.len
        let b1 := boardOf (lwE.view c'.early.rows) c'.early.len
        let cnt := min text.val (c.recv.edge.val - position.val)
-       (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt)) ∧
+       (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt ∧
+         (c.recv.next.val ≤ c.recv_cold.early_fin.val → p < c.recv_cold.early_fin.val))) ∧
        (∀ p, inBoard b1 p →
          let k := c.recv_buffer.len.val + (p - c.recv.next.val)
          ringByteAt lwB c'.recv_buffer k =
@@ -1513,8 +1564,10 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
   obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM { c with incarnation.ack_owed := true }
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB { c with incarnation.ack_owed := true } hwf_buf
   obtain ⟨room, hroom, hroomVal⟩ := min64_spec win rm
-  obtain ⟨finCap, hfin, _⟩ := fin_room_spec bR bM eR eM { c with incarnation.ack_owed := true }
+  obtain ⟨finCap, hfin, hfinCapV⟩ := fin_room_spec bR bM eR eM { c with incarnation.ack_owed := true }
   obtain ⟨lim, hlim, hlimv⟩ := min64_spec room finCap
+  change finCap.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
+    c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) at hfinCapV
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   change rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val at hrmv
   have limitWindow : lim.val ≤ c.recv.edge.val - c.recv.next.val := by
@@ -1537,6 +1590,13 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     have countWindow : cnt.val ≤ min text.val (c.recv.edge.val - position.val) := by
       rw [hcntv, htext64, hi1v, hoffv]
       exact Nat.le_min.mpr ⟨Nat.min_le_left _ _, (Nat.min_le_right _ _).trans (by omega)⟩
+    have countFin : c.recv.next.val ≤ c.recv_cold.early_fin.val →
+        position.val + cnt.val ≤ c.recv_cold.early_fin.val := by
+      intro hk
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hk)] at hfinCapV
+      have hl2 : lim.val ≤ finCap.val := by rw [hlimv]; exact Nat.min_le_right _ _
+      have hc2 : cnt.val ≤ i1.val := by rw [hcntv]; exact Nat.min_le_right _ _
+      omega
     have hnb : Usize.numBits = UScalarTy.Usize.numBits := by simp [Usize.numBits, UScalarTy.numBits]
     have hcnt_us : cnt.val ≤ Usize.max := by have := text.hBounds; rw [Usize.max_def, hnb]; omega
     have hcnt_cast : (UScalar.cast .Usize cnt).val = cnt.val := cast_u64_usize cnt hcnt_us
@@ -1603,7 +1663,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         · intro p hp
           rw [hc'eq] at hp; dsimp only [c2] at hp; rw [hc1_early] at hp
           rw [hmem_r p, hi2v, hz] at hp
-          exact hp.imp_right (fun h => ⟨h.1, by omega⟩)
+          exact hp.imp_right (fun h => ⟨h.1, by omega, fun hk => by have := countFin hk; omega⟩)
         · intro p hp
           rw [hc'eq] at hp ⊢; dsimp only [c2] at hp ⊢; rw [hc1_early] at hp
           rw [hmem_r p, hb0_nil] at hp
@@ -1675,7 +1735,8 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
             (let b0 := boardOf (lwE.view c.early.rows) c.early.len
              let b1 := boardOf (lwE.view c'.early.rows) c'.early.len
              let cnt := min text.val (c.recv.edge.val - position.val)
-             (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt)) ∧
+             (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt ∧
+         (c.recv.next.val ≤ c.recv_cold.early_fin.val → p < c.recv_cold.early_fin.val))) ∧
              (∀ p, inBoard b1 p →
                let k := c.recv_buffer.len.val + (p - c.recv.next.val)
                ringByteAt lwB c'.recv_buffer k =
@@ -1685,8 +1746,9 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         have hbuf : base.recv_buffer = c1.recv_buffer := by rw [hbase]
         have hsub_window (p : Nat) (hp : inBoard (boardOf (lwE.view r1.rows) r1.len) p) :
             inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
-              (position.val ≤ p ∧ p < position.val + min text.val (c.recv.edge.val - position.val)) :=
-          (hsub_r1 p hp).imp_right (fun h => ⟨h.1, by omega⟩)
+              (position.val ≤ p ∧ p < position.val + min text.val (c.recv.edge.val - position.val) ∧
+              (c.recv.next.val ≤ c.recv_cold.early_fin.val → p < c.recv_cold.early_fin.val)) :=
+          (hsub_r1 p hp).imp_right (fun h => ⟨h.1, by omega, fun hk => by have := countFin hk; omega⟩)
         have hbytes_r1 : ∀ p, inBoard (boardOf (lwE.view r1.rows) r1.len) p →
             let k := c.recv_buffer.len.val + (p - c.recv.next.val)
             ringByteAt lwB c1.recv_buffer k =

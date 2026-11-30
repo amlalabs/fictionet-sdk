@@ -145,6 +145,7 @@ def listenRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : c
     recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
     early := { row.early with len := 0#usize, dropped := 0#u64 },
     reopen := rs,
+    recovery_exit := none,
     incarnation := { row.incarnation with
       state := conn.State.Listen,
       ack_owed := false,
@@ -229,6 +230,8 @@ theorem listenRow_match_of {Bf Rn : Type}
       syn_recv_crossing_offer := fun h _ => by cases h
       syn_recv_listen_carried := fun h => by cases h
       agreed_scaling_sync := fun h => absurd h hnft
+      agreed_sack_sync := fun h => absurd h hnft
+      repair_sack_sync := fun h => absurd h hnft
       live_sync := fun h => absurd h hnft
       state_sync := fun h => absurd h hnft
       fin_called_iff := fun h => absurd h hnft
@@ -248,6 +251,7 @@ theorem listenRow_match_of {Bf Rn : Type}
       ts_sync := fun h => absurd h hnft
       settings_sync := ?_
       cong_sync := fun h => absurd h hnft
+      cubic_sync := fun h => absurd h hnft
       ecn_sync := fun h => absurd h hnft
       owed_sync := fun h => absurd h hnft
       receive_mss_ok := fun h => absurd h hnft

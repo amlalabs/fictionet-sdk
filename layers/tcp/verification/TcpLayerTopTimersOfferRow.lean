@@ -865,7 +865,7 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
     r.incarnation.send.una.val ≤ plan.seq.val := by
   unfold output.Conn.plan_new_tx at h
   split at h
-  · unfold output.Conn.plan_ecn_hold at h
+  · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
     obtain ⟨m, _, h⟩ := bind_ok_inv h
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -880,13 +880,13 @@ private theorem plan_new_tx_occupies_una_le (r : conn.Conn B E) (u : U64) (count
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
         · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room _ plan hle hocc h
+        · exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room false plan hle hocc
+            (by rw [ite_eq_right Bool.false_ne_true]; exact h)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact hle
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room _ plan hle hocc h
+      · exact tail_cold_occupies_una_le bR bM eR eM r u m ts_room false plan hle hocc
+          (by rw [ite_eq_right Bool.false_ne_true]; exact h)
   · obtain ⟨m, _, h⟩ := bind_ok_inv h
     obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨rec_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -1081,6 +1081,13 @@ private theorem plan_open_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
                   rw [hvv]; exact Nat.le_max_left _ _
                 exact hfrm_ge.trans (first_hole_ge eR eM lwE _ frm _ hs he hhole)
           · unfold output.Conn.plan_first at ho
+            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+            split at ho
+            · obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+              obtain rfl := Option.some.inj (ok_inj ho)
+              exact Nat.le_refl _
             obtain ⟨i, _, ho⟩ := bind_ok_inv ho
             obtain ⟨frm, hfrm, ho⟩ := bind_ok_inv ho
             obtain ⟨⟨hs, he⟩, hhole, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
@@ -1308,7 +1315,7 @@ private theorem fin_not_sent_of_pre_sync {Bf Rn : Type}
       · exfalso
         cases hest : established inc.agreed inc.proto <;> simp [hps, hest, hof] at hph
     have hNoSyns : ourSyns inc.proto = [] :=
-      hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)
+      (hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)).1
     unfold ourFinSeq at hof
     obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
     have htxMem : tx ∈ txs inc.proto := List.mem_of_find?_eq_some hfind
@@ -1434,6 +1441,31 @@ theorem urgentEndOffset_le_written (tr : List (Entry Msg)) (off : Nat)
     simp only [he] at hb
     exact hacc b hb
 
+/-- The incarnation a row matches is its record's last: every earlier one has
+ended (`Linked`, `ended_of_dropLast`), and a matched one has not (`not_ended`). -/
+theorem last_of_matched {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {rb : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hmem : inc ∈ cs nm) :
+    (cs nm).getLast? = some inc := by
+  have hlinked := (reads.1 nm hm.in_names).2.1
+  have hend := TcpLayerTopTimersTickFrameLog.ended_of_dropLast none (cs nm) hlinked
+  have hne : cs nm ≠ [] := List.ne_nil_of_mem hmem
+  rw [← List.dropLast_append_getLast hne] at hmem
+  rcases List.mem_append.1 hmem with h | h
+  · have h1 := hend inc h
+    rw [hm.not_ended] at h1
+    cases h1
+  · rw [List.mem_singleton] at h
+    rw [h]
+    conv_lhs => rw [← List.dropLast_append_getLast hne]
+    simp
+
 /-- `seat_syn_iss` (plus bumping `now` to `eff`) preserves `RowMatchesInc` via
 `TcpLayerTopFrame.rowMatchesInc_row_step` when the unsent SYN row has clean
 `ecn.reduced_until` and a send-buffer length within `U64.max - seq.LIMIT`. -/
@@ -1452,7 +1484,10 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
     (hNow : row.now.val ≤ eff.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
+    (hNoRed : lastReductionOffset inc.agreed (entries inc.log) = none)
     (hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
+    (hPassive : row.state = .SynReceived →
+      row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -1532,7 +1567,21 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
   case snd_sync =>
     intro _ hlt; exact (Nat.lt_irrefl _ hlt).elim
   case unsent_syn_no_syns =>
-    intro hft _; exact hm.unsent_syn_no_syns hft (congrArg UScalar.val hMaxIss)
+    -- The seat sets SND.WL2 = ISS = start; the peer's SYN, if any, is passive
+    -- (`IsnDuePassive`; none in SYN-SENT), so its initial WL2 is the new ISS.
+    intro hft _
+    obtain ⟨h1, h2, h3⟩ := hm.unsent_syn_no_syns hft (congrArg UScalar.val hMaxIss)
+    refine ⟨h1, h2, fun p hp hw => ?_⟩
+    obtain ⟨w1, _, w3⟩ := h3 p hp hw
+    have hact : p.d.activeOpen = false := by
+      rcases hState with hs | hs
+      · rw [TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hs hm] at hp; cases hp
+      · have hpo := (hm.syn_recv_passive hs).2 (hPassive hs)
+        unfold passiveOpen at hpo
+        rw [hp] at hpo
+        simpa using hpo
+    refine ⟨w1, ?_, w3⟩
+    simp [initialWl2, hact]
   case ts_sync =>
     intro hft hst
     obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := hm.ts_sync hft hst
@@ -1560,19 +1609,41 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       exact ⟨q1, q2, q3, fun hv => Nat.lt_of_lt_of_le (q4 hv) (Nat.sub_le_sub_right hNow _), q5, q6⟩
   case cong_sync =>
     intro _ hest; rw [hNotEst] at hest; cases hest
+  case cubic_sync =>
+    intro _ _ active
+    have notTimeWait : row.state ≠ .TimeWait := by
+      rcases hState with state | state <;> simp [state]
+    have established := (hm.cubic_sync four notTimeWait active).1
+    rw [hNotEst] at established
+    cases established
   case ecn_sync =>
     intro hft
     obtain ⟨e1, e2, e3, e4, e5, e6, _, e9, _⟩ := hm.ecn_sync hft
-    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e9, ?_, ?_⟩
+    -- No FIN is sent before the handshake: the data end is the seated SND.MAX.
+    have hde : (TcpLayerTier1.eceDataEnd { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start }).val = start.val := by
+      rw [TcpLayerTier1.eceDataEnd_of_not_sent (send := { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start }) hFinNotSent]
+    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e9, ?_, ?_, ?_⟩
     · intro hbad
-      change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
+      change start.val < row.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start }).val ≤
+          row.ecn.reduced_until.val at hbad
+      rw [hde] at hbad
       omega
     · intro hbad
       exfalso
-      change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
+      change start.val < row.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd { row.incarnation.send with
+        iss := start, una := start, next := start, max := start, wl2 := start }).val ≤
+          row.ecn.reduced_until.val at hbad
+      rw [hde] at hbad
       omega
-    · change row.ecn.reduced_until.val ≤ start.val
-      omega
+    · change row.ecn.reduced_until.val ≤ max start.val (start.val + 1)
+      exact (show row.ecn.reduced_until.val ≤ start.val by omega).trans (Nat.le_max_left _ _)
+    · -- No reduction is logged before the first SYN goes out.
+      intro _ off hoff
+      rw [hNoRed] at hoff
+      cases hoff
   case owed_sync =>
     intro hft r hr
     rcases hm.owed_sync hft r hr with h1 | h2 | ⟨h3, _⟩
@@ -1711,7 +1782,14 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
     (hClk : clk.val ≤ eff.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
+    (hNoRed : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      lastReductionOffset inc.agreed (entries inc.log) = none)
     (hUrg : ∀ (_inc : Inc Msg), row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
+    (hReopen : row.reopen.from_tw = true →
+      lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
+        (UInt32.ofNat start.val) = true)
+    (hPassive : row.state = .SynReceived →
+      row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -1740,7 +1818,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc hmem
     rw [show slotRecordId i seated = slotRecordId i row by simp [slotRecordId, hEq]]
     exact rmi_seat_syn_iss ha.2.2 trace.1 trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
-      hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hUrg inc) hEq
+      hState hUnaIss hMaxIss hStartLo hStartHi hNow hRed (hNoRed inc ha.2.1) (hUrg inc) hPassive hEq
   have rd : RowReadyOrDeferred seated := Or.inl (by rw [hEq]; exact hOwes)
   have hSack : TcpLayerSackInv.SackBoardInv (runsLaw laws) seated := by
     obtain ⟨_, _, _, _, _, _, hS, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
@@ -1834,9 +1912,10 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         have hlt := (h.unacked_rto_armed inc t0 (hback inc active) hout).1
         have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
         omega
+      unacked_retransmit_armed := fun _ _ hlt => (Nat.lt_irrefl start.val hlt).elim
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
       fin_queued_progress := fun _ _ _ => Or.inl rd
-      fin_queued_ready := fun _ _ _ _ _ => rd
+      fin_queued_ready := fun _ _ _ _ _ _ => rd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => hOwes
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -1868,10 +1947,10 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       fun at' hfs => (hfinNotSent at' hfs).elim, a28, a29.imp_right (fun old => old.trans hNow),
       inc, last, hframe inc hact, generation⟩
   · intro inc active reopened
-    obtain ⟨state, start', saved, pre, prev, found, history, body⟩ :=
+    obtain ⟨state, start', saved, pre, prev, found, history, body, -⟩ :=
       h.reopen_saved_sync inc (hback inc active) reopened
     exact ⟨state, start', saved, pre, prev, found, history,
-      TcpLayerTopTimersTickSlot.reopenBody_now_mono body hNow⟩
+      TcpLayerTopTimersTickSlot.reopenBody_now_mono body hNow, Or.inr (hReopen reopened)⟩
   · intro inc active finite
     obtain ⟨at_, before, floor⟩ := h.rto_floor inc (hback inc active) finite
     exact ⟨at_, before.trans hNow, floor⟩
@@ -1908,22 +1987,24 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 
 /-! ## 4. `Planned.Held` slot preservation (`slotInv_held`) -/
 
-private theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
-    row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧ HasFourTuple row.state := by
+    row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+      row.state ≠ .TimeWait ∧ HasFourTuple row.state := by
   have neverHeld (res : Option output.Plan) (run : output.segment_or_nothing res = ok .Held) : False := by
     cases res <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
   change output.Conn.plan _ _ _ _ row = ok .Held at held
   unfold output.Conn.plan at held
-  have hne : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent := by
-    refine ⟨?_, ?_, ?_⟩
+  have hne : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+      row.state ≠ .TimeWait := by
+    refine ⟨?_, ?_, ?_, ?_⟩
     all_goals
       intro hs
       change row.incarnation.state = _ at hs
       rw [hs] at held
       obtain ⟨res, _, run⟩ := bind_ok_inv held
       exact neverHeld res run
-  refine ⟨hne.1, hne.2.1, hne.2.2, ?_⟩
+  refine ⟨hne.1, hne.2.1, hne.2.2.1, hne.2.2.2, ?_⟩
   cases hs : row.state <;> first | exact (hne.1 hs).elim | exact (hne.2.1 hs).elim | trivial
 
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
@@ -1940,9 +2021,11 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       (min row.timers.ack.val (min row.timers.time_wait.val (min persist.val row.timers.idle.val))))
     (pFloor : persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ s.clock.val ∧
       min (armedAt + 1) seq.FAR.val ≤ persist.val)
-    (pArmed : row.send.next = row.send.una ∧
-      0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) →
-      persist ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+    (pArmed : row.send.max = row.send.una ∧
+      0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val) ∧
+      ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row →
+      persist ≠ seq.FAR ∨ (row.ecn.timer_hold = true ∧ row.timers.retransmit = seq.FAR) ∨
+        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
     (pWake : PersistWake s.clock
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } })
     (rmiKeep : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
@@ -1955,7 +2038,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   let after : conn.Conn Bf Rn :=
     { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
-  obtain ⟨notClosed, notListen, notSyn, four⟩ := plan_held_four_tuple mem row held
+  obtain ⟨notClosed, notListen, notSyn, notTimeWait, four⟩ := plan_held_four_tuple mem row held
   have hback : ∀ inc, ActiveAt laws cs l i after inc → ActiveAt laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   have nextBounds : row.send.una.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val := by
@@ -1968,21 +2051,44 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     exact UScalar.eq_of_val_eq (by omega)
   have bufPos : 0 < row.send_buffer.len.val :=
     TcpLayerTopTimersPlan.plan_held_buffer_positive mem laws config key rows slot held
-  have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc)
-      (outstanding : row.send.una.val < row.send.max.val) :
+  have retransmitProgress (outstanding : row.send.una.val < row.send.max.val) :
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock after s.clock := by
     cases hhold : row.ecn.timer_hold
     · exact (rto four hhold outstanding).imp Or.inr (fun armed => armed.imp id Or.inl)
     · by_cases far : row.timers.retransmit = seq.FAR
-      · have notTw : row.state ≠ .TimeWait := fun tw =>
-          (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-        exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTw hhold far))
+      · exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hhold far))
       · exact Or.inr (Or.inl far)
-  have persistProgress (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
-      RowReadyOrDeferred after ∨ persist ≠ seq.FAR ∨
-        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val :=
-    Or.inr (pArmed ⟨same, by simpa [same] using buffered⟩)
+  -- An open-window persist timer stays stopped under an ECN hold (`arm_persist`):
+  -- the hold, ended by the retransmission timer, serves the queued output.
+  have persistProgress (same : row.send.max = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
+      RowReadyOrDeferred after ∨ QueuedOutputTimer after s.clock := by
+    by_cases blocked : TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row
+    · unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
+      exact Or.inr (Or.inl (Or.inr blocked.1))
+    · have e : row.send.next = row.send.una := nextUna same.symm
+      rcases pArmed ⟨same, by simpa [e] using buffered, blocked⟩ with p | ⟨hh, _⟩ | near
+      · exact Or.inr (Or.inl (Or.inl p))
+      · exact Or.inr (Or.inl (Or.inr hh))
+      · exact Or.inr (Or.inr near)
+  -- A zero window advertised by the peer is the native zero window, so the
+  -- hold does not stop the persist timer there.
+  have notBlockedOfZero {inc : Inc Msg} {b : UInt32} (live : ActiveAt laws cs l i row inc)
+      (zero : TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0)) :
+      ¬ TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist row := by
+    intro blocked
+    unfold TcpLayerTopTimersEmitRow.EcnHoldBlocksPersist at blocked
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+    obtain ⟨_, issUna, unaNext, nextMax, _⟩ := bounds four
+    by_cases issued : row.send.iss.val < row.send.max.val
+    · exact blocked.2 (TcpLayerTopTimersRtoRfc.send_window_zero_of_peerAckWindow_zero
+        live.2.2 four notTimeWait issued zero)
+    · have unsent : row.send.max.val = row.send.iss.val := by omega
+      have initial := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil inc.agreed inc.proto
+        (live.2.2.unsent_syn_no_syns four unsent).1
+      unfold TcpProtoSpec.peerAckWindow at zero
+      rw [initial] at zero
+      simp [TcpProtoSpec.SndState.init] at zero
   refine
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
@@ -2030,17 +2136,41 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       unacked_rto_armed := fun inc t0 ha ht0 => by
         have live := hback inc ha
         have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
-        exact ⟨outstanding, retransmitProgress live outstanding⟩
-      zwp_armed := fun inc _ ha _ buffered =>
-        ⟨fun same => (persistProgress same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
-         fun outstanding => retransmitProgress (hback inc ha) (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
+        exact ⟨outstanding, retransmitProgress outstanding⟩
+      unacked_retransmit_armed := fun inc ha hlt => by
+        rcases h.unacked_retransmit_armed inc (hback inc ha) hlt with a | b | d
+        · exact Or.inl a
+        · exact Or.inr (Or.inl b)
+        · exact Or.inr (Or.inr d)
+      zwp_armed := fun inc _ ha zero buffered =>
+        ⟨fun same => by
+            -- The persist timer runs only with nothing in flight (SND.MAX = SND.UNA);
+            -- after an RTO reset (SND.NXT = SND.UNA < SND.MAX) the retransmission timer serves.
+            by_cases mx : row.send.max = row.send.una
+            · rcases pArmed ⟨mx, by
+                have e : row.send.next = row.send.una := same.symm
+                simpa [e] using buffered,
+                notBlockedOfZero (hback inc ha) zero⟩ with p | ⟨hh, far⟩ | near
+              · exact Or.inr (Or.inl p)
+              · exact Or.inr (Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hh far)))
+              · exact Or.inr (Or.inr (Or.inr (Or.inl near)))
+            · have lt : row.send.una.val < row.send.max.val := by
+                have : row.send.max.val ≠ row.send.una.val := fun e => mx (UScalar.eq_of_val_eq e)
+                have := nextBounds.1
+                have := nextBounds.2
+                omega
+              rcases retransmitProgress lt with r | r | r
+              · exact Or.inl r
+              · exact Or.inr (Or.inr (Or.inl ⟨lt, r⟩))
+              · exact Or.inr (Or.inr (Or.inr r)),
+         fun outstanding => retransmitProgress (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       fin_queued_progress := fun _ _ _ => by
         by_cases outstanding : row.send.una.val < row.send.max.val
         · exact Or.inr (Or.inl outstanding)
         · have same : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
-          exact (persistProgress (nextUna same) bufPos).imp id Or.inr
+          exact (persistProgress same.symm bufPos).imp id Or.inr
       fin_queued_ready := TcpLayerTopTimersProgress.held_fin_queued_ready mem rows slot held persist wake
-      unsent_progress := fun _ _ _ _ buffered same => persistProgress (nextUna same) buffered
+      unsent_progress := fun _ _ _ _ buffered same => persistProgress same.symm buffered
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
@@ -2227,12 +2357,17 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
         · rw [hnoAck] at ack; cases ack
         · exact Or.inr (Or.inr timer)
       unacked_rto_armed := fun inc t0 ha _ => ⟨unaLtMax, retransmitProgress (hback inc ha)⟩
+      unacked_retransmit_armed := fun inc ha hlt => by
+        rcases h.unacked_retransmit_armed inc (hback inc ha) hlt with a | b | d
+        · exact Or.inl a
+        · exact Or.inr (Or.inl b)
+        · exact Or.inr (Or.inr d)
       zwp_armed := fun inc _ ha _ buffered => by
         exact ⟨fun _ => (retransmitProgress (hback inc ha)).imp id
             (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),
           fun _ => retransmitProgress (hback inc ha)⟩
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
-      fin_queued_ready := fun _ _ _ hsame _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
+      fin_queued_ready := fun _ _ _ hsame _ _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }

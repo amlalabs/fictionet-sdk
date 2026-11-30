@@ -114,6 +114,8 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   syn_recv_not_resumed := h.syn_recv_not_resumed
   syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
   agreed_scaling_sync := h.agreed_scaling_sync
+  agreed_sack_sync := h.agreed_sack_sync
+  repair_sack_sync := h.repair_sack_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
   fin_called_iff := h.fin_called_iff
@@ -138,6 +140,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
         exact Nat.lt_of_lt_of_le (c4 hinv) (Nat.sub_le_sub_right hx _), c5, c6⟩⟩
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
+  cubic_sync := h.cubic_sync
   ecn_sync := h.ecn_sync
   owed_sync := h.owed_sync
   receive_mss_ok := h.receive_mss_ok
@@ -503,10 +506,10 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact hrows.unique_listen i j r1 r2 hij hs10 hs20 hl1 hl2 hp
     · intro i r' inc ha hftw
       obtain ⟨r, x, rfl, hx, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      obtain ⟨hst, hstart, saved, pre, prev, hsaved, hcs, hbody⟩ :=
+      obtain ⟨hst, hstart, saved, pre, prev, hsaved, hcs, hbody, hbodySeat⟩ :=
         hrows.reopen_saved_sync i r inc ha0 hftw
       exact ⟨hst, hstart, saved, pre, prev, hsaved, hcs,
-        TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hx⟩
+        TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hx, by reopen_seat hbodySeat⟩
   · -- NotBeforeInv
     refine
       { rto_floor := ?_
@@ -564,10 +567,11 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         active_open_syn_due := ?_
         ack_deadline_armed := ?_
         unacked_rto_armed := ?_
+        unacked_retransmit_armed := ?_
         zwp_armed := ?_
-        fin_queued_ready := fun i r' inc ha h1 h2 h3 => by
+        fin_queued_ready := fun i r' inc ha h1 h2 h3 hfree => by
           obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-          exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3
+          exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3 hfree
         fin_queued_progress := ?_
         unsent_progress := ?_
         pending_reset_tracked := ?_
@@ -594,6 +598,12 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       · exact Or.inl h2
       · exact Or.inr (Or.inl h2)
       · exact Or.inr (Or.inr (h2.clock_mono hcl))
+    · intro i r' inc ha hlt
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
+      rcases hdue.unacked_retransmit_armed i r inc ha0 hlt with h2 | h2 | h2
+      · exact Or.inl h2
+      · exact Or.inr (Or.inl (h2.clock_mono hcl))
+      · exact Or.inr (Or.inr h2)
     · intro i r' inc b ha hpw hbuf
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ha0 hpw hbuf

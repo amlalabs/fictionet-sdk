@@ -195,6 +195,11 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf] at hawait
     rw [hlc, hawait]
     exact hm.syn_recv_listen_carried hsr hop hftw
+  case cubic_sync =>
+    intro _ _ active
+    have established := (hm.cubic_sync hft hntw active).1
+    rw [hest0] at established
+    cases established
   case cong_sync =>
     intro _ hest
     rw [appendOwn_agreed, hp2, TcpLayerTopHandshakeSynRecvRstObs.established_snoc_quiet (hq := hqr),
@@ -226,7 +231,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
           (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hqr).trans
           (TcpLayerTopDataArriveRfcCore.ackedStreamOffset_snoc_nonProcess _ _ _ hne))
-        rfl rfl rfl⟩
+        rfl rfl rfl rfl id rfl⟩
     intro hntw' i x0 m0 hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < (entries inc.log).length :=
       lt_of_snoc2 hi

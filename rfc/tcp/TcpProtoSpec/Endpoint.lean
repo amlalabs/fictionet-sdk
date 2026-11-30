@@ -4670,6 +4670,50 @@ def resentByTimer (a : Agreed) (tr : List (Entry Message)) : Bool :=
                     est    est    cubic        cwnd
 -/
 
+/- RFC 9438 §4.2, verbatim:
+
+   Upon receiving a new ACK during congestion avoidance, CUBIC computes
+   the _target_ congestion window size after the next _RTT_ using
+   Figure 1 as follows, where _RTT_ is the smoothed round-trip time.
+   The lower and upper bounds below ensure that CUBIC's congestion
+   window increase rate is non-decreasing and is less than the increase
+   rate of slow start [SXEZ19].
+
+                 ⎧
+                 ⎪cwnd            if  W     (t + RTT) < cwnd
+                 ⎪                     cubic
+                 ⎨1.5 * cwnd      if  W     (t + RTT) > 1.5 * cwnd
+        target = ⎪                     cubic
+                 ⎪W     (t + RTT) otherwise
+                 ⎩ cubic
+-/
+
+/- RFC 9438 §4.4, verbatim:
+
+   When receiving a new ACK in congestion avoidance, if CUBIC is not in
+   the Reno-friendly region and _cwnd_ is less than _W_max_, then CUBIC
+   is in the concave region.  In this region, _cwnd_ MUST be incremented
+   by
+
+                               target - cwnd
+                               ─────────────
+                                    cwnd
+
+   for each received new ACK, where _target_ is calculated as described
+   in Section 4.2.
+-/
+
+/- RFC 9293 §3.8.6.1, verbatim:
+
+   The sending TCP peer must regularly transmit at least one octet of
+   new data (if available), or retransmit to the receiving TCP peer even
+   if the send window is zero, in order to "probe" the window.  This
+   retransmission is essential to guarantee that when either TCP peer
+   has a zero window the reopening of the window will be reliably
+   reported to the other.  This is referred to as Zero-Window Probing
+   (ZWP) in other documents.
+-/
+
 /-- Upper bounds, read from the log, on RFC 9438's congestion-avoidance
 `cwnd` and on its `W_est`, in octets: `(cwnd bound, W_est bound)`.
 
@@ -4699,7 +4743,11 @@ these bounds. A congestion avoidance stage ends at a congestion event
 a timeout), so a record that lowers cwnd, and a retransmission timeout with
 data outstanding, start both bounds again from zero. A restart after idle
 (RFC 5681 §4.1, `.idleRestart`) is no congestion event and leaves both
-bounds. -/
+bounds. Nor is a timer expiry in the zero-window regime
+(`zeroWindowRegime`): it times a zero-window probe, which RFC 9293
+§3.8.6.1 has the sender send "even if the send window is zero" in order
+to probe the window, not a lost segment, so it leaves both bounds
+too. -/
 def cubicCaBounds (a : Agreed) (tr : List (Entry Message)) : Nat × Nat :=
   (prefixes tr).foldl (fun b pe => match pe.2 with
     | .received x _ =>
@@ -4717,7 +4765,9 @@ def cubicCaBounds (a : Agreed) (tr : List (Entry Message)) : Nat × Nat :=
       match congestionNow pe.1 with
       | some pc => if c.cwnd < pc.cwnd then (0, 0) else b
       | none => (0, 0)
-    | .timerExpired _ => if (earliestOutstanding a (proj pe.1)).isSome then (0, 0) else b
+    | .timerExpired _ =>
+      if (earliestOutstanding a (proj pe.1)).isSome && !zeroWindowRegime a (proj pe.1) then (0, 0)
+      else b
     | _ => b) (0, 0)
 
 /-- One congestion record `c` after the log `tr`, with `pc` the record
@@ -4739,13 +4789,18 @@ one answers the record before it, and so only lowers cwnd and ssthresh.
   that cumulatively acknowledges new data" (RFC 5681 §3.1), and in congestion avoidance
   "MUST NOT increment cwnd by more than SMSS bytes" (RFC 5681 §3.1).
   With CUBIC on, slow start is as above ("When _cwnd_ is no more than
-  _ssthresh_, CUBIC MUST employ a slow start algorithm", RFC 9438 §4.10);
-  in congestion avoidance each ACK raises cwnd by at most SMSS (RFC 5681
-  §3.1: "MUST NOT increment cwnd by more than SMSS bytes"), and cwnd stays
-  within RFC 9438's own growth. Sections 4.2, 4.4 and 4.5 add
-  `(target - cwnd) / cwnd` per new ACK with target at most `1.5 * cwnd`.
-  In the Reno-friendly region, RFC 9438 §4.3 says "_cwnd_ SHOULD be set
-  to _W_est_". Both are bounded from the log by
+  _ssthresh_, CUBIC MUST employ a slow start algorithm", RFC 9438 §4.10).
+  In congestion avoidance cwnd stays within RFC 9438's own growth, which
+  has two cases. Outside the Reno-friendly region (the concave and convex
+  regions, RFC 9438 §§4.4, 4.5), `_cwnd_` is incremented by
+  `(target - cwnd)/cwnd` for each received new ACK, with target capped at
+  RFC 9438 §4.2 "1.5 * cwnd", so each ACK raises cwnd by at most SMSS (RFC 5681
+  §3.1: "MUST NOT increment cwnd by more than SMSS bytes"). In the
+  Reno-friendly region, RFC 9438 §4.3: "CUBIC checks whether W_cubic(_t_)
+  is less than _W_est_. If so, CUBIC is in the Reno-friendly region and
+  _cwnd_ SHOULD be set to _W_est_ at each reception of a new ACK"; that
+  step may exceed SMSS, so cwnd is then bounded by the log's `W_est`
+  bound instead. Both cases are bounded from the log by
   `cubicCaBounds`. A cwnd kept in whole segments meets both.
 * The first and second duplicate ACKs: "the TCP sender MUST NOT change cwnd
   to reflect these two segments" (RFC 5681 §3.2 step 1).
@@ -4819,7 +4874,8 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
              else if inRecovery a pre then c.cwnd ≤ pc.ssthresh
              else if cubicOn pre then
                (if pc.cwnd ≤ pc.ssthresh then c.cwnd ≤ pc.cwnd + c.smss
-                else c.cwnd ≤ pc.cwnd + c.smss ∧ c.cwnd ≤ (cubicCaBounds a tr).1)
+                else (c.cwnd ≤ pc.cwnd + c.smss ∨ c.cwnd ≤ (cubicCaBounds a tr).2) ∧
+                  c.cwnd ≤ (cubicCaBounds a tr).1)
              else c.cwnd ≤ pc.cwnd + c.smss)
           else if isDuplicateAck a q x then
             let dups := dupAcks a (tr.take (j + 1))
@@ -5641,12 +5697,16 @@ def ackedStreamOffset (a : Agreed) (p : List Event) : Nat :=
 /-- Whether the `.congestion` entry immediately following `pre` is a
 fast-recovery or loss-episode (including NewReno partial-ACK) deflation of
 artificial dupACK inflation rather than a new congestion reduction
-(RFC 5681 §3.2 step 6, §4.3; RFC 3168 §6.1.2). -/
+(RFC 5681 §3.2 step 6, §4.3; RFC 3168 §6.1.2). With SACK, the recovery
+machinery adjusts the window on every ACK in loss recovery, a duplicate one
+included (RFC 6675 §5 step C: "cwnd - pipe >= 1 SMSS"; the pipe limit, like
+Linux PRR, RFC 6937 §3); that change is recovery deflation too, not a new
+response to congestion. -/
 def isRecoveryDeflation (a : Agreed) (pre : List (Entry Message)) : Bool :=
   match lastTrigger pre with
   | some (j, .received x _) =>
     !(pre.drop (j + 1)).any Entry.isCongestion &&
-    acksNew a (proj (pre.take j)) x &&
+    (acksNew a (proj (pre.take j)) x || sackAgreed (proj (pre.take j))) &&
     (inRecovery a (pre.take j) || (lossEpisode a (pre.take j)).1.isSome)
   | _ => false
 
@@ -5679,8 +5739,17 @@ def congestionSignal (a : Agreed) (pre : List (Entry Message)) : Bool :=
 reduction in `tr` (`.timerExpired _`, `.lossDetected _ _`, and, when they
 answer a congestion signal (`congestionSignal`), `.wire (.cwndReduced _)` and
 non-deflation `.congestion` reductions; and `cwnd ≤ smss` congestion
-responses to `ECE = 1`). Safe across 32-bit sequence wraparound (RFC 3168
-§§5, 6.1.2). -/
+responses to a fresh `ECE = 1`). Safe across 32-bit sequence wraparound (RFC 3168
+§§5, 6.1.2).
+
+An echo is fresh when no reduction already covers its window on the history
+before the triggering ACK (`reducedThisWindow` of `pe.1.take j` is false):
+TCP "should not react to congestion indications more than once every window
+of data" (RFC 3168 §6.1.2), so a `cwnd ≤ smss` record after a stale echo (for example recovery deflation
+during the fast-retransmit window) is no new reduction. The scan carries the
+prior offset `acc`; only reactions lie between the trigger and the record, and
+they add no sent octets, so a reduction among them leaves the same offset
+either way. -/
 def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
     | .wire (.cwndReduced _) =>
@@ -5695,7 +5764,11 @@ def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
           let floorEce := decide (c.cwnd ≤ c.smss) &&
             (match lastTrigger pe.1 with
              | some (j, .received x _) =>
-               x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj (pe.1.take j))
+               x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj (pe.1.take j)) &&
+                 (match acc with
+                  | some off => !(decide (ackedStreamOffset a (proj (pe.1.take j)) < off ∨
+                      sentNew a (pe.1.take j) ≤ off))
+                  | none => true)
              | some (_, .timerExpired _) => true
              | _ => false)
           if strictDrop || floorEce then some (sentNew a pe.1) else acc
@@ -6015,7 +6088,7 @@ URGs per RFC 9293 §3.10.7.4 Sixth Check). -/
 def rcvUpOffset (a : Agreed) (p : List Event) : Option Nat :=
   (withPrefix p).foldl (fun up pe => match pe.2 with
     | .received r =>
-      if r.d.action == .process && established a (pe.1 ++ [.received r]) &&
+      if r.d.action == .process && (phase a (pe.1 ++ [.received r]) == .synchronized) &&
           (peerFinSeq a pe.1).isNone then
         match rxUrgentOffset a pe.1 r, up with
         | some u, none => some u
@@ -6087,7 +6160,7 @@ CLOSE-WAIT, CLOSING, LAST-ACK, and TIME-WAIT, URG is ignored. -/
 def UrgentReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i x m, tr[i]? = some (.received x m) → reactionEnd tr i < tr.length → x.d.action = .process →
     let p := proj (tr.take i)
-    established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
     let consumed := (receivedStream (tr.take i)).length
     ∀ uOff, rxUrgentOffset a p x = some uOff → consumed < uOff →
     (match rcvUpOffset a p with
@@ -7843,7 +7916,7 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
       ∃ j x m, j < i ∧ i < reactionEnd tr j ∧ tr[j]? = some (.received x m) ∧
         x.d.action = .process ∧
         let p := proj (tr.take j)
-        established a (p ++ [.received x]) = true ∧ (peerFinSeq a p).isNone = true ∧
+        phase a (p ++ [.received x]) = .synchronized ∧ (peerFinSeq a p).isNone = true ∧
         let consumed := (receivedStream (tr.take j)).length
         ∃ uOff, rxUrgentOffset a p x = some uOff ∧ consumed < uOff ∧
           (match rcvUpOffset a p with
@@ -8028,7 +8101,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     i + 1 < tr.length) ∧
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     let p := proj (tr.take i)
-    established a (p ++ [.received x]) = true → (peerFinSeq a p).isNone = true →
+    phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
     let consumed := (receivedStream (tr.take i)).length
     ∀ uOff, rxUrgentOffset a p x = some uOff → consumed < uOff →
     (match rcvUpOffset a p with

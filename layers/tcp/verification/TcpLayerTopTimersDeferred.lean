@@ -781,6 +781,15 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           · exact ⟨hlt, Or.inl (hready hr)⟩
           · exact ⟨hlt, Or.inr (Or.inl hr)⟩
           · exact ⟨hlt, Or.inr (Or.inr hr)⟩
+        unacked_retransmit_armed := fun i row' inc ha hlt => by
+          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+          have hready := walkRow_ready b row
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hlt hready ⊢
+          rcases hdue.unacked_retransmit_armed i row inc hrow hlt with hr | hr | hr
+          · exact Or.inl hr
+          · exact Or.inr (Or.inl hr)
+          · exact Or.inr (Or.inr hr)
         zwp_armed := fun i row' inc bb ha hpw hlen => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           have hready := walkRow_ready b row
@@ -794,12 +803,12 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at hfin hready ⊢
           exact (hdue.fin_queued_progress i row inc hrow hfin).imp_left hready
-        fin_queued_ready := fun i row' inc ha hfin hum hlen => by
+        fin_queued_ready := fun i row' inc ha hfin hum hlen hfree => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           have hready := walkRow_ready b row
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hfin hum hlen hready ⊢
-          exact hready (hdue.fin_queued_ready i row inc hrow hfin hum hlen)
+          rw [heq] at hfin hum hlen hfree hready ⊢
+          exact hready (hdue.fin_queued_ready i row inc hrow hfin hum hlen hfree)
         pending_reset_tracked := fun i row' hs hne => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           rw [walkRow_reset] at hne
@@ -1115,7 +1124,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       inc, hlast, hmatch, _⟩ := hft_all hft_sr
     have hact_inc : ActiveRowInc mem laws s cs l i row inc :=
       ⟨hslot, (by rw [hsr]; intro hc; cases hc), hlast, hmatch⟩
-    obtain ⟨_, _, old, _, _, hold, _, hbody⟩ :=
+    obtain ⟨_, _, old, _, _, hold, _, hbody, -⟩ :=
       hRows.reopen_saved_sync i row inc hact_inc hftw
     have equal : saved = old := Option.some.inj (hsaved.symm.trans hold)
     subst old

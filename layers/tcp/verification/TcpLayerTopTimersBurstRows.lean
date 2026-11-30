@@ -259,10 +259,12 @@ private theorem hold_burst_eq {B E : Type}
       · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
         split at h1
-        · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          simp only [lift, bind_ok] at h1
-          obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · split at h1
+          · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
+            simp only [lift, bind_ok] at h1
+            obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hr1_eq.1, ?_, hr1_eq.2.2.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.2.2⟩
   unfold tickingCount
   simp only [hr1_eq.2.1, hr1_eq.2.2.1, hr1_eq.2.2.2.1, ht1_fields.1, ht1_fields.2.1,
@@ -1271,6 +1273,7 @@ private theorem retransmit_timeout_burst {B E : Type}
         reports := reportsNow }
       obtain ⟨mask, hspec, _⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM restoring saved present
+      unfold arrive.Conn.restore_time_wait_at at h
       erw [hspec, bind_ok] at h
       obtain ⟨b4, _, h⟩ := bind_ok_inv h
       let restored : conn.Conn B E :=
@@ -1321,7 +1324,7 @@ private theorem retransmit_timeout_burst {B E : Type}
         incarnation.retrans.retransmissions := count
         incarnation.retrans.r1_advised := advised
         incarnation.retrans.negative_advice_owed := advOwed
-        incarnation.ecn := ecn
+        incarnation.ecn.reduced_until := ecn
         reports := reportsNow }
       let deadline := core.num.U64.saturating_add now rto
       let backed : conn.Conn B E :=
@@ -1356,7 +1359,7 @@ private theorem retransmit_timeout_burst {B E : Type}
       obtain ⟨t, ht, h⟩ := bind_ok_inv h
       obtain ⟨i3, _, h⟩ := bind_ok_inv h
       obtain ⟨i4, _, h⟩ := bind_ok_inv h
-      obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       obtain rfl := ok_inj h
@@ -1364,11 +1367,8 @@ private theorem retransmit_timeout_burst {B E : Type}
         (config := self1.incarnation.rtt_config) (est := self1.incarnation.rtt)
         (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd) (by rw [hm_eq]; exact hmin) ht
       have hi5_pos : 0 < i5.val := rto_ms_pos iR iM eR eM _ i5 ht_ge hi5
-      have ht1_fields : t1.time_wait = self1.incarnation.timers.time_wait ∧ t1.idle = self1.incarnation.timers.idle ∧
-          t1.ack = self1.incarnation.timers.ack := by
-        split at ht1 <;> (obtain rfl := ok_inj ht1; exact ⟨rfl, rfl, rfl⟩)
       exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], hcm_def.trans hb1, by rw [hm_eq], ⟨by rw [hm_eq], by rw [hm_eq]⟩,
-        by rw [ht1_fields.1, hm_eq], by rw [ht1_fields.2.1, hm_eq], by rw [ht1_fields.2.2, hm_eq],
+        by rw [hm_eq], by rw [hm_eq], by rw [hm_eq],
         timerReached_sat_add_pos now i5 hi5_pos⟩)
 
 private theorem tick_body_burst_le {B E : Type}
@@ -1405,11 +1405,13 @@ private theorem tick_body_burst_le {B E : Type}
                                        incarnation.ecn.timer_hold := false }
                         ok (core.num.U64.saturating_add self1.incarnation.retrans.una_since rto)
                       else ok seq.FAR
+                    let due ← seq.reached deadline now
+                    let reduced ← if (decide (¬ pending = true) || due) = true
+                      then self1.incarnation.send.data_end else ok self1.incarnation.ecn.reduced_until
                     let ready ← conn.Conn.refresh_cold_mask iR iM eR eM
                       { self1 with incarnation.timers.retransmit := deadline,
                                    incarnation.retrans.first_handoff := fh,
-                                   incarnation.ecn.timer_hold := false }
-                    let due ← seq.reached ready.incarnation.timers.retransmit now
+                                   incarnation.ecn := { self1.incarnation.ecn with reduced_until := reduced, timer_hold := false } }
                     if due then output.Conn.retransmit_timeout iR iM eR eM ready now else ok ready
                   else output.Conn.retransmit_timeout iR iM eR eM self1 now
                 else ok self1
@@ -1429,7 +1431,7 @@ private theorem tick_body_burst_le {B E : Type}
                 | conn.State.Closing => ok (conn.State.Closing, false)
                 | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.next != self2.incarnation.send.una)) || b6)
+              let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
                 then ok seq.FAR else ok self2.incarnation.timers.persist
               let t ← conn.Timers.settle { self2.incarnation.timers with persist := i3, ack := i1 }
               ok { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok row') :
@@ -1587,9 +1589,13 @@ private theorem tick_body_burst_le {B E : Type}
             obtain ⟨⟨fh, pending⟩, _, hself2⟩ := bind_ok_inv hself2
             simp only [uncurry_apply_pair] at hself2
             obtain ⟨deadline, _, hself2⟩ := bind_ok_inv hself2
+            obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
+            obtain ⟨_, _, hself2⟩ := bind_ok_inv hself2
             obtain ⟨ready, hready, hself2⟩ := bind_ok_inv hself2
             obtain ⟨hm_eq, hcm⟩ := refresh_cold_mask_spec iR iM eR eM _ ready hready
-            obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
+            have readyDeadline : ready.incarnation.timers.retransmit = deadline := by rw [hm_eq]
+            have readyDue : seq.reached ready.incarnation.timers.retransmit now = ok due := by
+              rwa [readyDeadline]
             cases due with
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at hself2
@@ -1597,7 +1603,7 @@ private theorem tick_body_burst_le {B E : Type}
               have waiting : timerReached ready.incarnation.timers.retransmit now = 0 := by
                 apply timerReached_of_not
                 intro hr
-                have := (reached_iff _ now false hdue).2 ⟨hr.2, hr.1⟩
+                have := (reached_iff _ now false readyDue).2 ⟨hr.2, hr.1⟩
                 cases this
               exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], by rw [hcm, s1_cm]; exact hnodef,
                 by rw [hm_eq]; exact s1_st, by rw [hm_eq]; exact s1_reo,

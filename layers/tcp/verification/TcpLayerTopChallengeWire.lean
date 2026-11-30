@@ -184,19 +184,9 @@ theorem challengeTriple_bumped_of_rowReads
 theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
     (reads : RowReads row inc) (hle : row.now.val ≤ now'.val) :
     RowReads { row with now := now' } inc :=
-  reads.of_same (row' := { row with now := now' }) rfl rfl rfl rfl rfl rfl hle rfl rfl []
-    (List.append_nil _).symm id id
-    (fun old st => TcpLayerTopRowReads.synSent_of_same (row' := { row with now := now' })
-      old rfl rfl rfl rfl rfl rfl rfl id rfl rfl hle rfl rfl rfl id rfl rfl
-      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
-    id id id id id id id id
-    (fun old => TcpLayerTopRowReads.awaitedFresh_of_same (row' := { row with now := now' })
-      old rfl rfl rfl rfl rfl rfl rfl rfl rfl hle rfl (fun _ => rfl) rfl rfl)
-    id id id id id id id id id
-    (fun o => TcpLayerTopRowReads.synRecvFresh_of_kept o rfl rfl rfl rfl rfl)
-    (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
-    (fun o => TcpLayerTopRowReads.synRecvLost_of_same o rfl rfl rfl rfl rfl rfl rfl rfl)
-    (fun o => TcpLayerTopRowReads.fw1SynCong_of_same o rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+  TcpLayerTopRowReads.RowReads.frame reads [] (by parts_same) [] (by xparts_same)
+    TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
+    TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by reads_rest)
 
 /-- Extract `RowReads row inc` from `RecordsInv` for an occupied slot and its
 last incarnation. -/
@@ -997,7 +987,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
         { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
-    obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
+    obtain ⟨sack, sackLen, ce', hgen_eq, hce', hceOn⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1038,7 +1028,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
         hsr (((hRowsPlus.2 at_ row hslot).last inc hgl).2.1.synrecv_max hsr)
         hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
-        hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg hopen hce' hgen
+        hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg hopen hce' hceOn hgen
         classified hproc (synRecv_hchallenge_of_rowsInvPlus hRowsPlus hslot hsr hgl)
     · exact (inactive crossing.awaited).elim
 

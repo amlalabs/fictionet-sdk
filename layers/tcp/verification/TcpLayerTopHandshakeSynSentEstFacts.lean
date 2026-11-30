@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentEstRow
+import TcpLayerNewReno
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the row the native steps leave
 
@@ -553,6 +554,27 @@ structure SynAckRowFacts {B E : Type}
     pre.incarnation.karn.active = (c.incarnation.karn.active && !stampedBy c seg) ∧
     pre.incarnation.send_cold = c.incarnation.send_cold
 
+/-- SACK repair on the newly established row follows the peer's SACK permission. -/
+theorem SynAckRowFacts.repair_sack_sync {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c row : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cg : congestion.Congestion}
+    {rtt : fictionet_core.rtt.Tcp} {kact : Bool}
+    (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg rtt kact row) :
+    row.congestion.repair = .Sack → row.agreed.sack = .On := by
+  have mode : row.congestion.repair = cg.repair := by
+    change row.incarnation.congestion.repair = _
+    rw [h.congestion]
+    cases c.incarnation.congestion.recovery <;> rfl
+  have agreed : row.agreed.sack = sackOf sack := by
+    change row.incarnation.agreed.sack = _
+    rw [h.agreed]
+    unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
+    exact (apply_ite conn.Agreed.sack _ _ _).trans (ite_self _)
+  rw [mode, agreed, (TcpLayerNewReno.opened_rfc _ _ _ _ h.opened).2]
+  cases sack <;> simp [repairOf, sackOf]
 
 theorem agreeTs_stamps {B E : Type} (offer : Bool) (x : conn.Conn B E)
     (stamps : Option (U32 × U32)) :

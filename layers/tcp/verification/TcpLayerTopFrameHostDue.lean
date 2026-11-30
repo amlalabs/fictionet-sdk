@@ -115,6 +115,10 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.una.val < row'.send.max.val ∧
     (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row' s'.clock)
+  unacked_retransmit_armed : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+    row'.send.una.val < row'.send.max.val →
+    row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s'.clock ∨
+      row'.state = .Listen
   zwp_armed : ∀ b, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.peerAckWindow inc2.agreed inc2.proto = some (b, 0) →
     0 < row'.send_buffer.len.val →
@@ -129,12 +133,12 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨
-    row'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+    QueuedOutputTimer row' s'.clock
   fin_queued_ready : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max →
     row'.send_buffer.len = 0#usize →
+    row'.ecn.timer_hold = false →
     RowReadyOrDeferred row'
   unsent_progress : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
@@ -142,8 +146,7 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     0 < row'.send_buffer.len.val →
     row'.send.una = row'.send.max →
     RowReadyOrDeferred row' ∨
-    row'.timers.persist ≠ seq.FAR ∨
-    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+    QueuedOutputTimer row' s'.clock
   pending_reset_tracked :
     row'.reset ≠ conn.Reset.None → row'.owes = true
 
@@ -269,7 +272,8 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
   have hclk := H.clk_le
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, zwp_armed := ?_, fin_queued_progress := ?_,
+      unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
+      fin_queued_progress := ?_,
       fin_queued_ready := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
       pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i
@@ -302,6 +306,11 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
       · exact Or.inl hrd
       · exact Or.inr (Or.inl hrt)
       · exact Or.inr (Or.inr (hsat.clock_mono hclk))
+  · intro i r0 inc0 hact_i hlt
+    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    · exact C.unacked_retransmit_armed hact_i hlt
+    · exact (hDue.unacked_retransmit_armed i r0 inc0 hact1 hlt).imp_right
+        (fun h => h.imp_left (fun hsat => hsat.clock_mono hclk))
   · intro i r0 inc0 b0 hact_i hpw hbuf
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.zwp_armed b0 hact_i hpw hbuf
@@ -319,11 +328,8 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
   · intro i r0 inc0 hact_i hfin
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.fin_queued_progress hact_i hfin
-    · rcases hDue.fin_queued_progress i r0 inc0 hact1 hfin with hrd | hlt | hp | hsat
-      · exact Or.inl hrd
-      · exact Or.inr (Or.inl hlt)
-      · exact Or.inr (Or.inr (Or.inl hp))
-      · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _))))
+    · exact (hDue.fin_queued_progress i r0 inc0 hact1 hfin).imp_right (fun rest =>
+        rest.imp_right (fun progress => progress.clock_mono hclk))
   · intro i r0 inc0 hact_i
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.fin_queued_ready hact_i
@@ -331,10 +337,8 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
   · intro i r0 inc0 hact_i hft0 hnss hbuf heq
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.unsent_progress hact_i hft0 hnss hbuf heq
-    · rcases hDue.unsent_progress i r0 inc0 hact1 hft0 hnss hbuf heq with hrd | hp | hsat
-      · exact Or.inl hrd
-      · exact Or.inr (Or.inl hp)
-      · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _)))
+    · exact (hDue.unsent_progress i r0 inc0 hact1 hft0 hnss hbuf heq).imp_right
+        (fun progress => progress.clock_mono hclk)
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact C.pending_reset_tracked
@@ -411,6 +415,12 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     · exact Or.inl (ready_mono how hrd)
     · exact Or.inr (Or.inl hrt)
     · exact Or.inr (Or.inr (hsat.clock_mono H.clk_le))
+  unacked_retransmit_armed := fun hact hlt => by
+    rcases hDue.unacked_retransmit_armed at_ row inc (active_before H hact.2.1) hlt with
+      h1 | h2 | h4
+    · exact Or.inl h1
+    · exact Or.inr (Or.inl (h2.clock_mono H.clk_le))
+    · exact Or.inr (Or.inr h4)
   zwp_armed := fun b0 hact hpw hbuf => by
     rw [peerAckWindow_congr hsnd] at hpw
     obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 (active_before H hact.2.1) hpw hbuf
@@ -431,8 +441,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     · exact Or.inr (Or.inl hlt)
     · exact Or.inr (Or.inr (Or.inl hp))
     · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))
-  fin_queued_ready := fun hact hfin huna hbuf =>
-    ready_mono how (hDue.fin_queued_ready at_ row inc (active_before H hact.2.1) hfin huna hbuf)
+  fin_queued_ready := fun hact hfin huna hbuf hfree =>
+    ready_mono how (hDue.fin_queued_ready at_ row inc (active_before H hact.2.1) hfin huna hbuf hfree)
   unsent_progress := fun hact hft0 hnss hbuf heq => by
     rcases hDue.unsent_progress at_ row inc (active_before H hact.2.1) hft0 hnss hbuf heq with
       hrd | hp | hsat

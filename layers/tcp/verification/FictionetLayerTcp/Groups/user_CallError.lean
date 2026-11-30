@@ -131,6 +131,7 @@ def user.Conn.open_active
                   tx_max_len := i5,
                   opened := conn.Opened.Active
               },
+            recovery_exit := none,
             owes := true,
             now,
             generation := i6
@@ -310,6 +311,7 @@ def user.Conn.open_passive
                     },
                   opened := conn.Opened.Passive
               },
+            recovery_exit := none,
             bound,
             generation := i
         }

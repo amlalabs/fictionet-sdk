@@ -447,11 +447,12 @@ def CloseGoStep : Prop :=
     (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
     (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
     (ce = true → arv.ce = true) →
+    (arv.ce = true → c.agreed.ecn = .On → ce = true) →
     network inc.pair = some net →
     m.localAddress = inc.pair.localSocket.address →
     arv.segment.header.dstPort = inc.pair.localSocket.port →
     arv.segment.header.srcPort = inc.pair.remoteSocket.port →
-    (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+    arv.returnRoute = none →
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .rejectSendAck →
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
@@ -477,6 +478,9 @@ def CloseGoStep : Prop :=
     (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    -- the SACK arguments the run hands the ACK check (`runSack_arg`)
+    ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
+      (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
     ∃ ceHon q samp rest inc' urg,
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
@@ -492,6 +496,36 @@ def runSack {B E : Type} (row : conn.Conn B E) (decoded : fictionet_proto_tcp.se
 def runSackLen {B E : Type} (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (ce : Bool) : U8 :=
   if sackUsed row decoded sg ce then decoded.options.sack_len else 0#u8
+
+/-- **The SACK arguments `arrive_open_with` hands an ACK segment** (the dispatch the SACK loss
+entry step reads, `same_ack_sack_entry_step`'s `hsackArg`): the decoded blocks and their count, or
+no block when SACK is off or the segment carries none. -/
+theorem runSack_arg {B E : Type} (row : conn.Conn B E)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ce : Bool)
+    (hack : ((sg.flags &&& arrive.ACK) != 0#u8) = true) :
+    (runSack row decoded sg ce = decoded.options.sack ∧
+        runSackLen row decoded sg ce = decoded.options.sack_len) ∨
+      (runSackLen row decoded sg ce = 0#u8 ∧
+        (row.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8)) := by
+  unfold runSack runSackLen
+  by_cases hu : sackUsed row decoded sg ce = true
+  · left; simp only [hu, ↓reduceIte, and_self]
+  · right
+    simp only [hu, Bool.false_eq_true, ↓reduceIte, true_and]
+    unfold sackUsed at hu
+    cases hs : row.agreed.sack with
+    | Off => exact Or.inl rfl
+    | On =>
+      right
+      rw [hs] at hu
+      by_cases hl : decoded.options.sack_len > 0#u8
+      · simp [hl, hack] at hu
+      · have h0 : decoded.options.sack_len.val = 0 := by
+          have : ¬ (0 < decoded.options.sack_len.val) := hl
+          omega
+        exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
+
+#print axioms runSack_arg
 
 /-- The native open-row arrival of a CLOSING or LAST-ACK row ticked to the
 arrival clock `now1` returns `reply` and the row `final`. -/
