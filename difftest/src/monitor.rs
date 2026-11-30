@@ -211,8 +211,9 @@ struct Side {
     /// that could set the send window: a sender takes each segment's
     /// window as it processes it and may send between them.
     instant_edge: Option<(i64, u32)>,
-    /// Moves when an ACK of new data or a wider window is delivered, or a
-    /// Packet Too Big for this side's segment: a retransmission series
+    /// Moves when an ACK of new data or a wider window is delivered, a
+    /// Packet Too Big for this side's segment, or a zero-window probe is
+    /// left out as an answer to a segment just delivered: a retransmission series
     /// restarts (RFC 6298 section 5.3 restarts the timer; a window that
     /// opens ends the zero-window probes; the resend at a lowered path MTU
     /// is no timer's).
@@ -1264,6 +1265,11 @@ impl Monitor {
             let generation = side.generation;
             side.sends.entry(t.seq).or_default().push((now, generation));
         }
+        // A probe left out as an answer may as well be the timer's: the
+        // series is not judged across it.
+        if answered {
+            side.generation += 1;
+        }
         if !t.is_empty() && !keep_alive && side.snd_max.is_none_or(|m| seq_lt(m, end)) {
             side.snd_max = Some(end);
         }
@@ -1967,6 +1973,43 @@ mod tests {
             "control"
         );
         assert_eq!(sends(true), Vec::new());
+    }
+
+    /// DST seed 15002295 (difftest lane 2026-11-30, ours>gvisor): zero-window
+    /// probes at 1, 2, 4, 8 and 16 s, the one at 2 s 3 ms after the peer's
+    /// FIN arrived. That one is taken as an answer to the FIN and left out;
+    /// the series must not then run from 1 s to 4 s across it (gaps 3 s and
+    /// 4 s, "did not double"), since it may as well be the timer's.
+    #[test]
+    fn a_probe_left_out_as_an_answer_ends_the_series() {
+        let (mut t, mut ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7];
+        ip.total_len = 41;
+        let subject = ip.src;
+        let mut p = t.clone();
+        p.sport = t.dport;
+        p.dport = t.sport;
+        p.seq = 500;
+        p.ack = 300;
+        p.window = 0;
+        p.payload = Vec::new();
+        let mut pip = ip.clone();
+        pip.src = ip.dst;
+        pip.dst = ip.src;
+        pip.total_len = 40;
+        let mut fin = p.clone();
+        fin.flags = flag::ACK | flag::FIN;
+        let mut monitor = Monitor::default();
+        monitor.delivered(0, &pip, &p);
+        monitor.sent_tcp(1_000_000, Direction::Out, &ip, &t);
+        monitor.delivered(2_000_000, &pip, &fin);
+        monitor.sent_tcp(2_003_000, Direction::Out, &ip, &t);
+        for at in [4_003_000, 8_003_000, 16_003_000] {
+            monitor.sent_tcp(at, Direction::Out, &ip, &t);
+        }
+        assert_eq!(monitor.flat_backoff(subject), Vec::new());
     }
 
     /// A client that sent its SYN twice, had the SYN,ACK, and then sent
