@@ -8,14 +8,11 @@ import TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen
 import TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet
 import TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff
 import TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing
-<<<<<<< HEAD
 import TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
 import TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
 import TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
-=======
 import TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
 import TcpLayerTopRowsInvPlusArriveSynRecvGoReads
->>>>>>> 9ccfc0264e
 
 /-! # SCAFFOLD (rebuild/scaffold-synrecv-records only): the carried SYN-RECEIVED arrival
 
