@@ -14,8 +14,7 @@ and (C) the row is the FIN-free one, which has not.
 
 `peerFin_in_order_step` is the native step of every such arrival, the shared
 stage of the four state moves (ESTABLISHED -> CLOSE-WAIT, FIN-WAIT-1 ->
-CLOSING or TIME-WAIT, FIN-WAIT-2 -> TIME-WAIT). The bare FIN at RCV.NXT
-(`TcpLayerTopCloseArrivePeerFinInputs.peerFin_bare_in_order_step`) is its
+CLOSING or TIME-WAIT, FIN-WAIT-2 -> TIME-WAIT). The bare FIN at RCV.NXT is its
 case without text.
 -/
 

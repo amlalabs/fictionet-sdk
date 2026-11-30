@@ -160,7 +160,7 @@ theorem in_order_tail
     hc'shape, hyfin, hynext, hylt, hyedge, hyfresh, hyst.trans h5st, hc6f, hc6l, hyT, hyB⟩
 
 /-- **The five receive fields of the processed row after a peer FIN taken in order** (text or
-none; `peerFin_bare_recv_fields` with text): `rcv_sync`, `recv_buf_bytes`, `recv_early_bytes`,
+none): `rcv_sync`, `recv_buf_bytes`, `recv_early_bytes`,
 `early_above_next` and `kept_fin_backed` of `c'` against the log after the arrival and its
 reaction entries. The text and FIN stage is `text_fin_accept` (case (A): RCV.NXT past the FIN,
 the FIN done, the text delivered, no run held); the reaction entries leave the receive log
