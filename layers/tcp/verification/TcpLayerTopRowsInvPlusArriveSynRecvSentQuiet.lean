@@ -3,6 +3,8 @@ import TcpLayerTopHandshakeSynRecvDispatch
 import TcpLayerTopHandshakeSynRecvGoStep
 import TcpLayerTopHandshakeSynRecvGoFields
 import TcpLayerTopHandshakeSynRecvGoHost
+import TcpLayerTopHandshakeSynRecvDuePlusObservers
+import TcpLayerTopHandshakeSynRecvDuePlusArmTaken
 
 /-! # Carried SYN-RECEIVED arrival, SYN,ACK sent, no timer due, no crossing awaited
 
