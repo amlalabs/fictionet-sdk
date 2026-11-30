@@ -2165,6 +2165,9 @@ lean_lib TcpLayerTopCloseArrivePeerFinInOrder
 -- A peer FIN taken in order: the log after it and the three state moves (other_fin case (A)).
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinInOrderState
+-- A peer FIN taken in order: the receive fields and the ring (other_fin case (A)).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInOrderRecv
 
 @[default_target]
 -- TcpLayerTopCloseArrivePeerFinResidual: the 13 ACK-stage slot_wf clauses, the send window, send_max_le_buf and fin_wf
