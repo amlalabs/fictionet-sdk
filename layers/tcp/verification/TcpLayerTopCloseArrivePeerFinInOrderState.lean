@@ -214,7 +214,7 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
 #print axioms peerFin_in_order_log
 
 /-- **ESTABLISHED -> CLOSE-WAIT on a peer FIN taken in order** (`established_fin` on the text
-stage's row; `peerFin_est_bare_state_sync` with text). -/
+stage's row). -/
 theorem peerFin_est_in_order_state_sync {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -288,7 +288,7 @@ theorem peerFin_est_in_order_state_sync {M Bf Rn Rw Ow : Type}
 #print axioms peerFin_est_in_order_state_sync
 
 /-- **FIN-WAIT-2 -> TIME-WAIT on a peer FIN taken in order** (`finWait2_fin` on the text stage's
-row; `peerFin_finWait2_bare_state_sync` with text). -/
+row). -/
 theorem peerFin_finWait2_in_order_state_sync {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -466,7 +466,7 @@ private theorem peerFin_bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) 
   · exact h1 rfl
 
 /-- **FIN-WAIT-1 -> CLOSING or TIME-WAIT on a peer FIN taken in order** (`finWait1_fin_closing`
-or `finWait2_fin` on the text stage's row; `peerFin_finWait1_bare_state_sync` with text). -/
+or `finWait2_fin` on the text stage's row). -/
 theorem peerFin_finWait1_in_order_state_sync {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
