@@ -1,4 +1,5 @@
-import TcpLayerTopRowEmitRecordsCtx
+import TcpLayerTopRowEmitRecordsRecoveryB
+import TcpLayerTopHandshakeSynSentCrossingArrive
 
 /-! # TcpLayerTopRowEmitRecordsReads: `RowReads` of the changed row across a row emit -/
 
@@ -246,8 +247,43 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         exact absurd hpos (Nat.lt_irrefl 0)
     show ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)) = false
     rw [heq, hmod]; rfl
-  case hka_off => sorry
-  case htw_pr => sorry
+  case hka_off =>
+    -- a keep-alive goes only when one is owed (`PlanFacts.ka_exact`), never with
+    -- keep-alives off (`NotBeforeInv.idle_deadlines_exact`)
+    intro hf' hka'
+    have hka : row.keep_alive_ms = seq.FAR := by
+      have e : row'.settings = row.settings := hcore.settings_eq
+      change row'.settings.keep_alive_ms = seq.FAR at hka'
+      rw [e] at hka'; exact hka'
+    have hold := h.ka_off_probes hft hka
+    change row'.incarnation.probes_unanswered = 0#u8
+    rw [hpost.probes_unanswered_eq]
+    cases hidle : row.incarnation.idle with
+    | Off => exact hold
+    | On =>
+      dsimp only
+      split
+      · rename_i hshape
+        exfalso
+        have howed := (C.ready.plan_facts.ka_exact hshape.1 hshape.2.1 hshape.2.2).1
+        have hno := (C.hNB.idle_deadlines_exact at_ row C.hslot).2.1 hka
+        change row.incarnation.keep_alive_owed = conn.KeepAlive.No at hno
+        rw [hno] at howed; cases howed
+      · exact hold
+  case htw_pr =>
+    intro htw'
+    have htw0 := htw_back htw'
+    have hold := h.tw_probes_zero htw0
+    change row'.incarnation.probes_unanswered = 0#u8
+    rw [hpost.probes_unanswered_eq]
+    cases hidle : row.incarnation.idle with
+    | Off => exact hold
+    | On =>
+      dsimp only
+      split
+      · rename_i hshape
+        exact absurd htw0 (C.ready.plan_facts.ka_exact hshape.1 hshape.2.1 hshape.2.2).2
+      · exact hold
   case hecn_mark => sorry
   case htw_ho =>
     intro htw
@@ -262,9 +298,127 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     rw [hch, hnow]
     exact ⟨window, fun rb k => Nat.le_trans (count rb k)
       (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ _ _)⟩
-  case hsyn_sent => sorry
+  case hsyn_sent =>
+    -- a SYN-SENT row sends its SYN alone, at ISS (`PlanFlagFacts.synSent_only`, `syn_flags`)
+    intro hss'
+    have hss := hsynsent_back hss'
+    have hss0 : row.incarnation.state = .SynSent := hss
+    obtain ⟨htext0, _, hsb⟩ := hflags.synSent_only hss0
+    have hfl : s'.built.plan.flags = arrive.SYN := by
+      have e := hflags.syn_flags hsb
+      rw [hss0] at e; exact e
+    obtain ⟨hseq_iss, _, hf0⟩ := hflags.syn_at_iss hsb
+    have hsm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := by
+      rw [hsyn_b]; exact hsb
+    have hfm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
+      rw [hfin_b]; exact hf0
+    have hz : (0#u64 : U64).val = 0 := rfl
+    have hev := hcur.end_val
+    rw [hsm, hfm, htext0] at hev
+    simp only [↓reduceIte, Bool.false_eq_true] at hev
+    rw [hz] at hev
+    have hm := hcur.max_val
+    have hsv := congrArg UScalar.val hseq_iss
+    have hi1 : row'.incarnation.send.iss.val = row.incarnation.send.iss.val :=
+      congrArg UScalar.val hcore.send_iss_eq
+    have hseglen : seg.segLen = 1 := by
+      unfold Segment.segLen
+      rw [C.hdlen, C.hsyn, C.hfin, hsb, ← hfin_b, hfm, htext0, hz]
+      rfl
+    have hlen : seg.segLen ≤ row'.send.max.val - row'.send.iss.val := by
+      rw [hseglen]
+      show 1 ≤ row'.incarnation.send.max.val - row'.incarnation.send.iss.val
+      omega
+    have hinit : seg.isInitialSyn = true := by
+      show (seg.header.flags.syn && !seg.header.flags.ack) = true
+      rw [C.hsyn, hack_bit, hsb, hfl]; unfold arrive.SYN; decide
+    have hseqI : seg.header.seq = UInt32.ofNat row.send.iss.val := by
+      rw [C.hseq, hseq_iss]
+    -- the log's SYNs: none before the first, and every one an initial SYN (no segment taken)
+    have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hss C.hrm0
+    have noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto :=
+      TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none hEvs noPeer
+    refine TcpLayerTopRowsInvPlusSynEmit.synSentFresh_after_sent_syn _ _ _ _ h.syn_sent hcore C.hsent
+      (by rw [hfl]; unfold arrive.SYN; decide) (by rw [hfl]; unfold arrive.SYN arrive.ACK; decide) htext0
+      (by rw [hrst_bit]; exact hflags.no_rst)
+      (List.eq_nil_of_length_eq_zero (by rw [C.hdlen, htext0]; rfl))
+      (by omega) ?ourSyn
+      (fun e => by
+        show row'.incarnation.congestion.recover = row'.incarnation.send.iss
+        rw [hcore.send_iss_eq, show row'.incarnation.congestion = row.incarnation.congestion from hcong]
+        exact e)
+      (fun old hlt' => ?handoff) hss'
+    case ourSyn =>
+      intro old
+      cases hos : ourSyns inc.proto with
+      | nil =>
+        have noSyn : ∀ u ∈ txs inc.proto, u.seg.isSyn = false := by
+          intro u hu
+          have h1 := List.filter_eq_nil_iff.mp hos u.seg (List.mem_map.mpr ⟨u, hu, rfl⟩)
+          simpa using h1
+        exact TcpLayerTopRowsInvPlusAccept.ourSynIss_snoc_firstSyn noSyn hinit
+          (by show seg.header.seq = _; rw [hseqI, hiss']) hlen
+      | cons s0 rest =>
+        have hall := TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
+          hEvs noProc
+        have first : ∃ o, (txs inc.proto).find? (·.seg.isInitialSyn) = some o := by
+          cases hf : (txs inc.proto).find? (·.seg.isInitialSyn) with
+          | some o => exact ⟨o, rfl⟩
+          | none =>
+            exfalso
+            have hmem : s0 ∈ ourSyns inc.proto := by rw [hos]; exact List.mem_cons_self ..
+            have hi0 := hall s0 hmem
+            unfold ourSyns at hmem
+            obtain ⟨hmap, _⟩ := List.mem_filter.mp hmem
+            obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hmap
+            have := List.find?_eq_none.mp hf u hu
+            exact this hi0
+        exact TcpLayerTopRowsInvPlusAccept.ourSynIss_snoc_resent old first hiss' hmax_le
+          (fun _ _ => hlen)
+    case handoff =>
+      by_cases hlt : row.send.iss.val < row.send.max.val
+      · rcases hpost.first_handoff_cleared_or_kept with e | e
+        · exact e
+        · exact e.trans (old hlt)
+      · have hidle : row.incarnation.send.una = row.incarnation.send.max :=
+          UScalar.eq_of_val_eq (by change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hlt; omega)
+        exact sent_handoff_cleared _ _ _ _ s'.clock row row' s'.built C.hsent hidle
+          (Or.inr (by rw [hfl]; unfold arrive.SYN arrive.FIN; decide))
+          (by
+            have := congrArg UScalar.val hidle
+            change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hlt
+            omega)
   case hprobe_sync => sorry
-  case hunsent_wnd => sorry
+  case hunsent_wnd =>
+    -- a SYN-RECEIVED row whose SYN,ACK has not gone sends it (`unsent_syn`), which
+    -- moves SND.MAX past ISS
+    intro hsr' hmi'
+    exfalso
+    have hsr := hsr_back hsr'
+    have hm1 : row'.incarnation.send.max.val = row'.incarnation.send.iss.val := congrArg UScalar.val hmi'
+    have hi1 : row'.incarnation.send.iss.val = row.incarnation.send.iss.val :=
+      congrArg UScalar.val hcore.send_iss_eq
+    have hml : row.incarnation.send.max.val ≤ row'.incarnation.send.max.val := hmax_le
+    have hmi0 : row.incarnation.send.max = row.incarnation.send.iss :=
+      UScalar.eq_of_val_eq (by omega)
+    have hni0 : row.incarnation.send.next = row.incarnation.send.iss :=
+      UScalar.eq_of_val_eq (by omega)
+    have hntw : row.incarnation.state ≠ .TimeWait := by
+      have hsr2 : row.incarnation.state = .SynReceived := hsr
+      rw [hsr2]; intro e; cases e
+    have hsb := C.ready.unsent_syn hni0 hmi0 hntw
+    have hsm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := by
+      rw [hsyn_b]; exact hsb
+    obtain ⟨htext, hshape⟩ := hplan_sr hsr
+    obtain ⟨hseq, _, hf0⟩ := hshape hsm
+    have hev := hcur.end_val
+    rw [hsm, hf0, htext] at hev
+    simp only [↓reduceIte] at hev
+    have hz : (0#u64 : U64).val = 0 := rfl
+    rw [hz] at hev
+    have hm := hcur.max_val
+    have hsv := congrArg UScalar.val hseq
+    omega
   case hawaited_our =>
     intro hsr' _ _ hold
     have hsr := hsr_back hsr'
@@ -324,13 +478,88 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
           (hfin_eq ▸ hrfin) (htimer ▸ hrun)
       show row'.incarnation.ack_owed = true
       rw [howed]; exact this
-  case hawaited_fresh => sorry
+  case hawaited_fresh =>
+    -- a SYN-RECEIVED row sends no text: the send keeps the timestamp byte count and its clock
+    -- (`sent_noText_fields`), adds no data octet and no timestamp state, and an ACK it carries
+    -- acknowledges RCV.NXT
+    intro hsr' hpo' haw' hst' hoff'
+    have hsr := hsr_back hsr'
+    rw [TcpLayerTopRowsInvPlusSynEmit.appendOwn_sent_proto] at hpo' ⊢
+    have hpo : passiveOpen inc.proto = false := by
+      unfold passiveOpen at hpo' ⊢
+      rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent] at hpo'
+      exact hpo'
+    have haw : row.incarnation.send_cold.crossing = .Awaited := by
+      rw [← hcore.send_cold_crossing_eq]; exact haw'
+    have hst : row.agreed.stamps = .Off := by
+      change row'.incarnation.agreed.stamps = _ at hst'
+      rw [hcore.agreed_eq] at hst'; exact hst'
+    have hoff : TcpLayerUser.connSynTimestampOffer row = true := by
+      have e1 : row'.send_cold.active_ts_offer = row.send_cold.active_ts_offer :=
+        hcore.send_cold_active_ts_offer_eq
+      have e2 : row'.settings = row.settings := hcore.settings_eq
+      unfold TcpLayerUser.connSynTimestampOffer at hoff' ⊢
+      rw [e1] at hoff'
+      rw [show row'.offer_timestamps = row.offer_timestamps from congrArg conn.Settings.offer_timestamps e2]
+        at hoff'
+      exact hoff'
+    obtain ⟨hlas, hnext, hbytes, hts, hat, htsS, hours⟩ := h.awaited_fresh hsr hpo haw hst hoff
+    have hpl0 := (h.syn_recv_fresh hsr).prev_loss_zero
+    have ht0 := hflags.synRecv_no_text hsr
+    have nt := sent_noText_fields _ _ _ _ s'.clock row row' s'.built C.hsent ht0 hpl0
+    have hrn : row'.incarnation.recv.next = row.incarnation.recv.next := hcore.recv_next_eq
+    have hirs : row'.incarnation.recv.irs = row.incarnation.recv.irs := hcore.recv_irs_eq
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · show row'.incarnation.last_ack_sent = row'.incarnation.recv.next
+      by_cases hackf : (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8
+      · rw [(hpost.ack_set hackf).2.1, hrn]
+      · have hz := Classical.not_not.mp hackf
+        rw [(hpost.ack_clear hz).2.1, hrn]; exact hlas
+    · show row'.incarnation.recv.next.val = row'.incarnation.recv.irs.val + 1
+      rw [hrn, hirs]; exact hnext
+    · exact TcpLayerTopRowsInvPlusSynEmit.bytesSent_snoc_sent_zero
+        (List.eq_nil_of_length_eq_zero (by rw [C.hdlen, ht0]; rfl)) hbytes
+    · show row'.incarnation.send_cold.ts_bytes.val < _
+      rw [nt.2.2.2.1]; exact hts
+    · show row'.incarnation.send_cold.ts_bytes_at.val ≤ row'.now.val
+      rw [nt.2.2.2.2.1, show row'.now = row.now from hcore.now_eq]; exact hat
+    · show tsState inc.agreed _ = none
+      rw [TcpLayerTopTimersSendRfc.tsState_snoc_sent, htsS]; rfl
+    · rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, List.any_append, hours]; simp
   case hsynrecv_max =>
     intro hsr'
     have hsr := hsr_back hsr'
     exact TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_after_sent h.synrecv_max hcur hcore
       (hplan_sr hsr).1 (fun hs => ((hplan_sr hsr).2 hs).1) C.ready.plan_facts.seq_le_max hleaves hsr'
-  case hsyn_unseen => sorry
+  case hsyn_unseen =>
+    -- while the SYN is unacknowledged no text goes, and a send without text marks no probe
+    intro hntw' hf' hu'
+    have hu : row.send.una = row.send.iss := by rw [← huna', ← hiss']; exact hu'
+    have hntw0 : row.state ≠ .TimeWait := fun htw0 => hntw' (by
+      change row'.incarnation.state = .TimeWait
+      rcases hcore.state_step with e | ⟨e1, _⟩ | ⟨e1, _⟩ | ⟨e1, _⟩
+      · exact e.trans htw0
+      all_goals (have e2 : row.incarnation.state = .TimeWait := htw0; rw [e2] at e1; cases e1))
+    have old := h.syn_unseen hntw0 hft hu
+    have text0 : row.send_buffer.len = 0#usize → s'.built.plan.text = 0#u64 := by
+      intro hl
+      apply UScalar.eq_of_val_eq
+      by_contra hne
+      have h0 : (0#u64 : U64).val = 0 := rfl
+      have hpos : 0 < s'.built.plan.text.val := by omega
+      obtain ⟨_, h2, _⟩ := C.hspan hpos
+      have : row.send_buffer.len.val = 0 := by rw [hl]; rfl
+      omega
+    have hz : s'.built.plan.text = 0#u64 ∧ row.send_cold.prev_loss_end = 0#u64 := by
+      rcases (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot hft).2 hu with e | e | e | e
+      · exact ⟨(hflags.synSent_only e).1, (h.syn_sent e).prev_loss_zero⟩
+      · exact ⟨hflags.synRecv_no_text e, (h.syn_recv_fresh e).prev_loss_zero⟩
+      · exact ⟨text0 (C.hrm0.syn_unacked_no_text hft hu e),
+          (h.fw1_syn_cong (Or.inl e) hu).1.prev_loss_zero⟩
+      · exact ⟨text0 (h.closing_no_text e hu), (h.fw1_syn_cong (Or.inr e) hu).1.prev_loss_zero⟩
+    have nt := sent_noText_fields _ _ _ _ s'.clock row row' s'.built C.hsent hz.1 hz.2
+    show row'.incarnation.retrans.probe_seen = false
+    rw [nt.1]; exact old
   case hshift_off =>
     intro hf' hns' hoff'
     have hag := hag'
@@ -413,11 +642,15 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         show row.incarnation.send.iss.val < _
         omega
       | Sent at0 =>
-        rcases hflags.fin_sent_at_ge hb at0 hf0 with e | _
+        rcases hflags.fin_sent_fresh hb at0 hf0 with e | ⟨hseq, hne⟩
         · have h1 : row.incarnation.send.iss.val < at0.val := (h.fin_past_iss hft at0 hf0).1
           show row.incarnation.send.iss.val < _
           omega
-        · sorry
+        · have hne' : row.incarnation.send.next.val ≠ row.incarnation.send.iss.val :=
+            fun e => hne (UScalar.eq_of_val_eq e)
+          have := congrArg UScalar.val hseq
+          show row.incarnation.send.iss.val < _
+          omega
   case hfast_una_le =>
     intro hf' hfast
     rw [hcong] at hfast ⊢; rw [huna']
@@ -462,8 +695,89 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       change row.incarnation.send.max.val ≤ row'.incarnation.send.max.val at this
       change row'.incarnation.send.max.val = row.incarnation.send.iss.val at h1
       omega
-  case hcong_keep => sorry
-  case hfw1_keep => sorry
+  case hcong_keep =>
+    -- a SYN-RECEIVED row sends no text; with no previous loss end (`SynRecvFresh`) the send
+    -- keeps it (`sent_noText_fields`)
+    intro hsr'
+    have hsr := hsr_back hsr'
+    have hpl0 := (h.syn_recv_fresh hsr).prev_loss_zero
+    have nt := sent_noText_fields _ _ _ _ s'.clock row row' s'.built C.hsent
+      (hflags.synRecv_no_text hsr) hpl0
+    exact ⟨by rw [hcong], nt.2.2.2.2.2, by rw [hcong]⟩
+  case hfw1_keep =>
+    -- a FIN-WAIT-1 or CLOSING row at SND.UNA = ISS was FIN-WAIT-1, CLOSING or SYN-RECEIVED
+    -- (`RowsInv.syn_una_iss_sync`; SYN-SENT sends no FIN); no text goes before the SYN is
+    -- acknowledged, so the congestion state and the zero previous loss end stay
+    intro hfw' hu'
+    have hu : row.send.una = row.send.iss := by rw [← huna', ← hiss']; exact hu'
+    have hstate : row.state = .FinWait1 ∨ row.state = .Closing ∨ row.state = .SynReceived := by
+      rcases (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot hft).2 hu with e | e | e | e
+      · exfalso
+        have e0 : row.incarnation.state = .SynSent := e
+        have hst := hst_nofin (hflags.synSent_only e0).2.1
+        have : row'.incarnation.state = .SynSent := hst.trans e0
+        rcases hfw' with f | f <;>
+          (change row'.incarnation.state = _ at f; rw [this] at f; cases f)
+      · exact Or.inr (Or.inr e)
+      · exact Or.inl e
+      · exact Or.inr (Or.inl e)
+    have hns : row.incarnation.state ≠ .SynSent := by
+      rcases hstate with e | e | e <;> (change row.incarnation.state = _ at e; rw [e]; intro c; cases c)
+    have text0 : row.send_buffer.len = 0#usize → s'.built.plan.text = 0#u64 := by
+      intro hl
+      apply UScalar.eq_of_val_eq
+      by_contra hne
+      have h0 : (0#u64 : U64).val = 0 := rfl
+      have hpos : 0 < s'.built.plan.text.val := by omega
+      obtain ⟨_, h2, _⟩ := C.hspan hpos
+      have : row.send_buffer.len.val = 0 := by rw [hl]; rfl
+      omega
+    have hz : s'.built.plan.text = 0#u64 ∧ row.send_cold.prev_loss_end = 0#u64 := by
+      rcases hstate with e | e | e
+      · exact ⟨text0 (C.hrm0.syn_unacked_no_text hft hu e),
+          (h.fw1_syn_cong (Or.inl e) hu).1.prev_loss_zero⟩
+      · exact ⟨text0 (h.closing_no_text e hu), (h.fw1_syn_cong (Or.inr e) hu).1.prev_loss_zero⟩
+      · exact ⟨hflags.synRecv_no_text e, (h.syn_recv_fresh e).prev_loss_zero⟩
+    have nt := sent_noText_fields _ _ _ _ s'.clock row row' s'.built C.hsent hz.1 hz.2
+    have hack4 := hflags.ack_unless_synSent hns
+    have hsyn_next : s'.built.plan.flags.val.testBit 1 = true →
+        row.incarnation.send.next = row.incarnation.send.iss := fun hb =>
+      (hflags.syn_only_at_unacked hb).resolve_left hns
+    refine ⟨hstate, hu, hcong, nt.2.2.2.2.2, ?_, ?_, ?_⟩
+    · show (seg.header.flags.syn && !seg.header.flags.ack) = false
+      rw [hack_bit, hack4]; simp
+    · intro hs
+      exact hsyn_next (by rw [← C.hsyn]; exact hs)
+    · intro hn'
+      have hnv : row'.incarnation.send.next.val = row'.incarnation.send.iss.val := congrArg UScalar.val hn'
+      have hi1 : row'.incarnation.send.iss.val = row.incarnation.send.iss.val :=
+        congrArg UScalar.val hcore.send_iss_eq
+      have hnx := hcur.next_val
+      have hnle : row.incarnation.send.next.val ≤ row'.incarnation.send.next.val := by
+        rw [hnx]; split <;> omega
+      have hn0 : row.incarnation.send.next = row.incarnation.send.iss :=
+        UScalar.eq_of_val_eq (by omega)
+      refine ⟨hn0, ?_⟩
+      show seg.header.flags.syn = false
+      rw [C.hsyn]
+      cases hb : s'.built.plan.flags.val.testBit 1
+      · rfl
+      · exfalso
+        obtain ⟨hseq, htx0, hf0⟩ := hflags.syn_at_iss hb
+        have hsm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := by
+          rw [hsyn_b]; exact hb
+        have hfm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
+          rw [hfin_b]; exact hf0
+        have hz0 : (0#u64 : U64).val = 0 := rfl
+        have hev := hcur.end_val
+        rw [hsm, hfm, htx0] at hev
+        simp only [↓reduceIte, Bool.false_eq_true] at hev
+        rw [hz0] at hev
+        have hsv := congrArg UScalar.val hseq
+        have hne : end1 ≠ s'.built.plan.seq := fun e => by
+          have := congrArg UScalar.val e; omega
+        simp only [hne, ↓reduceIte] at hnx
+        omega
   case hrto =>
     intro hf' hhold' hflight'
     have hhold : row.ecn.timer_hold = false := by

@@ -38,10 +38,16 @@ structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop w
       (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧ c.incarnation.send.max = c.incarnation.send.una ∧
       c.incarnation.state ≠ .TimeWait) ∨
     (c.incarnation.ack_owed = true ∧ (pl.flags &&& arrive.ACK) ≠ 0#u8 ∧ pl.text = 0#u64)
+  /-- A segment below SND.NXT with no text and no FIN is a keep-alive (`plan_new`,
+  RFC 9293 section 3.8.4: SEG.SEQ = SND.NXT - 1): every other plan carries text or the
+  FIN, or starts at SND.NXT or SND.MAX. -/
+  ka_exact : pl.seq.val < c.incarnation.send.next.val → pl.text = 0#u64 →
+    (pl.flags &&& arrive.FIN) = 0#u8 →
+    c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.state ≠ .TimeWait
 
 theorem PlanFacts.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
     (facts : PlanFacts row plan) (clock : U64) : PlanFacts (rowAtClock clock row) plan :=
-  ⟨facts.seq_ge_una_or_ka, facts.seq_le_max, facts.progress⟩
+  ⟨facts.seq_ge_una_or_ka, facts.seq_le_max, facts.progress, facts.ka_exact⟩
 
 /-- The source kind of an occupying segment that `output.Conn.plan` gives
 (`layers/tcp/src/output.rs`): a SYN; new or rewound text taken by `sendable_unsent`,
