@@ -223,8 +223,8 @@ theorem validTraceUntimed_snoc_abortRst {Secret : Type}
     · simp only [List.mem_singleton] at hx; subst hx; exact (hports y hy).symm
     · simp only [List.mem_singleton] at hx hy; rw [hx, hy]
   · intro cap hcap; rw [hsnd]; exact hCap cap hcap
-  · intro hts; rw [hbytes]
-    apply hTsClk
+  · intro hag hts; rw [hbytes]
+    apply hTsClk hag
     rw [htxs, List.any_append] at hts
     rcases Bool.or_eq_true_iff.mp hts with h1 | h2
     · exact h1

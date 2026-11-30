@@ -247,10 +247,13 @@ theorem validTraceUntimed_agreed {Secret : Type} (cfgOf : Secret → LocalConfig
     (h : Same a a' tr)
     (hag : ∀ pe ∈ withPrefix tr,
       AgreedOk net.version (cfgOf secret).rcvShiftWanted (pe.1 ++ [pe.2]) a')
-    (hv : ValidTraceUntimed cfgOf secret net tolPpm a tr) :
+    (hv : ValidTraceUntimed cfgOf secret net tolPpm a tr)
+    (hclk : a'.tsOk = true →
+      (txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) :
     ValidTraceUntimed cfgOf secret net tolPpm a' tr := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := hv
-  refine ⟨h1, h2, h3, ?_, h5, h6, h7, h8, h9, ackCountOk_agreed a a' h h10,
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, -, h9, h10, h11⟩ := hv
+  refine ⟨h1, h2, h3, ?_, h5, h6, h7, hclk, h9, ackCountOk_agreed a a' h h10,
     fun pe hm => eventOk_agreed net (cfgOf secret) a a' (same_of_mem_withPrefix h hm) (hag pe hm)
       (h11 pe hm)⟩
   intro cap hcap

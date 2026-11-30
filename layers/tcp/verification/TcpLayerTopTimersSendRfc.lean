@@ -417,7 +417,7 @@ theorem validTraceUntimed_snoc_sent {Secret : Type}
     (hcap : ∀ cap, (cfgOf secret).maxSndWndCap = some cap →
       (sndState a (p ++ [.sent x])).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift)
     (ht : ∀ ev ∈ p, ev.time ≤ x.t)
-    (hts : (txs (p ++ [.sent x])).any
+    (hts : a.tsOk = true → (txs (p ++ [.sent x])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent (p ++ [.sent x])) mslMs)
     (hisn : !(ourSyns (p ++ [.sent x])).isEmpty = true →

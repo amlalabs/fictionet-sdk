@@ -161,9 +161,9 @@ theorem validTraceUntimed_snoc_tw {Secret : Type}
     · exact (hports v hv).symm
     · rfl
   · exact timesOk_snoc_tw p (.received x) hTimes ht
-  · intro hany
+  · intro hag hany
     rw [txs_snoc_received_tw] at hany
-    have h1 := hTsClk hany
+    have h1 := hTsClk hag hany
     have hfn : bytesSent (p ++ [.received x]) = bytesSent p := by
       funext t0; exact bytesSent_snoc_received_tw p x t0
     rw [hfn]; exact h1

@@ -215,13 +215,34 @@ theorem ackCountOk_agreed (a a' : Agreed) {tr : List Event} (h : NoProc tr)
 segment was processed hold for any `Agreed` once they hold for one. -/
 theorem validTraceUntimed_agreed {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (a a' : Agreed) {tr : List Event}
-    (h : NoProc tr) (hv : ValidTraceUntimed cfgOf secret net tolPpm a tr) :
+    (h : NoProc tr) (hv : ValidTraceUntimed cfgOf secret net tolPpm a tr)
+    (hclk : a'.tsOk = true →
+      (txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) :
     ValidTraceUntimed cfgOf secret net tolPpm a' tr := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := hv
-  refine ⟨h1, h2, h3, ?_, h5, h6, h7, h8, h9, ackCountOk_agreed a a' h h10,
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, -, h9, h10, h11⟩ := hv
+  refine ⟨h1, h2, h3, ?_, h5, h6, h7, hclk, h9, ackCountOk_agreed a a' h h10,
     fun pe hm => eventOk_agreed net (cfgOf secret) a a' (noProc_of_mem_withPrefix h hm) (h11 pe hm)⟩
   intro cap hcap
   rw [← sndState_agreed_noProc a a' tr h]
   exact h4 cap hcap
+
+/-- RFC 7323 section 5.4's clock clause for a log that sends no octet, read with any
+`Agreed`, for the stack's 1 ms clock (`{ ticks := id, offset := 0 }`, `tolPpm = 0`). -/
+theorem tsClockClause_of_bytes_zero {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (a' : Agreed) (tr : List Event)
+    (hc : (cfgOf secret).clock = { ticks := id, offset := 0 })
+    (hz : ∀ t, bytesSent tr t = 0) :
+    a'.tsOk = true →
+      (txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock 0 (bytesSent tr) mslMs := by
+  intro _ _
+  rw [hc]
+  refine ⟨⟨by omega, 1, 1, by omega, by omega, by omega, by omega, fun t₁ t₂ _ => ?_⟩,
+    fun _ _ h => h, fun t₁ t₂ h => ⟨by dsimp only [id]; omega, by dsimp only [id]; omega⟩,
+    by rw [hz]; omega, fun t₁ t₂ _ => by rw [hz, hz]; omega,
+    fun t₁ t₂ _ h2 => by unfold mslMs at h2; dsimp only [id]; omega⟩
+  dsimp only [id]
+  omega
 
 end TcpLayerTopHandshakeSynSentAgreedEventTrace
