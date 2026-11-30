@@ -308,9 +308,9 @@ structure PeerFinGoLeafResidual : Prop where
   /-- Remaining non-bare / non-`CloseWait`-dup peer-`<FIN>` `.Go` sub-cases. The urgent
   report is the run's (`urgentReport c c' sg`); the reports it leaves (kept, or `UrgentSet`),
   both urgent clauses (`go_urgent_report_log`: the log after the receive is synchronized),
-  the reactions at `now` of the pinned reaction list (`pin_facts`) and the decision's queue
-  (`ReceiveQueueOk`, `TcpLayerTopCloseArrivePeerFinQueue.peerFin_other_queue`) are proved in
-  `peerFinGoInputsResidual_of_leaf`. -/
+  the reactions at `now` of the pinned reaction list (`pin_facts`), their `ReactionStep` and the
+  decision's queue (`ReceiveQueueOk`, `TcpLayerTopCloseArrivePeerFinQueue.peerFin_other_queue`)
+  are proved in `peerFinGoInputsResidual_of_leaf`. -/
   other_fin :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -402,9 +402,6 @@ structure PeerFinGoLeafResidual : Prop where
         let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
           x m optRtt optUrg optCong emitCwndRed ∧
-        ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-          (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt optUrg optCong emitCwndRed)
-          rs ∧
         ProcRowOk mem laws config key s' l' at_ c' inc'
 
 end LeafResidual
