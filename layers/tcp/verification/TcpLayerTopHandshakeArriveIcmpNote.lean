@@ -106,9 +106,8 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
       (by rw [hproto]; exact id))
     (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old rfl rfl (by rw [hproto])
       (by rw [hproto]; exact id))
-    (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old id rfl rfl rfl rfl hag hlog notSent)
+    (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old id rfl rfl rfl rfl hag hlog notSent)
     (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old id rfl hrto)
-    (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old id rfl rfl rfl rfl hag hlog notSent)
     rfl rfl hag hlog quiet notPath (fun hm => by rw [hproto]; exact hm)
     rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 

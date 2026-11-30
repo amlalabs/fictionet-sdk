@@ -1411,9 +1411,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
           retrans_origin_sync := fx.recovery.retrans_origin_sync, rto_sync := fx.recovery.rto_sync,
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
-          karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
-          deferred_origin := fun h4 =>
+          karn_unsampled := fx.recovery.karn_unsampled, rto_est_sync := fx.recovery.rto_est_sync,
+          last_send_sync := fx.recovery.last_send_sync, deferred_origin := fun h4 =>
             let d := fx.recovery.deferred_origin h4
             ⟨d.unheld_deferred, d.flight_no_handoff, d.non_live_no_handoff, d.fin_acked_no_handoff,
               d.syn_prefix_sync,

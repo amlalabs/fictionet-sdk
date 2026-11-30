@@ -39,7 +39,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
   AwaitedFresh SynRecvMaxLe)
@@ -391,7 +391,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         freshHo rfl htr'
         (fun hss => hmarked_state ▸ hss)
         (congrArg (·.recovery) m_cong)
-        (fun hkb => TcpLayerTopRowRecovery.karnBefore_snoc hkb
+        (fun hkb => TcpLayerTopRowRecovery.karnUnsampled_snoc hkb
           (fun hf => hmarked_state ▸ hf) (congrArg (·.stamps) m_ag) m_karn
           (congrArg (·.una) hmarked_send) (congrArg (·.max) hmarked_send)
           rfl htr_entry (fun _ _ h => by dsimp only [entry] at h; cases h))
@@ -410,10 +410,6 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           rw [hlt_eq] at ht0
           rw [m_ls]
           exact hls0 (hmarked_state ▸ hf) t0 ht0)
-        (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old
-          (fun hf => hmarked_state ▸ hf) (congrArg (·.stamps) m_ag) m_karn
-          (congrArg (·.una) hmarked_send) (congrArg (·.max) hmarked_send)
-          rfl htr_entry (fun _ _ h => by dsimp only [entry] at h; cases h))
         (fun old => by
           have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
           obtain ⟨_, _, _, htrace⟩ := (hR.1 nm hm0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem

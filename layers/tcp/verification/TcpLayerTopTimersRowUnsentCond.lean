@@ -1634,8 +1634,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     RowRecords lwE (unsentAfterSent after) inc :=
   ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
     h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-    h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
-    fun f => ⟨(h.1.deferred_origin f).unheld_deferred, (h.1.deferred_origin f).flight_no_handoff,
+    h.1.karn_unsampled, h.1.rto_est_sync, h.1.last_send_sync, fun f => ⟨(h.1.deferred_origin f).unheld_deferred, (h.1.deferred_origin f).flight_no_handoff,
       (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).fin_acked_no_handoff,
       (h.1.deferred_origin f).syn_prefix_sync,
       (h.1.deferred_origin f).idle_probe_sync⟩,

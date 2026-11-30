@@ -174,8 +174,7 @@ private theorem rowRecords_open_deferred_backoff
         · rw [hagreed, hlog_app, huna1, p1]
         · rw [hagreed, hlog_app, huna1, p3]; exact hr1Count
       syn_resent_timeout := fun hss => absurd hss hnotSs1
-      karn_before := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hle1 hlt1 _ => by
-        rw [hwf.send, huna] at hle1; rw [hwf.send] at hlt1; omega
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_of_timeout hlog_app hquiet
       rto_est_sync := fun _ => by
         rw [hagreed, hentries, hwb, rtoAfter_backoff, rtoAfter_estimate_snoc_timer, hestimate]
         exact old.1.rto_est_sync hft
@@ -183,8 +182,6 @@ private theorem rowRecords_open_deferred_backoff
         unfold lastTextSendAt
         simp only [show proj (entries inc'.log) = inc.proto from hproto]
         rfl)
-      karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hle1 hlt1 _ => by
-        rw [hwf.send, huna] at hle1; rw [hwf.send] at hlt1; omega
       deferred_origin := fun _ =>
         { unheld_deferred := fun _ _ _ _ _ _ => hfh1
           flight_no_handoff := fun hfl => by

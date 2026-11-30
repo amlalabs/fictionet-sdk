@@ -35,7 +35,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
   AwaitedFresh SynRecvMaxLe)
@@ -112,23 +112,18 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           rw [hsend, hret]; rw [hsend] at heq; exact hrec0.handoff_sync (hft.mp hf) heq
         syn_resent_timeout := fun hss => by
           rw [hcong]; rw [hstate] at hss; exact hrec0.syn_resent_timeout hss
-        karn_before := by
-          unfold KarnBefore at *
-          intro hf hstamps ha
+        karn_unsampled := by
+          unfold KarnUnsampled at *
+          intro hf hstamps
           rw [hag] at hstamps
-          rw [hkarn] at ha
           rw [hkarn, hsend]
-          exact hrec0.karn_before (hft.mp hf) hstamps ha
+          exact hrec0.karn_unsampled (hft.mp hf) hstamps
         rto_est_sync := by
           unfold RtoEst at *
           intro hf; rw [hrtt]; exact hrec0.rto_est_sync (hft.mp hf)
         last_send_sync := by
           unfold LastSendLe at *
           intro hf; rw [hls]; exact hrec0.last_send_sync (hft.mp hf)
-        karn_after := by
-          unfold KarnAfter
-          rw [hstate, hag, hkarn, hsend]
-          exact hrec0.karn_after
         deferred_origin := fun hf => horigin (hrec0.deferred_origin (hft.mp hf))
         una_since_far := hsince hrec0.una_since_far
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover hft.mp hsend
