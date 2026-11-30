@@ -349,9 +349,10 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
             rw [hr] at he
             simp only [TcpLayerTopDataProcBurst.optEntry, List.mem_singleton] at he
             subst he; simp
-        · cases optUrg with
-          | none => simp [TcpLayerTopDataProcBurst.optEntry] at he
+        · cases hu : optUrg with
+          | none => rw [hu] at he; simp [TcpLayerTopDataProcBurst.optEntry] at he
           | some n =>
+            rw [hu] at he
             simp only [TcpLayerTopDataProcBurst.optEntry, List.mem_singleton] at he
             subst he; simp
       have hAeq : ((sndState inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))])).una -
@@ -560,8 +561,10 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val (pinEntryRed c c2 sg)))
     (nm' := NM) (m := m) (t := c.now.val) (optRtt := rttOf c sg.stamps ack tv)
     (reduced := pinEntryRed c c2 sg) (bts := bts) (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c)
-    (samp := sampOf c sg.stamps ack tv)
-    H.reads H.cs_nm H.match0 H.recs H.env hst6 hiu hseg H.syn H.ackf H.go H.lift hadv htk hft').2 hent
+    (samp := sampOf c sg.stamps ack tv) (q := []) (optUrg := none)
+    H.reads H.cs_nm H.match0 H.recs H.env hst6 hiu hseg H.syn H.ackf H.go H.lift hadv htk.send
+    htk.congestion htk.send_cold htk.agreed htk.ends htk.has_rx_ack_window htk.last_rx_ack_window
+    hft').2 hent
   -- one congestion record wherever `cubic_sync` reads it: no CUBIC epoch after the entry
   have hepoch : c'.cc.cubic.epoch_active = false := by
     rw [htk.cc]

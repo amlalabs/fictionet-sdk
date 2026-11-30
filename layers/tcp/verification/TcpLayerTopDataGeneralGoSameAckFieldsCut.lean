@@ -37,11 +37,11 @@ variable {B E : Type}
 def eceBlock (c : conn.Conn B E) (sg : arrive.Seg) : Bool :=
   ecnOn c && ((sg.flags &&& arrive.ECE) != 0#u8)
 
-/-- `handle_ece`'s guard: our SYN is unacknowledged, so nothing we sent was ECN-Capable
-(RFC 3168 section 6.1.1), or the window of the last reduction is not yet acknowledged, or
-nothing new was sent since (section 6.1.2). -/
+/-- `handle_ece`'s guard: our SYN is unacknowledged (SND.UNA = ISS: nothing we sent was
+ECN-Capable, RFC 3168 section 6.1.1), or the window of the last reduction is not yet
+acknowledged, or nothing new was sent since (RFC 3168 section 6.1.2). -/
 def eceGuard (c : conn.Conn B E) : Prop :=
-  c.send.una = c.send.iss ∨ c.send.una.val < c.ecn.reduced_until.val ∨
+  c.send.una.val = c.send.iss.val ∨ c.send.una.val < c.ecn.reduced_until.val ∨
     (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val
 
 /-- `handle_ece` reduces: ECN-Echo on, the guard fails. -/
@@ -50,16 +50,21 @@ def eceCut (c : conn.Conn B E) (sg : arrive.Seg) : Prop := eceBlock c sg = true 
 instance (c : conn.Conn B E) (sg : arrive.Seg) : Decidable (eceCut c sg) := by
   unfold eceCut eceGuard; infer_instance
 
-/-- Past our SYN (ISS < SND.UNA) `handle_ece`'s guard is the reduced-window guard alone. -/
-theorem eceGuard_iff_window {c : conn.Conn B E} (hiu : c.send.iss.val < c.send.una.val) :
+/-- While our SYN is unacknowledged (SND.UNA = ISS) `handle_ece` returns at its guard: no cut. -/
+theorem not_eceCut_of_una_iss {c : conn.Conn B E} {sg : arrive.Seg}
+    (h : c.send.una.val = c.send.iss.val) : ¬ eceCut c sg :=
+  fun hc => hc.2 (Or.inl h)
+
+/-- A cut happens only past our SYN (SND.UNA ≠ ISS). -/
+theorem eceCut_una_ne_iss {c : conn.Conn B E} {sg : arrive.Seg} (hc : eceCut c sg) :
+    c.send.una.val ≠ c.send.iss.val :=
+  fun h => hc.2 (Or.inl h)
+
+/-- Past our SYN the guard is the reduction window's (RFC 3168 section 6.1.2). -/
+theorem eceGuard_iff_of_ne {c : conn.Conn B E} (h : c.send.una.val ≠ c.send.iss.val) :
     eceGuard c ↔ (c.send.una.val < c.ecn.reduced_until.val ∨
-      (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) := by
-  unfold eceGuard
-  constructor
-  · rintro (e | g)
-    · rw [e] at hiu; exact absurd hiu (Nat.lt_irrefl _)
-    · exact g
-  · exact Or.inr
+      (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) :=
+  ⟨fun g => g.resolve_left h, Or.inr⟩
 
 /-- The arrival starts fast retransmit (`hthird` of the third-duplicate host step). -/
 def SameAckFirst (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=

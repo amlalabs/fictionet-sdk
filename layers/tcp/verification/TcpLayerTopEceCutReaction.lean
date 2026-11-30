@@ -95,13 +95,15 @@ theorem eceCut_facts {seg : Segment}
     TcpLayerTopReducedWindowCut.cut_not_reduced hm hft hag hs he hsent hcut⟩
 
 /-- The open-log flags of a processed receive on a matched row: not ended, no RST close owed,
-no abort pending; `hlast` (not LAST-ACK after the receive) is the caller's. -/
+no abort pending; `hlast` (not LAST-ACK after the receive with our FIN acknowledged) is the
+caller's. -/
 theorem canReduce_of_row {x : Rx} (hm : RowMatchesInc lwB lwE l nm row inc)
     (hact : x.d.action = .process)
-    (hlast : lastAck inc.agreed (inc.proto ++ [Event.received x]) = false) :
+    (hlast : lastAck inc.agreed (inc.proto ++ [Event.received x]) = true →
+      ourFinAcked inc.agreed (inc.proto ++ [Event.received x]) = false) :
     let p := inc.proto ++ [Event.received x]
     ended p = false ∧ awaitingRstClose p = false ∧ pendingAbort inc.agreed p = false ∧
-      lastAck inc.agreed p = false := by
+      (lastAck inc.agreed p = true → ourFinAcked inc.agreed p = false) := by
   refine ⟨?_, ?_, TcpLayerTopHandshakePreEstRxTrace.pendingAbort_snoc_rx _ _ _, hlast⟩
   · rw [TcpLayerTopHandshakePreEstRxTrace.ended_snoc_rx, hm.not_ended]; simp [hact]
   · rw [TcpLayerTopHandshakePreEstRxTrace.awaitingRstClose_snoc_rx, hact]; rfl
@@ -134,7 +136,7 @@ theorem adv_reaction_ece_cut {M : Type} {lcfg : LocalConfig} {net : Network}
     (hcutOk : eceCut c sg →
       (let p := proj tr ++ [Event.received x]
        ended p = false ∧ awaitingRstClose p = false ∧ pendingAbort a p = false ∧
-         lastAck a p = false) ∧
+         (lastAck a p = true → ourFinAcked a p = false)) ∧
       x.seg.header.flags.ece = true ∧ ecnMayMark (proj tr) = true ∧
       reducedThisWindow a tr = false) :
     AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) (decide (eceCut c sg)) := by
@@ -185,7 +187,8 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       let tr := trB ++ Entry.received x m ::
         optEntry optUrg (fun n => Entry.report x.t (.urgent n))
       ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
-      pendingAbort a (proj tr) = false ∧ lastAck a (proj tr) = false ∧
+      pendingAbort a (proj tr) = false ∧
+      (lastAck a (proj tr) = true → ourFinAcked a (proj tr) = false) ∧
       timeWait a (proj tr) = false)
     (hact : x.d.action = .process) (hece : x.seg.header.flags.ece = true)
     (hmay : ecnMayMark (proj trB) = true) (hred : reducedThisWindow a trB = false) :
@@ -281,7 +284,8 @@ theorem same_ack_quiet_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net 
       let tr := trB ++ Entry.received x m ::
         optEntry optUrg (fun n => Entry.report x.t (.urgent n))
       ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
-      pendingAbort a (proj tr) = false ∧ lastAck a (proj tr) = false ∧
+      pendingAbort a (proj tr) = false ∧
+      (lastAck a (proj tr) = true → ourFinAcked a (proj tr) = false) ∧
       timeWait a (proj tr) = false)
     (hact : x.d.action = .process) (hece : x.seg.header.flags.ece = true)
     (hmay : ecnMayMark (proj trB) = true) (hred : reducedThisWindow a trB = false) :

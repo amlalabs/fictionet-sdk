@@ -127,9 +127,12 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
   let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
   have hft : HasFourTuple row.state := ready.live
-  have hff : PlanFlagFacts row s'.built.plan := by
+  have hplanF : PlanFlagFacts row s'.built.plan ∧
+      HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row s'.built.plan := by
     obtain ⟨s0, now0, hp0⟩ := hprep
-    exact prepare_row_flag_facts laws now0 hd at_ row hp0 hsel hslot
+    exact prepare_row_plan_facts laws now0 hd at_ row hp0 hsel hslot
+  have hff : PlanFlagFacts row s'.built.plan := hplanF.1
   obtain ⟨_, hrel⟩ := hrelE
   have hclkInv := hrel.clock_inv
   have hroute_free : userRoute (entries inc.log) = none ∧ returnRoutes (entries inc.log) = [] := by
@@ -494,7 +497,11 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrec
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
-        hack_iff) hecn hsyn_sack hsss hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state hmin.touched_res
+        hack_iff) hecn hsyn_sack hsss hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
+      hplanF.2 hreads.iss_guard hreads.fin_past_iss
+      (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
+        ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
+      hmin.touched_res
   exact
     { no_rst_bit := hff.no_rst
       valid_sent := hvalid_sent
