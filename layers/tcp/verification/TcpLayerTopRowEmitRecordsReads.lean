@@ -461,6 +461,77 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hplan_sr := hplan_sr)
     (hseq_le := C.ready.plan_facts.seq_le_max)
     (hleaves := hleaves)
+    (hsyn_timers := ?hsyn_timers)
+  case hsyn_timers =>
+    intro hst'
+    have hst0 : row.state = .SynSent ∨ row.state = .SynReceived :=
+      hst'.elim (fun e => Or.inl (hsynsent_back e)) (fun e => Or.inr (hsr_back e))
+    obtain ⟨hack0, _, hpr0⟩ := h.syn_timers_quiet hst0
+    have hu : row.send.una = row.send.iss := (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot hft).1 hst0
+    have huna_next : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := by
+      have h1 : row.incarnation.send.una.val = row.incarnation.send.iss.val := congrArg UScalar.val hu
+      have h2 := C.ready.iss_next
+      change row.incarnation.send.iss.val ≤ row.incarnation.send.next.val at h2
+      omega
+    have hnext_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := C.ready.next_max
+    refine ⟨?_, ?_, ?_⟩
+    · -- timers.ack = seq.FAR
+      by_cases hA : (s'.built.plan.flags &&& arrive.ACK) = 0#u8
+      · exact (hpost.ack_clear hA).2.2.1.trans hack0
+      · exact (hpost.ack_set hA).2.2.1
+    · -- timers.persist = seq.FAR: SYN-SENT / SYN-RECEIVED always have SND.MAX > SND.UNA after emit
+      apply hpost.persist_eq.1
+      right
+      intro heq
+      have hmax_eq : row'.incarnation.send.max.val = row.incarnation.send.una.val := by
+        have h1 : row'.incarnation.send.max.val = row'.incarnation.send.una.val := congrArg UScalar.val heq
+        rw [hcur.una] at h1; exact h1
+      have hum : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
+      have hmax_le' : row.incarnation.send.max.val ≤ row'.incarnation.send.max.val := by
+        rw [hcur.max_val]; omega
+      have hmax_iss : row.incarnation.send.max = row.incarnation.send.iss := by
+        apply UScalar.eq_of_val_eq
+        have h1 : row.incarnation.send.una.val = row.incarnation.send.iss.val := congrArg UScalar.val hu
+        omega
+      have hb1 : s'.built.plan.flags.val.testBit 1 = true := by
+        rcases hst0 with hss | hsr
+        · exact (hflags.synSent_only hss).2.2
+        · exact C.hplan.2.2.2.2.2.2.2 hsr hmax_iss hu huna_next hnext_max
+      have hseq_iss := (hflags.syn_at_iss hb1).1
+      have hsm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := by
+        rw [hsyn_b]; exact hb1
+      have hev := hcur.end_val
+      rw [hsm] at hev
+      simp only [↓reduceIte] at hev
+      have h1 : s'.built.plan.seq.val = row.incarnation.send.iss.val := congrArg UScalar.val hseq_iss
+      have h2 : row.incarnation.send.una.val = row.incarnation.send.iss.val := congrArg UScalar.val hu
+      have hm := hcur.max_val
+      omega
+    · -- probes_unanswered = 0#u8: neither SYN-SENT nor SYN-RECEIVED plans a keep-alive
+      change row'.incarnation.probes_unanswered = 0#u8
+      rw [hpost.probes_unanswered_eq]
+      cases hidle : row.incarnation.idle with
+      | Off => exact hpr0
+      | On =>
+        dsimp only
+        split
+        · rename_i hshape
+          exfalso
+          have hge := C.hplan.2.2.2.1 (runsLaw laws) C.ready.iss_una huna_next hnext_max
+          rcases hge with ⟨_, h1 | h1 | h1⟩ | ⟨hseq1, hmax_una, _, hfl_ack⟩
+          · omega
+          · rw [hshape.2.1] at h1; exact absurd h1 (by decide)
+          · exact h1 hshape.2.2
+          · have hnext_iss : row.incarnation.send.next = row.incarnation.send.iss := by
+              apply UScalar.eq_of_val_eq
+              have h1 : row.incarnation.send.max.val = row.incarnation.send.una.val := congrArg UScalar.val hmax_una
+              have h2 : row.incarnation.send.una.val = row.incarnation.send.iss.val := congrArg UScalar.val hu
+              omega
+            rcases C.hplan.2.2.2.2.2.2.1 hnext_iss with hb1 | hseq_max
+            · rw [hfl_ack] at hb1; unfold arrive.ACK at hb1; cases hb1
+            · have h1 : s'.built.plan.seq.val = row.incarnation.send.max.val := congrArg UScalar.val hseq_max
+              omega
+        · exact hpr0
   case htx_no_ect_synRecv =>
     intro hsr
     obtain ⟨s0, now0, hp⟩ := C.hprepare

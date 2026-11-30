@@ -1139,7 +1139,12 @@ def HeldBelow {B E : Type}
     c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
     0 < pl.text.val → pl.text.val = 1 ∧ pl.seq = c.incarnation.send.una) ∧
   (c.incarnation.send.next = c.incarnation.send.iss →
-    pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max)
+    pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max) ∧
+  (c.incarnation.state = .SynReceived → c.incarnation.send.max = c.incarnation.send.iss →
+    c.incarnation.send.una = c.incarnation.send.iss →
+    c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
+    c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
+    pl.flags.val.testBit 1 = true)
 
 /-- **While SND.NXT = ISS the plan is the SYN or an acknowledgment at SND.MAX**: `plan_syn`
 gives the SYN (or, unseated, `plan_ack`), and every other planner runs only past ISS
@@ -1456,7 +1461,28 @@ theorem plan_held_below {B E : Type}
     fun cold => plan_room_ok bR bM eR eM c pl cold h,
     fun lw hlen hw hun hnm hpos =>
       TcpLayerTopTimersPlanZeroWindow.plan_zero_window_una lw h hlen hw hun hnm hpos,
-    plan_next_iss bR bM eR eM c pl h⟩
+    plan_next_iss bR bM eR eM c pl h,
+    fun hsr hmax huna hun hnm => by
+      have hni : c.incarnation.send.next = c.incarnation.send.iss := by
+        apply UScalar.eq_of_val_eq
+        have h1 : c.incarnation.send.max.val = c.incarnation.send.iss.val := congrArg UScalar.val hmax
+        have h2 : c.incarnation.send.una.val = c.incarnation.send.iss.val := congrArg UScalar.val huna
+        omega
+      unfold output.Conn.plan at h
+      rw [hsr] at h
+      unfold output.Conn.plan_syn_received at h
+      rw [ite_eq_left hni] at h
+      simp only [lift, bind_ok] at h
+      obtain ⟨o, ho, h⟩ := bind_ok_inv h
+      unfold output.segment_or_nothing at h
+      cases o with
+      | none => cases ok_inj h
+      | some p =>
+        obtain rfl := output.Planned.Segment.inj (ok_inj h)
+        unfold output.Conn.plan_syn at ho
+        rw [ite_eq_left hni] at ho
+        obtain rfl := Option.some.inj (ok_inj ho)
+        exact or_bit_true_left syn_bit1_true⟩
   intro hold cold issFree synUna finLt hiss_una huna_next hlost occ
   have notIss : c.incarnation.send.una ≠ c.incarnation.send.iss := fun e => by
     rw [issFree e] at hold; cases hold
@@ -1517,7 +1543,11 @@ theorem plan_ack_held_below {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (p : output.Plan)
-    (ho : output.Conn.plan_ack bR bM eR eM c = ok (some p)) :
+    (ho : output.Conn.plan_ack bR bM eR eM c = ok (some p))
+    (hnsr : c.incarnation.state = .SynReceived → c.incarnation.send.max = c.incarnation.send.iss →
+      c.incarnation.send.una = c.incarnation.send.iss →
+      c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
+      c.incarnation.send.next.val ≤ c.incarnation.send.max.val → False) :
     HeldBelow eR eM c p :=
   ⟨fun _ _ _ _ _ _ _ _ occ => (plan_ack_not_occ bR bM eR eM c p ho occ).elim,
     fun _ _ _ _ occ => (plan_ack_not_occ bR bM eR eM c p ho occ).elim,
@@ -1537,7 +1567,8 @@ theorem plan_ack_held_below {B E : Type}
       obtain ⟨_, _, ho⟩ := bind_ok_inv ho
       split at ho
       · obtain rfl := Option.some.inj (ok_inj ho); rfl
-      · cases ok_inj ho)⟩
+      · cases ok_inj ho),
+    fun hsr hmax huna hun hnm => False.elim (hnsr hsr hmax huna hun hnm)⟩
 
 /-- The Timestamps byte budget only grows as the row's clock steps forward. -/
 theorem roomOk_now_mono {B E : Type} {c : conn.Conn B E} {pl : output.Plan} (clk : U64)
@@ -1553,7 +1584,7 @@ theorem heldBelow_now_mono {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {c : conn.Conn B E} {pl : output.Plan} (clk : U64)
     (hle : c.now.val ≤ clk.val) (h : HeldBelow eR eM c pl) : HeldBelow eR eM { c with now := clk } pl :=
-  ⟨h.1, h.2.1, h.2.2.1, fun cold => roomOk_now_mono clk hle (h.2.2.2.1 cold), h.2.2.2.2.1, h.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, fun cold => roomOk_now_mono clk hle (h.2.2.2.1 cold), h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2⟩
 
 private theorem syn_ack_has_ack : ((arrive.SYN ||| arrive.ACK) &&& arrive.ACK) ≠ 0#u8 := by
   unfold arrive.SYN arrive.ACK; decide

@@ -5382,6 +5382,61 @@ abbrev FinWait1AdvSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 `dataQuietGoPlusStep_of_leaf`, which this module cannot import). -/
 def OtherGoFinWait1AdvStep : Prop := OtherGoKeptStepOf @FinWait1AdvSlice
 
+/-- The FIN-WAIT-1 arms of `DataQuietGoLeafResidual.other_go` on the row a CLOSE in SYN-RECEIVED
+left (SND.UNA = ISS; RFC 9293 section 3.10.4: our SYN and FIN are in flight) at an ACK of nothing
+new (SEG.ACK at most ISS: the row stays unsynchronized on our side, RFC 9293 section 3.10.7.4);
+accepted with any text stopping before a retained FIN's run or absent (`TailGeometry`), or outside
+the window under RFC 9293 section 3.10.7.4's zero-window allowance. -/
+abbrev Fw1IssQuietSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (c _c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
+    (ack : U64) : Prop :=
+  c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ ¬ c.send.una.val < ack.val ∧
+    ((rxVerd c arv.segment = .accept ∧
+        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+      rxVerd c arv.segment = .outsideWindow)
+
+/-- The `ProcOut` of an `Fw1IssQuietSlice` step, with the premises of
+`DataQuietGoLeafResidual.other_go`. -/
+def OtherGoFw1IssQuietStep : Prop := OtherGoKeptStepOf @Fw1IssQuietSlice
+
+/-- The FIN-WAIT-1 arms of `DataQuietGoLeafResidual.other_go` on the row a CLOSE in SYN-RECEIVED
+left (SND.UNA = ISS; RFC 9293 section 3.10.4) at an ACK of our SYN (SEG.ACK = ISS + 1, the row
+stays in FIN-WAIT-1) or of our SYN and FIN (SEG.ACK = ISS + 2: RFC 9293 section 3.10.7.4,
+FIN-WAIT-1 STATE, "if the FIN segment is now acknowledged, then enter FIN-WAIT-2"); accepted with
+any text stopping before a retained FIN's run or absent (`TailGeometry`), or outside the window
+under RFC 9293 section 3.10.7.4's zero-window allowance. -/
+abbrev Fw1IssAdvSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (c _c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
+    (ack : U64) : Prop :=
+  c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ c.send.una.val < ack.val ∧
+    ((rxVerd c arv.segment = .accept ∧
+        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+      rxVerd c arv.segment = .outsideWindow)
+
+/-- The `ProcOut` of an `Fw1IssAdvSlice` step, with the premises of
+`DataQuietGoLeafResidual.other_go`. -/
+def OtherGoFw1IssAdvStep : Prop := OtherGoKeptStepOf @Fw1IssAdvSlice
+
+/-- The FIN-WAIT-1 arms of `DataQuietGoLeafResidual.other_go` at an advancing ACK past our SYN
+(ISS < SND.UNA < SEG.ACK) that covers our FIN (`finAckedBy`: RFC 9293 section 3.10.7.4, FIN-WAIT-1
+STATE, the row enters FIN-WAIT-2) and takes the SACK entry (`advEntered`, RFC 6675 section 5) or
+an ECN-Echo cut (RFC 3168 section 6.1.2); accepted with any text stopping before a retained FIN's
+run or absent (`TailGeometry`), or outside the window under RFC 9293 section 3.10.7.4's
+zero-window allowance. -/
+abbrev Fw1FinAckedMarkSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
+    (ack : U64) : Prop :=
+  c.state = .FinWait1 ∧ c.send.iss.val < c.send.una.val ∧ c.send.una.val < ack.val ∧
+    TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack = true ∧
+    (advEntered c c2 ack ∨ eceCut c sg) ∧
+    ((rxVerd c arv.segment = .accept ∧
+        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+      rxVerd c arv.segment = .outsideWindow)
+
+/-- The `ProcOut` of an `Fw1FinAckedMarkSlice` step, with the premises of
+`DataQuietGoLeafResidual.other_go`. -/
+def OtherGoFw1FinAckedMarkStep : Prop := OtherGoKeptStepOf @Fw1FinAckedMarkSlice
+
 /-- Three arms of `other_go` proved one by one give their union. -/
 theorem otherGoKeptStepOf_or3
     {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →

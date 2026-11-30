@@ -111,7 +111,7 @@ theorem retained_fin_receive_of_open_row {B E : Type}
       zero]
   exact TcpLayerTopDataGeneralGoTextOpen.receive_from_completed_retained_fin lwB lwE (x := x)
     segment data noSyn noFin verdict rfl
-    rfl rfl env.peer_syn establishedAfter env.rcv oldNext pending marker fresh kept env.next_lo
+    rfl rfl env.peer_syn (by simp [establishedAfter]) env.rcv oldNext pending marker fresh kept env.next_lo
     env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_bytes connected notSynSent)
     early runs outputQueue consumed next received ring empty edge irs
 
@@ -189,7 +189,7 @@ theorem kept_join_recv_fw
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hkf1 : TextAckKept c sg) (hrfin : c.recv.fin = false)
+    (hkf1 : TextAckKept c sg) (hkiss : TextIss c) (hrfin : c.recv.fin = false)
     (ceHonored : Bool) (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
     (hes : ∀ e ∈ es, ReactEntry e)
     (hslice : KeptJoinTextFw laws c arv sg) :
@@ -212,7 +212,7 @@ theorem kept_join_recv_fw
   obtain ⟨-, -, -, hrfin', hnext', hearly0, hedge', hirs', -, -, -, -, position, textPosition,
     beforeFin, lifted, textLifted, hb, hring, -⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin hslice
-  have hiu : c.send.iss.val < c.send.una.val := (hkf1 hne).1
+  have hiu : c.send.iss.val < c.send.una.val := hkiss hne
   have hestL : established inc.agreed inc.proto = true :=
     TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked env hmatch0 hft hiu
   have hB2 : c.recv.next.val < 2 ^ 62 := by
@@ -288,7 +288,7 @@ theorem kept_join_state_sync_fw
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hkf1 : TextAckKept c sg) (hrfin : c.recv.fin = false)
+    (hkf1 : TextAckKept c sg) (hkiss : TextIss c) (hrfin : c.recv.fin = false)
     (hslice : KeptJoinTextFw laws c arv sg)
     (ceHonored : Bool) (samp : Option UInt32)
     (hpeer : (peerFinSeq inc.agreed
@@ -311,8 +311,8 @@ theorem kept_join_state_sync_fw
   obtain ⟨keep, move, -⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin hslice
   obtain ⟨fin2, una2, st2⟩ := ack_go_fin_una (laws := laws) env htt hgo hlift
-  obtain ⟨hiu, hkfa⟩ := hkf1 hne
-  have hkfa' := hkfa ack hlift
+  have hiu : c.send.iss.val < c.send.una.val := hkiss hne
+  have hkfa' := hkf1 hne ack hlift
   -- our FIN as `close` left it: queued or sent (`fin_in_closing`)
   have hfinc : c.send.fin ≠ .None := by
     apply hmatch0.fin_in_closing
