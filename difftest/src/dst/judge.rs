@@ -468,7 +468,13 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                     ),
                 ));
             }
-        } else if class == Class::Stuck && !stuck_allowed(side, out.peer_ended[i]) {
+        } else if class == Class::Stuck
+            && !stuck_allowed(side, out.peer_ended[i])
+            // A listener a flood took may be back in LISTEN while the peer
+            // waits on a SYN cookie whose ACK was lost (RFC 4987 3.6).
+            && !(side.state() == Some(TcpState::Listen)
+                && spoil.iter().any(|(r, _)| *r == "listener-taken"))
+        {
             j.findings.push(finding(
                 "hang",
                 "RFC 9293 3.8.3 (R2 gives up), 3.6",
@@ -2044,6 +2050,30 @@ mod tests {
             "{:?}",
             spoilers(&s, &out, 0)
         );
+    }
+
+    #[test]
+    fn a_listener_back_in_listen_after_a_lost_cookie_ack_is_no_hang() {
+        // 1408947 (Linux batch, ours>ours): the peer's SYN got a SYN cookie
+        // while the one socket was in SYN-RECEIVED with a flood SYN, its ACK
+        // was lost, and the listener stays in LISTEN while the peer, a sink,
+        // waits in ESTABLISHED (RFC 4987 3.6: the cookie keeps no state).
+        let mut s = plain();
+        s.conns[0].open = Open::SubjectListens;
+        s.conns[0].peer_at = s.conns[0].open_at + 5000;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 2,
+            lead_us: 100,
+        });
+        let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        out.subject[0].states = vec![
+            (0, TcpState::Listen),
+            (1, TcpState::SynReceived),
+            (2, TcpState::Listen),
+        ];
+        out.peer_ended[0] = false;
+        let found = rules(&s, &out);
+        assert!(!found.contains(&"hang"), "{found:?}");
     }
 
     #[test]
