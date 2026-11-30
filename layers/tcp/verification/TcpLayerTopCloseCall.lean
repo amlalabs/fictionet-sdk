@@ -2447,8 +2447,13 @@ private theorem call_close_sync
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (h.clock_mono hle))
         unacked_retransmit_armed := fun j r' c hact hlt => by
-          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
-          · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr1_eq'], Or.inl (by rw [hr1_eq'])⟩))
+          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
+          · -- CLOSE keeps SND.UNA, SND.MAX, the timer, the estimator and the hold.
+            have hlt0 : r.send.una.val < r.send.max.val := by rw [hr1_eq'] at hlt; exact hlt
+            rcases hdue.unacked_retransmit_armed nm.row r inc ha0 hlt0 with h | h | h
+            · exact Or.inl (by rw [hr1_eq']; show tm1.retransmit ≠ seq.FAR; rw [htm_rto]; exact h)
+            · exact Or.inr (Or.inl (by rw [hr1_eq']; exact h.clock_mono hle))
+            · exfalso; rcases hsync_st with hst | hst | hst <;> rw [hst] at h <;> cases h
           · rcases hdue.unacked_retransmit_armed j r' c ha0 hlt with h | h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl (h.clock_mono hle))

@@ -2138,14 +2138,10 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
         exact ⟨outstanding, retransmitProgress outstanding⟩
       unacked_retransmit_armed := fun inc ha hlt => by
-        rcases h.unacked_retransmit_armed inc (hback inc ha) hlt with a | b | ⟨cf, _⟩ | d
+        rcases h.unacked_retransmit_armed inc (hback inc ha) hlt with a | b | d
         · exact Or.inl a
         · exact Or.inr (Or.inl b)
-        · rcases retransmitProgress hlt with r | r | r
-          · exact Or.inr (Or.inr (Or.inl ⟨cf, r⟩))
-          · exact Or.inl r
-          · exact Or.inr (Or.inl r)
-        · exact Or.inr (Or.inr (Or.inr d))
+        · exact Or.inr (Or.inr d)
       zwp_armed := fun inc _ ha zero buffered =>
         ⟨fun same => by
             -- The persist timer runs only with nothing in flight (SND.MAX = SND.UNA);
@@ -2362,14 +2358,10 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
         · exact Or.inr (Or.inr timer)
       unacked_rto_armed := fun inc t0 ha _ => ⟨unaLtMax, retransmitProgress (hback inc ha)⟩
       unacked_retransmit_armed := fun inc ha hlt => by
-        rcases h.unacked_retransmit_armed inc (hback inc ha) hlt with a | b | ⟨cf, _⟩ | d
+        rcases h.unacked_retransmit_armed inc (hback inc ha) hlt with a | b | d
         · exact Or.inl a
         · exact Or.inr (Or.inl b)
-        · rcases retransmitProgress (hback inc ha) with r | r | r
-          · exact Or.inr (Or.inr (Or.inl ⟨cf, r⟩))
-          · exact Or.inl r
-          · exact Or.inr (Or.inl r)
-        · exact Or.inr (Or.inr (Or.inr d))
+        · exact Or.inr (Or.inr d)
       zwp_armed := fun inc _ ha _ buffered => by
         exact ⟨fun _ => (retransmitProgress (hback inc ha)).imp id
             (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),

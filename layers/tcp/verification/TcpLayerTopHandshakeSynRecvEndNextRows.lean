@@ -450,7 +450,7 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
   · intro i r0 inc0 hact_i hlt
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · rcases H.next_state with hl | htw
-      · exact Or.inr (Or.inr (Or.inr hl))
+      · exact Or.inr (Or.inr hl)
       · have heq := hact_i.2.2.2.tw_una_max htw
         rw [heq] at hlt
         exact absurd hlt (Nat.lt_irrefl _)

@@ -3177,8 +3177,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (hecn_hold : c'.state ≠ .TimeWait → c'.ecn.timer_hold = c2.ecn.timer_hold)
     (hrt_eq : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit) :
     c'.state ≠ .TimeWait → c'.send.una.val < c'.send.max.val →
-      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
-        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c') := by
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
   intro hntw hlt
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1
@@ -3235,8 +3234,8 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     rcases TcpLayerTopDataGeneralGo.ack_rto_armed_at_host (harmed hadv hackmax hc2_ne.1 hc2_ne.2)
         hHoldClock hft hntw0 o_rhi hclk hnow_le (by rw [a_now]; exact hnow_le) with fin | prog
     · exact Or.inl (by rw [k_rt]; exact fin)
-    · exact Or.inr (Or.inl (prog.of_frame (by rw [k_rtt]) (fun h => by rw [k_hold]; exact h)
-        (Nat.le_refl _)))
+    · exact Or.inr (prog.of_frame (by rw [k_rtt]) (fun h => by rw [k_hold]; exact h)
+        (Nat.le_refl _))
   · -- An ACK of nothing new: the data was outstanding on the old row.
     have hle : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hadv
     have e_una : c'.send.una = c.send.una := by rw [k_send, a_una]; simp [hadv]
@@ -3312,14 +3311,13 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     have e_hold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := fun h => by
       rw [k_hold]; exact hkeep h
     rcases hkr.2 with hk | hk
-    · rcases hDue.unacked_retransmit_armed at_ c inc hact hlt0 with h | h | h | h
+    · rcases hDue.unacked_retransmit_armed at_ c inc hact hlt0 with h | h | h
       · exact Or.inl (by rw [k_rt, hk]; exact h)
-      · exact Or.inr (Or.inl (h.of_frame (by rw [e_rtt]) e_hold hclk))
-      · exact Or.inr (Or.inr ⟨by rw [e_fin]; exact h.1, hready'⟩)
+      · exact Or.inr (h.of_frame (by rw [e_rtt]) e_hold hclk)
       · exact absurd h hnl
     · rcases TcpLayerTopDataGeneralGo.rto_deadline_armed c with h | h
       · exact Or.inl (by rw [k_rt, hk]; exact h)
-      · exact Or.inr (Or.inl (Or.inl (by rw [e_rtt]; omega)))
+      · exact Or.inr (Or.inl (by rw [e_rtt]; omega))
 
 /-- The four facts about the receive ring that `peerFin_procRowOk_of_match`
 reads (the window shift, the ring's well-formedness, its capacity, and the
@@ -3443,8 +3441,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
     (hrtx : c'.state ≠ .TimeWait → c'.send.una.val < c'.send.max.val →
-      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
-        (c'.send.fin = conn.Fin.Queued ∧ RowReadyOrDeferred c')) :
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)
@@ -3555,7 +3552,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         by_cases htw : c'.state = .TimeWait
         · have e := congrArg UScalar.val (hmatch'.tw_una_max htw)
           omega
-        · exact (hrtx htw hlt).imp_right (fun h => h.imp_right Or.inl)
+        · exact (hrtx htw hlt).imp_right Or.inl
       zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl hreadyR, fun _ => Or.inl hreadyR⟩
       fin_queued_progress := fun _ => Or.inl hreadyR
       fin_queued_ready := fun _ _ _ _ => hreadyR
