@@ -1249,7 +1249,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(row.congestion.recovery, congestion::Recovery::Timeout)
             & (plan.seq < prev_max)
             & (end > plan.seq)
-            & ((row.send.window > 0) | ((plan.flags & SYN) != 0))
+            // Before our SYN is acknowledged there is no zero-window regime: every
+            // resend counts.
+            & ((row.send.window > 0)
+                | ((plan.flags & SYN) != 0)
+                | (row.send.una == row.send.iss))
         {
             let tracked_end = row.send_cold.timer_resent_end;
             // A gap below SND.UNA is already acknowledged. A gap above it
@@ -1431,14 +1435,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 );
                 // A FAR deadline with data outstanding outside the ECN hold is
                 // the saturated one (`now + RTO` past `FAR`): the timer runs and
-                // the stall goes on. Only a stopped timer starts a new stall.
-                let stopped = (self.incarnation.timers.retransmit == FAR)
-                    & (prev_max == self.incarnation.send.una);
+                // the stall goes on. Only a stopped timer starts a new stall,
+                // and under the ECN hold only a send with nothing outstanding.
+                let stopped = self.incarnation.timers.retransmit == FAR;
+                let idle_before = prev_max == self.incarnation.send.una;
                 if first_deferred {
                     if end > prev_max {
                         self.incarnation.retrans.first_handoff = FirstHandoff::None;
                     }
-                } else if stopped | self.incarnation.ecn.timer_hold {
+                } else if (stopped | self.incarnation.ecn.timer_hold) & idle_before {
                     self.incarnation.retrans.una_since = now;
                     self.incarnation.retrans.r1_advised = false;
                     self.incarnation.retrans.retransmissions = 0;

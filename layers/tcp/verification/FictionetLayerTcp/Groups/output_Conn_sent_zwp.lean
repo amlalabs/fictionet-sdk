@@ -229,7 +229,8 @@ def output.Conn.sent_cold
       let i8 ← lift (plan.flags &&& arrive.SYN)
       let sc ←
         if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
-          ((self2.incarnation.send.window > 0#u64) || (i8 != 0#u8))
+          (((self2.incarnation.send.window > 0#u64) || (i8 != 0#u8)) ||
+          (self2.incarnation.send.una = self2.incarnation.send.iss))
         then
           do
           let i9 ←
@@ -418,7 +419,8 @@ def output.Conn.sent_cold
     let i6 ← lift (plan.flags &&& arrive.SYN)
     let sc ←
       if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
-        ((self2.incarnation.send.window > 0#u64) || (i6 != 0#u8))
+        (((self2.incarnation.send.window > 0#u64) || (i6 != 0#u8)) ||
+        (self2.incarnation.send.una = self2.incarnation.send.iss))
       then
         do
         let i7 ←
