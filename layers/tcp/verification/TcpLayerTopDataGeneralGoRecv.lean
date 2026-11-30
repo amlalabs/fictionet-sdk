@@ -512,7 +512,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
           (x := x) (sg := sg) hseg hdata hsyn hfin
           (by show rxVerd c arv.segment = .accept; exact hverd) rfl
           (by show rxRcvNxt c = _; rw [h5recv]; rfl)
-          (by show rxRcvWnd c = _; rw [h5recv]; rfl) env.peer_syn (hestAll x) fresh5 keptC5
+          (by show rxRcvWnd c = _; rw [h5recv]; rfl) env.peer_syn (hsyncAll x) fresh5 keptC5
           (by rw [h5recv]; exact env.next_lo) (by rw [h5recv]; exact env.wnd_le)
           (by rw [h5recv]; exact hedge) queueHistory hrcv5 hbuf5 hearly5
           (by rw [stageRuns, h5recv]; exact hruns) (by rw [stageRuns, h5recv]; exact hnot)
