@@ -419,6 +419,78 @@ theorem emit_touched_stream {Bf Rn : Type}
       (fun _ _ _ => hseq_max) hfin_all_sent
       (by change row.incarnation.send.max.val - row.incarnation.send.una.val < 2147483648; omega)
 
+/-- The segment's length is the plan's sequence extent (`SentCursor.end_val`). -/
+private theorem segLen_eq_end {B E : Type} {c c1 : conn.Conn B E} {pl : output.Plan} {e : U64}
+    {seg : TcpProtoSpec.Segment} (hcur : SentCursor c pl c1 e)
+    (hdlen : seg.data.length = pl.text.val)
+    (hsyn_bit : seg.header.flags.syn = pl.flags.val.testBit 1)
+    (hfin_bit : seg.header.flags.fin = pl.flags.val.testBit 0) :
+    seg.segLen = e.val - pl.seq.val := by
+  unfold Segment.segLen
+  rw [hdlen, hsyn_bit, hfin_bit, hcur.end_val]
+  have hs_iff : pl.flags.val.testBit 1 = (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) := by
+    cases hb : pl.flags.val.testBit 1
+    · symm; apply Bool.eq_false_iff.mpr; intro hne
+      apply bne_iff_ne.mp hne; apply (syn_fin_syn_eq _).mpr
+      apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
+      have : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+      rw [this, Nat.and_two_pow, hb]; rfl
+    · symm; apply bne_iff_ne.mpr; intro h0
+      have hs0 := (syn_fin_syn_eq _).mp h0
+      have hv := congrArg UScalar.val hs0; rw [UScalar.val_and] at hv
+      have : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+      rw [this, Nat.and_two_pow, hb] at hv; simp at hv
+  have hf_iff : pl.flags.val.testBit 0 = (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) := by
+    cases hb : pl.flags.val.testBit 0
+    · symm; apply Bool.eq_false_iff.mpr; intro hne
+      apply bne_iff_ne.mp hne; apply (syn_fin_fin_eq _).mpr
+      apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
+      have : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      rw [this, Nat.and_two_pow, hb]; rfl
+    · symm; apply bne_iff_ne.mpr; intro h0
+      have hf0 := (syn_fin_fin_eq _).mp h0
+      have hv := congrArg UScalar.val hf0; rw [UScalar.val_and] at hv
+      have : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      rw [this, Nat.and_two_pow, hb] at hv; simp at hv
+  rw [hs_iff, hf_iff]; omega
+
+/-- A segment at `s` that occupies the position `u ≤ s`, within half the sequence space,
+starts at `u`. -/
+private theorem occupies_start {seg : TcpProtoSpec.Segment} {s u : Nat}
+    (hocc : occupies seg (UInt32.ofNat u) = true)
+    (hseq : seg.header.seq = UInt32.ofNat s) (hle : u ≤ s)
+    (hspan : s - u + seg.segLen ≤ 2147483648) : s = u ∧ 0 < seg.segLen := by
+  unfold occupies at hocc
+  rw [TcpLayerAcceptable.inRange32_eq, hseq] at hocc
+  have h := of_decide_eq_true hocc
+  simp only [UInt32.toNat_ofNat'] at h
+  have hm : s % 4294967296 = (u + (s - u)) % 4294967296 := by congr 1; omega
+  constructor <;> omega
+
+/-- The position a segment starts at is occupied when the segment has length. -/
+private theorem occupies_own_start {seg : TcpProtoSpec.Segment} {s : Nat}
+    (hseq : seg.header.seq = UInt32.ofNat s) (hpos : 0 < seg.segLen) :
+    occupies seg (UInt32.ofNat s) = true := by
+  unfold occupies
+  rw [TcpLayerAcceptable.inRange32_eq, hseq]
+  simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+  omega
+
+private theorem u64_le (x : U64) : x.val ≤ 2 ^ 64 - 1 := by
+  have h64 : x.val < 2 ^ 64 := by simpa [UScalarTy.numBits] using x.hBounds
+  omega
+
+private theorem ofNat_ne_sub_one (m : Nat) :
+    (UInt32.ofNat m == UInt32.ofNat m - 1) = false := by
+  apply beq_eq_false_iff_ne.mpr
+  intro h
+  have h2 := congrArg UInt32.toNat h
+  rw [UInt32.toNat_sub] at h2
+  simp only [UInt32.toNat_ofNat'] at h2
+  have : (1 : UInt32).toNat = 1 := rfl
+  rw [this] at h2
+  omega
+
 /-- **Full `RowMatchesInc` frame producer across `Layer.emit`** via
 `TcpLayerTopFrame.rowMatchesInc_frame` (ZERO 61-field constructors): discharges 45 of the 62
 fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agreed_sync`,
@@ -510,6 +582,12 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
         s'.built.plan.seq.val ≤ row.incarnation.send.max.val))
     (hfw2 : row.state = .FinWait2 → ∃ at' : U64, row.send.fin = .Sent at' ∧ at'.val < row.send.una.val)
     (hrfs : TcpLayerTopRowReads.RecvFinState row)
+    (hheld : HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row s'.built.plan)
+    (hiss_guard : TcpLayerTopRowReads.IssGuard row)
+    (hfin_past : TcpLayerTopRowReads.FinPastIss row)
+    (harm : row.send.una.val < row.send.max.val →
+      row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
     (htr_res : EmitTouchedResidual (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
@@ -833,7 +911,116 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case ts_sync => exact htr_res.ts_sync
   case alive_sync => exact htr_res.alive_sync
   case retrans_sync => exact htr_res.retrans_sync
-  case retrans_timer_ge_lastSend => exact htr_res.retrans_timer_ge_lastSend
+  case retrans_timer_ge_lastSend =>
+    obtain ⟨eS, curS, tA, _, tC, tN1, tN2⟩ :=
+      sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge _hsent
+    have farV : seq.FAR.val = 2 ^ 64 - 1 := TcpLayerTopRowPath.far_val
+    have umax : U64.max = 2 ^ 64 - 1 := by simp [U64.max, UScalar.max, U64.numBits]
+    have hb' := u64_le row'.incarnation.timers.retransmit
+    have hclkB := u64_le s'.clock
+    have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
+    have hrto_r : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+        (row.incarnation.rtt.rto.val : Rat) := (hrm0.rto_sync hft).1
+    have huna_max0 : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := ready.una_max
+    have eS_eq : eS.val = end1.val := by rw [curS.end_val, hcur.end_val]
+    have seglen := segLen_eq_end curS hdlen hsyn_bit hfin_bit
+    have seq_le_end : s'.built.plan.seq.val ≤ eS.val := by rw [curS.end_val]; omega
+    have hsync := hRows.syn_una_iss_sync at_ row hslot hft
+    have issFree : row.incarnation.send.una = row.incarnation.send.iss →
+        row.incarnation.ecn.timer_hold = false := fun e => (hiss_guard (hsync.2 e) e).1
+    have finLt : ∀ at0 : U64, row.incarnation.send.fin = conn.Fin.Sent at0 →
+        at0.val < row.incarnation.send.max.val := fun at0 h => (hfin_past hft at0 h).2
+    have hlost := hlost_of_rowsInv hRows hslot
+    have occLe : (0 < s'.built.plan.text.val ∨
+        (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+        row.incarnation.send.una.val ≤ s'.built.plan.seq.val := fun occ =>
+      hheld.2 (runsLaw laws) f_iss_una f_una_nxt f_nxt_max occ
+    have nonFar : ∀ x : U64, x ≠ seq.FAR → x.val < 2 ^ 64 - 1 := fun x hx => by
+      have hb := u64_le x
+      have : x.val ≠ seq.FAR.val := fun e => hx (UScalar.eq_of_val_eq e)
+      omega
+    refine TcpLayerTopTimersRowEmitActive.retrans_timer_ge_lastSend_after_emit hft hrm0 hcore
+      (by rw [hxt, hnow]) ?_ ?_ ?_ huna_max0
+    · intro _ hocc hne
+      change occupies tx.seg (UInt32.ofNat row.incarnation.send.una.val) = true at hocc
+      have hpos0 : 0 < tx.seg.segLen := by
+        unfold occupies at hocc
+        rw [TcpLayerAcceptable.inRange32_eq] at hocc
+        have := of_decide_eq_true hocc
+        omega
+      have ne : eS ≠ s'.built.plan.seq := fun e => by rw [e] at seglen; omega
+      have occ := curS.end_ne.mp ne
+      have hle := occLe occ
+      obtain ⟨seqU, _⟩ := occupies_start hocc hseq hle (by rw [seglen]; omega)
+      have seqU' : s'.built.plan.seq = row.incarnation.send.una := UScalar.eq_of_val_eq seqU
+      have guard : row.ecn.timer_hold = true → row.retrans.first_handoff = .Deferred →
+          s'.built.plan.seq.val < row.incarnation.send.max.val := fun hold _ =>
+        hheld.1 hold (ready.cold_tx_sound (by simp [coldTx, hold])) issFree hsync.1 finLt
+          f_iss_una f_una_nxt hlost occ
+      have hmin := tN2 ne seqU' huna_max0 guard hne
+      have hlt : row'.incarnation.timers.retransmit.val < 2 ^ 64 - 1 := nonFar _ hne
+      have key : s'.clock.val + row.incarnation.rtt.rto.val ≤ row'.incarnation.timers.retransmit.val := by
+        rw [umax, farV] at hmin
+        omega
+      rw [hnow]
+      have key' : ((s'.clock.val + row.incarnation.rtt.rto.val : Nat) : Rat) ≤
+          (row'.incarnation.timers.retransmit.val : Rat) := by exact_mod_cast key
+      push_cast at key'
+      have goal : (s'.clock.val : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+          (row'.incarnation.timers.retransmit.val : Rat) := by linarith
+      exact goal
+    · intro _ hlt hne
+      by_cases hT : row.incarnation.timers.retransmit = seq.FAR
+      · exfalso
+        have hlt' : row'.incarnation.timers.retransmit.val < 2 ^ 64 - 1 := nonFar _ hne
+        rcases harm hlt with h | h | h
+        · exact h hT
+        · rcases h with sat | ⟨hold, _⟩
+          · rcases tA with e | e
+            · exact hne (e.trans hT)
+            · have sat' : seq.FAR.val ≤ s'.clock.val + max 1000 row.incarnation.rtt.rto.val := sat
+              have : max 1000 row.incarnation.rtt.rto.val = row.incarnation.rtt.rto.val := by omega
+              rw [this, farV] at sat'
+              rw [umax, farV] at e
+              omega
+          · have hC : row.incarnation.timers.retransmit.val ≤ row'.incarnation.timers.retransmit.val := tC hold
+            rw [hT, farV] at hC
+            omega
+        · rw [h] at hft; exact hft
+      · exact ⟨hT, tN1 hT⟩
+    · intro heq hlt'
+      have hmax' : row'.incarnation.send.max.val = max eS.val row.incarnation.send.max.val := curS.max_val
+      have hseq_le : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
+      have eSgt : row.incarnation.send.max.val < eS.val := by
+        change row.incarnation.send.una.val = row.incarnation.send.max.val at heq
+        change row.incarnation.send.una.val < row'.incarnation.send.max.val at hlt'
+        omega
+      have ne : eS ≠ s'.built.plan.seq := fun e => by rw [e] at eSgt; omega
+      have occ := curS.end_ne.mp ne
+      have hle := occLe occ
+      change row.incarnation.send.una.val = row.incarnation.send.max.val at heq
+      have seqU : s'.built.plan.seq.val = row.incarnation.send.una.val := by omega
+      have hpos : 0 < tx.seg.segLen := by rw [seglen]; omega
+      have hown : occupies tx.seg (UInt32.ofNat s'.built.plan.seq.val) = true := occupies_own_start hseq hpos
+      rw [seqU] at hown
+      refine ⟨?_, hown⟩
+      unfold streamSend
+      rw [hno_rst]
+      have kaf : keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false := by
+        unfold keepAliveForm
+        cases hs : tx.seg.header.flags.syn
+        · cases hf : tx.seg.header.flags.fin
+          · have tpos : 0 < s'.built.plan.text.val := by
+              unfold Segment.segLen at hpos; rw [hs, hf, hdlen] at hpos; simpa using hpos
+            have issLt : row.incarnation.send.iss.val < row.incarnation.send.max.val := by
+              have := htext_acked tpos; omega
+            obtain ⟨_, _, hnxt0, _⟩ := hrm0.snd_sync hft issLt
+            have hq : (tx.seg.header.seq == (sndState inc.agreed inc.proto).nxt - 1) = false := by
+              rw [hnxt0, hseq, seqU, heq]; exact ofNat_ne_sub_one _
+            simp [hq]
+          · simp
+        · simp
+      rw [kaf]; rfl
   case karn_sync => exact htr_res.karn_sync
   -- Unconditionally untouched fields (contradict `htf`):
   case in_names | not_ended | not_awaiting_rst | not_pending_abort | no_abort_call

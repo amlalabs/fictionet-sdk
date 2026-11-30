@@ -173,7 +173,7 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       ((sndState a (proj trB)).nxt - (sndState a (proj trB)).una).toNat ≤ 2147483648)
     (hpc : congestionNow trB = some pc)
     (hle : c.cwnd ≤ pc.cwnd) (hss : c.ssthresh ≤ pc.ssthresh) (hsmss_prev : c.smss ≤ pc.smss)
-    (hthird : entersFastRecovery a trB x = true → isDuplicateAck a (proj trB) x = true →
+    (hthird : isDuplicateAck a (proj trB) x = true → entersFastRecovery a trB x = true →
       dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
       (lossEpisode a trB).1 = none →
       c.ssthresh ≤ lossThresholdFor (cubicOn trB) (flightSize a (proj trB) - limitedSent a trB)
@@ -218,7 +218,7 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           (optEntry optUrg (fun n => Entry.report (Message := Msg) x.t (.urgent n)) ++
             [Entry.congestion x.t c])) := by
       simp
-    refine ⟨h1, h2, h3, h4, h5, trB.length, ?_, ?_,
+    refine ⟨h1, h2, h3, h4, Or.inl h5, trB.length, ?_, ?_,
       Or.inr (Or.inr (Or.inr ⟨x, m, ?_, hact, hece, ?_, ?_⟩))⟩
     · rw [hassoc]; simp
     · intro k hk hk2 t' heq
@@ -270,7 +270,7 @@ theorem same_ack_quiet_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net 
     (hle : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val)
     (hss : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val)
     (hmss : c'.congestion.mss.val ≤ c.congestion.mss.val)
-    (hthird : entersFastRecovery a trB x = true → isDuplicateAck a (proj trB) x = true →
+    (hthird : isDuplicateAck a (proj trB) x = true → entersFastRecovery a trB x = true →
       dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
       (lossEpisode a trB).1 = none →
       c'.congestion.ssthresh.val ≤ lossThresholdFor (cubicOn trB)
