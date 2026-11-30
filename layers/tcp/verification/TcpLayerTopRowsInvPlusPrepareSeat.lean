@@ -374,7 +374,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     case syn_recv_fresh =>
       exact TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
         (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
-        hsc_pl (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
+        hsc_pl (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (fun _ _ _ => by rw [hSeatNowEq])
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hSeatNowEq])
       -- a row whose SYN has not gone (SND.MAX = ISS) has sent no SYN,ACK

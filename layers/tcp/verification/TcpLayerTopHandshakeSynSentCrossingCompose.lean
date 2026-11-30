@@ -1611,7 +1611,11 @@ theorem selected_crossing_row_reads {B E : Type}
         not_fast := by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide
         prev_loss_zero := loss.2.2.2.2.2.2.trans fresh.prev_loss_zero
         iw_cap := opened.2.2.1
-        early_far := earlyFar }
+        early_far := earlyFar
+        recover_unsent := by
+          intro he
+          have hv := congrArg UScalar.val he
+          omega }
   case rto_armed =>
     exact fun _ hold lt => by
       have ecnKept : after.ecn.ece_owed = row.ecn.ece_owed ∧

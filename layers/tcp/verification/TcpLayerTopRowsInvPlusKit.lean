@@ -271,7 +271,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (isnDue : TcpLayerTopRowReads.IsnDuePassive row → TcpLayerTopRowReads.IsnDuePassive row' := by
       exact fun o => TcpLayerTopRowReads.isnDuePassive_of_same o rfl rfl rfl rfl rfl rfl)
     (fastRu : TcpLayerTopRowReads.FastRecoverLtRu row → TcpLayerTopRowReads.FastRecoverLtRu row' := by
-      exact fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o rfl rfl rfl rfl)
+    (synRecvIsn : row'.state = .SynReceived → row'.isn = row.isn := by intro _; rfl) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -366,8 +367,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       exact fastRu reads.fast_recover_lt_ru
     case syn_recv_fresh =>
       have old := reads.syn_recv_fresh
-      exact TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
-          sendCold.prev_loss earlyFin
+      exact fun st => TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
+          sendCold.prev_loss earlyFin (by rw [send]) (by rw [send]) (synRecvIsn st) st
     case rto_armed =>
       exact rtoArmed reads.rto_armed
     case iss_guard =>
@@ -468,6 +469,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (fun o => TcpLayerTopRowReads.isnDuePassive_of_same o state (by rw [send]) (by rw [send]) isn
       opened fromTw)
     (fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o state agreedRow congestion reduced)
+    (fun _ => isn)
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/
 theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
