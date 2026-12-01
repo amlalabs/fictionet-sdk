@@ -678,6 +678,10 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · exact absurd hst1 hst'
               · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
+            deferred_tw_live := fun j r' hsl hst' hcd' => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact absurd hst1 hst'
+              · deferred_tw (hq.deferred_tw_live j r' hsl0 hst' hcd')
             deferred_owed_imp := hq.deferred_owed_imp
             deferred_mask_bits := hq.deferred_mask_bits
             deferred_at_far := hq.deferred_at_far
@@ -1249,6 +1253,10 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · exact absurd hst1 hst'
               · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
+            deferred_tw_live := fun j r' hsl hst' hcd' => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact absurd hst1 hst'
+              · deferred_tw (hq.deferred_tw_live j r' hsl0 hst' hcd')
             deferred_owed_imp := hq.deferred_owed_imp
             deferred_mask_bits := hq.deferred_mask_bits
             deferred_at_far := hq.deferred_at_far

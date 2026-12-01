@@ -519,6 +519,9 @@ theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow : Type}
       deferred_row_logged := fun i row h1 h2 h3 => by
         rw [hs']
         exact List.mem_append_left _ (hq.deferred_row_logged i row ((hslot_eq i row).mp h1) h2 h3)
+      deferred_tw_live := fun i row h1 h2 h3 => by
+        rw [hs']
+        deferred_tw (hq.deferred_tw_live i row ((hslot_eq i row).mp h1) h2 h3)
       deferred_owed_imp := by rw [hs']; exact hq.deferred_owed_imp
       deferred_mask_bits := by rw [hs']; exact hq.deferred_mask_bits
       deferred_at_far := by rw [hs']; exact hq.deferred_at_far
@@ -582,6 +585,9 @@ theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
       deferred_row_logged := fun i row h1 h2 h3 => by
         rw [hs']
         exact List.mem_append_left _ (hq.deferred_row_logged i row ((hslot_eq i row).mp h1) h2 h3)
+      deferred_tw_live := fun i row h1 h2 h3 => by
+        rw [hs']
+        deferred_tw (hq.deferred_tw_live i row ((hslot_eq i row).mp h1) h2 h3)
       deferred_owed_imp := fun hd => by
         have : 0 < s.owed_len.val := hq.deferred_owed_imp (by rw [hs'] at hd; exact hd)
         omega

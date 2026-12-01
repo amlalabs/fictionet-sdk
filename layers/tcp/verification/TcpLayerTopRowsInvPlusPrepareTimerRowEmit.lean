@@ -28,6 +28,7 @@ import TcpLayerTopPhases
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
 import TcpLayerTopRowsInvPlusPrepareSent
 import TcpLayerTopRowsInvPlusPrepareEmitDefs
+import TcpLayerTopTimersRowTwLive
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
 
@@ -103,6 +104,7 @@ theorem timer_row_emit_plus
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot'' hcnt_eq hother_eq hs''_clk
     hs''_ro hs''_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore hcs_nm hrm0
     hencs hseq hack hdlen hsyn hfin ⟨_, rel'⟩ ⟨_, _, prep⟩ selected
+    (TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
@@ -387,6 +389,14 @@ theorem timer_row_emit_plus
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
           exact List.mem_append_left _ (hq.deferred_row_logged at_ row hslot hlive0 hbit)
         · exact List.mem_append_left _ (hq.deferred_row_logged j r0 hs_old hst0 hbit)
+      deferred_tw_live := fun j r0 hs0 hst0 hbit => by
+        rw [hs''_da]
+        rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
+        · subst j; subst r0
+          rw [show (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+              (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
+          exact hcore.deferredTwLive (hq.deferred_tw_live at_ row hslot hlive0 hbit)
+        · deferred_tw (hq.deferred_tw_live j r0 hs_old hst0 hbit)
       deferred_owed_imp := fun hm => by
         rw [hs''_dm] at hm; rw [hs''_ol]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hs''_dm]; exact hq.deferred_mask_bits

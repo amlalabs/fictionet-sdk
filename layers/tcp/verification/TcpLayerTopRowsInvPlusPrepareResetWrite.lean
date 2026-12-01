@@ -381,6 +381,15 @@ theorem pop_owed_host_queue_and_clock
           have hdm_b : ((s.deferred_mask &&& ~~~DEFERRED_OWED) != 0#u8) = true := bne_iff_ne.mpr hdm_ne
           rw [hs''_da]; simp only [hdm_b, ↓reduceIte]
           exact List.mem_append_left _ (hq.deferred_row_logged j r' hs0 hst hbit)
+        deferred_tw_live := fun j r' hs' hst hbit => by
+          have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
+          have hrows_ne : ((s.deferred_mask &&& ~~~DEFERRED_OWED) &&& DEFERRED_ROWS) ≠ 0#u8 := by
+            rw [hclr_rows]; exact hq.deferred_rows_sync ⟨j, r', hs0, hst, hbit⟩
+          have hdm_ne : (s.deferred_mask &&& ~~~DEFERRED_OWED) ≠ 0#u8 := fun h0 => by
+            apply hrows_ne; rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
+          have hdm_b : ((s.deferred_mask &&& ~~~DEFERRED_OWED) != 0#u8) = true := bne_iff_ne.mpr hdm_ne
+          rw [hs''_da]; simp only [hdm_b, ↓reduceIte]
+          deferred_tw (hq.deferred_tw_live j r' hs0 hst hbit)
         deferred_owed_imp := fun hne => by rw [hs''_dm] at hne; exact absurd hclr_owed hne
         deferred_mask_bits := by rw [hs''_dm]; exact hclr_bits
         deferred_at_far := fun h0 => by

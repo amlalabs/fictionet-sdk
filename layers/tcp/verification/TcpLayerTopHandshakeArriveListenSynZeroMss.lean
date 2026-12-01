@@ -767,6 +767,7 @@ theorem replace_listener_after_zero_mss
     rw [newReports]
   have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
   refine (TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_with_records
+    (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [state]; intro h0; cases h0))
     rel reads rows notBefore due selected update (fun h => reports.trans h) (fun h => advice.trans h)
     newGen (fun h => (noTuple h).elim) (fun _ => newPort) newBound
     (state.trans listening.symm) newReset (congrArg conn.Reports.pending newReports)

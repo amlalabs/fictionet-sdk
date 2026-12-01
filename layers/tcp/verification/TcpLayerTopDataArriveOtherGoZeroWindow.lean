@@ -100,7 +100,8 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       have hreact := TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok (bts := bts) (m := m)
         (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst
         hsrc hrr hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin tailCong
-        tailSend tailFour (hfin.untaken) hverd hbytes hlift hadv htv hnf
+        tailSend tailFour (TcpLayerTopDataGeneralGoTakesText.KeptFinOk.of_untaken hfin.untaken) hverd
+        hbytes hlift hadv htv hnf
         hno_ent hcut
       rw [decide_eq_true hcut] at hreact
       subst hbts

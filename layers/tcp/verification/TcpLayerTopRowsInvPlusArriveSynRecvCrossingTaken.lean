@@ -364,6 +364,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
   have hrepEq : (finalRow row eff k).reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
     TcpLayerTopRowsInvPlusProc.arrive_process_step_records (rest := []) (urg := none)
+      (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival

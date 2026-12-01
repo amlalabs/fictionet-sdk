@@ -19,8 +19,9 @@ is recorded at `f`, and it is done.
   right after it.
 * `cover_length`: a list holding `d + 1` consecutive positions has at least
   `d + 1` elements (the fuel `consumePositions` is given).
-* `FinInOrder`: the FIN-in-order premise on the log (the old receive state
-  has no FIN, and every position from its RCV.NXT up to the FIN is held).
+* `FinInOrder`: the FIN-in-order premise on the log (a FIN the old receive
+  state retains is at or after this one, and every position from its RCV.NXT
+  up to the FIN is held).
 * `receiveArrival_fin`: RCV.NXT moves to `f + 1`, the FIN is at `f` and done.
 * `receiveState_fin`, `peerFinSeq_fin`: the same on the log with the arrival
   appended (its queue the decision's); the peer's FIN is at `f`.
@@ -154,8 +155,9 @@ private theorem withPrefix_snoc_fin (p : List Event) (e : Event) :
     withPrefix (p ++ [e]) = withPrefix p ++ [(p, e)] := by
   simpa [withPrefix] using withPrefixAux_snoc_fin [] p e
 
-/-- The FIN of `x` lies in order after the log `p`: the receive state before
-it has no FIN, and every position from its RCV.NXT up to the FIN's position
+/-- The FIN of `x` lies in order after the log `p`: a FIN the receive state
+before it retains is at or after this one (the earliest FIN ends the stream,
+`receiveArrival`'s `candidate`), and every position from its RCV.NXT up to the FIN's position
 `f = SEG.SEQ + SEG.LEN - 1` is held, the FIN's position among this segment's
 accepted positions (`receivePositions`) and the ones before it in the old
 queue or this segment; RCV.NXT moves (`receiveArrival`'s `ready`): the log is
@@ -165,7 +167,7 @@ distance from RCV.NXT to the FIN (the text taken in order). -/
 structure FinInOrder (a : Agreed) (p : List Event) (x : Rx) (old : ReceiveState) (d : Nat) :
     Prop where
   state : receiveState a p = some old
-  fin_none : old.fin = none
+  fin_le : ∀ f, old.fin = some f → le32 (old.next + UInt32.ofNat d) f = true
   not_done : old.finDone = false
   taken : x.taken = true
   fin_bit : x.seg.header.flags.fin = true
@@ -188,7 +190,7 @@ theorem receiveArrival_fin {a : Agreed} {p : List Event} {x : Rx} {old : Receive
   have hd : d < 2147483648 := by have := h.dist; omega
   unfold receiveArrival
   simp only [h.taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-    h.not_done, h.at_fin, h.fin_bit, h.fin_added, h.fin_none, Bool.and_self, h.ready,
+    h.not_done, h.at_fin, h.fin_bit, h.fin_added, Bool.and_self, h.ready,
     Bool.true_or]
   set f := old.next + UInt32.ofNat d with hf
   set qs := (old.queued ++ receivePositions a p x).filter
@@ -221,8 +223,25 @@ theorem receiveArrival_fin {a : Agreed} {p : List Event} {x : Rx} {old : Receive
     have := f.toNat_lt
     simp only [decide_eq_true_eq]
     omega
-  simp only [Option.any_some, finished, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  exact ⟨_, rfl, hcons, rfl, rfl⟩
+  -- The candidate FIN is this one: a FIN retained before is at or after it.
+  cases hof : old.fin with
+  | none =>
+    simp only [← hqs]
+    simp only [Option.any_some, finished, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨_, rfl, hcons, rfl, rfl⟩
+  | some f0 =>
+    have hite : (if lt32 f f0 = true then f else f0) = f := by
+      have hle := h.fin_le f0 hof
+      rw [← hf] at hle
+      unfold le32 at hle
+      by_cases hlt : lt32 f f0 = true
+      · simp only [hlt, ↓reduceIte]
+      · simp only [hlt, Bool.or_false, beq_iff_eq] at hle
+        subst hle
+        exact ite_self _
+    simp only [hite, ← hqs]
+    simp only [Option.any_some, finished, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨_, rfl, hcons, rfl, rfl⟩
 
 /-- The receive state of the log with the in-order FIN appended: RCV.NXT is
 `f + 1`, the FIN is at `f` and done. -/
@@ -299,7 +318,7 @@ theorem bare_fin_in_order {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveS
     simp [hle, hin]
   have h0 : old.next + UInt32.ofNat 0 = old.next := by
     apply UInt32.toNat_inj.mp; rw [add_toNat]; have := old.next.toNat_lt; omega
-  refine ⟨hst, hfn, hfd, htk, hfin, hready, by omega, ?_, ?_, ?_⟩
+  refine ⟨hst, (fun f h => by rw [hfn] at h; cases h), hfd, htk, hfin, hready, by omega, ?_, ?_, ?_⟩
   · rw [hlen, hseq]
   · rw [hpos, h0]; simp
   · intro i hi; omega

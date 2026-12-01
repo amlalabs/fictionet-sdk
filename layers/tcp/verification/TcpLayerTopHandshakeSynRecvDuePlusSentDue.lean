@@ -507,7 +507,9 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
               DueInv mem laws installed cs' (l ++ evs) ∧
               (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
-            (recordsFit := fun cs' => cs' = records) hRel hslot update
+            (recordsFit := fun cs' => cs' = records)
+            (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hstSr]; intro h0; cases h0))
+            hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
             fields.reset_eq hlive (Or.inl hstate)
