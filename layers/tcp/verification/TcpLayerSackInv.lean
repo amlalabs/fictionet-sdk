@@ -1108,8 +1108,17 @@ private theorem ingest_sack_loop_inv {E : Type}
           obtain ⟨⟨hgt, _⟩, hle_max⟩ := hcond
           have hgtv : s.una.val < left.val := hgt
           have hle_maxv : right.val ≤ s.max.val := hle_max
-          obtain ⟨isNew, -, hnext⟩ := bind_ok_inv hnext
+          obtain ⟨isNew, hisNew, hnext⟩ := bind_ok_inv hnext
+          have hkeep : isNew.1 = r := by
+            split at hisNew
+            · split at hisNew
+              · exact congrArg Prod.fst (ok_inj hisNew).symm
+              · obtain ⟨m, -, hisNew⟩ := bind_ok_inv hisNew
+                obtain ⟨⟨h0, h1⟩, -, hisNew⟩ := bind_ok_inv hisNew
+                exact congrArg Prod.fst (ok_inj hisNew).symm
+            · exact congrArg Prod.fst (ok_inj hisNew).symm
           obtain ⟨⟨added, nextRuns⟩, hadd, hnext⟩ := bind_ok_inv hnext
+          rw [hkeep] at hadd
           have hrows : nextRuns = next := (Prod.mk.inj (ok_inj hnext)).1
           rw [← hrows]
           exact runs_add_inv lw r nextRuns added left right s.una.val s.max.val

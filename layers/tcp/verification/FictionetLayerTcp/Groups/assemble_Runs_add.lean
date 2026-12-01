@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
@@ -81,22 +82,23 @@ def arrive.Conn.ingest_sack_blocks_loop
       if ((left > s.una) && (left < right)) && (right <= s.max)
       then
         do
-        let is_new ←
+        let (r2, is_new) ←
           if inspect_new
           then
             if learned
-            then ok false
+            then ok (r, false)
             else
               do
-              let (i1, i2) ←
+              let i1 ← seq.max64 left r.dropped
+              let (i2, i3) ←
                 assemble.Runs.first_hole coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst r left right
-              ok (i1 < i2)
-          else ok false
-        let (b, r2) ←
+                  coreconvertAsMutESliceRunInst r i1 right
+              ok (r, i2 < i3)
+          else ok (r, false)
+        let (b, r3) ←
           assemble.Runs.add coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst r left right
-        ok (r2, covered || ((left <= last) && (last < right)), learned || (b &&
+            coreconvertAsMutESliceRunInst r2 left right
+        ok (r3, covered || ((left <= last) && (last < right)), learned || (b &&
           is_new))
       else ok (r, covered, learned)
     let i1 ← i + 1#usize
