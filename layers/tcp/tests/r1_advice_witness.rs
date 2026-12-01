@@ -10,8 +10,8 @@
 
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
-    ACK, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
-    layout, wire,
+    ACK, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack, State, Syns,
+    Tcp, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -30,11 +30,15 @@ const A_IP: u32 = 0x0a00_0001;
 const B_IP: u32 = 0x0a00_0002;
 
 fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
+    make_host_bytes(rows, resets, seed, 1024, 8)
+}
+
+fn make_host_bytes(rows: usize, resets: usize, seed: u32, bytes: usize, runs: usize) -> Host {
     let config = Config {
         connections: rows,
-        receive_bytes: 1024,
-        send_bytes: 1024,
-        runs: 8,
+        receive_bytes: bytes,
+        send_bytes: bytes,
+        runs,
         resets,
     };
     let need = layout(&config);
@@ -192,6 +196,65 @@ fn r1_reached_while_held_then_duplicate_acks() {
     while let Some((n, _)) = a.pull(&mut buf, t + 3) {
         assert_ne!(
             seq_of(&buf[..n]),
+            wire(una),
+            "SND.UNA sent again at R1 with no negative advice since its last send"
+        );
+    }
+}
+
+/// The same with SACK: R1 reached while the first segment is held; after its wire
+/// send the first segment is lost and the peer's duplicate ACKs SACK the rest. The
+/// scoreboard must not send SND.UNA again before an expiry logs negative advice.
+#[test]
+fn r1_reached_while_held_then_sack_loss() {
+    let bytes = 1 << 16;
+    let mut a = make_host_bytes(1, RESETS, 63, bytes, runs_for(bytes));
+    let mut b = make_host_bytes(1, RESETS, 64, bytes, runs_for(bytes));
+    establish_pair(&mut a, &mut b, 0, 19032, 80, 100);
+    assert_eq!(a.rows[0].incarnation.agreed.sack, Sack::On);
+    let _ = a.rows[0].send(b"x").expect("warmup send");
+    settle(&mut a, &mut b, 105);
+
+    let text = vec![7u8; 6000];
+    let _ = a.rows[0].send(&text).expect("send");
+    a.prepare(110).expect("first segment offered");
+    a.deferred(110);
+    let una = a.rows[0].incarnation.send.una;
+    assert_eq!(a.rows[0].incarnation.send.max, una);
+    for k in 1..=fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        let at = a.rows[0].incarnation.timers.retransmit;
+        a.prepare(at).expect("held segment offered again");
+        a.deferred(at);
+        assert_eq!(a.rows[0].incarnation.retrans.retransmissions, k);
+    }
+    assert!(a.take_negative_advice().is_some(), "advice at R1");
+    a.unblocked();
+    let mut out = vec![0u8; 1600];
+    let t = a.rows[0].now;
+    let mut first = true;
+    let mut sent = Vec::new();
+    while let Some((n, net)) = a.pull(&mut out, t) {
+        sent.push((out[..n].to_vec(), net));
+    }
+    assert!(sent.len() >= 4, "several segments in flight");
+    assert_eq!(seq_of(&sent[0].0), wire(una));
+    let expiry = a.rows[0].incarnation.timers.retransmit;
+    for (seg, net) in &sent {
+        if first {
+            first = false;
+            continue;
+        }
+        let _ = b.take(net, seg, Syns::Taken, t + 1);
+        while let Some((n, back)) = b.pull(&mut out, t + 1) {
+            let ack = out[..n].to_vec();
+            let _ = a.take(&back, &ack, Syns::Taken, t + 1);
+        }
+    }
+    assert!(t + 2 < expiry, "no expiry between the wire send and the duplicates");
+    assert_eq!(a.rows[0].incarnation.send.una, una);
+    while let Some((n, _)) = a.pull(&mut out, t + 2) {
+        assert_ne!(
+            seq_of(&out[..n]),
             wire(una),
             "SND.UNA sent again at R1 with no negative advice since its last send"
         );
