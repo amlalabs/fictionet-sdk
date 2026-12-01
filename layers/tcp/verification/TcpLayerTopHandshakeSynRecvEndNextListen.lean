@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynRecvToListen
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the LISTEN row matches the next log
@@ -262,6 +263,17 @@ theorem listenRow_match_of {Bf Rn : Type}
       syn_unacked_fin_sent := fun h => absurd h hnft
       syn_unacked_syn_acks := fun h => absurd h hnft
       syn_ack_ts_offer := fun h => absurd h hnft
+      stream_closed := StreamClosed.of_noCongEntries (by
+        rw [hlog]
+        intro e he
+        have hok := hall e he
+        cases e <;> first
+          | exact (show False from hok).elim
+          | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩) (by
+        rw [hlog]
+        intro e he t heq
+        subst heq
+        exact (show False from hall _ he).elim)
       unacked_rx_le := fun h => absurd h hnft
       syn_unacked_no_text := fun h => absurd h hnft
       syn_ack_peer_sync := fun h => absurd h hnft

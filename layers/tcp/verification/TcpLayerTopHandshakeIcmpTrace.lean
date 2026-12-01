@@ -626,7 +626,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
                 simp only [tr', List.take_append]; simp
               rw [htk, hcong_tr1, hpc0] at hcv
               obtain rfl := Option.some.inj hcv
-              exact Nat.lt_irrefl _ hlt
+              exact Nat.lt_irrefl _ hlt.1
             · cases hi
       · have hjlt := lt_of_getElem?_append2_ne hj (hne_sent x m).1.symm (hne_sent x m).2.symm
         have hilt : i < tr.length := by omega

@@ -3,6 +3,8 @@ import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopDataGeneralGoSameAckFieldsSlice
 import TcpLayerTopDataGeneralGoSameAckFieldsOwed
 import TcpLayerTopDataGeneralGoHostSlot
+import TcpLayerTopStreamClosedClose
+import TcpLayerTopStreamClosedRxCut
 
 /-! # TcpLayerTopDataGeneralGoSameAckFields: the same-ACK host step with the reaction the run records -/
 
@@ -138,7 +140,7 @@ theorem same_ack_cubic_sync_loss
 names follows from those eight. -/
 theorem open_fields {P : Fld → Prop} (haor : P .ack_owed_read) (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync)
     (h4 : P .alive_sync) (h5 : P .ack_allowance_sync) (h6 : P .retrans_sync) (h7 : P .karn_sync)
-    (h8 : P .retrans_timer_ge_lastSend) (hcubic : P .cubic_sync) (hsato : P .syn_ack_ts_offer) :
+    (h8 : P .retrans_timer_ge_lastSend) (hcubic : P .cubic_sync) (hsato : P .syn_ack_ts_offer) (hsc : P .stream_closed) :
     ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_abort_call →
@@ -465,10 +467,94 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
         timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
         (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv
     exact retained
+  -- the congestion closures (`stream_closed`): an arrival with no ECN-Echo cut, and the quiet
+  -- record, which lowers cwnd only as the SACK recovery window in fast recovery
+  -- (`same_ack_quiet_drop_sack`), the recovery's deflation (`deflation_of_sack`)
+  have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    rw [hinc']
+    show StreamClosed (network inc.pair) inc.agreed (entries (procInc inc (Entry.received x m ::
+      TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg)))).log)
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    have hne : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
+    have hestL : established inc.agreed inc.proto = true := by
+      unfold established
+      rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+        decide_eq_true oldSynAcked]
+      rfl
+    by_cases hcut : eceCut c sg
+    · -- the cut: the record within the cut (`same_ack_cut_cong`) and `.cwndReduced`, the cut
+      -- moving `reduced_until` (`same_ack_ecn_row`)
+      obtain ⟨cutView, _, _, _, _, _, _⟩ :=
+        go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+          timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+          hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+      simp only [ackView, Prod.mk.injEq] at cutView
+      have hc'c2 : c'.congestion = c2.congestion := cutView.2.2.2.2.1
+      obtain ⟨_, lifted, unadv, -⟩ :=
+        TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
+      obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.same_ack_cut_cong (runsLaw laws)
+        env.sacked (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong env.state hgo lifted
+        unadv hcut
+      rw [← hc'c2] at bm bcw bss
+      have hru : c'.ecn.reduced_until ≠ c.ecn.reduced_until := by
+        subst hx
+        obtain ⟨-, -, -, -, -, -, hcutE, -⟩ :=
+          same_ack_ecn_row
+            (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
+              (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
+            (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+            timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
+            (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv
+        have h1 := (hcutE hcut).2.1
+        have hg := hcut.2
+        unfold TcpLayerTopDataGeneralGoSameAckFields.eceGuard at hg
+        simp only [not_or, Nat.not_lt, Nat.not_le] at hg
+        intro he
+        rw [he] at h1
+        omega
+      have hrs : TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
+          (decide (eceCut c sg)) = [Entry.congestion c.now.val
+            ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩,
+            Entry.wire (.cwndReduced c.now.val)] := by
+        rw [decide_eq_true hcut, TcpLayerTopEceCutReaction.quietReaction_of_ru_ne hru]
+        rfl
+      rw [hrs]
+      exact TcpLayerTopStreamClosedRxCut.sc_rx_pair_cut hmatch0 hft hne hestL oldSynAcked
+        env.una_le_max env.flight_le (t1 := 0) none bm bcw bss
+    · have hxs : x.seg = arv.segment := by rw [hx]; rfl
+      refine hmatch0.stream_closed.rx_append (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hne)
+        (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg oldSynAcked hcut
+          hxs _) ?_
+      rw [decide_eq_false hcut]
+      unfold TcpLayerTopDataGeneralGoSameAckCong.quietReaction
+      split
+      · exact TcpLayerTopStreamClosedClose.esClosed_quiet (fun _ he => nomatch he)
+      · rw [TcpLayerTopDataProcBurst.optCwnd_false]
+        refine TcpLayerTopStreamClosedClose.esClosed_one (pre := []) (fun _ he => nomatch he)
+          (fun _ he => nomatch he) ?_
+        obtain ⟨⟨c0, h0, hcw, -⟩, -⟩ := hmatch0.cong_sync hft hestL
+        obtain ⟨view, _, _, _, _, _, _⟩ :=
+          go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+            timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+            hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+        simp only [ackView, Prod.mk.injEq] at view
+        by_cases hlt : c'.congestion.cwnd.val < c.congestion.cwnd.val
+        · obtain ⟨hrec, hsack⟩ := TcpLayerTopDataGeneralGoSameAckFields.same_ack_quiet_drop_sack
+            (x := x) (bufLaw laws) (runsLaw laws) env hmatch0 (by rw [hxs]; exact hseg) hgo
+            (Or.inl hest) (fun h => by rw [hest] at h; cases h) (by rw [hxs]; exact hnoadv)
+            (fun ha hf => hquietc (by rw [← hxs]; exact ha) ⟨hf.1, hf.2.1, hf.2.2.1⟩) hrecKept hcwL
+            hcut (by rw [view.2.2.2.2.1] at hlt; exact hlt)
+          exact Or.inr (Or.inr (Or.inl (TcpLayerTopStreamClosedClose.deflation_of_sack
+            (fun _ he => nomatch he) hsack hrec)))
+        · refine Or.inr (Or.inl fun pc hpc => ?_)
+          rw [TcpLayerTopStreamClosedClose.congestionNow_rx_pre (pre := []) (fun _ he => nomatch he), h0] at hpc
+          cases hpc
+          show c0.cwnd ≤ c'.congestion.cwnd.val
+          omega
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin0 hverd hurg
     hnoadv hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
-    keepHold (open_fields (by
+    keepHold (open_fields (hsc := hsc) (by
       rw [hinc']
       exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _
         (fun e he => quietReact_react (quietReaction_quiet c c' _ _ e he))) hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
@@ -802,7 +888,30 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin0 hverd hurg
     (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb
-    keepHold (open_fields (by
+    keepHold (open_fields (hsc := by
+      rw [hinc']
+      show StreamClosed (network inc.pair) inc.agreed (entries (procInc inc (Entry.received x m ::
+        TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c))).log)
+      rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+      have hne : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
+      have hestL : established inc.agreed inc.proto = true := by
+        unfold established
+        rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+          decide_eq_true oldSynAcked]
+        rfl
+      by_cases hcut : eceCut c sg
+      · -- the cut: the loss reaction's record within the cut, then `.cwndReduced`
+        -- (`sc_same_ack_cut`)
+        obtain ⟨cutView, _, _, _, _, _, _⟩ :=
+          go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+            timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+            hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+        simp only [ackView, Prod.mk.injEq] at cutView
+        exact TcpLayerTopStreamClosedRxCut.sc_same_ack_cut env hmatch0 hft hne hestL hseg
+          (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo cutView.2.2.2.2.1 hcut none
+      · exact TcpLayerTopStreamClosedRx.sc_rx_lossSuffix hmatch0 hft hne rfl none
+          (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg oldSynAcked
+            hcut (by rw [hx]; rfl) _)) (by
       rw [hinc']
       exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _
         (fun e he => quietReact_react (lossSuffix_quiet c c' _ _ e he))) hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by

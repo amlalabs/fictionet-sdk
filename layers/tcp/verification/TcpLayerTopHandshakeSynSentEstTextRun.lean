@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentEstTextRow
 import TcpLayerTopHandshakeSynSentEstTextNative
 import TcpLayerTopArriveTextGate
@@ -781,6 +782,7 @@ theorem synAck_plain_run_facts {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hsynw : ∃ syn, (ourSyns inc.proto).getLast? = some syn ∧
       syn.header.window.toNat = min (lwB.view c.recv_buffer.storage).length 65535)
@@ -963,7 +965,7 @@ theorem synAck_plain_run_facts {Secret : Type} {cfgOf : Secret → LocalConfig}
     by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
     hA, fun hnine => ?_⟩
-  exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_plain_rowMatchesInc (bytes := bytes) hm hst
+  exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_plain_rowMatchesInc (hnoCong := hnoCong) (bytes := bytes) hm hst
     hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv
     (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) hA hrtA
     (by rw [hnextA, hnextO]) (by rw [hlenA, hlenO]; omega)
@@ -1024,6 +1026,7 @@ theorem synAck_plain_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Local
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hsynw : ∃ syn, (ourSyns inc.proto).getLast? = some syn ∧
       syn.header.window.toNat = min (lwB.view c.recv_buffer.storage).length 65535)
@@ -1058,7 +1061,7 @@ theorem synAck_plain_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Local
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
           RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
   obtain ⟨hrep, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hn, he, hA, hmatch⟩ :=
-    synAck_plain_run_facts (es := es) hm hst hsent hmax1 huna0 hearly0 hrbuf0 hrfin0 far hwf hvalid
+    synAck_plain_run_facts (hnoCong := hnoCong) (es := es) hm hst hsent hmax1 huna0 hearly0 hrbuf0 hrfin0 far hwf hvalid
       hbnd ackSet lifted good accepts noRst synSet room shiftOk hshiftC hfit hrun urgClear finClear
       htext htext65 hnp hph hfin0 hrs hsa0 hsynw hact hackf hurg hsyn hfinx htaken hq hdlen hdata
       hackw hseq hw hwin hv hest hackFar hunack hsig hnoOwed
@@ -1112,6 +1115,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hsynw : ∃ syn, (ourSyns inc.proto).getLast? = some syn ∧
       syn.header.window.toNat = min (lwB.view c.recv_buffer.storage).length 65535)
@@ -1417,7 +1421,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by rw [hA]; show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
     by rw [hA], hrtA, by rw [hA],
     fun hnine => ?_⟩
-  exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc (bytes := bytes) hm hst
+  exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc (hnoCong := hnoCong) (bytes := bytes) hm hst
     hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv
     (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) hA hrtA htsv hefv hupv hurgA
     hsigA hconsA
@@ -1472,6 +1476,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hac : activeClose a' (inc.proto ++ [.received x]) = false)
     (hsynw : ∃ syn, (ourSyns inc.proto).getLast? = some syn ∧
@@ -1673,7 +1678,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by rw [hA], hrtA, by rw [hA],
     fun hnine => ?_⟩
   rw [hAM]
-  exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (bytes := bytes) (mid := mid)
+  exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (hnoCong := hnoCong) (bytes := bytes) (mid := mid)
     hm hst hsent hmax1 huna0 hf good o_recv hnxtv
     (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) rfl hrtA
     (by show after.recv.next.val = _; rw [hnextA, hnextO])
@@ -1730,6 +1735,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hac : activeClose a' (inc.proto ++ [.received x]) = false)
     (hsynw : ∃ syn, (ourSyns inc.proto).getLast? = some syn ∧
@@ -1979,7 +1985,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     by rw [hA], hrtA, by rw [hA],
     fun hnine => ?_⟩
   rw [hAM]
-  exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_finUrg_rowMatchesInc (bytes := bytes) (mid := mid)
+  exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_finUrg_rowMatchesInc (hnoCong := hnoCong) (bytes := bytes) (mid := mid)
     hm hst hsent hmax1 huna0 hf good o_recv hnxtv
     (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) rfl hrtA htsv hefv
     (by show after.recv.next.val = _; rw [hnextA, hnextO])

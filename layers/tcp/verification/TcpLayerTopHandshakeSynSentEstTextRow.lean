@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentEstBare
 import TcpLayerTopHandshakeSynSentEstTextRecv
 
@@ -301,6 +302,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
@@ -410,7 +412,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -479,6 +481,11 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
       (synAck_text_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
         hnextA hfinA hkf)
       (by rw [e]; omega)
+  · show StreamClosed _ _ _
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+    exact StreamClosed.estBurst hnoCong
+      (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 end
 
@@ -742,6 +749,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
@@ -841,7 +849,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -909,6 +917,11 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       (synAck_textOff_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
         hnextA hfinA hkf)
       (by rw [e]; omega)
+  · show StreamClosed _ _ _
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+    exact StreamClosed.estBurst hnoCong
+      (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 end
 
@@ -1134,6 +1147,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hac : activeClose a' (inc.proto ++ [.received x]) = false)
     -- the processed `<SYN,ACK>`
@@ -1247,7 +1261,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -1318,6 +1332,11 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
         (by show x.seg.header.seq = UInt32.ofNat mid.recv.irs.val; rw [hirsM]; exact hseqw)
         hnextM hfinM)
       (by show mid.recv.edge.val ≤ mid.recv.next.val + 1073741824; rw [e]; omega)
+  · show StreamClosed _ _ _
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+    exact StreamClosed.estBurst hnoCong
+      (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 
 /-- The match of the CLOSE-WAIT row `after` that `arrive_text` and
@@ -1371,6 +1390,7 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hac : activeClose a' (inc.proto ++ [.received x]) = false)
     -- the processed `<SYN,ACK>`
@@ -1394,7 +1414,7 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
     RowMatchesInc lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
       (synAckInc inc a' x m rtt cg urg) := by
-  exact synAck_finUrg_rowMatchesInc hm hst hsent hmax1 huna0 h good hrecv hnxt hedgeN
+  exact synAck_finUrg_rowMatchesInc (hnoCong := hnoCong) hm hst hsent hmax1 huna0 h good hrecv hnxt hedgeN
     (by rw [hM]) hrt (by rw [hM]) (by rw [hM]) hnext' hlen' hbytes' hunack' hackt' hnp hph hfin0
     hrs hsa0 hac hact hackf hsyn hfinx htaken hq hdd hlenx hpos hd hdata hackw hseqw hw hwin hv
     hest hnoOwed hnine
@@ -1497,6 +1517,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
@@ -1609,7 +1630,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -1678,6 +1699,11 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
       (synAck_textOff_rcv_sync hnp htaken hnofin hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
         hnextA hfinA hkf)
       (by rw [e]; omega)
+  · show StreamClosed _ _ _
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+    exact StreamClosed.estBurst hnoCong
+      (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 end
 

@@ -93,6 +93,14 @@ theorem congestionNow_none_of_noProc
     (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false a hnp) tr.length
   rwa [List.take_length] at h
 
+/-- No congestion record in any prefix before establishment. -/
+theorem congestionNow_take_none_of_noProc
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (hnp : NoProc (proj tr)) : ∀ j, congestionNow (tr.take j) = none :=
+  TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+    htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false a hnp)
+
 /-- No loss notification before a processed arrival (RFC 5681 section 3.2,
 RFC 6675 section 4): the first one would need three duplicate ACKs, a SACK
 agreement or a running loss episode. -/

@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentEstBare
 import TcpLayerTopHandshakeSynSentEstText
 
@@ -69,6 +70,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hurg : x.seg.header.flags.urg = false)
@@ -125,7 +127,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
       obtain ⟨-, -, h3⟩ := hc
       omega
     · rfl
-  exact ⟨rfl, hf.state, synAck_bare_rowMatchesInc hm hst hsent hmax1 huna0 hearly0 hrbuf0 hrfin0
+  exact ⟨rfl, hf.state, synAck_bare_rowMatchesInc (hnoCong := hnoCong) hm hst hsent hmax1 huna0 hearly0 hrbuf0 hrfin0
     hf good o_recv o_early o_rbuf hnxtv hnp hph hfin0 hrs hact hackf hurg htaken hlen hackw hseqw
     hw hwin hv hest hackFar hunack hsig hnoOwed hkf hten⟩
 

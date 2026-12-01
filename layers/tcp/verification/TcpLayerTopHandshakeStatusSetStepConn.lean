@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeRowSpecs
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerUser
@@ -598,6 +599,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           exact hrm.syn_unacked_syn_acks (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hns) hnc
         syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm hst_eq (by rw [hpres.agreed]) (by rw [hpres.send])
           (by rw [hpres.send]) (by rw [hinc'_proto]) (by rw [hinc'_proto]) ⟨_, hinc'_entries⟩
+        stream_closed := hrm.stream_closed.append_eq rfl hinc'_entries
+          (by intro e he; rw [List.mem_singleton] at he; subst he; trivial)
         unacked_rx_le := unackedRxLe_congr hrm.unacked_rx_le hst_eq (by rw [hpres.recv]) (by rw [hpres.recv]) rfl hinc'_proto
         syn_unacked_no_text := fun hft huna hfw => by
           rw [hpres.send_buffer]

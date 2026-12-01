@@ -407,7 +407,11 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       ((burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs).filter Entry.isCongestion).length ≤ 1)
     (hsynEpoch : c.send.una = c.send.iss → c'.cc.cubic.epoch_active = true →
-      c'.state = .TimeWait) :
+      c'.state = .TimeWait)
+    -- the congestion closures of the log with the arrival and its reaction
+    (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
+      let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -591,6 +595,11 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         (procInc inc (Entry.received x m :: es)) := by
     frame_rest
     case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
+    case stream_closed =>
+      show StreamClosed (network inc.pair) inc.agreed
+        (entries (procInc inc (Entry.received x m :: es)).log)
+      rw [procInc_entries]
+      exact hsc
     case probe_at_sync =>
       have hntw : c.state ≠ .TimeWait := by
         intro h0; rw [h0] at hst; exact hst
@@ -981,7 +990,11 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       ((burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs).filter Entry.isCongestion).length ≤ 1)
     (hsynEpoch : c.send.una = c.send.iss → c'.cc.cubic.epoch_active = true →
-      c'.state = .TimeWait) :
+      c'.state = .TimeWait)
+    -- the congestion closures of the log with the arrival and its reaction
+    (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
+      let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -1120,7 +1133,11 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       ((burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs).filter Entry.isCongestion).length ≤ 1)
     (hsynEpoch : c.send.una = c.send.iss → c'.cc.cubic.epoch_active = true →
-      c'.state = .TimeWait) :
+      c'.state = .TimeWait)
+    -- the congestion closures of the log with the arrival and its reaction
+    (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
+      let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
