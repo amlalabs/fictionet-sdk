@@ -696,7 +696,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       -- the restored row is the saved TIME-WAIT incarnation
       intro _
       have hs1 : row1.send = sv.send := by rw [hrow1]; rfl
-      have hr1 : row1.retrans = sv.retrans := by rw [hrow1]; rfl
+      have hr1 : row1.retrans.probe_at = sv.retrans.probe_at := by rw [hrow1]; rfl
       rw [hcong1, hs1, hr1]
       exact savedRec.cwnd_floor
     case mss_pos =>

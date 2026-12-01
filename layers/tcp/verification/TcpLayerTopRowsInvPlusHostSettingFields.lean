@@ -47,15 +47,15 @@ theorem apply_setting_records_fields {B E : Type}
       cases hst : c.incarnation.state <;> simp only [hst, Bool.false_eq_true, Bool.false_and,
         Bool.true_and, ↓reduceIte, bind_ok, uncurry_apply_pair] at hset
       all_goals try split at hset
-      all_goals obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+      all_goals obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
     · simp only [conn.Conn.apply_setting, user.Conn.set_nagle, ↓reduceIte, bind_ok] at hset
-      obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+      obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
   | R2Ms ms =>
     unfold conn.Conn.apply_setting at hset; obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
   | R1Ms ms =>
     unfold conn.Conn.apply_setting at hset; obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
   | UserTimeoutMs ms =>
     unfold conn.Conn.apply_setting alive.Conn.set_user_timeout at hset
     obtain ⟨c1, hsk, hset⟩ := bind_ok_inv hset
@@ -76,7 +76,7 @@ theorem apply_setting_records_fields {B E : Type}
         exact ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff, hk2.probe_seen.trans hk1.probe_seen,
           hk2.chal_window.trans hk1.chal_window, Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
           fun hc => (hk1.ka_off_probes (hka1 ▸ hka2.symm.trans hc)).imp id (fun h0 => hp2.trans h0),
-          fun h => hk2.limited (hk1.limited h)⟩
+          fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at⟩
   | KeepAliveMs ms =>
     unfold conn.Conn.apply_setting alive.Conn.set_keep_alive at hset
     obtain ⟨c1, hsk, hset⟩ := bind_ok_inv hset
@@ -93,7 +93,7 @@ theorem apply_setting_records_fields {B E : Type}
           (by simpa [hst] using hiss1) hset;
          exact ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff, hk2.probe_seen.trans hk1.probe_seen,
            hk2.chal_window.trans hk1.chal_window, Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
-           fun _ => Or.inr hp2, fun h => hk2.limited (hk1.limited h)⟩)
+           fun _ => Or.inr hp2, fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at⟩)
     · by_cases h2 : ms = seq.FAR
       · simp only [h1, ↓reduceIte, bind_ok, hcl] at hset
         simp only [h2, ↓reduceIte, bind_ok] at hset
@@ -103,7 +103,7 @@ theorem apply_setting_records_fields {B E : Type}
             (by simpa [hst] using hiss1) hset;
            exact ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff, hk2.probe_seen.trans hk1.probe_seen,
              hk2.chal_window.trans hk1.chal_window, Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
-             fun _ => Or.inr hp2, fun h => hk2.limited (hk1.limited h)⟩)
+             fun _ => Or.inr hp2, fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at⟩)
       · simp only [h1, h2, ↓reduceIte, bind_ok, hcl] at hset
         cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
           Bool.false_eq_true, ↓reduceIte] at hset <;>
@@ -111,7 +111,7 @@ theorem apply_setting_records_fields {B E : Type}
             (by simpa [hst] using hiss1) hset;
            refine ⟨hk2.retry_since.trans hk1.retry_since, hk2.first_handoff.trans hk1.first_handoff, hk2.probe_seen.trans hk1.probe_seen,
              hk2.chal_window.trans hk1.chal_window, Nat.le_trans hk2.chal_count_le hk1.chal_count_le,
-             fun hfar => False.elim ?_, fun h => hk2.limited (hk1.limited h)⟩;
+             fun hfar => False.elim ?_, fun h => hk2.limited (hk1.limited h), hk2.probe_at.trans hk1.probe_at⟩;
            have hv : v = seq.FAR := hka2.symm.trans hfar;
            have hfv := hcl_fin h2;
            have hfv2 : v.val = seq.FAR.val := congrArg UScalar.val hv;
@@ -124,12 +124,12 @@ theorem apply_setting_records_fields {B E : Type}
     cases hr : c.settings.reports <;> cases on <;>
       simp only [hr, bind_ok, Bool.false_and, Bool.true_and, Bool.and_false,
         Bool.and_true, Bool.false_eq_true, ↓reduceIte] at hset <;>
-      (obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩)
+      (obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩)
   | Tos v =>
     unfold conn.Conn.apply_setting conn.Conn.set_tos at hset
     simp only [lift, bind_ok] at hset
     obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
-    exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited⟩
+    exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at⟩
   | HopLimit hl =>
     unfold conn.Conn.apply_setting conn.Conn.set_hop_limit at hset
     cases hl with
@@ -139,7 +139,7 @@ theorem apply_setting_records_fields {B E : Type}
       obtain ⟨c2, hrf, h3⟩ := bind_ok_inv h1
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h3)
       obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c2 hrf
-      exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited⟩
+      exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at⟩
     | Set v =>
       dsimp only at hset
       by_cases hv : v = 0#u8
@@ -151,13 +151,13 @@ theorem apply_setting_records_fields {B E : Type}
         obtain ⟨c2, hrf, h3⟩ := bind_ok_inv h1
         obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h3)
         obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c2 hrf
-        exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited⟩
+        exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at⟩
   | Timestamps on =>
     unfold conn.Conn.apply_setting at hset
     dsimp only at hset
     rw [TcpLayerUser.set_timestamps_readback] at hset
     obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
   | Ecn on =>
     rw [TcpLayerTopHandshakeRowSpecs.apply_setting_ecn_readback] at hset
     dsimp only at hset
@@ -165,36 +165,36 @@ theorem apply_setting_records_fields {B E : Type}
     | Closed | Listen =>
       simp only [hst, ↓reduceIte] at hset
       obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
-      exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited⟩
+      exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at⟩
     | SynSent =>
       simp only [hst] at hset
       by_cases hm : c.incarnation.send.max = c.incarnation.send.iss
       · simp only [hm, decide_true, ↓reduceIte] at hset
         obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
-        exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited⟩
+        exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at⟩
       · simp only [hm, decide_false, Bool.false_eq_true, ↓reduceIte] at hset
         obtain rfl := ok_inj hset
-        exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+        exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
     | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       simp only [hst, Bool.false_eq_true, ↓reduceIte] at hset
       obtain rfl := ok_inj hset
-      exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+      exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
   | AckDelayMs ms =>
     rw [(TcpLayerTopHandshakeRowSpecs.apply_setting_ackDelay_readback bR bM eR eM c ms).1] at hset
     obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
   | Cubic on =>
     rw [TcpLayerTopHandshakeRowSpecs.apply_setting_cubic_readback bR bM eR eM c on] at hset
     obtain ⟨hk, -⟩ := settingRecordsKept_refresh bR bM eR eM _ c' hset
-    exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited⟩
+    exact ⟨hk.retry_since, hk.first_handoff, hk.probe_seen, hk.chal_window, hk.chal_count_le, hk.ka_off_probes, hk.limited, hk.probe_at⟩
   | ChallengeAckLimit limit =>
     have hf := TcpLayerTopHandshakeRowSpecs.apply_setting_challengeLimit_readback bR bM eR eM c limit
     rw [hf.1] at hset; obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, by rw [hf.2]; exact Nat.min_le_left _ _, fun h => Or.inl h, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, by rw [hf.2]; exact Nat.min_le_left _ _, fun h => Or.inl h, id, rfl⟩
   | ChallengeAckIntervalMs ms =>
     rw [(TcpLayerTopHandshakeRowSpecs.apply_setting_challengeInterval_readback bR bM eR eM c ms).1] at hset
     obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl⟩
 
 /-- Carry `RowRecords` across a `STATUS` or `SET` row transition (`RowStepOk` +
 `SettingRecordsKept`) appending `.user t uc` (`IsStatusOrSetting uc`). -/
