@@ -258,6 +258,15 @@ fn r1_reached_while_held_then_sack_loss() {
             }
         }
     }
+    let c = a.rows[0].incarnation.congestion;
+    assert!(
+        c.duplicate_acks >= 3,
+        "three duplicate ACKs reached A: dup {} recovery {:?} recover {} una {}",
+        c.duplicate_acks,
+        c.recovery,
+        c.recover,
+        una
+    );
     assert!(t + 2 < expiry, "no expiry between the wire send and the duplicates");
     assert_eq!(a.rows[0].incarnation.send.una, una);
     while let Some((n, _)) = a.pull(&mut out, t + 2) {
