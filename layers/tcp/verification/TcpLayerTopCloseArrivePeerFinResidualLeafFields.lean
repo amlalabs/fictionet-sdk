@@ -163,6 +163,7 @@ structure PeerFinGoLeafResidual : Prop where
           established inc.agreed
             (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
               (sampOf c sg.stamps ack tv))]) = true) →
+      ¬ TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenCase c c' sg arv →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
       s'.key = s.key → s'.turn = s.turn →

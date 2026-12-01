@@ -111,16 +111,16 @@ theorem otherGoFw1FinAckedMarkStep_holds : OtherGoFw1FinAckedMarkStep := by
   have hret_imp : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := by
     rw [hrr]; intro h0; cases h0
   obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-    hseg hrst hsyn hack hgo hrun0 hk hrfin geom hfin hverd hbytes
+    hseg hrst hsyn hack hgo hrun0 hk hrfin geom hfin.untaken hverd hbytes
   have hreact := TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok (bts := bts) (m := m)
     (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc
-    hrr hgo hrun0 hk hrfin tailCong tailSend tailFour hfin hverd hbytes hlift hadv htv hnf hno_ent
+    hrr hgo hrun0 hk hrfin tailCong tailSend tailFour hfin.untaken hverd hbytes hlift hadv htv hnf hno_ent
     hcut
   rw [decide_eq_true hcut] at hreact
   subst hbts
   obtain ⟨c5, c6, hout, _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_adv_procOut_cut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin.untaken hk hrfin
     geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun0 hlift hadv htv hno_ent hcut hnf hs_le hc_le
     hreact
   exact ⟨ce0 && ecnOn c, _, _, _, _, _, hout⟩
