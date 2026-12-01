@@ -369,4 +369,70 @@ theorem sent_last_keep_alive {B E : Type}
     _ = self2.incarnation.last_keep_alive := by rw [hs5_eq, hs4_eq, hs3_eq]
     _ = _ := hs2_lka
 
+/-- `output.Conn.sent` leaves a keep-alive owed only when it was owed before and the segment is
+not a keep-alive going while the idle timers run (`alive.rs::idle_sent` clears it then). -/
+theorem sent_keep_alive_owed {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (h : output.Conn.sent iR iM eR eM c built now = ok c1)
+    (hrto : 1000 ≤ c.incarnation.rtt.rto.val)
+    (howed : c1.incarnation.keep_alive_owed = .Owed) :
+    c.incarnation.keep_alive_owed = .Owed ∧
+      ¬ (c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.next.val ∧
+        built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8)) := by
+  revert howed
+  apply sent_walk_prefix iR iM eR eM now c c1 built h
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
+    hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq _ _ _ _ hs2_ka hs2_idle _ _ _ _ _ _ _ _ _ _ _ _ tupleRun remainder _
+  have hrto5 : 1000 ≤ self5.incarnation.rtt.rto.val := by
+    rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto
+  obtain ⟨_, _, _, hto, _⟩ :=
+    (sent_tup_facts_with_timer iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 hrto5
+      tup tupleRun).1
+  unfold sentAfterTuple at remainder
+  obtain ⟨self6_cold, hs6_cold, h⟩ := bind_ok_inv remainder
+  obtain ⟨unsent_v, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨pers1, tc2⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  obtain ⟨self6, hs6, h⟩ := bind_ok_inv h
+  obtain ⟨self7, hs7, h⟩ := bind_ok_inv h
+  obtain ⟨⟨self8, b_mt⟩, hs8, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  let c_tup := tupToConn tup
+  have hcold_owed : self6_cold.incarnation.keep_alive_owed = c_tup.incarnation.keep_alive_owed := by
+    split at hs6_cold
+    · split at hs6_cold
+      · split at hs6_cold
+        · rw [(sent_cold_fields iR iM eR eM c_tup self6_cold built.plan c.incarnation.send.max end1 now
+            hs6_cold).1]
+        · obtain rfl := ok_inj hs6_cold; rfl
+      · obtain rfl := ok_inj hs6_cold; rfl
+    · obtain rfl := ok_inj hs6_cold; rfl
+  let c_pre6 : conn.Conn B E :=
+    { self6_cold with incarnation.timers := { self6_cold.incarnation.timers with persist := pers1 } }
+  have hs6_op : (if idle = true then alive.Conn.arm_idle iR iM eR eM c_pre6 else ok c_pre6) = ok self6 := hs6
+  have h6_owed : self6.incarnation.keep_alive_owed = self6_cold.incarnation.keep_alive_owed := by
+    cases idle with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op
+      rw [← ok_inj hs6_op]
+    | true =>
+      simp only [↓reduceIte] at hs6_op
+      obtain ⟨_, _, _, _, actual, _⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM c_pre6
+      rw [ok_inj (hs6_op.symm.trans actual)]
+  obtain ⟨hc1, hs7e, _⟩ := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+  have e1 : c1.incarnation.keep_alive_owed = self6.incarnation.keep_alive_owed := by rw [hc1, hs7e]
+  have chain : c1.incarnation.keep_alive_owed = self2.incarnation.keep_alive_owed := by
+    rw [e1, h6_owed, hcold_owed]
+    exact hto.trans (by rw [hs5_eq, hs4_eq, hs3_eq])
+  intro howed
+  have e2 : self2.incarnation.keep_alive_owed = .Owed := chain.symm.trans howed
+  rcases hs2_ka with same | ⟨_, cleared⟩
+  · refine ⟨same.symm.trans e2, ?_⟩
+    rintro ⟨hon, hka⟩
+    have hno := ((hs2_idle hon).1.1 hka).1
+    rw [e2] at hno
+    cases hno
+  · rw [e2] at cleared
+    cases cleared
+
 end TcpLayerTopTimersBurstSent
