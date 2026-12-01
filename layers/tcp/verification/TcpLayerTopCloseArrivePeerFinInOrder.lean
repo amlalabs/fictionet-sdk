@@ -41,7 +41,7 @@ steps before the text stage (`open_tail_shape_fin`), the text taken whole to
 `arrive_fin` from `y`, and the processed row: `c6` up to `owes`, with the
 send side, congestion and timers state of the ACK check (`FinTailKeep c2 c'`),
 RCV.NXT past the text and the FIN, the FIN taken, no run held, an ACK owed,
-the reports kept (URG clear) and the ring `y` wrote. -/
+its close report kept (any URG) and the ring `y` wrote. -/
 theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -59,7 +59,6 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
-    (hurg : arv.segment.header.flags.urg = false)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
@@ -120,7 +119,7 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
       c' = { c6 with owes := c'.owes } ∧ FinTailKeep c2 c' ∧
       c'.state = c6.state ∧ c'.ack_owed = true ∧ c'.owes = true ∧
       c'.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val + 1 ∧
-      c'.recv.edge = c.recv.edge ∧ c'.early.len = 0#usize ∧ c'.reports = c.reports ∧
+      c'.recv.edge = c.recv.edge ∧ c'.early.len = 0#usize ∧ c'.reports.close = c.reports.close ∧
       c'.generation = c.generation ∧ c'.ends = c.ends ∧
       c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.now = c.now ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -134,7 +133,6 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hfl]; exact hurg
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
     -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -315,15 +313,20 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
   have howes' : c'.owes = true := by
     rw [hc'eq]
     simp [TcpLayerTopDataGeneralGo.tailOwes, htk.ack_owed]
-  have hrep' : c'.reports = c.reports := by
-    have hsync : TcpLayerTopCloseArrivePeerFinGoRow.Synced c5.state = true := by
-      rw [h5st]; rcases h2st' with e | e | e <;> simp [e, TcpLayerTopCloseArrivePeerFinGoRow.Synced]
-    obtain ⟨-, -, -, quiet⟩ := TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst hrun6
-      hsync (by rw [htk.next]; omega)
-    rw [hc'eq]
-    exact (quiet hurg').trans hrep5
+  -- The reports: kept on URG clear, `UrgentSet` on an urgent report (`peerFin_go_host`); the
+  -- close report is kept either way.
+  have hrep' : c'.reports.close = c.reports.close := by
+    have hcap : c.recv_buffer.len.val ≤ Usize.max / 2 := by
+      have hrw := hwf.1
+      have := hrw.1
+      have := hrw.2.1
+      omega
+    obtain ⟨-, -, -, hreports⟩ := TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_host
+      (bufLaw laws) (runsLaw laws) env hopen hr' hm hpass hsyn' hack' hgo hrun hlim'
+    obtain ⟨hnone, hsome, -⟩ := hreports hcap hfresh hst
+    cases hu : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg with
+    | none => rw [hnone hu]
+    | some n => exact (hsome n hu).2.1
   obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
     TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env
       hopen hr' hm hpass hsyn' hack' hgo hrun hlim'
@@ -336,5 +339,109 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
   · rw [hc'eq]; exact hedge6.trans hyedge
   · rw [hc'eq]; exact hearly6
   · rw [hc'eq]; exact hbuf6
+
+/-- **The urgent report of a peer FIN taken in order** (any URG; RFC 9293 section 3.10.7.4: the
+sixth check, the URG bit, runs before the seventh and eighth take the text and the FIN): the run's
+report `urgentReport c c' sg` is the one the log owes (`go_urgent_report_log`; the log after the
+receive is synchronized), and the row's reports follow it (`peerFin_go_host`): `none` keeps them,
+`some n` sets the urgent report (`UrgentSet`). -/
+theorem peerFin_in_order_urgent {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false)
+    (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hfin : arv.segment.header.flags.fin = true)
+    (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
+        ok (arrive.Reply.None, c'))
+    (htaken : c'.recv.fin = true)
+    (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) :
+    let x := openRx c c.now.val bts arv .process ceHon q samp
+    let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
+    (∀ n, optUrg = some n →
+      phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
+      (peerFinSeq inc.agreed inc.proto).isNone = true ∧
+      ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
+        (receivedStream (entries inc.log)).length < uOff ∧
+        (match rcvUpOffset inc.agreed inc.proto with
+         | none => true
+         | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
+             decide (v < uOff)) = true ∧
+        n = uOff - (receivedStream (entries inc.log)).length) ∧
+    (phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
+      (peerFinSeq inc.agreed inc.proto).isNone = true →
+      ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
+        (receivedStream (entries inc.log)).length < uOff →
+        (match rcvUpOffset inc.agreed inc.proto with
+         | none => true
+         | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
+             decide (v < uOff)) = true →
+        ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
+    (optUrg = none → c'.reports.pending = c.reports.pending ∧
+      rowPendingReports c' = rowPendingReports c) ∧
+    (∀ n, optUrg = some n → TcpLayerTopDataGeneralGo.UrgentSet c c' n) := by
+  intro x optUrg
+  have hopen : IsOpenDataState c.state := by
+    rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
+  have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen
+  have hnss : c.state ≠ .SynSent := (TcpLayerTopCloseArrivePeerFin.open_data_state_ne hopen).2.2.2.2
+  have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
+  have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
+  have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
+  have hwf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge, -⟩ :=
+    hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, hynext, hylt, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -,
+    hnext', -⟩ :=
+    peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
+      hverd hbytes hm hpass hgo hrun htaken
+  have hbound : c'.recv.next.val < seq.LIMIT.val := by
+    rw [hnext']; omega
+  have hcap : c.recv_buffer.len.val ≤ Usize.max / 2 := by
+    have hrw := hwf.1
+    have := hrw.1
+    have := hrw.2.1
+    omega
+  obtain ⟨-, -, -, hreports⟩ := TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_host
+    (bufLaw laws) (runsLaw laws) env hopen hr' hm hpass hsyn' hack' hgo hrun hbound
+  obtain ⟨hnone, hsome, hrem⟩ := hreports hcap hfresh hst
+  have hsync0 : phase inc.agreed inc.proto = .synchronized := by
+    rw [hmatch0.phase_eq]
+    rcases hst with e | e | e <;> simp [rowPhase, e]
+  have hph : phase inc.agreed inc.proto ≠ .synSent := by
+    rw [hsync0]; intro h0; cases h0
+  have hsyncA : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized :=
+    TcpLayerTopCloseArriveClosingGoMatch.phase_snoc_synchronized _ _ x hsyn hsync0
+  have hurgL := TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws)
+    (c6 := c') (x := x) hmatch0 hft hnss hph hfresh hseg hsyncA rfl hrem
+  exact ⟨hurgL.1, hurgL.2,
+    fun h0 => ⟨congrArg conn.Reports.pending (hnone h0), by unfold rowPendingReports; rw [hnone h0]⟩,
+    hsome⟩
+
+#print axioms peerFin_in_order_urgent
 
 end TcpLayerTopCloseArrivePeerFinInOrder
