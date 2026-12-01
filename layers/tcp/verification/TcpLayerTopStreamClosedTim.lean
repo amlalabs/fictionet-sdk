@@ -1,5 +1,6 @@
 import TcpLayerTopStreamClosed
 import TcpLayerTopTimersTickRtoShape
+import TcpLayerTopStreamProbeRto
 
 /-! # TcpLayerTopStreamClosedTim: the expiry closures `tim` and `cwndTim` at a send
 
@@ -12,8 +13,8 @@ send: these are `SentEndpointObl.congRec_new_tim` and `cwndRed_new_tim` (formerl
 `EmitStreamOblResidual` fields), read off the log the send is appended to.
 
 The RTO step's persist-probe case (`rtoProbe`) is the specification's lone zero-window probe
-(`onlyZeroWindowProbeOutstanding`): CLAUDE-stream-3's RTO corollary, stated here as
-`onlyZeroWindowProbe_of_rtoProbe` and taken from that lane when it is posted.
+(`onlyZeroWindowProbeOutstanding`): CLAUDE-stream-3's RTO corollary
+(`TcpLayerTopStreamProbeRto.onlyZeroWindowProbe_of_rtoProbe`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -68,8 +69,8 @@ theorem onlyZeroWindowProbe_of_rtoProbe {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hntw : row.state ≠ .TimeWait) (hiss_le : row.send.iss.val ≤ row.send.una.val)
     (hflight : row.send.una.val < row.send.max.val)
     (hprobe : TcpLayerTopTimersTickRtoShape.rtoProbe row = true) :
-    onlyZeroWindowProbeOutstanding inc.agreed inc.proto = true := by
-  sorry
+    onlyZeroWindowProbeOutstanding inc.agreed inc.proto = true :=
+  TcpLayerTopStreamProbeRto.onlyZeroWindowProbe_of_rtoProbe hm hft hntw hiss_le hflight hprobe
 
 /-- An expiry the closures count (`onlyZeroWindowProbeOutstanding` false) takes no persist-probe
 exemption in the RTO step. -/
