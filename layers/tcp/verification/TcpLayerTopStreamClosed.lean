@@ -504,55 +504,33 @@ theorem sndState_seq_agreed (a b : Agreed) (p : List Event) :
     obtain ⟨h1, h2, h3, h4, h5⟩ := ih
     generalize sndState a p = x at *
     generalize sndState b p = y at *
+    obtain ⟨xi, xn, xu, xs, xw, xe, xm⟩ := x
+    obtain ⟨yi, yn, yu, ys, yw, ye, ym⟩ := y
+    simp only at h1 h2 h3 h4 h5
+    subst h1 h2 h3 h4
     cases e with
     | sent t =>
-      have hk : keepAliveForm x t.seg = keepAliveForm y t.seg := by
-        unfold keepAliveForm; rw [h2, h3, h4]
-      unfold sndStep
-      simp only [hk, h1]
-      split
-      · exact ⟨h1, h2, h3, h4, h5⟩
-      · cases y.iss with
-        | none =>
-          split
-          · exact ⟨rfl, rfl, rfl, h4, h5⟩
-          · exact ⟨h1, h2, h3, h4, h5⟩
-        | some _ => simp only [h2]; exact ⟨h1, rfl, h3, h4, h5⟩
+      unfold sndStep keepAliveForm
+      dsimp only
+      cases xi <;> split_ifs <;> simp_all
     | received r =>
       unfold sndStep
-      simp only [h1, h2, h3, h4]
-      have hwn : x.wnd.isNone = y.wnd.isNone := by
-        cases hx : x.wnd <;> cases hy : y.wnd <;> rw [hx, hy] at h5 <;> simp_all
-      have hnew : ∀ (pe : Option Rx) (ak : UInt32),
-          (match x.wnd with
-            | none => initialNewer pe y.iss r.seg.header.seq ak
-            | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)) =
-          (match y.wnd with
-            | none => initialNewer pe y.iss r.seg.header.seq ak
-            | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)) := by
-        intro pe ak
-        cases hx : x.wnd with
-        | none => cases hy : y.wnd with
-          | none => rfl
-          | some w => rw [hx, hy] at h5; cases h5
-        | some wx => cases hy : y.wnd with
-          | none => rw [hx, hy] at h5; cases h5
-          | some wy =>
-            rw [hx, hy] at h5
-            simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h5
-            obtain ⟨wx1, wx2, wx3⟩ := wx
-            obtain ⟨wy1, wy2, wy3⟩ := wy
-            simp only at h5 ⊢
-            rw [h5.1, h5.2]
-      rw [hwn]
-      split
-      · simp only [hnew]
-        refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-        split <;> simp_all
-      · split
-        · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        · exact ⟨rfl, rfl, rfl, rfl, h5⟩
-    | _ => exact ⟨h1, h2, h3, h4, h5⟩
+      dsimp only
+      cases xw with
+      | none =>
+        cases yw with
+        | none => split_ifs <;> simp_all
+        | some _ => simp at h5
+      | some w =>
+        cases yw with
+        | none => simp at h5
+        | some w' =>
+          obtain ⟨w1, w2, w3⟩ := w
+          obtain ⟨w1', w2', w3'⟩ := w'
+          simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h5
+          obtain ⟨rfl, rfl⟩ := h5
+          split_ifs <;> simp_all
+    | _ => exact ⟨rfl, rfl, rfl, rfl, h5⟩
 
 /-- ESTABLISHED does not read the Agreed parameters. -/
 theorem established_agreed (a b : Agreed) (p : List Event) :
