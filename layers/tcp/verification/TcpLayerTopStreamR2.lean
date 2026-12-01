@@ -72,14 +72,10 @@ private theorem emit_flight_bound'
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft⟩ := cr.slot_wf
   exact (span_of_room (w_ft hf').2.2.2.2.2.1)
 
-/-- **`EmitStreamOblResidual.r2_new` at the emit.** `stallFar`: a stall whose clock is the
-clock's last value has no timeout counted (every write of `retry_since := now` also sets
-`retransmissions := 0`, and no timer armed at that clock can fire). -/
+/-- **`EmitStreamOblResidual.r2_new` at the emit.** -/
 theorem emit_r2_new
     (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (h : RowRecovery row inc)
-    (stallFar : row.send.una.val < row.send.max.val → row.retrans.retry_since = seq.FAR →
-      row.retrans.retransmissions.val ≤ 3) :
+    (h : RowRecovery row inc) :
     let a := inc.agreed
     let tr := entries inc.log
     let x := tx
@@ -177,7 +173,7 @@ theorem emit_r2_new
   dsimp only at hth
   rw [hth] at hr2
   simp only at hr2
-  have hans := (hrm.alive_sync four).2.2 noTw
+  have hans := (hrm.alive_sync four).2.2.1 noTw
   have hzwr := TcpLayerTopTimersTickRecordInputs.zeroWindowRegime_eq_rtoZwp hrm four noTw issUna hlt
   have hprobe := (hrm.retrans_sync four hlt).2.2.1
   by_cases hanswered : row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
@@ -224,14 +220,12 @@ theorem emit_r2_new
     rw [hclock] at hf
     obtain rfl := Option.some.inj hf
     simp only [hsyn, decide_true, ↓reduceIte, Bool.not_true, Bool.false_and, Bool.false_eq_true] at hr2 ⊢
-    have hne : row.incarnation.retrans.retry_since ≠ seq.FAR := fun e =>
-      Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hcountv (stallFar hlt e))
     split at hr2
     · cases hr2
     · rename_i hr2ne
       obtain rfl : ms = row.incarnation.retrans.r2_syn_ms.val := by
         injection hr2 with e; injection e with _ e; exact e.symm
-      refine ⟨fun h => h.1 rfl, hne, ?_, ?_, by rw [hR1]; exact hcountv⟩
+      refine ⟨fun h => h.1 rfl, by simp [hsyn], ?_, ?_, by rw [hR1]; exact hcountv⟩
       rotate_left
       · dsimp only [conn.Conn.send, conn.Conn.retrans] at *; omega
       have := hbound row.incarnation.retrans.r2_syn_ms
@@ -264,7 +258,8 @@ theorem emit_r2_new
       · cases hf
       rename_i hpne
       obtain rfl := Option.some.inj hf
-      refine ⟨fun h => hanswered ⟨hw, h.2.2⟩, hpne, hr2lt, ?_, by rw [hR1]; exact hcountv⟩
+      refine ⟨fun h => hanswered ⟨hw, h.2.2⟩,
+        fun hz => hpne hz.2, hr2lt, ?_, by rw [hR1]; exact hcountv⟩
       dsimp only [conn.Conn.send, conn.Conn.retrans] at *
       simp only [Bool.false_eq_true, ↓reduceIte]
       omega
@@ -275,11 +270,9 @@ theorem emit_r2_new
       change ordinaryRtoStallSince inc.agreed (entries inc.log) _ = _ at hf
       rw [hclock] at hf
       obtain rfl := Option.some.inj hf
-      have hne : row.incarnation.retrans.retry_since ≠ seq.FAR := fun e =>
-        Nat.lt_irrefl _ (Nat.lt_of_lt_of_le hcountv (stallFar hlt e))
       have hwb : (row.incarnation.send.window == 0#u64) = false := by simp [hw]
       simp only [hwb, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨fun h => hw h.2.1, hne, hr2lt, ?_, by rw [hR1]; exact hcountv⟩
+      refine ⟨fun h => hw h.2.1, by simp [hsyn, hw], hr2lt, ?_, by rw [hR1]; exact hcountv⟩
       dsimp only [conn.Conn.send, conn.Conn.retrans] at *
       omega
 

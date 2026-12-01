@@ -19,7 +19,7 @@ namespace TcpLayerTopStreamResendGate
 
 /-- `check_retrans_r1_r2` denies a resend (`TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec`):
 more than R1 timeouts, no answered zero-window probe, and the R2 time since the stall's clock
-has passed. -/
+has passed (the probe clock at `FAR` is no clock). -/
 def R2Blocked {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   let syn : Bool := decide (row.incarnation.send.una = row.incarnation.send.iss)
   let zwp : Bool := !syn && (row.incarnation.send.window == 0#u64)
@@ -28,7 +28,7 @@ def R2Blocked {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
       row.incarnation.probe_answered = conn.Answered.Yes
   let since : U64 := if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since
   let r2 : U64 := if syn then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
-  ¬ zwpAnswered ∧ since ≠ seq.FAR ∧
+  ¬ zwpAnswered ∧ ¬ (zwp = true ∧ since = seq.FAR) ∧
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
     conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
 

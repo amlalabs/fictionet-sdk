@@ -186,7 +186,7 @@ theorem check_retrans_r1_r2_denies_over_r2
     exact hrun
   | true =>
     exfalso
-    exact (htrue rfl).2 ⟨notZwpAns, sinceFin, r2Fin, r2Due, overR1⟩
+    exact (htrue rfl).2 ⟨notZwpAns, fun z => sinceFin z.2, r2Fin, r2Due, overR1⟩
 
 end NativeAuditWitnesses
 
