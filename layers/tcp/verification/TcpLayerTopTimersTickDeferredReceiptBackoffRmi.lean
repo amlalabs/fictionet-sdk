@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopTimersTickRtoOk
 import TcpLayerTopRowDeferredOriginNative
@@ -324,6 +325,11 @@ theorem deferred_backoff_rmi
     refine ⟨(fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega),
       (fun _ _ _ _ _ _ _ _ _ _ hy1 hy2 _ => by rw [huna] at hy1; omega),
       (fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega)⟩
+  case stream_closed =>
+    show StreamClosed (network (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).pair)
+      inc.agreed (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)
+    rw [appendOwn_entries, entries_map_entry, appendOwn_pair, hwb]
+    exact hm.stream_closed.backoff (by intro h; cases h)
 
 end UnifiedBranches
 

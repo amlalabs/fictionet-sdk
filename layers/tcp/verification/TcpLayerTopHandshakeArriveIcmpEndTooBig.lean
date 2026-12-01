@@ -1626,14 +1626,14 @@ theorem arrive_icmp_too_big_records
         .agreed_sack_sync, .repair_sack_sync,
         .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
         .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync,
-        .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le]
+        .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed]
     have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
         field.holds (bufLaw laws) (runsLaw laws)
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
           (slotRecordId at_ row) row1 next := by
       simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact agreement
       · intro state
         have four := hft
@@ -1714,6 +1714,7 @@ theorem arrive_icmp_too_big_records
           (fun h => by rw [rowShape] at h; exact h) (fun h => by rw [rowShape] at h; exact h)
           (fun _ => ⟨agreementRead, Nat.le_of_eq (by rw [rowShape]), Nat.le_of_eq (by rw [rowShape])⟩)
           [pathEvent] protocolRead (fun r hr => by simp [pathEvent] at hr)
+      · sorry
     have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by

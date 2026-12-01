@@ -1233,6 +1233,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl)
+  case stream_closed => sorry
 
 #print axioms close_go_rowMatchesInc
 

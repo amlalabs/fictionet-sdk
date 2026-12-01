@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentEstFields
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the match of the bare row
@@ -74,6 +75,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     (hph : phase inc.agreed inc.proto = .synSent)
     (hfin0 : ourFinSeq inc.proto = none)
     (hrs : receivedStream (entries inc.log) = [])
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hurg : x.seg.header.flags.urg = false)
@@ -212,7 +214,9 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     exact TcpLayerTopHandshakeSynSentEstLog.unackedRxLe_noProc_syn hnp
       (TcpLayerTopHandshakeSynSentEstLog.receiveState_synAck_bare hnp htaken hlen)
       (by rcases hst' with e | e <;> rw [e] <;> intro h <;> cases h)
-  · sorry
+  · show StreamClosed _ _ _
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
+    exact StreamClosed.estBurst hnoCong
 
 
 end
