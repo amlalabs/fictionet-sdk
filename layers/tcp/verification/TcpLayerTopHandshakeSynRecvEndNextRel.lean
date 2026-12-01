@@ -196,10 +196,12 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         exact Or.inl ⟨hnm_l, hold, hno_l⟩
   have noWireClose : NoWireClose (toHostLog [ev]) :=
     NoWireClose.conn (by intro _ equal; cases equal)
+  have noWireClose_nrc : NoRttClearLog (toHostLog [ev]) :=
+    NoRttClearLog.conn (by intro _ equal; cases equal)
   have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   exact ⟨⟨hkept', hclk', hq', ⟨endCs cs nm init inc x m d, hR', hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose,
+    hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 end TcpLayerTopHandshakeSynRecvEndNextRel

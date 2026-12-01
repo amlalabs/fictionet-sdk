@@ -3082,6 +3082,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
       (fun _ hd => ⟨hlive, by simpa only [hframe.cold_mask] using hd⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair [eIdle])
       (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (fun e he t => by
+        obtain rfl := List.mem_singleton.mp he; dsimp only [eIdle]; intro h; cases h)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared (fun e he t => by
         obtain rfl := List.mem_singleton.mp he; dsimp only [eIdle]; intro h; cases h))
       (fun x hx => by obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx; obtain rfl := List.mem_singleton.mp he; rfl)
       (fun x hx => by obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx; obtain rfl := List.mem_singleton.mp he; rfl)

@@ -824,6 +824,11 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       intro _ equal
       dsimp only [release] at equal
       cases equal)
+  have noWireClose_nrc : NoRttClearLog (toHostLog [e0]) :=
+    NoRttClearLog.conn (by
+      intro _ equal
+      dsimp only [release] at equal
+      cases equal)
   have timeList : ∀ e ∈ [e0], e.time = some s.clock.val := by
     intro e member
     obtain rfl := List.mem_singleton.mp member
@@ -851,7 +856,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 g5
       (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
-      rfl noWireClose
+      rfl noWireClose noWireClose_nrc
       (by intro x hx; obtain rfl := List.mem_singleton.mp hx; rfl)
       (by intro x hx; obtain rfl := List.mem_singleton.mp hx; rw [hnow]; rfl)
       (by intro e he; obtain rfl := List.mem_singleton.mp he; exact ⟨rfl, rfl, rfl, rfl⟩)

@@ -491,10 +491,12 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have noWireClose : NoWireClose (toHostLog [ev]) :=
     NoWireClose.call (by intro _ _ _ equal; simp [ev] at equal)
+  have noWireClose_nrc : NoRttClearLog (toHostLog [ev]) :=
+    NoRttClearLog.call (by intro _ _ _ equal; simp [ev] at equal)
   have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
     NoActiveOpen.call (by intro _ _ _ _ _ _ equal; simp [ev] at equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose,
+    hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 /-- The queued reset step after the connection leaves the start phase. -/

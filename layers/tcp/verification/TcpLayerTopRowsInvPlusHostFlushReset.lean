@@ -104,7 +104,7 @@ theorem step_flush_row_reset_owed_plus
       (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl⟩)
       (fun e he => by rw [List.mem_singleton] at he; subst he; rfl) hlat
   refine ⟨hRel_fl.kept, hRel_fl.clock_inv, hRel_fl.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-    hRel_fl.no_wire_close, hRel_fl.open_first⟩
+    hRel_fl.no_wire_close, hRel_fl.no_rtt_cleared, hRel_fl.open_first⟩
   · rw [hsame]; exact hR
   · refine
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_fl.trans hn, hle⟩

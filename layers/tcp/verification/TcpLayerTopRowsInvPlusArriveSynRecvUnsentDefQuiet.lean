@@ -589,7 +589,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
       · rw [← F.sg_fields.2.2.1]; exact hrstF
       · rw [← F.sg_fields.2.2.1]; exact hackF
       · exact unsent_arm_replyRst0_full_plus F ⟨hRel.kept, hRel.clock_inv, hRel.host_queue,
-          ⟨cs, hR, hRowsPlus, hNB, hDue⟩, hRel.no_wire_close, hRel.open_first⟩ hslot hsr hprep hfull hwr0 hrec_raw hflags hbytes_eq
+          ⟨cs, hR, hRowsPlus, hNB, hDue⟩, hRel.no_wire_close, hRel.no_rtt_cleared, hRel.open_first⟩ hslot hsr hprep hfull hwr0 hrec_raw hflags hbytes_eq
           hbelow_eq htake_arr hrstF hackF hopen
 
 

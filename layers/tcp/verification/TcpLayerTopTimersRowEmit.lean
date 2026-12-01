@@ -2954,7 +2954,8 @@ private theorem emitCallsEvs_projections (nm : Nat) (pair : Lookup.Pair Address)
     (∀ e ∈ emitCallsEvs nm pair t tx more aux, e.time = some t) ∧
     (∀ st, ∀ e ∈ emitCallsEvs nm pair t tx more aux, owedStep st e = some st) ∧
     (∀ prs, ∀ e ∈ emitCallsEvs nm pair t tx more aux, reportsStep prs e = some prs) ∧
-    NoWireClose (toHostLog (emitCallsEvs nm pair t tx more aux)) := by
+    NoWireClose (toHostLog (emitCallsEvs nm pair t tx more aux)) ∧
+    NoRttClearLog (toHostLog (emitCallsEvs nm pair t tx more aux)) := by
   have haux_b : (aux.map (fun k => CallsEv.host (.conn nm (emitAuxTag pair t k)))).flatMap CallsEv.below = [] := by
     rw [List.flatMap_eq_nil_iff]
     intro e he; obtain ⟨k, hk, rfl⟩ := List.mem_map.mp he
@@ -2976,7 +2977,7 @@ private theorem emitCallsEvs_projections (nm : Nat) (pair : Lookup.Pair Address)
         aux.map (fun k => CallsEv.host (.conn nm (emitAuxTag pair t k))) := by
     simp [emitCallsEvs, emitTags, List.map_map]
   rw [hmap_eq]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_cons, haux_b]; rfl
   · rw [List.flatMap_cons, haux_a]; rfl
   · rw [List.flatMap_cons, haux_u]; rfl
@@ -2996,6 +2997,14 @@ private theorem emitCallsEvs_projections (nm : Nat) (pair : Lookup.Pair Address)
     · rfl
     · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hmem
       rcases haux k hk with ⟨c, rfl⟩ | rfl <;> rfl
+  · rw [← hmap_eq, toHostLog_emitCallsEvs]
+    intro n0 tg t0 hmem
+    obtain ⟨tg0, htg0, hinj⟩ := List.mem_map.mp hmem
+    obtain ⟨_, rfl⟩ := HostEv.conn.inj hinj
+    rcases List.mem_cons.mp htg0 with rfl | hm
+    · intro hc; cases hc
+    · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
+      rcases haux k hk with ⟨c, rfl⟩ | rfl <;> (intro hc; cases hc)
   · rw [← hmap_eq, toHostLog_emitCallsEvs]
     intro n0 tg t0 hmem
     obtain ⟨tg0, htg0, hinj⟩ := List.mem_map.mp hmem
@@ -3630,7 +3639,7 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
       (by rw [hext_eq]; exact hreopens)
     simpa only [hsfx_map] using hhr
   -- Build `SlotStep` for `(at_, row)` -> `(at_, row')`.
-  obtain ⟨_, _, _, _, hevs_time, hevs_owed, hevs_prs, hevs_nwc⟩ :=
+  obtain ⟨_, _, _, _, hevs_time, hevs_owed, hevs_prs, hevs_nwc, hevs_nrc⟩ :=
     emitCallsEvs_projections nm inc.pair t tx more aux haux_kinds rfl
   have hquiet : ∀ h0 ∈ toHostLog evs, TcpLayerTopDataGeneralProcEvs.QuietOf nm t h0 := by
     rw [toHostLog_emitCallsEvs]
@@ -3863,7 +3872,7 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
   have hRel'' : TcpTopRel mem laws config key s'' ((l ++ es) ++ evs)
       (h ++ [.down (.unit hd.requested out'.val)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR', hRows'', hNB'', hDue''⟩,
-      rel'.no_wire_close.appendCalls hevs_nwc, rel'.open_first.appendCalls noActiveOpen⟩
+      rel'.no_wire_close.appendCalls hevs_nwc, rel'.no_rtt_cleared.appendCalls hevs_nrc, rel'.open_first.appendCalls noActiveOpen⟩
   -- Prove `r.At` and `OnTime`.
   have hclk_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]

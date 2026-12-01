@@ -164,7 +164,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       pending_reports_match := hq1.pending_reports_match }
   exact ⟨s'', es, hdef_eq,
     ⟨hPlus1.kept, hClk'', hQ'', ⟨cs, hR1, hRows'', hnb'', hdue''⟩,
-      hPlus1.no_wire_close, hPlus1.open_first⟩,
+      hPlus1.no_wire_close, hPlus1.no_rtt_cleared, hPlus1.open_first⟩,
     hAt, hOn⟩
 
 /-- Unconditional `Layer.emit` on `Prepared.Reset` over `TcpTopInvPlus`. -/
@@ -312,7 +312,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     have hRel' : TcpTopRel mem laws config key { s_wr with prepared := .Nothing } (l ++ [ev])
         (h ++ [.down (.unit rq out_wr.val)]) :=
       ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.open_first⟩
+        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.no_rtt_cleared, hsame.symm ▸ H.open_first⟩
     have hAt : (tcpHostForm config.receive_bytes key).At
         ((tcpHostForm config.receive_bytes key).clock l now) [ev] := by
       intro e he t' ht'
@@ -413,7 +413,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     have hRel' : TcpTopRel mem laws config key { s_wr with prepared := .Nothing } (l ++ [ev])
         (h ++ [.down (.unit rq out_wr.val)]) :=
       ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.open_first⟩
+        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.no_rtt_cleared, hsame.symm ▸ H.open_first⟩
     have hAt : (tcpHostForm config.receive_bytes key).At
         ((tcpHostForm config.receive_bytes key).clock l now) [ev] := by
       intro e he t' ht'
@@ -592,7 +592,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hRel' : TcpTopRel mem laws config key { s_tk with prepared := .Nothing } (l ++ [ev])
         (h ++ [.down (.request rq), .unsent f]) :=
       ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.open_first⟩
+        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.no_rtt_cleared, hsame.symm ▸ H.open_first⟩
     have hAt : (tcpHostForm config.receive_bytes key).At
         ((tcpHostForm config.receive_bytes key).clock l now) [ev] := by
       intro e he t' ht'
@@ -699,7 +699,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hRel' : TcpTopRel mem laws config key { s_tk with prepared := .Nothing } (l ++ [ev])
         (h ++ [.down (.request rq), .unsent f]) :=
       ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.open_first⟩
+        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.no_rtt_cleared, hsame.symm ▸ H.open_first⟩
     have hAt : (tcpHostForm config.receive_bytes key).At
         ((tcpHostForm config.receive_bytes key).clock l now) [ev] := by
       intro e he t' ht'
@@ -885,7 +885,7 @@ theorem prepare_owed_reset_step_plus
     obtain ⟨cs2, hR2, hRows2, hnb2, hdue2⟩ := hs2_plus.witness
     obtain ⟨hRows2', hnb2', hdue2'⟩ := tcpWitness_congr (a := s2) (b := s') rfl rfl rfl hRows2 hnb2 hdue2
     exact ⟨hs2_plus.kept, { hs2_plus.clock_inv with }, { hs2_plus.host_queue with },
-      ⟨cs2, hR2, hRows2', hnb2', hdue2'⟩, hs2_plus.no_wire_close, hs2_plus.open_first⟩
+      ⟨cs2, hR2, hRows2', hnb2', hdue2'⟩, hs2_plus.no_wire_close, hs2_plus.no_rtt_cleared, hs2_plus.open_first⟩
   let len : Usize := if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
   let hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit) :=
     { len := len, requested := req, least := 0#usize }

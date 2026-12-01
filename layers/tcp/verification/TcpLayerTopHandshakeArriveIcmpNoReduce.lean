@@ -2303,6 +2303,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
     (hClk : ClockInv mem laws config.receive_bytes key s l)
     (hQ : HostQueueInv mem laws s l)
     (hNWC : NoWireClose (toHostLog l))
+    (hNWC_nrc : NoRttClearLog (toHostLog l))
     (hOF : OpenFirstLog (toHostLog l))
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
@@ -3335,6 +3336,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records
       no_wire_close := by
         rw [hthl]
         exact hNWC.append (NoWireClose.conn (by intro _ equal; cases equal))
+      no_rtt_cleared := by
+        rw [hthl]
+        exact hNWC_nrc.append (NoRttClearLog.conn (by intro _ equal; cases equal))
       open_first := by
         rw [hthl]
         exact hOF.append (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)) }
@@ -3460,7 +3464,7 @@ theorem arrive_icmp_path_mtu_no_reduce
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hne_cl : row.state ≠ .Closed := by intro hcl; rw [hcl] at hft; exact hft
   exact (arrive_icmp_path_mtu_no_reduce_records now eff p e at_ row reduced msg v6 mtu
-    quoted_seq pos total ihl hRel.kept hRel.clock_inv hRel.host_queue hRel.no_wire_close hRel.open_first
+    quoted_seq pos total ihl hRel.kept hRel.clock_inv hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first
     hreads hrows hnb hdue
     (fun inc hlast => hpath inc (match_of_last hrows hslot hne_cl hlast))
     heff harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading
@@ -3522,7 +3526,7 @@ theorem arrive_icmp_path_mtu_no_reduce_plus
   obtain ⟨cs, hreads, hrows, hnb, hdue, hrec⟩ := H.witness_records
   exact ArriveOblOver.mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 hrec)
     (arrive_icmp_path_mtu_no_reduce_records now eff p e at_ row reduced msg v6 mtu
-      quoted_seq pos total ihl H.kept H.clock_inv H.host_queue H.no_wire_close H.open_first
+      quoted_seq pos total ihl H.kept H.clock_inv H.host_queue H.no_wire_close H.no_rtt_cleared H.open_first
       hreads hrows hnb hdue
       (fun inc hlast => ((hrec at_ row hslot).last inc hlast).2.2.1)
       heff harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading

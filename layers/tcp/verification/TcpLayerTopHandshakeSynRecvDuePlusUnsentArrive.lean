@@ -332,7 +332,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
   obtain ⟨events, kept, atTick, _, cs', afterReads, afterPlus, afterNB, afterDue, _, timed⟩ := keep
   have afterInv : TcpTopInvPlus mem laws config key after (l0 ++ events) h :=
     ⟨kept.kept, kept.clock_inv, kept.host_queue,
-      ⟨cs', afterReads, afterPlus, afterNB, afterDue⟩, kept.no_wire_close, kept.open_first⟩
+      ⟨cs', afterReads, afterPlus, afterNB, afterDue⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
   rw [clock] at atTick timed
   exact ⟨closed, after, current, events, cs', tick, frame, occupied, afterInv, afterReads,
     afterPlus, afterNB, afterDue, atTick, timed, outcome, .inr ⟨empty, marker⟩, proc⟩

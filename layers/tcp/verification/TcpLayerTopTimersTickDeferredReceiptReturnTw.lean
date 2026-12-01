@@ -482,7 +482,7 @@ theorem deferred_return_tw_branch
       have hb' : (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hmask0' hb
       obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
       simpa only [hrI] using hb')
-    hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) hxopen
+    hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
     (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend (by
       refine ⟨by rw [toHostLog_append, hhost]; exact hR',

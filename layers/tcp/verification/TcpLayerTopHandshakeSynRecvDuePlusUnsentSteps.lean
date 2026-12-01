@@ -329,7 +329,7 @@ theorem synRecv_unsent_deferred_retry_tick_plus {M Bf Rn Rw Ow : Type}
   obtain ⟨out, es, kept, atTime, _, cs', reads', rows', nb', due', _, onTime⟩ := receipt
   exact ⟨out, es, cs',
     ⟨kept.kept, kept.clock_inv, kept.host_queue, ⟨cs', reads', rows', nb', due'⟩,
-      kept.no_wire_close, kept.open_first⟩, reads', rows', nb', due', atTime, onTime⟩
+      kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩, reads', rows', nb', due', atTime, onTime⟩
 
 #print axioms synRecv_unsent_idle_far
 

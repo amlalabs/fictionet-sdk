@@ -130,6 +130,107 @@ theorem wire_close_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
 
 #print axioms wire_close_origin
 
+private theorem rtt_cleared_mem_of_entries {M : Type} {t : Nat}
+    {events : List (Ev M)} (member : Entry.rttCleared t ∈ entries events) :
+    Ev.entry (.rttCleared t) ∈ events := by
+  induction events with
+  | nil => simp [entries] at member
+  | cons event rest ih =>
+    cases event with
+    | entry e =>
+      simp only [entries, List.mem_cons] at member ⊢
+      exact member.imp (congrArg Ev.entry) ih
+    | dropped _ _ _ => exact List.mem_cons_of_mem _ (ih member)
+    | reset _ _ _ =>
+      simp [entries] at member
+      exact List.mem_cons_of_mem _ (ih member)
+
+private theorem linked_no_rtt_cleared {M : Type} {t : Nat} :
+    ∀ (previous : Option (Conn M)) (incs : List (Inc M)),
+      Linked previous (incs.map Inc.toConn) →
+      (∀ p, previous = some p → Ev.entry (.rttCleared t) ∉ p.log) →
+      (∀ c ∈ incs, Ev.entry (.rttCleared t) ∉ c.own) →
+      (∀ c rest, incs = c :: rest → Ev.entry (.rttCleared t) ∉ c.carried) →
+      ∀ c ∈ incs, Ev.entry (.rttCleared t) ∉ c.log := by
+  intro previous incs
+  induction incs generalizing previous with
+  | nil => intro _ _ _ _ _ member; cases member
+  | cons first rest ih =>
+    intro linked previousClean own carried c member
+    have firstClean : Ev.entry (.rttCleared t) ∉ first.log := by
+      intro bad
+      rcases List.mem_append.mp bad with inherited | local_
+      · exact carried first rest rfl inherited
+      · exact own first List.mem_cons_self local_
+    rcases List.mem_cons.mp member with rfl | later
+    · exact firstClean
+    · cases rest with
+      | nil => cases later
+      | cons next tail =>
+        have follows := linked.1.2.2
+        change (match next.start with
+          | .fresh => next.carried = []
+          | .listen => next.carried = listenCarried first.agreed first.log
+          | .reopened => ∃ x y m, first.log.getLast? = some (.entry (.received x m)) ∧
+              y.d.action = .process ∧ next.carried = reopenCarried first.log y m
+          | .resumed r => ∃ b, previous = some b ∧ next.carried = resumeCarried b.log first.own ∧
+              next.agreed = b.agreed ∧ r = b.start.isReopened) at follows
+        apply ih (some first.toConn) linked.2
+          (fun p equal => by cases equal; exact firstClean)
+          (fun c member => own c (List.mem_cons_of_mem _ member)) _ c later
+        intro d tail' equal bad
+        cases equal
+        cases start : next.start with
+        | fresh => rw [start] at follows; rw [follows] at bad; cases bad
+        | listen =>
+          rw [start] at follows
+          rw [follows] at bad
+          rcases List.mem_append.mp bad with before | after
+          · exact firstClean (List.mem_of_mem_take before)
+          · exact firstClean (List.mem_of_mem_drop (List.mem_of_mem_filter after))
+        | reopened =>
+          rw [start] at follows
+          obtain ⟨x, y, m, _, _, shape⟩ := follows
+          rw [shape, reopenCarried] at bad
+          rcases List.mem_append.mp bad with hsettings | hsyn
+          · exact firstClean (List.mem_of_mem_filter hsettings)
+          · rw [List.mem_singleton] at hsyn
+            cases hsyn
+        | resumed r =>
+          rw [start] at follows
+          obtain ⟨p, equal, shape, _, _⟩ := follows
+          rw [shape, resumeCarried] at bad
+          rcases List.mem_append.mp bad with hold | hsettings
+          · exact previousClean p equal (List.mem_of_mem_dropLast hold)
+          · exact own first List.mem_cons_self (List.mem_of_mem_filter hsettings)
+
+/-- A cleared RTT estimate in a connection log must come from an actual event of the
+record. Reopen only synthesizes a received segment. -/
+theorem rtt_cleared_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolerance : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged M)} {incs : List (Inc M)} {inc : Inc M} {t : Nat}
+    (reads : RecReads cfgOf secret tolerance cfg log incs) (present : inc ∈ incs)
+    (wireClose : Entry.rttCleared t ∈ entries inc.log) :
+    ∃ event ∈ log, event.ev = .entry (.rttCleared t) := by
+  by_contra absent
+  have own : ∀ c ∈ incs, Ev.entry (.rttCleared t) ∉ c.own := by
+    intro c member bad
+    have flattened : Ev.entry (.rttCleared t) ∈ (incs.map fun d => d.own).flatten :=
+      List.mem_flatten.mpr ⟨c.own, List.mem_map.mpr ⟨c, member, rfl⟩, bad⟩
+    rw [← reads.2.2.2.2.2.1] at flattened
+    exact absent (List.mem_map.mp flattened)
+  have carried : ∀ c rest, incs = c :: rest → Ev.entry (.rttCleared t) ∉ c.carried := by
+    intro c rest shape
+    obtain ⟨first, tail, tracked, _, empty⟩ := reads.1
+    rw [shape] at tracked
+    cases tracked
+    rw [empty]
+    simp
+  exact linked_no_rtt_cleared none incs reads.2.1 (fun _ impossible => by cases impossible)
+    own carried inc present (rtt_cleared_mem_of_entries wireClose)
+
+#print axioms rtt_cleared_origin
+
 /-! ## `names`, `subLog`, `awaitsAt` basic list lemmas -/
 
 theorem names_append {M : Type} (l1 l2 : List (HostEv M)) :

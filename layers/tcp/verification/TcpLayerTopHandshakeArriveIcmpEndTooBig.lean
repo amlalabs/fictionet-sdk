@@ -1819,12 +1819,18 @@ theorem arrive_icmp_too_big_records
           host_queue := postQueue
           witness := ⟨csNext, nextReads, postRows, postBefore, postDue⟩
           no_wire_close := ?_
+          no_rtt_cleared := ?_
           open_first := ?_ }
       · rw [reductionTailCallsLog]
         exact clockedRel.no_wire_close.append
           (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
             (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
             incPath.pair current).1
+      · rw [reductionTailCallsLog]
+        exact clockedRel.no_rtt_cleared.append
+          (path_reduction_no_rtt_cleared (tcpErroredOf e) (slotRecordId at_ row) t
+            (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+            incPath.pair current)
       · rw [reductionTailCallsLog]
         exact clockedRel.open_first.append
           (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
