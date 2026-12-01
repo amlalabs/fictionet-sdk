@@ -10,6 +10,9 @@ The row clauses a send in fast recovery needs for the RFC 5681 section 4.3 round
   is SND.MAX - 1 (the timeout's `recover`; SND.MAX does not move until SND.NXT reaches it).
   So no loss entry happens there (both need SND.UNA past `recover`).
 * Outside SYN-SENT, SACK agreed means repair by the scoreboard (`opened`).
+* A Limited Transmit credit only with `COLD_LIMITED` set (`duplicate` sets both,
+  `clear_limited_transmit` clears both): a loss entry that clears the credit through
+  `clear_limited_transmit` leaves none.
 * In fast recovery: SND.NXT = SND.MAX, no Limited Transmit credit, a round budget of at
   least one segment, a `Lost` resend only with budget left, a `First` resend only with
   budget left or after a partial ACK without SACK, and a partial ACK seen only after an
@@ -42,6 +45,7 @@ def FastGate {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state →
     (row.send.next ≠ row.send.max → row.congestion.recover.val + 1 = row.send.max.val) ∧
     (row.state ≠ .SynSent → row.agreed.sack = .On → row.congestion.repair = .Sack) ∧
+    (row.send_cold.limited_credit ≠ 0#u8 → (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) ∧
     (row.congestion.recovery = .Fast →
       row.send.next = row.send.max ∧
       row.send_cold.limited_credit = 0#u8 ∧
@@ -106,8 +110,10 @@ theorem FastGate.of_not_fast {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc M
       row.congestion.recover.val + 1 = row.send.max.val)
     (sack : HasFourTuple row.state → row.state ≠ .SynSent → row.agreed.sack = .On →
       row.congestion.repair = .Sack)
+    (limited : HasFourTuple row.state → row.send_cold.limited_credit ≠ 0#u8 →
+      (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0)
     (fast : row.congestion.recovery ≠ .Fast) : FastGate row inc :=
-  fun f => ⟨nxt f, sack f, fun h => absurd h fast⟩
+  fun f => ⟨nxt f, sack f, limited f, fun h => absurd h fast⟩
 
 /-- **The frame.** Every row field the clauses read kept (or the fast clauses idle), the
 log only grows while an episode stays open from its opening. -/
@@ -128,11 +134,14 @@ theorem FastGate.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     (seen : row.congestion.recovery = .Fast → row.send_cold.ep_partial = .Seen →
       established inc'.agreed inc'.proto = true →
       established inc.agreed inc.proto = true ∧
-      (SeenAck inc.agreed (entries inc.log) → SeenAck inc'.agreed (entries inc'.log))) :
+      (SeenAck inc.agreed (entries inc.log) → SeenAck inc'.agreed (entries inc'.log)))
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     FastGate row' inc' := by
   intro hf
-  obtain ⟨n, s, fa⟩ := h (four hf)
-  refine ⟨fun hn => ?_, fun hs ho => ?_, fun hfa => ?_⟩
+  obtain ⟨n, s, lm, fa⟩ := h (four hf)
+  refine ⟨fun hn => ?_, fun hs ho => ?_, fun hc => limited (lm (by rw [← credit]; exact hc)),
+    fun hfa => ?_⟩
   · rw [next, smax] at hn; rw [recover, smax]; exact n hn
   · rw [repair]; exact s (fun e => hs (state.mpr e)) (by rw [← sackA]; exact ho)
   · rw [recovery] at hfa
@@ -163,11 +172,13 @@ theorem FastGate.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (est : established inc'.agreed inc'.proto = true → established inc.agreed inc.proto = true)
     (start : row.congestion.recovery = .Fast → established inc.agreed inc.proto = true →
       lossEpisodeStart inc.agreed (entries inc.log ++ es) =
-        lossEpisodeStart inc.agreed (entries inc.log)) :
+        lossEpisodeStart inc.agreed (entries inc.log))
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     FastGate row' inc' :=
   h.of_same four state next smax recovery recover repair sackA resend (by rw [cold]) (by rw [cold]) (by rw [cold])
     (by rw [cold]) (fun hfa _ he => ⟨est he, fun s => by
-      rw [agreed, log]; exact s.append (start hfa (est he))⟩)
+      rw [agreed, log]; exact s.append (start hfa (est he))⟩) limited
 
 /-- The frame over one appended entry that keeps the loss episode, is no loss detection
 and keeps `established`, the clause fields kept. -/
@@ -188,10 +199,12 @@ theorem FastGate.snoc_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
     (ep : lossEpisode inc.agreed (entries inc.log ++ [e]) = lossEpisode inc.agreed (entries inc.log))
     (notLoss : ∀ t y, e ≠ .lossDetected t y)
-    (est : established inc'.agreed inc'.proto = true → established inc.agreed inc.proto = true) :
+    (est : established inc'.agreed inc'.proto = true → established inc.agreed inc.proto = true)
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     FastGate row' inc' :=
   h.of_same four state next smax recovery recover repair sackA resend credit budget sent epPartial
     (fun _ _ he => ⟨est he, fun s => by
-      rw [agreed, log]; exact s.append (lossEpisodeStart_snoc_of_eq _ _ _ ep notLoss)⟩)
+      rw [agreed, log]; exact s.append (lossEpisodeStart_snoc_of_eq _ _ _ ep notLoss)⟩) limited
 
 end TcpLayerTopRowRecovery
