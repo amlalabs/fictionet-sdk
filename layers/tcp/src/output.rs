@@ -1245,6 +1245,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             row.ecn.cwr_owed = false;
             self.refresh_cold_mask();
         }
+        // The smoothed RTT as it stands at this send (before any sample, the
+        // RTO, or the minimum RTT for a retransmission when larger).
+        let round_rtt = match self.incarnation.rtt.smoothed_rtt() {
+            Some(r) => r,
+            None => match self.incarnation.min_rtt_sample {
+                Some(rtt) if plan.seq < prev_max => max64(self.rto_ms(), rtt),
+                _ => self.rto_ms(),
+            },
+        };
         let row = &mut self.incarnation;
         if matches!(row.congestion.recovery, congestion::Recovery::Timeout)
             & (plan.seq < prev_max)
@@ -1266,6 +1275,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             row.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent.saturating_add(1);
             row.send_cold.ep_last_seq = plan.seq;
             row.send_cold.ep_last_at = now;
+            row.send_cold.ep_round_until = max64(
+                row.send_cold.ep_round_until,
+                now.saturating_add(max64(round_rtt, 1)),
+            );
             row.send_cold.ep_last_retransmitted = plan.seq < prev_max;
         }
         if (row.send_cold.prev_loss_end != 0)
@@ -1769,6 +1782,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send_cold.sack_resent = 0;
         self.incarnation.send_cold.ep_seg_budget = 0;
         self.incarnation.send_cold.ep_seg_sent = 0;
+        self.incarnation.send_cold.ep_round_until = 0;
         if matches!(
             self.incarnation.congestion.recovery,
             congestion::Recovery::Fast

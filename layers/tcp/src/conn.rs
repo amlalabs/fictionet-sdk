@@ -491,6 +491,10 @@ pub struct SendCold {
     /// When the last segment went: with SACK, when the segments sent then are
     /// lost, the round ends at the first ACK a smoothed RTT after it.
     pub ep_last_at: u64,
+    /// With SACK, the round ends at the first ACK at or after this time: the
+    /// latest of each round segment's send time plus the smoothed RTT as it
+    /// stood then. A later, smaller sample does not shorten the round.
+    pub ep_round_until: u64,
     /// Whether the last round segment retransmitted sequence space.
     pub ep_last_retransmitted: bool,
     /// End of contiguous timer retransmissions that can still cover SND.UNA.
@@ -538,6 +542,7 @@ impl SendCold {
         iw_sent: 0,
         ep_last_seq: 0,
         ep_last_at: 0,
+        ep_round_until: 0,
         ep_last_retransmitted: false,
         timer_resent_end: 0,
         ep_partial: PartialAck::NotYet,

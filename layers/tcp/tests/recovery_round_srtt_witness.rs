@@ -5,11 +5,12 @@
 //! smoothed RTT as it stood before that send, while the native round
 //! (`ep_round_check`, timed branch) ends one smoothed RTT as it stands at
 //! the ACK, after the last send of the round. An ACK below that send with a
-//! fresh TSecr shrinks SRTT in between, so the native round ends first and
-//! its next sends push the spec round past `max(segments / 2, 1)`.
+//! fresh TSecr shrinks SRTT in between. The native round keeps the end each
+//! send set (`ep_round_until`, its time plus the SRTT then), so it does not
+//! end first and the spec round stays within `max(segments / 2, 1)`.
 //!
-//! The same sends falsify `EmitStreamOblResidual.lossRec7_ok`: every RTT
-//! sample before `i'` is 100 ms (`minRttSample` = 100), and more than
+//! The same holds for `EmitStreamOblResidual.lossRec7_ok`: every RTT sample
+//! before `i'` is 100 ms (`minRttSample` = 100), and no more than
 //! `max(segments / 2, 1)` of the episode's stream sends go in
 //! `[t(i'), t(i') + 100)`.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -113,10 +114,12 @@ fn pair_ts(delay: u64) -> (Host, u64, u32, u64) {
 /// At 301 B's ACK of S0 and S1 (SND.UNA to S2, below `i'`) echoes A's
 /// latest TSval: a 1 ms sample, SRTT shrinks below 100. It covers no send
 /// from `i'` on. At 300 + SRTT (< 400) a duplicate ACK with the same blocks
-/// arrives: the native timed branch ends the round, and A sends more new
-/// data. The spec round from `i'` (roundTrip = SRTT before `i'` = 100) is
-/// still open (no ACK covers a send from `i'` on, no received segment at
-/// or past 400), and counts more than 4 of the episode's sends.
+/// arrives: the round stays open, since its sends set its end one SRTT as
+/// it stood then (100) after them, and A sends nothing more. The spec round
+/// from `i'` (roundTrip = SRTT before `i'` = 100) is still open (no ACK
+/// covers a send from `i'` on, no received segment at or past 400), and
+/// counts at most 4 of the episode's sends. At 400 the next duplicate ACK
+/// ends the round.
 #[test]
 fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
     let (mut a, bseq, b_ts0, _) = pair_ts(50);
@@ -270,7 +273,119 @@ fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
     }
     let count = after_i_prime.len() + late.len();
     assert!(
-        count as u64 > budget,
+        count as u64 <= budget,
         "{count} episode sends in the spec round from S2's resend, budget {budget}"
+    );
+    assert!(late.is_empty(), "the round outlasts the shrunk SRTT: {late:?}");
+    // One SRTT as it stood at the round's sends after them, a duplicate ACK
+    // ends the round and A sends again.
+    t = i_prime_at + srtt_before;
+    b_ack_ts(&mut a, bseq, acked_to, held, b_ts(t), a_ts, t);
+    let mut next: Vec<u64> = Vec::new();
+    for p in drain(&mut a, t) {
+        if text_len(&p) > 0 {
+            next.push(lift_seq(u, seq_of(&p)) - u);
+        }
+    }
+    assert!(!next.is_empty(), "the round ends one SRTT after its sends");
+}
+
+/// `EmitStreamOblResidual.lossRec7_ok` with a SACK of new data: every RTT
+/// sample is 100 ms (`minRttSample` = 100). Recovery as above spends the
+/// budget of 4 at T + 100 (S0 and S2 resent, new N0, N1). At T + 101 a
+/// duplicate ACK SACKs N1, the round's last send, one millisecond after it
+/// went: the native round ends (`covered`; N1 is new data, so no minimum RTT
+/// applies) and A sends more new data inside `[T + 100, T + 200)`.
+#[test]
+fn sack_of_new_data_inside_min_rtt_ends_the_native_round_inside_the_window() {
+    let (mut a, bseq, b_ts0, _) = pair_ts(50);
+    let b_ts = |now: u64| b_ts0.wrapping_add((now - 101) as u32);
+    let mss = a.rows[0].incarnation.congestion.mss;
+    let mut t = 200;
+    for _ in 0..20 {
+        let r = a.rows[0].incarnation;
+        if r.congestion.cwnd >= 10 * mss {
+            break;
+        }
+        let k = (r.congestion.cwnd / mss).max(1) as usize;
+        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        let out = drain(&mut a, t);
+        assert!(!out.is_empty());
+        t += 100;
+        let base = a.rows[0].incarnation.send.una;
+        for p in &out {
+            let end = lift_seq(base, seq_of(p)) + text_len(p) as u64;
+            b_ack_ts(&mut a, bseq, end, &[], b_ts(t), ts_of(p).0, t);
+            let _ = drain(&mut a, t);
+        }
+        t += 1;
+    }
+    assert_eq!(a.rows[0].incarnation.min_rtt_sample, Some(100));
+    let u = a.rows[0].incarnation.send.una;
+    let s = |k: u64| u + 200 * k;
+    let t0 = t;
+    for _ in 0..8 {
+        a.rows[0].send(&[7u8; 200]).unwrap();
+        let _ = drain(&mut a, t);
+    }
+    let mut a_ts = 0;
+    t = t0 + 100;
+    let blocks: [&[(u64, u64)]; 4] = [
+        &[(s(1), s(2))],
+        &[(s(3), s(4)), (s(1), s(2))],
+        &[(s(5), s(6)), (s(3), s(4)), (s(1), s(2))],
+        &[(s(7), s(8)), (s(5), s(6)), (s(3), s(4))],
+    ];
+    let mut sends: Vec<(u64, u64)> = Vec::new();
+    for bl in blocks {
+        b_ack_ts(&mut a, bseq, u, bl, b_ts(t), a_ts, t);
+        for p in drain(&mut a, t) {
+            a_ts = ts_of(&p).0;
+            if text_len(&p) > 0 {
+                sends.push((t, lift_seq(u, seq_of(&p)) - u));
+            }
+        }
+    }
+    let budget = a.rows[0].incarnation.send_cold.ep_seg_budget;
+    assert_eq!(budget, 4);
+    for _ in 0..8 {
+        if a.rows[0].incarnation.send_cold.ep_seg_sent >= budget {
+            break;
+        }
+        a.rows[0].send(&[8u8; 200]).unwrap();
+        for p in drain(&mut a, t) {
+            a_ts = ts_of(&p).0;
+            if text_len(&p) > 0 {
+                sends.push((t, lift_seq(u, seq_of(&p)) - u));
+            }
+        }
+    }
+    eprintln!("round 1: {sends:?}");
+    assert_eq!(a.rows[0].incarnation.send_cold.ep_seg_sent, budget);
+    let (_, last) = *sends.last().unwrap();
+    assert!(last >= 1600, "the round's last send is new data");
+    // One millisecond later: a duplicate ACK whose first block holds it.
+    t = t0 + 101;
+    let held: &[(u64, u64)] = &[(u + last, u + last + 200), (s(7), s(8)), (s(5), s(6))];
+    b_ack_ts(&mut a, bseq, u, held, b_ts(t), a_ts, t);
+    for p in drain(&mut a, t) {
+        if text_len(&p) > 0 {
+            sends.push((t, lift_seq(u, seq_of(&p)) - u));
+        }
+    }
+    for _ in 0..8 {
+        a.rows[0].send(&[9u8; 200]).unwrap();
+        for p in drain(&mut a, t) {
+            if text_len(&p) > 0 {
+                sends.push((t, lift_seq(u, seq_of(&p)) - u));
+            }
+        }
+    }
+    eprintln!("all: {sends:?}");
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    let in_window = sends.iter().filter(|&&(at, _)| at < t0 + 100 + 100).count();
+    assert!(
+        in_window as u64 > budget,
+        "{in_window} episode sends in [T + 100, T + 200), budget {budget}"
     );
 }

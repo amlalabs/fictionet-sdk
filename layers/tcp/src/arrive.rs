@@ -734,7 +734,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// prevents an ACK of the original transmission from ending the round
     /// too soon after its retransmission. With SACK, when those segments were
     /// lost, the ACKs of earlier ones still arrive, and the round ends at the
-    /// first a smoothed RTT after the last segment went. Without SACK the
+    /// first at or after `ep_round_until`: each segment's send time plus the
+    /// smoothed RTT as it stood when it went. Without SACK the
     /// repairs follow partial ACKs, each of which acknowledges the repair
     /// before it, the round's last segment.
     #[cold]
@@ -746,14 +747,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             Some(rtt) if cold.ep_last_retransmitted => rtt,
             _ => 0,
         };
-        let srtt = match self.incarnation.rtt.smoothed_rtt() {
-            Some(r) => r,
-            None => max64(self.rto_ms(), min_rtt),
-        };
         let timed = matches!(self.incarnation.congestion.repair, Repair::Sack)
-            & (elapsed >= max64(srtt, 1));
+            & (self.now >= cold.ep_round_until);
         if (covered & (elapsed >= min_rtt)) | timed {
             self.incarnation.send_cold.ep_seg_sent = 0;
+            self.incarnation.send_cold.ep_round_until = 0;
         }
     }
 
@@ -1890,6 +1888,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         cold.sack_resent = 0;
         cold.ep_seg_budget = 0;
         cold.ep_seg_sent = 0;
+        cold.ep_round_until = 0;
         cold.prev_loss_start = ack;
         cold.prev_loss_end = if ack < max {
             max64(ack.saturating_add(max64(cold.loss_flight, 1)), max)
@@ -2006,6 +2005,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         self.incarnation.send_cold.ep_seg_budget = max64(est_segs / 2, 1);
         self.incarnation.send_cold.ep_seg_sent = 0;
+        self.incarnation.send_cold.ep_round_until = 0;
         self.incarnation.send_cold.ep_partial = PartialAck::NotYet;
     }
 
