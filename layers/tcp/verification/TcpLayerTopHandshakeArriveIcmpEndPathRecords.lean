@@ -488,9 +488,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         (by rw [ha_shape]) (by rw [ha_shape]; exact hcmle) (by rw [ha_shape]; exact hcpos)
         hag' hent'
         (fun e he => by
-          obtain rfl := List.mem_singleton.mp he
-          exact ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ h => by cases h),
-            (fun _ _ h => by cases h)⟩)
+          have he' := List.mem_singleton.mp he
+          exact ⟨(fun _ _ h => by rw [he'] at h; cases h), (fun _ _ h => by rw [he'] at h; cases h),
+            (fun _ h => by rw [he'] at h; cases h), (fun _ _ h => by rw [he'] at h; cases h)⟩)
         (by
           rw [show proj (entries inc.log ++ [Entry.wire (Event.pathMtuReduced t n)]) =
               proj (entries inc.log) ++ [Event.pathMtuReduced t n] by
