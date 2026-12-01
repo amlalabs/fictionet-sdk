@@ -69,7 +69,7 @@ private theorem data_mss_cold_le (c : conn.Conn B E) (dm : U64)
     obtain ⟨z, hz, hzv⟩ := ok_of_spec (sub0_spec c.incarnation.agreed.send_mss extra)
     rw [h] at hz; obtain rfl := ok_inj hz; omega
 
-private theorem data_mss_le (c : conn.Conn B E) (dm : U64)
+theorem data_mss_le (c : conn.Conn B E) (dm : U64)
     (h : output.Conn.data_mss iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by
   unfold output.Conn.data_mss at h
   simp only [lift, bind_ok] at h
@@ -319,7 +319,7 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
       (c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
         pl.text.val ≤ c.incarnation.agreed.send_mss.val) ∨
       (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true ∧
-        c.incarnation.send.max = c.incarnation.send.una) ∨
+        c.incarnation.send.max = c.incarnation.send.una ∧ 0 < c.incarnation.agreed.send_mss.val) ∨
       LimitedTransmitPlan c pl)) ∨
   (pl.seq = c.incarnation.send.max ∧ pl.text.val = 0) ∨
   (c.incarnation.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.incarnation.send.max.val - pl.seq.val ∧
@@ -731,7 +731,11 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
             have hmu : c'.incarnation.send.max = c'.incarnation.send.una := by
               simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.1.2
-            exact Or.inl ⟨by rw [hs1], Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt], hmu⟩))⟩
+            have hmss0 : 0 < c'.incarnation.agreed.send_mss.val := by
+              have hm : 0 < mss.val := by
+                simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.2
+              omega
+            exact Or.inl ⟨by rw [hs1], Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt], hmu, hmss0⟩))⟩
         · obtain ⟨b2, -, ht⟩ := bind_ok_inv ht
           split at ht
           · rename_i hc2
@@ -845,7 +849,9 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
           have hmu : c.incarnation.send.max = c.incarnation.send.una := by
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.2
-          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt], hmu⟩))⟩
+          have hmss0 : 0 < c.incarnation.agreed.send_mss.val := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.2
+          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt], hmu, hmss0⟩))⟩
       · obtain ⟨b2, -, hs⟩ := bind_ok_inv hs
         split at hs
         · rename_i hc2
@@ -2740,7 +2746,8 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     hsum hml hbuf hbuild hw
   refine ⟨s, k1, k2, k3, k4, k5, ?_⟩
   rcases hpo with fresh | ack | resent | ⟨sequence, empty, quiet, _⟩
-  · exact Or.inl fresh
+  · exact Or.inl ⟨fresh.1, fresh.2.imp_right (Or.imp_right (Or.imp_left
+      fun probe => ⟨probe.1, probe.2.1, probe.2.2.1⟩))⟩
   · exact Or.inr (Or.inl ack)
   · exact Or.inr (Or.inr (Or.inl resent))
   · exact Or.inr (Or.inr (Or.inr ⟨sequence, empty, quiet⟩))

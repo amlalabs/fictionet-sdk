@@ -1655,7 +1655,23 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
           | .Timeout => after.incarnation.send.max
           | _ => after.incarnation.send.next) = after.incarnation.send.max
         rw [hfa]
-        exact f1⟩,
+        exact f1,
+    by
+      cases hrec : after.incarnation.congestion.recovery with
+      | Timeout =>
+        exact TcpLayerTopRowRecovery.GoBackCover.of_full (by
+          simp only [unsentAfterSent, conn.Conn.send, hrec]; exact Nat.le_refl _)
+      | None | Fast =>
+        exact h.1.go_back.of_same id (by simp only [unsentAfterSent, conn.Conn.send, hrec]) rfl []
+          (by simp) (by simp),
+    by
+      cases hrec : after.incarnation.congestion.recovery with
+      | Timeout =>
+        exact TcpLayerTopRowRecovery.GoBackPending.of_full (by
+          simp only [unsentAfterSent, conn.Conn.send, hrec]; exact Nat.le_refl _)
+      | None | Fast =>
+        exact h.1.go_back_pending.of_same id (by simp only [unsentAfterSent, conn.Conn.send, hrec])
+          rfl [] (by simp) (by simp) rfl⟩,
    -- `unsentAfterSent` moves only SND.NXT (and the persist timer) of the row.
    TcpLayerTopRowReads.RowReads.frame h.2.1 [.sendNext] (by parts_same) [.persist] (by xparts_same)
      TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)

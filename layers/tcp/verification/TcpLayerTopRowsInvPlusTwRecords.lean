@@ -444,6 +444,10 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
           rw [stay.congestion]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
             (congrArg UScalar.val huna_max))
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent, dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu'_p]
         exact old.dup_idle h4t huna_max)
@@ -1182,6 +1186,7 @@ theorem rowRecovery_tw_reopen
       (fun _ _ ho => facts.sack_repair ho)
       (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by simp [facts.send_cold, conn.SendCold.EMPTY]))
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
+    (Nat.le_of_eq (by rw [facts.send_max, facts.send_next]))
 
 /-- The setting calls a reopen carries record no reduction. -/
 private theorem noRed_entries_settingsCarried :

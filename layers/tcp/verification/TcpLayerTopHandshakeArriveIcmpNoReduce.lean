@@ -1654,7 +1654,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
   have passive : passiveOpen inc'.proto = passiveOpen inc.proto := by rw [hproto]
   refine ⟨?_, ?_, hpath', ?_⟩
   · exact recovery.append_quiet (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
-      (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+      (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) hag hlog quiet (by rw [hshape]; exact id) (by rw [hshape])
       (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (by rw [hshape]; exact id)

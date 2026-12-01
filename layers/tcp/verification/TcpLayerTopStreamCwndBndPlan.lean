@@ -184,30 +184,33 @@ variable {B E : Type}
 /-- `plan_first`'s segment: the one-octet resend at SND.UNA into a zero window outside recovery,
 or a segment from SND.UNA or past it that ends by SND.UNA + SND.WND (RFC 9293 section 3.8.6.2.1). -/
 theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) (htext : 0 < pl.text.val)
-    (hmax : c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val < UScalar.max .U64) :
+    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) (htext : 0 < pl.text.val) :
     (c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
       c.incarnation.congestion.recovery = .None ∧ pl.seq = c.incarnation.send.una ∧
-      pl.text.val = 1) ∨
+      pl.text.val = 1 ∧ 0 < c.incarnation.agreed.send_mss.val) ∨
     (c.incarnation.send.una.val ≤ pl.seq.val ∧
       pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val ∧
+      pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
       (c.incarnation.send.una.val < pl.seq.val →
-        pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val)) := by
+        min (UScalar.max .U64) (pl.seq.val + pl.text.val) ≤
+          min (UScalar.max .U64) (c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val))) := by
   unfold output.Conn.plan_first at h
   obtain ⟨⟨r0, b0⟩, hr0, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨dm0, hdm0, h⟩ := bind_ok_inv h
+  have hdm0v := TcpLayerSegmentOut.data_mss_le iR iM eR eM _ dm0 hdm0
   split at h
   · rename_i hc
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain rfl := Option.some.inj (ok_inj h)
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    obtain ⟨⟨⟨⟨⟨hw, hn⟩, _⟩, hb0⟩, _⟩, _⟩ := hc
+    obtain ⟨⟨⟨⟨⟨hw, hn⟩, _⟩, hb0⟩, _⟩, hdmpos⟩ := hc
+    have hdmpos' : 0 < dm0.val := hdmpos
     have hrec : c.incarnation.congestion.recovery = .None := by
       cases hrc : c.incarnation.congestion.recovery
       · rfl
       all_goals (rw [hrc] at hr0; simp at hr0; obtain ⟨_, hb⟩ := hr0; subst hb; cases hb0)
-    exact Or.inl ⟨hw, hn, hrec, rfl, rfl⟩
+    exact Or.inl ⟨hw, hn, hrec, rfl, rfl, by simp only at hdm0v; omega⟩
   · right
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
@@ -220,8 +223,10 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
       rw [← ok_inj hw, core.num.U64.saturating_add_val_eq]
     obtain ⟨room, hroom, h⟩ := bind_ok_inv h
     have hroomv := TcpLayerCongestion.sub0_val hroom
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨i0, -, h⟩ := bind_ok_inv h
+    obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
+    have hdmv := TcpLayerSegmentOut.data_mss_le iR iM eR eM _ dm hdm
+    obtain ⟨i0, hi0, h⟩ := bind_ok_inv h
+    have hi0v := TcpLayerCongestion.min64_val hi0
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     have hi1v := TcpLayerCongestion.min64_val hi1
     obtain ⟨p, hp, h⟩ := bind_ok_inv h
@@ -239,7 +244,8 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
       obtain rfl := Option.some.inj (ok_inj h)
       obtain ⟨hseq, htxt⟩ := TcpLayerSegmentOut.plan_again_fields iR iM eR eM c start i1 p hp
       have hcw : c.incarnation.send.una.val < start.val →
-          start.val + p.text.val ≤ c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val := by
+          min (UScalar.max .U64) (start.val + p.text.val) ≤
+            min (UScalar.max .U64) (c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val) := by
         intro hlt
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, not_or, not_and] at hc
         have hgt : ¬ (i9.val < i8.val) := hc.2 (show c.incarnation.send.una < start from hlt)
@@ -263,16 +269,18 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
           exact le_refl _
       rw [htxt] at htext hcw
       rw [hseq, htxt]
-      refine ⟨hstart, by omega, hcw⟩
+      simp only at hdmv
+      refine ⟨hstart, by omega, by omega, hcw⟩
 
 /-- `plan_lost`'s segment ends within cwnd and the send window from SND.UNA (RFC 5681 section 2,
 RFC 9293 section 3.8.6.2.1). -/
 theorem plan_lost_room (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl))
-    (hmax : c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val < UScalar.max .U64) :
+    (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl)) :
     c.incarnation.send.una.val ≤ pl.seq.val ∧
-    pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val ∧
-    pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val := by
+    min (UScalar.max .U64) (pl.seq.val + pl.text.val) ≤
+      min (UScalar.max .U64) (c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val) ∧
+    pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val ∧
+    pl.text.val ≤ c.incarnation.agreed.send_mss.val := by
   unfold output.Conn.plan_lost at h
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
   have hfrmv := TcpLayerCongestion.max64_val hfrm
@@ -295,9 +303,11 @@ theorem plan_lost_room (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨room, hroom, h⟩ := bind_ok_inv h
     have hroomv := TcpLayerCongestion.sub0_val hroom
     obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨i4, hi4', h⟩ := bind_ok_inv h
+    obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
+    have hdmv := TcpLayerSegmentOut.data_mss_le iR iM eR eM _ dm hdm
+    obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
+    have hi6v := TcpLayerCongestion.min64_val hi6
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := TcpLayerCongestion.min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
@@ -316,7 +326,7 @@ theorem plan_lost_room (c : conn.Conn B E) (pl : output.Plan)
       obtain rfl := Option.some.inj (ok_inj h)
       obtain ⟨hseq, htxt⟩ := TcpLayerSegmentOut.plan_again_fields iR iM eR eM c hs text p hp
       rw [hseq, htxt]
-      refine ⟨by omega, by omega, ?_⟩
+      refine ⟨by omega, by omega, ?_, by omega⟩
       have htz : text.val ≠ 0 := fun hz => hcw.1 (UScalar.eq_of_val_eq hz)
       omega
 

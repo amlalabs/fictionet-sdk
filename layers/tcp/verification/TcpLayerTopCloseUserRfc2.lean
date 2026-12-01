@@ -296,13 +296,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
             (by rwa [take_snoc_le tr _ (by omega)])
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ :=
         hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-      refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt (by omega)]⟩, fun hron => ?_⟩
-      rw [take_snoc_le tr _ (by omega)] at hron
-      obtain ⟨k2, t2, h2s, h2r, hk2⟩ := hrep hron
-      have hk2lt : k2 < tr.length := Nat.lt_trans (h2s.elim (·.1) (·.1)) hjlt
-      exact ⟨k2, t2, sameR1Stall_of_take_eq a tr (tr ++ [Entry.sent tx more]) y k2 j
-        (take_snoc_le tr _ (Nat.le_of_lt hjlt)).symm h2s,
-        by rwa [take_snoc_le tr _ (Nat.le_of_lt hk2lt)], by rwa [getElem?_snoc_lt hk2lt]⟩
+      refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt (by omega)]⟩, r1Report_of_take_eq (take_snoc_le tr _ (Nat.le_of_lt hjlt)).symm hrep⟩
     · have hjeq : j = tr.length := by
         have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
       subst hjeq

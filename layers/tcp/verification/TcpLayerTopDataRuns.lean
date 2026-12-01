@@ -83,60 +83,48 @@ theorem assemble_remove_total (rows : Slice assemble.Run) (len i count : Usize)
 
 theorem assemble_prune_below_total (rows : Slice assemble.Run) (len : Usize) (ack : U64)
     (hlen : len.val ≤ rows.length) :
-    ∃ left rows', assemble.prune_below rows len ack = ok (left, rows') ∧
+    ∃ left cut rows', assemble.prune_below rows len ack = ok ((left, cut), rows') ∧
       left.val ≤ len.val ∧ rows'.length = rows.length := by
   unfold assemble.prune_below
   have storageBound : rows.length ≤ Usize.max := Slice.length_ineq rows
   have h1v : (1#usize).val = 1 := rfl
-  have hloop : ∀ (fuel : Nat) (d : Usize),
+  have hloop : ∀ (fuel : Nat) (d : Usize) (c : U64),
       d.val ≤ len.val → len.val - d.val ≤ fuel →
-      ∃ d', assemble.prune_below_loop rows len ack d = ok d' ∧ d'.val ≤ len.val := by
+      ∃ d' c', assemble.prune_below_loop rows len ack d c = ok (d', c') ∧ d'.val ≤ len.val := by
     intro fuel
     induction fuel with
     | zero =>
-      intro d hd hfuel
+      intro d c hd hfuel
       unfold assemble.prune_below_loop
       have hge : ¬ (d < len) := fun hlt => by have : d.val < len.val := hlt; omega
       simp only [hge, ↓reduceIte]
-      exact ⟨d, rfl, hd⟩
+      exact ⟨d, c, rfl, hd⟩
     | succ fuel ih =>
-      intro d hd hfuel
+      intro d c hd hfuel
       unfold assemble.prune_below_loop
       by_cases hlt : d < len
       · have hltv : d.val < len.val := hlt
         simp only [hlt, ↓reduceIte]
         obtain ⟨r, hr, -⟩ := ok_of_spec (Slice.index_usize_spec rows d (by omega))
         rw [hr, bind_ok]
-        by_cases hle : r.«end» <= ack
-        · simp only [hle, ↓reduceIte]
-          obtain ⟨d1, hd1, hd1v⟩ := ok_of_spec
+        by_cases hle : r.start <= ack
+        · obtain ⟨d1, hd1, hd1v⟩ := ok_of_spec
             (UScalar.add_spec (x := d) (y := 1#usize) (by rw [usize_max_eq]; omega))
-          rw [hd1, bind_ok]
-          exact ih d1 (by omega) (by omega)
+          by_cases hgt : r.«end» > ack
+          · simp only [hle, hgt, ↓reduceIte, bind_ok, hd1]
+            exact ih d1 r.«end» (by omega) (by omega)
+          · simp only [hle, hgt, ↓reduceIte, bind_ok, hd1]
+            exact ih d1 c (by omega) (by omega)
         · simp only [hle, ↓reduceIte]
-          exact ⟨d, rfl, hd⟩
+          exact ⟨d, c, rfl, hd⟩
       · simp only [hlt, ↓reduceIte]
-        exact ⟨d, rfl, hd⟩
+        exact ⟨d, c, rfl, hd⟩
   have h0v : (0#usize).val = 0 := rfl
-  obtain ⟨drop, hdrop, hdrop_le⟩ := hloop len.val 0#usize (by omega) (by omega)
+  obtain ⟨drop, cut, hdrop, hdrop_le⟩ := hloop len.val 0#usize 0#u64 (by omega) (by omega)
   obtain ⟨left, rows1, hrem, hleftv, hlen1⟩ :=
     assemble_remove_total rows len 0#usize drop hlen (by omega)
-  simp only [hdrop, hrem, bind_ok, uncurry_apply_pair]
-  by_cases hpos : left > 0#usize
-  · have hposv : 0 < left.val := hpos
-    simp only [hpos, ↓reduceIte]
-    obtain ⟨r, hr, -⟩ := ok_of_spec (Slice.index_usize_spec rows1 0#usize (by omega))
-    rw [hr, bind_ok]
-    by_cases hlt : r.start < ack
-    · simp only [hlt, ↓reduceIte]
-      unfold Slice.index_mut_usize
-      simp only [hr, bind_tc_ok, bind_ok]
-      exact ⟨left, Slice.set rows1 0#usize { r with start := ack }, rfl, by omega,
-        by show (Slice.set rows1 0#usize _).val.length = rows.length; rw [Slice.set_val_eq, List.length_set]; exact hlen1⟩
-    · simp only [hlt, ↓reduceIte]
-      exact ⟨left, rows1, rfl, by omega, hlen1⟩
-  · simp only [hpos, ↓reduceIte]
-    exact ⟨left, rows1, rfl, by omega, hlen1⟩
+  refine ⟨left, cut, rows1, ?_, by omega, hlen1⟩
+  simp only [hdrop, bind_ok, hrem, uncurry_apply_pair]
 
 theorem runs_prune_below_spec {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -146,16 +134,16 @@ theorem runs_prune_below_spec {E : Type}
     ∃ r', assemble.Runs.prune_below eR eM r ack = ok r' ∧
       RunsInv lw r' (max lo ack.val) hi ∧
       (lw.view r'.rows).length = (lw.view r.rows).length := by
-  unfold assemble.Runs.prune_below
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
-  obtain ⟨left, rows1, hpb, -, hlen1⟩ :=
+  obtain ⟨left, cut, rows1, hpb, -, hlen1⟩ :=
     assemble_prune_below_total (lw.view r.rows) r.len ack hinv.len_le
-  have hok : assemble.Runs.prune_below eR eM r ack = ok { r with rows := back rows1, len := left } := by
+  have hok : ∃ r', assemble.Runs.prune_below eR eM r ack = ok r' := by
     unfold assemble.Runs.prune_below
     simp only [hmut, hpb, bind_ok, uncurry_apply_pair]
-  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lw r { r with rows := back rows1, len := left }
-    ack lo hi hinv hok
-  exact ⟨{ r with rows := back rows1, len := left }, by simp only [hmut, hpb, bind_ok, uncurry_apply_pair], hinv', hcap'⟩
+    split <;> exact ⟨_, rfl⟩
+  obtain ⟨r', hok⟩ := hok
+  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lw r r' ack lo hi hinv hok
+  exact ⟨r', hok, hinv', hcap'⟩
 
 /-! ## `assemble.insert`, `first_from`, `merge_from`, `add_at`, `Runs.add_at` totality + `RunsInv` -/
 
