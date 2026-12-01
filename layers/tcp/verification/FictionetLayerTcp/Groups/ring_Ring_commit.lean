@@ -17,6 +17,7 @@ public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcp.Groups.user_Conn_close_refusal
+public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
 public import FictionetLayerTcp.Groups.user_Conn_receive_read
 @[expose] public section
@@ -68,48 +69,56 @@ def user.Conn.send_written_urgent
   let o ← user.Conn.send_refusal self
   match o with
   | none =>
-    let i ←
-      ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self.send_buffer
-    if count > i
+    let b ←
+      user.Conn.send_past_limit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    if b
     then ok (core.result.Result.Err user.CallError.InsufficientResources, self)
     else
-      let r ←
-        ring.Ring.commit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self.send_buffer count
-      if urgent
+      let i ←
+        ring.Ring.room coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst self.send_buffer
+      if count > i
       then
-        let i1 ←
-          lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
-        let text_start ← seq.max64 self.incarnation.send.una i1
-        let i2 ← lift (UScalar.cast .U64 r.len)
-        let «end» ← lift (core.num.U64.saturating_add text_start i2)
-        let self1 ←
-          conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      send_cold :=
-                        {
-                          self.incarnation.send_cold
-                            with
-                            urgent := «end»,
-                            urgent_active := (r.len > 0#usize)
-                        }
-                  },
-                owes := true,
-                send_buffer := r
-            }
-        ok (core.result.Result.Ok (), self1)
+        ok (core.result.Result.Err user.CallError.InsufficientResources, self)
       else
-        ok (core.result.Result.Ok (),
-          { self with owes := true, send_buffer := r })
+        let r ←
+          ring.Ring.commit coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst self.send_buffer count
+        if urgent
+        then
+          let i1 ←
+            lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
+          let text_start ← seq.max64 self.incarnation.send.una i1
+          let i2 ← lift (UScalar.cast .U64 r.len)
+          let «end» ← lift (core.num.U64.saturating_add text_start i2)
+          let self1 ←
+            conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        send_cold :=
+                          {
+                            self.incarnation.send_cold
+                              with
+                              urgent := «end»,
+                              urgent_active := (r.len > 0#usize)
+                          }
+                    },
+                  owes := true,
+                  send_buffer := r
+              }
+          ok (core.result.Result.Ok (), self1)
+        else
+          ok (core.result.Result.Ok (),
+            { self with owes := true, send_buffer := r })
   | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::call]:
