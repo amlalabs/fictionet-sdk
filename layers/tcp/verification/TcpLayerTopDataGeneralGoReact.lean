@@ -1040,6 +1040,25 @@ theorem same_ack_duplicate_test {c before : conn.Conn B E} {seg : arrive.Seg} {s
       (by rw [← hfl]; exact hfin)
   simp [hbu, hbm, hbi, hiu, hempty, hfin0, hflight]
 
+/-- A segment whose FIN flag is clear has the FIN bit of its flags byte clear. -/
+theorem fin_bne_false {seg : arrive.Seg} {s : Segment} (hseg : SegRel seg s)
+    (hfin : s.header.flags.fin = false) : ((seg.flags &&& arrive.FIN) != 0#u8) = false := by
+  have hfl : s.header.flags = Flags.ofNat seg.flags.val := hseg.flags
+  have hfin0 : (seg.flags &&& arrive.FIN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin seg.flags)
+      (by rw [← hfl]; exact hfin)
+  simp [hfin0]
+
+/-- A segment whose flags byte has the FIN bit clear has its FIN flag clear. -/
+theorem fin_false_of_bne {seg : arrive.Seg} {s : Segment} (hseg : SegRel seg s)
+    (h : ((seg.flags &&& arrive.FIN) != 0#u8) = false) : s.header.flags.fin = false := by
+  have hfl : s.header.flags = Flags.ofNat seg.flags.val := hseg.flags
+  cases hf : s.header.flags.fin
+  · rfl
+  · have h1 := TcpLayerTopDataGeneralGoTextSpec.ne_zero_of_flag (TcpLayerArrive.has_fin seg.flags)
+      (by rw [← hfl]; exact hf)
+    rw [h1] at h; cases h
+
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec
   TcpLayerTopCloseArriveUnaSpec in
 /-- An empty arrival without SYN or FIN on an ESTABLISHED row before the
@@ -1328,7 +1347,8 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hquiet : arv.segment.header.ack = UInt32.ofNat c.send.una.val →
       c.send.iss.val < c.send.una.val →
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-        DuplicateFirstGuard c sg.window))
+        DuplicateFirstGuard c sg.window ∧
+        ((sg.flags &&& arrive.FIN) != 0#u8) = false))
     (hsame : c'.send.una = c.send.una ∧ c'.send.max = c.send.max)
     (hstamps : c'.agreed.stamps = c.agreed.stamps)
     {rs : List (Entry Msg)} (hrs : ∀ e ∈ rs, Reaction e) :
@@ -1348,11 +1368,12 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · left
       intro checks
       simp only [Bool.and_eq_true, decide_eq_true_eq] at checks
-      obtain ⟨⟨⟨⟨ackEq, empty⟩, _⟩, flight⟩, past⟩ := checks
+      obtain ⟨⟨⟨⟨ackEq, empty⟩, nofin⟩, flight⟩, past⟩ := checks
       rw [hbu] at ackEq
       rw [hbu, hbm] at flight
       rw [hbu, hbi] at past
-      exact hquiet (same.mpr ackEq) past ⟨empty, flight, hiff.mp guard⟩
+      exact hquiet (same.mpr ackEq) past ⟨empty, flight, hiff.mp guard,
+        by revert nofin; cases ((sg.flags &&& arrive.FIN) != 0#u8) <;> simp⟩
     · exact Or.inr guard
   obtain ⟨hseq, hsent, hactive, -, -⟩ := hout
   have hka : c'.karn.active = c.karn.active := by rw [hk', hactive hnot, hbk]

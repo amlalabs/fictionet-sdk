@@ -102,8 +102,8 @@ theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
     subst hbts
     obtain ⟨u, _, hout, _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-      hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (hfin.false_of_third hak hthird) ht hkf1
-      hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun hthird hs_le hc_le
+      hce hce_back hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoReact.fin_false_of_bne hseg hthird.2.2.2) ht hkf1
+      hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun ⟨hthird.1, hthird.2.1, hthird.2.2.1⟩ hs_le hc_le
     exact ⟨ce && ecnOn c, _, none, _, _, u, hout⟩
   · -- an old ACK, or a non-duplicate ACK at SND.UNA: the recovery state kept, no cut
     obtain ⟨hnoadv, guard⟩ := quiet_slice_noadv_guard env hseg hlift whichAck
