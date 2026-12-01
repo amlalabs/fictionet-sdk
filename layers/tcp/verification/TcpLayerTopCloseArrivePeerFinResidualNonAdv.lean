@@ -138,6 +138,34 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
       cases h2
   · intro _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y hout hlt)
 
+/-- `peerFin_nonAdv_advReactionOk` with any urgent report in the burst: the clauses on the
+congestion record and the window reduction read none of it. -/
+theorem peerFin_nonAdv_advReactionOk_urg {l : List (CallsEv Msg)} {nm : Nat}
+    {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64} {ceHon : Bool}
+    {q : List UInt32}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
+    (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val)
+    (u : Option Nat) :
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+      (openRx c c.now.val bts arv .process ceHon q none) m none u none false := by
+  have h0 : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+      (entries inc.log) (openRx c c.now.val bts arv .process ceHon q none) m none none none false :=
+    peerFin_nonAdv_advReactionOk hmatch0 env hft hiss_max hseg hack hgo hlift hnadv
+  obtain ⟨h1, h2, h3, -, -, h6, h7⟩ := h0
+  refine ⟨h1, h2, h3, ?_, ?_, h6, h7⟩
+  · intro _ hc
+    cases hc
+  · intro he
+    cases he
+
 /-- The ACK check on a non-advancing open-data arrival that carries a `<FIN>` or text (no
 duplicate ACK) keeps the RTT state, the urgent pointer state and the Karn marker of the row
 (`arrive_ack_with_sync_total_detail_spec`; on FIN-WAIT-1 the stage detail, our FIN not acknowledged
@@ -478,6 +506,8 @@ theorem peerFin_nonAdv_una_kept {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn
 end PerSlice
 
 #print axioms peerFin_nonAdv_advReactionOk
+
+#print axioms peerFin_nonAdv_advReactionOk_urg
 
 #print axioms peerFin_nonAdv_rto_last_karn_urgent
 
