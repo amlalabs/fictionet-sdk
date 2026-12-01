@@ -542,6 +542,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFinDue
 
 -- Phase 3 (close): the host fields of the processed row of a peer FIN past the ACK check (PeerFinGoInputs, row half).
+-- The host-field walk through arrive_text (split from TcpLayerTopCloseArrivePeerFinGoRow).
+@[default_target] lean_lib TcpLayerTopCloseArrivePeerFinGoRowWalk
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFinGoRow
 
 -- Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check (the CloseGoStep producer).
@@ -2190,6 +2192,16 @@ lean_lib TcpLayerTopCloseArrivePeerFinQueue
 -- A peer FIN taken in order, with or without text: the native step (other_fin case (A)).
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinInOrder
+
+-- A peer FIN taken in order: the log after it and the three state moves (other_fin case (A)).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInOrderState
+-- A peer FIN taken in order: the receive fields and the ring (other_fin case (A)).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInOrderRecv
+-- Timers and row facts of a peer FIN taken in order (other_fin case (A)).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInOrderTimers
 
 @[default_target]
 -- TcpLayerTopCloseArrivePeerFinResidual: the 13 ACK-stage slot_wf clauses, the send window, send_max_le_buf and fin_wf

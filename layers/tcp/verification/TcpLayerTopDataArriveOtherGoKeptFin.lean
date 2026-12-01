@@ -474,7 +474,7 @@ theorem kept_join_step
   rw [rows', bfRows]
 
 /-- **Timers and host fields of the row a `KeptJoinSlice` receive leaves** (item 1),
-the kept analog of `TcpLayerTopCloseArrivePeerFinResidual.peerFin_bare_in_order_timers`
+the kept analog of `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers`
 on ESTABLISHED: the ACK stage's timers (`peerFin_ack_stage_timers`), the text stage
 (`text_taken` may arm the delayed-ACK timer, so the ACK deadline is the old one or the
 row has unacknowledged octets) and `arrive_fin`'s ESTABLISHED shapes (idle Off kept,
