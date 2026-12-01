@@ -162,7 +162,7 @@ theorem accept_ack_synAcked_go {M B E Rw Ow : Type}
   have openedState := TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_state c w mw wl1 ack cm
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
-    apply span.trans_lt
+    apply (span_of_room span).trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack.val ∧
@@ -213,6 +213,7 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
     obtain ⟨_, hb, _, _, _, _⟩ := synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft
       hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
     obtain ⟨hR1, hAt, hOT⟩ := arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
+      (hss := Or.inl (by rw [hsr]; intro h0; cases h0))
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
       (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn

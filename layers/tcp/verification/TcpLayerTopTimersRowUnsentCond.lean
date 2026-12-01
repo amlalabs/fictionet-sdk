@@ -1604,7 +1604,7 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
           have outstanding : after.send.una.val < after.send.max.val :=
             Nat.lt_of_lt_of_le starts nextBounds.2
           have first := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm_emit hft issUna
-            (Nat.le_of_lt outstanding) flight
+            (Nat.le_of_lt outstanding) (span_of_room flight)
           rw [ite_eq_left outstanding] at first
           exact (hCDue.unacked_rto_armed _ hact_emit first).2
       fin_queued_progress := fun _ queued => by

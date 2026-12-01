@@ -83,7 +83,7 @@ abbrev SlotSenderGeometry {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       config.send_bytes.val ≤ ((bufLaw laws).view c'.send_buffer.storage).length ∧
       seq.CYCLE.val ≤ c'.send.iss.val ∧ c'.send.iss.val ≤ c'.send.una.val ∧
       c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
-      c'.send.max.val < seq.LIMIT.val ∧ c'.send.max.val - c'.send.una.val ≤ 1073741826 ∧
+      c'.send.max.val < seq.LIMIT.val ∧ c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
       (RttProofs.config c'.rtt_config).Valid ∧ (RttProofs.tcp c'.rtt).Bounded ∧
       (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
         (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
@@ -203,7 +203,17 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     rw [iss, una, nextSeq, maxSeq]
     have compare : c.send.next < ack ↔ c.send.next.val < ack.val := Iff.rfl
     simpa only [apply_ite, compare] using
-      ack_slot_sequence_bounds issUna unaNext nextMax hrange.2 flightLimit
+      ack_slot_sequence_bounds issUna unaNext nextMax hrange.2 (span_of_room flightLimit)
+  -- SND.UNA only rises and the FIN is kept: the octet kept for an unsent FIN stays.
+  have roomSpan : c2.send.max.val - c2.send.una.val + finRoom c2.send.fin ≤ 1073741826 := by
+    have before : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826 := flightLimit
+    have hu : c.send.una.val ≤ c2.send.una.val := by
+      rw [una]
+      split
+      · rename_i hlt; exact Nat.le_of_lt hlt
+      · exact Nat.le_refl _
+    rw [finKept, maxSeq]
+    exact room_span_mono hu before
   have sendSpace : c2.send.max.val ≤ textStart c2 + c2.send_buffer.len.val +
       (match c2.send.fin with | .Sent at' => if c2.send.una.val ≤ at'.val then 1 else 0 | _ => 0) := by
     have original := hRows.send_max_le_buf at_ c hslot hft
@@ -253,7 +263,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     by rw [e_send, iss], by rw [e_send, finKept]⟩
   simp only [textStart, e_send, e_buffer, sendCapacity, rowRttConfig, rttConfig, rowRtt]
   exact ⟨ring, hwf.2.2.2.1, (by rw [iss]; exact issFloor), coordinates.1, coordinates.2.1,
-    coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), coordinates.2.2.2, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
+    coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), roomSpan, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
     (by simpa only [textStart] using sendSpace)⟩
 
 theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -278,7 +288,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     SlotSenderGeometry laws config c' := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
@@ -338,7 +348,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -542,7 +552,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -643,7 +653,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -687,7 +697,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         c'.send.una.val ≤ c'.send.next.val ∧
         c'.send.next.val ≤ c'.send.max.val ∧
         c'.send.max.val < seq.LIMIT.val ∧
-        c'.send.max.val - c'.send.una.val ≤ 1073741826 ∧
+        c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
         c'.send.window.val ≤ 1073741824 ∧
         c'.send.max_window.val ≤ 1073725440 ∧
         c'.agreed.send_shift.val ≤ 14 ∧

@@ -184,7 +184,7 @@ theorem synRecvEnv_of_slot
       send_una_nxt := huna_nxt
       send_nxt_max := hnxt_max
       send_max_lim := hmax_lim
-      send_span := hflight
+      send_span := (span_of_room hflight)
       send_max_win := hmaxw
       send_shift := hsh
       recv_cycle := hirs_lo

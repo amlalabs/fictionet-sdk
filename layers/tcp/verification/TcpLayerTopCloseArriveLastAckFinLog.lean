@@ -862,13 +862,13 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnpb
       obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.1 i t c pc hi hcn hltcw hndef hect j x m hij hj' hnsyn hnew hnpb
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
-    · intro i t hi hest hect j x m hij hj hnsyn hnew hnpb
+    · intro i t hi hest hect heo hprobe j x m hij hj hnsyn hnew hnpb
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he x m)
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect
+      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect heo hprobe
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnpb
-      obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.2.1 i t hi hest hect j x m hij hj' hnsyn hnew hnpb
+      obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.2.1 i t hi hest hect heo hprobe j x m hij hj' hnsyn hnew hnpb
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
     · intro i x m pc hi hact hece hest hecn hect hcn hcw hred j s n hij hj hnsyn hnew hnpb
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he s n)
@@ -2262,7 +2262,7 @@ theorem lastAck_finAckedLog {M Bf Rn Rw Ow : Type}
     unfold dgArrival at hrr
     cases hrr
   obtain ⟨rsE, hlog⟩ := finAckedLog_of_recvOk config.receive_bytes key net0 dst0
-    env0 hrmi0 state hiss_lt_una (Nat.le_trans huna_nxt hnxt_max) hflight hev_inc hrecvx rfl
+    env0 hrmi0 state hiss_lt_una (Nat.le_trans huna_nxt hnxt_max) (span_of_room hflight) hev_inc hrecvx rfl
     hsyn_a hnew hports htime hlocal hret (by simp [ChallengeArrivalOk, x, openRx])
   exact ⟨x, rsE, rfl, rfl, rfl, rfl, hlog⟩
 
@@ -2397,7 +2397,7 @@ theorem lastAck_fin_acked_closed {M Bf Rn Rw Ow : Type}
     rw [hlift] at spec
     simpa using spec
   obtain ⟨hiss1, hend1, hnrst1, hpab1, hla1, hfa1, htw1⟩ :=
-    TcpLayerTopCloseArriveFinAckRfc.lastAck_rfc_after hrmi state hev_inc hiss_una (by omega) hflight
+    TcpLayerTopCloseArriveFinAckRfc.lastAck_rfc_after hrmi state hev_inc hiss_una (by omega) (span_of_room hflight)
       hfin_wf hmax_buf huna_iss x sg.ack.val ack.val row.send.max_window.val hact_proc hack_x
       (by rw [hxs, hack_s]) sg.ack.hBounds (by omega) hlift_v hin hmaxw hfin
   have hws1 := TcpLayerTopDataGeneralGoSyns.syns_agree_append_quiet inc.proto [.received x]

@@ -370,7 +370,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         by rwa [take_snoc_le_tw tr1 er (by omega)], by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
     · -- CwndReducedOk
       refine ⟨fun i ti cv pc hi hcv hlt hrec hect j s ms hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect j s ms hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight hprobe j s ms hij hj hnsyn hnd hnp => ?_,
         fun i xr mr pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent s ms).symm
@@ -383,9 +383,9 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       · have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent s ms).symm
         have hilt1 : i < tr1.length := by omega
         rw [getElem?_snoc_lt_tw hilt1] at hi; rw [getElem?_snoc_lt_tw hjlt1] at hj
-        rw [take_snoc_le_tw tr1 er (by omega)] at hest hect
+        rw [take_snoc_le_tw tr1 er (by omega)] at hest hect hflight hprobe
         rw [take_snoc_le_tw tr1 er (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed1.2.1 i ti hi hest hect j s ms hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed1.2.1 i ti hi hest hect hflight hprobe j s ms hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt_tw (by omega)]⟩
       · have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent s n).symm
         have hilt1 : i < tr1.length := by omega

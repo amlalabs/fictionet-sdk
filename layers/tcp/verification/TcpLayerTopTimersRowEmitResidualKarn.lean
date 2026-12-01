@@ -156,7 +156,7 @@ theorem sent_karn_result (now : U64) (old sent : conn.Conn B E) (built : output.
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
     _newState _reopen _established _finState hend _endNe _next _max _acked _unacked tupleRun
-    remainder _hs1cold hkarn
+    remainder _hs1cold hkarn _hs1cong
   refine ⟨end1, hend, ?_⟩
   rw [after_tuple_karn iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder,
     tup_karn iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple tupleRun,
@@ -321,7 +321,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have hLe : tx.seg.segLen ≤ 65537 := TcpLayerTopRowRecoveryKarnOnce.segLen_le_of_encodes hencs
   have hwf := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
   have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-    hwf.2.2.2.2.2.1
+    (span_of_room hwf.2.2.2.2.2.1)
   have hunaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := ready.una_max
   have hunaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := hwf.2.2.1
   have hseqMax : s'.built.plan.seq.val ≤ row.incarnation.send.max.val :=

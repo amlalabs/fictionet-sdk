@@ -1244,14 +1244,14 @@ theorem emit_sentObl_nonStream {M : Type}
       r1_ok := TcpLayerTopHandshakeSynRecvRstEndpoint.r1Ok_snoc_nonStream cfg a tr x m hns hR1
       r2_new := fun hs => by rw [hns] at hs; cases hs
       keepAlive_new := hka
-      congRec_new_tim := fun _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
+      congRec_new_tim := fun _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
       congRec_new_ack := fun _ _ _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
       congRec_new_pmtu := fun _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
       cwndBnd_new := fun hs => by rw [hns] at hs; cases hs
       eceTim_new := fun _ _ _ _ _ _ _ _ _ _ _ _ hpos => by rw [hno_new] at hpos; omega
       ecnResp_new := fun _ _ _ _ _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
       cwndRed_new_cong := fun _ _ _ _ _ _ _ _ _ _ _ hnd => by rw [hnd_false] at hnd; cases hnd
-      cwndRed_new_tim := fun _ _ _ _ _ _ _ hnd => by rw [hnd_false] at hnd; cases hnd
+      cwndRed_new_tim := fun _ _ _ _ _ _ _ _ _ hnd => by rw [hnd_false] at hnd; cases hnd
       cwndRed_new_ece := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hnd => by rw [hnd_false] at hnd; cases hnd
       sendUrg_new := hurg
       winUpd_new := hwu

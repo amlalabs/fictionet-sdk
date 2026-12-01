@@ -280,7 +280,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       have hnot_lt : ¬ row.send.una.val < row.send.max.val := release.2.2.2.2.1
       have huna_max : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
       have heo : earliestOutstanding inc.agreed inc.proto = none := by
-        rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row rmi0 hft issUna huna_max_le flightLe,
+        rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row rmi0 hft issUna huna_max_le (span_of_room flightLe),
           ite_eq_right hnot_lt]
       have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo
       have hdef0 : deferredRtoOrigin inc.agreed (entries inc.log) = none :=

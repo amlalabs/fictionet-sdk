@@ -101,6 +101,8 @@ theorem arrive_process_step_records {M Bf Rn Rw Ow : Type}
       row'.reports.abandoned = row.reports.abandoned ∧
       row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
+    (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row')
     (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (hrecords : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc')
@@ -118,7 +120,7 @@ theorem arrive_process_step_records {M Bf Rn Rw Ow : Type}
       hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
       hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow'
-      hdef' hrep_row hurgent_row hadv_row hok
+      hdef' hrep_row hurgent_row hadv_row hdtw hok
   refine ⟨rel, at_t, on, cs', hR', rows, notBefore, due, fun hold => ?_⟩
   have hid : slotRecordId at_ row' = slotRecordId at_ row := by
     unfold slotRecordId; rw [hgen]

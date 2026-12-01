@@ -175,6 +175,8 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             rw [hdm]; exact hRel.host_queue.deferred_rows_sync ⟨i, r, (hslot_iff i r).mp hs, hne, hcd⟩
           deferred_row_logged := fun i r hs hne hcd => by
             rw [hda]; exact hRel.host_queue.deferred_row_logged i r ((hslot_iff i r).mp hs) hne hcd
+          deferred_tw_live := fun i r hs hne hcd => by
+            rw [hda]; exact hRel.host_queue.deferred_tw_live i r ((hslot_iff i r).mp hs) hne hcd
           deferred_owed_imp := by rw [hdm, hlen]; exact hRel.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [hdm]; exact hRel.host_queue.deferred_mask_bits
           deferred_at_far := by rw [hdm, hda]; exact hRel.host_queue.deferred_at_far
@@ -861,6 +863,9 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
             deferred_row_logged := fun i row hslot hne hcd => by
               rw [hs'_dat]
               exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row ((hslot_iff i row).mp hslot) hne hcd)
+            deferred_tw_live := fun i row hslot hne hcd => by
+              rw [hs'_dat]
+              deferred_tw (hRel.host_queue.deferred_tw_live i row ((hslot_iff i row).mp hslot) hne hcd)
             deferred_owed_imp := fun _ => by rw [hs'_len]; omega
             deferred_mask_bits := by rw [hs'_dmask]; exact hRel.host_queue.deferred_mask_bits
             deferred_at_far := fun h0 => by
@@ -1187,6 +1192,8 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync
             deferred_row_logged := fun i row hslot hne hcd =>
               List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcd)
+            deferred_tw_live := fun i row hslot hne hcd =>
+              (hRel.host_queue.deferred_tw_live i row hslot hne hcd)
             deferred_owed_imp := hRel.host_queue.deferred_owed_imp
             deferred_mask_bits := hRel.host_queue.deferred_mask_bits
             deferred_at_far := hRel.host_queue.deferred_at_far
@@ -1745,6 +1752,11 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact hR.host_queue.deferred_row_logged at_ row hsb hne hcd
             · exact hR.host_queue.deferred_row_logged j r hsb hne hcd
+          deferred_tw_live := fun j r hs hne hcd => by
+            rw [h_da]
+            rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+            · subst j; subst r; exact hR.host_queue.deferred_tw_live at_ row hsb hne hcd
+            · deferred_tw (hR.host_queue.deferred_tw_live j r hsb hne hcd)
           deferred_owed_imp := by rw [h_dm, h_ol]; exact hR.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [h_dm]; exact hR.host_queue.deferred_mask_bits
           deferred_at_far := by rw [h_dm, h_da]; exact hR.host_queue.deferred_at_far

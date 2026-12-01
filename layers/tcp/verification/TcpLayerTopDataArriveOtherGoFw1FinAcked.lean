@@ -114,7 +114,8 @@ theorem otherGoFw1FinAckedMarkStep_holds : OtherGoFw1FinAckedMarkStep := by
     hseg hrst hsyn hack hgo hrun0 hk hrfin geom hfin.untaken hverd hbytes
   have hreact := TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok (bts := bts) (m := m)
     (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc
-    hrr hgo hrun0 hk hrfin tailCong tailSend tailFour hfin.untaken hverd hbytes hlift hadv htv hnf hno_ent
+    hrr hgo hrun0 hk hrfin tailCong tailSend tailFour
+    (TcpLayerTopDataGeneralGoTakesText.KeptFinOk.of_untaken hfin.untaken) hverd hbytes hlift hadv htv hnf hno_ent
     hcut
   rw [decide_eq_true hcut] at hreact
   subst hbts

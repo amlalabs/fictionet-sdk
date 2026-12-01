@@ -1219,14 +1219,14 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       · simp [Segment.isSyn, hsyn_bit, hbit1]
       · rw [hinit]; exact h3
     exact TcpLayerTopTimersRowEmitActive.snd_sync_after_emit (more := more) hft hrm0 hcore hcur
-      hno_rst hseq hdlen hsyn_bit hfin_bit f_iss_una f_una_nxt (by omega) f_max_span hseq_ge
+      hno_rst hseq hdlen hsyn_bit hfin_bit f_iss_una f_una_nxt (by omega) (span_of_room f_max_span) hseq_ge
       hseq_le (fun _ => hend_span) hfirst
   case sent_before =>
     exact (emit_touched_stream ready hfinOk hspan hcore hcur hff hft hrm0 hno_rst hseq hdlen hsyn_bit hfin_bit
-      hbit0_iff hbit1_iff hend_span f_iss_una f_max_span htext_acked hfin_cur2).1
+      hbit0_iff hbit1_iff hend_span f_iss_una (span_of_room f_max_span) htext_acked hfin_cur2).1
   case written_eq =>
     exact (emit_touched_stream ready hfinOk hspan hcore hcur hff hft hrm0 hno_rst hseq hdlen hsyn_bit hfin_bit
-      hbit0_iff hbit1_iff hend_span f_iss_una f_max_span htext_acked hfin_cur2).2
+      hbit0_iff hbit1_iff hend_span f_iss_una (span_of_room f_max_span) htext_acked hfin_cur2).2
   case owed_sync =>
     dsimp only [Fld.holds]
     exact TcpLayerTopTimersRowEmitActive.owed_sync_after_emit hft hrm0 hno_rst
@@ -1960,7 +1960,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     exact rto_sync_after_emit hrm0 hcore
   case last_send_rto =>
     exact last_send_rto_after_emit hrm0 hcore hcur ready.plan_facts.seq_le_max hseq_ge
-      (le_trans f_iss_una (le_trans f_una_nxt f_nxt_max)) ready.una_max f_max_span hend_span
+      (le_trans f_iss_una (le_trans f_una_nxt f_nxt_max)) ready.una_max (span_of_room f_max_span) hend_span
       hseq hdlen hsyn_bit hfin_bit
   case send_buf_bytes =>
     intro _

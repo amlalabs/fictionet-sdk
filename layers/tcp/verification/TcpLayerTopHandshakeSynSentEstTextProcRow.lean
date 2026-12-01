@@ -990,6 +990,8 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       have e_roomA : after.recv.edge.val - after.recv.next.val ≤
           ((bufLaw laws).view after.recv_buffer.storage).length - after.recv_buffer.len.val := by
         omega
+      have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
+      have hfr1 := finRoom_le_one row.send.fin
       exact ⟨by rw [hv_iss]; exact o_cyc, by omega, by omega, by omega, by omega, by omega,
         by omega, by omega, by rw [e_agreed]; exact o_ss, by rw [e_agreed]; exact o_rsA,
         by omega, by omega, hv_window, by omega, e_winA,

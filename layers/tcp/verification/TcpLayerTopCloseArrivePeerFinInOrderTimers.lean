@@ -71,7 +71,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -203,36 +203,41 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   have hypa : y.probe_answered = c5.probe_answered := by rw [hyT]
   -- The delayed-ACK timer and the unacknowledged count after the text (`fin_tail_ack`'s way):
   -- the FIN-free run's (`arrive_text_unack_open`, `arrive_text_arm_open`), or the text taken whole.
-  have hnk5 : ¬ TcpLayerArrive.KeptFin c5 := by
-    change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
-      c5.recv_cold.early_fin.val < c5.recv.edge.val)
-    rw [hrecv5, h5fin]; exact hnoKept
-  have hs0 : c0.state = c5.state := by
-    have hp := hpost0
-    dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hp
-    rw [hp.1]
-  have h0open : c0.state ≠ .Closed := by
-    rw [hs0]; rcases hst5_open with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  have hfF := TcpLayerTopCloseArriveFinTake.finFree_fin sg
   have hU5 : c5.timers.ack ≠ seq.FAR → 0 < c5.recv.unacknowledged.val := by
     rw [h5ack, hack2, hrecv5]; exact hmatch0.ack_timer_unacked hft hnss
-  have u0 := TcpLayerTopDataGeneralGoSameAck.arrive_text_unack_open
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    hst5_open hnk5 hfF hrun0 h0open
-  obtain ⟨-, -, -, t4, t5, -⟩ := TcpLayerTopDataGeneralGo.arrive_text_arm_open
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    hst5_open (Or.inl hnk5) hfF hU5 hrun0 h0open
   have hyD : (y.timers.ack = c.timers.ack ∨ 0 < y.recv.unacknowledged.val) ∧
       (y.timers.ack ≠ seq.FAR → 0 < y.recv.unacknowledged.val) ∧
       y.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 := by
-    rcases hyU with ⟨er, et⟩ | ⟨p0, p1⟩
-    · rw [er, et]
+    rcases hyU with ⟨hnk, er, et⟩ | ⟨eu, et⟩ | ⟨p0, p1⟩
+    · have hnk5 : ¬ TcpLayerArrive.KeptFin c5 := by
+        change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+          c5.recv_cold.early_fin.val < c5.recv.edge.val)
+        rw [hrecv5, h5fin]; exact hnk
+      have hs0 : c0.state = c5.state := by
+        have hp := hpost0 hnk
+        dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hp
+        rw [hp.1]
+      have h0open : c0.state ≠ .Closed := by
+        rw [hs0]; rcases hst5_open with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+      have hfF := TcpLayerTopCloseArriveFinTake.finFree_fin sg
+      have u0 := TcpLayerTopDataGeneralGoSameAck.arrive_text_unack_open
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        hst5_open hnk5 hfF (hrun0 hnk) h0open
+      obtain ⟨-, -, -, t4, t5, -⟩ := TcpLayerTopDataGeneralGo.arrive_text_arm_open
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        hst5_open (Or.inl hnk5) hfF hU5 (hrun0 hnk) h0open
+      rw [er, et]
       refine ⟨?_, t5, by rw [← hrecv5]; exact u0⟩
       rcases t4 with e | ⟨-, hne, -⟩
       · left; rw [e, h5ack, hack2]
       · right; exact t5 hne
+    · -- a bare FIN or old text: the count and timers of `c5`
+      rw [eu, et]
+      refine ⟨Or.inl (by rw [h5ack, hack2]), fun h => ?_, Nat.le_succ_of_le (Nat.le_refl _)⟩
+      have := hU5 h
+      rwa [hrecv5] at this
     · exact ⟨Or.inr p0, fun _ => p0, p1⟩
   have hylim : y.recv.next.val < seq.LIMIT.val := by
     have := hedge_lim; omega
@@ -648,7 +653,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = true)
@@ -741,47 +746,58 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
       · rw [e]; exact hst
       · exact Or.inr (Or.inr e)
       · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
-    obtain ⟨-, d3, d4, d5, d0, d6, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin', hcms5,
-      hrun6, -, -, -, -, hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+    have hne0 : TcpLayerArrive.KeptFin c → ¬ c.early.len = 0#usize := by
+      intro hk h0
+      obtain ⟨r, hr, -⟩ := hmatch0.kept_fin_backed hft (by
+        unfold keptPeerFin
+        rw [ite_eq_left ⟨hfresh, hk.1, hk.2⟩]
+        rfl)
+      rw [h0, TcpLayerTopDataRunsMem.boardOf_zero] at hr
+      cases hr
+    obtain ⟨-, d3, d4, d5, d0, d6, dx, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin', hcms5,
+      hrun6, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hkrows, hfinal⟩ :=
+      TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
         env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
-        hrst hsyn hack hfin (Or.inl hverd) hfresh hnoKept hbytes hgo hrun h2st' h2recv hcms2
+        hrst hsyn hack hfin (Or.inl hverd) hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2
+        htaken
     have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
     have hc'6 : c'.early = d6.early := by
       rcases hfinal with ⟨-, u, -, h⟩ | ⟨h, -⟩
       · rw [h]
       · rw [hin] at h; cases h
-    have hnk5 : ¬ TcpLayerArrive.KeptFin d5 := by
-      change ¬ (d5.recv.next.val ≤ d5.recv_cold.early_fin.val ∧
-        d5.recv_cold.early_fin.val < d5.recv.edge.val)
-      rw [h5recv, h5fin']; exact hnoKept
-    have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
-    have h32 : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by
-      apply Nat.pow_le_pow_right (by decide)
-      rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
-    have hskip : ∀ pos : U64, seq.lift_seq d5.recv.next sg.seq = ok pos →
-        d5.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
-      intro pos hpos
-      have hnext_lt : d5.recv.next.val < 2 ^ 62 := by
-        rw [h5recv]; have := env.next_lim; omega
-      obtain ⟨pos', hpos', hposv⟩ :=
-        TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec d5.recv.next sg.seq hnext_lt)
-      rw [hpos] at hpos'; obtain rfl := TcpLayerArrive.ok_inj hpos'
-      have : d5.recv.next.val ≤ pos.val + 2147483648 := by
-        rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist; split <;> omega
-      omega
-    obtain ⟨final, hrunF, -, -, -, -, -, hearlyLen, -⟩ :=
-      TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_frame_spec
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (bufLaw laws) (runsLaw laws) d5 sg bytes (by rw [h5st]; exact h2st')
-        (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.1)
-        (by rw [h5early, h5recv, h5buf]; exact hwf.2.2.2.2.2.2.2.1) (by rw [h5recv]; exact hle)
-        (by rw [h5recv]; exact env.next_lim) (by rw [h5recv]; exact hedge') hbytes hskip hnk5
-        (Nat.lt_of_le_of_lt hseg.text_le (by decide))
-    rw [hrun6] at hrunF
-    obtain rfl := TcpLayerArrive.ok_inj hrunF
-    rw [hc'6, hearlyLen, h5early]
+    by_cases hk : TcpLayerArrive.KeptFin c
+    · rw [hc'6, hkrows hk, h5early]
+    · have hnk5 : ¬ TcpLayerArrive.KeptFin d5 := by
+        change ¬ (d5.recv.next.val ≤ d5.recv_cold.early_fin.val ∧
+          d5.recv_cold.early_fin.val < d5.recv.edge.val)
+        rw [h5recv, h5fin']; exact hk
+      have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      have h32 : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by
+        apply Nat.pow_le_pow_right (by decide)
+        rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
+      have hskip : ∀ pos : U64, seq.lift_seq d5.recv.next sg.seq = ok pos →
+          d5.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
+        intro pos hpos
+        have hnext_lt : d5.recv.next.val < 2 ^ 62 := by
+          rw [h5recv]; have := env.next_lim; omega
+        obtain ⟨pos', hpos', hposv⟩ :=
+          TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec d5.recv.next sg.seq hnext_lt)
+        rw [hpos] at hpos'; obtain rfl := TcpLayerArrive.ok_inj hpos'
+        have : d5.recv.next.val ≤ pos.val + 2147483648 := by
+          rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist; split <;> omega
+        omega
+      obtain ⟨final, hrunF, -, -, -, -, -, hearlyLen, -⟩ :=
+        TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_frame_spec
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          (bufLaw laws) (runsLaw laws) d5 sg bytes (by rw [h5st]; exact h2st')
+          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.1)
+          (by rw [h5early, h5recv, h5buf]; exact hwf.2.2.2.2.2.2.2.1) (by rw [h5recv]; exact hle)
+          (by rw [h5recv]; exact env.next_lim) (by rw [h5recv]; exact hedge') hbytes hskip hnk5
+          (Nat.lt_of_le_of_lt hseg.text_le (by decide))
+      rw [hrun6] at hrunF
+      obtain rfl := TcpLayerArrive.ok_inj hrunF
+      rw [hc'6, hearlyLen, h5early]
   · have h1 : c'.outstanding_since = c6.outstanding_since := by rw [hc'eq]
     have hy : y.outstanding_since = c5.outstanding_since := by rw [hyT]
     have h2 : c5.outstanding_since = c2.outstanding_since := by rw [hc5shape]
@@ -804,7 +820,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = true)
