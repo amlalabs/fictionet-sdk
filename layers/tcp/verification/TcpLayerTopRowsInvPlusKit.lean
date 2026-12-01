@@ -412,7 +412,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
           (by unfold ourSyns; rw [htx]) hrx
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
-  · exact sack.of_quiet (fun four => state ▸ four) agreed log quiet send (by first | rfl | simp_all) (by first | rfl | simp_all) (by first | rfl | simp_all) (by first | rfl | simp_all) (by first | rfl | simp_all)
+  · exact sack.of_quiet (fun four => state ▸ four) agreed log quiet send sackedEq resendEq
+      (by rw [congestion]) rxtEq (by rw [congestion])
 
 theorem rowRecords_of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -468,6 +469,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
       exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
     (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
+    (sackedEq : row'.sacked = row.sacked := by rfl)
+    (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rfl)
     (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
     (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
     (sentEq : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := by rfl)
