@@ -12,8 +12,10 @@ import TcpLayerTopDataArriveOtherGoFw1IssQuiet
 A segment carrying a FIN whose run does not take it (RFC 9293 section 3.10.7.4, eighth check: the
 FIN is processed only once the text before it is in): the FIN lies at or past the receive edge
 (case (B)), is held beyond RCV.NXT with its run or dropped with it (case (C)), or comes on a zero
-window (the allowance of the first check). The row keeps no FIN before the arrival and has not
-taken one after it (`PeerFinUntakenCase`). Such an arrival is processed as the same segment
+window (the allowance of the first check); or, on a row keeping a FIN (`KeptFin`), the segment has
+no text at RCV.NXT and its FIN is ignored (at or past the kept FIN, at or below RCV.NXT, or past
+every held run) or cuts the held runs below the kept FIN (native `hold_fin`). The row has not
+taken a FIN after the arrival (`PeerFinUntakenCase`). Such an arrival is processed as the same segment
 without its FIN would be, but for the FIN's own trace in the receive queue
 (`keptPeerFin`), which the `other_go` producers carry (`FinUntaken`). So the step is the
 `other_go` slice of its state and ACK class:
@@ -167,9 +169,22 @@ theorem peerFinUntakenStep_holds : PeerFinUntakenStep := by
     | CloseWait => exact (hcw ⟨hs, hrec.2.1.recv_fin_state.1 hs⟩).elim
     | _ => exact absurd hst (by rw [hs]; simp [IsOpenDataState])
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hst
-  -- no FIN kept: any text has `TailGeometry`
-  have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
-    Or.inl hunt.2
+  -- no FIN kept, or a kept one and no text at RCV.NXT: `TailGeometry` (no retained FIN, or
+  -- `KeptFinEmpty`, or `KeptFinOffNext`)
+  have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg := by
+    by_cases hk : TcpLayerArrive.KeptFin c
+    · obtain ⟨hseg, -, -, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+      have hno : TcpLayerTopDataGeneralGoTakesText.NoTextAtNext c arv.segment :=
+        hunt.2.resolve_left (fun h => h hk)
+      unfold TcpLayerTopDataGeneralGoTakesText.NoTextAtNext at hno
+      rw [hseg.seq_toNat, ← hseg.text] at hno
+      by_cases ht : sg.text.val = 0
+      · exact Or.inr (Or.inr (Or.inl ⟨hk, fun h => by change 0 < sg.text.val at h; omega⟩))
+      · refine Or.inr (Or.inr (Or.inr ⟨hk, Nat.pos_of_ne_zero ht, ?_⟩))
+        rcases hno with h | h
+        · exact absurd h ht
+        · exact h
+    · exact Or.inl hk
   -- the verdict: accepted or the zero-window allowance
   have hverdCase : (rxVerd c arv.segment = .accept ∧
         TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨

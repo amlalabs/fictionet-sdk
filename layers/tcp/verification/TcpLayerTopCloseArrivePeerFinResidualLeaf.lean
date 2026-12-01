@@ -1038,15 +1038,15 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow
       hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin
-      hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hunt hkj hclk howed hstart hlen hkey
+      hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hunt hkj hkept hclk howed hstart hlen hkey
       hturn hrepo hadvo hdm hda hcnt hother hat
     have hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := fun h => by
       rw [hrr] at h; cases h
     obtain ⟨ce, hce, hce_back, hok⟩ :=
       leaf.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
         hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin
-        hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hunt hkj hclk howed hstart hlen hkey
-        hturn hrepo hadvo hdm hda hcnt hother hat
+        hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hunt hkj hkept hclk howed hstart hlen
+        hkey hturn hrepo hadvo hdm hda hcnt hother hat
     -- The row has not taken the peer's FIN and takes text: ESTABLISHED (`est_recv_fin`),
     -- FIN-WAIT-1 (`RowReads.recv_fin_state`), FIN-WAIT-2 (`TcpLayerTopDataGeneralGoTakesText.finWait2_recv_fin`);
     -- CLOSE-WAIT has taken it (`RowReads.recv_fin_state`), which `hcw` excludes.
