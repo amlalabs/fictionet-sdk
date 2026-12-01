@@ -5,6 +5,7 @@ import TcpLayerTopCloseArrivePeerFinResidualEcn
 import TcpLayerTopCloseArrivePeerFinResidualNonAdv
 import TcpLayerTopCloseArrivePeerFinResidualLeafFields
 import TcpLayerTopDataGeneralGoSameAckFieldsSlice
+import TcpLayerTopStreamClosedClose
 
 /-! # The ACK classes of a CLOSE-WAIT, CLOSING or LAST-ACK row past the ACK check (`TcpLayerTopCloseArriveClosingGoClasses`)
 
@@ -474,6 +475,101 @@ theorem close_go_retransmit_armed (H : CTX) : RetxArmed c' s'.clock := by
   · exact close_go_retransmit_armed_cw H hcw
   · exact close_go_retransmit_armed_closing H hcl
 
+/-! ### The congestion closures of the reaction (`stream_closed`) -/
+
+/-- A processed arrival with no ECN-Echo cut closes its own closures (`rxClosed_noCut`). -/
+theorem sc_rx_noCut (H : CTX) (hiu : c.send.iss.val < c.send.una.val) (hncut : ¬ eceCut c sg)
+    (sfx : List (Entry Msg)) :
+    TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log) (Entry.received X m :: sfx) 0
+      (Entry.received X m) := by
+  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
+    (by rw [← H.bts_eq]; exact H.recv) H.rep
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
+  exact TcpLayerTopStreamClosedRx.rxClosed_noCut H.match0 hft
+    (TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu) rfl rfl
+    rfl hseg hiu hncut rfl sfx
+
+/-- A burst with no congestion record and no window cut is quiet. -/
+theorem burst_quiet (t : Nat) (r : Option Nat) :
+    ∀ e ∈ (burstEs t r none none false : List (Entry Msg)), TcpLayerTopStreamClosed.QuietEntry e := by
+  intro e he
+  cases r <;> simp [burstEs, TcpLayerTopDataProcBurst.optEntry] at he
+  subst he; trivial
+
+/-- The head of a burst (its RTT sample) is quiet, sends nothing, and is no congestion record
+and no idle restart. -/
+theorem head_facts (t : Nat) (r : Option Nat) :
+    ∀ e ∈ (TcpLayerTopDataGeneralGoAdvCong.headEs t r none : List (Entry Msg)),
+      TcpLayerTopStreamClosed.QuietEntry e ∧ (∀ y, e.event? ≠ some (.sent y)) ∧
+        ((∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c)) := by
+  intro e he
+  cases r <;> simp [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] at he
+  subst he
+  exact ⟨trivial, by simp [Entry.event?], by simp, by simp⟩
+
+/-- A burst with a congestion record, split at the record. -/
+theorem burst_cong_split (t : Nat) (r : Option Nat) (cv : CongestionVars) (emit : Bool) :
+    (burstEs t r none (some cv) emit : List (Entry Msg)) =
+      TcpLayerTopDataGeneralGoAdvCong.headEs t r none ++
+        Entry.congestion t cv :: TcpLayerTopDataProcBurst.optCwnd emit t := by
+  simp [burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry]
+
+/-- `.cwndReduced` entries are quiet. -/
+theorem optCwnd_quiet (b : Bool) (t : Nat) :
+    ∀ e ∈ (TcpLayerTopDataProcBurst.optCwnd b t : List (Entry Msg)),
+      TcpLayerTopStreamClosed.QuietEntry e := by
+  intro e he
+  cases b <;> simp [TcpLayerTopDataProcBurst.optCwnd] at he
+  subst he; trivial
+
+/-- **The reaction of an advancing ACK with a congestion record** closes every entry when the
+record is followed by `.cwndReduced` (`emit`), does not lower cwnd (`hle`), or is the deflation
+at the end of fast recovery (`hdef`). -/
+theorem adv_es_closed (H : CTX) (cv : CongestionVars) (emit : Bool)
+    (hcv : emit = true ∨ (∀ pc, congestionNow (entries inc.log) = some pc → pc.cwnd ≤ cv.cwnd) ∨
+      isRecoveryDeflation inc.agreed (entries inc.log ++ Entry.received X m ::
+        TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none) = true) :
+    ∀ j e, (burstEs (X).t (rttOf c sg.stamps ack tv) none (some cv) emit ++ [])[j]? = some e →
+      TcpLayerTopStreamClosed.QuietEntry e ∨
+        TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
+          (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none (some cv) emit ++ []))
+          (j + 1) e := by
+  rw [List.append_nil, burst_cong_split]
+  have hh := head_facts (X).t (rttOf c sg.stamps ack tv)
+  refine TcpLayerTopStreamClosedClose.esClosed_one (fun e he => (hh e he).1)
+    (optCwnd_quiet emit _) ?_
+  rcases hcv with rfl | hle | hd
+  · exact Or.inl ⟨0, (X).t, by simp [TcpLayerTopDataProcBurst.optCwnd]⟩
+  · refine Or.inr (Or.inl fun pc hpc => hle pc ?_)
+    rwa [TcpLayerTopStreamClosedClose.congestionNow_rx_pre (fun e he => (hh e he).2.2)] at hpc
+  · exact Or.inr (Or.inr (Or.inl hd))
+
+/-- **The reaction of an ACK of nothing new with no congestion record of its own** closes every
+entry. -/
+theorem quiet_es_closed (t : Nat) (r : Option Nat) :
+    ∀ j e, (burstEs t r none none false ++ ([] : List (Entry Msg)))[j]? = some e →
+      TcpLayerTopStreamClosed.QuietEntry e ∨
+        TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
+          (Entry.received X m :: (burstEs t r none none false ++ [])) (j + 1) e := by
+  rw [List.append_nil]
+  exact TcpLayerTopStreamClosedClose.esClosed_quiet (burst_quiet t r)
+
+/-- **The quiet reaction of an ECN-Echo cut** (`quietReaction … true`): its record is followed by
+`.cwndReduced`. -/
+theorem quietCut_es_closed (t : Nat) (r : Option Nat) (t' : Nat) :
+    ∀ j e, (burstEs t r none none false ++
+        TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t' true)[j]? = some e →
+      TcpLayerTopStreamClosed.QuietEntry e ∨
+        TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
+          (Entry.received X m :: (burstEs t r none none false ++
+            TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t' true)) (j + 1) e := by
+  unfold TcpLayerTopDataGeneralGoSameAckCong.quietReaction
+  split
+  · rw [List.append_nil]
+    exact TcpLayerTopStreamClosedClose.esClosed_quiet (burst_quiet t r)
+  · exact TcpLayerTopStreamClosedClose.esClosed_one (burst_quiet t r) (optCwnd_quiet true t')
+      (Or.inl ⟨0, t', by simp [TcpLayerTopDataProcBurst.optCwnd]⟩)
+
 /-- **The assembly of `Out` for a class whose reactions after the receive's own are `rr`**
 (ISS < SND.UNA; `rr = []` for classes A, E and F, the loss reaction at a third duplicate ACK,
 `hthird`, which classes A, E and F discharge by `close_go_third_fast`): `ProcRowOk` of the
@@ -512,7 +608,13 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr) →
       Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
-      (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr)) :
+      (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr))
+    (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
+      (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr)) 0 (Entry.received X m))
+    (hscEs : ∀ j e, (burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr)[j]? = some e →
+      TcpLayerTopStreamClosed.QuietEntry e ∨
+        TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
+          (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none optCong emit ++ rr)) (j + 1) e) :
     OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hRows := H.rows
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [H.cs_nm]; simp
@@ -680,7 +782,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       unfold established
       rw [H.env.peer_syn, (H.match0.snd_sync hft (hiu.trans_le H.env.una_le_max)).2.2.2.1,
         decide_eq_true hiu]
-      rfl))
+      rfl)) hscRx hscEs
 
 /-! ### Class A: an advancing ACK outside fast recovery, no SACK entry, no ECN-Echo cut -/
 
@@ -928,13 +1030,95 @@ theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack)
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false []) :=
   adv_ecn H hA.1 hA.2.2.2.2 (fun h0 => hA.2.2.1 h0.1) hA.2.2.2.1 hrto
 
+/-- An advancing ACK outside fast recovery that neither enters it nor cuts on ECN-Echo does not
+lower cwnd (`TcpLayerTopStreamClosedRx.adv_noCut_cwnd_ge`). -/
+theorem adv_noCut_le (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+    (hadv : c.send.una.val < ack.val) (hnf : c.congestion.recovery ≠ .Fast)
+    (hnf2 : c2.congestion.recovery ≠ .Fast) (hncut : ¬ eceCut c sg) :
+    ∀ pc, congestionNow (entries inc.log) = some pc → pc.cwnd ≤ (congOf c').cwnd := by
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
+  have hnsr : c.state ≠ .SynReceived := by
+    rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hne : c.state ≠ .TimeWait := by
+    rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  obtain ⟨⟨pc0, hpc0, hpcw, -, -⟩, -⟩ := H.match0.cong_sync hft hestL
+  obtain ⟨hkeep, -, hhi, -⟩ := adv_tail H hiu hadv
+  intro pc hpc
+  rw [hpc0] at hpc
+  cases hpc
+  rw [hpcw]
+  show c.congestion.cwnd.val ≤ c'.congestion.cwnd.val
+  rw [hkeep]
+  exact TcpLayerTopStreamClosedRx.adv_noCut_cwnd_ge (runsLaw laws) H.env.sacked
+    (Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim) H.env.cong hnsr hne H.env.next_lim
+    H.env.send_shift H.go H.lift hadv hhi hnf hnf2 H.env.cold hncut
+    (H.recs.2.1.cwnd_le_largest hft).1
+
+/-- The congestion record of an advancing ACK in fast recovery is the recovery's deflation
+(`TcpLayerTopStreamClosedRx.deflation_of_recovery`). -/
+theorem adv_deflation (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+    (hf : c.congestion.recovery = .Fast) (hadv : c.send.una.val < ack.val) :
+    isRecoveryDeflation inc.agreed (entries inc.log ++ Entry.received X m ::
+      TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none) = true := by
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
+  obtain ⟨-, -, -, -, -, hfast, -⟩ := H.match0.cong_sync hft hestL
+  obtain ⟨-, huna', hhi, -⟩ := adv_tail H hiu hadv
+  have hnew : acksNew inc.agreed inc.proto X = true := by
+    unfold acksNew
+    rw [H.env.snd_una, huna', ← TcpProtoSpec.SerialEquivalence.lt32_eq]
+    simp only [TcpProtoSpec.Before.lt32,
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv)
+        (by have := H.env.flight_le; omega),
+      Bool.and_eq_true, decide_eq_true_eq]
+    have := H.env.flight_le
+    constructor <;> omega
+  exact TcpLayerTopStreamClosedRx.deflation_of_recovery
+    (TcpLayerTopStreamClosedRx.headEs_noCong _ _ _) hnew (hfast.mp hf)
+
+open TcpLayerTopDataGeneralGoReact (lossSuffix) in
+/-- **The loss reaction after an ACK of nothing new** (`lossSuffix`) closes every entry: its
+congestion record is followed by `.cwndReduced` with ECN on, and with ECN off no ECT was sent. -/
+theorem loss_es_closed (H : CTX) (t : Nat) (r : Option Nat) :
+    ∀ j e, (burstEs t r none none false ++ lossSuffix c c2 t (ecnOn c))[j]? = some e →
+      TcpLayerTopStreamClosed.QuietEntry e ∨
+        TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log)
+          (Entry.received X m :: (burstEs t r none none false ++ lossSuffix c c2 t (ecnOn c)))
+          (j + 1) e := by
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hsplit : (burstEs t r none none false ++ lossSuffix c c2 t (ecnOn c) : List (Entry Msg)) =
+      (TcpLayerTopDataProcBurst.optEntry r (Entry.rtt t) ++
+        [Entry.lossDetected t (UInt32.ofNat c.send.una.val)]) ++
+      Entry.congestion t ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val,
+        c2.congestion.mss.val⟩ :: TcpLayerTopDataProcBurst.optCwnd (ecnOn c) t := by
+    simp [burstEs, lossSuffix, TcpLayerTopDataProcBurst.optEntry]
+  rw [hsplit]
+  have hpre : ∀ e ∈ (TcpLayerTopDataProcBurst.optEntry r (Entry.rtt t) ++
+      [Entry.lossDetected t (UInt32.ofNat c.send.una.val)] : List (Entry Msg)),
+      TcpLayerTopStreamClosed.QuietEntry e ∧ (∀ y, e.event? ≠ some (.sent y)) := by
+    intro e he
+    cases r <;> simp [TcpLayerTopDataProcBurst.optEntry] at he <;>
+      (try rcases he with rfl | rfl) <;>
+      exact ⟨trivial, by simp [Entry.event?]⟩
+  refine TcpLayerTopStreamClosedClose.esClosed_one (fun e he => (hpre e he).1)
+    (optCwnd_quiet _ _) ?_
+  cases hr : ecnOn c
+  · refine Or.inr (Or.inr (Or.inr ?_))
+    rw [TcpLayerTopStreamClosedClose.ectEver_rx_pre (fun e he => (hpre e he).2)]
+    exact TcpLayerTopStreamClosedRx.ectEver_false_of_off H.match0 hft
+      (TcpLayerTopStreamClosedRx.off_of_ecnOn_false rfl hr)
+  · exact Or.inl ⟨0, t, by simp [TcpLayerTopDataProcBurst.optCwnd]⟩
+
 theorem classA_out (H : CTX) (hA : ClassA c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hA.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _) (no_third H hA.1 hA.2.2.1 _ _) (classA_reaction H hA) (classA_cong H hA)
-    (classA_ecn H hA)⟩
+    (classA_ecn H hA) (sc_rx_noCut H hA.1 hA.2.2.2.1 _)
+    (adv_es_closed H _ false (Or.inr (Or.inl
+      (adv_noCut_le H hA.1 hA.2.2.2.2 hA.2.1 hA.2.2.1 hA.2.2.2.1))))⟩
 
 /-! ### An ACK of nothing new (classes E and F) -/
 
@@ -1476,7 +1660,7 @@ theorem classE_out (H : CTX) (hE : ClassE c c2 sg ack) (hretx : RetxArmed c' s'.
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _) (no_third H hE.1 hE.2.2.1 _ _) (classE_reaction H hE) (classE_cong H hE)
-    (fun _ => classE_ecn H hE)⟩
+    (fun _ => classE_ecn H hE) (sc_rx_noCut H hE.1 hE.2.2.2.1 _) (quiet_es_closed _ _)⟩
 
 /-! ### Class F: SEG.ACK < SND.UNA, no SACK entry, no ECN-Echo cut -/
 
@@ -1506,7 +1690,7 @@ theorem classF_out (H : CTX) (hF : ClassF c c2 sg ack) (hretx : RetxArmed c' s'.
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
       inc.start.isReopened _) (no_third H hF.1 hF.2.2.1 _ _) (classF_reaction H hF) (classF_cong H hF)
-    (fun _ => classF_ecn H hF)⟩
+    (fun _ => classF_ecn H hF) (sc_rx_noCut H hF.1 hF.2.2.2.1 _) (quiet_es_closed _ _)⟩
 
 
 /-! ### Class B: in fast recovery -/
@@ -1590,7 +1774,8 @@ theorem classB_adv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val) (hretx 
       obtain rfl := TcpLayerArrive.ok_inj hl0
       exact absurd hadv hn)
     (classB_adv_reaction H hiu hf hadv hno_ent) (classB_adv_cong H hiu hf hadv hno_ent)
-    (adv_ecn H hiu hadv hno_ent hncut)⟩
+    (adv_ecn H hiu hadv hno_ent hncut) (sc_rx_noCut H hiu hncut _)
+    (adv_es_closed H _ false (Or.inr (Or.inr (adv_deflation H hiu hf hadv))))⟩
 
 /-! ### Class E3: an ACK of nothing new entering fast recovery -/
 
@@ -2213,7 +2398,12 @@ theorem classE3_third_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
       cases ecnOn c <;> exact Nat.le_refl _⟩))
     (classE3_third_step H hE3 hT) (fun _ _ _ _ => ⟨none, ecnOn c, rfl⟩)
     (nonadv_reaction H hE3.1 (Nat.le_of_eq (congrArg UScalar.val hT.1))) (classE3_third_cong H hE3 hT)
-    (fun _ => classE3_third_ecn H hE3 hT)⟩
+    (fun _ => classE3_third_ecn H hE3 hT)
+    (by
+      by_cases hcut : eceCut c sg
+      · exact sorry
+      · exact sc_rx_noCut H hE3.1 hcut _)
+    (loss_es_closed H _ _)⟩
 
 open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 /-- **The loss reaction of a SACK entry on an ACK of nothing new meets the endpoint rules**
@@ -2384,7 +2574,12 @@ theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c 
       cases ecnOn c <;> exact Nat.le_refl _⟩))
     (classE3_sack_step H hE3 hT hsack) (fun _ _ _ _ => ⟨none, ecnOn c, rfl⟩)
     (nonadv_reaction H hE3.1 (Nat.le_of_eq (congrArg UScalar.val (classE3_ack_una H hE3))))
-    (classE3_sack_cong H hE3 hT) (fun _ => classE3_sack_ecn H hE3 hT)⟩
+    (classE3_sack_cong H hE3 hT) (fun _ => classE3_sack_ecn H hE3 hT)
+    (by
+      by_cases hcut : eceCut c sg
+      · exact sorry
+      · exact sc_rx_noCut H hE3.1 hcut _)
+    (loss_es_closed H _ _)⟩
 
 #print axioms classE3_sack_out
 

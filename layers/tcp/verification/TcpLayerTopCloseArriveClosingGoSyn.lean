@@ -175,7 +175,12 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (issued : c.send.iss.val < c.send.una.val ∨
       (c'.state ≠ .TimeWait → c'.cc.cubic.epoch_active = false))
     (single : c'.cc.cubic.epoch_active = true → (es.filter Entry.isCongestion).length ≤ 1)
-    (saved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821) :
+    (saved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
+    (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
+      (Entry.received x m :: es) 0 (Entry.received x m))
+    (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
+      TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
+        (j + 1) e) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
@@ -238,7 +243,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       rto_sync := rest.rto_sync
       retrans_timer_ge_lastSend := rest.retrans_timer_ge_lastSend
       last_send_rto := rest.last_send_rto
-      karn_sync := rest.karn_sync } hecn_hold_clock cubic
+      karn_sync := rest.karn_sync } hecn_hold_clock cubic hscRx hscEs
 
 #print axioms close_go_procRowOk_reads
 

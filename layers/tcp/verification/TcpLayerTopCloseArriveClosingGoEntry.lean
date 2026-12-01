@@ -583,7 +583,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       rw [H.lift] at hl0
       obtain rfl := TcpLayerArrive.ok_inj hl0
       exact absurd hadv hn)
-    (entry_reaction H hiu hadv hent) hcong (entry_ecn H hiu hadv hent)⟩
+    (entry_reaction H hiu hadv hent) hcong (entry_ecn H hiu hadv hent) sorry sorry⟩
 
 #print axioms entry_out
 
