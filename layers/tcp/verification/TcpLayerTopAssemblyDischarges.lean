@@ -37,6 +37,7 @@ import TcpLayerTopDataArriveOtherGoFinWait
 import TcpLayerTopDataArriveOtherGoEceCut
 import TcpLayerTopDataArriveOtherGoEntry
 import TcpLayerTopCloseArrivePeerFinUntaken
+import TcpLayerTopCloseArrivePeerFinKeptJoinStep
 import TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
 import TcpLayerTopDataArriveOtherGoKeptFinWait2
 import TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
@@ -1298,6 +1299,7 @@ theorem closeInputs_plus_of_duePlus
       peer_fin := fun i row sel hopen => by
         exact peerFin_arrival_plus_of_residuals hprep (peerFinGoInputsResidual_of_leaf peerFinLeaf)
           TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
+          TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds
           (by
             intro _ _ h' _ _ _ _ input selected openRow defDue _ _
             obtain ⟨cs, reads, rowsPlus, nb, due⟩ := input.witness
@@ -1769,7 +1771,8 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds
         TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds)
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf
-        TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds)
+        TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
+          TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
       heldExpiry hTickDefPlus)
     hp4Hz
 

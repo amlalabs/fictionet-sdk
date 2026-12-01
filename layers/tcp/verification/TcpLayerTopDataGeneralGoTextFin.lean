@@ -1313,18 +1313,6 @@ private theorem sub_le_text {kf n pos t : Nat} (h1 : kf < pos + t) (h2 : pos ≤
     kf - n ≤ t - (n - pos) := by
   omega
 
-private theorem apart_mem_lt : ∀ {b : Board} {r : Nat × Nat}, Apart b → r ∈ b → r.1 < r.2
-  | [], _, _, hm => by cases hm
-  | [s], r, ha, hm => by
-    rw [List.mem_singleton] at hm
-    subst hm
-    exact ha
-  | s :: t :: rest, r, ha, hm => by
-    have ha' : s.1 < s.2 ∧ s.2 < t.1 ∧ Apart (t :: rest) := ha
-    rcases List.mem_cons.mp hm with rfl | hm'
-    · exact ha'.1
-    · exact apart_mem_lt ha'.2.2 hm'
-
 /-- The FIN step and limit check on a row that has taken the peer's FIN and
 holds no run: the FIN stays taken and no run is held. -/
 theorem kept_tail_done (lwE : PoolProofs.Lawful eR eM) (X c' : conn.Conn B E) (sg : arrive.Seg)
@@ -1834,7 +1822,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             (by rw [hXs]; exact hst1) (by rw [hXf, hf1, hfin0]) (by rw [hXn, hXe]; omega)
             (by rw [hXe, he1v]; exact hedge) htail)
         · have hpast : c1.recv_cold.early_fin.val < pos.val + sg.text.val := by omega
-          rw [hsplit.2 hpast] at htake
+          rw [(hsplit.2 hpast).1] at htake
           have hroomE : min c1.recv.edge.val (c1.recv.next.val +
               ((lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val)) =
               c1.recv.edge.val := by rw [hb1, hn1, he1]; omega

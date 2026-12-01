@@ -2451,9 +2451,10 @@ theorem peerFinKeptPlus_of_goPlus
 zero `challengeCountOk`, zero `unaIssCrossingOffers`, zero full `PeerFinGoInputs`. -/
 theorem peerFinKeptPlus_of_inputsResidual
     (res : PeerFinGoInputsResidual)
-    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep) :
+    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
+    (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep) :
     PeerFinKeptPlusArm mem laws config key :=
-  peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken)
+  peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin)
 
 /-- **Full due peer-`<FIN>` arrival over `TcpTopInvPlus`:**
 ticks the selected open-data row via `peerFin_due_tick_plus` (preserving `TcpTopInvPlus` and
@@ -2516,6 +2517,7 @@ theorem peerFin_arrival_plus_of_residuals
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (finRes : PeerFinGoInputsResidual)
     (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
+    (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep)
     (deferredControl : PeerFinDeferredControl mem laws config key)
     (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key s l h)
@@ -2526,9 +2528,9 @@ theorem peerFin_arrival_plus_of_residuals
       TickDeferredPlusReceipt laws config key) :
     ArriveObl mem laws config key s l h now b :=
   peerFin_arrival_plus now b relPlus selected openRow
-    (peerFinGoPlusStep_of_inputsResidual finRes untaken)
+    (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
     (fun hdue =>
-      peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken)
+      peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken keptJoin)
         b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred)
 
 end PeerFinDuePlus
