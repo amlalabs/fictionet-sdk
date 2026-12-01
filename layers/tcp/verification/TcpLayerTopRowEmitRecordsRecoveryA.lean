@@ -614,7 +614,9 @@ theorem emit_newreno_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
           (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = some e →
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
           (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val) := by
@@ -691,6 +693,7 @@ theorem emit_newreno_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
       rfl
     · rw [hrv, hu]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
     · rw [hrv, hmax']; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
+  · intro hf; rw [hcong] at hf; exact hf
   · rfl
   · rw [hent]
   · intro e he; cases he

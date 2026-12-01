@@ -265,7 +265,9 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   ends : row1.ends = row.ends
   bound : row1.bound = row.bound
   reset : row1.reset = row.reset
-  congestion : row1.congestion = row.congestion
+  /-- A held expiry is a retransmission timeout: `recover` := SND.UNA (RFC 6582 section 3.2
+  step 4). -/
+  congestion : row1.congestion = { row.congestion with recover := row.send.una }
   cc : row1.cc = row.cc
   agreed : row1.agreed = row.agreed
   send_cold : row1.send_cold = { row.send_cold with

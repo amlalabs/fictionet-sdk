@@ -3293,7 +3293,9 @@ theorem ack_syncs (hcong : c'.congestion = c2.congestion)
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (c2.congestion.recover.val + 1) ∧
         c2.send.una.val ≤ c2.congestion.recover.val + 1 ∧
-        c2.congestion.recover.val + 1 ≤ c2.send.max.val) ∧
+        (c2.congestion.recover.val + 1 ≤ c2.send.max.val ∨
+          (c2.send.una.val = c2.send.max.val ∧ c2.congestion.recover.val = c2.send.una.val ∧
+            c2.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         c2.congestion.recover.val + 1 < c2.send.una.val)) ∧
     (HasFourTuple c2.state → established inc'.agreed inc'.proto = true →
