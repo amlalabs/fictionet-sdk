@@ -83,11 +83,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A segment arrived for the row at `now`.
     #[inline]
     pub const fn heard(&mut self, now: u64) {
+        // The arrival answers every keep-alive sent before it, whether or
+        // not the idle state is kept now: only this clears the count, so a
+        // keep-alive after keep-alives come back on still waits the RTO
+        // after the last unanswered one (`arm_idle`).
+        self.incarnation.probes_unanswered = 0;
         if !self.idle_on() {
             return;
         }
         self.incarnation.last_heard = now;
-        self.incarnation.probes_unanswered = 0;
         self.incarnation.keep_alive_owed = KeepAlive::No;
         self.incarnation.keep_alive_from = now;
         self.arm_idle();
@@ -179,7 +183,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let now = self.now;
         self.incarnation.last_heard = now;
         self.incarnation.keep_alive_from = now;
-        self.incarnation.probes_unanswered = 0;
         self.incarnation.keep_alive_owed = KeepAlive::No;
         self.incarnation.outstanding_since =
             if self.incarnation.send.max > self.incarnation.send.una {
@@ -198,9 +201,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let was_off = self.settings.keep_alive_ms == FAR;
         if was_off {
             self.incarnation.keep_alive_from = self.now;
-        }
-        if was_off || interval_ms == FAR {
-            self.incarnation.probes_unanswered = 0;
         }
         self.settings.keep_alive_ms = clamp_idle_ms(interval_ms);
         self.incarnation.keep_alive_owed = KeepAlive::No;
