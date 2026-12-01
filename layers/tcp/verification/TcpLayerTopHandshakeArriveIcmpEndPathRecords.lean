@@ -477,10 +477,25 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
-    exact TcpLayerTopRowSack.RowSackCong.of_quiet hsack0
-      (by rw [ha_shape]; exact id) hag' hent' (fun e he => by first | simp_all [TcpLayerTopRowRecovery.Quiet, Entry.event?] | (obtain rfl := List.mem_singleton.mp he; refine ⟨Or.inl rfl, nofun, nofun, nofun⟩))
-      (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-      (by rw [ha_shape])
+    exact TcpLayerTopRowSack.RowSackCong.of_append hsack0
+      (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' hent'
+      (fun x hx _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
+      (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
+      (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])) (by rw [ha_shape])
+      (TcpLayerTopRowSack.FirstOwed.frame_cut hsack0.first_owed (by rw [ha_shape]; exact id)
+        (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]; exact id) (fun _ => by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]; exact hcmle) (by rw [ha_shape]; exact hcpos)
+        hag' hent'
+        (fun e he => by
+          obtain rfl := List.mem_singleton.mp he
+          exact ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ h => by cases h),
+            (fun _ _ h => by cases h)⟩)
+        (by
+          rw [show proj (entries inc.log ++ [Entry.wire (Event.pathMtuReduced t n)]) =
+              proj (entries inc.log) ++ [Event.pathMtuReduced t n] by
+            unfold proj; simp [List.filterMap_append, Entry.event?]]
+          rw [TcpProtoSpec.Progress.sndState_quiet ⟨rfl, rfl⟩ _ _]))
 
 /-- A path-MTU cut that lowers the congestion MSS leaves it positive: the lowered
 value is the path room less the headers (`pmtu_cmss_pos`), and the written row
