@@ -1803,6 +1803,7 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
           · cases h'
           · cases h'; exact htx_rst)
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      fast_gate := sorry
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent12, dupAcks_snoc_sent,
           dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu_rx]

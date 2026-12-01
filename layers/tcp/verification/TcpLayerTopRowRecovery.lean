@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopTimersTickRtoRmiQuiet
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeSynRecvRstObsEnd
+import TcpLayerTopRowRecoveryFastGate
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -353,7 +354,8 @@ theorem DupIdle.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
 * `una_since_far`: `UnaSinceFar`.
 * `flight_cover`: `FlightCover`.
 * `resent_sync`: `ResentSync`.
-* `dup_idle`: `DupIdle`. -/
+* `dup_idle`: `DupIdle`.
+* `fast_gate`: `FastGate`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -398,6 +400,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   flight_cover : FlightCover row inc
   resent_sync : ResentSync row inc
   dup_idle : DupIdle row inc
+  fast_gate : FastGate row inc
 
 /-! ## `flight_cover` producers -/
 
@@ -666,6 +669,21 @@ theorem lossEpisode_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry M
   | timerExpired t => exact absurd rfl (ht t)
   | lossDetected t y => exact absurd rfl (hl t y)
   | _ => rfl
+
+/-- A quiet entry keeps the opening of the active loss episode. -/
+theorem lossEpisodeStart_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : lossEpisodeStart a (tr ++ [e]) = lossEpisodeStart a tr := by
+  have hl := lossEpisode_snoc_quiet a tr e q
+  unfold lossEpisodeStart
+  rw [hl, TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
+  have : List.filter (fun pe : List (Entry Msg) × Entry Msg => match pe.2 with
+      | .lossDetected _ _ => (lossEpisode a pe.1).1.isNone
+      | _ => false) [(tr, e)] = [] := by
+    obtain ⟨_, _, _, hd⟩ := q
+    cases e with
+    | lossDetected t y => exact absurd rfl (hd t y)
+    | _ => rfl
+  rw [this, List.append_nil]
 
 theorem dupAcks_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
     (q : Quiet e) : dupAcks a (tr ++ [e]) = dupAcks a tr := by

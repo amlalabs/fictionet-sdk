@@ -4087,6 +4087,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
+      fast_gate := sorry
       dup_idle := fun hf hu => by
         rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
         simp only [Bool.false_eq_true, ↓reduceIte]

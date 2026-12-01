@@ -618,6 +618,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         · rw [hhf1, savedRec.no_handoff] at held; cases held
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
         (Nat.le_of_eq (by rw [hsend1, hunaMax]))
+      fast_gate := sorry
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hdup_eq]; exact savedRec.dup_zero)
       resent_sync :=
         have hend1 : row1.send_cold.timer_resent_end = sv.send_cold.timer_resent_end := by

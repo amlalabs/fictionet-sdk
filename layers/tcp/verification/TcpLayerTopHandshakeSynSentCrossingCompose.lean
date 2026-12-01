@@ -2113,6 +2113,7 @@ theorem selected_crossing_recovery {B E : Type}
         (by
           show after.incarnation.send.iss.val ≤ after.incarnation.send.una.val
           rw [una, issAfter]; exact Nat.le_of_eq (congrArg UScalar.val unaIss).symm)
+      fast_gate := sorry
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_flight (by
         intro e
         have v : after.incarnation.send.una.val = after.incarnation.send.max.val :=

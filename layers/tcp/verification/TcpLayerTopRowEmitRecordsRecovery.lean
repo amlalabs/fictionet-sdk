@@ -43,6 +43,7 @@ theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
   una_since_far := emit_una_since_far C h
   flight_cover := emit_flight_cover C h
   resent_sync := emit_resent_sync C h
+  fast_gate := sorry
   dup_idle := emit_dup_idle C h
 
 #print axioms emit_recovery
