@@ -586,7 +586,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (fun _ _ uOff hu _ _ => by rw [rxUrgentOffset_none_of_no_urg inc.agreed inc.proto _ hurg] at hu; cases hu)
     hreact_full hrs hstep hst'3 hrfin' hnow' hfin' g_iss g_max g_uge g_agr g_ends g_set g_has g_lastw
     hnag' hop' htos' hhop' hkam' hutm' hunack_le
-    hack_arm (fun _ => htw_ent.retransmit) (fun _ => htw_ent.ack) htw_kao'
+    (peerFin_ackArm_of_tw (fun _ => htw_ent.ack) hack_arm) (fun _ => htw_ent.retransmit) htw_kao'
     (fun _ => hum') (fun hcl => by rw [htw_st] at hcl; cases hcl)
     (fun hui' => by exfalso; have := congrArg UScalar.val hui'; have := congrArg UScalar.val g_iss; omega)
     hsnd hst_sync hrecv' hts'

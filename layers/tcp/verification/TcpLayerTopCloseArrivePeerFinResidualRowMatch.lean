@@ -271,6 +271,16 @@ def peerFinChanged : List TcpLayerTopFrame.Part :=
 the bytes sent (an arrival and its reactions send nothing). -/
 def peerFinKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
 
+/-- The delayed-ACK timer premise of `peerFin_rowMatchesInc_arm` from the TIME-WAIT row's cleared
+timer and an armed timer outside TIME-WAIT over unacknowledged segments. -/
+theorem peerFin_ackArm_of_tw {B E : Type} {c' : conn.Conn B E}
+    (htw_ack' : c'.state = .TimeWait → c'.timers.ack = seq.FAR)
+    (hack_arm : c'.state ≠ .TimeWait → c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) :
+    c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val := fun hne => by
+  by_cases htw : c'.state = .TimeWait
+  · exact absurd (htw_ack' htw) hne
+  · exact hack_arm htw hne
+
 /-- **Unified `RowMatchesInc` assembler for open-data peer-`<FIN>` arrivals** (`CloseWait`
 duplicate `<FIN>` or bare in-order `<FIN>` on `Established`/`FinWait1`/`FinWait2`):
 discharges 49 of the 59 fields of `RowMatchesInc` directly (including `no_pending_obl`
@@ -362,10 +372,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (htos' : c'.tos = c.tos) (hhop' : c'.hop_limit = c.hop_limit)
     (hkam' : c'.keep_alive_ms = c.keep_alive_ms) (hutm' : c'.user_timeout_ms = c.user_timeout_ms)
     (hunack_le : c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1)
-    (hack_arm : c'.state ≠ .TimeWait → c'.timers.ack ≠ seq.FAR →
-      0 < c'.recv.unacknowledged.val)
+    (hack_arm : c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val)
     (htw_rt' : c'.state = .TimeWait → c'.timers.retransmit = seq.FAR)
-    (htw_ack' : c'.state = .TimeWait → c'.timers.ack = seq.FAR)
     (htw_kao' : c'.state = .TimeWait → c'.keep_alive_owed = .No)
     (htw_um' : c'.state = .TimeWait → c'.send.una = c'.send.max)
     (hclosing_fin : c'.state = .Closing → c'.send.fin ≠ .None)
@@ -741,9 +749,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         hproto rfl rfl hunack_le
     case ack_timer_unacked =>
       intro _ _ hne
-      by_cases htw : c'.state = .TimeWait
-      · exact absurd (htw_ack' htw) hne
-      · exact hack_arm htw hne
+      exact hack_arm hne
     case syn_probe_unanswered => intro _ hui; exact hprobe_syn hui
     case tw_una_max => exact fun htw => ⟨htw_um' htw, htw_kao' htw⟩
     case tw_retransmit_clear => exact htw_rt'
@@ -898,7 +904,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
   apply peerFin_rowMatchesInc_arm (hunack_le := hunack'.2)
-    (hack_arm := fun htw hne => by
+    (hack_arm := peerFin_ackArm_of_tw htw_ack' fun htw hne => by
       rcases htimer_ack' htw with hsame | hpos
       · rw [hsame] at hne
         exact Nat.lt_of_lt_of_le (hmatch0.ack_timer_unacked hft hnss hne) hunack'.1

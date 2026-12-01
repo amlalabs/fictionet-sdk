@@ -313,8 +313,9 @@ theorem kept_join_state_sync_fw
   obtain ⟨keep, move, -⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin hslice
   obtain ⟨fin2, una2, st2⟩ := ack_go_fin_una (laws := laws) env htt hgo hlift
-  have hiu : c.send.iss.val < c.send.una.val := hkiss hne
-  have hkfa' := hkf1 hne ack hlift
+  have hiu := hkiss hne
+  have hkfa := hkf1 hne
+  have hkfa' := hkfa ack hlift
   -- our FIN as `close` left it: queued or sent (`fin_in_closing`)
   have hfinc : c.send.fin ≠ .None := by
     apply hmatch0.fin_in_closing
