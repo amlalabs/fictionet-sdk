@@ -514,7 +514,6 @@ macro_rules
       | (simp only [TcpLayerTopRowRecovery.RPart.Same, $hs,*]; exact id)))
 
 #print axioms RFld.row_frame
-#print axioms rowRecovery_frame_row
 #print axioms rowRecovery_frame
 
 end TcpLayerTopRowRecovery
