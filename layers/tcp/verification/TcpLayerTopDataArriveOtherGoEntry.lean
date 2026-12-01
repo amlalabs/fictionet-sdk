@@ -259,7 +259,8 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
         rcases List.mem_append.mp he with he | he
         · left
           simp only [headEs, List.mem_append] at he
-          cases (rttOf c sg.stamps ack tv) <;> cases optUrg <;> simp [optEntry] at he <;>
+          generalize rttOf c sg.stamps ack tv = r at he
+          cases r <;> cases optUrg <;> simp [optEntry] at he <;>
             rcases he with rfl | rfl <;> trivial
         · right
           cases hx : exitCong c2 <;> simp [hx, optEntry] at he
@@ -270,7 +271,8 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
         intro e he y
         rcases List.mem_append.mp he with he | he
         · simp only [headEs, List.mem_append] at he
-          cases (rttOf c sg.stamps ack tv) <;> cases optUrg <;> simp [optEntry] at he <;>
+          generalize rttOf c sg.stamps ack tv = r at he
+          cases r <;> cases optUrg <;> simp [optEntry] at he <;>
             rcases he with rfl | rfl <;> simp [Entry.event?]
         · cases hx : exitCong c2 <;> simp [hx, optEntry] at he
           subst he; simp [Entry.event?]

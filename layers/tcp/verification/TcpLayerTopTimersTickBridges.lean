@@ -1947,7 +1947,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
             phase_synchronized_of_established hest] at hph
           unfold rowPhase at hph
           cases hs : row.state <;> simp only [hs, HasFourTuple] at hft hph hnot_lis <;>
-            first | exact hft trivial | cases hph | exact hnot_lis rfl
+            first | exact hft trivial | cases hph
       unacked_rx_le := unackedRxLe_congr hrm.unacked_rx_le rfl rfl rfl rfl hproto'
       syn_unacked_no_text := hrm.syn_unacked_no_text
       syn_ack_peer_sync := fun hft hs hu => by rw [hproto']; exact hrm.syn_ack_peer_sync hft hs hu
