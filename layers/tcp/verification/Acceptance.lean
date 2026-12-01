@@ -491,7 +491,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 14370899611187206722)
+  (pin := 11768723554133796214)
 
 /-! ## The segment out -/
 
@@ -2155,7 +2155,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 13694967783315988952)
+  (pin := 13550192945509822822)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2579,7 +2579,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 3008542348788451061)
+  (pin := 8787998146676306142)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2592,7 +2592,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 4377848073837461995)
+  (pin := 6924751110739160716)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
