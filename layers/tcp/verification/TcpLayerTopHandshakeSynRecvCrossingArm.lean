@@ -327,6 +327,7 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
   have hrepEq : c'.reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT⟩ :=
     TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none)
+      (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a'
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival

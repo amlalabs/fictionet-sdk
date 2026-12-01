@@ -1417,6 +1417,19 @@ theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreser
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩
 
+/-- `output.Conn.sent` keeps `DeferredTwLive`: a row in TIME-WAIT after the send was
+in TIME-WAIT before it, and the send keeps the TIME-WAIT deadline and `tw_at_far`. -/
+theorem SentCorePreserved.deferredTwLive {B E : Type} {c c1 : conn.Conn B E} {da : U64}
+    (h : SentCorePreserved c c1) (hd : TcpLayerTopInv.DeferredTwLive da c) :
+    TcpLayerTopInv.DeferredTwLive da c1 := by
+  intro htw
+  have htw' : c1.incarnation.state = .TimeWait := htw
+  have hst : c1.incarnation.state = c.incarnation.state := by
+    rcases h.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+    · exact e
+    all_goals (rw [e] at htw'; cases htw')
+  exact TcpLayerTopInv.DeferredTwLive.frame hd hst h.time_wait_eq h.tw_at_far_eq htw
+
 local macro "sent_core_rfl" : tactic =>
   `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -3730,6 +3743,14 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
           exact List.mem_append_left _ (hq.deferred_row_logged at_ row hslot hlive0 hbit)
         · exact List.mem_append_left _ (hq.deferred_row_logged j r0 hs_old hst0 hbit)
+      deferred_tw_live := fun j r0 hs0 hst0 hbit => by
+        rw [hs''_da]
+        rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
+        · subst j; subst r0
+          rw [show (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+              (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
+          exact hcore.deferredTwLive (hq.deferred_tw_live at_ row hslot hlive0 hbit)
+        · deferred_tw (hq.deferred_tw_live j r0 hs_old hst0 hbit)
       deferred_owed_imp := fun hm => by
         rw [hs''_dm] at hm; rw [hs''_ol]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hs''_dm]; exact hq.deferred_mask_bits

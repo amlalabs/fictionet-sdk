@@ -1106,7 +1106,7 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
     obtain ⟨prs, hprs, hnod_p, hpend_p, hmem_p⟩ := hrel.host_queue.pending_reports_match
     refine ⟨⟨ost, owedState_snoc_hostRefused t _ why host, by rw [hlen]; exact hlen_o,
         by rw [howed, hlen, hstart]; exact hrep_o, hnod_o, ?_, ?_⟩,
-      ?_, ?_, by rw [hdm, hlen]; exact hrel.host_queue.deferred_owed_imp,
+      ?_, ?_, ?_, by rw [hdm, hlen]; exact hrel.host_queue.deferred_owed_imp,
       by rw [hdm]; exact hrel.host_queue.deferred_mask_bits,
       fun h0 => by rw [hda]; exact hrel.host_queue.deferred_at_far (hdm ▸ h0),
       ?_, ?_, ⟨prs, pendingReports_snoc_hostRefused t _ why hprs, hnod_p, ?_, ?_⟩⟩
@@ -1128,6 +1128,11 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
       rw [hda]
       rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
       · exact List.mem_append_left _ (hrel.host_queue.deferred_row_logged i row' hs hne hdef)
+      · exact absurd hcl0 hne
+    · intro i row' hs' hne hdef
+      rw [hda]
+      rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
+      · exact hrel.host_queue.deferred_tw_live i row' hs hne hdef
       · exact absurd hcl0 hne
     · intro hrf i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
@@ -1734,7 +1739,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) := by
     refine ⟨⟨ost, owedState_snoc_host host hnod_hev, by rw [hlen]; exact hlen_o,
         by rw [howed, hlen, hstart]; exact hrep_o, hnod_o, ?_, ?_⟩,
-      ?_, ?_, by rw [hdm, hlen]; exact hqueue.deferred_owed_imp,
+      ?_, ?_, ?_, by rw [hdm, hlen]; exact hqueue.deferred_owed_imp,
       by rw [hdm]; exact hqueue.deferred_mask_bits,
       fun h0 => by rw [hda]; exact hqueue.deferred_at_far (hdm ▸ h0),
       ?_, ?_, ⟨prs, pendingReports_snoc_host hprs, hnod_p, ?_, ?_⟩⟩
@@ -1765,6 +1770,13 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         rw [hrec_id', ← hrec_id]
         exact List.mem_append_left _ (hqueue.deferred_row_logged nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef))
       · exact List.mem_append_left _ (hqueue.deferred_row_logged i r0 hs hne hdef)
+    · intro i r0 hs' hne hdef
+      rw [hda]
+      rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
+      · subst hieq; subst hreq
+        exact (hqueue.deferred_tw_live nm.row row hslot (hr_state ▸ hne) (hr_def ▸ hdef)).frame
+          hr_state (by rw [hr_timers]) hr_tw_at_far
+      · exact hqueue.deferred_tw_live i r0 hs hne hdef
     · intro hrf i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hieq, hreq⟩ | ⟨_, hs⟩
       · subst hieq; subst hreq

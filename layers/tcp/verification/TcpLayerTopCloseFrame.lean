@@ -351,7 +351,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       { owed_match := ⟨ost, by rw [hl.owed]; exact ho, by rw [hs.owed_len]; exact hlen,
           by rw [hs.owed_len, hs.owed_start, hs.owed]; exact hk1, hnd, ?_, ?_⟩
         deferred_rows_sync := ?_
-        deferred_row_logged := ?_
+        deferred_row_logged := ?_, deferred_tw_live := ?_
         deferred_owed_imp := by rw [hs.deferred_mask, hs.owed_len]; exact hq.deferred_owed_imp
         deferred_mask_bits := by rw [hs.deferred_mask]; exact hq.deferred_mask_bits
         deferred_at_far := by rw [hs.deferred_mask, hs.deferred_at]; exact hq.deferred_at_far
@@ -377,6 +377,11 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       rw [hs.deferred_at]
       exact hl.sub _ _ (hq.deferred_row_logged i r hsl0 hst hcold)
+    · intro i r' hsl hst hcold
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      rw [hs.deferred_at]
+      exact hq.deferred_tw_live i r hsl0 hst hcold
     · intro hro i r' hsl
       rw [hs.reports_owed] at hro
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl

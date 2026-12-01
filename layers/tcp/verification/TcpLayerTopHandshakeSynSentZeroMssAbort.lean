@@ -160,7 +160,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     exact ⟨hRel', TcpLayerTopTimersTickShared.at_of_time_list _ htime,
       (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
       cs', hR', hRows', hnb', hdue', hne, hfit hRel'.clock_inv hRel'.host_queue hRows'⟩)
-    (rel_of_slot_update_log (recordsFit := fun cs' =>
+    (rel_of_slot_update_log (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
       ClockInv mem laws config.receive_bytes key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →

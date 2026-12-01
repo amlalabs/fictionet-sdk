@@ -148,7 +148,8 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
       (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
       postCs, postReads, postRows, postNb, postDue, sameOther,
       timing postRel.clock_inv postRel.host_queue postRows⟩)
-    (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (recordsFit := fun postCs =>
+    (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (hdtw := fun _ _ hne _ => absurd (show row2.state = .Closed from rfl) hne)
+      (recordsFit := fun postCs =>
       ClockInv mem laws config.receive_bytes key
         (raiseFlags R { s with rows := back2 (some row2) }) (l ++ retEvs at_ row now fresh) →
       HostQueueInv mem laws (raiseFlags R { s with rows := back2 (some row2) })
