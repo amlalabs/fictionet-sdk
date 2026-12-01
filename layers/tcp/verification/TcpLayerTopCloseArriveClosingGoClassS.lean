@@ -12,13 +12,13 @@ most ISS + 2 and our FIN sits at ISS + 1.
 
 * An ACK of our SYN (SEG.ACK > SND.UNA): the old log is not established, so the processed row
   writes the first congestion record (`synRecv_adv_reaction_none`, `synRecv_go_cong_sync`), at
-  most the old window (the ACK covers no text: `accept_ack_opened_cong`), and `cwndReduced`
-  after it exactly on a `handle_ece` cut (RFC 3168 section 6.1.2,
-  `TcpLayerTopEceCutReaction.adv_reaction_ece_cut`).
+  most the old window (the ACK covers no text: `accept_ack_opened_cong`), and no `cwndReduced`.
 * An ACK of nothing new (SEG.ACK ≤ SND.UNA): no duplicate is counted at SND.UNA = ISS
   (`fw1_iss_dup_cong`), the log stays unestablished, so no congestion record is written and
-  `cong_sync` holds vacuously; a cut is answered by `cwndReduced` alone
-  (`same_ack_ecn_sync_open`); a cut at one SMSS is excluded by `RowReads.iss_guard`.
+  `cong_sync` holds vacuously.
+* No ECN-Echo cut: at SND.UNA = ISS `handle_ece` returns at its guard (RFC 3168 section 6.1.1:
+  nothing we sent before our SYN was acknowledged was ECN-Capable; native 3a8a8f86e8,
+  `not_eceCut_of_una_iss`).
 
 The processed row's `ProcRowOk` is `out_of_parts_iss`, `out_of_parts` at SND.UNA = ISS.
 -/
@@ -53,7 +53,7 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
-/-- **The ACK of our SYN on the CLOSING row a CLOSE in SYN-RECEIVED left** (SND.UNA = ISS,
+/-- **The ACK of our SYN on the FIN-WAIT-1 or CLOSING row a CLOSE in SYN-RECEIVED left** (SND.UNA = ISS,
 SND.MAX ≤ ISS + 2): `arrive_ack_with` runs `ack_of_syn` and then `accept_ack`, which takes no
 SACK entry, counts no duplicate, leaves no fast recovery and no previous loss window, and, since
 the ACK covers no text (SEG.ACK ≤ ISS + 1, or our FIN at most at ISS + 1), does not grow cwnd
@@ -63,7 +63,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ack pos : U64} {st : arrive.Step}
     (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
-    (hst : c.state = .Closing) (hui : c.send.una = c.send.iss)
+    (hst : c.state = .FinWait1 ∨ c.state = .Closing) (hui : c.send.una = c.send.iss)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hring : RingWf lwB c.send_buffer) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmax_lt : c.send.max.val < seq.LIMIT.val)
@@ -95,8 +95,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     simp [below, above]
   have hns : c.incarnation.state ≠ .SynReceived := by
     intro e
-    rw [show c.incarnation.state = .Closing from hst] at e
-    cases e
+    rcases hst with h | h <;> rw [show c.incarnation.state = _ from h] at e <;> cases e
   obtain ⟨-, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
     bR bM eR eM c sg sack sack_len ack low hlift lowRun inside hns
   obtain ⟨wnd, hwnd, -⟩ :=
@@ -104,7 +103,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
   rw [hrun] at hgo
   have h := TcpLayerTopHandshakeSynRecvGoCong.accept_ack_opened_cong lwB lwE hgo hsacked
-    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr (Or.inr hst)) hcms1 hring hiss_lo
+    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr hst) hcms1 hring hiss_lo
     (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
     (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
     (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev
@@ -238,7 +237,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
   by_cases hadv : c.send.una.val < a0.val
   · obtain ⟨n_mss, n_dup, n_nf, n_prev, n_cwnd, n_ep⟩ :=
-      closing_iss_ack_cong (bufLaw laws) (runsLaw laws) H.go hcl hS H.env.sacked H.env.send_buf
+      closing_iss_ack_cong (bufLaw laws) (runsLaw laws) H.go (Or.inr hcl) hS H.env.sacked H.env.send_buf
         H.env.cong H.env.iss_lo H.env.max_lim H.env.send_shift H.env.rtt_valid H.env.rtt_bounded
         hfl hcong0.not_fast hcong0.prev_loss_zero hmax2 H.lift hpos hrng.1 hrng.2 hadv
         (classS_ack_cover H hS a0.val hrng.2)
@@ -725,9 +724,8 @@ theorem adv_ecn_iss (H : CTX) (hui : c.send.una = c.send.iss)
 
 /-- **Class S, an ACK of our SYN** (SND.UNA = ISS < SEG.ACK): the first congestion record, at
 most the old window (`classS_stage`), within the initial window of its SMSS and at one SMSS after
-a lost SYN or SYN,ACK (`RowReads.fw1_syn_cong`, RFC 5681 section 3.1), with `cwndReduced` after
-it exactly on a `handle_ece` cut (`adv_reaction_ece_cut`; the window is not yet reduced at
-SND.UNA = ISS, `cut_not_reduced_of_una_iss`; CLOSING is no LAST-ACK). -/
+a lost SYN or SYN,ACK (`RowReads.fw1_syn_cong`, RFC 5681 section 3.1); no `cwndReduced`: at
+SND.UNA = ISS there is no ECN-Echo cut (`not_eceCut_of_una_iss`, RFC 3168 section 6.1.1). -/
 theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.val < ack.val) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
   have hcl := classS_closing H hS
@@ -818,23 +816,11 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
       show c'.congestion.cwnd.val ≤ c'.congestion.mss.val
       rw [hkeepC, n_mss]; exact le_trans n_cwnd (hlost0 hl))
     (fun r hr => hrtt bts (arv.ce && rxInWin c arv.segment && ecnOn c) [] r hr) honce
-  -- the cut: CLOSING is no LAST-ACK (the log's close is active)
-  have hac : activeClose inc.agreed inc.proto = true := by
-    have h0 := (H.match0.state_sync hft).2.1
-    rw [hcl] at h0
-    unfold closing at h0
-    simp only [Bool.and_eq_true] at h0
-    exact h0.1.1
-  have hlastAll : ∀ y : Rx, lastAck inc.agreed (inc.proto ++ [.received y]) = false := by
-    intro y
-    unfold lastAck
-    rw [TcpLayerTopCloseArriveRfc.activeClose_snoc_received, hac]
-    rfl
+  -- SND.UNA = ISS: no ECN-Echo cut (`handle_ece`'s guard, RFC 3168 section 6.1.1)
+  have hnc : ¬ eceCut c sg :=
+    TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hS)
   have hreact := TcpLayerTopEceCutReaction.adv_reaction_ece_cut (c := c) (sg := sg) quiet
-    (fun hc => ⟨TcpLayerTopEceCutReaction.canReduce_of_row H.match0 (x := X) rfl
-      (fun h => absurd h (by rw [hlastAll]; decide)),
-      TcpLayerTopEceCutReaction.eceCut_ece hseg hc, hrb.ecn_may_mark hc,
-      TcpLayerTopReducedWindowCut.cut_not_reduced_of_una_iss H.match0 hft rfl rfl rfl hS hc⟩)
+    (fun hc => absurd hc hnc)
   -- `cong_sync`: the first congestion record (`synRecv_go_cong_sync`)
   have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) (decide (eceCut c sg)) [])
@@ -876,9 +862,8 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
 
 /-- **Class S, an ACK of nothing new** (SEG.ACK ≤ SND.UNA = ISS): no duplicate is counted
 (`fw1_iss_dup_cong`), so the log stays unestablished: no congestion record, `cong_sync` holds
-vacuously; a `handle_ece` cut (RFC 3168 section 6.1.2) is answered by `cwndReduced` alone
-(`TcpLayerTopDataGeneralGoReactInputs.adv_reaction_initial_ecn_cut`,
-`same_ack_ecn_sync_open`), and a cut at one SMSS is excluded by `RowReads.iss_guard`. -/
+vacuously; no ECN-Echo cut at SND.UNA = ISS (`not_eceCut_of_una_iss`, RFC 3168 section 6.1.1), so
+no `cwndReduced` (`same_ack_ecn_sync_open`). -/
 theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send.una.val < ack.val) :
     ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
   have hcl := classS_closing H hS
@@ -901,10 +886,6 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val :=
     TcpLayerTopDataGeneralGoTakesText.close_fin_flight H.reads H.rows H.slot H.cs_nm H.match0
       (Or.inl hcl)
-  have hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val := by
-    intro at' hs
-    have := (hfin_flight at' hs).2
-    omega
   have hr : rttOf c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   have hs0 : sampOf c sg.stamps ack tv = none := by
@@ -923,40 +904,20 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
   have hnoCong : congestionNow (entries inc.log) = none := by
     have h0 := noCong (entries inc.log).length
     rwa [List.take_length] at h0
-  have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
-    (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rows H.slot
-    (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm H.match0 hrec H.net_eq H.syn
-  -- CLOSING is no LAST-ACK (the log's close is active)
-  have hac : activeClose inc.agreed inc.proto = true := by
-    have h0 := (H.match0.state_sync hft).2.1
-    rw [hcl] at h0
-    unfold closing at h0
-    simp only [Bool.and_eq_true] at h0
-    exact h0.1.1
-  have hlastAll : ∀ y : Rx, lastAck inc.agreed (inc.proto ++ [.received y]) = false := by
-    intro y
-    unfold lastAck
-    rw [TcpLayerTopCloseArriveRfc.activeClose_snoc_received, hac]
-    rfl
-  -- `AdvReactionOk`: no RTT sample, no congestion record, `cwndReduced` exactly on a cut
+  -- SND.UNA = ISS: no ECN-Echo cut (`handle_ece`'s guard, RFC 3168 section 6.1.1)
+  have hnc : ¬ eceCut c sg :=
+    TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hS)
+  -- `AdvReactionOk`: no RTT sample, no congestion record, no `cwndReduced`
   have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) X m (rttOf c sg.stamps ack tv) none none (decide (eceCut c sg)) := by
     have base := TcpLayerTopCloseArrivePeerFinResidual.peerFin_nonAdv_advReactionOk (config := config)
       (key := key) (net := net) (bts := bts) (m := m)
       (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c)
       H.match0 H.env hft hiss_max hseg H.ackf H.go H.lift hnadv
-    rw [hr, hx]
-    by_cases hc : eceCut c sg
-    · rw [decide_eq_true hc]
-      exact TcpLayerTopDataGeneralGoReactInputs.adv_reaction_initial_ecn_cut base
-        (TcpLayerTopEceCutReaction.canReduce_of_row H.match0 rfl
-          (fun h => absurd h (by rw [hlastAll]; decide)))
-        (TcpLayerTopEceCutReaction.eceCut_ece hseg hc) (hrb.ecn_may_mark hc)
-        (TcpLayerTopReducedWindowCut.cut_not_reduced_of_una_iss H.match0 hft rfl rfl rfl hS hc)
-    · rw [decide_eq_false hc]
-      exact base
+    rw [hr, hx, decide_eq_false hnc]
+    exact base
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, rcut, rkeep, -, -, rhold, -, -, -, -, rmono, -, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, rmono, -, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle
@@ -1021,20 +982,6 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
       rw [hce]
       cases arv.ce <;> cases rxInWin c arv.segment <;> rfl
   have hfl : arv.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
-  have hblk_of : arv.segment.header.flags.ece = true → c.agreed.ecn = .On →
-      TcpLayerTopDataGeneralGoSameAckFields.eceBlock c sg = true := by
-    intro hece hon
-    unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock ecnOn
-    rw [hon, TcpLayerTopDataGeneralGoSameAckFields.ece_bit, ← hfl]
-    simp [hece]
-  have hnil : TcpProtoSpec.proj (TcpLayerTopDataProcBurst.optCwnd (decide (eceCut c sg)) (X).t :
-      List (Entry Msg)) = [] → ¬ eceCut c sg := by
-    intro hp hc
-    rw [decide_eq_true hc] at hp
-    have h1 := TcpLayerTopDataRfcLoss.proj_snoc_cwndReduced ([] : List (Entry Msg)) (X).t
-    simp only [List.nil_append] at h1
-    rw [TcpLayerTopDataProcBurst.optCwnd_true, h1] at hp
-    simp at hp
   have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none (decide (eceCut c sg)) []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none (decide (eceCut c sg)) []) := by
@@ -1046,7 +993,10 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     refine TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_open (x := X) H.match0
       hft hntw (fun _ => hnoCong) (fun h0 => by rw [hnest] at h0; cases h0)
       rfl H.syn hun rfl ?_ ragr runa rmax hfinS hiss_max ?_
-      (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_ hissK hsynS ?_ ?_ ?_
+      (hreads.ecn_off_quiet hft) ?_ rhold rmono ?_ hissK hsynS ?_ ?_
+      (fun _ t cv h0 => by
+        cases hd : decide (eceCut c sg) <;> rw [hd] at h0 <;>
+          simp [TcpLayerTopDataProcBurst.optCwnd] at h0) ?_
     · intro e he
       cases hd : decide (eceCut c sg) <;> rw [hd] at he <;>
         simp [TcpLayerTopDataProcBurst.optCwnd] at he
@@ -1054,31 +1004,22 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
       exact Or.inl (Or.inr (Or.inl ⟨_, rfl⟩))
     · rw [rece, hb, hceq, ← hfl]
       try rfl
-    · by_cases hc : eceCut c sg
-      · obtain ⟨cw, -, rule⟩ := rcut hc
-        refine Or.inr ⟨[], (X).t, by rw [decide_eq_true hc]; rfl, cw, rule, ?_⟩
-        exact TcpLayerTopDataGeneralGoAdvEcn.ece_cut_signal hfl rfl (by intro e he; cases he) hc
-          (hrb.ecn_may_mark hc)
-      · have hnofirst : ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-            TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) := by
-          rintro ⟨-, -, -, -, -, hiu'⟩
-          omega
-        obtain ⟨kcwr, kru⟩ := rkeep hc hnofirst hkept
-        exact Or.inl ⟨by rw [decide_eq_false hc]; rfl, kcwr, kru⟩
-    · intro _ _ _ hng hcw
-      exact absurd (Or.inr ((hreads.iss_guard (Or.inr (Or.inr (Or.inr hcl))) hS).2 hcw)) hng
+    · have hnofirst : ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+          TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) := by
+        rintro ⟨-, -, -, -, -, hiu'⟩
+        omega
+      obtain ⟨kcwr, kru⟩ := rkeep hnc hnofirst hkept
+      exact Or.inl ⟨by rw [decide_eq_false hnc]; rfl, kcwr, kru⟩
+    · -- SND.UNA = ISS: `handle_ece`'s guard holds (RFC 3168 section 6.1.1)
+      intro _ _ _ hng _
+      exact absurd (Or.inl (congrArg UScalar.val hS)) hng
     · intro rs0 t h0
-      by_cases hc : eceCut c sg
-      · exact ⟨TcpLayerTopCloseArrivePeerFinResidual.peerFin_iss_lt_dataEnd H.env H.match0
-          (Or.inr (Or.inr (Or.inr H.st))) hreads.fin_past_iss hfinmax, (rcut hc).2.1⟩
-      · rw [decide_eq_false hc] at h0
-        simp at h0
-    · intro hp hece hon
-      by_contra hng
-      exact hnil hp ⟨hblk_of hece hon, hng⟩
-    · intro hp _
-      have hc := hnil hp
-      rw [decide_eq_false hc]
+      rw [decide_eq_false hnc] at h0
+      simp at h0
+    · intro _ _ _ hne
+      exact absurd (congrArg UScalar.val hS) hne
+    · intro _ _
+      rw [decide_eq_false hnc]
       exact ⟨(fun _ _ h0 => nomatch h0), (fun i _ _ _ h0 => by simp at h0)⟩
   exact ⟨_, _, _, _, out_of_parts_iss H hS hcong0.not_fast (classS_epoch H hS)
     (close_go_retransmit_armed H) none (decide (eceCut c sg)) []

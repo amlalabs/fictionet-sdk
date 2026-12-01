@@ -298,7 +298,8 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hiu : c.send.iss.val < c.send.una.val)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (hcompat : TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto x)
     (hnet : network inc.pair = some net)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
@@ -358,7 +359,7 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_slice_trace_urgent rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hchallenge
+  have htr' := go_slice_trace_urgent rb key net lwB lwE env hm hest hcompat htr hrecv hact hsyn hchallenge
     hurg_ok hurg_new hnoadv hports htime hlocal hret
   have hsplit : entries inc.log ++ Entry.received x m :: (uEs ++ rs) =
       (entries inc.log ++ Entry.received x m :: uEs) ++ rs := by simp
@@ -471,7 +472,10 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        rs) :
+        rs)
+    -- the crossed handshake's settlement (`crossingAckCompatible_of_iss_lt` past our SYN,
+    -- `crossingAckCompatible_of_row` at SND.UNA = ISS)
+    (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -505,7 +509,6 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       TcpLayerTopDataGeneralGo.TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6 ∧
       c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
-  have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
@@ -517,15 +520,6 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   let t := (tcpHostForm config.receive_bytes key).clock l now
   have hrecvx := hx.1
   have hxt : x.t = t := hnow
-  -- `SND.ISS < SND.UNA` on an ESTABLISHED row.
-  have hiu : c.send.iss.val < c.send.una.val := by
-    have h1 := env.iss_le_una
-    rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with hlt | hge
-    · exact hlt
-    · by_cases he : c.state = .Established
-      · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-        rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0
-      · exact absurd (hkf1.iss_lt_una he) (by omega)
   -- The host's times are at most the call's clock.
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
@@ -535,9 +529,9 @@ theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rw [hxt]; omega
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
-      hx.2.2.2.2.2.2.1 hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl (fun _ => hframe)
+      hx.2.2.2.2.2.2.1 hseg hurgp rfl (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn x) rfl (fun _ => hframe)
   obtain ⟨hreads, hnp⟩ := go_slice_reads_react config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hest hiu
+    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hest (hcompat _)
     hnet hrecvx rfl hsyn
     (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (by rw [env.snd_una]; exact hnoadv)
     (hports _) htimeH hlocal hret hfits hdispatch hrs (hstep _ optUrg)
@@ -630,7 +624,10 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        rs) :
+        rs)
+    -- the crossed handshake's settlement (`crossingAckCompatible_of_iss_lt` past our SYN,
+    -- `crossingAckCompatible_of_row` at SND.UNA = ISS)
+    (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -654,7 +651,7 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
-  obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_slice_react_reads
+  obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_slice_react_reads (hcompat := hcompat)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hkf1 hrfin hgeometry history hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp
     hsamp hports hfits hdispatch rs hrs hstep
@@ -795,6 +792,23 @@ theorem lossSuffix_reaction (before after : conn.Conn B E) (t : Nat) (reduced : 
     · rw [TcpLayerTopDataProcBurst.optCwnd_true, List.mem_singleton] at he
       rw [he]
       exact ⟨Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), rfl⟩
+
+/-- The loss reaction holds no RTT sample. -/
+theorem lossSuffix_nortt (c c2 : conn.Conn B E) (t : Nat) (reduced : Bool) :
+    ∀ e ∈ lossSuffix c c2 t reduced, e.isRtt = false := by
+  intro e he
+  unfold lossSuffix at he
+  rcases List.mem_cons.mp he with rfl | he
+  · rfl
+  rcases List.mem_append.mp he with he | he
+  · rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
+    rw [he]
+    rfl
+  · cases reduced
+    · rw [TcpLayerTopDataProcBurst.optCwnd_false] at he; cases he
+    · rw [TcpLayerTopDataProcBurst.optCwnd_true, List.mem_singleton] at he
+      rw [he]
+      rfl
 
 /-- An ACK that advances no data lifts at or below SND.UNA. The wire
 value of SND.UNA lifts to SND.UNA itself. -/
@@ -1276,7 +1290,7 @@ private theorem same_ack_tail_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   exact ⟨karn, view.2.1, stamps⟩
 
 /-- `RowMatchesInc.karn_sync` of the processed row on the same-ACK slice when
-the arrival starts no fast retransmit (`hquiet`: the duplicate test or
+the arrival starts no fast retransmit (`hquiet`: SND.UNA = ISS, or the duplicate test or
 `DuplicateFirstGuard` fails): the ACK check leaves the Karn marker, and the
 log gains only the arrival (and the optional urgent report). `hsame` (SND.UNA
 and SND.MAX of the processed row, `go_slice_tail_owes`) and `hstamps` (the
@@ -1307,6 +1321,7 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hquiet : arv.segment.header.ack = UInt32.ofNat c.send.una.val →
+      c.send.iss.val < c.send.una.val →
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
         DuplicateFirstGuard c sg.window))
     (hsame : c'.send.una = c.send.una ∧ c'.send.max = c.send.max)
@@ -1318,7 +1333,7 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   obtain ⟨hk', -, -⟩ := same_ack_tail_karn lwB lwE env hm hwf hruns hroom hle hedge hseg hrst
     hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
-  obtain ⟨ack, before, same, hbu, hbm, -, hbk, -, -, -, hiff, hout⟩ :=
+  obtain ⟨ack, before, same, hbu, hbm, hbi, hbk, -, -, -, hiff, hout⟩ :=
     same_ack_decision lwB lwE env hest hkf1 hgo hseg hnoadv
   have hnot : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
       (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
@@ -1328,10 +1343,11 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · left
       intro checks
       simp only [Bool.and_eq_true, decide_eq_true_eq] at checks
-      obtain ⟨⟨⟨⟨ackEq, empty⟩, _⟩, flight⟩, _⟩ := checks
+      obtain ⟨⟨⟨⟨ackEq, empty⟩, _⟩, flight⟩, past⟩ := checks
       rw [hbu] at ackEq
       rw [hbu, hbm] at flight
-      exact hquiet (same.mpr ackEq) ⟨empty, flight, hiff.mp guard⟩
+      rw [hbu, hbi] at past
+      exact hquiet (same.mpr ackEq) past ⟨empty, flight, hiff.mp guard⟩
     · exact Or.inr guard
   obtain ⟨hseq, hsent, hactive, -, -⟩ := hout
   have hka : c'.karn.active = c.karn.active := by rw [hk', hactive hnot, hbk]

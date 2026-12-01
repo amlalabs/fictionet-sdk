@@ -479,7 +479,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     -- (RFC 7323 sections 2.2 and 3.2): `crossing_settlement_options`.
     have hcompat : ∀ y : Rx, CrossingAckCompatible inc.agreed inc.proto y := by
       intro y hcross hunset _
-      exact TcpLayerTopCloseArriveClosingGoStep.crossing_settlement_options hRows hslot hft hnss
+      exact TcpLayerTopDataGeneralGoAdvReact.crossing_settlement_options hRows hslot hft hnss
         hm (hm.crossing_offers hft)
         ((hRowsPlus.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off hft hnss)
         hcross hunset
@@ -752,7 +752,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       rw [(hm.snd_sync hft hiss_max).1] at h0
       cases h0
     have hshift : sndShiftNow inc.agreed inc.proto = ({ row with now := eff } : conn.Conn Bf Rn).agreed.send_shift.val :=
-      TcpLayerTopCloseArriveClosingGoRest.snd_shift_now hR hlastR hm1 hft hnss hsyns
+      TcpLayerTopSndShift.snd_shift_now hR hlastR hm1 hft hnss hsyns
         (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) readsC.shift_off
     obtain ⟨-, -, -, -, -, -, -, -, -, -, s_kam, s_utm, s_iff, -, -, s_four⟩ := id timedSlot
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, t_kaf, t_us, t_os, t_lh,

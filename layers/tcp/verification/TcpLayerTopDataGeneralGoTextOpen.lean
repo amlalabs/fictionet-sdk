@@ -53,6 +53,85 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoTextOpen
 
+/-- **The log is synchronized after a received segment** when it was before: established before
+(the peer's SYN taken and ours acknowledged stay so), or the peer's SYN taken and our FIN sent
+(`phase`'s other synchronized case, RFC 9293 section 3.10.4: a CLOSE in SYN-RECEIVED). The receive
+of text reads only this (`receiveArrival_open_nofin`), not that our SYN is acknowledged. -/
+theorem synchronized_after (a : Agreed) (p : List Event) (x : Rx)
+    (peer : (peerSyn p).isSome = true)
+    (h : (established a p || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true) :
+    (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true := by
+  rcases Bool.or_eq_true_iff.mp h with hE | hF
+  · apply Bool.or_eq_true_iff.mpr; left
+    have acked := ((Bool.and_eq_true _ _).mp hE).2
+    obtain ⟨_, peerBefore⟩ := Option.isSome_iff_exists.mp peer
+    unfold established
+    rw [TcpProtoSpec.Handshake.peerSyn_append peerBefore,
+      TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ acked]
+    rfl
+  · exact Bool.or_eq_true_iff.mpr (Or.inr hF)
+
+#print axioms synchronized_after
+
+/-- **The log of a row that takes text is synchronized** (`RowMatchesInc.phase_eq`, `rowPhase`):
+established, or the peer's SYN taken and our FIN sent (FIN-WAIT-1 at SND.UNA = ISS, RFC 9293
+section 3.10.4). -/
+theorem sync_of_takesText {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {l} {nm : Nat}
+    {c : conn.Conn B E} {inc} (hm : RowMatchesInc lwB lwE l nm c inc)
+    (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) :
+    (established inc.agreed inc.proto ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true := by
+  have h := hm.phase_eq
+  have hr : rowPhase c = .synchronized := by
+    unfold rowPhase; rcases ht with e | e | e <;> rw [e]
+  rw [hr] at h
+  cases hc : (established inc.agreed inc.proto ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome))
+  · unfold phase at h
+    simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
+    split at h
+    · cases h
+    · split at h <;> cases h
+  · rfl
+
+#print axioms sync_of_takesText
+
+/-- **The log after a received segment is synchronized** when it was synchronized before
+(`synchronized_after`): `phase` reads our FIN on the log before the segment, which a received
+segment keeps. -/
+theorem phase_after_sync (a : Agreed) (p : List Event) (x : Rx)
+    (peer : (peerSyn p).isSome = true)
+    (h : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true) :
+    phase a (p ++ [.received x]) = .synchronized := by
+  have hof : ourFinSeq (p ++ [.received x]) = ourFinSeq p := by
+    unfold ourFinSeq txs
+    rw [List.filterMap_append]
+    simp [Event.tx?]
+  obtain ⟨ps, hps⟩ := Option.isSome_iff_exists.mp peer
+  have hpe : peerSyn (p ++ [.received x]) = peerSyn p := by
+    rw [TcpProtoSpec.Handshake.peerSyn_append hps, hps]
+  unfold phase
+  rw [hof, hpe, h]
+  rfl
+
+#print axioms phase_after_sync
+
+/-- `phase_after_sync` on the log of a row that takes text (`sync_of_takesText`). -/
+theorem phase_after_of_takesText {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM} {l} {nm : Nat}
+    {c : conn.Conn B E} {inc} (hm : RowMatchesInc lwB lwE l nm c inc)
+    (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (peer : (peerSyn inc.proto).isSome = true) (x : Rx) :
+    phase inc.agreed (inc.proto ++ [.received x]) = .synchronized :=
+  phase_after_sync _ _ x peer (synchronized_after _ _ x peer (sync_of_takesText hm ht))
+
+#print axioms phase_after_of_takesText
+
 theorem text_open_accept {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -73,7 +152,7 @@ theorem text_open_accept {B E : Type}
     (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
     (hq : x.d.queued = boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len))
     (hpeer : (peerSyn p).isSome = true)
-    (hest : established a (p ++ [.received x]) = true)
+    (hest : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
@@ -150,7 +229,7 @@ theorem text_open_accept {B E : Type}
     rw [hpos_eq, hlen_eq]; exact hb1sub
   -- The log after the arrival.
   obtain ⟨hrq, hrs', hpf', hrcvd'⟩ := receiveArrival_open_nofin a p x rs b0 b1
-    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn hnoOffer hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hrs hrn
+    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn hnoOffer hpeer hest hrs hrn
     hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hn_ge hn_le hcov' hstop'
     hb1_win hb1sub' hq
   have hoct := recvOctets_and_acceptedBytes_snoc_process_nofin a p x rs b0 b1 c.recv.irs.val
@@ -259,7 +338,7 @@ theorem receive_from_completed_retained_fin {B E : Type}
     (rxNext : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (receiveWindow : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
     (peer : (peerSyn p).isSome = true)
-    (establishedAfter : established a (p ++ [.received x]) = true)
+    (establishedAfter : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (before : receiveState a p = some rs) (oldNext : rs.next = UInt32.ofNat c.recv.next.val)
     (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat c.recv_cold.early_fin.val))
     (oldFin : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
@@ -421,7 +500,7 @@ theorem receive_from_pending_fin_prefix {B E : Type}
     (rxNext : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (receiveWindow : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
     (peer : (peerSyn p).isSome = true)
-    (establishedAfter : established a (p ++ [.received x]) = true)
+    (establishedAfter : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (oldFin : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (liftable : 4294967296 ≤ c.recv.next.val)
     (span : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -645,7 +724,7 @@ theorem text_open_fin_from_queue {B E : Type}
     (rxNext : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (receiveWindow : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
     (peer : (peerSyn p).isSome = true)
-    (establishedAfter : established a (p ++ [.received x]) = true)
+    (establishedAfter : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (before : receiveState a p = some rs) (oldNext : rs.next = UInt32.ofNat c.recv.next.val)
     (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat c.recv_cold.early_fin.val))
     (oldFin : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
@@ -1341,7 +1420,8 @@ theorem retained_fin_receive_of_row {B E : Type}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
     (establishedRow : c.state = .Established)
-    (establishedHistory : established inc.agreed inc.proto = true)
+    (establishedHistory : (established inc.agreed inc.proto ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
@@ -1380,13 +1460,7 @@ theorem retained_fin_receive_of_row {B E : Type}
     have h := queued_iff_board_or_fin lwB lwE c inc.agreed inc.proto rs env.rcv pending queued early y
     rw [h, marker, Option.some.injEq]
     exact or_congr Iff.rfl eq_comm
-  have establishedAfter : established inc.agreed (inc.proto ++ [.received x]) = true := by
-    have acked := ((Bool.and_eq_true _ _).mp establishedHistory).2
-    obtain ⟨peer, peerSynBefore⟩ := Option.isSome_iff_exists.mp env.peer_syn
-    unfold established
-    rw [TcpProtoSpec.Handshake.peerSyn_append peerSynBefore,
-      TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ acked]
-    rfl
+  have establishedAfter := synchronized_after inc.agreed inc.proto x env.peer_syn establishedHistory
   have outputQueue : x.d.queued = boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) := by
     have zero : final.early.len.val = 0 := by rw [empty]; rfl
     simp [x, TcpLayerTopDataGeneralRx.openRx, boardOf, boardSeqs, zero]
@@ -1501,7 +1575,8 @@ theorem pending_fin_receive_queue {B E Secret : Type}
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
     (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
     (establishedRow : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
-    (establishedHistory : established inc.agreed inc.proto = true)
+    (establishedHistory : (established inc.agreed inc.proto ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
@@ -1535,13 +1610,7 @@ theorem pending_fin_receive_queue {B E Secret : Type}
   have markerPresent : (keptPeerFin c).isSome = true := by
     rw [keptPeerFin, ite_eq_left ⟨fresh, kept.1, kept.2⟩]
     rfl
-  have establishedAfter : established inc.agreed (inc.proto ++ [.received x]) = true := by
-    have acked := ((Bool.and_eq_true _ _).mp establishedHistory).2
-    obtain ⟨peer, peerBefore⟩ := Option.isSome_iff_exists.mp env.peer_syn
-    unfold established
-    rw [TcpProtoSpec.Handshake.peerSyn_append peerBefore,
-      TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ acked]
-    rfl
+  have establishedAfter := synchronized_after inc.agreed inc.proto x env.peer_syn establishedHistory
   have queueHistory : ∀ before r after,
       inc.proto = before ++ .received r :: after → ReceiveQueueOk inc.agreed before r := by
     intro before r after historySplit
@@ -1698,7 +1767,7 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
   let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
     (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) [] sample
   have receiveProof := retained_fin_receive_of_row lwB lwE (bts := bts) env rowMatch establishedRow
-    establishedHistory segment data noSyn noFin verdict fresh kept positionLifted runs consumed next
+    (Bool.or_eq_true_iff.mpr (Or.inl establishedHistory)) segment data noSyn noFin verdict fresh kept positionLifted runs consumed next
     received ringFrame empty edgeFrame irs (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) sample
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   obtain ⟨queueOk, sync, buffer, early⟩ := receiveProof

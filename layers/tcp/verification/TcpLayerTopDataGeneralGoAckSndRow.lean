@@ -496,21 +496,19 @@ SND.UNA), it is the old log's, and both are SND.UNA when SND.UNA ≠ SND.MAX
 (as 32-bit sequence numbers) and none otherwise. Read from the `sndState`
 fold through `go_snd_sync` (new log) and `RowMatchesInc.snd_sync` (old log). -/
 theorem go_earliestOutstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
-    (hsa : c.send.iss.val < c.send.una.val)
-    (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
-    (hseg : SegRel sg arv.segment)
-    (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true)
-    (hxa : x.arrival = arv) (hact : x.d.action = .process)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hsend : c'.send = c2.send)
+    (hiss_max : c.send.iss.val < c.send.max.val)
+    -- the processed row's `snd_sync` against the log with the arrival (`go_snd_sync`)
+    (hnew : HasFourTuple c'.state → c'.send.iss.val < c'.send.max.val →
+      (sndState (procInc inc [.received x m]).agreed (procInc inc [.received x m]).proto).iss =
+          some (UInt32.ofNat c'.send.iss.val) ∧
+        (sndState (procInc inc [.received x m]).agreed (procInc inc [.received x m]).proto).una =
+          UInt32.ofNat c'.send.una.val ∧
+        (sndState (procInc inc [.received x m]).agreed (procInc inc [.received x m]).proto).nxt =
+          UInt32.ofNat c'.send.max.val)
     (hft' : HasFourTuple c'.state)
     (hiss : c'.send.iss = c.send.iss)
     (huna : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max) :
@@ -520,11 +518,8 @@ theorem go_earliestOutstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       (if UInt32.ofNat c.send.una.val != UInt32.ofNat c.send.max.val then
         some (UInt32.ofNat c.send.una.val) else none) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
-  have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
   have hiss' : c'.send.iss.val < c'.send.max.val := by rw [hiss, hmax]; exact hiss_max
-  have hnew := go_snd_sync (m := m) lwB lwE env hm hest hsa hshift hseg hsyn hack hxa hact hgo hsend hft' hiss'
-  dsimp only at hnew
-  obtain ⟨n_iss, n_una, n_nxt, -⟩ := hnew
+  obtain ⟨n_iss, n_una, n_nxt⟩ := hnew hft' hiss'
   obtain ⟨o_iss, o_una, o_nxt, -⟩ := hm.snd_sync hft hiss_max
   rw [huna] at n_una
   rw [hmax] at n_nxt
