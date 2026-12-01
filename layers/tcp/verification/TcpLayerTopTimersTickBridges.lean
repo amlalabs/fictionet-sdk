@@ -1893,8 +1893,17 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
             rtoRecoveryPoint inc.agreed (entries inc.log) := by
           unfold rtoRecoveryPoint
           rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-          change (if (earliestOutstanding inc.agreed inc.proto).isSome then _ else rtoRecoveryPoint inc.agreed (entries inc.log)) = _
-          rw [heo_none hft]; rfl
+          have hdef0 : deferredRtoOrigin inc.agreed (entries inc.log) = none := by
+            have h0 := noRetryPosition
+            unfold earliestRtoPosition at h0
+            cases hd : deferredRtoOrigin inc.agreed (entries inc.log) with
+            | none => rfl
+            | some o => rw [hd] at h0; cases earliestOutstanding inc.agreed (proj (entries inc.log)) <;> simp at h0
+          change (if (earliestOutstanding inc.agreed inc.proto).isSome then _ else
+            match deferredRtoOrigin inc.agreed (entries inc.log) with
+            | some o => _
+            | none => rtoRecoveryPoint inc.agreed (entries inc.log)) = _
+          rw [heo_none hft, hdef0]; rfl
         refine ⟨(by rw [hcong_now]; exact c1), c2, c3,
           (by rw [hdup', ← hdup0]; exact c4), (by rw [hdup', ← hdup0]; exact c5),
           (by rw [hinrec', hloss', ← hir0]; exact c6), (by rw [hinrec', hloss', ← hir0]; exact c7),
