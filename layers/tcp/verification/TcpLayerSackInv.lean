@@ -1105,7 +1105,8 @@ theorem SackBoardInv.of_len_zero {B E : Type}
     {lw : PoolProofs.Lawful eR eM} {c : conn.Conn B E}
     (hcap : c.sacked.len.val ≤ (lw.view c.sacked.rows).length) (h0 : c.sacked.len.val = 0) :
     SackBoardInv lw c :=
-  ⟨hcap, by simp [boardOf, h0], fun _ hx => by simp [boardOf, h0] at hx⟩
+  have hb : boardOf (lw.view c.sacked.rows) c.sacked.len = [] := by simp [boardOf, h0]
+  ⟨hcap, by rw [hb]; trivial, fun _ hx => by rw [hb] at hx; cases hx⟩
 
 /-- `Runs::prune_below` at `ack`: every run it keeps starts above `ack`. -/
 theorem runs_prune_below_inv_above {E : Type}
