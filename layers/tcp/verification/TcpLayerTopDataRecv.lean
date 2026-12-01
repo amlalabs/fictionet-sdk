@@ -378,7 +378,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
                 have hout : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
-                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 hfw.2.2.2.2.2.1
+                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
                 obtain ⟨r1, r2, r3, r4⟩ := hmatch0.retrans_sync hft hlt0
                 rw [hent_eq, hrr.1 _ hout, hrr.2.1 _ hout]
                 refine ⟨r1, r2, r3, fun hrad hrep => ?_⟩
@@ -966,7 +966,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
                 have sender := hmatch0.snd_sync hft0 (by have := hfw.2.1; omega)
                 have outstandingNow : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
-                  outstanding_una_true _ _ _ (by rw [sender.1]; rfl) sender.2.1 sender.2.2.1 hlt0 hfw.2.2.2.2.2.1
+                  outstanding_una_true _ _ _ (by rw [sender.1]; rfl) sender.2.1 sender.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
                 obtain ⟨r1, r2, r3, r4⟩ := hmatch0.retrans_sync hft0 hlt0
                 rw [hent_eq, hr_send, show row1.retrans = row.retrans from by rw [hrow'_eq],
                   show row1.idle = row.idle from by rw [hrow'_eq],

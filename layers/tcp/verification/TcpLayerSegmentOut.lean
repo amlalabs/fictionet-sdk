@@ -301,7 +301,8 @@ theorem sendable_val (c : conn.Conn B E) (v : U64) (h : output.Conn.sendable iR 
 * at SND.NXT as the row resends from (`send.next`: new text, the SYN or
   SYN,ACK, the FIN, a retransmission after a timeout), no text, or text the
   send window, cwnd and one segment allow, or the one-octet probe of an
-  expired persist timer (RFC 9293 section 3.8.6.1), or fresh Limited Transmit
+  expired persist timer (RFC 9293 section 3.8.6.1) with nothing outstanding (SND.MAX =
+  SND.UNA), or fresh Limited Transmit
   text (RFC 5681 section 3.2);
 * an acknowledgment alone, with no text, at the highest position sent
   (rfc/tcp's SND.NXT, `send.max`);
@@ -317,7 +318,8 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
     (pl.text.val = 0 ∨
       (c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
         pl.text.val ≤ c.incarnation.agreed.send_mss.val) ∨
-      (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true) ∨
+      (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true ∧
+        c.incarnation.send.max = c.incarnation.send.una) ∨
       LimitedTransmitPlan c pl)) ∨
   (pl.seq = c.incarnation.send.max ∧ pl.text.val = 0) ∨
   (c.incarnation.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.incarnation.send.max.val - pl.seq.val ∧
@@ -659,102 +661,6 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     split at hs
     · rename_i he; obtain rfl := Option.some.inj (ok_inj hs); exact Or.inl ⟨he.symm, Or.inl rfl⟩
     · exact plan_ack_ok iR iM eR eM c pl hs
-  have body : ∀ (c' : conn.Conn B E) (u : U64),
-      PlanOk c' pl → PlanOk c pl → True := fun _ _ _ _ => trivial
-  have _ := body
-  have handle_main : ∀ (c' : conn.Conn B E) (u mss : U64),
-      c'.incarnation.send.next = c.incarnation.send.next → c'.incarnation.send.una = c.incarnation.send.una → c'.incarnation.send.max = c.incarnation.send.max →
-      c'.incarnation.send.window = c.incarnation.send.window → c'.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd →
-      c'.incarnation.agreed.send_mss = c.incarnation.agreed.send_mss →
-      mss.val ≤ c.incarnation.agreed.send_mss.val → c'.timers.persist = c.timers.persist →
-      c'.now = c.now →
-      (do
-        let text ← if u > 0#u64 then output.Conn.sendable_unsent iR iM eR eM c' u mss else ok 0#u64
-        let fin ← output.Conn.fin_goes iR iM eR eM c' text u
-        if (text > 0#u64) || fin then
-          let flags ← if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK
-          if fin then
-            let flags1 ← lift (flags ||| arrive.FIN)
-            ok (output.Planned.Segment { seq := c.incarnation.send.next, text, flags := flags1 })
-          else
-            ok (output.Planned.Segment { seq := c.incarnation.send.next, text, flags })
-        else
-          let b3 ← seq.reached c.timers.persist c.now
-          if b3 && (u > 0#u64) then
-            let fits ← output.Conn.fits iR iM eR eM c' u mss
-            let i1 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := fits, flags := i1 })
-            else
-              ok (output.Planned.Segment { seq := c.incarnation.send.next, text := 1#u64, flags := i1 })
-          else
-            let b4 ← match c'.incarnation.keep_alive_owed with
-              | conn.KeepAlive.No => ok false
-              | conn.KeepAlive.Owed => ok true
-            if (b4 && (c.incarnation.send.max = c.incarnation.send.una)) && (¬ c.ack_owed) then
-              let i1 ← c.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment { seq := i1, text := 0#u64, flags := arrive.ACK })
-            else
-              let o ← output.Conn.plan_ack iR iM eR eM c'
-              match o with
-              | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) → PlanOk c pl := by
-    intro c' u mss hnx huna hmx hwin hcw hmss_eq hmss hper hnow hs
-    obtain ⟨t, ht, hs⟩ := bind_ok_inv hs
-    have htv : t.val = 0 ∨ (c.incarnation.send.next.val + t.val ≤
-        c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
-        t.val ≤ c.incarnation.agreed.send_mss.val) := by
-      split at ht
-      · rcases sendable_unsent_val iR iM eR eM c' u mss t ht with h0 | ⟨h1, h2⟩
-        · exact Or.inl h0
-        · rw [hnx, huna, hwin, hcw] at h1; exact Or.inr ⟨h1, le_trans h2 hmss⟩
-      · left; rw [← ok_inj ht]; rfl
-    obtain ⟨fin, -, hs⟩ := bind_ok_inv hs
-    split at hs
-    · obtain ⟨fl, -, hs⟩ := bind_ok_inv hs
-      split at hs
-      · obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-        have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-        rcases htv with h0 | h1
-        · exact Or.inl ⟨rfl, Or.inl h0⟩
-        · exact Or.inl ⟨rfl, Or.inr (Or.inl h1)⟩
-      · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-        rcases htv with h0 | h1
-        · exact Or.inl ⟨rfl, Or.inl h0⟩
-        · exact Or.inl ⟨rfl, Or.inr (Or.inl h1)⟩
-    · obtain ⟨b, hb, hs⟩ := bind_ok_inv hs
-      split at hs
-      · rename_i hc
-        obtain ⟨f, hf, hs⟩ := bind_ok_inv hs
-        obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-        have hbt : b = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
-        split at hs
-        · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-          rcases fits_val iR iM eR eM c' u mss f hf with h1 | h0
-          · have hm := fits_mss iR iM eR eM c' u mss f hf
-            rw [hnx, huna, hwin, hcw] at h1
-            exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨h1, le_trans hm hmss⟩)⟩
-          · exact Or.inl ⟨rfl, Or.inl h0⟩
-        · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt]⟩))⟩
-      · obtain ⟨b2, -, hs⟩ := bind_ok_inv hs
-        split at hs
-        · rename_i hc2
-          obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
-          have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-          obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
-          have one : (1#u64 : U64).val = 1 := rfl
-          have hmu : c.incarnation.send.max = c.incarnation.send.una := by
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.1.2
-          refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
-          simp only; omega
-        · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
-          split at hs
-          · split at hs <;> simp at hs
-          · rename_i p
-            have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-            obtain ⟨seq, text⟩ := plan_ack_fields iR iM eR eM c' p ho
-            exact Or.inr (Or.inl ⟨seq.trans hmx, text⟩)
   have ite_ok : ∀ {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (a = ok r → P) → (b = ok r → P) → P := by
     intro α P p _ a b r h ha hb
@@ -823,7 +729,9 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
               exact Or.inl ⟨by rw [hs1], Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega⟩)⟩
             · exact Or.inl ⟨by rw [hs1], Or.inl (by dsimp only; omega)⟩
           · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
-            exact Or.inl ⟨by rw [hs1], Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt]⟩))⟩
+            have hmu : c'.incarnation.send.max = c'.incarnation.send.una := by
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.1.2
+            exact Or.inl ⟨by rw [hs1], Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt], hmu⟩))⟩
         · obtain ⟨b2, -, ht⟩ := bind_ok_inv ht
           split at ht
           · rename_i hc2
@@ -935,7 +843,9 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           · exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨h1, fits_mss iR iM eR eM _ _ _ _ hf⟩)⟩
           · exact Or.inl ⟨rfl, Or.inl h0⟩
         · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt]⟩))⟩
+          have hmu : c.incarnation.send.max = c.incarnation.send.una := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.1.1.2
+          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt], hmu⟩))⟩
       · obtain ⟨b2, -, hs⟩ := bind_ok_inv hs
         split at hs
         · rename_i hc2
@@ -2761,7 +2671,8 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           (c.incarnation.send.next.val + pl.text.val ≤
               c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
             pl.text.val ≤ c.incarnation.agreed.send_mss.val) ∨
-          (pl.text.val = 1 ∧ seq.reached c.incarnation.timers.persist c.now = ok true) ∨
+          (pl.text.val = 1 ∧ seq.reached c.incarnation.timers.persist c.now = ok true ∧
+            c.incarnation.send.max = c.incarnation.send.una) ∨
           (c.incarnation.send.next = c.incarnation.send.max ∧
             c.incarnation.send_cold.limited_credit ≠ 0#u8 ∧ c.incarnation.ecn.timer_hold = false ∧
             c.incarnation.congestion.cwnd.val ≤ c.incarnation.send.max.val - c.incarnation.send.una.val ∧

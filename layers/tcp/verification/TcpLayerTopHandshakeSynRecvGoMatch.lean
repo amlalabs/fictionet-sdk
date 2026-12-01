@@ -4262,7 +4262,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
       c'.send.una.val ≤ c'.send.next.val ∧
       c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧
-      c'.send.max.val - c'.send.una.val ≤ 1073741826 ∧
+      (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 ≤ seq.LIMIT.val) ∧
       c'.send.window.val ≤ 1073741824 ∧
       c'.send.max_window.val ≤ 1073725440 ∧
       c'.agreed.send_shift.val ≤ 14 ∧

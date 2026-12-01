@@ -131,7 +131,7 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       row'.send.una.val ≤ row'.send.next.val ∧
       row'.send.next.val ≤ row'.send.max.val ∧
       row'.send.max.val < seq.LIMIT.val ∧
-      row'.send.max.val - row'.send.una.val ≤ 1073741826 ∧
+      (row'.send.max.val - row'.send.una.val + finRoom row'.send.fin ≤ 1073741826 ∧ sendEnd row' + 3 ≤ seq.LIMIT.val) ∧
       row'.send.window.val ≤ 1073741824 ∧
       row'.send.max_window.val ≤ 1073725440 ∧
       row'.agreed.send_shift.val ≤ 14 ∧
@@ -236,7 +236,9 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     by rw [hut_eq]; exact hwf.2.2.2.2.2.2.2.2.2.2.2.1,
     idlePolicy,
     ⟨by rw [h1_iss], by rw [h1_iss, h1_una], by rw [h1_una, h1_nxt], by rw [h1_nxt, h1_max],
-      by rw [h1_max]; exact hlim, by rw [h1_una, h1_max, Nat.sub_self]; exact Nat.zero_le _, hwnd, hmw, h1_ss, h1_rs,
+      by rw [h1_max]; exact hlim,
+      ⟨by rw [h1_una, h1_max, Nat.sub_self]; have := finRoom_le_one row'.send.fin; omega,
+        by unfold sendEnd textStart; rw [h1_iss, h1_una, h1_sbl, h1_fin]; simp [seq.CYCLE, seq.LIMIT]⟩, hwnd, hmw, h1_ss, h1_rs,
       by rw [h1_irs]; exact Nat.le_add_right _ _,
       by rw [h1_irs, h1_rnxt]; exact Nat.le_succ _,
       h1_red, hed_diff, hed_sh, hed_lim, hrtt_v, hrtt_b, hrto_lo, hrto_hi,

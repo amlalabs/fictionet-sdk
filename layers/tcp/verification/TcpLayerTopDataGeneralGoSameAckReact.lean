@@ -543,7 +543,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         c'.send.una.val ≤ c'.send.next.val ∧
         c'.send.next.val ≤ c'.send.max.val ∧
         c'.send.max.val < seq.LIMIT.val ∧
-        c'.send.max.val - c'.send.una.val ≤ 1073741826 ∧
+        (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 ≤ seq.LIMIT.val) ∧
         c'.send.window.val ≤ 1073741824 ∧
         c'.send.max_window.val ≤ 1073725440 ∧
         c'.agreed.send_shift.val ≤ 14 ∧
