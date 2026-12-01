@@ -72,7 +72,7 @@ variable {Bf Rn : Type}
 all but `retrans_sync` (it also reads the row's send bounds) and `agreed_sync`
 (it reads the Agreed itself). -/
 def Fld.swapFrames : Fld → Bool
-  | .retrans_sync | .agreed_sync | .syn_ack_ts_offer => false
+  | .retrans_sync | .agreed_sync | .syn_ack_ts_offer | .unacked_rx_le => false
   | _ => true
 
 /-- A field of `swapFrames` holds for the same row against any log `inc'` of the
@@ -162,6 +162,7 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
   case retrans_sync => exact absurd hf (by decide)
   case agreed_sync => exact absurd hf (by decide)
   case syn_ack_ts_offer => exact absurd hf (by decide)
+  case unacked_rx_le => exact absurd hf (by decide)
   all_goals
     simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Obs.KeptTo, keptOf, List.not_mem_nil, IsEmpty.forall_iff, implies_true] at hk
@@ -223,6 +224,14 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
       rw [peerInitialSyn_of_peerSyns_eq e2] at hpi
       obtain ⟨pre, e, hf, hv⟩ := h hft hu hns hsyn syn hpi
       exact ⟨pre, e, by rw [appendOwn_entries]; exact synTaken_find_append hf, hv⟩
+    case unacked_rx_le =>
+      have kr := hk .rxProc (by decide)
+      simp only [Obs.Kept, keptOf] at kr
+      obtain ⟨e1, -⟩ := kr
+      dsimp only [Fld.holds] at h ⊢
+      exact unackedRxLe_quiet h id id (fun _ => ⟨appendOwn_agreed inc sfx, Nat.le_refl _, Nat.le_refl _⟩)
+        (proj (entries sfx)) (appendOwn_proto inc sfx)
+        (unacked_quiet_of_rxProc (appendOwn_proto inc sfx) e1)
     all_goals exact absurd hs (by decide)
 
 end
@@ -477,7 +486,7 @@ def Fld.all : List Fld :=
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
-    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer]
+    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
