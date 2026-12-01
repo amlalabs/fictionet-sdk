@@ -1,13 +1,10 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require serialArithmeticSpec from "../../core/verification/serial-spec"
 require addressesRoutesSpec from "../../core/verification/address-spec"
 
-package protoTcpSpec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoTcpSpec
 @[default_target] lean_lib TcpWireSpec
 
 @[default_target] lean_lib TcpProtoSpec

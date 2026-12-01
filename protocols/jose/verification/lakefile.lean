@@ -1,14 +1,12 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require cryptoSpec from "../../../core/verification/crypto-spec"
 require jsonProtoTranslation from "../../json/verification"
 require jsonProtoSpec from "../../../rfc/json"
 require joseRfcSpec from "../../../rfc/jose"
 
 package joseProto where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoJose

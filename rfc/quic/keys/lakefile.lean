@@ -4,13 +4,10 @@ open Lake DSL
 -- RFC 9001 sections 5.1, 5.2 and 6.1: the packet protection keys, bound to
 -- the shared crypto specification. A package of its own so that the packet
 -- rules in ../ need no crypto dependency.
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoQuicSpec from ".."
 require cryptoSpec from "../../../core/verification/crypto-spec"
 
-package protoQuicKeySchedule where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoQuicKeySchedule
 @[default_target] lean_lib QuicKeySchedule
 -- The key rules can be met by the derived keys, and leave no choice.
 @[default_target] lean_lib QuicKeyProperties

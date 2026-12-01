@@ -1,12 +1,9 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require protoHuffmanSpec from "../huffman"
 
-package protoHpackSpec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoHpackSpec
 @[default_target] lean_lib HpackProtoSpec
 -- The integer definitions the prefix-int spec replaced, kept as they were,
 -- and their equivalence with the shared ones.

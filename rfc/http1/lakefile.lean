@@ -1,13 +1,10 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require httpSemanticsSpec from "../../rfc/http-semantics"
 require protoTlsSpec from "../tls"
 
-package http1Spec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package http1Spec
 @[default_target] lean_lib Http1ProtoSpec
 
 @[default_target] lean_lib Http1Shared
