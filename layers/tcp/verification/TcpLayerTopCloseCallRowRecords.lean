@@ -2,6 +2,7 @@ import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseCallObservers
+import TcpLayerTopRowSackFirst
 
 /-! # TcpLayerTopCloseCall: the row records over a live CLOSE -/
 
@@ -603,6 +604,12 @@ theorem rowRecords_snoc_close
       (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       una (by rw [smax]) (by rw [sacked])
+      (TcpLayerTopRowSack.FirstOwed.frame sack.first_owed (fun _ => four0) (by rw [resend]; exact id)
+        (by rw [congestion]) una iss (fun h => by rw [smax] at h; exact h)
+        (fun _ => by rw [sendNext]) (by rw [sendCold]) sacked (by rw [congestion]) agreed log
+        (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun, nofun, nofun⟩)
+        (by rw [TcpLayerTopCloseUserRfc.proj_snoc_close_user,
+          TcpLayerTopCloseUserRfc.sndState_snoc_closeRequested]))
 
 end
 
