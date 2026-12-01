@@ -117,9 +117,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **`EmitStreamOblResidual.cwndBnd_new` at the emit**, from the row's facts: `floor` (a resend
 owed outside fast recovery has cwnd >= SMSS), `pos` (cwnd is not zero outside fast recovery or
-with nothing outstanding), `held` (the octets outstanding within the send queue are held by the
-log), `hlt` (Limited Transmit credit means Limited Transmit is allowed) and `hiw` (the initial
-window's segment count). -/
+with nothing outstanding), `hlt` (Limited Transmit credit means Limited Transmit is allowed) and `hiw` (the initial
+window's segment count). The octets outstanding within the send queue are held by the log
+(`held`, from `RowMatchesInc.sent_before`). -/
 theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tol : Nat}
     (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
@@ -140,9 +140,6 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
       row.congestion.mss.val ≤ row.congestion.cwnd.val)
     (pos : row.congestion.recovery ≠ .Fast ∨ row.send.max = row.send.una →
       0 < row.congestion.cwnd.val)
-    (held : ∀ k, row.send.una.val ≤ k → k < row.send.max.val →
-      k < row.send.una.val + row.send_buffer.len.val →
-      sentBefore inc.agreed inc.proto (UInt32.ofNat k) = true)
     (hlt : row.send_cold.limited_credit ≠ 0#u8 →
       limitedTransmitAllowed inc.agreed (entries inc.log) = true)
     (hiw : ∀ c, congestionNow (entries inc.log) = some c →
@@ -188,6 +185,20 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     rw [hf] at hest
     simp at hest
   obtain ⟨_, huna, hnxt, hsynAcked, _⟩ := hrm.snd_sync four hissMax
+  -- the octets outstanding within the send queue are held (`sent_before`)
+  have held : ∀ k, row.send.una.val ≤ k → k < row.send.max.val →
+      k < row.send.una.val + row.send_buffer.len.val →
+      sentBefore inc.agreed inc.proto (UInt32.ofNat k) = true := by
+    have hissUna : row.send.iss.val < row.send.una.val := by
+      unfold established at hest
+      rw [hsynAcked] at hest
+      exact (by simpa using hest : _ ∧ _).2
+    intro k h1 h2 h3
+    have hts : textStart row = row.send.una.val := by
+      unfold textStart; dsimp only [conn.Conn.send] at hissUna ⊢; omega
+    rw [hrm.sent_before four k (by rw [hts]; exact h1) (by
+      rw [hts]; dsimp only [conn.Conn.send] at h2 h3 maxSpan ⊢; omega)]
+    simpa using h2
   obtain ⟨⟨c, hc, hcw, _, hsm⟩, hsmss, _, _, _, hfast, hinrec, _⟩ := hrm.cong_sync four hest
   -- one spelling for the row's fields
   simp only [conn.Conn.send, conn.Conn.congestion, conn.Conn.agreed, conn.Conn.send_cold] at floor pos held issUna issNext nextMax unaMax unaNext maxSpan hissMax huna hnxt hcw hsm hsmss hfast hsu hsb hend_span
