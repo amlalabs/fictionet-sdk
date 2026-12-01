@@ -769,19 +769,18 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
             dsimp only
             rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inl hk))]
           omega
-        have hkd : keepAliveDeadline after =
-            min (after.keep_alive_from.val + after.keep_alive_ms.val) seq.FAR.val := by
+        have hkd : min (after.keep_alive_from.val + after.keep_alive_ms.val) seq.FAR.val ≤
+            keepAliveDeadline after := by
           unfold keepAliveDeadline
           dsimp only
-          split_ifs with h1 h2
+          split_ifs with h1
           · exfalso
             rcases h1 with h | h | h | h
             · exact hkam h
             · simp [hA_st] at h
             · exact h (UScalar.eq_of_val_eq hum.symm)
             · simp [kao'] at h
-          · exfalso; omega
-          · rfl
+          all_goals omega
         have hkam1 : 1 ≤ after.keep_alive_ms.val := by
           rcases o_kam with h | h
           · exact absurd (hA_kam.trans h) hkam

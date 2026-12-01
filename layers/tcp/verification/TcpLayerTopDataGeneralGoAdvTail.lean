@@ -257,7 +257,7 @@ theorem go_tail_keep {B E : Type}
           hrfin hsyn0 hbytes hk ht hoff hc6 hu
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_,
+        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]

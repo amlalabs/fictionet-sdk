@@ -3449,7 +3449,7 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl hrow.challenge_le (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+      rfl rfl rfl hrow.challenge_le (by show eff.val ≤ s2.clock.val; rw [F.clock2])
       hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
       (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2)
       (by
