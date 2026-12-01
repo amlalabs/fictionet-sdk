@@ -501,12 +501,12 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                  sack_hist := fun _ blk hb => ?_ }
         · rw [g_sack] at hrn
           obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
-          exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+          exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
         · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
           cases hb
         · rw [g_sack] at hrn
           obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
-          exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+          exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
         · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
           cases hb
   exact ⟨out, es, keptRel, atNow, own, timed, frame, cs', reads', ⟨rows', hRecords'⟩,

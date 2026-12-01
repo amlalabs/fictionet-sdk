@@ -880,7 +880,8 @@ theorem rowSackCong_closing_to_timeWait
     (hreact : ∀ e ∈ es, Reaction e) :
     RowSackCong lwE c' inc' := by
   rw [huna_max] at hsacked
-  refine RowSackCong.of_empty (runs_len_zero_of_eq hsacked) (fun _ => ?_)
+  refine RowSackCong.of_empty
+    (runs_len_zero_of_eq (TcpLayerSackInv.runsInv_mono hsacked (Nat.le_succ _) (Nat.le_refl _))) (fun _ => ?_)
   have hq : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t := fun e he t h => by
     rcases hreact e he with q | ⟨_, _, rfl⟩
     · exact q.2.1 t h
