@@ -278,7 +278,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (synTimers : TcpLayerTopRowReads.SynTimersQuiet row → TcpLayerTopRowReads.SynTimersQuiet row' := by
       exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl))
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
     (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
     (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
     (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
@@ -462,7 +462,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (opened : row'.opened = row.opened := by rfl)
     (persist : row'.timers.persist = row.timers.persist := by rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl))
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
     (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
     (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
     (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
@@ -552,7 +552,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (opened : row'.opened = row.opened := by rfl)
     (persist : row'.timers.persist = row.timers.persist := by rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl))
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
     (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
     (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
     (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
