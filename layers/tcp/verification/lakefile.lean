@@ -961,6 +961,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualCongCount,
     `TcpLayerTopTimersRowEmitResidualCongRound,
     `TcpLayerTopTimersRowEmitResidualCongGate,
+    `TcpLayerTopTimersRowEmitResidualCongWrap,
     `TcpLayerTopTimersRowEmitResidualUrgent,
     `TcpLayerTopTimersRowTwLive,
     `TcpLayerTopTimersRowUnsentCond,
