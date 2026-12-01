@@ -34,11 +34,11 @@ def Calm (e : Entry Msg) : Prop :=
 
 theorem Calm.of_quiet {e : Entry Msg} (q : Quiet e) : Calm e :=
   ⟨TcpLayerTopRowRecovery.Quiet.not_sent q,
-    fun x m h => by
+    (fun x m h => by
       subst h
       rcases q.1 with ev | ⟨t, h⟩
       · simp [Entry.event?] at ev
-      · cases h,
+      · cases h),
     q.2.1, q.2.2.2⟩
 
 theorem append_calm_of_snoc {β : Type} (f : List (Entry Msg) → β)
@@ -178,7 +178,7 @@ theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
     (by rw [hsend]) (by rw [hsend]) (by rw [hS])
     (h.first_owed.frame st (by rw [hres]; exact id) hrec (by rw [hsend]) (by rw [hsend])
       (fun hm => by rw [hsend] at hm; exact hm) (fun _ => by rw [hsend]) hR hS hmss hag hent (fun e he => Calm.of_quiet (q e he))
-      (sndState_append_quiet _ _ _ q))
+      (congrArg (·.una) (sndState_append_quiet _ _ _ q)))
 
 #print axioms TcpLayerTopRowSack.RowSackCong.of_quiet
 

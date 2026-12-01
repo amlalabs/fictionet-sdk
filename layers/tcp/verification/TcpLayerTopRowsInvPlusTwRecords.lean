@@ -1030,7 +1030,7 @@ theorem rowSackCong_tw_reopen
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
     RowSackCong lwE c' cNew := by
-  refine RowSackCong.of_empty (first := sorry) (by rw [facts.sacked]; rfl) (fun _ => ?_)
+  refine RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by rw [facts.send_max, facts.send_una]))) (by rw [facts.sacked]; rfl) (fun _ => ?_)
   apply TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
   rw [(reopen_cNew_proto old y_syn m cNew hc hown).1, TcpProtoSpec.SendStream.proj_append,
     show proj ((entries old).filter Entry.setting) = [] by

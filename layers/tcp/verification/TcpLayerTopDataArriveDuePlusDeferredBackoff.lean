@@ -291,7 +291,7 @@ private theorem rowRecords_open_deferred_backoff
         rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
           exact ⟨(by intro h; cases h), (by intro h; cases h)⟩)
   have hSack1 : RowSackCong (runsLaw laws) row1 inc' :=
-    rowSackCong_of_una_eq_max (first := sorry) hS.slot_wf.2.2.2.2.2.2.1 huna (by rw [hwf.sacked])
+    rowSackCong_of_una_eq_max (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hmax1, huna1]; have := congrArg UScalar.val huna; omega)) hS.slot_wf.2.2.2.2.2.2.1 huna (by rw [hwf.sacked])
       (fun _ => by
         rw [hagreed, hentries, hwb]
         exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
