@@ -296,7 +296,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
     let p := proj tr
     ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
       (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
-  first_syn_isn : reopened = false → IsnFormulaOk net lcfg a (proj tr) x
 
 /-- **Per-arm `SentEndpointObl` producer**:
 * on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
@@ -366,6 +365,9 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
               ∃ up, tx.loc.sndUp = some up ∧
                 lt32 tx.seg.header.seq up = true ∧ 65536 ≤ (up - tx.seg.header.seq).toNat
           else tx.loc.sndUp = none)
+    (hisn : inc.start.isReopened = false →
+      IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+        inc.agreed (proj (entries inc.log)) tx)
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened) :
@@ -421,7 +423,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         lossRec7_ok := hso.lossRec7_ok
         locAddr_new := hlocAddr
         sendData_new := fun _ => hso.sendData_new
-        isn_new := hso.first_syn_isn
+        isn_new := hisn
         finAfter_new := fun hfin hrst =>
           emit_finAfter_obl hft hrm0 hfinOk hseq_le_max (hbuf_lt (hfin_bit.symm.trans hfin))
             hseq hdlen hsyn_bit hfin_bit (hfin_cursor hfin) hfin hrst }
