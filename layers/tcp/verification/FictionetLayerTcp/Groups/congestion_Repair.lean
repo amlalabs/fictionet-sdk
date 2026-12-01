@@ -86,6 +86,7 @@ structure conn.Incarnation where
   recv : conn.Receiving
   congestion : congestion.Congestion
   rtt : fictionet_core.rtt.Tcp
+  min_rtt_sample : Option Std.U64
   rtt_config : fictionet_core.rtt.TcpConfig
   opened : conn.Opened
   isn : conn.Isn
