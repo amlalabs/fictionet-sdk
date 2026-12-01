@@ -106,6 +106,21 @@ theorem smssCap_agreed_same (lcfg : LocalConfig) (net : Network) (a a' : Agreed)
     smssCap lcfg net a tr = smssCap lcfg net a' tr := by
   simp only [smssCap, sendMssNow_same net.version a a' h, tsOkNow_same a a' h]
 
+private theorem onlyZeroWindowProbeOutstanding_take (a a' : Agreed)
+    {tr : List (Entry Message)} (h : Same a a' (proj tr)) (i : Nat) :
+    onlyZeroWindowProbeOutstanding a (proj (tr.take i)) =
+      onlyZeroWindowProbeOutstanding a' (proj (tr.take i)) := by
+  have ht := TcpLayerTopAgreedSameUserCommon.same_take h i
+  unfold onlyZeroWindowProbeOutstanding
+  dsimp only
+  rw [peerAckWindow_agreed a a' ht, flightSize_eqA a a' ht]
+  congr 1
+  apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
+  intro acc pe hpe
+  have hp := same_fst_of_mem_withPrefix ht hpe
+  simp only [sndState_agreed_same a a' _ hp, peerAckWindow_agreed a a' hp,
+    sndStep_eqA a a' pe hp]
+
 theorem congestionRecordsOk_agreed (lcfg : LocalConfig) (p : RtoProfile) (net : Network) (a a' : Agreed)
     {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (H : CongestionRecordsOk lcfg p net a tr) :
@@ -117,7 +132,7 @@ theorem congestionRecordsOk_agreed (lcfg : LocalConfig) (p : RtoProfile) (net : 
     simpa only [congestionStepOk_eqA a a' hq, smssCap_agreed_same lcfg net a a' hq, IdleRestartStepOk,
       TcpLayerTopAgreedSameRttFns.rtoAfter_same a a' p hq] using H1 pe hpe
   · simpa only [established_take a a' h, earliestOutstanding_take a a' h, streamSend_take a a' h,
-      resentByTimer_take a a' h, flightSize_take a a' h] using H2
+      resentByTimer_take a a' h, flightSize_take a a' h, onlyZeroWindowProbeOutstanding_take a a' h] using H2
   · simpa only [acksNew_take a a' h, inRecovery_take a a' h, lossEpisode_take a a' h,
       streamSend_take a a' h] using H3
   · have caps (i : Nat) := smssCap_agreed_same lcfg net a a'
@@ -139,7 +154,8 @@ theorem cwndReducedOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : Sa
     (H : CwndReducedOk a tr) : CwndReducedOk a' tr := by
   unfold CwndReducedOk at H ⊢
   simpa only [isRecoveryDeflation_take a a' h, established_take a a' h, newData_take a a' h,
-    isProbe_take a a' h, reducedThisWindow_take a a' h] using H
+    isProbe_take a a' h, reducedThisWindow_take a a' h, earliestOutstanding_take a a' h,
+    onlyZeroWindowProbeOutstanding_take a a' h] using H
 
 theorem lossEpisodeStart_eqA (a a' : Agreed) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) : lossEpisodeStart a tr = lossEpisodeStart a' tr := by

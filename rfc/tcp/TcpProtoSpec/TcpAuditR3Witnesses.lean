@@ -443,6 +443,7 @@ theorem r3_c3_neg_skip_timer_cwr : ¬ CwndReducedOk agreed r3c3NegSkipTimerTr :=
   intro h
   obtain ⟨k, t', hk1, hk2, hkc⟩ :=
     h.2.1 5 1020 rfl (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel)
       7 r3c3D2 (sMore) (by omega) rfl rfl (by decide +kernel) (by decide +kernel)
   obtain rfl : k = 6 := by omega
   cases hkc
