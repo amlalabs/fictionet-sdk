@@ -287,6 +287,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         alive_sync := fun hft => by
           simpa only [hst_eq, hpr_eq, hidle_eq, hlh_eq, hkaf_eq, hpres.send, hwf.probe_ans_eq] using hm0.alive_sync (hst_eq ▸ hft)
         ack_allowance_sync := fun hft hns => by
+          dsimp only [OfferOpens]
           rw [hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]; exact hm0.ack_allowance_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         ack_timer_unacked := fun hft hns hne => by
           have hack : row'.timers.ack = row.timers.ack := hpres.timer_ack

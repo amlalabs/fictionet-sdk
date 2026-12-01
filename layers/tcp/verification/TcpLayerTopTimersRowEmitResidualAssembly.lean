@@ -23,6 +23,7 @@ import TcpLayerTopTimersRowEmitResidualReopens
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
 import TcpLayerTopTimersRowEmitResidualUrgent
 import TcpLayerTopTimersRowEmitResidualAgreed
+import TcpLayerTopTimersRowEmitResidualHackAllow
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -440,10 +441,24 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
       rw [hproto2] at hstep
       exact hstep
+  -- RFC 5681 section 4.2: a bare ACK that is no window update spends an arrival's credit.
+  have hack_allow : bareAck inc.agreed inc.proto seg = true →
+      windowUpdate inc.agreed inc.proto seg = false → 0 < (ackAllowance inc.agreed inc.proto).1 := by
+    have hwfA := hRows.slot_wf at_ row hslot
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ftA⟩ := id hwfA
+    obtain ⟨_, _, a_una_nxt, _⟩ := w_ftA hft
+    obtain ⟨_, _, _, _, _, _, _, _, _, a_shift, _, _, a_next_edge, a_kept, _, a_edge_lt, _⟩ := w_ftA hft
+    have hrsync := hRows.receive_shift_sync at_ row hslot hft
+    exact hack_allow_of_emit hrm0 ready hspan hwr hencs hff hplanF.2 hseq hack hdlen hsyn hfin
+      a_una_nxt (hRows.syn_una_iss_sync at_ row hslot hft).2 hwfA.1 a_kept a_shift
+      (by change row.recv.next.val ≤ seq.LIMIT.val - 2; omega)
+      (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0)
+      (fun hss hsc => (rshift_on_off hrsync hss).2 hsc)
+      hvu0.2.2.2.2.2.2.2.2.2.2
   have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
     valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hts_clock
-      hmin.hack_allow hag' hmin.hntw hmin.hsend
+      hack_allow hag' hmin.hntw hmin.hsend
   have hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]) := by
     change ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key

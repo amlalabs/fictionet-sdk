@@ -585,6 +585,7 @@ theorem rmi_snoc_status_or_setting
             rw [← hxt]; exact Nat.le_trans (hmem_proto_time (.sent x) hx) hle
           · rw [heq]; exact (a2 hon0).2.2 t0 ht0
       ack_allowance_sync := fun hft hns => by
+        dsimp only [OfferOpens]
         rw [hproto, hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]
         exact hrm.ack_allowance_sync (hst ▸ hft) (hst ▸ hns)
       ack_timer_unacked := fun hft hns hne => by

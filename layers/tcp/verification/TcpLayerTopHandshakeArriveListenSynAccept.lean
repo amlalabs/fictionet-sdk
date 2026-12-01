@@ -543,8 +543,7 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
   have matchedFinalRow : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm finalRow inc' := by
-    cases hrm_new
-    constructor <;> assumption
+    exact { hrm_new with }
   have offsetValue : ts_off.val = (tcpTsOffset key
       (match ends.network with
         | .V4 source destination => TcpProtoSpec.Network.ipv4 source.bv destination.bv

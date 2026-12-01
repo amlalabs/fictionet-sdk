@@ -2159,6 +2159,9 @@ lean_lib TcpLayerTopTimersRowEmitResidualUrgent
 -- TcpLayerTopTimersRowEmitResidual: AgreedOk after an emitted segment (hag')
 lean_lib TcpLayerTopTimersRowEmitResidualAgreed
 
+-- TcpLayerTopTimersRowEmitResidual: a bare ACK the row emits spends an ACK credit (hack_allow)
+lean_lib TcpLayerTopTimersRowEmitResidualHackAllow
+
 -- TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual
 lean_lib TcpLayerTopTimersRowEmitResidualAssembly
 

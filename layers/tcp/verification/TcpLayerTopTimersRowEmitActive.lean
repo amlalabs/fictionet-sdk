@@ -1548,11 +1548,8 @@ theorem ack_allowance_sync_after_emit {Bf Rn : Type}
       ((ackAllowance inc2.agreed inc2.proto).2 = true → row'.recv.unacknowledged = 0#u8) ∧
       (row'.ack_owed = true →
         0 < (ackAllowance inc2.agreed inc2.proto).1 ∨
-        owedReplies inc2.agreed inc2.proto ≠ [] ∨
-        (let room := ((lwB.view row'.recv_buffer.storage).length - row'.recv_buffer.len.val)
-         let offered := row'.recv.edge.val - row'.recv.next.val
-         let newWnd := (min (room >>> row'.agreed.receive_shift.val) 65535) <<< row'.agreed.receive_shift.val
-         offered < newWnd)) := by
+        (owedReplies inc2.agreed inc2.proto).any Reply.isAck = true ∨
+        OfferOpens lwB row') := by
   intro inc2 _ hnss'
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl

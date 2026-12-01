@@ -496,7 +496,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       have hb1 : s'.built.plan.flags.val.testBit 1 = true := by
         rcases hst0 with hss | hsr
         · exact (hflags.synSent_only hss).2.2
-        · exact C.hplan.2.2.2.2.2.2.2 hsr hmax_iss hu huna_next hnext_max
+        · exact C.hplan.2.2.2.2.2.2.2.1 hsr hmax_iss hu huna_next hnext_max
       have hseq_iss := (hflags.syn_at_iss hb1).1
       have hsm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := by
         rw [hsyn_b]; exact hb1
