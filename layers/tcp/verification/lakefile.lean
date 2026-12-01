@@ -983,7 +983,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRtoRfc,
     `TcpLayerTopTimersRtoSpecs,
     `TcpLayerTopTimersSendEndpoint,
-    `TcpLayerTopStreamOpenRefused, `TcpLayerTopStreamGoBack, `TcpLayerTopStreamResendGate, `TcpLayerTopStreamR2,
+    `TcpLayerTopStreamOpenRefused, `TcpLayerTopStreamGoBack, `TcpLayerTopStreamResendGate, `TcpLayerTopStreamR2, `TcpLayerTopRowRecoveryFrame,
     `TcpLayerTopTimersSendRfc,
     `TcpLayerTopTimersTickBridges,
     `TcpLayerTopTimersTickCalm,
