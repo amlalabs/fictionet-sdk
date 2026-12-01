@@ -1270,7 +1270,7 @@ theorem synRecv_go_cong_sync
       rw [hk_prev, hprev0]
     · dsimp only [rowAvoidanceHistory]
       rw [hagr, hent]
-      intro i _ _ _ _ _ y _ _ _
+      intro i _ _ _ _ _ y _ _ _ _
       have hz := caSum_zero_of_first inc.agreed _ i hfirst
       exact ⟨fun _ => hz, fun _ => Nat.le_trans (Nat.le_of_eq hz) (Nat.zero_le _)⟩
     · dsimp only [rowRepairHistory]

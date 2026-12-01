@@ -71,7 +71,7 @@ theorem go_slice_cold_kept {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.send_cold = c2.send_cold ∧ c'.agreed = c2.agreed ∧
       c'.has_rx_ack_window = c2.has_rx_ack_window ∧
@@ -153,12 +153,8 @@ theorem go_slice_cold_kept {B E : Type}
   rw [hmin] at hruns
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
-  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 ∨
-      (c6.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ sg.text.val < 2 ^ 62) := by
-    rcases hfin with h | ⟨hu, hk⟩
-    · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact h))
-    · refine Or.inr ⟨?_, hk, Nat.lt_of_le_of_lt hseg.text_le (by decide)⟩
-      rw [← TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ]; exact hu
+  have hfin0 := TcpLayerTopDataGeneralGo.fin0_any hseg hfin
+    (TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ)
   obtain ⟨heq, -⟩ :=
     TcpLayerTopDataGeneralGo.go_text_stage_any lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
       ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2.1)
@@ -708,7 +704,7 @@ theorem same_ack_cong_sync_quiet
     · unfold rowAvoidanceHistory at avoid ⊢
       rw [hent, hagr]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       obtain ⟨hi', hget'⟩ := sent_index_old hrsC (fun _ _ h => by cases h) hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss
       rw [huna] at hy1
@@ -718,7 +714,7 @@ theorem same_ack_cong_sync_quiet
         simp only [List.length_append, List.length_cons]
       rw [hlen]
       refine avoid_step hy2 (hround.imp (congrArg UScalar.val) (congrArg UScalar.val)) ?_ ?_
-        (avoid i s n hi' hget' hss y hy1 hy2 hocc)
+        (avoid i s n hi' hget' hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay))
       · refine sum_range_add _ _ _ _ _ _ (fun k hk => by simp only [decide_eq_decide]; omega)
           (fun k hk => ?_) (fun k hk1 hk2 => ?_)
         · rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
@@ -1454,7 +1450,7 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process)
@@ -1854,7 +1850,7 @@ theorem same_ack_cong_sync_third
     · unfold rowAvoidanceHistory at avoid ⊢
       rw [hent, hagr]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       obtain ⟨hi', hget'⟩ := sent_index_before hqS (fun _ _ h => by rw [hrxd] at h; cases h) hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss
       rw [huna] at hy1
@@ -1864,7 +1860,7 @@ theorem same_ack_cong_sync_third
         simp only [List.length_append, List.length_cons]
       rw [hlen]
       refine avoid_step hy2 (hround.imp (congrArg UScalar.val) (congrArg UScalar.val)) ?_ ?_
-        (avoid i s n hi' hget' hss y hy1 hy2 hocc)
+        (avoid i s n hi' hget' hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay))
       · refine sum_range_add _ _ _ _ _ _ (fun k hk => by simp only [decide_eq_decide]; omega)
           (fun k hk => ?_) (fun k hk1 hk2 => ?_)
         · rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
@@ -2778,7 +2774,7 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t reduced))) := by
-  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin :=
+  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfinF
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
@@ -2926,7 +2922,7 @@ theorem same_ack_third_budget (lwB : PoolProofs.Lawful iR iM)
           TcpLayerTopCloseArriveCcSpec.recoveryFinLen c c.send.una c.send.max) +
         c.send_cold.largest_flight_segment.val - 1) /
           c.send_cold.largest_flight_segment.val) / 2) 1) := by
-  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin :=
+  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfinF
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨vcold, -, -, -⟩ :=

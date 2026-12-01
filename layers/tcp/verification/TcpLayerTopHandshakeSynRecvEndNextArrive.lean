@@ -337,12 +337,12 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       hvalid' hloc_net hretRoute hm.no_abort_call
       (fun hp _ => absurd hp hph_ne)
       (fun _ _ hp => absurd hp hne)
-      (fun _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => by
+      (fun _ _ _ hi _ _ ⟨y, _, ho, hl⟩ => by
         rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
-        exact False.elim (outstanding_lt32_una_false _ y hflt ho hl))
-      (fun _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => by
+        exact False.elim (outstanding_lt32_una_false _ y hflt (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
+      (fun _ _ _ _ _ _ _ _ _ _ hi _ _ ⟨y, _, ho, hl⟩ => by
         rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
-        exact False.elim (outstanding_lt32_una_false _ y hflt ho hl))
+        exact False.elim (outstanding_lt32_una_false _ y hflt (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
   have hnp1 := noPendingEndpointObligations_snoc_toListen tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened x m hne hne_rst hflt hm.no_pending_obl
   refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩,

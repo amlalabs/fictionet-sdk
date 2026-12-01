@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveReopenRfc
+import TcpLayerAckStay
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseArriveTwRfcValidTrace
 
@@ -314,12 +315,13 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     have hj_le : j < tr.length + 1 := by
       have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
     by_cases hjeq : j = tr.length
-    · subst hjeq; exact False.elim (hnot_out_end s n xr mr i hj hout)
+    · subst hjeq; exact False.elim (hnot_out_end s n xr mr i hj 
+        (by obtain ⟨y, h1, h2, h3⟩ := hout; exact ⟨y, h1, h2 _ hij (Nat.le_refl _), h3⟩))
     · have hjlt : j < tr.length := by omega
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt_tw hilt] at hi; rw [getElem?_snoc_lt_tw hjlt] at hj
       rw [take_snoc_le_tw tr e (by omega)] at hss
-      rw [take_snoc_le_tw tr e (by omega), take_snoc_le_tw tr e (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append hjlt] at hout
       have hre_eq := reactionEnd_snoc_nonReaction_tw tr e hnr hjlt
       have hre_le := TcpLayerTopDataRfc.reactionEnd_le_length tr j hjlt
       have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -573,7 +575,8 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     · have hj_le : j < tr.length + 1 := by
         have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
       by_cases hjeq : j = tr.length
-      · subst hjeq; exact False.elim (hnot_out_end s n x' m' i' hj hout)
+      · subst hjeq; exact False.elim (hnot_out_end s n x' m' i' hj 
+        (by obtain ⟨y, h1, h2, h3⟩ := hout; exact ⟨y, h1, h2 _ hi'j (Nat.le_refl _), h3⟩))
       · have hjlt : j < tr.length := by omega
         have hi'lt : i' < tr.length := by omega
         have hilt : i < tr.length := by omega
@@ -581,7 +584,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         rw [getElem?_snoc_lt_tw hjlt] at hj
         rw [take_snoc_le_tw tr e (by omega)] at hrep
         rw [take_snoc_le_tw tr e (by omega)] at hss
-        rw [take_snoc_le_tw tr e (by omega), take_snoc_le_tw tr e (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
         have hre_eq := reactionEnd_snoc_nonReaction_tw tr e hnr hjlt
         have hre_le := TcpLayerTopDataRfc.reactionEnd_le_length tr j hjlt
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by
