@@ -465,7 +465,7 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     -- the slice
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (m : RecvMore) :
     Fld.holds lwB lwE l' nm' c'
@@ -556,10 +556,14 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   rw [hmin] at hruns
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
-  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
+  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 ∨
+      (c6.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ sg.text.val < 2 ^ 62) := by
+    rcases hfin with h | ⟨hu, hk⟩
+    · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact h))
+    · refine Or.inr ⟨?_, hk, Nat.lt_of_le_of_lt hseg.text_le (by decide)⟩
+      rw [← TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ]; exact hu
   obtain ⟨heq, hn_ge, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_stage lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
+    TcpLayerTopDataGeneralGo.go_text_stage_any lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
       ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2.1)
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
   have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
@@ -632,8 +636,8 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
             show arv.segment.segLen ≤ 65537
             have h1 := hseg.text
             have h2 := hseg.text_le
-            simp only [Segment.segLen, hsyn, hfin, Bool.false_eq_true, ↓reduceIte]
-            omega)
+            simp only [Segment.segLen, hsyn, Bool.false_eq_true, ↓reduceIte]
+            split <;> omega)
           hle h7 h8 h3rec h3las h3at h3now h3nxt (hc4a hI h3on)
   obtain ⟨s1, s2, s3, s4⟩ := hsync'
   simp only [TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx]

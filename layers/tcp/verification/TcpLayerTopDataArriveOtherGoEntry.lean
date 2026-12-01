@@ -118,7 +118,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
   obtain ⟨hrt', -, -, -, tSend, -, tState, tRtt, -, -, -, -, -, -, -, tAgr, tCold, tView, -,
       tState2, -, -, -, tWin, tLast⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun0 ht hk.kept hrfin geom hfin hverd
+      hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun0 ht hk.kept hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd
       hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at tView
   have tState2' : c2.state = c.state :=
@@ -132,7 +132,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
   obtain ⟨-, tEcn, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws)
     (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo
     hrun0 ht hk.kept hrfin
-    geom hfin hverd hbytes
+    geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -193,7 +193,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
   subst hbts
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_gen (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hk hrfin
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hk hrfin
     geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun0 hlift hadv htv hs_le hc_le
     (exitCong c2) false rs hreact (fun e he => (hpinR e he).1) (fun e he => (hpinR e he).2) hstep
     (fun q optUrg huna' _ hrto => by
