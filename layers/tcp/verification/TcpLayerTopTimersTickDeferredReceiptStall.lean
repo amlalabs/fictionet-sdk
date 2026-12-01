@@ -342,7 +342,7 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
   have hunaNeFar : row.retrans.retry_since ≠ seq.FAR := (u64_lt_far_iff _).mp hunaFin
   have hsynIff := synAcked_false_iff_una_eq_iss hrm hft hiss huna htr
   have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2 hntw
+      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
   have hord : ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.retry_since.val := by
     simp [ordinaryRtoStallSince, ho, hoseq, hotime]

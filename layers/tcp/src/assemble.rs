@@ -12,9 +12,10 @@
 //!
 //! The same table is the sender's scoreboard of the ranges the peer
 //! selectively acknowledged (RFC 2018, RFC 6675). A range the full table
-//! drops is one the peer did report; the table keeps the end of the
-//! highest such range, so that a gap it may have covered is not taken as
-//! one the peer left.
+//! drops is one the peer did report, and so may be a run the cumulative
+//! ACK falls in, which the table drops whole; the table keeps the end of
+//! the highest such range, so that a gap it may have covered is not taken
+//! as one the peer left.
 //!
 //! Each algorithm is a function over the rows and the count of runs; the
 //! methods of [`Runs`] call it on the table's storage and keep the new
@@ -45,8 +46,9 @@ pub struct Runs<E> {
     pub rows: E,
     /// How many runs.
     pub len: usize,
-    /// The end of the highest range dropped for want of a place since the
-    /// table was last cleared, or 0 with none. Every position at or past
+    /// The end of the highest range dropped for want of a place, or as a
+    /// run the cumulative ACK fell in (`prune_below`), since the table was
+    /// last cleared, or 0 with none. Every position at or past
     /// it that a range added since then covers is in a run, unless
     /// `reached` or `prune_below` has passed it.
     pub dropped: u64,
@@ -163,22 +165,27 @@ const fn reached(rows: &mut [Run], len: usize, next: u64) -> (u64, usize) {
     (cur, left)
 }
 
-/// Drops every one of the `len` runs of `rows` at or below `ack` and trims
-/// the one `ack` falls in. Answers the new count.
-const fn prune_below(rows: &mut [Run], len: usize, ack: u64) -> usize {
+/// Drops every one of the `len` runs of `rows` that starts at or below
+/// `ack`, the one `ack` falls in too: a run that starts at or below the
+/// cumulative ACK marks nothing past it (RFC 2883: a block below the
+/// cumulative ACK reports duplicates, not new SACK information). Answers
+/// the new count and the end of the dropped run `ack` falls in, or 0 with
+/// none.
+const fn prune_below(rows: &mut [Run], len: usize, ack: u64) -> (usize, u64) {
     let mut drop = 0;
+    let mut cut = 0;
     while drop < len {
-        if rows[drop].end <= ack {
+        if rows[drop].start <= ack {
+            if rows[drop].end > ack {
+                cut = rows[drop].end;
+            }
             drop += 1;
         } else {
             break;
         }
     }
     let left = remove(rows, len, 0, drop);
-    if left > 0 && rows[0].start < ack {
-        rows[0].start = ack;
-    }
-    left
+    (left, cut)
 }
 
 /// The first interval `[hole_start, hole_end)` in none of the `len` runs of
@@ -307,10 +314,16 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
         end
     }
 
-    /// Drops or trims every run at or below `ack` (for `SACKed` send-range
-    /// tracking once `SND.UNA` advances to `ack`).
+    /// Drops every run that starts at or below `ack` (for `SACKed`
+    /// send-range tracking once `SND.UNA` advances to `ack`). A dropped run
+    /// that ends past `ack` may hold ranges the peer reported above it, so
+    /// `dropped` moves to its end, as for a range the full table drops.
     pub fn prune_below(&mut self, ack: u64) {
-        self.len = prune_below(self.rows.as_mut(), self.len, ack);
+        let (len, cut) = prune_below(self.rows.as_mut(), self.len, ack);
+        self.len = len;
+        if cut > self.dropped {
+            self.dropped = cut;
+        }
     }
 
     /// The first unsacked interval `[hole_start, hole_end)` starting at or

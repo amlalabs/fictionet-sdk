@@ -453,7 +453,14 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rw [h2_clk, hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
-        · exact EcnHoldClock.of_closed rfl }
+        · exact EcnHoldClock.of_closed rfl
+      row_fresh_isn := fun j r' hs' => by
+        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
+        change FreshIsnClock _ r' s2.clock
+        rw [h2_clk, hs1_clk]
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact (hci.row_fresh_isn j r0 hs0).clock_mono hclk_le
+        · exact FreshIsnClock.of_closed rfl }
   have hQ' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by
         refine ⟨ost', host', ?_, ?_, eraseFirstAbort_nodup_local nm ost.aborts host_nd, ?_, ?_⟩
@@ -711,7 +718,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.idle_deadlines_exact j r0 hs0
-        · simpa [r2, hclosed, TcpLayerTopInv.keepAliveDeadline, TcpLayerTopInv.userTimeoutDeadline] using
+        · simpa [KaOwedDue, r2, hclosed, TcpLayerTopInv.keepAliveDeadline, TcpLayerTopInv.userTimeoutDeadline] using
             hnb.idle_deadlines_exact j r0 hs0
       rtt_min_floor := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'

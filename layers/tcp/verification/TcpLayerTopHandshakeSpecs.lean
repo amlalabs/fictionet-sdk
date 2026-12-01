@@ -1367,7 +1367,9 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
       row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le
       row_ecn_hold_clock := fun i row hslot =>
-        (hRel.clock_inv.row_ecn_hold_clock i row hslot).clock_mono hclk_le }
+        (hRel.clock_inv.row_ecn_hold_clock i row hslot).clock_mono hclk_le
+      row_fresh_isn := fun i row hslot =>
+        (hRel.clock_inv.row_fresh_isn i row hslot).clock_mono hclk_le }
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
       deferred_rows_sync := hRel.host_queue.deferred_rows_sync

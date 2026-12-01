@@ -162,7 +162,12 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rw [hf_clk]
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hRel.clock_inv.row_ecn_hold_clock at_ row hslot
-        · exact hRel.clock_inv.row_ecn_hold_clock i r0 hs_old }
+        · exact hRel.clock_inv.row_ecn_hold_clock i r0 hs_old
+      row_fresh_isn := fun i r0 hs0 => by
+        rw [hf_clk]
+        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
+        · exact hRel.clock_inv.row_fresh_isn at_ row hslot
+        · exact hRel.clock_inv.row_fresh_isn i r0 hs_old }
   have hhq' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, hlen, hring, hnd, hab1, hab2⟩ := hRel.host_queue.owed_match

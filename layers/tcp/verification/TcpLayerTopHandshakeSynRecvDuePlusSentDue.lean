@@ -208,6 +208,10 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                 rowR1 sv hpresR1
+            have hmaskLim := TcpLayerTopTimersTickRto.restore_time_wait_lim
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              rowR1 sv hpresR1 mask hactual
             have hselfEq : self1 = { TcpLayerTopTimersTickRto.timeWaitRestoreRow rowR1 sv with
                 incarnation.cold_mask := mask, changed := true } := ok_inj (hres.symm.trans hactual)
             have hrow1Eq : row1 = { TcpLayerTopTimersTickRto.timeWaitRestoreRow rowR1 sv with
@@ -254,7 +258,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
               obtain rfl := (List.cons.inj hcons).1
               exact rowRecords_restore_time_wait (mem := mem) (laws := laws) hbody0 savedEst
                 ((hRec slot row hslot).saved hsr hsaved.1 sv pre prev inc hsv hL).2 hsr hsaved.1 hsv hL
-                (by rw [hnowR1]; exact hle_now) hrow1Eq
+                (by rw [hnowR1]; exact hle_now) hrow1Eq hmaskLim
             have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
                 ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
@@ -419,7 +423,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
         have holdRec : RowRecords (runsLaw laws) row inc := holdLast.last inc hlast
         have hest_false : established inc.agreed inc.proto = false :=
           synRecv_established_false matched hsr
-        let cr : Bool := !rtoZwp row && ectEver inc.proto
+        let cr : Bool := !TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto
         have hproto_cw : afterInc.proto = cwOpt cr s0.clock.val inc.proto := by
           change proj (entries afterInc.log) = cwOpt cr s0.clock.val (proj (entries inc.log))
           rw [appendOwn_entries, entries_map_entry]
@@ -593,7 +597,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
         have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
           rw [hut_r1]
           exact idleKept_user_timeout_at houtstanding
-            (fun hon => (hinv.idle_deadlines_exact.2.2.2 hon).2) hk
+            (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
         have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
           synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
         have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
@@ -717,7 +721,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
       have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
         rw [hrow1_tail]; change rowI.user_timeout_at = row.user_timeout_at
         exact idleKept_user_timeout_at houtstanding
-          (fun hon => (hinv.idle_deadlines_exact.2.2.2 hon).2) hk
+          (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
       have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
         synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
       have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=

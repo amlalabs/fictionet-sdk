@@ -100,6 +100,8 @@ structure DeferredReady (row rowI ready : conn.Conn Bf Rn) (now : U64) : Prop wh
   cold_sound : ColdMaskSound ready
   deferred_bit : (ready.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  limited_bit : (ready.cold_mask.val &&& conn.COLD_LIMITED.val) =
+    (rowI.cold_mask.val &&& conn.COLD_LIMITED.val)
 
 /-- A deferred retry uses only the ECN fields kept by pacing release
 before it installs its own reduction marker. -/
@@ -180,6 +182,7 @@ structure ReadyFields (ready rowI : conn.Conn Bf Rn) : Prop where
   last_rx_ack_window : ready.last_rx_ack_window = rowI.last_rx_ack_window
   ts_recent : ready.ts_recent = rowI.ts_recent
   last_ack_sent : ready.last_ack_sent = rowI.last_ack_sent
+  last_keep_alive : ready.last_keep_alive = rowI.last_keep_alive
 
 theorem readyFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ReadyFields ready rowI := by
@@ -197,7 +200,8 @@ theorem readyFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       probes_unanswered := rfl, last_heard := rfl,
       outstanding_since := rfl, tw_at_far := rfl, ack_delay_ms := rfl, challenge := rfl,
       tx_base_sum := rfl, tx_max_len := rfl, tos := rfl, hop_limit := rfl, nagle := rfl,
-      has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl }
+      has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl,
+      last_keep_alive := rfl }
 
 /-- Named field equalities between `ready` and the pre-tick `row`. -/
 structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Prop where
@@ -275,6 +279,12 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
 /-- The ready row keeps the ISS choice. -/
 theorem ready_isn {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ready.isn = row.isn := by
+  obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
+  rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
+
+theorem ready_isn_chosen_at {row rowI ready : conn.Conn Bf Rn} {now : U64}
+    (h : DeferredReady row rowI ready now) :
+    ready.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
   obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
 
@@ -368,7 +378,7 @@ theorem tick_deferred_unheld_shape_exact
     obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hk
     exact inv.cold_mask_sound
   refine ⟨hft, hntw, huna, rowI, rowI, rowRto, ack, ackAt, persist, wake,
-    ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl⟩, hrtoRun, hack, ?_, hw, hafter⟩
+    ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl, rfl⟩, hrtoRun, hack, ?_, hw, hafter⟩
   refine ⟨?_, ?_⟩
   · intro reached
     simpa only [ite_eq_left reached] using hpers
@@ -486,7 +496,8 @@ theorem tick_deferred_heldExpiry_shape_exact
     incarnation.timers.retransmit := deadline,
     incarnation.cold_mask := mask }
   exact ⟨hft, hntw, huna, rowI, ready, rowRto, ack, ackAt, persist, wake,
-    ⟨hk, Or.inr ⟨mask, deadline, rfl, hbit, hsound, hdead⟩, rfl, hsound, hbit⟩,
+    ⟨hk, Or.inr ⟨mask, deadline, rfl, hbit, hsound, hdead⟩, rfl, hsound, hbit,
+      (have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hrefRun; h)⟩,
     hrelStep.symm, hack, hpers, hw, hafter⟩
 
 /-- Native release and retry with the exact persist-settlement guard. The persist result can be used without inspecting its guard. -/

@@ -102,6 +102,11 @@ theorem rowRecords_open_calm_tick
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · exact isOpenDataState_ne_synReceived openRow
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synReceived openRow
+  have maskEq0 : row1.cold_mask = row.cold_mask := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have resEq0 : row1.incarnation.resend = row.incarnation.resend := by
     subst hrow1
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
@@ -154,6 +159,11 @@ theorem rowRecords_open_calm_tick
         (fun fc => flightCover_of_same fc (fun four => stEq ▸ four) sendEq lfsEq rfl
           ⟨[], (List.append_nil _).symm⟩)
         trEq
+        (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet (es := []) o
+          (fun four => stEq ▸ four) (by rw [stEq]) (by rw [sendEq]) (by rw [sendEq]) rcEq
+          (by rw [cgEq]) (by rw [cgEq]) (by rw [agEq]) resEq0 (by rw [scEq]) (by rw [scEq])
+          (by rw [scEq]) (by rw [scEq]) rfl (by simp) (fun _ h => by cases h)
+          (fun h => by rw [maskEq0]; exact h))
     · -- `RowReads row1 inc`
       -- the tick moves the delayed-ACK timer and `ack_owed`; the parts below with no equation
       -- here are listed as changed

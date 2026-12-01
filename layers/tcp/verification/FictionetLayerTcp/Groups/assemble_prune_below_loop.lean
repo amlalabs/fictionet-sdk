@@ -26,38 +26,32 @@ namespace fictionet_layer_tcp
 @[rust_loop]
 def assemble.prune_below_loop
   (rows : Slice assemble.Run) (len : Std.Usize) (ack : Std.U64)
-  (drop : Std.Usize) :
-  Result Std.Usize
+  (drop : Std.Usize) (cut : Std.U64) :
+  Result (Std.Usize × Std.U64)
   := do
   if drop < len
   then
     let r ← Slice.index_usize rows drop
-    if r.end <= ack
+    if r.start <= ack
     then
+      let cut1 ← if r.end > ack
+                   then ok r.end
+                   else ok cut
       let drop1 ← drop + 1#usize
-      assemble.prune_below_loop rows len ack drop1
-    else ok drop
-  else ok drop
+      assemble.prune_below_loop rows len ack drop1 cut1
+    else ok (drop, cut)
+  else ok (drop, cut)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::assemble::prune_below]:
     Source: 'layers/tcp/src/assemble.rs' -/
 def assemble.prune_below
   (rows : Slice assemble.Run) (len : Std.Usize) (ack : Std.U64) :
-  Result (Std.Usize × (Slice assemble.Run))
+  Result ((Std.Usize × Std.U64) × (Slice assemble.Run))
   := do
-  let drop ← assemble.prune_below_loop rows len ack 0#usize
+  let (drop, cut) ← assemble.prune_below_loop rows len ack 0#usize 0#u64
   let (left, rows1) ← assemble.remove rows len 0#usize drop
-  if left > 0#usize
-  then
-    let r ← Slice.index_usize rows1 0#usize
-    if r.start < ack
-    then
-      let (r1, index_mut_back) ← Slice.index_mut_usize rows1 0#usize
-      let rows2 := index_mut_back { r1 with start := ack }
-      ok (left, rows2)
-    else ok (left, rows1)
-  else ok (left, rows1)
+  ok ((left, cut), rows1)
 
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::prune_below]:
     Source: 'layers/tcp/src/assemble.rs'
@@ -69,8 +63,11 @@ def assemble.Runs.prune_below
   Result (assemble.Runs E)
   := do
   let (s, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut self.rows
-  let (i, s1) ← assemble.prune_below s self.len ack
-  let t := as_mut_back s1
-  ok { self with rows := t, len := i }
+  let ((len, cut), s1) ← assemble.prune_below s self.len ack
+  if cut > self.dropped
+  then let t := as_mut_back s1
+       ok { rows := t, len, dropped := cut }
+  else let t := as_mut_back s1
+       ok { self with rows := t, len }
 
 end fictionet_layer_tcp

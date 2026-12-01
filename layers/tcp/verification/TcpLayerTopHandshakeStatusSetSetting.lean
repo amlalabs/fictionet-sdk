@@ -63,7 +63,8 @@ structure SettingWf {B E : Type} (c c' : conn.Conn B E) (setting : fictionet_int
     (c'.idle = conn.Idle.Off →
       c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧ c'.keep_alive_owed = conn.KeepAlive.No) ∧
     (c'.idle = conn.Idle.On →
-      c'.keep_alive_at.val = keepAliveDeadline c' ∧ c'.user_timeout_at.val = userTimeoutDeadline c')
+      c'.keep_alive_at.val = keepAliveDeadline c' ∧ c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+    KaOwedDue c'
   ut_valid        : c'.user_timeout_at ≠ seq.FAR →
     c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
     (c'.send.una.val < c'.send.max.val ∨ (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))
@@ -121,27 +122,30 @@ theorem start_keeping_wf {B E : Type}
       (HasFourTuple c'.state → c'.send.una.val < c'.send.max.val → c'.outstanding_since = c'.retrans.una_since) ∧
       (HasFourTuple c'.state →
         c'.keep_alive_from.val ≤ c'.now.val ∧ c'.outstanding_since.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val) ∧
-      c'.settings = c.settings ∧ c'.send_cold = c.send_cold := by
+      c'.settings = c.settings ∧ c'.send_cold = c.send_cold ∧
+      (KaOwedDue c → KaOwedDue c') := by
   unfold alive.Conn.start_keeping alive.Conn.idle_on
   cases hid : c.incarnation.idle with
   | On =>
     simp only [hid, bind_ok, ↓reduceIte]
     exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       hcms, hka_ow, Nat.le_refl _, id, Or.inr ⟨trivial, rfl⟩, Or.inr ⟨trivial, rfl⟩,
-      fun hft hlt => hout_sync hft hlt hid, htimes, rfl, rfl⟩
+      fun hft hlt => hout_sync hft hlt hid, htimes, rfl, rfl, id⟩
   | Off =>
     simp only [hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases hgt : c.incarnation.send.max > c.incarnation.send.una
     · simp only [hgt, ↓reduceIte]
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         hcms, fun _ => rfl, Nat.zero_le _, (fun _ => rfl), Or.inl rfl, Or.inl rfl,
-        fun _ _ => rfl, fun hft => ⟨Nat.le_refl _, huna_le hft, Nat.le_refl _⟩, rfl, rfl⟩
+        fun _ _ => rfl, fun hft => ⟨Nat.le_refl _, huna_le hft, Nat.le_refl _⟩, rfl, rfl,
+        fun _ => KaOwedDue.of_no rfl⟩
     · simp only [hgt, ↓reduceIte]
       have hle_um : ¬ c.send.una.val < c.send.max.val := by
         intro hlt; exact hgt (show c.send.max.val > c.send.una.val by omega)
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         hcms, fun _ => rfl, Nat.zero_le _, (fun _ => rfl), Or.inl rfl, Or.inl rfl,
-        fun _ hlt => False.elim (hle_um hlt), fun _ => ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩, rfl, rfl⟩
+        fun _ hlt => False.elim (hle_um hlt), fun _ => ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩, rfl, rfl,
+        fun _ => KaOwedDue.of_no rfl⟩
 
 theorem settle_idle_wf {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

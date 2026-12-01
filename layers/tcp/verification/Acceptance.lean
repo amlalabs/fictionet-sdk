@@ -126,7 +126,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 152279889282392529)
+  (pin := 11619275300091235053)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
@@ -137,7 +137,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 4849287978342849132)
+  (pin := 11263103082505686476)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, Unit, heldRow, [], 0, [], by
@@ -152,7 +152,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 3376225709999677354)
+  (pin := 16111249311859624702)
 /-! ## The arrival -/
 
 /-- The send and receive buffers of the example rows: slices. -/
@@ -177,7 +177,7 @@ theorem ack_decodes : TcpProtoSpec.decode (TcpProtoSpec.Network.ipv4 (UScalar.bv
 
 def defRetrans : conn.RetransLimits :=
   { r2_syn_ms := 0#u64, una_since := 0#u64, retry_since := 0#u64,
-    probe_since := 0#u64, retransmissions := 0#u8, first_handoff := .None,
+    probe_since := 0#u64, probe_at := 0#u64, retransmissions := 0#u8, first_handoff := .None,
     r1_advised := false, probe_seen := false, negative_advice_owed := false }
 def defKarn : conn.KarnRtt := { seq := 0#u64, sent_at := 0#u64, active := false }
 def defIcmpRep : conn.IcmpReport := { active := false, ipv6 := false, kind := 0#u8, code := 0#u8 }
@@ -195,7 +195,7 @@ def defSendCold : conn.SendCold :=
     prev_loss_start := 0#u64, prev_loss_end := 0#u64, loss_flight := 0#u64,
     sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64, iw_sent := 0#u64,
     limited_sent := 0#u64, limited_credit := 0#u8, ep_last_seq := 0#u64,
-    ep_last_at := 0#u64, largest_flight_segment := 0#u64, timer_resent_end := 0#u64,
+    ep_last_at := 0#u64, ep_last_retransmitted := false, largest_flight_segment := 0#u64, timer_resent_end := 0#u64,
     ep_partial := .NotYet, path_mss := 536#u64, ts_bytes_at := 0#u64,
     ts_bytes := 0#u32, ts_offset := 0#u32, active_ts_offer := .Current,
     crossing := .Settled }
@@ -276,6 +276,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
           recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+      min_rtt_sample := none
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
       opened := .Active
       isn := .Seated
@@ -283,6 +284,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       probe_answered := .No
       last_heard := 0#u64
       keep_alive_from := 0#u64
+      last_keep_alive := 0#u64
       outstanding_since := 0#u64
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
@@ -294,7 +296,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       send_cold := defSendCold
       recv_cold := defRecvCold
       cc := defCc
-      tw_at_far := false }
+      tw_at_far := false, isn_chosen_at := 0#u64 }
   recovery_exit := none
   settings := defSettings
   owes := false
@@ -490,7 +492,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 14370899611187206722)
+  (pin := 2721782520363473675)
 
 /-! ## The segment out -/
 
@@ -525,6 +527,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
           recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+      min_rtt_sample := none
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
       opened := .Active
       isn := .Seated
@@ -532,6 +535,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       probe_answered := .No
       last_heard := 0#u64
       keep_alive_from := 0#u64
+      last_keep_alive := 0#u64
       outstanding_since := 0#u64
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
@@ -543,7 +547,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       send_cold := defSendCold
       recv_cold := defRecvCold
       cc := defCc
-      tw_at_far := false }
+      tw_at_far := false, isn_chosen_at := 0#u64 }
   recovery_exit := none
   settings := defSettings
   owes := true
@@ -1261,7 +1265,7 @@ private theorem syn_sent_no_timestamp_offer :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 1648055926116079473)
+  (pin := 6079647629692419737)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1331,7 +1335,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 16270875990917075895)
+  (pin := 16314731711488843327)
 
 /-! ## Host API, ingress dispatch, and reset egress (`TcpLayerCalls`) -/
 
@@ -1383,7 +1387,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       (.ipv4 0 0) testAgreed ([] : List (TcpProtoSpec.Entry Unit)) 0 [] none (fun _ => testHost.rows)
       missing_row_mut rfl).1 rfl
     exact absurd h (by simp))
-  (pin := 15581393770977245557)
+  (pin := 2778515590056870757)
 
 #rfc_acceptance TcpLayerCalls.connect_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, Unit, testMem,
@@ -1397,7 +1401,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
       missing_row missing_row_mut rfl (no_refusals _ _)).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 9295621041844166711)
+  (pin := 18031135274439720967)
 
 #rfc_acceptance TcpLayerCalls.listen_call_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, Unit, testMem,
@@ -1411,7 +1415,7 @@ theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
       ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
       missing_row missing_row_mut rfl (no_refusals _ _)).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 15080984019425645724)
+  (pin := 7061187238539795272)
 
 theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.ends.network = ok pc ∧
@@ -2153,7 +2157,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 13694967783315988952)
+  (pin := 6779403875198027024)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2577,7 +2581,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 3008542348788451061)
+  (pin := 6377620303904252910)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2590,7 +2594,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 4377848073837461995)
+  (pin := 5478317115716682747)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
@@ -2618,6 +2622,7 @@ def r1r2AbortRetrans : conn.RetransLimits where
   una_since := 0#u64
   retry_since := 0#u64
   probe_since := 0#u64
+  probe_at := seq.FAR
   retransmissions := 3#u8
   first_handoff := .None
   r1_advised := false
@@ -2725,7 +2730,7 @@ theorem sample_from_ack_wit :
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 11034699669797953392)
+  (pin := 4911436174189844196)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut asRefRuns asMutRuns row (some 0#u8) = ok (false, row) := by
@@ -2761,7 +2766,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 3289521255708709432)
+  (pin := 5462551116695957148)
 
 /-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
 refused for the sequence ceiling. -/
@@ -3607,7 +3612,7 @@ theorem plan_row_reopen_wit :
       0#u64 0#u8 syn_unsent_reopen_wit rfl hp).1
     revert h
     decide)
-  (pin := 12819548522646857647)
+  (pin := 14847079106353002763)
 
 def twSavedInc : conn.Incarnation :=
   { row.incarnation with
@@ -3714,7 +3719,7 @@ theorem owe_chal_tw_ok :
     have hst := h.1
     rw [ite_eq_right twSaved_not_expired] at hst
     cases hst)
-  (pin := 10959797169873638344)
+  (pin := 13261906093530462880)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
@@ -4757,7 +4762,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 17641915959806142488)
+  (pin := 15537447136599294148)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

@@ -141,7 +141,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hinv.slot_wf
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
-  obtain ⟨e1, _, e3, e4⟩ := hinv.idle_deadlines_exact
+  obtain ⟨e1, _, e3, e4, -⟩ := hinv.idle_deadlines_exact
   exact
     { iss := fun _ => a2
       una := Nat.le_trans a3 a4
@@ -164,7 +164,7 @@ private theorem synSent_idle_not_due_after {M Bf Rn Rw Ow : Type}
     (hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff)
     (hut_eq : row1.user_timeout_at = row.user_timeout_at) :
     row1.timers.idle = seq.FAR ∨ eff.val < row1.timers.idle.val := by
-  obtain ⟨e1, _, e3, e4⟩ := nb'.idle_deadlines_exact slot row1 slot'
+  obtain ⟨e1, _, e3, e4, -⟩ := nb'.idle_deadlines_exact slot row1 slot'
   have hut : row1.user_timeout_at = seq.FAR ∨ eff.val < row1.user_timeout_at.val := by
     rw [hut_eq]; exact far_or_gt_of_not_due hnoIdle.1
   cases hi : row1.idle with
@@ -463,7 +463,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           (UInt32.ofNat row.send.una.val)) U8.max := by
       rw [fields.counted_expiry]; exact retry.1
     let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row row1.congestion)
-      (!rtoZwp row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
     have hlog_cons : entries afterInc.log = entries inc.log ++ .timerExpired clk.val :: esRest := by
       rw [hentries]
       exact congrArg (entries inc.log ++ ·) (rtoBackoffEntries_eq _ _ _ _ _)
@@ -501,6 +501,11 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun r => TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched r (fun _ => hft) hft
         (hpre.iss hft) houtstanding heo hiss huna hsmax hloss.1 hcong.2.2.2.1 hagreed hlog_cons
         hquiet)
+      (fun o => TcpLayerTopRowRecovery.FastGate.of_timeout o (fun _ => hft) (by rw [hstate])
+        (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
+        (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
+        (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
+        (by rw [htimeout]; exact fun h0 => nomatch h0))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -900,7 +905,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
           TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
         have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes key).Own e :=
           fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩
-        have logEq : afterInc.proto = cwOpt (!rtoZwp row && ectEver inc.proto) s0.clock.val inc.proto := by
+        have logEq : afterInc.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) s0.clock.val inc.proto := by
           change proj (entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion s0.clock).map Ev.entry)).log) = _
           rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
           rfl
@@ -948,7 +953,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
         have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
           rw [hut_r1]
           exact idleKept_user_timeout_at houtstanding
-            (fun hon => (hinv.idle_deadlines_exact.2.2.2 hon).2) hk
+            (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
         have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
           synSent_idle_not_due_after nb' currentSlot hstSs hnoIdle hut_eq
         have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
@@ -1071,7 +1076,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
       have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
         rw [hrow1_tail]; change rowI.user_timeout_at = row.user_timeout_at
         exact idleKept_user_timeout_at houtstanding
-          (fun hon => (hinv.idle_deadlines_exact.2.2.2 hon).2) hk
+          (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
       have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
         synSent_idle_not_due_after nb' currentSlot hstSs hnoIdle hut_eq
       have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=

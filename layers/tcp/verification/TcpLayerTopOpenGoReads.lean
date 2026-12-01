@@ -231,7 +231,7 @@ theorem open_tail_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     · cases hs : c3.agreed.stamps
       · rw [a3 (fun _ => hs)]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · have hnext : c3.recv.next.val < seq.LIMIT.val := by
           obtain ⟨c3', hc3', hc3eq, -⟩ :=
             TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
@@ -248,16 +248,16 @@ theorem open_tail_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         | none =>
           intro hform; rw [hform]
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         | some q0 =>
           rcases q0 with ⟨_, _⟩
           rintro ⟨_, -, hform⟩
           rw [hform]
           split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [a3 (fun h => absurd h hA)]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have v45 : IdleView c4 c5 := by
     by_cases hce : rxInWin c s = true ∧ ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨_, hm5, _, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
@@ -265,7 +265,7 @@ theorem open_tail_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       rw [a4 hce.1 hce.2.1 hce.2.2] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · have hoff : rxInWin c s = true → ce = true → c4.agreed.ecn = .Off := by
         intro hA hc
         cases he : c4.agreed.ecn
@@ -273,7 +273,7 @@ theorem open_tail_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         · exact absurd ⟨hA, hc, he⟩ hce
       rw [a5 hoff]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hpu : c'.probes_unanswered = c3.probes_unanswered :=
     k'.1.trans (k6.1.trans (v34.trans v45).probes_unanswered)
   obtain ⟨h3on, h3off⟩ := heard_probes a1

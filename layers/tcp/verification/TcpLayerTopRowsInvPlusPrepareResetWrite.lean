@@ -347,7 +347,11 @@ theorem pop_owed_host_queue_and_clock
         row_ecn_hold_clock := fun j r' hs' => by
           have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
           rw [hs''_clk]
-          exact (hci.row_ecn_hold_clock j r' hs0).clock_mono hclk_le }
+          exact (hci.row_ecn_hold_clock j r' hs0).clock_mono hclk_le
+        row_fresh_isn := fun j r' hs' => by
+          have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
+          rw [hs''_clk]
+          exact (hci.row_fresh_isn j r' hs0).clock_mono hclk_le }
   · exact
       { owed_match := by
           refine ⟨{ ost with replies := rest }, host', ?_, ?_, host_nd, ?_, ?_⟩

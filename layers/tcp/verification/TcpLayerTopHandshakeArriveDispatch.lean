@@ -160,7 +160,9 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           deferred_clock := by rw [hdm, hda, hclk]; exact hRel.clock_inv.deferred_clock
           row_now_le := fun i row hs => by rw [hclk]; exact hRel.clock_inv.row_now_le i row ((hslot_iff i row).mp hs)
           row_ecn_hold_clock := fun i row hs => by
-            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i row ((hslot_iff i row).mp hs) }
+            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i row ((hslot_iff i row).mp hs)
+          row_fresh_isn := fun i row hs => by
+            rw [hclk]; exact hRel.clock_inv.row_fresh_isn i row ((hslot_iff i row).mp hs) }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hRel.host_queue.owed_match
@@ -835,7 +837,10 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
               rw [hs'_clk]
               exact Nat.le_trans
                 (hRel.clock_inv.row_ecn_hold_clock i row ((hslot_iff i row).mp hslot) four notTw hold far)
-                hclk_le }
+                hclk_le
+            row_fresh_isn := fun i row hslot => by
+              rw [hs'_clk]
+              exact (hRel.clock_inv.row_fresh_isn i row ((hslot_iff i row).mp hslot)).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               refine ⟨{ ost with replies := ost.replies ++ [.reply arr r_seg bs] }, howed',
@@ -1186,7 +1191,9 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
             row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le
             row_ecn_hold_clock := fun i row hslot =>
-              (hRel.clock_inv.row_ecn_hold_clock i row hslot).clock_mono hclk_le }
+              (hRel.clock_inv.row_ecn_hold_clock i row hslot).clock_mono hclk_le
+            row_fresh_isn := fun i row hslot =>
+              (hRel.clock_inv.row_fresh_isn i row hslot).clock_mono hclk_le }
         host_queue :=
           { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync
@@ -1728,7 +1735,11 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           row_ecn_hold_clock := fun j r hs four notTw hold far => by
             rcases hslot_cases j r hs with ⟨hja, hr2e, -⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact False.elim (noPair four)
-            · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_ecn_hold_clock j r hsb four notTw hold far }
+            · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_ecn_hold_clock j r hsb four notTw hold far
+          row_fresh_isn := fun j r hs => by
+            rcases hslot_cases j r hs with ⟨hja, hr2e, -⟩ | ⟨-, hsb⟩
+            · subst j; subst r; exact FreshIsnClock.of_no_four noPair
+            · rw [h_ca, ← h_cb]; exact hR.clock_inv.row_fresh_isn j r hsb }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hR.host_queue.owed_match
@@ -1920,7 +1931,12 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           · exact hnb.idle_positive_and_eligible j r hsb hne
         idle_deadlines_exact := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hnb.idle_deadlines_exact at_ row hsb
+          · subst j; subst r
+            obtain ⟨d1, d2, d3, d4, d5⟩ := hnb.idle_deadlines_exact at_ row hsb
+            have hle := hR.clock_inv.row_now_le at_ row hsb
+            rw [h_cb] at hle
+            exact ⟨d1, d2, d3, d4,
+              KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl (by dsimp only [row2]; exact hle)⟩
           · exact hnb.idle_deadlines_exact j r hsb
         rtt_min_floor := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

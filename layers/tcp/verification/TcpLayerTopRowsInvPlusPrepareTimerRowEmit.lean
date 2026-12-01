@@ -123,7 +123,8 @@ theorem timer_row_emit_plus
       bytes := tcpOcts out'.val
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
       dontFragment := true
-      loc := loc }
+      loc := loc
+      isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   let aux : List TcpLayerTopTimersAuxRfc.TimerAuxEntry := []
   have haux_kinds : ∀ k ∈ aux, (∃ c, k = .congestion c) ∨ k = .cwndReduced :=
     fun _ hk => False.elim (List.not_mem_nil hk)
@@ -308,7 +309,24 @@ theorem timer_row_emit_plus
             rw [far] at allocated
             apply rto_clock_near_max cap
             omega
-        · exact hci.row_ecn_hold_clock j r0 previous }
+        · exact hci.row_ecn_hold_clock j r0 previous
+      row_fresh_isn := fun j r0 hs0 => by
+        rw [hs''_clk]
+        rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
+        · subst j; subst r0
+          obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s'.clock row row'
+            s'.built hsent
+          have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
+            obtain ⟨_, a, b, c, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+            change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
+            change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
+            change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c
+            omega
+          exact TcpLayerTopTimersRowEmit.SentCorePreserved.freshIsnClock hcore
+            (by rw [cursor.max_val]; exact Nat.le_max_right _ _) issMax
+            (hci.row_fresh_isn at_ row hslot) (Nat.le_refl _)
+        · exact hci.row_fresh_isn j r0 previous }
   have hPairs : TcpLayerTopFrameHost.ChangedPairs mem s'' at_ row' :=
     TcpLayerTopTimersRowEmit.changedPairs_of_fourTuple hStep hRows hcore ready0.live
   have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ evs) :=

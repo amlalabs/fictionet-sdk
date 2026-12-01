@@ -439,7 +439,7 @@ theorem rtoExpiryCount_after_timeout {Bf Rn : Type}
         unfold rtoZwp at hz
         simp only [Bool.and_eq_true, beq_iff_eq] at hz
         exact hz.2
-      have halive := (hrm.alive_sync four).2.2 noTw
+      have halive := (hrm.alive_sync four).2.2.1 noTw
       cases hpa : r.incarnation.probe_answered with
       | No =>
         simp only [Bool.true_and]
