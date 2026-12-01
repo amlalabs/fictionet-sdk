@@ -274,7 +274,7 @@ theorem sample_from_ack_bounded {B E : Type}
     (hbnd : (RttProofs.tcp x.incarnation.rtt).Bounded)
     (h : arrive.Conn.sample_from_ack bR bM eR eM x stamps ack = ok r) :
     (RttProofs.tcp r.incarnation.rtt).Bounded := by
-  obtain ⟨rtt', kact, h2, hb, -⟩ :=
+  obtain ⟨rtt', m, kact, h2, hb, -⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec bR bM eR eM x stamps ack hvalid hbnd
   rw [h2] at h
   obtain rfl := ok_inj h

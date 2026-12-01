@@ -954,6 +954,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualTouched,
     `TcpLayerTopTimersRowEmitResidualTouchedDefs,
     `TcpLayerTopTimersRowEmitResidualCongSent,
+    `TcpLayerTopTimersRowEmitResidualCongCount,
     `TcpLayerTopTimersRowEmitResidualCongRound,
     `TcpLayerTopTimersRowEmitResidualUrgent,
     `TcpLayerTopTimersRowUnsentCond,
