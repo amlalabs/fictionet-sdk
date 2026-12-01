@@ -421,7 +421,8 @@ structure PreparedRowReady {Bf Rn : Type}
   /-- The row a segment with text was planned on (`plan_row`, lib.rs): this row before the
   restart after idle (RFC 5681 section 4.1), which changes only cwnd and the CUBIC state and
   answers a lower cwnd by planning again, so its cwnd is no larger. -/
-  plan_source : 0 < built.plan.text.val → ∃ source : conn.Conn Bf Rn,
+  plan_source : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    ∃ source : conn.Conn Bf Rn,
     ({ source with incarnation.congestion.cwnd := c.incarnation.congestion.cwnd, incarnation.cc := c.incarnation.cc, now := c.now } : conn.Conn Bf Rn) = c ∧
     source.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.cwnd.val ∧
     output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)
@@ -1747,7 +1748,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
       PlanFacts r_in pl →
       (0 < pl.text.val → ∃ source : conn.Conn B E, source.send = r_in.send ∧
         source.sacked = r_in.sacked ∧ output.Conn.plan iR iM eR eM source = ok (.Segment pl)) →
-      (0 < pl.text.val → ∃ source : conn.Conn B E,
+      ((0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) → ∃ source : conn.Conn B E,
         ({ source with incarnation.congestion.cwnd := r_in.incarnation.congestion.cwnd, incarnation.cc := r_in.incarnation.cc } : conn.Conn B E) = r_in ∧
         source.incarnation.congestion.cwnd.val ≤ r_in.incarnation.congestion.cwnd.val ∧
         output.Conn.plan iR iM eR eM source = ok (.Segment pl)) →
@@ -2000,7 +2001,10 @@ private theorem plan_row_ready_or_retry {B E : Type}
                 have quiet := plan_ack_quiet iR iM eR eM { row2 with incarnation.timers := timers } ack hAck
                 exact hbuild_ready { row2 with incarnation.timers := timers } ack i_now cleaned ackFacts.1
                   (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
-                  (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
+                  (fun positive => by
+                    rcases positive with positive | flags
+                    · rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive)
+                    · exact False.elim (flags quiet.2))
                   hft2 (fun _ => quiet) seat2 (fun hni hmi hntw => by
                     exfalso
                     have hsend : row2.incarnation.send = planned.incarnation.send := by
