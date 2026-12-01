@@ -107,7 +107,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
-public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
+public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
