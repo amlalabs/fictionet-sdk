@@ -1,4 +1,5 @@
 import Lake
+import Lake.CLI.Build
 open Lake DSL
 
 /-! The Fictionet SDK's Lean workspace. Build everything from here with
@@ -115,4 +116,17 @@ require lemmaIndex from "xtask/lemmas"
 require reviewDoc from "xtask/review-doc"
 
 package fictionet
+
+/-- `lake build` builds the default targets of every package in this tree
+(not of Aeneas, Mathlib and the other packages Lake cloned). -/
+@[default_target]
+target everything : Unit := do
+  let ws ← getWorkspace
+  let specs := ws.packages.toList.filterMap fun pkg =>
+    if pkg.baseName == ws.root.baseName || (pkg.dir.toString.splitOn "/.lake/packages/").length > 1 then
+      none
+    else
+      some s!"@{pkg.baseName}"
+  let specs ← (parseTargetSpecs ws specs).toIO (IO.userError ∘ toString)
+  buildSpecs specs
 
