@@ -1645,7 +1645,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       rw [kaf]; rfl
   case karn_sync => exact hkarn
   case stream_closed =>
-    exact (TcpLayerTopStreamClosed.closures_kept_one (nm := 0) (l := []) (l' := []) trivial)
+    exact (TcpLayerTopStreamClosed.closures_kept_one (nm := 0) (l := []) (l' := []) (e := .sent tx more) trivial)
       hrm0.stream_closed
   -- Unconditionally untouched fields (contradict `htf`):
   case in_names | not_ended | not_awaiting_rst | not_pending_abort | no_abort_call

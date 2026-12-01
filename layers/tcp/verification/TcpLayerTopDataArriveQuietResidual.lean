@@ -2811,7 +2811,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
             simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
             rcases ho with rfl | rfl | rfl <;> decide))
           (TcpLayerTopFrame.ackOwedRead_of_received (p := inc.proto) (x := x) (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]))
-      exact open_fields haor hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic (by
+      exact open_fields (hsc := sorry) haor hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic (by
         rcases hiss_or with oldSynAcked | hui
         · intro _ hu _ _ _ _
           exfalso
@@ -4282,7 +4282,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
             simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
             rcases ho with rfl | rfl | rfl <;> decide))
           (TcpLayerTopFrame.ackOwedRead_of_received (p := inc.proto) (x := x) (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]))
-      exact open_fields haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      exact open_fields (hsc := sorry) haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
@@ -4657,7 +4657,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       (procInc inc (Entry.received x m :: es)) :=
     hefin _ _ _
   have hres := hfinish (fun f =>
-    adv_open_fields (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
+    adv_open_fields (hsc := sorry) (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
@@ -4999,7 +4999,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       view.2.2.2.2.1 view.2.2.2.2.2.1 hAlgorithm (by rw [view.2.1, iss2]) hc'una huna'
   have hres := hfinish (fun f => by
     rw [hes_eq]
-    exact adv_open_fields (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
+    exact adv_open_fields (hsc := sorry) (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu

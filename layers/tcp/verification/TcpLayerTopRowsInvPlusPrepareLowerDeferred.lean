@@ -385,7 +385,7 @@ theorem rmi_snoc_lowerDeferred
     · exact ecn_sync_snoc_lowerDeferred hm (mid ++ [ev])
     · dsimp only [TcpLayerTopFrame.Fld.holds]
       intro _ hlt; rw [unaMax] at hlt; exact (Nat.lt_irrefl _ hlt).elim
-    · exact (TcpLayerTopStreamClosed.closures_kept_one (nm := 0) (l := []) (l' := []) trivial)
+    · exact (TcpLayerTopStreamClosed.closures_kept_one (nm := 0) (l := []) (l' := []) (e := entry) trivial)
         hm.stream_closed
 
 end RowDeferredPlus
