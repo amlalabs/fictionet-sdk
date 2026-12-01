@@ -311,7 +311,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         omega
     refine ⟨heq, by rw [n6, h5recv], by rw [n6, h5recv]; exact hle, e6,
       fun _ => by rw [n6, h5recv], fun _ h => ack6 h, ackMono, rt, tw, per, idle, wake,
-      deferred, geometry, backed6, fun _ => by rw [unack6]; exact Nat.le_succ _⟩
+      deferred, geometry, backed6, fun _ => by rw [unack6]; exact Nat.le_succ _, marker6⟩
 
 end TextStage
 
