@@ -2119,7 +2119,7 @@ An episode starts when a loss is detected outside one; it ends when an ACK
 covers its `recover` point ("after all loss in the given window of segments
 has been successfully retransmitted"), or when the retransmission timer
 expires (the loss is then handled by §3.1). Outside an episode the previous
-window grows to SND.NXT with a send that raises SND.NXT while SND.UNA is at
+window grows to SND.NXT with a send that occupies sequence space while SND.UNA is at
 the window's start. -/
 def lossEpisode (a : Agreed) (tr : List (Entry Message)) : Option LossEpisode × Option PrevLossWindow :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
@@ -2135,7 +2135,7 @@ def lossEpisode (a : Agreed) (tr : List (Entry Message)) : Option LossEpisode ×
       | none, some w =>
         if streamSend a (proj pe.1) x.seg then
           let afterSt := sndState a (proj (pe.1 ++ [pe.2]))
-          if afterSt.una == w.start && lt32 (sndState a (proj pe.1)).nxt afterSt.nxt &&
+          if afterSt.una == w.start && decide (0 < x.seg.segLen) &&
               lt32 w.windowEnd afterSt.nxt then
             (none, some { w with windowEnd := afterSt.nxt })
           else acc
