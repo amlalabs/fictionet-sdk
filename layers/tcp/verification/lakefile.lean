@@ -24,7 +24,7 @@ package layerTcp where
 lean_lib LayerTcp where
   roots := #[
     `FictionetLayerTcp,
-    `TcpLayerTopStreamCwndBndPlan,
+    `TcpLayerTopStreamCwndBndPlan, `TcpLayerTopStreamCwndBnd,
     `TcpLayerAcceptable,
     `TcpLayerAckStay,
     `TcpLayerArrive,
