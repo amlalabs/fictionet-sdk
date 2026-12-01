@@ -1,4 +1,5 @@
 
+import TcpLayerAckStay
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopHandshakeArriveIcmpObservers
 
@@ -179,7 +180,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       rw [getElem?_snoc_lt hilt] at hi
       rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss
-      rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append hjlt] at hout
       have hre_eq := reactionEnd_snoc_icmp tr t err hjlt
       have hre_le := reactionEnd_le_length tr hjlt
       have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -425,7 +426,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hi'lt] at hi'; rw [getElem?_snoc_lt hjlt] at hj
         rw [take_snoc_le tr e (by omega)] at hrep
         rw [take_snoc_le tr e (by omega)] at hss
-        rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
         have hre_eq := reactionEnd_snoc_icmp tr t err hjlt
         have hre_le := reactionEnd_le_length tr hjlt
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by

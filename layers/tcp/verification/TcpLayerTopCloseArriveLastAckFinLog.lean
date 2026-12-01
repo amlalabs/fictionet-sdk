@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveClosingLastAck
+import TcpLayerAckStay
 import TcpLayerTopCloseArriveClosingGoStep
 import TcpLayerTopDataGeneralGoAdvReact
 
@@ -250,7 +251,7 @@ variable {B E : Type}
 private def CaAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Prop :=
   (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
     streamSend a (proj (tr.take i)) s.seg = true →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
     (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
       match tr[k]?, congestionNow (tr.take k) with
@@ -270,13 +271,14 @@ private theorem adv_ca_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
   unfold CaAckedClause
   intro i s n hi hget hss hy
   set tr := entries inc.log with htr
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  have hproj : proj tr = inc.proto := rfl
-  rw [hproj] at hout
+  obtain ⟨y, hocc, hstay, -⟩ := hy
+  have hout : outstanding (sndState inc.agreed inc.proto) y = true := by
+    have h := hstay _ hi (Nat.le_refl _)
+    rwa [List.take_of_length_le (Nat.le_refl _)] at h
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, avoid, -⟩ := hm.cong_sync hft hestL
-  have hw := avoid i s n hi hget hss yN h1 h2 hocc
+  have hw := avoid i s n hi hget hss yN h1 h2 hocc hstay
   dsimp only at hw
   obtain ⟨hz, hb⟩ := hw
   by_cases hr : c.congestion.round_end.val ≤ yN
@@ -317,7 +319,7 @@ private def RepairAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Me
     repairs a (tr.take i) rx0 = true →
     ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
     streamSend a (proj (tr.take i')) s.seg = true →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
     (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
@@ -342,9 +344,10 @@ private theorem adv_repair_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProo
     RepairAckedClause inc.agreed (entries inc.log) x := by
   unfold RepairAckedClause
   intro i s n rx0 m0 hi hget hrep i' hii' hi' hget' hss hy hprem
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  have hproj : proj (entries inc.log) = inc.proto := rfl
-  rw [hproj] at hout
+  obtain ⟨y, hocc, hstay, -⟩ := hy
+  have hout : outstanding (sndState inc.agreed inc.proto) y = true := by
+    have h := hstay _ hi' (Nat.le_refl _)
+    rwa [List.take_of_length_le (Nat.le_refl _)] at h
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, rep⟩ := hm.cong_sync hft hestL
@@ -353,7 +356,7 @@ private theorem adv_repair_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProo
   obtain ⟨-, hsum⟩ := rep i rx0 m0 hi hget hrep (fun k h1 h2 e' he => by
     have := hprem k h1 h2 e' he
     cases e' <;> exact this)
-  have hw := hsum i' s n hii' hi' hget' hss yN h1 h2 hocc
+  have hw := hsum i' s n hii' hi' hget' hss yN h1 h2 hocc hstay
   refine Nat.le_trans (sum_filter_le (entries inc.log).length i' _ _ ?_) (le_of_round_cases hw)
   intro k
   generalize congestionNow ((entries inc.log).take k) = q
@@ -497,7 +500,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       ∀ i j s n x m, i < j → j < tr.length → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
       reactionEnd tr j = tr.length →
       streamSend a (proj (tr.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ j → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (((List.range (tr.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr.length))).map fun k =>
         match (tr ++ [e])[k]?, congestionNow ((tr ++ [e]).take k) with
@@ -517,7 +520,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       streamSend a (proj (tr.take i')) s.seg = true →
       ∀ x' m', tr[j]? = some (.received x' m') →
       reactionEnd tr j = tr.length →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with
@@ -720,7 +723,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
-    rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
+    rw [TcpLayerAckStay.ackStay_append hltj] at hocc
     dsimp only
     rcases reactionEnd_snoc_reaction_eq_or_end hltj hreact with ⟨hre_lt, hre_eq⟩ | ⟨hre_end, hre_succ⟩
     · have hre_pos : 0 < reactionEnd tr j := Nat.lt_of_le_of_lt (Nat.zero_le _) (reactionEnd_gt tr j)
@@ -1095,7 +1098,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       rw [getElem?_snoc_lt hlti'] at hi'
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
       rw [take_snoc_of_le (Nat.le_of_lt hlti')] at hss
-      rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
+      rw [TcpLayerAckStay.ackStay_append hltj] at hocc
       rcases reactionEnd_snoc_reaction_eq_or_end hltj hreact with ⟨hre_lt, hre_eq⟩ | ⟨hre_end, hre_succ⟩
       · have hre_pos : 0 < reactionEnd tr j := Nat.lt_of_le_of_lt (Nat.zero_le _) (reactionEnd_gt tr j)
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by omega
@@ -1544,7 +1547,7 @@ def CongWitnessClauses {Message : Type} (lcfg : LocalConfig) (net : Network)
   (∀ i j s n x0 m0, i < j → j < tr3.length → tr3[i]? = some (.sent s n) → tr3[j]? = some (.received x0 m0) →
     reactionEnd tr3 j = tr3.length →
     streamSend a (proj (tr3.take i)) s.seg = true →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
       lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
     (((List.range (tr3.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr3.length))).map fun k =>
       match (tr3 ++ [Entry.congestion t cv])[k]?, congestionNow ((tr3 ++ [Entry.congestion t cv]).take k) with
@@ -1563,7 +1566,7 @@ def CongWitnessClauses {Message : Type} (lcfg : LocalConfig) (net : Network)
     streamSend a (proj (tr3.take i')) s.seg = true →
     ∀ x' m', tr3[j]? = some (.received x' m') →
     reactionEnd tr3 j = tr3.length →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
       lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
     (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
       (match e' with
@@ -1670,8 +1673,11 @@ theorem witnessOptCong_ok {B E : Type}
       rw [htr3_def, show entries inc.log ++ Entry.received x m :: hs = (entries inc.log ++ [Entry.received x m]) ++ hs by simp,
         List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
       exact TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received (entries inc.log) x m
-    rw [htakeJ, htakeJ1] at hy
-    have hca0 := adv_ca_acked (x := x) hm hft hestL hU hN hle hspan i s n hi hget hss hy
+    rw [htakeJ1] at hy
+    obtain ⟨y0, hy1, hy2, hy3⟩ := hy
+    have hca0 := adv_ca_acked (x := x) hm hft hestL hU hN hle hspan i s n hi hget hss
+      ⟨y0, hy1, fun k hk1 hk2 => by
+        have h := hy2 k hk1 hk2; rwa [htr3_def, List.take_append_of_le_length hk2] at h, hy3⟩
     have hmax_le : maxSmssInRange (entries inc.log) i ((entries inc.log).length - 1) ≤
         maxSmssInRange (tr3 ++ [Entry.congestion x.t ⟨0, 0, 0⟩]) i tr3.length := by
       have h1 := maxSmss_append_le (entries inc.log) (Entry.received x m :: hs ++ [Entry.congestion x.t ⟨0, 0, 0⟩]) i
@@ -1729,9 +1735,11 @@ theorem witnessOptCong_ok {B E : Type}
       rw [htr3_def, show entries inc.log ++ Entry.received x m :: hs = (entries inc.log ++ [Entry.received x m]) ++ hs by simp,
         List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
       exact TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received (entries inc.log) x m
-    rw [htakeJ, htakeJ1] at hy
+    rw [htakeJ1] at hy
+    obtain ⟨y0, hy1, hy2, hy3⟩ := hy
     have hrep0 := adv_repair_acked (x := x) hm hft hestL hU hN hle hspan i s n x0 m0 hiL hget_i hrepi
-      i' hii' hi'j hget_i' hss hy (fun k hk1 hk2 e' he => by
+      i' hii' hi'j hget_i' hss ⟨y0, hy1, fun k hk1 hk2 => by
+        have h := hy2 k hk1 hk2; rwa [htr3_def, List.take_append_of_le_length hk2] at h, hy3⟩ (fun k hk1 hk2 e' he => by
         have hk3 : k < tr3.length := by omega
         have h := hprem k hk1 hk3 e' (by rw [htr3_def, List.getElem?_append_left hk2]; exact he)
         cases e' <;> try exact h

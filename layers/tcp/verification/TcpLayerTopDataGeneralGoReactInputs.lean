@@ -229,7 +229,7 @@ def RecordRepairClause {Message : Type} (a : Agreed) (tr : List (Entry Message))
     streamSend a (proj (tr3.take i')) s.seg = true →
     ∀ x' m', tr3[j]? = some (.received x' m') →
     reactionEnd tr3 j = tr3.length →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
       lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
     (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
       (match e' with
@@ -276,7 +276,9 @@ theorem repair_old_open {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
     (hi : i < (entries inc.log).length) (hget : (entries inc.log)[i]? = some (.sent s n))
     (hss : streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true)
     (hy1 : c.send.una.val ≤ y) (hy2 : y < c.send.max.val)
-    (hocc : occupies s.seg (UInt32.ofNat y) = true) :
+    (hocc : occupies s.seg (UInt32.ofNat y) = true)
+    (hstay : ∀ k, i < k → k ≤ (entries inc.log).length →
+      outstanding (sndState inc.agreed (proj ((entries inc.log).take k))) (UInt32.ofNat y) = true) :
     let tr4 := (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
       [Entry.congestion t ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩]
     let gSum := (((List.range tr4.length).filter (fun k => i < k ∧ k ≤ tr4.length - 1)).map
@@ -294,7 +296,7 @@ theorem repair_old_open {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
   set hs : List (Entry Msg) := headEs t optRtt optUrg with hhs
   obtain ⟨hssOld, hsum⟩ := rep ir x0 m0 hir hgetr hrep hprem
   have hssC := hssOld hnotw
-  have old := hsum i s n hii hi hget hss y hy1 hy2 hocc
+  have old := hsum i s n hii hi hget hss y hy1 hy2 hocc hstay
   obtain ⟨hms', -, hgrow, hround⟩ := hopen
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
@@ -428,14 +430,19 @@ theorem record_repair_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Law
     intro hre' pc' hpc'
     exact h (by rw [htr3, repairHist_reactionEnd_append _ _ _ (by omega)]; exact hre') pc'
       (by rw [htr3, List.take_append_of_le_length (by omega)]; exact hpc')
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  rw [htakeJ] at hout
+  obtain ⟨y, hocc, hstay3, -⟩ := hy
+  have hstay : ∀ k, i' < k → k ≤ tr.length →
+      outstanding (sndState inc.agreed (proj (tr.take k))) y = true := fun k hk1 hk2 => by
+    have h := hstay3 k hk1 hk2
+    rwa [htr3, List.take_append_of_le_length hk2] at h
+  have hout := hstay tr.length hi'L (Nat.le_refl _)
+  rw [List.take_of_length_le (Nat.le_refl _)] at hout
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨⟨pc, hpc, hpcw, -, -⟩, -, -, -, -, -, -, -, -, -, -, -, -, rep⟩ :=
     hm.cong_sync hft hestL
   have hA := repair_old_open c inc nw x m x.t optRtt optUrg pc hpc hpcw hcub hopen rep hnotw hiL
-    hgetr hrep' hprem' hii' hi'L hget' hss' h1 h2 hocc
+    hgetr hrep' hprem' hii' hi'L hget' hss' h1 h2 hocc hstay
   dsimp only at hA
   have hS := le_of_round_cases hA
   rw [List.length_append, List.length_singleton, Nat.add_sub_cancel] at hS

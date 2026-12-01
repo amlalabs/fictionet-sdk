@@ -622,7 +622,7 @@ theorem tail_ack_keep_of_geometry
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.congestion = c2.congestion ∧ c'.send = c2.send ∧ HasFourTuple c'.state := by
   have hft : HasFourTuple c.state := hest.hasFourTuple
@@ -1022,14 +1022,19 @@ theorem adv_record_ca_cubic {B E : Type}
   have htakeI : tr3.take i = tr.take i := by
     rw [htr3, List.take_append_of_le_length (Nat.le_of_lt hi)]
   rw [htakeI] at hss
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  rw [htakeJ] at hout
+  obtain ⟨y, hocc, hstay3, -⟩ := hy
+  have hstay : ∀ k, i < k → k ≤ tr.length →
+      outstanding (sndState inc.agreed (proj (tr.take k))) y = true := fun k hk1 hk2 => by
+    have h := hstay3 k hk1 hk2
+    rwa [htr3, List.take_append_of_le_length hk2] at h
+  have hout := hstay tr.length hi (Nat.le_refl _)
+  rw [List.take_of_length_le (Nat.le_refl _)] at hout
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨⟨pc, hpc, hpcw, -, -⟩, -, -, -, -, -, -, -, -, -, -, -, avoid, -⟩ :=
     hm.cong_sync hft hestL
   have hA := adv_avoid_quiet c inc nw x m x.t optRtt optUrg pc hpc hpcw (hcw.imp_right Or.inl) hre avoid
-    hi hget hss h1 h2 hocc
+    hi hget hss h1 h2 hocc hstay
   dsimp only at hA
   have hS := le_of_round_cases hA
   rw [List.length_append, List.length_singleton, Nat.add_sub_cancel] at hS
@@ -1119,8 +1124,13 @@ theorem record_repair_cubic {B E : Type}
     intro hre' pc' hpc'
     exact h (by rw [htr3, repairHist_reactionEnd_append _ _ _ (by omega)]; exact hre') pc'
       (by rw [htr3, List.take_append_of_le_length (by omega)]; exact hpc')
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  rw [htakeJ] at hout
+  obtain ⟨y, hocc, hstay3, -⟩ := hy
+  have hstay : ∀ k, i' < k → k ≤ tr.length →
+      outstanding (sndState inc.agreed (proj (tr.take k))) y = true := fun k hk1 hk2 => by
+    have h := hstay3 k hk1 hk2
+    rwa [htr3, List.take_append_of_le_length hk2] at h
+  have hout := hstay tr.length hi'L (Nat.le_refl _)
+  rw [List.take_of_length_le (Nat.le_refl _)] at hout
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨⟨pc, hpc, hpcw, -, -⟩, -, -, -, -, -, -, -, -, -, -, -, -, rep⟩ :=
@@ -1128,7 +1138,7 @@ theorem record_repair_cubic {B E : Type}
   unfold rowRepairHistory at rep
   dsimp only at rep
   obtain ⟨-, hsum⟩ := rep i x0 m0 hiL hgetr hrep' hprem'
-  have old := hsum i' s n hii' hi'L hget' hss' yN h1 h2 hocc
+  have old := hsum i' s n hii' hi'L hget' hss' yN h1 h2 hocc hstay
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
   have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by
@@ -2121,7 +2131,7 @@ theorem same_ack_no_eceCut_not_fast_quietReaction_nil {B E : Type}
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : rxVerd c x.seg = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (hncut : ¬ eceCut c sg)
@@ -2287,7 +2297,7 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -2448,7 +2458,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     (hrr_none : arv.returnRoute = none)
     (hingress : Lookup.discardsIngress arv = false)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
@@ -3491,7 +3501,7 @@ theorem same_ack_retrans_fields {B E : Type}
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (synAcked : c.send.iss.val < c.send.una.val)
     (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false) :
     c'.send = c2.send ∧ c'.send.una = c.send.una ∧ c'.send.max = c.send.max ∧
@@ -3766,7 +3776,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (harr_x : x.arrival = arv) (hact_x : x.d.action = .process) (hxt : x.t = c.now.val)
@@ -3865,7 +3875,7 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (harr_x : x.arrival = arv) (hact_x : x.d.action = .process) (hxt : x.t = c.now.val)
@@ -4023,7 +4033,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
             (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).agreed
           (entries (procInc inc (Entry.received x m ::
             (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).log)).estimate := by
-  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin :=
+  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   intro x rs
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
@@ -4305,7 +4315,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hingress : Lookup.discardsIngress arv = false)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
@@ -4681,7 +4691,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hingress : Lookup.discardsIngress arv = false)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
@@ -5393,13 +5403,8 @@ theorem FinOk.of_false {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg} {ar
 
 theorem FinOk.untaken {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg} {arv : Arrival}
     (h : FinOk c c' sg arv) :
-    TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin :=
+    TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
   h.imp id (fun u => ⟨u.1, u.2⟩)
-
-theorem FinOk.false_of_kept {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg}
-    {arv : Arrival} (h : FinOk c c' sg arv) (k : TcpLayerArrive.KeptFin c) :
-    arv.segment.header.flags.fin = false :=
-  h.elim id (fun u => absurd k u.2)
 
 /-- The `ProcOut` of a step in the arm `slice` of
 `dataQuietGoPlusStep_of_arms`, with its premises. -/

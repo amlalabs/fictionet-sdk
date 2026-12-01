@@ -1938,7 +1938,9 @@ theorem adv_avoid_quiet (c : conn.Conn Bf Rn) (inc : Inc Msg)
     (hi : i < (entries inc.log).length) (hget : (entries inc.log)[i]? = some (.sent s n))
     (hss : streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true)
     (hy1 : c.send.una.val ≤ y) (hy2 : y < c.send.max.val)
-    (hocc : occupies s.seg (UInt32.ofNat y) = true) :
+    (hocc : occupies s.seg (UInt32.ofNat y) = true)
+    (hstay : ∀ k, i < k → k ≤ (entries inc.log).length →
+      outstanding (sndState inc.agreed (proj ((entries inc.log).take k))) (UInt32.ofNat y) = true) :
     let tr4 := (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
       [Entry.congestion t ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩]
     let caSum := (((List.range tr4.length).filter (fun k => i < k ∧ k ≤ tr4.length - 1)).map
@@ -1956,7 +1958,7 @@ theorem adv_avoid_quiet (c : conn.Conn Bf Rn) (inc : Inc Msg)
   set cv : CongestionVars := ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ with hcv
   set tr := entries inc.log with htr
   set hs : List (Entry Msg) := headEs t optRtt optUrg with hhs
-  have old := avoid i s n hi hget hss y hy1 hy2 hocc
+  have old := avoid i s n hi hget hss y hy1 hy2 hocc hstay
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
   have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by
@@ -2104,7 +2106,7 @@ theorem adv_repair_quiet (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     rw [hpcw] at hle
     exact hle
   refine ⟨fun _ => by omega, ?_⟩
-  intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc
+  intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc hstay
   -- the send is one of the old log's
   have hi'L : i' < tr.length := by
     by_contra hge
@@ -2120,7 +2122,7 @@ theorem adv_repair_quiet (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
   have hstream' : streamSend inc.agreed (proj (tr.take i')) s.seg = true := by
     rw [htail, List.take_append_of_le_length (Nat.le_of_lt hi'L)] at hstream; exact hstream
   have hcy2 : y < c.send.max.val := by rw [← hmax]; exact hy2
-  have old := hsum i' s n hii' hi'L hget2' hstream' y (by omega) hcy2 hocc
+  have old := hsum i' s n hii' hi'L hget2' hstream' y (by omega) hcy2 hocc (stay_of_prefix (by simp) hstay)
   refine avoid_tail_zero tr.length (tr ++ Entry.received x m :: hs).length _ i' y
     c.congestion.round_end.val c'.congestion.round_end.val _ _ _ _ (by simp; omega) hi'L
     (by rw [hlen0]; omega) (fun k hk => ?_) (fun k hk1 hk2 => ?_) old
@@ -2545,7 +2547,7 @@ theorem adv_cong_sync_quiet
       unfold rowAvoidanceHistory at avoid ⊢
       rw [hagr, hent]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       -- the segment is one of the old log's sends
       have hi' : i < tr.length := by
         by_contra hge
@@ -2571,7 +2573,7 @@ theorem adv_cong_sync_quiet
       have hcy2 : y < c.send.max.val := by rw [← hmax]; exact hy2
       exact adv_avoid_quiet c inc c'.congestion x m t optRtt optUrg pc hpc hpcw
         (hcw.imp_right Or.inl) hre
-        avoid hi' hget' hss hcy hcy2 hocc
+        avoid hi' hget' hss hcy hcy2 hocc (stay_of_prefix (by simp [htr]) hstay)
     · -- the repair history
       exact adv_repair_quiet c c' inc x m t optRtt optUrg pc hpc hpcw hss hcw hre rep hep
         (Nat.le_of_lt huna) hmax hnotw
@@ -2772,7 +2774,7 @@ theorem adv_cong_sync_open_prev
       unfold rowAvoidanceHistory at avoid ⊢
       rw [hagr, hent]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
         simp only [List.length_append, List.length_cons]; omega
       -- the segment is one of the old log's sends
@@ -2799,7 +2801,7 @@ theorem adv_cong_sync_open_prev
       have hcy : c.send.una.val ≤ y := by omega
       have hcy2 : y < c.send.max.val := by rw [← hmax]; exact hy2
       exact adv_avoid_old c inc c'.congestion x m t optRtt optUrg pc hpc hpcw hpss hopen0.toShape
-        avoid hi' hget' hss hcy hcy2 hocc
+        avoid hi' hget' hss hcy hcy2 hocc (stay_of_prefix (by simp [htr]) hstay)
     · -- the repair history
       exact adv_repair_open c c' inc x m t optRtt optUrg pc hpc hpcw hopen0 rep hep
         (Nat.le_of_lt huna) hmax hnotw
@@ -3131,7 +3133,7 @@ theorem adv_cong_sync_slice_cc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process)
@@ -3183,7 +3185,7 @@ theorem adv_cong_sync_slice_ece (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process)

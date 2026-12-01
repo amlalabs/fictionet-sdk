@@ -1271,7 +1271,7 @@ theorem adv_cong_sync_partial
       unfold rowAvoidanceHistory at avoid ⊢
       rw [hagr, hent]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       rcases hget_old hget with hns | ⟨hi', hget'⟩
       · exact absurd rfl (hns s n)
       have htake : ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]).take i =
@@ -1279,7 +1279,7 @@ theorem adv_cong_sync_partial
         rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hi')]
       rw [htake] at hss
       exact adv_avoid_quiet c inc c'.congestion x m t optRtt optUrg pc hpc hpcw
-        (Or.inr (Or.inr hepS)) q5 avoid hi' hget' hss (by omega) (by rw [← hmax]; exact hy2) hocc
+        (Or.inr (Or.inr hepS)) q5 avoid hi' hget' hss (by omega) (by rw [← hmax]; exact hy2) hocc (stay_of_prefix (by simp [htr]) hstay)
     · -- the repair history: the ACK repairs nothing, and the episode runs
       refine rowRepairHistory_in_episode (Entry.received x m :: (hs ++ [Entry.congestion t cv]))
         (by rw [hent, htr]; simp) hagr hepS ?_
@@ -1470,7 +1470,7 @@ theorem adv_cong_sync_full
       unfold rowAvoidanceHistory at avoid ⊢
       rw [hagr, hent]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       rcases hget_old hget with hns | ⟨hi', hget'⟩
       · exact absurd rfl (hns s n)
       have htake : ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]).take i =
@@ -1479,7 +1479,7 @@ theorem adv_cong_sync_full
       rw [htake] at hss
       exact adv_avoid_quiet c inc c'.congestion x m t optRtt optUrg pc hpc hpcw
         (Or.inr (Or.inr hepS)) (Or.inr f5) avoid hi' hget' hss (by omega)
-        (by rw [← hmax]; exact hy2) hocc
+        (by rw [← hmax]; exact hy2) hocc (stay_of_prefix (by simp [htr]) hstay)
     · -- the repair history: the ACK is the repair, and no send follows it
       refine rowRepairHistory_full (x := x) (m := m) (hs ++ [Entry.congestion t cv])
         (by rw [hent, htr]; simp) hagr
@@ -1772,7 +1772,7 @@ theorem adv_cong_sync_slice_fast (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process)
@@ -1869,7 +1869,9 @@ theorem adv_avoid_old_fast (c : conn.Conn B E) (inc : Inc Msg) (cv : CongestionV
     (hi : i < (entries inc.log).length) (hget : (entries inc.log)[i]? = some (.sent s n))
     (hss : streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true)
     (hy1 : c.send.una.val ≤ y) (hy2 : y < c.send.max.val)
-    (hocc : occupies s.seg (UInt32.ofNat y) = true) :
+    (hocc : occupies s.seg (UInt32.ofNat y) = true)
+    (hstay : ∀ k, i < k → k ≤ (entries inc.log).length →
+      outstanding (sndState inc.agreed (proj ((entries inc.log).take k))) (UInt32.ofNat y) = true) :
     let tr4 := (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
       [Entry.congestion t cv]
     let caSum := (((List.range tr4.length).filter (fun k => i < k ∧ k ≤ tr4.length - 1)).map
@@ -1886,7 +1888,7 @@ theorem adv_avoid_old_fast (c : conn.Conn B E) (inc : Inc Msg) (cv : CongestionV
   dsimp only at avoid
   set tr := entries inc.log with htr
   set hs : List (Entry Msg) := headEs t optRtt optUrg with hhs
-  have old := avoid i s n hi hget hss y hy1 hy2 hocc
+  have old := avoid i s n hi hget hss y hy1 hy2 hocc hstay
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
   have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by
@@ -1964,14 +1966,19 @@ theorem adv_record_ca_fast {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Law
   have htakeI : tr3.take i = tr.take i := by
     rw [htr3, List.take_append_of_le_length (Nat.le_of_lt hi)]
   rw [htakeI] at hss
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  rw [htakeJ] at hout
+  obtain ⟨y, hocc, hstay3, -⟩ := hy
+  have hstay : ∀ k, i < k → k ≤ tr.length →
+      outstanding (sndState inc.agreed (proj (tr.take k))) y = true := fun k hk1 hk2 => by
+    have h := hstay3 k hk1 hk2
+    rwa [htr3, List.take_append_of_le_length hk2] at h
+  have hout := hstay tr.length hi (Nat.le_refl _)
+  rw [List.take_of_length_le (Nat.le_refl _)] at hout
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨⟨pc, hpc, -, -, -⟩, -, -, -, -, -, -, -, -, -, -, -, avoid, -⟩ :=
     hm.cong_sync hft hestL
   have hA := adv_avoid_old_fast c inc cv x m x.t optRtt optUrg pc hpc hep avoid hi hget hss
-    h1 h2 hocc
+    h1 h2 hocc hstay
   dsimp only at hA
   have hS := le_of_round_cases hA
   rw [List.length_append, List.length_singleton, Nat.add_sub_cancel] at hS
