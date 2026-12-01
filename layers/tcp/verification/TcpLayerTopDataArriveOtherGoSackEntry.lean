@@ -109,7 +109,8 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     (hsackArg : (sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8)))
     (hnt : ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-      DuplicateFirstGuard c sg.window))
+      DuplicateFirstGuard c sg.window ∧
+        ((sg.flags &&& arrive.FIN) != 0#u8) = false))
     (hentered : c2.congestion.recovery ≠ c.congestion.recovery)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
@@ -220,7 +221,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   simp only [lt_self_iff_false, ↓reduceIte] at una2
   -- the ACK check's row is in fast recovery (the entry), and the arrival is no third duplicate
   have hnfirst : ¬ (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧ SameAckFirst c sg) :=
-    fun h => hnt ⟨h.2.1, h.2.2.1, h.2.2.2.1⟩
+    fun h => hnt ⟨h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.2⟩
   have fast : c2.congestion.recovery = .Fast := by
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ent⟩ :=
       same_ack_ecn_row
@@ -252,7 +253,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     exact TcpLayerTopDataGeneralGoReactCong.same_ack_sack_entry_step config.receive_bytes key net
       (bufLaw laws) (runsLaw laws) env hmatch0 oldSynAcked
       (fun hfw2 => (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0
-        hfw2).1) hgo hseg rfl hack hsyn hak (fun _ => hnt)
+        hfw2).1) hgo hseg rfl hack hsyn hak (fun hf ⟨a, b, g⟩ => hnt ⟨a, b, g, TcpLayerTopDataGeneralGoReact.fin_bne_false hseg hf⟩)
       hentered htime (ecnOn c) optUrg hrec.2.2.2 hrep0 hsackArg (hsmssCap q0)
       (hrec.1.rtoStrict hft hsyn_max) (hrec.1.newrenoNone hft hsyn_max)
   have timer := TcpLayerTopDataGeneralGoSameAck.same_ack_retransmit
@@ -332,7 +333,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         refine TcpLayerTopDataGeneralGoSameAckEntry.same_ack_entry_cong_sync (bufLaw laws)
           (runsLaw laws) (x := x) (m := m) (ur := optEntry u (fun n => Entry.report x.t (.urgent n)))
           env hmatch0 hrec.1 oldSynAcked hgo hseg rfl hack hak
-          (fun h => hnt ⟨h.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2⟩) hdupiff hentered
+          (fun h => hnt ⟨h.1, h.2.2.1, ⟨h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2⟩, h.2.1⟩) hdupiff hentered
           (by rw [vsend, una2]) (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
           vcong vcold (by rw [vhas, has2]) ?_ ?_
         · show c'.last_rx_ack_window.val = arv.segment.header.window.toNat
@@ -359,7 +360,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_loss (hsfin := hrec.2.1.fin_past_iss hft) (u := u) (bufLaw laws)
           (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hak oldSynAcked rfl rfl rfl t_est
-          hrb.ecn_off_quiet (Or.inr ⟨fun h => hnt ⟨h.1, h.2.1, h.2.2.1⟩, hentered⟩)
+          hrb.ecn_off_quiet (Or.inr ⟨fun h => hnt ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2⟩, hentered⟩)
       have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
@@ -415,7 +416,7 @@ theorem otherGoEstSackEntryStep_holds : OtherGoEstSackEntryStep := by
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
     hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (hfin.untaken) (Or.inl hest)
     (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-    hrfin geom (fun _ => het0.2.2.2.2.1) (Or.inl hverd) hak hgo hrun hsack hnt hentered hs_le hc_le
+    hrfin geom (fun _ => het0.2.2.2.2.1) (Or.inl hverd) hak hgo hrun hsack (fun ⟨a, b, g, _⟩ => hnt ⟨a, b, g⟩) hentered hs_le hc_le
   exact ⟨ce && ecnOn c, _, none, _, _, u, hout⟩
 
 #print axioms otherGoEstSackEntryStep_holds

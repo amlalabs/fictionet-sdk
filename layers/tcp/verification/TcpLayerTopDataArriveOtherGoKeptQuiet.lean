@@ -632,11 +632,11 @@ theorem peerFin_est_kept_quiet_procRowOk
         · exact (TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_step_and_latch_tail (m := m)
             (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr hest hsyn
             hack hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k
-            (hc2est.trans hest.symm) hquietc hrecKept hcut).2 _ hne hfr
+            (hc2est.trans hest.symm) (fun h ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩) hrecKept hcut).2 _ hne hfr
         obtain ⟨-, hl⟩ :=
           TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
             (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-            hsyn hack hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k (hc2est.trans hest.symm) (fun h _ => hquietc h)
+            hsyn hack hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k (hc2est.trans hest.symm) (fun h _ ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩)
             hrecKept hcut
         exact hl _ hne hfr
       have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
@@ -645,7 +645,7 @@ theorem peerFin_est_kept_quiet_procRowOk
         exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_tail (u := u) (x := x) (m := m)
           (bufLaw laws)
           (runsLaw laws) env hmatch0 hseg hsyn hack hgo (Or.inl hest) htk.send htk.congestion htk.ends
-          htk.send_cold htk.agreed htk.has_rx_ack_window htk.last_rx_ack_window hiu rfl hnoadv hquietc
+          htk.send_cold htk.agreed htk.has_rx_ack_window htk.last_rx_ack_window hiu rfl hnoadv (fun h ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩)
           hrecKept hsentKept (decide (eceCut c sg)) hlatch
       have hecn' : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
           (procInc inc (Entry.received x m :: es)) := by

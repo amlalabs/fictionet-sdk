@@ -1230,7 +1230,8 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val →
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-        DuplicateFirstGuard c sg.window))
+        DuplicateFirstGuard c sg.window ∧
+        ((sg.flags &&& arrive.FIN) != 0#u8) = false))
     (hkept : c2.congestion.recovery = c.congestion.recovery)
     (hsent : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2)
     (reduced : Bool)
@@ -1323,7 +1324,7 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
       have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una := by
         rintro ⟨g1, g2, g3⟩
         apply hquiet (same.mpr positionEq)
-        refine ⟨tests.1, tests.2.2.1, tests.2.2.2.1, tests.2.2.2.2, ?_, ?_, ?_⟩
+        refine ⟨tests.1, tests.2.2.1, ⟨tests.2.2.2.1, tests.2.2.2.2, ?_, ?_, ?_⟩, tests.2.1⟩
         · rw [← frecov]; exact g1
         · rw [← fdup]; exact g2
         · rw [← frec]; exact g3
@@ -1345,9 +1346,9 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
     by_cases duplicate : position = c.send.una ∧ sg.text = 0#usize ∧
         ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val
     · exact hq1 duplicate (fun hhas hlast hg =>
-        hquiet (same.mpr duplicate.1) ⟨duplicate.2.1, duplicate.2.2.2, hhas, hlast,
+        hquiet (same.mpr duplicate.1) ⟨duplicate.2.1, duplicate.2.2.2, ⟨hhas, hlast,
           by rw [← frecov']; exact hg.1, by rw [← fdup']; exact hg.2.1,
-          by rw [← frec']; exact hg.2.2⟩)
+          by rw [← frec']; exact hg.2.2⟩, duplicate.2.2.1⟩)
     · exact hq2 duplicate
   have hround : c2.congestion.round_end = c.congestion.round_end ∨
       c2.congestion.round_end = c.send.max := by rw [cold.1]; exact hround'
@@ -1408,7 +1409,7 @@ theorem same_ack_cong_sync_slice_tail (lwB : PoolProofs.Lawful iR iM)
       have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una := by
         rintro ⟨g1, g2, g3⟩
         apply hquiet (same.mpr positionEq)
-        refine ⟨tests.1, tests.2.2.1, tests.2.2.2.1, tests.2.2.2.2, ?_, ?_, ?_⟩
+        refine ⟨tests.1, tests.2.2.1, ⟨tests.2.2.2.1, tests.2.2.2.2, ?_, ?_, ?_⟩, tests.2.1⟩
         · rw [← frecov]; exact g1
         · rw [← fdup]; exact g2
         · rw [← frec]; exact g3
@@ -1460,7 +1461,8 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (hquiet : x.seg.header.ack = UInt32.ofNat c.send.una.val →
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-        DuplicateFirstGuard c sg.window))
+        DuplicateFirstGuard c sg.window ∧
+        ((sg.flags &&& arrive.FIN) != 0#u8) = false))
     (hkept : c2.congestion.recovery = c.congestion.recovery)
     (hsent : TcpLayerTopDataGeneralGoReactCong.SackRoundRead c c2)
     (reduced : Bool)
