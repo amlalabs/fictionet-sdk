@@ -1,3 +1,4 @@
+import TcpLayerTopCongFloor
 import TcpLayerTopHandshakeSynRecvArmListenRestore
 import TcpLayerTopHandshakeSynRecvDue
 import TcpLayerTopHandshakeSynRecvUnsentRoute
@@ -130,7 +131,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       row1.retrans.probe_seen = row.retrans.probe_seen ∧
       row1.incarnation.last_send = row.incarnation.last_send ∧
       row1.reopen = row.reopen ∧
-      row1.retrans.first_handoff = row.retrans.first_handoff := by
+      row1.retrans.first_handoff = row.retrans.first_handoff ∧
+      row1.retrans.probe_at = row.retrans.probe_at := by
   have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := hinv.slot_wf
   have hft : HasFourTuple row.state := by
@@ -173,7 +175,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.crossing) hI_eqs.1,
-      congrArg (·.probe_seen) f7, hI_eqs.2.1, hI_eqs.2.2, congrArg (·.first_handoff) f7⟩
+      congrArg (·.probe_seen) f7, hI_eqs.2.1, hI_eqs.2.2, congrArg (·.first_handoff) f7, congrArg (·.probe_at) f7⟩
 
 /-- **`RowRecords` across an RTO backoff on a `SYN-RECEIVED` row** (unconditional:
 supports both `ectEver = false` and `ectEver = true`, with zero `recovery ≠ .Fast`
@@ -216,7 +218,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
-  obtain ⟨hpath_mss, hcrossing, hprobe_seen, hlast_send, hreopen, hfirst_handoff⟩ :=
+  obtain ⟨hpath_mss, hcrossing, hprobe_seen, hlast_send, hreopen, hfirst_handoff, hprobe_at⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hstSr : row1.state = .SynReceived := hstate.trans hsr
@@ -340,6 +342,14 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         hfr0 hft
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
         (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 (span_of_room fl0)
+    case cwnd_floor =>
+      -- the RTO keeps ssthresh and cwnd at least SMSS (`backoff_floor`), SND.UNA and the probe
+      intro _
+      obtain ⟨ss0, cw0, ord0⟩ := old.2.1.cwnd_floor hft
+      obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0 cw0
+        (TcpLayerTopCongFloor.fast_una_lt_max old.1 old.2.1 hft
+          (by rw [← hunaEqIss]; exact houtstanding))
+      exact ⟨s1, fun _ => c1, by rw [hprobe_at, huna, hiss]; exact ord0⟩
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))

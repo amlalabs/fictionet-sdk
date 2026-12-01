@@ -100,6 +100,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hcmle : cmss.val ≤ row.congestion.mss.val)
     (hcwle : cwnd.val ≤ row.congestion.cwnd.val)
     (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
+    (hfloor : row.congestion.mss.val ≤ row.congestion.cwnd.val → cmss.val ≤ cwnd.val)
     (hsent : row.send.max ≠ row.send.iss) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
@@ -447,6 +448,14 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case cwnd_le_largest =>
       have o := hrd0.cwnd_le_largest
       rw [ha_shape]; exact TcpLayerTopRowReads.cwndLeLargest_of_lower o rfl hcwle rfl
+    case cwnd_floor =>
+      -- a path cut keeps ssthresh, SND.UNA and the probe and lowers SMSS; the window it leaves
+      -- is at least one new SMSS when the old one was at least one old SMSS (`hfloor`)
+      have o := hrd0.cwnd_floor
+      rw [ha_shape]
+      intro four'
+      obtain ⟨ss0, cw0, ord0⟩ := o four'
+      exact ⟨Nat.le_trans hcmle ss0, fun hp => hfloor (cw0 hp), ord0⟩
     case iss_guard =>
       exact issGuard_of_path_cut hrd0.iss_guard ha_shape hwin hcmle hcpos
     case seat_reads =>

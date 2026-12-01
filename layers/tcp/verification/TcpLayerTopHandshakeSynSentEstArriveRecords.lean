@@ -224,6 +224,10 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       exact fun _ => by
         rw [congestion]
         exact rd.cwnd_le_largest four
+    case cwnd_floor =>
+      exact fun _ => by
+        rw [congestion, send, retrans]
+        exact rd.cwnd_floor four
     case mss_pos =>
       exact fun _ => by
         rw [congestion]

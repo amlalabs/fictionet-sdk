@@ -494,6 +494,9 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       stay.send_iss stay.send_max
   case cwnd_le_largest =>
     exact cwndLeLargest_of_same old.cwnd_le_largest hst_eq stay.congestion
+  case cwnd_floor =>
+    exact TcpLayerTopRowReads.cwndFloor_of_same old.cwnd_floor hst_eq stay.congestion
+      stay.send_una stay.send_iss (by rw [stay.retrans])
   case mss_pos =>
     exact mssPos_of_same old.mss_pos hst_eq stay.congestion
   case fast_recover_lt_ru =>
@@ -975,6 +978,11 @@ theorem savedEst_tw_reopen
         cwnd_le_largest := by
           rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.cwnd_le_largest
+        cwnd_floor := by
+          rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
+            show live.incarnation.send = row.incarnation.send from pres.send,
+            show live.incarnation.retrans = row.incarnation.retrans from pres.retrans]
+          exact saved.cwnd_floor
         mss_pos := by
           rw [show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.mss_pos
@@ -1258,6 +1266,15 @@ theorem rowReads_tw_reopen
     rw [facts.cong_mss] at hm
     refine ⟨?_, by rw [facts.cong_ssthresh]⟩
     rw [facts.cong_cwnd]
+    split_ifs <;> omega
+  case cwnd_floor =>
+    -- the reopened row opens with ssthresh at the largest window and cwnd at the initial window
+    intro _
+    have hm := facts.cg_wf.1
+    rw [facts.cong_mss] at hm
+    refine ⟨by rw [facts.cong_ssthresh, facts.cong_mss]; omega, fun _ => ?_,
+      Or.inl facts.probe_at⟩
+    rw [facts.cong_cwnd, facts.cong_mss]
     split_ifs <;> omega
   case ka_off_probes =>
     exact kaOffProbes_of_zero facts.probes_unanswered

@@ -1,3 +1,4 @@
+import TcpLayerTopCongFloor
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
@@ -95,7 +96,8 @@ private theorem open_rto_backoff_extra_fields
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
       row1.incarnation.last_send = row.incarnation.last_send ∧
       row1.recv.fin = row.recv.fin ∧
-      row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment := by
+      row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment ∧
+      row1.retrans.probe_at = row.retrans.probe_at := by
   have ⟨_, _, _, _, hlt, noR2⟩ := hbr
   have hft : HasFourTuple row.state := open_four openRow
   obtain ⟨_, _, _, _, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
@@ -132,7 +134,7 @@ private theorem open_rto_backoff_extra_fields
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7,
       congrArg (·.first_handoff) f7, hI_eqs.2.1, congrArg (·.fin) hI_eqs.2.2,
-      congrArg (·.largest_flight_segment) hI_eqs.1⟩
+      congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) f7⟩
 
 /-- `RowRecords` across an RTO backoff on an open data row (both open-window
 and zero-window probe modes). -/
@@ -172,7 +174,7 @@ theorem rowRecords_open_rto_backoff
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
   have hlossWin := hloss
-  obtain ⟨hpath_mss, hprobe_seen, hfirst_handoff, hlast_send, hrecv_fin, hlfs⟩ :=
+  obtain ⟨hpath_mss, hprobe_seen, hfirst_handoff, hlast_send, hrecv_fin, hlfs, hprobe_at⟩ :=
     open_rto_backoff_extra_fields hinv hbr openRow hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hopen1 : IsOpenDataState row1.state := hstate ▸ openRow
@@ -326,7 +328,7 @@ theorem rowRecords_open_rto_backoff
   have hReads1 : RowReads row1 afterInc := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 backoffChangedParts keptParts
       [.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd]
-      (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1])
+      (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1, hprobe_at])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
         -- the backoff appends at most one `cwndReduced`: a quiet, non-closing event
@@ -393,6 +395,14 @@ theorem rowRecords_open_rto_backoff
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
         (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 congWf.1 (span_of_room flightLe)
       -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
+    case cwnd_floor =>
+      -- the RTO keeps ssthresh and cwnd at least SMSS (`backoff_floor`), SND.UNA and the probe
+      intro _
+      obtain ⟨ss0, cw0, ord0⟩ := old.2.1.cwnd_floor hft
+      obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor hcong ss0 cw0
+        (TcpLayerTopCongFloor.fast_una_lt_max old.1 old.2.1 hft
+          (Nat.lt_of_le_of_lt issUna houtstanding))
+      exact ⟨s1, fun _ => c1, by rw [hprobe_at, huna, hiss]; exact ord0⟩
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
       (congrArg (·.network) (keptParts .ends (by decide)))
