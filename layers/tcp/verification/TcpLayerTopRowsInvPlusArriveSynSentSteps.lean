@@ -1177,7 +1177,8 @@ theorem synSent_reset_step_records
         fun _ => by
           refine ⟨?_, ?_⟩
           · unfold keepAliveDeadline; simp [rowReset, resetRow]
-          · unfold userTimeoutDeadline; simp [rowReset, resetRow]⟩
+          · unfold userTimeoutDeadline; simp [rowReset, resetRow],
+        KaOwedDue.of_no rfl⟩
       time_wait_only := fun _ => ⟨by simp only [rowReset, resetRow, conn.Timers.NONE], rfl⟩
       rto_floor := fun ha => (ha.2.1 rfl).elim
       persist_floor := fun ha => (ha.2.1 rfl).elim
