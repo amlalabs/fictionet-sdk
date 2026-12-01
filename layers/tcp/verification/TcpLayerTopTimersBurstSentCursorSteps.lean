@@ -1021,8 +1021,8 @@ theorem sent_resent_facts {B E : Type}
       exact ⟨rfl, shape, fun no => (pending no).elim, frame,
         resent_cursor_fields iR iM eR eM _ _ _ _ _ resent⟩
 
-/-- Step 2 of `output.Conn.sent`: `Conn::idle_sent` when the idle timers run. -/
 open Classical in
+/-- Step 2 of `output.Conn.sent`: `Conn::idle_sent` when the idle timers run. -/
 theorem sent_idle_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
