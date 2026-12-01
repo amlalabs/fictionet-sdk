@@ -2,6 +2,7 @@ import TcpLayerTopDataGeneralGoAdvCong
 import TcpLayerTopDataGeneralPredictedRxwKeeps
 import TcpLayerTopDataGeneralGoHostSameAckFields
 import TcpLayerTopDataGeneralGoSameAckFieldsSlice
+import TcpLayerTopStreamClosedRxCutBase
 
 /-! # The congestion state an advancing ACK leaves, for both controllers (`TcpLayerTopDataGeneralGoAdvCongCc`)
 
@@ -1501,7 +1502,15 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
         c2.cc.cubic.epoch_active = true → c2.cc.cubic = c.cc.cubic ∧
           c2.congestion.cwnd = c.congestion.cwnd ∧ c2.congestion.recovery ≠ .Fast) ∧
-      beforeEntry.send.fin = c.send.fin := by
+      beforeEntry.send.fin = c.send.fin ∧
+      (¬ (c.send.una.val < c.ecn.reduced_until.val ∨
+          (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
+        c.send.una.val ≠ c.send.iss.val →
+        ce.mss = c.congestion.mss ∧
+        ce.cwnd.val ≤ TcpLayerTopStreamClosedRxCutBase.cutCwnd c.settings.algorithm
+          c.congestion.cwnd.val (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
+        ce.ssthresh.val ≤ lossThresholdFor (TcpLayerTopCloseArriveUnaSpec.isCubic c.settings.algorithm)
+          (c.send.max.val - c.send.una.val) c.congestion.mss.val) := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwfc.1
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
@@ -1523,7 +1532,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.settings = c.settings ∧
       self1.state = c.state ∧ self1.agreed.ecn = c.agreed.ecn ∧
       self1.cc = c.cc ∧ self1.send.fin = c.send.fin ∧
-      self1.ecn.reduced_until = c.ecn.reduced_until := by
+      self1.ecn.reduced_until = c.ecn.reduced_until ∧ self1.send.iss = c.send.iss := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
       obtain ⟨learned', sk, segments, mask, hrun, _, _, _, _⟩ :=
@@ -1535,10 +1544,11 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc, s1Fin, s1Ru⟩ := hself1
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc, s1Fin, s1Ru, s1Iss⟩ :=
+    hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hb2 : e = .On ∧ b2 = true := by
     rw [show self1.incarnation.agreed.ecn = .On from s1Ecn.trans hon] at he
@@ -1648,7 +1658,7 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
       ((congrArg conn.Sending.max send2).trans s1Max),
     entry.2.1, hrest.2.1.trans entry.2.2.1, hrest.1, entry.2.2.2.1, ?_,
-    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans ((congrArg conn.Sending.fin send2).trans s1Fin)⟩
+    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.1.trans ((congrArg conn.Sending.fin send2).trans s1Fin), ?_⟩
   · rw [← s1Cong]; exact frame2
   · -- inside the reduced window `handle_ece` returns at its guard
     intro hg
@@ -1680,6 +1690,31 @@ theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       rw [s1Cong] at window
       rw [hrest.2.2, hrest.1.1, same, epoch3, epoch2, s1Cc, hc3]
       exact ⟨rfl, window, nofun⟩
+  · -- past the guard `handle_ece` cuts (RFC 3168 section 6.1.2)
+    intro hng hne
+    obtain ⟨cm, cw, css⟩ := TcpLayerTopStreamClosedRxCutBase.handle_ece_cut_cong (h := h2)
+      (hwf := by
+        show CongestionWf self1.congestion self1.cc.cubic
+        rw [s1Cong, s1Cc]; exact hwfc)
+      (hne := by
+        show self1.send.una.val ≠ self1.send.iss.val
+        rw [s1Una, s1Iss]; exact hne)
+      (h1 := by
+        show self1.ecn.reduced_until.val ≤ self1.send.una.val
+        rw [s1Ru, s1Una]; omega)
+      (h2 := by
+        show self1.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd self1.send).val
+        rw [s1Ru, TcpLayerTier1.eceDataEnd_congr s1Fin s1Max]; omega)
+    have cm' : self2.congestion.mss = self1.congestion.mss := cm
+    have cw' : self2.congestion.cwnd.val ≤ TcpLayerTopStreamClosedRxCutBase.cutCwnd
+        self1.settings.algorithm self1.congestion.cwnd.val
+        (self1.send.max.val - self1.send.una.val) self1.congestion.mss.val := cw
+    have css' : self2.congestion.ssthresh.val ≤ lossThresholdFor
+        (TcpLayerTopCloseArriveUnaSpec.isCubic self1.settings.algorithm)
+        (self1.send.max.val - self1.send.una.val) self1.congestion.mss.val := css
+    rw [s1Cong] at cm'
+    rw [s1Settings, s1Cong, s1Max, s1Una] at cw' css'
+    exact ⟨cm', cw', css'⟩
 
 /-- The ECN-Echo advancing ACK's congestion readback in every state but SYN-RECEIVED and
 TIME-WAIT, whether or not the SYN was acknowledged earlier (`initial_adv_ack_accept` seeds the
@@ -1714,12 +1749,21 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
       ((c.cc.cubic.epoch_active = true → c.settings.algorithm = .Cubic) →
         c2.cc.cubic.epoch_active = true → c2.cc.cubic = c.cc.cubic ∧
           c2.congestion.cwnd = c.congestion.cwnd ∧ c2.congestion.recovery ≠ .Fast) ∧
-      beforeEntry.send.fin = c.send.fin := by
+      beforeEntry.send.fin = c.send.fin ∧
+      (¬ (c.send.una.val < c.ecn.reduced_until.val ∨
+          (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) →
+        c.send.una.val ≠ c.send.iss.val →
+        ce.mss = c.congestion.mss ∧
+        ce.cwnd.val ≤ TcpLayerTopStreamClosedRxCutBase.cutCwnd c.settings.algorithm
+          c.congestion.cwnd.val (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
+        ce.ssthresh.val ≤ lossThresholdFor (TcpLayerTopCloseArriveUnaSpec.isCubic c.settings.algorithm)
+          (c.send.max.val - c.send.una.val) c.congestion.mss.val) := by
   by_cases initial : c.send.una = c.send.iss
   · obtain ⟨wnd, pos, mask, -, accept⟩ :=
       initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR) (eM := eM) notSynReceived initial
         hadv hle recvLimit shift hlift hgo
-    exact accept_ack_congestion_cases_ece
+    obtain ⟨ce, bE, aE, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, -⟩ :=
+      accept_ack_congestion_cases_ece
       (c := { c with
         incarnation.cold_mask := mask
         incarnation.send := { c.send with
@@ -1728,6 +1772,9 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
           wl2 := ack
           max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
       lwE hsacked hlim hwfc notTimeWait accept hadv hle hnf hon hece
+    -- our SYN unacknowledged (SND.UNA = ISS): `handle_ece` returns at its guard
+    exact ⟨ce, bE, aE, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13,
+      fun _ hne => absurd (congrArg UScalar.val initial) hne⟩
   obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) hadv hle
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) :=
     fun ⟨same, _⟩ => initial same

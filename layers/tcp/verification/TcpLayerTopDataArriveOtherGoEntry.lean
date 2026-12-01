@@ -235,6 +235,84 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
           env hst6 hiu hgo hlift hadv hent
         rw [tCc, hep] at hon
         cases hon)
+    (fun q optUrg => by
+      -- `StreamClosed`: the arrival closes its own closures (a cut: the entry's record within the
+      -- cut, then `.cwndReduced`), and each record is followed by `.cwndReduced` with ECN on
+      have heq : burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg (exitCong c2) false ++ rs =
+          (headEs c.now.val (rttOf c sg.stamps ack tv) optUrg ++
+            optEntry (exitCong c2) (Entry.congestion c.now.val)) ++
+          (Entry.lossDetected c.now.val (UInt32.ofNat c'.send.una.val) ::
+            Entry.congestion c.now.val ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
+              c'.congestion.mss.val⟩ ::
+            optCwnd (pinEntryRed c c2 sg) c.now.val) := by
+        rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_exit_eq]
+        rfl
+      rw [heq]
+      have hntw : c.state ≠ .TimeWait := by
+        rcases hk.1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+      have hnsr : c.state ≠ .SynReceived := by
+        rcases hk.1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+      have hhd : ∀ e ∈ (headEs c.now.val (rttOf c sg.stamps ack tv) optUrg ++
+          optEntry (exitCong c2) (Entry.congestion c.now.val) : List (Entry Msg)),
+          TcpLayerTopStreamClosed.QuietEntry e ∨ ∃ t c, e = .congestion t c := by
+        intro e he
+        rcases List.mem_append.mp he with he | he
+        · left
+          simp only [headEs, List.mem_append] at he
+          cases (rttOf c sg.stamps ack tv) <;> cases optUrg <;> simp [optEntry] at he <;>
+            rcases he with rfl | rfl <;> trivial
+        · right
+          cases hx : exitCong c2 <;> simp [hx, optEntry] at he
+          exact ⟨_, _, he⟩
+      have hsend : ∀ e ∈ (headEs c.now.val (rttOf c sg.stamps ack tv) optUrg ++
+          optEntry (exitCong c2) (Entry.congestion c.now.val) : List (Entry Msg)),
+          ∀ y, e.event? ≠ some (.sent y) := by
+        intro e he y
+        rcases List.mem_append.mp he with he | he
+        · simp only [headEs, List.mem_append] at he
+          cases (rttOf c sg.stamps ack tv) <;> cases optUrg <;> simp [optEntry] at he <;>
+            rcases he with rfl | rfl <;> simp [Entry.event?]
+        · cases hx : exitCong c2 <;> simp [hx, optEntry] at he
+          subst he; simp [Entry.event?]
+      have hred : c.agreed.ecn = .On → pinEntryRed c c2 sg = true := by
+        intro hon
+        have hside : c.congestion.recovery = .Fast → c.congestion.recover.val < ack.val →
+            ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64 := fun hf _ => by
+          have h1 := hsaved hf
+          have h2 := env.max_lim
+          rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at h2
+          omega
+        have mark := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
+          (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid
+          env.rtt_bounded env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift
+          hadv hack_le).2.2.2.2.2.2 hent.1 hent.2 hon hside
+        unfold pinEntryRed
+        simp [ecnOn, hon, mark.2.2.2.1, mark.2.2.2.2]
+      refine TcpLayerTopStreamClosedRxCut.sc_rx_entry hmatch0 hft hntw _ hhd hsend hred ?_
+      by_cases hcut : TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg
+      · have hnf : c.congestion.recovery ≠ .Fast := fun hf =>
+          TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf hcut
+        obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.adv_cut_cong (runsLaw laws)
+          env.sacked (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong hnsr hntw
+          env.next_lim env.send_shift hgo hlift hadv hack_le hnf hcut
+        rw [← tCong] at bm bcw bss
+        have hpin : pinEntryRed c c2 sg = true := by
+          unfold pinEntryRed; rw [decide_eq_true hcut]; rfl
+        rw [hpin]
+        set hd := (headEs c.now.val (rttOf c sg.stamps ack tv) optUrg ++
+          optEntry (exitCong c2) (Entry.congestion c.now.val) : List (Entry Msg)) with hhdd
+        exact TcpLayerTopStreamClosedRxCut.rxClosed_cut_of_cong hmatch0 hft hestL hiu
+          env.una_le_max env.flight_le _ (k := hd.length + 1) (t := c.now.val)
+          (cv := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
+          (by
+            rw [List.getElem?_append_right (by omega), show hd.length + 1 - hd.length = 1 by omega]
+            rfl)
+          (by show c'.congestion.mss.val = _; rw [bm]) bcw bss
+          ⟨hd.length + 2, c.now.val, by
+            rw [List.getElem?_append_right (by omega), show hd.length + 2 - hd.length = 2 by omega]
+            rfl⟩
+      · exact TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg hiu hcut
+          rfl _)
     (fun hia => absurd hia hni)
   exact ⟨ce0 && ecnOn c, _, _, _, _, _, hout⟩
 

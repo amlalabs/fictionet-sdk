@@ -962,6 +962,8 @@ lean_lib LayerTcp where
     `TcpLayerTopStreamClosed,
     `TcpLayerTopStreamClosedRx,
     `TcpLayerTopStreamClosedClose,
+    `TcpLayerTopStreamClosedRxCutBase,
+    `TcpLayerTopStreamClosedRxCut,
     `TcpLayerTopTimersRowEmitResidualRowFlags,
     `TcpLayerTopTimersRowEmitResidualRtoFields,
     `TcpLayerTopTimersRowEmitResidualSentPostSpec,
