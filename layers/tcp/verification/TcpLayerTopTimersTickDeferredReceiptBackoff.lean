@@ -271,7 +271,8 @@ theorem deferred_backoff_branch
         have hm : marked.last_keep_alive = ready.last_keep_alive := by
           by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> (try rfl)
         rw [hm, rf.last_keep_alive]
-        exact TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hready.idle
+        have hk := TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hready.idle
+        exact hk
       rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hafter] <;>
         exact {
           state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
@@ -524,7 +525,8 @@ theorem deferred_backoff_branch
           exact this.symm.trans hon
         let backed : conn.Conn Bf Rn := { marked with
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
-          incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' }
+          incarnation.timers.retransmit := deadline, incarnation.rtt := rtt',
+          incarnation.keep_alive_owed := ko }
         obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=
           TcpLayerTopTimersTickRow.arm_idle_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
