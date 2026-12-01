@@ -307,6 +307,36 @@ theorem FinUntaken.false_of_join {c c' : conn.Conn B E} {s : Segment} {sg : arri
   · rw [hseg.seq_toNat, ← value0, ← htv]; exact h1
   · rw [hseg.seq_toNat, ← value0, ← hseg.text, ← htv]; omega
 
+/-- **The FIN the kept-join steps take**: one the run leaves untaken (`FinUntaken`), or, on a row
+keeping the peer's FIN at `kf` (`KeptFin`), a FIN past `kf`: the text before it ends past `kf`,
+so the run cuts it at `kf`, takes the kept FIN and ignores the segment's (RFC 9293 section
+3.10.7.4: the earliest FIN ends the stream; arrive.rs `take_text`, `fin_room`). -/
+def KeptFinOk (c c' : conn.Conn B E) (sg : arrive.Seg) (s : Segment) : Prop :=
+  FinUntaken c c' s ∨
+    (s.header.flags.fin = true ∧ c.recv_cold.early_fin.val <
+      TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val)
+
+theorem KeptFinOk.of_untaken {c c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment}
+    (h : FinUntaken c c' s) : KeptFinOk c c' sg s := Or.inl h
+
+theorem KeptFinOk.of_false {c c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment}
+    (h : s.header.flags.fin = false) : KeptFinOk c c' sg s := Or.inl (Or.inl h)
+
+/-- On a row keeping a FIN, with text from at or before RCV.NXT past it (the kept-join receive
+geometry), `KeptFinOk` is no FIN or a FIN past the kept one (`FinUntaken.false_of_join`). -/
+theorem KeptFinOk.cases_join {c c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment}
+    {position textPosition : U64}
+    (h : KeptFinOk c c' sg s) (kept : TcpLayerArrive.KeptFin c)
+    (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg s)
+    (hB2 : c.recv.next.val < 2 ^ 62) (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)
+    (hl : seq.lift_seq c.recv.next sg.seq = ok position)
+    (ht : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (h1 : textPosition.val ≤ c.recv.next.val) (h2 : c.recv.next.val - textPosition.val < sg.text.val) :
+    s.header.flags.fin = false ∨ (s.header.flags.fin = true ∧ c.recv_cold.early_fin.val <
+      TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) :=
+  h.imp (fun u => u.false_of_join kept hseg hB2 hsyn0 hl ht h1 h2) id
+
 theorem TextAckKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : TextAckKept c sg :=
   fun e => absurd h e

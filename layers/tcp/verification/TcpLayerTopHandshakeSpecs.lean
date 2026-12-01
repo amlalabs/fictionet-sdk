@@ -1373,6 +1373,8 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       deferred_rows_sync := hRel.host_queue.deferred_rows_sync
       deferred_row_logged := fun i row hslot hne hcm =>
         List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcm)
+      deferred_tw_live := fun i row hslot hne hcm =>
+        (hRel.host_queue.deferred_tw_live i row hslot hne hcm)
       deferred_owed_imp := hRel.host_queue.deferred_owed_imp
       deferred_mask_bits := hRel.host_queue.deferred_mask_bits
       deferred_at_far := hRel.host_queue.deferred_at_far

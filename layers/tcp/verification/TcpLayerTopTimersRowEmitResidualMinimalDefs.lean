@@ -182,6 +182,7 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       established a (proj (tr.take i)) = true →
       (congestionNow (tr.take i)).isSome = true →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
+      onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
       x.seg.data ≠ [] →
       ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c) ∧
         c.cwnd ≤ c.smss ∧
@@ -251,6 +252,8 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
   cwndRed_new_tim :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
+      earliestOutstanding a (proj (tr.take i)) ≠ none →
+      onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
       isProbe a (proj tr) x.seg = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
@@ -398,7 +401,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         r1_ok := hso.r1_ok
         r2_new := fun _ => hso.r2_new
         keepAlive_new := hka
-        congRec_new_tim := fun i t hi ht he hc ho _ hd => hso.congRec_new_tim i t hi ht he hc ho hd
+        congRec_new_tim := fun i t hi ht he hc ho hp _ hd => hso.congRec_new_tim i t hi ht he hc ho hp hd
         congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ hd => hso.congRec_new_ack i r m' hi hr ha hir hln pc hpc hd
         congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ hd => hso.congRec_new_pmtu i t lim hi hp pc hpc hlt hd
         cwndBnd_new := fun _ hd he => hso.cwndBnd_new hd he
@@ -529,7 +532,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
         TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
       le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true
   -- 5. Irreducible `ValidTraceUntimed` core:
-  hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs
   hsend :
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,

@@ -613,6 +613,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                     exact absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
                   deferred_row_logged := fun i row hslot hne _ =>
                     absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
+                  deferred_tw_live := fun i row hslot hne _ =>
+                    absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
                   deferred_owed_imp := fun h => by simp [DEFERRED_OWED] at h
                   deferred_mask_bits := by
                     change (0#u8 &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8

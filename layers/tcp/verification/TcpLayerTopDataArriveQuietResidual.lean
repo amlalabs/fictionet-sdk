@@ -5410,7 +5410,9 @@ theorem FinOk.untaken {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg} {arv
 `dataQuietGoPlusStep_of_arms`, with its premises. -/
 def OtherGoKeptStepOf
     (slice : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
-      conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop) :
+      conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop)
+    (finOk : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop :=
+      fun _ _ => FinOk) :
     Prop :=
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -5449,7 +5451,7 @@ def OtherGoKeptStepOf
       rxVerd c arv.segment ≠ .rejectSendAck →
       rxVerd c arv.segment ≠ .dropMissingTs →
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
-      arv.segment.header.flags.ack = true → FinOk c c' sg arv →
+      arv.segment.header.flags.ack = true → finOk Bf Rn c c' sg arv →
       Lookup.discardsIngress arv = false →
       (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -5480,6 +5482,25 @@ def OtherGoKeptStepOf
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
           (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
+
+/-- The FIN a kept-join step takes: none, one the run leaves untaken, or one past the FIN the
+row keeps (`TcpLayerTopDataGeneralGoTakesText.KeptFinOk`). -/
+def KeptFinStepOk {B E : Type} (c c' : conn.Conn B E) (sg : arrive.Seg) (arv : Arrival) : Prop :=
+  TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment
+
+theorem FinOk.keptStep {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg} {arv : Arrival}
+    (h : FinOk c c' sg arv) : KeptFinStepOk c c' sg arv :=
+  TcpLayerTopDataGeneralGoTakesText.KeptFinOk.of_untaken h.untaken
+
+/-- A step proved for the wider FIN premise `KeptFinStepOk` holds for `FinOk`. -/
+theorem OtherGoKeptStepOf.of_keptStep
+    {S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
+      conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
+    (h : OtherGoKeptStepOf S (fun _ _ => KeptFinStepOk)) : OtherGoKeptStepOf S := by
+  intro M Bf Rn Rw Ow mem laws config key s s' cs l hh now at_ c c2 c' init inc rs0 net bts arv m
+    sg bytes netR decoded sack sack_len ce ack hS
+  intros
+  apply h hS <;> first | assumption | exact FinOk.keptStep ‹_›
 
 /-- The `ProcOut` of a `KeptJoinCase` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
@@ -6026,10 +6047,11 @@ theorem other_go_unreachable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 theorem otherGoKeptStepOf_or3
     {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
-    (hp : OtherGoKeptStepOf P) (hq : OtherGoKeptStepOf Q) (hr : OtherGoKeptStepOf R) :
+    {F : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop}
+    (hp : OtherGoKeptStepOf P F) (hq : OtherGoKeptStepOf Q F) (hr : OtherGoKeptStepOf R F) :
     OtherGoKeptStepOf (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨
-        R M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) := by
+        R M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) F := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
   rcases hcase with hc | hc | hc

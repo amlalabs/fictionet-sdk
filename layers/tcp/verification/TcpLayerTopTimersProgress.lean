@@ -2036,7 +2036,10 @@ theorem offer_denied_ack_records
     rw [clockEq, ← timerEq] at transported
     exact TcpLayerTopTimersTickFrame.slotInv_host transported rfl reportsForward adviceForward
   obtain ⟨rel', rows', notBefore', due'⟩ :=
-    TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records nextRel nextReads nextRows nextNotBefore
+    TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records
+      (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h rfl
+        (by show timers.time_wait = row.timers.time_wait; rw [timerEq]) rfl)
+      nextRel nextReads nextRows nextNotBefore
       nextDue nextSlot update reportsForward adviceForward rfl rfl rfl rfl rfl rfl rfl rfl
       (fun inc matched => by
         dsimp only [nextRow]

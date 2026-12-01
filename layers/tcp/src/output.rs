@@ -1847,6 +1847,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.rtt =
             Estimator::expire(&self.incarnation.rtt_config, self.incarnation.rtt, syn);
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
+        // An owed keep-alive is timed again against the backed-off RTO, so
+        // unanswered keep-alives stay one current RTO apart.
+        self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
         if self.idle_on() {
             self.arm_idle();
         }

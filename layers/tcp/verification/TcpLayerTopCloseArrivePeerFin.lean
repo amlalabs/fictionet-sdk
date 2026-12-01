@@ -1427,7 +1427,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
     obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1b hR
       hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb hout
       (by change now1.val = max now1.val now1.val; rw [Nat.max_self]) rfl rfl rfl rfl rfl hrep'
-      hadv' rfl rfl hcnt' hother' hat'
+      hadv' rfl rfl hcnt' hother' hat' (Or.inl (open_data_state_ne openRow).2.2.2.2)
     -- The take writes the same row back
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws s1
       net bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩

@@ -66,6 +66,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (hlive : row.state ≠ .Closed)
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
+    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
     (hseated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
       row.send.max ≠ row.send.iss)
     (planFlags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s.built.plan)
@@ -80,6 +81,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   obtain ⟨s'', armed, hdef_eq, arm, written, hcnt'', hother'', hs''_clk,
     hRel_mid, hR_mid, hRows_mid, hnb_mid, hdue_mid, hAt_cb, hOn_cb⟩ :=
     deferred_row_with_reads now at_ row H.toRel hR hRows hnb hdue selected hslot hlive preparedClock hdef_at
+      hdtw
   let tick := effNow s now
   let nm := slotRecordId at_ row
   let callback : CallsEv Msg := .deferred tick.val nm
@@ -118,7 +120,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       (hRec0.1.handoff_sync four unaMax).2 freshHo
     obtain ⟨_, _, _, _, _, hKept_after, hR_after, pending, _, _, _⟩ :=
       TcpLayerTopTimersReset.deferred_row_first_receipt now H.toRel hR
-        ⟨hslot, hlive, lastInc, hm0⟩ hcs_nm selected four issUna preparedClock hdef_at canArm fresh
+        ⟨hslot, hlive, lastInc, hm0⟩ hcs_nm selected four issUna preparedClock hdef_at hdtw canArm fresh
     let y := UInt32.ofNat s.built.plan.seq.val
     let syn := decide (row.send.una = row.send.iss)
     let entry : Entry Msg := .lowerDeferred tick.val y syn
@@ -242,6 +244,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         deferred_rows_sync := hRel_mid.host_queue.deferred_rows_sync
         deferred_row_logged := fun j r' hs' hst hbit =>
           List.mem_append_left _ (hRel_mid.host_queue.deferred_row_logged j r' hs' hst hbit)
+        deferred_tw_live := fun j r' hs' hst hbit =>
+          (hRel_mid.host_queue.deferred_tw_live j r' hs' hst hbit)
         deferred_owed_imp := hRel_mid.host_queue.deferred_owed_imp
         deferred_mask_bits := hRel_mid.host_queue.deferred_mask_bits
         deferred_at_far := hRel_mid.host_queue.deferred_at_far
@@ -634,7 +638,9 @@ theorem timerRowDeferred_plus
     obtain ⟨_, _, _, h2⟩ := hslot
     exact Option.some.inj (ok_inj (h1.symm.trans h2))
   rw [hrow] at hspan1
-  exact deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at hseat planFlags hspan1
+  obtain ⟨heffc, htw⟩ := TcpLayerTopTimersRowTwLive.prepare_row_tw_live H.toRel prep selected
+  exact deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at
+    (by rw [heffc]; exact htw row hslot) hseat planFlags hspan1
 
 end RowDeferredPlus
 

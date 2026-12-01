@@ -507,7 +507,7 @@ theorem dataStillDue_plus
           ((TcpLayerTopDataGeneralRx.openRx row row.now.val (tcpOcts bytes.val) arv .process
             ceHon q samp).input m)) := by
       rw [hb_eq]; exact TcpLayerTopCloseArriveClosingGo.below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out relP hR
+    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) relP hR
       hRows hNb hDue hslot h4t hcs_eq hmatch hb hout
       (by change effective.val = max effective.val base.clock.val; exact (Nat.max_eq_left hclk_le).symm)
       rfl rfl rfl rfl rfl hrep' hadvice rfl rfl ecount' hother' hat'

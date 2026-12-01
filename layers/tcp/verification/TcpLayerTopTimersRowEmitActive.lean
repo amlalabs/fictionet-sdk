@@ -4309,8 +4309,9 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row pl row' end1)
     (hcong_eq : row'.congestion = row.congestion)
-    (hprev_loss_step : rowPreviousLoss row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hprior_occ_lt_max : ∀ i s n, i < (entries inc.log).length →
+    (hprev_loss_step : established inc.agreed inc.proto = true →
+      rowPreviousLoss row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (hprior_occ_lt_max : established inc.agreed inc.proto = true → ∀ i s n, i < (entries inc.log).length →
       (entries inc.log)[i]? = some (.sent s n) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       ∀ y, row.send.una.val ≤ y → y < row'.send.max.val →
@@ -4462,7 +4463,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
               maxSmssInRange (entries inc.log ++ [Entry.sent tx more]) i ((entries inc.log).length + 1 - 1))
         rw [heq]
         exact ⟨o1, fun h => Nat.le_trans (o2 h) hM⟩
-      · exact absurd (hprior_occ_lt_max i s n hiL hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)) hy_old
+      · exact absurd (hprior_occ_lt_max hest0 i s n hiL hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)) hy_old
     · have hi_eq : i = (entries inc.log).length := by simp at hi; omega
       subst hi_eq
       let F : Nat → Nat := fun k =>
@@ -4487,7 +4488,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
         List.filter_eq_nil_iff.mpr (fun k hk => by rw [List.mem_range] at hk; simp; omega)
       rw [hnil]
       exact ⟨fun _ => rfl, fun _ => Nat.zero_le _⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨hprev_loss_step, havoid', ?_⟩⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨hprev_loss_step hest0, havoid', ?_⟩⟩
   · rw [hent2, hcn_eq, hcong_eq]; exact hc0
   · rw [hag_eq, hcong_eq]; exact hm1
   · rw [hag_eq, hcong_eq, hends_eq, hag2]; exact hm2
@@ -4567,7 +4568,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     by_cases hi'L : i' < (entries inc.log).length
     · rw [List.getElem?_append_left hi'L] at hget2
       rw [List.take_append_of_le_length (Nat.le_of_lt hi'L)] at hss2
-      have hy_old := hprior_occ_lt_max i' s n hi'L hget2 hss2 y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
+      have hy_old := hprior_occ_lt_max hest0 i' s n hi'L hget2 hss2 y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
       obtain ⟨o1, o2⟩ := hsum0 i' s n hii' hi'L hget2 hss2 y hy1 hy_old hocc (stay_of_prefix (by simp) hstay)
       let F : Nat → Nat := fun k =>
         match (entries inc.log ++ [Entry.sent tx more])[k]?,

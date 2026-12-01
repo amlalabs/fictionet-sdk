@@ -221,6 +221,15 @@ theorem twAnchor_snoc_received_stay (a : Agreed) (p : List Event) (r : Rx)
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   simp [hpre, hpost]
 
+/-- An arrival leaves the TIME-WAIT anchor where it was or moves it to the
+arrival's time (entering TIME-WAIT, or a restart). -/
+theorem twAnchor_snoc_received_cases (a : Agreed) (p : List Event) (r : Rx) :
+    twAnchor a (p ++ [.received r]) = r.t ∨ twAnchor a (p ++ [.received r]) = twAnchor a p := by
+  unfold twAnchor
+  rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  by_cases h1 : timeWait a (p ++ [.received r]) <;> by_cases h2 : timeWait a p <;>
+    by_cases h3 : restartsTimeWait a p r <;> simp [h1, h2, h3, Event.time]
+
 theorem timeWait_snoc_received_of_timeWait (a : Agreed) (p : List Event) (r : Rx)
     (htw : timeWait a p = true)
     (hofa : ourFinAcked a (p ++ [.received r]) = true) :

@@ -100,7 +100,8 @@ theorem sent_walk_prefix_karn {B E : Type}
         else if c.incarnation.karn.active = false then
           { seq := end1, sent_at := now, active := true }
         else c.incarnation.karn
-      else c.incarnation.karn), P) : P := by
+      else c.incarnation.karn)
+    (_hs1_cong : ResentCongKeep c self1), P) : P := by
   unfold output.Conn.sent at h
   -- Step 1: `resent`
   obtain ⟨⟨r0, b0⟩, hrb0, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -110,6 +111,7 @@ theorem sent_walk_prefix_karn {B E : Type}
     cases hr : c.incarnation.resend <;> rw [hr] at hrb0 <;> have := (Prod.mk.inj (ok_inj hrb0)).2 <;> simp [← this]
   obtain ⟨⟨self1, plan⟩, hs1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hs1_cold := sent_resent_cold iR iM eR eM c self1 built plan r0 b0 hr0_eq hs1
+  have hs1_cong := sent_resent_cong iR iM eR eM c self1 built plan r0 b0 hr0_eq hs1
   obtain ⟨rfl, hs1_eq, hs1_no, hs1_resend, hs1_cur⟩ :=
     sent_resent_facts iR iM eR eM c self1 built plan r0 b0 hr0_eq hb0_iff hs1
   -- Step 2: `idle_on` + `idle_sent`
@@ -270,7 +272,7 @@ theorem sent_walk_prefix_karn {B E : Type}
   exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle hs2_lka
     hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
-    hs1_cold hs4_karn
+    hs1_cold hs4_karn hs1_cong
 
 open Classical in
 theorem sent_walk_prefix {B E : Type}
@@ -353,7 +355,7 @@ theorem sent_walk_prefix {B E : Type}
       self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd), P) : P := by
   apply sent_walk_prefix_karn iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
-    a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 _
+    a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 _ _
   exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
 

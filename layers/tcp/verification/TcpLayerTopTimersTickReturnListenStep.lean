@@ -322,7 +322,8 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   let records := csEnd cs nm pre endedRecord [listenAfter inc]
   let suffix := retEvs at_ row now fresh
   have framed := (TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
-      (cs' := records) (ie := endedRecord) (cn := listenAfter inc) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
+      (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
+      (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl hst (Or.inl rfl) (fun _ => hlisten)
     (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
     hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close
