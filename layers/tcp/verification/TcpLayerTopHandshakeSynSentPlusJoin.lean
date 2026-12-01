@@ -2422,8 +2422,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       refine synTaken_find_snoc_of_noProc ?_ (by simp [synTakenPe, hinit, hact])
       intro y hy
       exact hnp y (List.mem_filterMap.mpr ⟨_, hy, rfl⟩)
-    · rw [hstampsX]
-      rfl
+    · exact hstampsX
 
 private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3956,7 +3955,24 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       have hts : decoded.options.timestamps.map TcpSegmentRfc.tsPair = x.seg.tsValues.head? :=
         optionsRep.ts
       rw [stampsEq]
-      cases hd : decoded.options.timestamps <;> cases hv : x.seg.tsValues <;> simp_all
+      cases hd : decoded.options.timestamps with
+      | none =>
+        rw [hd] at hts
+        cases hv : x.seg.tsValues with
+        | nil => rfl
+        | cons a b => rw [hv] at hts; cases hts
+      | some t =>
+        rw [hd] at hts
+        cases hv : x.seg.tsValues with
+        | nil => rw [hv] at hts; cases hts
+        | cons a b => rfl
+    have tsOfferSeat : TcpLayerUser.connSynTimestampOffer rowSeat =
+        tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened := by
+      have hcur : rowSeat.send_cold.active_ts_offer = .Current := by
+        rw [sb.active_ts_offer_eq]; exact fresh0.unsent_ts_offer maxIss
+      unfold TcpLayerUser.connSynTimestampOffer
+      rw [hcur]
+      exact matchedSeat.settings_reads.1
     have h' : after.incarnation.agreed.stamps = _ := stampsN
     show (match after.incarnation.agreed.stamps with | .On => true | .Off => false) = _
     rw [h', ← tsOfferSeat, ← hsome]
