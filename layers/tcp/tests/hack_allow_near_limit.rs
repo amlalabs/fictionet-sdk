@@ -1,8 +1,9 @@
 //! A RECEIVE that frees room owes a window update (RFC 9293 3.8.6.2.2) only
 //! when the window actually offered grows. Near the lifted sequence ceiling
-//! (`seq::LIMIT`) `window_offered` keeps the old window
-//! (`window_offered_near_limit`), so the read owes no ACK there: no bare ACK
-//! goes out without a window update.
+//! (`seq::LIMIT`) `window_offered` offers `LIMIT - 2 - RCV.NXT`
+//! (`window_offered_near_limit`), which is larger than the old window here,
+//! so the read owes an ACK and it goes out as a window update whose right
+//! edge stays below `LIMIT - 1`: no bare ACK without a window update.
 //!
 //! The near-limit row is constructed (RCV.NXT and the right edge moved up by
 //! the same amount, the offered window kept); a real run reaches it only
@@ -68,8 +69,16 @@ fn control_read_sends_a_larger_window() {
 }
 
 #[test]
-fn near_limit_read_sends_no_bare_ack() {
-    let (_, owed, segs) = run(true);
-    assert!(!owed, "no window update is offered, so no ACK is owed");
-    assert!(segs.is_empty(), "no bare ACK without a window update");
+fn near_limit_read_sends_a_window_update_below_limit() {
+    let (before, owed, segs) = run(true);
+    assert!(owed, "the read owes a window update");
+    assert_eq!(segs.len(), 1);
+    assert_eq!(text_len(&segs[0]), 0);
+    assert!(flags_of(&segs[0]) & F_ACK != 0);
+    assert!(
+        window_of(&segs[0]) > before,
+        "{} > {}",
+        window_of(&segs[0]),
+        before
+    );
 }

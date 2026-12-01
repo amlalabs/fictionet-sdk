@@ -185,7 +185,7 @@ theorem emit_win_le_nonSyn {Bf Rn : Type}
     apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
     have hs2 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
     rw [hs2, Nat.and_two_pow, hbit1]; rfl
-  have hedge := (hpost.ack_set (and_ack_ne_zero_of_bit4 hbit4)).2.2.2.2.2.2.2.2.2 hsyn0
+  have hedge := (hpost.ack_set (and_ack_ne_zero_of_bit4 hbit4)).2.2.2.2.2.2.2.2.2.1 hsyn0
   have hshift : rcvShiftNow inc.agreed inc.proto ≤ row.incarnation.agreed.receive_shift.val := by
     unfold rcvShiftNow
     split
@@ -205,6 +205,75 @@ theorem emit_win_le_nonSyn {Bf Rn : Type}
   have hB := le_max_right row.incarnation.recv.edge.val
     (row.incarnation.recv.next.val + b.window.val * 2 ^ row.incarnation.agreed.receive_shift.val)
   omega
+
+/-- `RowMatchesInc.rcv_sync`'s window bound for a segment with SYN (RFC 7323 section 2.2:
+the window field of a SYN is never scaled): the written window is `b.window`
+(`write_ports_rst_and_data`), and the sent edge is at least RCV.NXT plus `b.window`
+(`SentPost.ack_set`: output.rs `sent` calls `offered_syn` with the field it wrote). -/
+theorem emit_win_le_syn {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM}
+    {row row' : conn.Conn Bf Rn}
+    {b : output.Built} {len : Usize} {now end1 : U64} {out out' : Slice U8}
+    {seg : TcpProtoSpec.Segment}
+    (ready : PreparedRowReady bR bM eR eM row b len)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
+    (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
+    (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
+    (hpost : SentPost lwB row row' b now end1)
+    (hsyn : seg.header.flags.syn = b.plan.flags.val.testBit 1)
+    (hisSyn : seg.isSyn = true) (hack : seg.header.flags.ack = true) :
+    seg.header.window.toNat ≤
+      row'.incarnation.recv.edge.val - row.incarnation.recv.next.val := by
+  have hbuf : ∃ st, bR.as_ref row.send_buffer.storage = ok st :=
+    ⟨_, lwB.as_ref row.send_buffer.storage⟩
+  obtain ⟨-, -, -, hack_bit, hwin, -⟩ :=
+    write_ports_rst_and_data bR bM eR eM row b len out out' seg ready hspan hbuf hwr hencs
+  have hbit1 : b.plan.flags.val.testBit 1 = true := by
+    rw [← hsyn]; exact hisSyn
+  have hbit4 : b.plan.flags.val.testBit 4 = true := by
+    rw [← hack_bit]; exact hack
+  have hsyn1 : ((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) ≠ 0#u8 := by
+    intro h
+    have h2 := TcpLayerTopTimersRowEmitInputs.and_syn_ne_of_testBit b.plan.flags hbit1
+    rw [(syn_fin_syn_eq _).mp h] at h2
+    exact absurd h2 (by decide)
+  have hedge := (hpost.ack_set (and_ack_ne_zero_of_bit4 hbit4)).2.2.2.2.2.2.2.2.2.2 hsyn1
+  have hwv : seg.header.window.toNat = b.window.val := by
+    rw [hwin, TcpSegmentRfc.u16_toNat]
+  rw [hwv, hedge]
+  have hB := le_max_right row.incarnation.recv.edge.val
+    (row.incarnation.recv.next.val + b.window.val)
+  omega
+
+/-- `RowMatchesInc.rcv_sync`'s window bound at a row emit, SYN or not. -/
+theorem emit_win_le {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {b : output.Built} {len : Usize} {now end1 : U64} {out out' : Slice U8}
+    {seg : TcpProtoSpec.Segment}
+    (ready : PreparedRowReady bR bM eR eM row b len)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
+    (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
+    (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
+    (hpost : SentPost lwB row row' b now end1)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hsyn : seg.header.flags.syn = b.plan.flags.val.testBit 1) :
+    seg.header.flags.ack = true →
+    (if seg.isSyn then seg.header.window.toNat
+     else seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto) ≤
+      row'.incarnation.recv.edge.val - row.incarnation.recv.next.val := by
+  intro hack
+  cases hs : seg.isSyn with
+  | true =>
+    simp only [↓reduceIte]
+    exact emit_win_le_syn ready hspan hwr hencs hpost hsyn hs hack
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact emit_win_le_nonSyn ready hspan hwr hencs hpost hrm0 hsyn hs hack
 
 /-- A row emit makes no new crossing (RFC 7323 section 3.2: crossing SYNs need our initial
 <SYN> and the peer's, processed): outside SYN-SENT every plan carries ACK
@@ -942,6 +1011,23 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
         unfold Segment.isSynAck; unfold Segment.isSyn at hsyn; rw [hsyn, hack]; rfl
       exact ⟨hsa, hsyn_ws hsa⟩
   case syn_ack_ts_stamps => exact hstk
+  case syn_sent_edge =>
+    intro hss'
+    have hss0 : row.state = .SynSent := hss_iff.mp hss'
+    have hfl : s'.built.plan.flags = arrive.SYN := by
+      rw [hff.syn_flags (hff.synSent_only hss0).2.2]
+      have h0 : row.incarnation.state = .SynSent := hss0
+      simp only [h0]
+    have hack0 : (s'.built.plan.flags &&& arrive.ACK) = 0#u8 := by
+      rw [hfl]; unfold arrive.SYN arrive.ACK; decide
+    have hedge : row'.incarnation.recv.edge = row.incarnation.recv.edge :=
+      (hpost.ack_clear hack0).2.2.2.2
+    obtain ⟨hn, he⟩ := hrm0.syn_sent_edge hss0
+    refine ⟨?_, ?_⟩
+    · show row'.incarnation.recv.next = seq.CYCLE
+      rw [hcore.recv_next_eq]; exact hn
+    · show row'.incarnation.recv.edge = row'.incarnation.recv.next
+      rw [hedge, hcore.recv_next_eq]; exact he
   case crossing_offers =>
     dsimp only [Fld.holds]
     exact TcpLayerTopTimersRowEmitActive.crossing_offers_after_emit hft hrm0 hcore
@@ -1950,6 +2036,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
 end TouchedFields
 
 #print axioms emit_win_le_nonSyn
+#print axioms emit_win_le
 
 #print axioms emit_crossingSyns_of_snoc
 

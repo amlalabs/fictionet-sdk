@@ -388,6 +388,12 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (by
       show acked.incarnation.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max
       rw [recvA]; scalar_tac)
+    (by
+      show acked.incarnation.recv.next.val ≤ seq.LIMIT.val - 2
+      rw [recvA]
+      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+      dsimp only
+      omega)
   refine ⟨heardRow, agreedRow, _, acked, { acked with
     incarnation := { acked.incarnation with
       ack_owed := true, recv := { acked.incarnation.recv with edge := edge } },
@@ -532,6 +538,12 @@ theorem synAck_offered_ready {B E : Type}
     (by
       show acked.incarnation.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max
       rw [recvA]; scalar_tac)
+    (by
+      show acked.incarnation.recv.next.val ≤ seq.LIMIT.val - 2
+      rw [recvA]
+      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+      dsimp only
+      omega)
   rw [hoffered] at hrun
   obtain rfl := ok_inj hrun
   change acked.incarnation.recv.next.val ≤ edge'.val at hle
