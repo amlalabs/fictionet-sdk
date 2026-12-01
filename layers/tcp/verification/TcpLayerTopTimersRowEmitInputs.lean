@@ -1478,7 +1478,7 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
   hs.of_append
     (first := TcpLayerTopRowSack.FirstOwed.after_sent hs.first_owed
       (fun four => hcore.hasFourTuple_iff.mp four) hcore.send_una_eq hcore.send_iss_eq
-      hcore.sacked_eq hkept rfl (by rw [appendOwn_entries]))
+      hcore.sacked_eq hkept rfl (by rw [appendOwn_entries]; rfl))
     (fun four => hcore.hasFourTuple_iff.mp four)
     (by rw [hcore.sacked_eq])
     rfl

@@ -1,5 +1,6 @@
 import TcpLayerTopRowSackFirst
 import TcpLayerTopTimersBurstSentSentWalk
+import TcpLayerTopTimersBurstSentSentFacts
 
 /-! # The pending-First rule across `Conn::sent`
 
