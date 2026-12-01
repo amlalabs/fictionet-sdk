@@ -1251,7 +1251,7 @@ private theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
             split at ho
             · cases ok_inj ho
             · rename_i hg
-              have hhot := again_hot hg
+              have hhot := again_hot (fun hA => hg (by rw [Bool.or_eq_true]; exact Or.inl hA))
               obtain rfl := Option.some.inj (ok_inj ho)
               rw [plan_again_seq bR bM eR eM _ start _ p1 hp1]
               have hfrm_ge : row.incarnation.send.una.val ≤ frm.val := by
