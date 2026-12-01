@@ -235,7 +235,7 @@ private theorem syn2_validTrace :
   refine ⟨by simp [ConnectionPortsOk], by decide, by decide, by simp [exWireConfig],
     by decide, by decide, trivial, ?_, ?_, ?_, ?_, ?_⟩
   · intro hts
-    simp [txs, Event.tx?, syn2Tx, syn2Seg, Segment.tsValues] at hts
+    simp [exWireAgreed] at hts
   · intro _
     exact ⟨isnClockOk_exact _, exWireKeyed⟩
   · intro i _ _ _ hi
@@ -263,7 +263,7 @@ private theorem validTrace_nil :
   rw [exWireCfgOf_zero]
   refine ⟨by simp [ConnectionPortsOk], by decide, by decide, by simp [exWireConfig],
     by decide, by decide, trivial,
-    fun h => by simp [txs] at h,
+    fun h => by simp [exWireAgreed] at h,
     fun h => by simp [ourSyns, txs] at h,
     fun i _ _ _ hi => by simp at hi,
     ⟨fun n => by cases n <;> simp [acksSpent, withPrefix, withPrefixAux],
@@ -276,7 +276,7 @@ private theorem validTrace_userClose (t : Nat) :
   rw [exWireCfgOf_zero]
   refine ⟨by simp [ConnectionPortsOk], by decide, by decide, by simp [exWireConfig],
     by decide, by decide, trivial,
-    fun h => by simp [txs, Event.tx?] at h,
+    fun h => by simp [exWireAgreed] at h,
     fun h => by simp [ourSyns, txs, Event.tx?] at h,
     fun i _ _ _ hi => by cases i <;> simp at hi,
     ⟨fun n => by cases n <;> simp [acksSpent, withPrefix, withPrefixAux],
@@ -295,7 +295,7 @@ private theorem validTrace_closeReq_userClose (t : Nat) :
   rw [exWireCfgOf_zero]
   refine ⟨by simp [ConnectionPortsOk], by decide, by decide, by simp [exWireConfig],
     by decide, by decide, ⟨Nat.le_refl t, trivial⟩,
-    fun h => by simp [txs, Event.tx?] at h,
+    fun h => by simp [exWireAgreed] at h,
     fun h => by simp [ourSyns, txs, Event.tx?] at h,
     fun i _ _ _ hi => by match i with | 0 | 1 | i + 2 => simp at hi,
     ⟨fun n => by match n with
