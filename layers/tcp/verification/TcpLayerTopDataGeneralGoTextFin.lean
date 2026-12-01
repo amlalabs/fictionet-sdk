@@ -54,7 +54,7 @@ namespace TcpLayerTopDataGeneralGoTextFin
 
 /-! ## Boards of a cut or shortened run table -/
 
-private theorem mem_take_map {l : List assemble.Run} {len : Nat} {r : Nat × Nat}
+theorem mem_take_map {l : List assemble.Run} {len : Nat} {r : Nat × Nat}
     (h : r ∈ List.map (fun r : assemble.Run => (r.start.val, r.«end».val)) (List.take len l)) :
     ∃ k, ∃ hk : k < l.length, k < len ∧
       r = ((l[k]'hk).start.val, (l[k]'hk).«end».val) := by
@@ -64,7 +64,7 @@ private theorem mem_take_map {l : List assemble.Run} {len : Nat} {r : Nat × Nat
   refine ⟨k, by omega, by omega, ?_⟩
   rw [← hget, List.getElem_take]
 
-private theorem getElem_mem_take_map {l : List assemble.Run} {len k : Nat}
+theorem getElem_mem_take_map {l : List assemble.Run} {len k : Nat}
     (hk : k < l.length) (hkl : k < len) :
     ((l[k]'hk).start.val, (l[k]'hk).«end».val) ∈
       List.map (fun r : assemble.Run => (r.start.val, r.«end».val)) (List.take len l) := by
@@ -80,7 +80,7 @@ private theorem mem_boardSeqs_inBoard {b : Board} {y : UInt32} (hy : y ∈ board
   exact ⟨r.1 + k, ⟨r, hr, by omega, by omega⟩, rfl⟩
 
 /-- Every active run ends below `fin`: so does every position the board holds. -/
-private theorem inBoard_below {l : List assemble.Run} {len fin : Nat}
+theorem inBoard_below {l : List assemble.Run} {len fin : Nat}
     (hbefore : ∀ k (h : k < l.length), k < len → (l[k]'h).«end».val < fin)
     {q : Nat}
     (hq : ∃ r ∈ List.map (fun r : assemble.Run => (r.start.val, r.«end».val)) (List.take len l),
@@ -94,7 +94,7 @@ private theorem inBoard_below {l : List assemble.Run} {len fin : Nat}
 
 /-- The runs before `index`, each ending below `fin`: their positions are the
 old board's, below `fin`. -/
-private theorem inBoard_prefix {l : List assemble.Run} {len index fin : Nat}
+theorem inBoard_prefix {l : List assemble.Run} {len index fin : Nat}
     (hidx : index < len)
     (hbefore : ∀ k (h : k < l.length), k < index → (l[k]'h).«end».val < fin)
     {q : Nat}
@@ -110,7 +110,7 @@ private theorem inBoard_prefix {l : List assemble.Run} {len index fin : Nat}
 
 /-- The run at `index` cut at `fin` (inside it) and the runs up to it kept:
 their positions are the old board's, below `fin`. -/
-private theorem inBoard_cut {l l' : List assemble.Run} {len index m fin : Nat}
+theorem inBoard_cut {l l' : List assemble.Run} {len index m fin : Nat}
     {run : assemble.Run} {finU : U64}
     (hidx : index < len) (hlen : len ≤ l.length)
     (hget : l[index]? = some run) (hfv : finU.val = fin)

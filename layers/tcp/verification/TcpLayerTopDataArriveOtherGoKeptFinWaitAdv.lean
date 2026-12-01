@@ -150,7 +150,7 @@ theorem fw1_kept_adv_procRowOk
     (hrr : arv.returnRoute = none)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment.header.flags.fin)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -821,7 +821,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
     hlift hsackArg hclk _ _ _ _ _ _ _ _ _ _ _ _
   obtain ⟨hslice, hadv⟩ := hsl
-  have hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment.header.flags.fin := hfinOk
+  have hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment := hfinOk
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c

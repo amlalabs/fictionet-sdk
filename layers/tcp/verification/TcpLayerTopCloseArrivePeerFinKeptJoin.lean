@@ -319,10 +319,11 @@ theorem textPosition_val_of_lift {c : conn.Conn B E} {sg : arrive.Seg} {position
   rw [value, zero, Nat.add_zero]
   exact value0
 
-/-- `KeptFinOk` read for the text stage: no FIN, or a FIN past the kept one (`FinPastKept`). -/
-theorem KeptFinOk.native (lwB : PoolProofs.Lawful iR iM) {c c' : conn.Conn B E} {sg : arrive.Seg}
+/-- A FIN that is absent or past the kept one, read for the text stage: no FIN, or `FinPastKept`. -/
+theorem KeptFinOk.native (lwB : PoolProofs.Lawful iR iM) {c : conn.Conn B E} {sg : arrive.Seg}
     {fin : Bool} {textPosition : U64}
-    (h : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg fin) (kept : TcpLayerArrive.KeptFin c)
+    (h : fin = false ∨ (fin = true ∧ c.recv_cold.early_fin.val <
+      TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val))
     (hfl : fin = (TcpProtoSpec.Flags.ofNat sg.flags.val).fin)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hpos : textPosition.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val)
@@ -330,46 +331,60 @@ theorem KeptFinOk.native (lwB : PoolProofs.Lawful iR iM) {c c' : conn.Conn B E} 
       (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (htext : sg.text.val < 2 ^ 62) :
     (sg.flags &&& arrive.FIN) = 0#u8 ∨ FinPastKept iR iM lwB c sg textPosition := by
-  rcases h.cases kept with h0 | ⟨h1, hp⟩
+  rcases h with h0 | ⟨h1, hp⟩
   · exact Or.inl (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
       (by rw [← hfl]; exact h0))
   · exact Or.inr ⟨by rw [← hfl]; exact h1, hsyn, by rw [hpos]; exact hp, hroom, htext⟩
 
 #print axioms KeptFinOk.native
 
-/-- `KeptFinOk.native` from the segment, its lift and the row's limit. -/
+/-- `KeptFinOk` read for the text stage on the kept-join receive geometry (text from at or before
+RCV.NXT past it): no FIN, or a FIN past the kept one (`FinPastKept`). -/
 theorem KeptFinOk.native_seg (lwB : PoolProofs.Lawful iR iM) {c c' : conn.Conn B E}
     {sg : arrive.Seg} {s : TcpProtoSpec.Segment} {position textPosition : U64}
-    (h : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg s.header.flags.fin)
+    (h : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg s)
     (kept : TcpLayerArrive.KeptFin c)
-    (hfl : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
+    (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg s)
     (hsyn : s.header.flags.syn = false)
     (hlim : c.recv.next.val < seq.LIMIT.val)
     (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
     (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
       ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (htext : sg.text.val < 2 ^ 62) :
     (sg.flags &&& arrive.FIN) = 0#u8 ∨ FinPastKept iR iM lwB c sg textPosition := by
+  have hfl : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
   have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hlim
     exact hlim
-  exact KeptFinOk.native iR iM lwB h kept (congrArg TcpProtoSpec.Flags.fin hfl) hsyn'
-    (textPosition_val_of_lift hB2 lifted textLifted
-      (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'))
-    hroom htext
+  have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
+  exact KeptFinOk.native iR iM lwB
+    (h.cases_join kept hseg hB2 hsyn0 lifted textLifted inOrder newText)
+    (congrArg TcpProtoSpec.Flags.fin hfl) hsyn'
+    (textPosition_val_of_lift hB2 lifted textLifted hsyn0) hroom htext
 
 end Native
 
-/-- `KeptFinOk` read for the receive log: no FIN, or a FIN past the kept one after text from at
-or before RCV.NXT. -/
-theorem KeptFinOk.spec {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg} {fin : Bool}
-    (h : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg fin) (kept : TcpLayerArrive.KeptFin c)
-    (inOrder : TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val ≤ c.recv.next.val) :
-    fin = false ∨ (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val ≤ c.recv.next.val ∧
-      c.recv_cold.early_fin.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) :=
-  (h.cases kept).imp id (fun ⟨_, hp⟩ => ⟨inOrder, hp⟩)
+/-- `KeptFinOk` read for the receive log on the kept-join receive geometry: no FIN, or a FIN past
+the kept one after text from at or before RCV.NXT. -/
+theorem KeptFinOk.spec {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg}
+    {s : TcpProtoSpec.Segment} {position textPosition : U64}
+    (h : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg s) (kept : TcpLayerArrive.KeptFin c)
+    (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg s)
+    (hB2 : c.recv.next.val < 2 ^ 62) (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)
+    (hl : seq.lift_seq c.recv.next sg.seq = ok position)
+    (ht : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (h1 : textPosition.val ≤ c.recv.next.val) (h2 : c.recv.next.val - textPosition.val < sg.text.val) :
+    s.header.flags.fin = false ∨ (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val ≤ c.recv.next.val ∧
+      c.recv_cold.early_fin.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) := by
+  have hpos := textPosition_val_of_lift hB2 hl ht hsyn0
+  exact (h.cases_join kept hseg hB2 hsyn0 hl ht h1 h2).imp id
+    (fun ⟨_, hp⟩ => ⟨by rw [← hpos]; exact h1, hp⟩)
 
 end TcpLayerTopCloseArrivePeerFinKeptJoin

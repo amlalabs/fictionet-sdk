@@ -247,41 +247,95 @@ def TextIss (c : conn.Conn B E) : Prop :=
 theorem TextIss.of_lt {c : conn.Conn B E} (h : c.send.iss.val < c.send.una.val) : TextIss c :=
   fun _ => h
 
-/-- **The run leaves the segment's FIN untaken**: the segment carries no FIN, or the row keeps no
-peer FIN before it and the processed row `c'` has not taken one (RFC 9293 section 3.10.7.4, eighth
-check: a FIN is processed only once the text before it is in; the native run holds it out of order,
-ignores it at the receive edge, or drops it outside the window). -/
-def FinUntaken (c c' : conn.Conn B E) (fin : Bool) : Prop :=
-  fin = false ∨ (c'.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c)
+/-- **No text at RCV.NXT**: the segment carries no text, or its text does not reach RCV.NXT in
+order: it starts past RCV.NXT, or all of it lies below (RFC 9293 section 3.10.7.4, seventh check).
+On a row keeping a peer FIN (`KeptFin`), a segment whose FIN the run leaves untaken is such a
+segment: in-order text either ends at its own FIN, taken (`fin_here`), or reaches the kept FIN
+through `join_early_held`, which takes that one. -/
+def NoTextAtNext (c : conn.Conn B E) (s : Segment) : Prop :=
+  s.data.length = 0 ∨
+    c.recv.next.val < TcpLayerAcceptable.lifted c.recv.next.val s.header.seq.toNat ∨
+    TcpLayerAcceptable.lifted c.recv.next.val s.header.seq.toNat + s.data.length ≤ c.recv.next.val
 
-theorem FinUntaken.of_false {c c' : conn.Conn B E} {fin : Bool} (h : fin = false) :
-    FinUntaken c c' fin := Or.inl h
+/-- **The run leaves the segment's FIN untaken**: the segment carries no FIN, or the processed
+row `c'` has not taken one and the row keeps no peer FIN before it or the segment has no text at
+RCV.NXT (RFC 9293 section 3.10.7.4, eighth check: a FIN is processed only once the text before it
+is in; the native run holds it out of order, ignores it at the receive edge, at or past a kept
+FIN or below RCV.NXT, cuts the held runs at it below a kept FIN, or drops it outside the
+window). -/
+def FinUntaken (c c' : conn.Conn B E) (s : Segment) : Prop :=
+  s.header.flags.fin = false ∨
+    (c'.recv.fin = false ∧ (¬ TcpLayerArrive.KeptFin c ∨ NoTextAtNext c s))
 
-theorem FinUntaken.false_of_kept {c c' : conn.Conn B E} {fin : Bool} (h : FinUntaken c c' fin)
-    (kept : TcpLayerArrive.KeptFin c) : fin = false :=
-  h.elim id (fun h' => absurd kept h'.2)
+theorem FinUntaken.of_false {c c' : conn.Conn B E} {s : Segment}
+    (h : s.header.flags.fin = false) : FinUntaken c c' s := Or.inl h
+
+/-- On a kept row, in-order text with new octets: the segment carries no FIN. -/
+theorem FinUntaken.false_of_inOrder {c c' : conn.Conn B E} {s : Segment}
+    (h : FinUntaken c c' s) (kept : TcpLayerArrive.KeptFin c)
+    (hlo : TcpLayerAcceptable.lifted c.recv.next.val s.header.seq.toNat ≤ c.recv.next.val)
+    (hhi : c.recv.next.val <
+      TcpLayerAcceptable.lifted c.recv.next.val s.header.seq.toNat + s.data.length) :
+    s.header.flags.fin = false := by
+  rcases h with h | ⟨-, h | h⟩
+  · exact h
+  · exact absurd kept h
+  · exfalso
+    rcases h with h | h | h <;> omega
+
+/-- `false_of_inOrder` read on the receive geometry of the kept-join slices: SEG.SEQ lifted at
+RCV.NXT (`position`, SYN clear so the text starts there) at or below RCV.NXT, with text past it. -/
+theorem FinUntaken.false_of_join {c c' : conn.Conn B E} {s : Segment} {sg : arrive.Seg}
+    {position textPosition : U64}
+    (h : FinUntaken c c' s) (kept : TcpLayerArrive.KeptFin c) (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg s)
+    (hB2 : c.recv.next.val < 2 ^ 62) (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)
+    (hl : seq.lift_seq c.recv.next sg.seq = ok position)
+    (ht : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (h1 : textPosition.val ≤ c.recv.next.val) (h2 : c.recv.next.val - textPosition.val < sg.text.val) :
+    s.header.flags.fin = false := by
+  obtain ⟨p, run0, value0⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hB2)
+  rw [hl] at run0
+  obtain rfl := TcpLayerArrive.ok_inj run0
+  have hflag : ((sg.flags &&& arrive.SYN) != 0#u8) = false := by rw [hsyn0]; rfl
+  rw [hflag] at ht
+  have htv := TcpLayerArrive.add_ok _ _ _ ht
+  have h0 : (core.convert.num.FromU64Bool.from false).val = 0 := rfl
+  rw [h0, Nat.add_zero] at htv
+  apply h.false_of_inOrder kept
+  · rw [hseg.seq_toNat, ← value0, ← htv]; exact h1
+  · rw [hseg.seq_toNat, ← value0, ← hseg.text, ← htv]; omega
 
 /-- **The FIN the kept-join steps take**: one the run leaves untaken (`FinUntaken`), or, on a row
 keeping the peer's FIN at `kf` (`KeptFin`), a FIN past `kf`: the text before it ends past `kf`,
 so the run cuts it at `kf`, takes the kept FIN and ignores the segment's (RFC 9293 section
 3.10.7.4: the earliest FIN ends the stream; arrive.rs `take_text`, `fin_room`). -/
-def KeptFinOk (c c' : conn.Conn B E) (sg : arrive.Seg) (fin : Bool) : Prop :=
-  FinUntaken c c' fin ∨
-    (fin = true ∧ c.recv_cold.early_fin.val <
+def KeptFinOk (c c' : conn.Conn B E) (sg : arrive.Seg) (s : Segment) : Prop :=
+  FinUntaken c c' s ∨
+    (s.header.flags.fin = true ∧ c.recv_cold.early_fin.val <
       TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val)
 
-theorem KeptFinOk.of_untaken {c c' : conn.Conn B E} {sg : arrive.Seg} {fin : Bool}
-    (h : FinUntaken c c' fin) : KeptFinOk c c' sg fin := Or.inl h
+theorem KeptFinOk.of_untaken {c c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment}
+    (h : FinUntaken c c' s) : KeptFinOk c c' sg s := Or.inl h
 
-theorem KeptFinOk.of_false {c c' : conn.Conn B E} {sg : arrive.Seg} {fin : Bool}
-    (h : fin = false) : KeptFinOk c c' sg fin := Or.inl (Or.inl h)
+theorem KeptFinOk.of_false {c c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment}
+    (h : s.header.flags.fin = false) : KeptFinOk c c' sg s := Or.inl (Or.inl h)
 
-/-- On a row keeping a FIN, `KeptFinOk` is no FIN or a FIN past the kept one. -/
-theorem KeptFinOk.cases {c c' : conn.Conn B E} {sg : arrive.Seg} {fin : Bool}
-    (h : KeptFinOk c c' sg fin) (kept : TcpLayerArrive.KeptFin c) :
-    fin = false ∨ (fin = true ∧ c.recv_cold.early_fin.val <
+/-- On a row keeping a FIN, with text from at or before RCV.NXT past it (the kept-join receive
+geometry), `KeptFinOk` is no FIN or a FIN past the kept one (`FinUntaken.false_of_join`). -/
+theorem KeptFinOk.cases_join {c c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment}
+    {position textPosition : U64}
+    (h : KeptFinOk c c' sg s) (kept : TcpLayerArrive.KeptFin c)
+    (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg s)
+    (hB2 : c.recv.next.val < 2 ^ 62) (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)
+    (hl : seq.lift_seq c.recv.next sg.seq = ok position)
+    (ht : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (h1 : textPosition.val ≤ c.recv.next.val) (h2 : c.recv.next.val - textPosition.val < sg.text.val) :
+    s.header.flags.fin = false ∨ (s.header.flags.fin = true ∧ c.recv_cold.early_fin.val <
       TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) :=
-  h.imp (fun u => u.false_of_kept kept) id
+  h.imp (fun u => u.false_of_join kept hseg hB2 hsyn0 hl ht h1 h2) id
 
 theorem TextAckKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : TextAckKept c sg :=
