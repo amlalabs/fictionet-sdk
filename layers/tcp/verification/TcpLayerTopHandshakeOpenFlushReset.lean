@@ -319,6 +319,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     refine
       { kept := hKept'
         no_wire_close := hthl.symm ▸ hRel.no_wire_close
+        no_rtt_cleared := hthl.symm ▸ hRel.no_rtt_cleared
         open_first := hthl.symm ▸ hRel.open_first
         clock_inv :=
           { key_eq := hf_key.trans hRel.clock_inv.key_eq

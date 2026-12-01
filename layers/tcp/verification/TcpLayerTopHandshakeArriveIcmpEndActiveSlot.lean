@@ -148,6 +148,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   let final := csEnd cs nm init cE []
   obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
     opening_hard_icmp_call_frame nm s.clock.val inc.pair ie false reported
+  have noWire_nrc := opening_hard_icmp_no_rtt_cleared nm s.clock.val inc.pair ie false reported
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ logs)) final := by
     rw [toHostLog_append, host]
@@ -205,7 +206,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (ie := cE) (cn := cE) (hdtw := fun _ live _ => (live closed).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset tuple (Or.inr (Or.inr closed))
     (fun listen => by rw [closed] at listen; cases listen)
-    (fun live => (live closed).elim) host noWire noOpen tagTime atTime owed pend pending
+    (fun live => (live closed).elim) host noWire noWire_nrc noOpen tagTime atTime owed pend pending
     ⟨postReads, fun n hn => by
       change n ≠ nm at hn
       simp [final, csEnd, hn],

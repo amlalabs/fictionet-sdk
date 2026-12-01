@@ -62,7 +62,7 @@ theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus obs clockRel' clockReads
         ⟨clockRows, recordsInv_of_rows_eq records sameRows⟩ clockNb clockDue
     exact ⟨baseRel.kept, baseRel.clock_inv, baseRel.host_queue,
-      ⟨cs, clockReads, baseRows, baseNb, baseDue⟩, baseRel.no_wire_close, baseRel.open_first⟩
+      ⟨cs, clockReads, baseRows, baseNb, baseDue⟩, baseRel.no_wire_close, baseRel.no_rtt_cleared, baseRel.open_first⟩
 
 /-- **The carried selected-row arrival.** `arrive_selected_of_general_step_unicast` whose
 step receives the carried relation of the state it starts from. -/
@@ -405,7 +405,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         simpa only [answer, List.append_nil] using nextRel
       exact ⟨nextRel'.kept, nextRel'.clock_inv, nextRel'.host_queue,
         ⟨cs, hreads', ⟨hrows', recordsInv_of_rows_eq records rfl⟩, hnb', hdue'⟩,
-        nextRel'.no_wire_close, nextRel'.open_first⟩
+        nextRel'.no_wire_close, nextRel'.no_rtt_cleared, nextRel'.open_first⟩
     exact ⟨{ s with clock := eff }, [.host event], clockOnly s now eff group clock, hPlus', timing, onTime⟩
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
   cases marked
@@ -486,7 +486,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       (by simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using takeFolded) unicast
     have foldedPlus : TcpTopInvPlus mem laws config key folded (l ++ (clockEvents ++ es))
         (h ++ [.below (.Upward (.Transport proto dg))]) := by
-      refine ⟨?_, ?_, ?_, ⟨cs', ?_, ⟨?_, ?_⟩, ?_, ?_⟩, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ⟨cs', ?_, ⟨?_, ?_⟩, ?_, ?_⟩, ?_, ?_, ?_⟩
       · simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
           foldedRel.kept
       · simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
@@ -504,6 +504,8 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
           foldedDue
       · simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
           foldedRel.no_wire_close
+      · simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
+          foldedRel.no_rtt_cleared
       · simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
           foldedRel.open_first
     refine ⟨folded, clockEvents ++ es, harr, foldedPlus, ?_, ?_⟩

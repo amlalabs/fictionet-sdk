@@ -638,6 +638,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                       simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE] at hr⟩⟩ }
               witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩
               no_wire_close := NoWireClose.nil
+              no_rtt_cleared := NoRttClearLog.nil
               open_first := OpenFirstLog.nil }
           · -- HostReads [] (fun _ => [])
             refine ⟨fun _ hm => by simp [toHostLog, names] at hm, ?_⟩

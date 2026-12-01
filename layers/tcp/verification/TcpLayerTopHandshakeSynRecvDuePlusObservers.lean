@@ -182,7 +182,7 @@ theorem tcpTopInvPlus_of_rowsEquiv {M Bf Rn Rw Ow : Type}
   exact ⟨rel0.kept, rel0.clock_inv, rel0.host_queue,
     ⟨cs, reads, rowsInvPlus_of_rowsEquiv heq rowsPlus,
       notBeforeInv_of_rowsEquiv heq nb, dueInv_of_rowsEquiv heq due⟩,
-    rel0.no_wire_close, rel0.open_first⟩
+    rel0.no_wire_close, rel0.no_rtt_cleared, rel0.open_first⟩
 
 theorem slot_row_eq {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}

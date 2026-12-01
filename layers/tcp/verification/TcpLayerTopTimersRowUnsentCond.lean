@@ -1079,7 +1079,7 @@ theorem hostLinkMtuZero_not_implied_by_tcpTopInvPlus {M Bf Rn Rw Ow : Type}
     TcpTopInvPlus mem laws config key s1500 l h ∧
     TcpTopRel mem laws config key s1500 l h ∧
     ¬ HostLinkMtuZero s1500 := by
-  rcases hInv with ⟨hKept, hClk, hQ, ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩, hNW, hOF⟩
+  rcases hInv with ⟨hKept, hClk, hQ, ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩, hNW, hNRC, hOF⟩
   let hInv1500 : TcpTopInvPlus mem laws config key
       { s with link_mtu := (1500#u32, 1500#u32) } l h :=
     { kept := hKept
@@ -1087,6 +1087,7 @@ theorem hostLinkMtuZero_not_implied_by_tcpTopInvPlus {M Bf Rn Rw Ow : Type}
       host_queue := { hQ with }
       witness := ⟨cs, hR, ⟨{ hRows with }, hRec⟩, { hNB with }, { hDue with }⟩
       no_wire_close := hNW
+      no_rtt_cleared := hNRC
       open_first := hOF }
   refine ⟨hInv1500, hInv1500.toRel, ?_⟩
   intro hz

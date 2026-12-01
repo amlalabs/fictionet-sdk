@@ -263,7 +263,7 @@ theorem tcpTopInvPlus_of_obsEq {M Bf Rn Rw Ow : Type}
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     tcpTopRel_of_obsEq_with_records hobs hRel.toRel hR hRows hNb hDue
   exact ⟨relA.kept, relA.clock_inv, relA.host_queue,
-    ⟨cs, hR, ⟨rowsA, recordsInv_of_obsEq hobs hRec⟩, nbA, dueA⟩, relA.no_wire_close, relA.open_first⟩
+    ⟨cs, hR, ⟨rowsA, recordsInv_of_obsEq hobs hRec⟩, nbA, dueA⟩, relA.no_wire_close, relA.no_rtt_cleared, relA.open_first⟩
 
 /-- Advancing the host clock to `max now s.clock` with `.clockTick` preserves
 `TcpTopInvPlus`. -/
@@ -289,7 +289,7 @@ theorem tcpTopInvPlus_clock_step {M Bf Rn Rw Ow : Type}
     dsimp only [sClk]
     split <;> exact hRec
   exact ⟨⟨relC'.kept, relC'.clock_inv, relC'.host_queue,
-    ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.no_wire_close, relC'.open_first⟩, atC, onC⟩
+    ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.no_wire_close, relC'.no_rtt_cleared, relC'.open_first⟩, atC, onC⟩
 
 /-! ## Section 2: Universal open-data `.Go` readbacks & RTT/TS/`RowRecords` bundles -/
 

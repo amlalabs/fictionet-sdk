@@ -1500,7 +1500,7 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
               (fun h1 => h1.imp id (fun hle => by dsimp only [s']; omega))
           pending_reset_tracked := hdue.pending_reset_tracked
           pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
-  refine ⟨⟨hkept', hclock', hqueue', ⟨cs, hwit'⟩, htohl_eq.symm ▸ hRel.no_wire_close,
+  refine ⟨⟨hkept', hclock', hqueue', ⟨cs, hwit'⟩, htohl_eq.symm ▸ hRel.no_wire_close, htohl_eq.symm ▸ hRel.no_rtt_cleared,
     htohl_eq.symm ▸ hRel.open_first⟩, ?_, ?_, hwit'⟩
   · intro e he t' ht'
     rw [List.mem_singleton] at he; subst he

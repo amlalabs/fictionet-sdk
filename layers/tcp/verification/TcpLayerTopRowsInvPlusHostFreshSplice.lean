@@ -332,7 +332,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       pending_reset_tracked := hDue_rel'.pending_reset_tracked
       pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs_comb, hR_comb, ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.no_wire_close, hRel'.open_first⟩
+    hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩
 
 /-- Helper: a `RecReads` on a singleton `[tg]` whose event is a non-protocol user call
 forces `cs_rel' nm' = [inc']` with `inc'.start = .fresh`, `inc'.carried = []`, `inc'.own = [tg.ev]`. -/

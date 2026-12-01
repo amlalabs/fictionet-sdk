@@ -199,6 +199,14 @@ theorem internalConnEv_no_wire_close {nm t : Nat} {e : CallsEv Msg} (he : IsInte
   · exact NoWireClose.conn (fun _ equal => by cases equal)
   · exact NoWireClose.conn (fun _ equal => by cases equal)
 
+theorem internalConnEv_no_rtt_cleared {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
+    NoRttClearLog (toHostLog [e]) := by
+  rcases he with ⟨en, rfl, _, kind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
+  · rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+      exact NoRttClearLog.conn (fun _ equal => by cases equal)
+  · exact NoRttClearLog.conn (fun _ equal => by cases equal)
+  · exact NoRttClearLog.conn (fun _ equal => by cases equal)
+
 theorem internalConnEvs_no_wire_close {nm t : Nat} {es : List (CallsEv Msg)}
     (events : ∀ e ∈ es, IsInternalConnEv nm t e) : NoWireClose (toHostLog es) := by
   induction es with
@@ -206,6 +214,15 @@ theorem internalConnEvs_no_wire_close {nm t : Nat} {es : List (CallsEv Msg)}
   | cons event rest ih =>
     rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append]
     exact (internalConnEv_no_wire_close (events event List.mem_cons_self)).append
+      (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
+
+theorem internalConnEvs_no_rtt_cleared {nm t : Nat} {es : List (CallsEv Msg)}
+    (events : ∀ e ∈ es, IsInternalConnEv nm t e) : NoRttClearLog (toHostLog es) := by
+  induction es with
+  | nil => exact NoRttClearLog.nil
+  | cons event rest ih =>
+    rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append]
+    exact (internalConnEv_no_rtt_cleared (events event List.mem_cons_self)).append
       (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
 
 theorem internalConnEv_no_active_open {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :

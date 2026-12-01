@@ -4659,6 +4659,60 @@ theorem NoWireClose.call {event : CallsEv Msg}
   all_goals simp [NoWireClose, toHostLog]
   all_goals aesop
 
+/-- No record event of the native history clears the RTT estimate: the layer never
+logs `.rttCleared` (RFC 6298 section 5 leaves the clear a MAY; the native
+estimator never forgets its estimate, and `layers/tcp` calls no `Estimator::clear`). -/
+def NoRttClearLog (log : List (HostEv Msg)) : Prop :=
+  ∀ nm (tag : Tagged Msg) t, HostEv.conn nm tag ∈ log → tag.ev ≠ .entry (.rttCleared t)
+
+theorem NoRttClearLog.nil : NoRttClearLog [] := by
+  intro _ _ _ member
+  cases member
+
+theorem NoRttClearLog.append {l r : List (HostEv Msg)}
+    (left : NoRttClearLog l) (right : NoRttClearLog r) : NoRttClearLog (l ++ r) := by
+  intro nm tag t member
+  rcases List.mem_append.mp member with inLeft | inRight
+  · exact left nm tag t inLeft
+  · exact right nm tag t inRight
+
+theorem NoRttClearLog.conn {nm : Nat} {tag : Tagged Msg}
+    (wellFormed : ∀ t, tag.ev ≠ .entry (.rttCleared t)) :
+    NoRttClearLog [.conn nm tag] := by
+  intro _ tag' t member
+  have same := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+  rw [same]
+  exact wellFormed t
+
+theorem NoRttClearLog.nonConn {event : HostEv Msg}
+    (other : ∀ nm tag, event ≠ .conn nm tag) : NoRttClearLog [event] := by
+  intro nm tag _ member
+  exact False.elim (other nm tag (List.mem_singleton.mp member).symm)
+
+theorem NoRttClearLog.taggedList {nm : Nat} {tags : List (Tagged Msg)}
+    (safe : ∀ tag ∈ tags, ∀ t, tag.ev ≠ .entry (.rttCleared t)) :
+    NoRttClearLog (tags.map (HostEv.conn nm)) := by
+  intro _ tag t member
+  obtain ⟨event, present, equal⟩ := List.mem_map.mp member
+  rw [← (HostEv.conn.inj equal).2]
+  exact safe event present t
+
+theorem NoRttClearLog.appendCalls {l es : List (CallsEv Msg)}
+    (before : NoRttClearLog (toHostLog l)) (added : NoRttClearLog (toHostLog es)) :
+    NoRttClearLog (toHostLog (l ++ es)) := by
+  rw [toHostLog_append]
+  exact before.append added
+
+theorem NoRttClearLog.call {event : CallsEv Msg}
+    (safe : ∀ nm (tag : Tagged Msg) t, event = .host (.conn nm tag) →
+      tag.ev ≠ .entry (.rttCleared t)) : NoRttClearLog (toHostLog [event]) := by
+  cases event
+  case host native =>
+    intro nm tag t member
+    exact safe nm tag t (congrArg CallsEv.host (List.mem_singleton.mp member).symm)
+  all_goals simp [NoRttClearLog, toHostLog]
+  all_goals aesop
+
 /-- No record event of the log is an accepted active OPEN that names its
 connection (an `opens` tag). -/
 def NoActiveOpen (log : List (HostEv Msg)) : Prop :=
@@ -4788,6 +4842,7 @@ structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     NotBeforeInv mem laws s cs l ∧
     DueInv mem laws s cs l
   no_wire_close : NoWireClose (toHostLog l)
+  no_rtt_cleared : NoRttClearLog (toHostLog l)
   open_first : OpenFirstLog (toHostLog l)
 
 /-- Relation alias passed to `MeetsRfc`. -/

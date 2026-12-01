@@ -1163,7 +1163,7 @@ theorem deferred_backoff_step_plus
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
         rw [hwf.cold_mask]; exact hcmMarked.2
       rwa [← hbit]⟩)
-    hhost (closeEvs_no_wire_close_of_close hE) hxopen hxtime hsilent htime howed hprs hpend'
+    hhost (closeEvs_no_wire_close_of_close hE) (closeEvs_no_rtt_cleared_of_close hE) hxopen hxtime hsilent htime howed hprs hpend'
     hR hRows oldNotBefore oldDue (by
       intro _
       refine ⟨cs', inc', hR',
@@ -1322,7 +1322,7 @@ theorem deferred_backoff_step_plus
         SavedEst.of_not_synReceived (hwf.state ▸ isOpenDataState_ne_synReceived hopen)⟩)
   have hPlus1 : TcpTopInvPlus mem laws config key installed (l ++ es) h :=
     ⟨keptRel.kept, keptRel.clock_inv, keptRel.host_queue,
-      ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩, keptRel.no_wire_close, keptRel.open_first⟩
+      ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩, keptRel.no_wire_close, keptRel.no_rtt_cleared, keptRel.open_first⟩
   have htickOut : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row clk false installed :=
     TcpLayerTopTimersTickRelOut.tick_row_out_of_due hslot hmut (Or.inl hdue) hdispatch (Or.inl hwf.state)
       ⟨es, keptRel, hatNow, hownEs⟩ htick

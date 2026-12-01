@@ -60,10 +60,29 @@ theorem closeEvs_no_wire_close {nm : Nat} {p : Lookup.Pair AddressesRoutes.Addre
   intro same
   exact safe entry present t (Ev.entry.inj same)
 
+theorem closeEvs_no_rtt_cleared {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {es : List (Entry Msg)}
+    (safe : ∀ e ∈ es, ∀ t, e ≠ .rttCleared t) :
+    NoRttClearLog (toHostLog (es.map (closeEv nm p))) := by
+  rw [toHostLog_closeEvs]
+  apply NoRttClearLog.taggedList
+  intro tag member t
+  obtain ⟨entry, present, rfl⟩ := List.mem_map.mp member
+  intro same
+  exact safe entry present t (Ev.entry.inj same)
+
 theorem closeEvs_no_wire_close_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
     {es : List (Entry Msg)}
     (closes : ∀ e ∈ es, CloseEntry t e) : NoWireClose (toHostLog (es.map (closeEv nm p))) := by
   apply closeEvs_no_wire_close
+  intro e member _
+  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
+    intro equal <;> cases equal
+
+theorem closeEvs_no_rtt_cleared_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {es : List (Entry Msg)}
+    (closes : ∀ e ∈ es, CloseEntry t e) : NoRttClearLog (toHostLog (es.map (closeEv nm p))) := by
+  apply closeEvs_no_rtt_cleared
   intro e member _
   rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
     intro equal <;> cases equal
