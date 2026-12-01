@@ -304,7 +304,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       UInt32.ofNat c.send.max.val := by
     rw [hprojFull, hsAfter.2]; exact env.snd_nxt
   obtain ⟨hsa, hsl⟩ := TcpLayerTopRowSackMerge.sack_lost_of_edge lwE c2.sacked hedge inc.agreed
-    (entries inc.log ++ Entry.received x m :: hs) hedgeLt hinv2 hol hnxt hcong hsmss hle
+    (entries inc.log ++ Entry.received x m :: hs) hedgeLt (TcpLayerSackInv.runsInv_mono hinv2 (Nat.le_succ _) (Nat.le_refl _)) hol hnxt hcong hsmss hle
     (by omega) (by rw [hhist]; exact hok2.right) (by rw [hhist]; exact hok2.above)
     (by rw [hhist]; exact hok2.hist)
   rw [hprojFull] at hsa
