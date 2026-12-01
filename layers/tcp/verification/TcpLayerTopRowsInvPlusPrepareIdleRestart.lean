@@ -386,8 +386,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
           exact hpath0.path_floor hf hntw }
   · exact TcpLayerTopRowSack.RowSackCong.of_quiet hsack0
       (by rw [hrest_eq]; exact id) hag hent (fun e he => (hquiet e he).1)
-      (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
-      (by rw [hrest_eq])
+      (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]; exact hrec_eq)
+      (by rw [hrest_eq]) (by rw [hrest_eq]; exact hmss_eq)
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.IdleRestartReceipt`. -/
 def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)

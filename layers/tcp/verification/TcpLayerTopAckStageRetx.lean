@@ -383,11 +383,13 @@ theorem duplicate_retx (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         simp only [uncurry_apply_pair] at hself2
         rw [← ok_inj hself2]
         split at hii
-        · obtain ⟨i3, hi3, hii⟩ := bind_ok_inv hii
+        · obtain ⟨_, _, hii⟩ := bind_ok_inv hii
           simp only [lift, bind_ok] at hii
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hii)
           exact ⟨rfl, rfl, rfl⟩
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hii)
+        · obtain ⟨_, _, hii⟩ := bind_ok_inv hii
+          obtain ⟨_, _, hii⟩ := bind_ok_inv hii
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hii)
           exact ⟨rfl, rfl, rfl⟩
     obtain ⟨rxt2, r2e, cg2⟩ := h2
     obtain ⟨b, hb, h⟩ := bind_ok_inv h

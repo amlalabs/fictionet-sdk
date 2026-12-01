@@ -3738,9 +3738,18 @@ theorem go_records
         · rw [e] at e2; cases e2
         · rw [e] at e2; cases e2⟩)
       (by rw [hout.ends]) pm cm ag hlog (burst_no_path (x := x) (m := m) hes)
-  · exact (ack_sack hR hRows hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes
-      hrepD hsackD hseg hflags.2.2).of_same_hist (fun _ => four2) (by rw [hsacked]) (fun _ => rfl)
+  · have hs2 := ack_sack hR hRows hslot hst hcs hm hrec henv hack hrun hout x hx es hlog hes
+      hrepD hsackD hseg hflags.2.2
+    exact hs2.of_same_hist (fun _ => four2) (by rw [hsacked]) (fun _ => rfl)
       (by rw [k.send]) (Nat.le_of_eq (by rw [k.send])) (by rw [hsacked])
+      (hs2.first_owed.frame (es := []) (fun _ => four2)
+        (fun hf => by
+          change c'.incarnation.resend = .First at hf
+          change c2.incarnation.resend = .First
+          rw [← hres]; exact hf)
+        (by rw [k.cong]) (by rw [k.send]) (by rw [k.send]) (fun hm => by rw [k.send] at hm; exact hm)
+        (fun _ => by rw [k.send]) (by rw [k.cold]) hsacked (by rw [k.cong]) rfl
+        (List.append_nil _).symm (fun _ hm => nomatch hm) (by rw [List.append_nil]))
 
 end Go
 

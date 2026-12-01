@@ -175,13 +175,15 @@ theorem rowRecords_open_ecn_release
     have hlast1 : row1.incarnation.last_send = row.incarnation.last_send := by
       rw [hrow1, hr2eq]; exact lastEq
     have hag1 : row1.agreed = row.agreed := by rw [hrow1, hr2eq]; exact agEq
+    have hdro : deferredRtoOrigin inc.agreed (entries inc.log) = none :=
+      (old.1.handoff_sync hft huna).2 noHandoff
     have hrec1 : RowRecovery row1 inc' :=
       TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
       { newreno_sync := fun _ hsyn => by
           rw [hagreed, hentries, newRenoRecoveryEnd_snoc_timer]
           have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo
-          rw [heo']; simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-          rw [huna1, hmax1, congrArg (·.recover) hcong1]
+          rw [heo']; simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdro]
+          rw [huna1, hmax1, congrArg (·.recover) hcong1, congrArg (·.recovery) hcong1]
           exact old.1.newreno_sync hft (by rw [← hiss1, ← hmax1]; exact hsyn)
         limited_sync := fun _ _ _ _ => by
           rw [hagreed, hentries, limitedSent_snoc_timer]; exact Nat.zero_le _

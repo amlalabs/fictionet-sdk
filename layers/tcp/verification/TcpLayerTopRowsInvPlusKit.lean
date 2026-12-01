@@ -282,7 +282,6 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
       exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
     (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
-    (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rfl)
     (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
     (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
     (sentEq : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := by rfl)
@@ -468,7 +467,6 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
       exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
     (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
-    (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rfl)
     (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
     (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
     (sentEq : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := by rfl)
@@ -562,7 +560,6 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
       exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
     (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
-    (rxtEq : row'.send_cold.rxt = row.send_cold.rxt := by rfl)
     (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
     (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
     (sentEq : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := by rfl)

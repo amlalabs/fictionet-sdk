@@ -501,7 +501,9 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         rcases he with rfl | rfl <;> exact ⟨nofun, nofun⟩),
     h.2.2.2.of_same_hist id rfl (fun _ => by
       rw [hag, hlog, sackedBlocksSinceRto_snoc, sackedBlocksSinceRto_snoc]
-      simp [sackHistStep, hact]) rfl (Nat.le_refl _) rfl⟩
+      simp [sackHistStep, hact]) rfl (Nat.le_refl _) rfl
+      (fun four hf hiss hmax => (h.2.2.2.first_owed four hf hiss hmax).elim
+        (fun fast => absurd fast.1 (h.2.1.syn_sent hss).not_fast) Or.inr)⟩
 
 /-- `RecordsInv` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
 theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

@@ -32,7 +32,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
-open TcpLayerTopTimersBurst (unsentAfterSent refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
+open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
 open TcpLayerTopTimersBurstSent (SentCursor unsent_chosen_row_initial_count)
 open TcpLayerTopTimersReset (calls_time_le_clock effNow_eq_clock nonDecreasing_append_singleton)
 open TcpLayerTopDataRelOnTime (recoverable_of_tcpTopInv_step)
@@ -304,7 +304,7 @@ private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
     (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
-    (hrow'_eq : row' = unsentAfterSent after)
+    (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
     (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
     (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
@@ -342,7 +342,7 @@ private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
     (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
-    (hrow'_eq : row' = unsentAfterSent after)
+    (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
     (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
     (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
@@ -364,11 +364,11 @@ private theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
       change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
       change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c
       omega
-    have maxLe : row.incarnation.send.max.val ≤ (unsentAfterSent after).incarnation.send.max.val := by
+    have maxLe : row.incarnation.send.max.val ≤ (unsentAfterSent (planOccupies s'.built.plan) after).incarnation.send.max.val := by
       change row.incarnation.send.max.val ≤ after.incarnation.send.max.val
       rw [cursor.max_val]; exact Nat.le_max_right _ _
     exact TcpLayerTopTimersRowEmit.SentCorePreserved.freshIsnClock
-      (show TcpLayerTopTimersRowEmit.SentCorePreserved row (unsentAfterSent after) from
+      (show TcpLayerTopTimersRowEmit.SentCorePreserved row (unsentAfterSent (planOccupies s'.built.plan) after) from
         hcore.trans { TcpLayerTopTimersRowEmit.SentCorePreserved.refl after with }) maxLe issMax
       (hci'.row_fresh_isn at_ row hslot) hclk_le
   · have hsj' : SlotSome mem s' j rj := by
@@ -403,7 +403,7 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
     (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
-    (hrow'_eq : row' = unsentAfterSent after)
+    (hrow'_eq : row' = unsentAfterSent (planOccupies s'.built.plan) after)
     (hslot' : SlotSome mem s'' at_ row')
     (hclk'' : s''.clock = TcpLayerTopTimersChosen.effNow s' now)
     (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =

@@ -305,8 +305,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer]
               simp only [heo', Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdef0]
               exact hrec0.newreno_sync hft hsyn
-          case limited_sync =>
-            exact fun _ _ _ _ => by
+            limited_sync := fun _ _ _ _ => by
               rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.limitedSent_snoc_timer]
               exact Nat.zero_le _
             rto_sync := fun _ hsyn rp hrp => by
@@ -315,36 +314,30 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.rtoRecoveryPoint_snoc_timer] at hrp
               simp only [heo', Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hrp
               exact hrec0.rto_sync hft hsyn rp hrp
-          case handoff_sync =>
-            exact fun _ _ => by
+            handoff_sync := fun _ _ => by
               rw [g_ret, noHandoff]
               refine ⟨(fun hd => nomatch hd), fun _ => ?_⟩
               rw [hinc'_ag, hinc'_ent]
               exact deferredRtoOrigin_snoc_timer_none inc.agreed (entries inc.log) now.val hdef0
-          case syn_resent_timeout =>
-            exact fun hss hsyns => by
+            syn_resent_timeout := fun hss hsyns => by
               rw [hinc'_proto] at hsyns
               rw [g_cong]
               exact hrec0.syn_resent_timeout (g_st ▸ hss) hsyns
-          case karn_unsampled =>
-            exact 
+            karn_unsampled := 
               TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
                 (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
                 (congrArg (·.una) g_send) (congrArg (·.max) g_send)
                 hinc'_ag hinc'_ent (fun _ _ h => by cases h)
-          case rto_est_sync =>
-            exact fun _ => by
+            rto_est_sync := fun _ => by
               rw [g_rtt, hinc'_ag, hinc'_ent, rtoAfter_snoc_timer_idle inc.agreed (entries inc.log) now.val heo hdef0]
               exact hrec0.rto_est_sync hft
-          case last_send_sync =>
-            exact fun _ t0 ht0 => by
+            last_send_sync := fun _ t0 ht0 => by
               unfold TcpLayerTopRowRecovery.lastTextSendAt at ht0
               change ((txs inc'.proto).filter _).getLast?.map _ = some t0 at ht0
               rw [hinc'_proto] at ht0
               rw [g_ls]
               exact hrec0.last_send_sync hft t0 ht0
-          case deferred_origin =>
-            exact fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
+            deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
               (by rw [g_ret]; exact noHandoff) g_tret
               (by
                 rw [hinc'_ag, hinc'_ent]
@@ -374,7 +367,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
             resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
               (congrArg (·.iss) g_send) (congrArg (·.una) g_send) (congrArg (·.max) g_send) (by rw [g_sc]) (by rw [g_cong])
-              (Nat.le_of_eq (by rw [huna_max])) heo' hinc'_ag hinc'_ent (fun _ h => by cases h)
+              (Nat.le_of_eq (by rw [huna_max])) heo' hinc'_ag hinc'_ent (fun _ h => by cases h) }
       · -- `RowReads row1 inc'`
         refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.ackOwed, .timersAck, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
           (by parts_by [g_st, g_ka, g_pu, g_ag, g_send, g_now, hnow_le, g_recv, g_rc, g_sc, g_ret, g_open, g_cong, g_pa, g_reop, g_offer, g_la, g_buf, g_rtt])
@@ -502,7 +495,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                  sack_right := fun _ blk hb => ?_
                  sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
                  sack_hist := fun _ blk hb => ?_
-             first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [g_send]; exact Nat.le_of_not_lt hnot_lt) }
+                 first_owed := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [g_send]; exact Nat.le_of_not_lt hnot_lt) }
         · rw [g_sack] at hrn
           obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
           exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt

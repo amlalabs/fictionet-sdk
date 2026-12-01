@@ -252,7 +252,20 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         path_floor := fun hf hntw => by
           rw [hscold]; rw [hstate] at hntw; exact hpath0.path_floor (hft.mp hf) hntw }
   · exact hsack0.of_same_hist hft.mp (by rw [hsacked]) (fun _ => rfl) (congrArg (·.una) hsend)
-      (Nat.le_of_eq (by rw [hsend])) (by rw [hsacked])
+      (Nat.le_of_eq (by rw [hsend])) (by rw [hsacked]) (by
+        rcases hresend with hr | hr
+        · exact hsack0.first_owed.frame (es := []) hft.mp
+            (fun hf => by
+              change r1.incarnation.resend = .First at hf
+              change r0.incarnation.resend = .First
+              rw [← hr]; exact hf)
+            (by rw [hcong]) (by rw [hsend]) (by rw [hsend])
+            (fun hm => by rw [hsend] at hm; exact hm) (fun _ => by rw [hsend]) (by rw [hscold]) hsacked
+            (by rw [hcong]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
+            (by rw [List.append_nil])
+        · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by
+            change r1.incarnation.resend ≠ .First
+            rw [hr]; intro h; cases h))
 
 end RowDeferredPlus
 
