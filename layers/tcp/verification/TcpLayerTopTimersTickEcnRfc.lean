@@ -336,7 +336,7 @@ theorem ecn_deferred_r2_close_cond {l : List (CallsEv Msg)} {nm : Nat} {row : co
   have noAnswer : probesAnswered inc.agreed inc.proto = false := by
     cases answered : probesAnswered inc.agreed inc.proto
     · rfl
-    · exact (window (((matched.alive_sync four).2.2 notTw).mpr answered).1).elim
+    · exact (window (((matched.alive_sync four).2.2.1 notTw).mpr answered).1).elim
   have afterSyn : awaitingSynAck inc.agreed inc.proto = false := by
     unfold awaitingSynAck
     simp only [synAcked, Bool.not_true, Bool.and_false]
@@ -415,7 +415,7 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
   change probesAnswered inc.agreed inc.proto = false
   cases answered : probesAnswered inc.agreed inc.proto
   · rfl
-  · exact (window (((matched.alive_sync four).2.2 notTw).mpr answered).1).elim
+  · exact (window (((matched.alive_sync four).2.2.1 notTw).mpr answered).1).elim
 
 #print axioms ecn_deferred_backoff_trace
 

@@ -295,7 +295,8 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row'.keep_alive_owed = conn.KeepAlive.No) ∧
     (row'.idle = conn.Idle.On →
       row'.keep_alive_at.val = keepAliveDeadline row' ∧
-      row'.user_timeout_at.val = userTimeoutDeadline row')
+      row'.user_timeout_at.val = userTimeoutDeadline row') ∧
+    KaOwedDue row'
   wake_eq : row'.timers.wake.val =
     min row'.timers.retransmit.val
       (min row'.timers.ack.val
