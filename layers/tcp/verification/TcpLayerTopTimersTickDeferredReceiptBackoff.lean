@@ -291,7 +291,7 @@ theorem deferred_backoff_branch
           state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
           opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
           user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
-          reset := m15, congestion := by rw [← m16, ← m2]; rfl, cc := m17, agreed := m18,
+          reset := m15, congestion := by rw [← m16, ← m2], cc := m17, agreed := m18,
           send_cold := by rw [hmarkedSc, rr.send_cold]
           recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
           sacked := m24, karn := m25, resend := m26, ecn := by simp [m27, m2], probes_unanswered := m28,
@@ -542,6 +542,7 @@ theorem deferred_backoff_branch
           exact this.symm.trans hon
         let backed : conn.Conn Bf Rn := { marked with
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
+          incarnation.congestion.recover := marked.incarnation.send.una,
           incarnation.timers.retransmit := deadline, incarnation.rtt := rtt',
           incarnation.keep_alive_owed := ko }
         obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=
@@ -675,7 +676,9 @@ theorem deferred_backoff_branch
                 hrttBnd, hrtoLo, hrtoHi, hkeepFromNow, hus.trans hle, houtS.trans hle,
                 hlastH.trans hle,
                 by simpa only [TxChecksumAndMtuOk, hwf.ends, hwf.tx_base_sum, hwf.tx_max_len] using hchk,
-                hcw, by simpa only [textStart, hwf.send, hwf.send_buffer] using hfin,
+                -- the held expiry sets `recover` to SND.UNA, inside [CYCLE, LIMIT)
+                (by unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩),
+                by simpa only [textStart, hwf.send, hwf.send_buffer] using hfin,
                 hrecvR, hps.imp id (fun h0 => h0.trans hle), inc', hlast', hrm1',
                 by rw [hwf.generation]; exact hgen⟩⟩
         reopen_saved_sync := fun inc0 ha htw' => by
