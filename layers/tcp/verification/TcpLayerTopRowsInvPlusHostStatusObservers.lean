@@ -13,7 +13,6 @@ import TcpLayerTopHandshakeStatusSetRowStep
 
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowsInvPlusHostSettingKept
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopRowsInvPlusHost: the observers and RowMatchesInc after a STATUS or setting entry -/
 

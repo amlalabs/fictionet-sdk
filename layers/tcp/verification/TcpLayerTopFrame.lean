@@ -414,6 +414,42 @@ theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.La
       fun p hp => hrow p (Fld.untouched_row ht p hp)
     exact f.row_frame hrow' (f.log_frame hm hb hlog' (rowMatchesInc_field hm f))
 
+/-- `ack_owed_read` on a log whose last protocol event is an arrival: the arrival leaves ACK
+credit (RFC 5681 section 4.2). -/
+theorem ackOwedRead_of_received {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {p : List Event} {x : Rx} (hp : inc.proto = p ++ [.received x]) :
+    Fld.ack_owed_read.holds lwB lwE l nm row inc := by
+  intro _ _ _ h0 _
+  rw [hp] at h0
+  have := ackAllowance_snoc_received_pos inc.agreed p x
+  omega
+
+/-- `ack_owed_read` across a step that keeps the row's state and owed ACK, the ACK credit
+and the owed replies, and appends no ACK-bearing segment sent without SYN or RST. -/
+theorem ackOwedRead_of_kept {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sfx : List (Ev Msg)}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hst : row'.state = row.state) (hao : row'.ack_owed = row.ack_owed)
+    (hka : Obs.ackAllowance.Kept nm l inc l' sfx) (hko : Obs.owed.Kept nm l inc l' sfx)
+    (hes : ∀ e ∈ entries sfx, AckSend e = false) :
+    Fld.ack_owed_read.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
+  refine Fld.ack_owed_read.row_frame (row := row) (fun p hp => ?_)
+    (Fld.ack_owed_read.log_frame hm hb (fun o ho => ?_) (rowMatchesInc_field hm _))
+  · simp only [Fld.rowReads, List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl
+    · exact hst
+    · exact hao
+  · simp only [Fld.logReads, List.mem_cons, List.not_mem_nil, or_false] at ho
+    rcases ho with rfl | rfl | rfl
+    · exact hka
+    · exact hko
+    · simp only [Obs.Kept, keptOf]
+      intro hr
+      rw [appendOwn_entries]
+      exact readSinceAck_append hes hr
+
 /-- The row-only frame: a step that changes only the parts in `changed` and
 leaves the logs as they were keeps every field that reads no changed part. -/
 theorem rowMatchesInc_row_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}

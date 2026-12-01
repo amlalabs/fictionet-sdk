@@ -5,7 +5,6 @@ import TcpLayerTopHandshakeArriveIcmpHelpers
 import TcpLayerTopHandshakeArriveIcmpQuietTrace
 import TcpLayerTopHandshakeArriveIcmpHostReads
 import TcpLayerTopHandshakeArriveIcmpNote
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 1/3: a matched ICMP error the row keeps without a report -/
 

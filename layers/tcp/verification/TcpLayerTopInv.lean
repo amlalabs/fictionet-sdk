@@ -2026,22 +2026,42 @@ theorem readSinceAck_snoc_receive (tr : List (Entry Msg)) (t : Nat) (d : Bytes)
     simp [receivedStream]
   omega
 
-/-- After a received segment the ACK credit is positive (RFC 5681 section 4.2). -/
-theorem ackAllowance_snoc_received_pos (a : Agreed) (p : List Event) (x : Rx) :
-    0 < (ackAllowance a (p ++ [.received x])).1 := by
-  have haux : ∀ (acc xs : List Event), withPrefixAux acc (xs ++ [.received x]) =
-      withPrefixAux acc xs ++ [(acc ++ xs, .received x)] := by
+private theorem withPrefix_snoc_inv (p : List Event) (e : Event) :
+    withPrefix (p ++ [e]) = withPrefix p ++ [(p, e)] := by
+  have haux : ∀ (acc xs : List Event), withPrefixAux acc (xs ++ [e]) =
+      withPrefixAux acc xs ++ [(acc ++ xs, e)] := by
     intro acc xs
     induction xs generalizing acc with
     | nil => simp [withPrefixAux]
     | cons u v ih =>
       simp only [List.cons_append, withPrefixAux]; rw [ih (acc ++ [u])]; simp [List.append_assoc]
-  have hw : withPrefix (p ++ [.received x]) = withPrefix p ++ [(p, .received x)] := by
-    simpa [withPrefix] using haux [] p
+  simpa [withPrefix] using haux [] p
+
+/-- After a received segment the ACK credit is positive (RFC 5681 section 4.2). -/
+theorem ackAllowance_snoc_received_pos (a : Agreed) (p : List Event) (x : Rx) :
+    0 < (ackAllowance a (p ++ [.received x])).1 := by
   unfold ackAllowance
-  rw [hw, List.foldl_append]
+  rw [withPrefix_snoc_inv, List.foldl_append]
   simp only [List.foldl_cons, List.foldl_nil]
   split <;> simp
+
+/-- Events that neither send nor receive a segment leave the ACK credit of an arrival. -/
+theorem ackAllowance_received_quiet_pos (a : Agreed) (p q : List Event) (x : Rx)
+    (hq : ∀ e ∈ q, (∀ t, e ≠ .sent t) ∧ (∀ r, e ≠ .received r)) :
+    0 < (ackAllowance a (p ++ [.received x] ++ q)).1 := by
+  induction q using List.reverseRecOn with
+  | nil => simpa using ackAllowance_snoc_received_pos a p x
+  | append_singleton q e ih =>
+    have ih' := ih (fun e' h => hq e' (List.mem_append_left _ h))
+    obtain ⟨hs, hr⟩ := hq e (by simp)
+    rw [← List.append_assoc]
+    unfold ackAllowance at ih' ⊢
+    rw [withPrefix_snoc_inv, List.foldl_append]
+    simp only [List.foldl_cons, List.foldl_nil]
+    cases e with
+    | sent t => exact absurd rfl (hs t)
+    | received r => exact absurd rfl (hr r)
+    | _ => exact ih'
 
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/

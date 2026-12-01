@@ -2,7 +2,6 @@ import TcpLayerTopTimersTickShared
 import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopTimersTickCloseR2Rfc
 import TcpProtoSpec.SendStream
-set_option warningAsError false -- TEMP-CRE3
 
 /-!
 # Phase 4 (`TcpLayerTopTimersTickBridges`): Pure-RFC bridges for `TickRtoRel` & `TickRel`

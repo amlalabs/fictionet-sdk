@@ -1,7 +1,6 @@
 import TcpLayerTopAssembly
 import TcpLayerTopDataUserHelpers
 import TcpLayerTopRowsInvPlusSteps
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 2 `call_receive` (`Tcp.host_call` on `TcpHostCall.Receive`)
 
@@ -926,7 +925,16 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                     cases quiet
                 · have := original.2 (Bool.eq_false_iff.mpr signaled) offset hasOffset
                   omega
-              ack_owed_read := sorry
+              ack_owed_read := fun hft hne hao h0 hno => by
+                rw [hproto_eq] at h0 hno
+                rw [hent_eq]
+                by_cases oldAck : row.ack_owed = true
+                · exact readSinceAck_append (by simp [AckSend, ent])
+                    (hmatch0.ack_owed_read (hr_state ▸ hft) (hr_state ▸ hne) oldAck h0 hno)
+                · have hpos := (hwindow_credit (Bool.eq_false_iff.mpr oldAck) hao).1
+                  refine readSinceAck_snoc_receive _ t d ?_
+                  rw [hd_len]
+                  omega
               ack_allowance_sync := fun hft hne => by
                 obtain ⟨count, forced, credit⟩ := hmatch0.ack_allowance_sync (hr_state ▸ hft) (hr_state ▸ hne)
                 have unack : row1.recv.unacknowledged = row.recv.unacknowledged := by rw [hrow'_eq]
@@ -945,7 +953,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                       omega
                     exact wndOf_scaled_mono room window
                 · right; right
-                  exact hwindow_credit (Bool.eq_false_iff.mpr oldAck) ack
+                  exact (hwindow_credit (Bool.eq_false_iff.mpr oldAck) ack).2
               ack_timer_unacked := fun hft hne hack => by
                 have unack : row1.recv.unacknowledged = row.recv.unacknowledged := by rw [hrow'_eq]
                 rw [unack]

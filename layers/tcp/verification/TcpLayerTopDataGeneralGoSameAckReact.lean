@@ -284,7 +284,7 @@ theorem cw_list {β : Type} (f : List Event → β)
 /-- The groups of log observers that quiet reaction entries keep. -/
 def reactKept : List Obs :=
   [.names, .live, .owed, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams,
-    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead]
+    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince]
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj sndState_cwnd txs_cwnd rxs_cwnd) in
 open TcpLayerTopDataGeneralGoAdvRow in
@@ -328,6 +328,9 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       by rw [connectionLive_react _ _ _ _ hreact]; exact id⟩
     exact pendingAbort_append_cwnd _ _ _ hws
   case owed => exact owedReplies_cwnd _ _ _ hws
+  case ackSince =>
+    exact readSinceAck_append (fun e he => by
+      rcases hes e he with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> rfl)
   case bytesSent => intro t; unfold bytesSent; rw [txs_cwnd _ _ hws]
   case phase => exact phase_cwnd _ _ _ hws
   case calls =>

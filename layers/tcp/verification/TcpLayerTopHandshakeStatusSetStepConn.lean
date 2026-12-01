@@ -11,7 +11,6 @@ import TcpLayerTopDataUserHelpers
 import TcpLayerTopHandshakeStatusSetObservers
 import TcpLayerTopHandshakeStatusSetTimes
 import TcpLayerTopHandshakeStatusSetRowStep
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopHandshakeStatusSet: the TcpTopRel step that updates one live slot with SettingPreserves -/
 

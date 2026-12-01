@@ -2,7 +2,6 @@ import TcpLayerTopHandshakeIcmpSpecsHostReads
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopHandshakeArriveIcmpHelpers
 import TcpLayerTopHandshakeArriveIcmpObservers
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 2b: a matched TooBig lowering congestion.mss on an established row -/
 

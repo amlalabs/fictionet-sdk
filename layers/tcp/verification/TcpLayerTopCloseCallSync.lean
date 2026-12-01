@@ -2,7 +2,6 @@ import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseCallRowRecords
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopCloseCall: call_close on a synchronized row -/
 
