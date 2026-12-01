@@ -549,7 +549,11 @@ theorem waiting_rowMatchesInc
     show StreamClosed (network (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).pair)
       inc.agreed (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)
     rw [appendOwn_entries, entries_map_entry, appendOwn_pair, hwb_def]
+    -- nothing outstanding (SND.UNA = SND.MAX): the expiry is no `tim` / `cwndTim` trigger
+    have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
+      TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
     exact hm.stream_closed.backoff (by intro h; cases h)
+      (fun _ _ hne _ => absurd heo hne) (fun _ _ hne _ => absurd heo hne)
 
 end OpenDueTickPlus
 

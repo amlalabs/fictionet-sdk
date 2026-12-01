@@ -851,6 +851,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
       simp only [Entry.event?, Option.some.injEq, Event.received.injEq] at hr
       subst hr
       exact isNonProcessReply_ne_process L.nonProc))
+      (by rw [TcpLayerTopStreamClosed.established_agreed _ inc.agreed]; exact hest)
 
 end
 

@@ -269,7 +269,11 @@ theorem listenRow_match_of {Bf Rn : Type}
         have hok := hall e he
         cases e <;> first
           | exact (show False from hok).elim
-          | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩)
+          | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩) (by
+        rw [hlog]
+        intro e he t heq
+        subst heq
+        exact (show False from hall _ he).elim)
       unacked_rx_le := fun h => absurd h hnft
       syn_unacked_no_text := fun h => absurd h hnft
       syn_ack_peer_sync := fun h => absurd h hnft

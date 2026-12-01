@@ -2089,7 +2089,12 @@ later data segment finds every response already recorded (`SentEndpointObl`'s `c
   (`twLive`; no data send follows in TIME-WAIT, and the native answers no ECN-Echo there);
 * `cwndCong`, `cwndEce`: once ECT was sent, a cut of cwnd (not the deflation at the end of fast
   recovery), and a processed ECN-Echo at cwnd <= SMSS, are followed by `.cwndReduced`
-  (RFC 3168 sections 6.1.1, 6.1.2). -/
+  (RFC 3168 sections 6.1.1, 6.1.2);
+* `tim`, `cwndTim`: a retransmission-timer expiry in ESTABLISHED with something outstanding
+  that is not the lone zero-window probe (`onlyZeroWindowProbeOutstanding`) is followed by a
+  congestion record with cwnd at most SMSS and, on a first timeout, ssthresh at most the loss
+  threshold (RFC 5681 section 3.1, RFC 9293 section 3.8.6.1), and, once ECT was sent, by
+  `.cwndReduced` (RFC 3168 section 6.1.2). -/
 structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Msg)) : Prop where
   ack : ∀ i r m', tr[i]? = some (.received r m') →
     acksNew a (proj (tr.take i)) r = true → inRecovery a (tr.take i) = true →
@@ -2120,6 +2125,18 @@ structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Ms
     ecnMayMark (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
     congestionNow (tr.take i) = some pc →
     pc.cwnd ≤ pc.smss → reducedThisWindow a (tr.take i) = false →
+    ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
+  tim : ∀ i t, tr[i]? = some (.timerExpired t) →
+    established a (proj (tr.take i)) = true → (congestionNow (tr.take i)).isSome = true →
+    earliestOutstanding a (proj (tr.take i)) ≠ none →
+    onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
+    ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss ∧
+      (resentByTimer a (tr.take i) = false →
+        c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss)
+  cwndTim : ∀ i t, tr[i]? = some (.timerExpired t) →
+    established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
+    earliestOutstanding a (proj (tr.take i)) ≠ none →
+    onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
     ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
 
 /-- An entry that is an ACK-bearing segment sent without SYN or RST. -/
