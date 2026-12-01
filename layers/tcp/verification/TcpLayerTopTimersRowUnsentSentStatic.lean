@@ -226,14 +226,18 @@ private theorem sent_static_tup {B E : Type}
             match rl1.first_handoff with
             | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
             | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+          let wireSince ←
+            if row.incarnation.send.max = s5.una then
+              if end1 > row.incarnation.send.max then ok now else ok rl1.una_since
+            else ok rl1.una_since
           let (i50, i51, fh1, b15, es3) ←
             if first_deferred then do
               let fh2 ← if end1 > row.incarnation.send.max then ok conn.FirstHandoff.None else ok fh
-              ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
+              ok (rl1.retry_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
             else do
               let (i52, i53, b16) ←
                 if ((«at» = seq.FAR) || es1.timer_hold) && (row.incarnation.send.max = s5.una) then ok (now, 0#u8, false)
-                else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
+                else ok (rl1.retry_since, rl1.retransmissions, rl1.r1_advised)
               ok (i52, i53, fh, b16, es1)
           let (es4, at1) ←
             if first_deferred then do
@@ -242,7 +246,7 @@ private theorem sent_static_tup {B E : Type}
             else ok (es3, core.num.U64.saturating_add now rto)
           let (i52, b16) ←
             if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true) else ok («at», timer_changed2)
-          ok (i52, s5, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
+          ok (i52, s5, { rl1 with una_since := wireSince, retry_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
             es4, b16)
         else do
           let (i50, b15) ←
@@ -363,6 +367,7 @@ private theorem sent_static_tup {B E : Type}
       simp only [uncurry_apply_pair] at htup
       obtain rfl := ok_inj htup
       obtain ⟨⟨fh, first_deferred⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
+      obtain ⟨wireSince, _, hblk⟩ := bind_ok_inv hblk
       obtain ⟨⟨i50, i51, fh1, b15, es3⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
       obtain ⟨⟨es4, at1⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
       obtain ⟨⟨i52, b16⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
@@ -373,7 +378,7 @@ private theorem sent_static_tup {B E : Type}
       exact ⟨{ self5a with incarnation := { self5a.incarnation with
         timers := { self5a.incarnation.timers with retransmit := i52 },
         retrans := { self5a.incarnation.retrans with
-          una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
+          una_since := wireSince, retry_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
         ecn := es4 } }, b16, h5a_s, rfl⟩
     · -- no first rearm: the fast-retransmit rearm (N14) moves only the retransmit deadline
       obtain ⟨⟨i49, s7, rl2, es2, b14⟩, hblk, htup⟩ := bind_ok_inv htup

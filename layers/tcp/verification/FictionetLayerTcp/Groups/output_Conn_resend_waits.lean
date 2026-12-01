@@ -459,7 +459,14 @@ def output.Conn.sent
             | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
             | conn.FirstHandoff.Deferred =>
               ok (conn.FirstHandoff.Deferred, true)
-          let (i50, i51, fh1, b15, es3) ←
+          let i50 ←
+            if self.incarnation.send.max = s5.una
+            then
+              if «end» > self.incarnation.send.max
+              then ok now
+              else ok rl1.una_since
+            else ok rl1.una_since
+          let (i51, i52, fh1, b15, es3) ←
             if first_deferred
             then
               do
@@ -467,38 +474,40 @@ def output.Conn.sent
                 if «end» > self.incarnation.send.max
                 then ok conn.FirstHandoff.None
                 else ok fh
-              ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
+              ok (rl1.retry_since, rl1.retransmissions, fh2, rl1.r1_advised,
+                es1)
             else
               do
-              let (i52, i53, b16) ←
+              let (i53, i54, b16) ←
                 if ((«at» = seq.FAR) || es1.timer_hold) &&
                   (self.incarnation.send.max = s5.una)
                 then ok (now, 0#u8, false)
-                else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
-              ok (i52, i53, fh, b16, es1)
+                else ok (rl1.retry_since, rl1.retransmissions, rl1.r1_advised)
+              ok (i53, i54, fh, b16, es1)
           let (es4, at1) ←
             if first_deferred
             then
               do
-              let i52 ←
+              let i53 ←
                 if es3.timer_hold
                 then ok «at»
                 else ok (core.num.U64.saturating_add now rto)
-              ok (es3, i52)
+              ok (es3, i53)
             else
               do
               let at2 ← lift (core.num.U64.saturating_add now rto)
               ok (es3, at2)
-          let (i52, b16) ←
+          let (i53, b16) ←
             if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at»)
             then ok (at1, true)
             else ok («at», timer_changed2)
-          ok (i52, s5,
+          ok (i53, s5,
             {
               rl1
                 with
                 una_since := i50,
-                retransmissions := i51,
+                retry_since := i51,
+                retransmissions := i52,
                 first_handoff := fh1,
                 r1_advised := b15
             }, es4, b16)

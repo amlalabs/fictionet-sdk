@@ -321,8 +321,12 @@ theorem deferred_backoff_branch
         (fun x hx ta hta => hhost_t _ (TcpLayerTopRecoverable.mem_subLog hx) ta hta) inc hmem
     obtain ⟨hrec, horig⟩ := hinputs at_ row hslot inc hlast
     have hpair : p = inc.pair := hm.pair_eq hft
+    obtain ⟨o, origin, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
+    have entryTimes := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hhost_t hnm inc hmem
+    have retryLe : row.retrans.retry_since.val ≤ now.val :=
+      clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le entryTimes o origin
     obtain ⟨hok', hno', hproto'⟩ := deferred_backoff_ok hm hft hntw hiss huna hdef
-      hS.retrans_limits_wf hrec horig (hus.trans hle) (hps.imp id (fun h0 => h0.trans hle))
+      hS.retrans_limits_wf hrec horig retryLe (hps.imp id (fun h0 => h0.trans hle))
       hret hnoR2 hok htimes harmed
     let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
     let cs' : Nat → List (Inc Msg) := TcpLayerTopTimersTickReads.csAppend cs nm pre inc (entriesB.map Ev.entry)
@@ -738,7 +742,7 @@ theorem deferred_backoff_branch
           exact ⟨x, rfl, hxopen x hx, by rw [hnow]; exact hxtime x hx⟩
         clk_le := by rw [hup.clock]
         reports_owed := raiseFlags_ro }
-    have hretr : row1.retrans.una_since = row.retrans.una_since ∧
+    have hretr : row1.retrans.retry_since = row.retrans.retry_since ∧
         row1.retrans.first_handoff = row.retrans.first_handoff ∧
         row1.retrans.probe_seen = row.retrans.probe_seen ∧
         row1.retrans.probe_since = row.retrans.probe_since ∧
@@ -748,7 +752,7 @@ theorem deferred_backoff_branch
         simp only [rr.send, rr.retrans, rr.probe_answered]
       rw [hwf.retrans]
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
-        exact ⟨congrArg (·.una_since) rr.retrans, congrArg (·.first_handoff) rr.retrans,
+        exact ⟨congrArg (·.retry_since) rr.retrans, congrArg (·.first_handoff) rr.retrans,
           congrArg (·.probe_seen) rr.retrans, congrArg (·.probe_since) rr.retrans, hexp⟩
     have hest : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
       rw [hafter, ← rr.rtt]

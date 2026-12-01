@@ -665,7 +665,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
         obtain ⟨hp, hs, hc⟩ := old.retrans_origin_sync hf hflt
         change earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row.send.una.val) ∧
           ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val) =
-            some row.retrans.una_since.val ∧
+            some row.retrans.retry_since.val ∧
           row.retrans.retransmissions.val =
             min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val)) U8.max
         rw [hag, hlog, hpos_eq, hord_eq _ hp, hcnt_eq _ hp]

@@ -627,11 +627,15 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
               match self5a.incarnation.retrans.first_handoff with
               | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
               | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+            let wireSince ←
+              if row.incarnation.send.max = self5a.incarnation.send.una then
+                if end1 > row.incarnation.send.max then ok now else ok self5a.incarnation.retrans.una_since
+              else ok self5a.incarnation.retrans.una_since
             let (i50, i51, fh1, b15, es3) ←
               if first_deferred then do
                 let fh2 : conn.FirstHandoff ← if end1 > row.incarnation.send.max
                   then ok conn.FirstHandoff.None else ok fh
-                ok (self5a.incarnation.retrans.una_since, self5a.incarnation.retrans.retransmissions,
+                ok (self5a.incarnation.retrans.retry_since, self5a.incarnation.retrans.retransmissions,
                   fh2, self5a.incarnation.retrans.r1_advised, self5a.incarnation.ecn)
               else do
                 let (i52, i53, b16) ←
@@ -639,7 +643,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                     self5a.incarnation.ecn.timer_hold) &&
                     (row.incarnation.send.max = self5a.incarnation.send.una)
                   then ok (now, 0#u8, false)
-                  else ok (self5a.incarnation.retrans.una_since, self5a.incarnation.retrans.retransmissions,
+                  else ok (self5a.incarnation.retrans.retry_since, self5a.incarnation.retrans.retransmissions,
                     self5a.incarnation.retrans.r1_advised)
                 ok (i52, i53, fh, b16, self5a.incarnation.ecn)
             let (es4, at1) ← if first_deferred then do
@@ -652,7 +656,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
               else ok (self5a.incarnation.timers.retransmit, tc2a)
             ok (i52, self5a.incarnation.send,
               { self5a.incarnation.retrans with
-                una_since := i50,
+                una_since := wireSince, retry_since := i50,
                 retransmissions := i51,
                 first_handoff := fh1,
                 r1_advised := b15 }, es4, b16)
@@ -888,17 +892,29 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
     obtain ⟨fh, fd, hfh_ex⟩ := hfh_ex
     simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only
       [hfh_ex, bind_ok, uncurry_apply_pair]
+    let wireSince : U64 :=
+      if row.incarnation.send.max = self5a.incarnation.send.una then
+        if end1 > row.incarnation.send.max then now else self5a.incarnation.retrans.una_since
+      else self5a.incarnation.retrans.una_since
+    have wireRun : (if row.incarnation.send.max = self5a.incarnation.send.una then
+        if end1 > row.incarnation.send.max then ok now else ok self5a.incarnation.retrans.una_since
+      else ok self5a.incarnation.retrans.una_since) = ok wireSince := by
+      dsimp only [wireSince]
+      split
+      · split <;> rfl
+      · rfl
+    simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [wireRun, bind_ok]
     have hm1_ex : ∃ i50 i51 fh1 b15 es3, (if fd then do
           let fh2 ← if end1 > row.incarnation.send.max
             then ok conn.FirstHandoff.None else ok fh
-          ok (self5a.incarnation.retrans.una_since, self5a.incarnation.retrans.retransmissions,
+          ok (self5a.incarnation.retrans.retry_since, self5a.incarnation.retrans.retransmissions,
             fh2, self5a.incarnation.retrans.r1_advised, self5a.incarnation.ecn)
         else do
           let (i52, i53, b16) ← if ((self5a.incarnation.timers.retransmit = seq.FAR) ||
               self5a.incarnation.ecn.timer_hold) &&
               (row.incarnation.send.max = self5a.incarnation.send.una)
             then ok (now, 0#u8, false)
-            else ok (self5a.incarnation.retrans.una_since, self5a.incarnation.retrans.retransmissions,
+            else ok (self5a.incarnation.retrans.retry_since, self5a.incarnation.retrans.retransmissions,
               self5a.incarnation.retrans.r1_advised)
           ok (i52, i53, fh, b16, self5a.incarnation.ecn)) = ok (i50, i51, fh1, b15, es3) ∧
         (b15 = true → self5a.incarnation.retrans.r1_advised = true) ∧
@@ -952,7 +968,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           self5a.incarnation.outstanding_since, self5a.incarnation.keep_alive_at,
           self5a.incarnation.user_timeout_at, self5a.incarnation.soft_error,
           { self5a.incarnation.retrans with
-            una_since := i50, retransmissions := i51,
+            una_since := wireSince, retry_since := i50, retransmissions := i51,
             first_handoff := fh1, r1_advised := b15 },
           self5a.incarnation.karn, self5a.incarnation.challenge,
           es4, self5a.incarnation.send_cold,
@@ -995,7 +1011,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
       refine ⟨{ self5a with incarnation := { self5a.incarnation with
           timers := { self5a.incarnation.timers with retransmit := i52 },
           retrans := { self5a.incarnation.retrans with
-            una_since := i50, retransmissions := i51,
+            una_since := wireSince, retry_since := i50, retransmissions := i51,
             first_handoff := fh1, r1_advised := b15 },
           ecn := es4 } }, rfl, h5a_ft, h5a_iss, h5a_una, h5a_id, h5a_ag, fun h0 => ?_⟩
       have h5a_eq5 : self5a = self5 := h5a_zero h0
@@ -1047,7 +1063,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             user_timeout_at := self5a.incarnation.user_timeout_at,
             soft_error := self5a.incarnation.soft_error,
             retrans := {
-              r2_syn_ms := self5a.incarnation.retrans.r2_syn_ms, una_since := i50,
+              r2_syn_ms := self5a.incarnation.retrans.r2_syn_ms, una_since := wireSince, retry_since := i50,
               probe_since := self5a.incarnation.retrans.probe_since, retransmissions := i51,
               first_handoff := fh1, r1_advised := b15,
               probe_seen := self5a.incarnation.retrans.probe_seen,

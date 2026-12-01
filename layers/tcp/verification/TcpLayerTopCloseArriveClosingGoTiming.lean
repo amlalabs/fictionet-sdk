@@ -1381,7 +1381,8 @@ theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   have hiss_max : c.send.iss.val < c.send.max.val :=
     Nat.lt_of_le_of_lt env.iss_le_una (Nat.lt_of_lt_of_le hadv hle)
   by_cases hpart : ack.val < c.send.max.val
-  · obtain ⟨p_us, p_r1, p_os⟩ := a_part hpart
+  · obtain ⟨clocks, p_r1, p_os⟩ := a_part hpart
+    have p_us : r.retrans.una_since = c.now := congrArg Prod.fst clocks
     have hold := (hm.snd_sync hft hiss_max).2.1
     have hnew := (hsnd hft' (by rw [k.iss, k.max]; exact hiss_max)).2.1
     rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m _ (split_react hes2), k_una,

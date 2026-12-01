@@ -157,7 +157,7 @@ def output.Conn.retransmit_timeout
     if (¬ (self1.incarnation.send.una = self1.incarnation.send.iss)) &&
       (self1.incarnation.send.window = 0#u64)
     then ok self1.incarnation.retrans.probe_since
-    else ok self1.incarnation.retrans.una_since
+    else ok self1.incarnation.retrans.retry_since
   let elapsed ← seq.sub0 now since
   let (s, r2) ←
     if self1.incarnation.send.una = self1.incarnation.send.iss
@@ -636,7 +636,7 @@ def output.Conn.tick
                             }
                       }
                   ok (core.num.U64.saturating_add
-                    self1.incarnation.retrans.una_since i2)
+                    self1.incarnation.retrans.retry_since i2)
                 else ok seq.FAR
               let retry_due ← seq.reached i1 now
               let i2 ←
@@ -809,7 +809,7 @@ def output.Conn.tick
                               }
                         }
                     ok (core.num.U64.saturating_add
-                      self1.incarnation.retrans.una_since i2)
+                      self1.incarnation.retrans.retry_since i2)
                   else ok seq.FAR
                 let retry_due ← seq.reached i1 now
                 let i2 ←

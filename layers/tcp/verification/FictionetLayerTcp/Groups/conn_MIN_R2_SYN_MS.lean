@@ -68,6 +68,7 @@ def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
   {
     r2_syn_ms := conn.MIN_R2_SYN_MS,
     una_since := 0#u64,
+    retry_since := 0#u64,
     probe_since := seq.FAR,
     retransmissions := 0#u8,
     first_handoff := conn.FirstHandoff.None,

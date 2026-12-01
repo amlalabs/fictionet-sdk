@@ -994,9 +994,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       ⟨hest.1, hest.kept⟩ hlift hrange
       (fun he => hsa_of (TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established he))).2.2.1 hadv
   have w_una_since : c2.retrans.una_since.val ≤ c.now.val := by
-    rcases a_us with h | h
-    · rw [h]; exact o_us
-    · rw [h]
+    rcases a_us with h | h <;> rw [show c2.retrans.una_since = _ from congrArg Prod.fst h]
+    exact o_us
   have w_probe_since : c2.retrans.probe_since = seq.FAR ∨
       c2.retrans.probe_since.val ≤ c.now.val := by
     rcases a_ps with h | h <;> rw [h]
@@ -1333,7 +1332,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hretrans_sync : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     by_cases hpart : ack.val < c.send.max.val
-    · obtain ⟨p_us, p_r1, p_os⟩ := a_part hpart
+    · obtain ⟨clocks, p_r1, p_os⟩ := a_part hpart
+      have p_us : c2.retrans.una_since = c.now := congrArg Prod.fst clocks
       have hold := (hmatch0.snd_sync hft hiss_max0).2.1
       have hsnd' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
           (procInc inc (Entry.received x m :: es)) := by
