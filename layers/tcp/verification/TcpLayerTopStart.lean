@@ -740,7 +740,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   have huta := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   have hkao := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   refine ⟨by rw [htim, hkaa, huta]; simp [conn.Timers.NONE],
-                    fun _ => hkao, fun _ => ⟨hkaa, huta, hkao⟩, fun hon => by rw [hidle] at hon; cases hon⟩
+                    fun _ => hkao, fun _ => ⟨hkaa, huta, hkao⟩, (fun hon => by rw [hidle] at hon; cases hon),
+                    KaOwedDue.of_no hkao⟩
                 rtt_min_floor := fun i row hslot => by
                   have hrc := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   exact ⟨by rw [hrc]; decide, hrc⟩

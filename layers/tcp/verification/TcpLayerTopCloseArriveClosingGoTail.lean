@@ -321,7 +321,7 @@ theorem pre_text_shape {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc
     rcases h5 with ⟨e, h⟩ | ⟨e, cm, h, -⟩ <;> rw [h] <;>
       rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl⟩
+        rfl, rfl, rfl⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rcases h5 with ⟨e, h'⟩ | ⟨e, cm, h', -⟩ <;> rw [h'] <;>
       rcases h4 with h'' | ⟨v, t, h''⟩ <;> rw [h''] <;> rw [hc3e]
@@ -561,7 +561,7 @@ theorem close_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [hc']
     rcases h6 with h | h <;> rw [h] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl⟩
+        rfl, rfl, rfl⟩
   refine ⟨hreply, hst2, hrecv2, hshape, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- the receive's cold fields: only the timestamp's time
     exact recvCold_self ((e'6.2.2.2.1.trans k6.2.2.2.2.1).trans hcold5)

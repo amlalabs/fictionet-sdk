@@ -63,7 +63,7 @@ theorem accept_ack_stage_core
            r.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ r.timers.retransmit.val)) ∧
-        (r.retrans.una_since = c.retrans.una_since ∨ r.retrans.una_since = c.now) ∧
+        (ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now)) ∧
         (r.retrans.probe_since = c.retrans.probe_since ∨ r.retrans.probe_since = seq.FAR) ∧
         (r.outstanding_since = c.outstanding_since ∨ r.outstanding_since = c.now) ∧
         (c.idle = .Off → r.timers.idle = c.timers.idle ∧ r.keep_alive_at = c.keep_alive_at ∧
@@ -412,7 +412,7 @@ theorem accept_ack_stage_core
             (pa4 = self3.probe_answered ∨
               (pa4 = conn.Answered.Yes ∧ self3.retrans.probe_seen = true)))) ∧
         (¬ self3.send.iss.val < self3.send.una.val →
-          ret4.una_since = self3.retrans.una_since ∧
+          ackClocks ret4 = ackClocks self3.retrans ∧
           ret4.r1_advised = self3.retrans.r1_advised ∧ os4 = self3.outstanding_since ∧
           ret4.retransmissions = self3.retrans.retransmissions) := by
       by_cases huw : (self2.send.una <= ack) && (ack <= self3.send.max)
@@ -467,6 +467,7 @@ theorem accept_ack_stage_core
                   self3.now,
                   { self3.retrans with
                     una_since := self3.now,
+                    retry_since := self3.now,
                     probe_since := seq.FAR,
                     retransmissions := 0#u8,
                     r1_advised := false },
@@ -521,7 +522,7 @@ theorem accept_ack_stage_core
         ColdMaskSound { self4 with incarnation.cold_mask := cm5, incarnation.probe_answered := pa5, incarnation.outstanding_since := os5, incarnation.retrans := ret5 } ∧
         ret5.r2_syn_ms = c.retrans.r2_syn_ms ∧ ret5.probe_seen = c.retrans.probe_seen ∧
         ret5.negative_advice_owed = c.retrans.negative_advice_owed ∧
-        (ret5.una_since = self3.retrans.una_since ∨ ret5.una_since = c.now) ∧
+        (ackClocks ret5 = ackClocks self3.retrans ∨ ackClocks ret5 = (c.now, c.now)) ∧
         (ret5.probe_since = self3.retrans.probe_since ∨ ret5.probe_since = seq.FAR) ∧
         (os5 = self3.outstanding_since ∨ os5 = c.now) ∧
         (ret5.r1_advised = true → self3.retrans.r1_advised = true) ∧
@@ -531,8 +532,8 @@ theorem accept_ack_stage_core
           w4 = 0#u64 → c.retrans.probe_seen = true → pa5 = conn.Answered.Yes) ∧
         (let probe := self4.send.iss.val < self4.send.una.val ∧
             (self3.send.window = 0#u64 ∨ w4 = 0#u64)
-         (probe → ret5.una_since = c.now ∧ ret5.retransmissions = 0#u8) ∧
-         (¬ probe → ret5.una_since = self3.retrans.una_since ∧
+         (probe → ret5.retry_since = c.now ∧ ret5.retransmissions = 0#u8) ∧
+         (¬ probe → ret5.retry_since = self3.retrans.retry_since ∧
            ret5.retransmissions = self3.retrans.retransmissions)) := by
       have hpa4 : pa4 = self3.probe_answered ∨
           (pa4 = conn.Answered.Yes ∧ c.retrans.probe_seen = true) := by
@@ -557,11 +558,13 @@ theorem accept_ack_stage_core
             self4.now,
             { self4.retrans with
               una_since := self4.now,
+              retry_since := self4.now,
               probe_since := seq.FAR,
               retransmissions := 0#u8,
               r1_advised := false },
             by simp only [hz, ↓reduceIte, hzwp], hdef5.trans (hdef4.trans h3_def), hcms5,
-            hret4.1, hret4.2.1, hret4.2.2, Or.inr h3_now, Or.inr rfl, Or.inr h3_now,
+            hret4.1, hret4.2.1, hret4.2.2, Or.inr (congrArg (fun now => (now, now)) h3_now),
+            Or.inr rfl, Or.inr h3_now,
             (fun h => by cases h), fun _ => rfl, ?_, ?_, ?_⟩
           · have hseen4 : self4.retrans.probe_seen = c.retrans.probe_seen := hret4.2.1
             cases hc : c.retrans.probe_seen
@@ -588,7 +591,7 @@ theorem accept_ack_stage_core
             Or.inl unaKept, Or.inr rfl, Or.inl osKept,
             by change ret4.r1_advised = true → _; rw [r1Kept]; exact id,
             fun _ => rfl, hpa4, fun h => (acked h).elim,
-            ⟨fun probe => (acked probe.1).elim, fun _ => ⟨unaKept, countKept⟩⟩⟩
+            ⟨fun probe => (acked probe.1).elim, fun _ => ⟨congrArg Prod.snd unaKept, countKept⟩⟩⟩
       · have hw4_nz : self4.send.window ≠ 0#u64 := by
           simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hz; exact hz.2
         rcases h4_zwp with ⟨e1, e2, e3, e4⟩ | ⟨hw0, -⟩
@@ -731,7 +734,7 @@ theorem accept_ack_stage_core
            self6.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ self6.timers.retransmit.val)) ∧
-        (self6.retrans.una_since = c.retrans.una_since ∨ self6.retrans.una_since = c.now) ∧
+        (ackClocks self6.retrans = ackClocks c.retrans ∨ ackClocks self6.retrans = (c.now, c.now)) ∧
         (self6.retrans.probe_since = c.retrans.probe_since ∨ self6.retrans.probe_since = seq.FAR) ∧
         (self6.outstanding_since = c.outstanding_since ∨ self6.outstanding_since = c.now) ∧
         (c.idle = .Off → self6.timers.idle = c.timers.idle ∧ self6.keep_alive_at = c.keep_alive_at ∧
@@ -747,7 +750,7 @@ theorem accept_ack_stage_core
           (_ → c.timers.retransmit.val ≤ tm6.retransmit.val)
         rw [h6_rt, s_tm]
         exact ⟨h2_rt, h2_deadline⟩
-      · show ret5.una_since = _ ∨ ret5.una_since = _
+      · show ackClocks ret5 = _ ∨ ackClocks ret5 = _
         rw [← s_ret]; exact h5_us
       · show ret5.probe_since = _ ∨ ret5.probe_since = _
         rw [← s_ret]; exact h5_prs
@@ -788,7 +791,7 @@ theorem accept_ack_stage_core
           hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
           hvalid hbound hflight_usize adv
       refine ⟨⟨?_, ?_, ?_, ?_, ?_, keptActive.trans t_urg⟩, fun hoff => ?_, t_tw, ?_⟩
-      · show ret5.una_since = _ ∨ ret5.una_since = _
+      · show ackClocks ret5 = _ ∨ ackClocks ret5 = _
         rcases h5_us with h | h
         · rw [h]; exact t_us
         · exact Or.inr h
@@ -812,7 +815,7 @@ theorem accept_ack_stage_core
       · intro partialAck
         obtain ⟨u3, r3, o3⟩ := t_part partialAck
         refine ⟨?_, ?_, fun hon => ?_⟩
-        · show ret5.una_since = _
+        · show ackClocks ret5 = _
           rcases h5_us with h | h
           · rw [h]; exact u3
           · exact h
@@ -928,7 +931,7 @@ theorem accept_ack_stage_core
         arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on = ok acked ∧
         acked.congestion.recover = c.congestion.recover ∧
         (ack.val < c.send.max.val →
-          acked.retrans.una_since = c.now ∧ acked.retrans.retransmissions = 0#u8) := by
+          acked.retrans.retry_since = c.now ∧ acked.retrans.retransmissions = 0#u8) := by
       have low : c.send.una < ack := strict
       have high : ack ≤ c.send.max := hir.2
       have run : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps ece_on = ok acked := by
@@ -981,7 +984,7 @@ theorem accept_ack_stage_core
       · intro advancing partialAck
         have reset := (nativeAdvance advancing).2.2 partialAck
         -- The selected row has the ACK-stage retransmission state.
-        change ret5.una_since = c.now ∧ ret5.retransmissions = 0#u8
+        change ret5.retry_since = c.now ∧ ret5.retransmissions = 0#u8
         by_cases probe : self4.send.iss.val < self4.send.una.val ∧
             (self3.send.window = 0#u64 ∨ w4 = 0#u64)
         · exact windowStall.1 probe
@@ -993,15 +996,15 @@ theorem accept_ack_stage_core
           simp only [h3_iss, h3_una, notAdvancing, ↓reduceIte]
         have kept := (h3_same notAdvancing).2.2.2.1
         change (c.send.iss.val < c.send.una.val ∧ (c.send.window = 0#u64 ∨ w4 = 0#u64) →
-            ret5.una_since = c.now ∧ ret5.retransmissions = 0#u8) ∧
+            ret5.retry_since = c.now ∧ ret5.retransmissions = 0#u8) ∧
           (¬ (c.send.iss.val < c.send.una.val ∧ (c.send.window = 0#u64 ∨ w4 = 0#u64)) →
-            ret5.una_since = c.retrans.una_since ∧ ret5.retransmissions = c.retrans.retransmissions)
+            ret5.retry_since = c.retrans.retry_since ∧ ret5.retransmissions = c.retrans.retransmissions)
         dsimp only at windowStall
         rw [synAcked, h3_win] at windowStall
         refine ⟨windowStall.1, fun noProbe => ?_⟩
         have same := windowStall.2 noProbe
         change acked.retrans = c.retrans at kept
-        change ret5.una_since = acked.retrans.una_since ∧
+        change ret5.retry_since = acked.retrans.retry_since ∧
           ret5.retransmissions = acked.retrans.retransmissions at same
         rwa [kept] at same
     have resendFrame (hnadv : ¬ c.send.una.val < ack.val)

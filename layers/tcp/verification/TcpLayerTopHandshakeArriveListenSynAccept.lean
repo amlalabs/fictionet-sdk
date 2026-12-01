@@ -92,7 +92,8 @@ theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                               exact hnb_row'.2.2.2.2.2.2.2.2.2.2.1.symm,
                             by
                               rw [hnb_row'.2.2.2.2.2.2.1]
-                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩⟩
+                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩,
+                  KaOwedDue.of_no hnb_row'.2.2.2.2.2.2.2.1⟩
         · exact hnb.idle_deadlines_exact j rj hs_old
       rtt_min_floor := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩

@@ -1,3 +1,4 @@
+import TcpLayerTopTimersBurstSentSentWalk
 import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopDataGeneralGoReadsReopens
 import TcpLayerTopDataSend
@@ -860,7 +861,8 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hkarn : Fld.holds (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
-      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .karn_sync) :
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .karn_sync)
+    (hidle_owed : row.keep_alive_owed = conn.KeepAlive.Owed → row.idle = conn.Idle.On) :
     RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
@@ -1418,7 +1420,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
         simp [hiu']
     refine TcpLayerTopTimersRowEmitActive.alive_sync_after_emit hft hrm0 hcore
       (by rw [hxt, hnow']) ⟨fun hkf => ?_, fun hkf => ?_⟩ hcore.last_heard_eq ?_
-      (adoptedZero_snoc_sent _ _ _) ?_
+      (adoptedZero_snoc_sent _ _ _) ?_ ⟨fun hkf => ?_, fun hkf => ?_⟩
     · have hn := hiff.mp hkf
       refine ⟨?_, fun hon => ?_⟩
       · show row'.incarnation.probes_unanswered.val ≤ row.incarnation.probes_unanswered.val + 1
@@ -1531,6 +1533,19 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
           have : s'.built.plan.flags.val &&& 2 = 0 := by
             rw [show (2 : Nat) = 2 ^ 1 from rfl, Nat.and_two_pow, hb1]; rfl
           rw [this]; rfl
+    · -- `idle_sent` writes `last_keep_alive` for the keep-alive alone (`sent_last_keep_alive`).
+      have hn := hiff.mp hkf
+      have hown := (ready.plan_facts.ka_exact hn.1 hn.2.1 hn.2.2).1
+      have hon : row.incarnation.idle = .On := hidle_owed hown
+      show row'.incarnation.last_keep_alive.val = tx.t
+      rw [TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built _hsent
+        ready.rto_ge, ite_eq_left ⟨hon, hn⟩, hxt]
+    · have hn : ¬ (s'.built.plan.seq.val < row.incarnation.send.next.val ∧ s'.built.plan.text = 0#u64 ∧
+          (s'.built.plan.flags &&& arrive.FIN) = 0#u8) := fun h => by
+        rw [hiff.mpr h] at hkf; cases hkf
+      show row'.incarnation.last_keep_alive = row.incarnation.last_keep_alive
+      rw [TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built _hsent
+        ready.rto_ge, ite_eq_right (fun h => hn h.2)]
   case retrans_sync => exact htr_res.retrans_sync
   case retrans_timer_ge_lastSend =>
     obtain ⟨eS, curS, tA, _, tC, tN1, tN2⟩ :=

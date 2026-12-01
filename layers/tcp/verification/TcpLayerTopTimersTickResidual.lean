@@ -52,8 +52,8 @@ formal counterexamples.
 
 1. **`RowRecovery row inc` — 100% DISCHARGED (`RowsInvPlus.recovery`).**
 2. **`origin_shape` base — DISCHARGED (`deferred_origin_shape_base_of_rowsInvPlus`):**
-   `RowRecovery.handoff_sync` discharges `∃ o, deferredRtoOrigin = some o ∧ o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.una_since.val`;
-   `RowsInv.slot_wf` + `ClockInv.row_now_le` discharge `row.retrans.una_since.val < seq.FAR.val`
+   `RowRecovery.handoff_sync` discharges `∃ o, deferredRtoOrigin = some o ∧ o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.retry_since.val`;
+   `RowsInv.slot_wf` + `ClockInv.row_now_le` discharge `row.retrans.retry_since.val < seq.FAR.val`
    whenever `s.clock.val < seq.FAR.val`.
 3. **The rest — DISCHARGED (`deferredOriginFacts_of_rowsInvPlus`):** `unheld_deferred`,
    the origin's `syn` and `probe`, and the syn prefix are read from
@@ -150,6 +150,7 @@ private def sampleConn
         recv := conn.Receiving.EMPTY
         congestion := sampleCongestion
         rtt := sampleRtt
+        min_rtt_sample := none
         rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
         opened := conn.Opened.Active
         isn := conn.Isn.Seated
@@ -157,6 +158,7 @@ private def sampleConn
         probe_answered := probeAns
         last_heard := 0#u64
         keep_alive_from := 0#u64
+        last_keep_alive := seq.FAR
         outstanding_since := 0#u64
         keep_alive_at := seq.FAR
         user_timeout_at := seq.FAR
@@ -164,6 +166,7 @@ private def sampleConn
         retrans :=
           { conn.RetransLimits.DEFAULT with
             una_since := unaSince
+            retry_since := unaSince
             probe_since := probeSince
             retransmissions := retransCount
             first_handoff := firstHandoff }
@@ -300,10 +303,10 @@ theorem rtoR2Hit_unguarded_idle_counterexample :
       ¬ (HasFourTuple row.state ∧ row.send.una.val < row.send.max.val) ∧
       RtoR2Hit row clk ∧
       tr = [] ∧
-      ordinaryRtoStallSince a tr (UInt32.ofNat row.send.una.val) ≠ some row.retrans.una_since.val ∧
+      ordinaryRtoStallSince a tr (UInt32.ofNat row.send.una.val) ≠ some row.retrans.retry_since.val ∧
       rtoStallSince a tr (UInt32.ofNat row.send.una.val) ≠
         some (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
-          then row.retrans.probe_since.val else row.retrans.una_since.val) := by
+          then row.retrans.probe_since.val else row.retrans.retry_since.val) := by
   let row := sampleConn conn.State.Established 100#u64 101#u64 101#u64 1000#u64
     seq.FAR 0#u64 2000#u64 2000#u64 4#u8 conn.Answered.No conn.FirstHandoff.None 1000#u64
   let a : Agreed := { sendMss := 1460, rcvShift := 0, sndShift := 0, tsOk := false }
@@ -323,10 +326,10 @@ theorem rtoR2Hit_unguarded_idle_counterexample :
       unfold rtoExpiryCount
       have hzwp : (decide (row.send.una ≠ row.send.iss) && decide (row.send.window = 0#u64)) = false := by decide
       have hpa : row.incarnation.probe_answered = conn.Answered.No := rfl
-      have hs : row.retrans.una_since = 0#u64 := rfl
+      have hs : row.retrans.retry_since = 0#u64 := rfl
       have hr : row.retrans.retransmissions = 4#u8 := rfl
       rw [hzwp]
-      change (if (decide (row.retrans.una_since < seq.FAR) &&
+      change (if (decide (row.retrans.retry_since < seq.FAR) &&
           decide (¬ (false && match row.incarnation.probe_answered with | .Yes => true | .No => false) = true)) = true then
           core.num.U8.saturating_add row.retrans.retransmissions 1#u8
         else row.retrans.retransmissions).val = 5
@@ -390,7 +393,7 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
       let rx : conn.Conn Bf Rn := { r with incarnation.retrans.retransmissions := k }
       rtoExpiryCount rx =
         if (decide ((if decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)
-            then r.retrans.probe_since else r.retrans.una_since) < seq.FAR) &&
+            then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR) &&
           decide (¬ ((decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) &&
             match r.incarnation.probe_answered with | .Yes => true | .No => false) = true)) = true then
           core.num.U8.saturating_add k 1#u8
@@ -398,7 +401,7 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
   have exp_r :
       rtoExpiryCount r =
         if (decide ((if decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)
-            then r.retrans.probe_since else r.retrans.una_since) < seq.FAR) &&
+            then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR) &&
           decide (¬ ((decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) &&
             match r.incarnation.probe_answered with | .Yes => true | .No => false) = true)) = true then
           core.num.U8.saturating_add r.retrans.retransmissions 1#u8
@@ -412,7 +415,7 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
     rw [exp_r] at h2
     by_cases hcond :
         (decide ((if decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)
-            then r.retrans.probe_since else r.retrans.una_since) < seq.FAR) &&
+            then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR) &&
           decide (¬ ((decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) &&
             match r.incarnation.probe_answered with | .Yes => true | .No => false) = true)) = true
     · simp only [hcond, ↓reduceIte] at h2 ⊢
@@ -427,7 +430,7 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
       have hr1 : conn.R1_RETRANSMISSIONS.val = 3 := by unfold conn.R1_RETRANSMISSIONS; rfl
       omega
     · have hf : (decide ((if decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)
-            then r.retrans.probe_since else r.retrans.una_since) < seq.FAR) &&
+            then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR) &&
           decide (¬ ((decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) &&
             match r.incarnation.probe_answered with | .Yes => true | .No => false) = true)) = false :=
         Bool.eq_false_iff.mpr hcond
@@ -455,7 +458,7 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
   rw [exp_eq 4#u8, exp_eq 5#u8] at h4eq5
   by_cases hcond :
       (decide ((if decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)
-          then r.retrans.probe_since else r.retrans.una_since) < seq.FAR) &&
+          then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR) &&
         decide (¬ ((decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) &&
           match r.incarnation.probe_answered with | .Yes => true | .No => false) = true)) = true
   · simp only [hcond, ↓reduceIte] at h4eq5
@@ -466,7 +469,7 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
     have v1 : (1#u8 : U8).val = 1 := rfl
     omega
   · have hf : (decide ((if decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)
-          then r.retrans.probe_since else r.retrans.una_since) < seq.FAR) &&
+          then r.retrans.probe_since else r.retrans.retry_since) < seq.FAR) &&
         decide (¬ ((decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64)) &&
           match r.incarnation.probe_answered with | .Yes => true | .No => false) = true)) = false :=
       Bool.eq_false_iff.mpr hcond

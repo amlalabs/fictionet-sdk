@@ -698,7 +698,8 @@ theorem listener_slot_inv_after_zero_mss
     have ut : listener.user_timeout_at = seq.FAR := by rw [shape, layout]
     have idle : listener.timers.idle = seq.FAR := by rw [shape, layout]; simp [conn.Timers.NONE]
     have owe : listener.keep_alive_owed = conn.KeepAlive.No := by rw [shape, layout]
-    refine ⟨by rw [idle, ka, ut]; simp, fun _ => owe, fun _ => ⟨ka, ut, owe⟩, fun _ => ?_⟩
+    refine ⟨by rw [idle, ka, ut]; simp, fun _ => owe, fun _ => ⟨ka, ut, owe⟩, fun _ => ?_,
+      KaOwedDue.of_no owe⟩
     simp [ka, ut, keepAliveDeadline, userTimeoutDeadline, state]
   · intro _ _ h
     rw [shape, layout] at h

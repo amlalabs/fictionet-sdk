@@ -77,6 +77,7 @@ structure IdleView (c d : conn.Conn B E) : Prop where
   reopen : d.reopen = c.reopen
   retrans : d.retrans = c.retrans
   send_cold : d.send_cold = c.send_cold
+  last_keep_alive : d.last_keep_alive = c.last_keep_alive
 
 theorem IdleView.trans {c d e : conn.Conn B E} (h1 : IdleView c d) (h2 : IdleView d e) :
     IdleView c e :=
@@ -88,7 +89,8 @@ theorem IdleView.trans {c d e : conn.Conn B E} (h1 : IdleView c d) (h2 : IdleVie
     h2.last_heard.trans h1.last_heard, h2.keep_alive_at.trans h1.keep_alive_at,
     h2.user_timeout_at.trans h1.user_timeout_at, h2.now.trans h1.now,
     h2.idle_timer.trans h1.idle_timer, h2.retransmit.trans h1.retransmit,
-    h2.reopen.trans h1.reopen, h2.retrans.trans h1.retrans, h2.send_cold.trans h1.send_cold⟩
+    h2.reopen.trans h1.reopen, h2.retrans.trans h1.retrans, h2.send_cold.trans h1.send_cold,
+    h2.last_keep_alive.trans h1.last_keep_alive⟩
 
 /-- The idle-timer clauses of `ProcRowOk` (`NotBeforeInv.idle_deadlines_exact` on an
 idle row, `user_timeout_valid`, `idle_positive_and_eligible`) for the row `d`. -/
@@ -106,7 +108,7 @@ theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClau
     IdleClauses d := by
   have hka : keepAliveDeadline d = keepAliveDeadline c := by
     simp only [keepAliveDeadline, v.state, v.keep_alive_owed, v.keep_alive_ms, v.send,
-      v.keep_alive_from, v.probes_unanswered, v.rtt]
+      v.keep_alive_from, v.probes_unanswered, v.rtt, v.last_keep_alive]
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
     simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
       v.outstanding_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,

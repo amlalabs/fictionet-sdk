@@ -57,34 +57,39 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
                             then
                               if self.ep_last_at = other.ep_last_at
                               then
-                                if self.timer_resent_end =
-                                  other.timer_resent_end
+                                if self.ep_last_retransmitted =
+                                  other.ep_last_retransmitted
                                 then
-                                  if self.path_mss = other.path_mss
+                                  if self.timer_resent_end =
+                                    other.timer_resent_end
                                   then
-                                    if self.largest_flight_segment =
-                                      other.largest_flight_segment
+                                    if self.path_mss = other.path_mss
                                     then
-                                      if self.ts_bytes_at = other.ts_bytes_at
+                                      if self.largest_flight_segment =
+                                        other.largest_flight_segment
                                       then
-                                        if self.ts_bytes = other.ts_bytes
+                                        if self.ts_bytes_at = other.ts_bytes_at
                                         then
-                                          if self.ts_offset = other.ts_offset
+                                          if self.ts_bytes = other.ts_bytes
                                           then
-                                            let b ←
-                                              conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
-                                                self.ep_partial
-                                                other.ep_partial
-                                            if b
+                                            if self.ts_offset = other.ts_offset
                                             then
-                                              let b1 ←
-                                                conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq
-                                                  self.active_ts_offer
-                                                  other.active_ts_offer
-                                              if b1
+                                              let b ←
+                                                conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
+                                                  self.ep_partial
+                                                  other.ep_partial
+                                              if b
                                               then
-                                                conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq
-                                                  self.crossing other.crossing
+                                                let b1 ←
+                                                  conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq
+                                                    self.active_ts_offer
+                                                    other.active_ts_offer
+                                                if b1
+                                                then
+                                                  conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq
+                                                    self.crossing
+                                                    other.crossing
+                                                else ok false
                                               else ok false
                                             else ok false
                                           else ok false

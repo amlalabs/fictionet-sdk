@@ -44,6 +44,7 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     iw_sent := 0#u64,
     ep_last_seq := 0#u64,
     ep_last_at := 0#u64,
+    ep_last_retransmitted := false,
     timer_resent_end := 0#u64,
     ep_partial := conn.PartialAck.NotYet,
     path_mss := seq.FAR,

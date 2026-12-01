@@ -994,9 +994,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       ⟨hest.1, hest.kept⟩ hlift hrange
       (fun he => hsa_of (TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established he))).2.2.1 hadv
   have w_una_since : c2.retrans.una_since.val ≤ c.now.val := by
-    rcases a_us with h | h
-    · rw [h]; exact o_us
-    · rw [h]
+    rcases a_us with h | h <;> rw [show c2.retrans.una_since = _ from congrArg Prod.fst h]
+    exact o_us
   have w_probe_since : c2.retrans.probe_since = seq.FAR ∨
       c2.retrans.probe_since.val ≤ c.now.val := by
     rcases a_ps with h | h <;> rw [h]
@@ -1333,7 +1332,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hretrans_sync : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     by_cases hpart : ack.val < c.send.max.val
-    · obtain ⟨p_us, p_r1, p_os⟩ := a_part hpart
+    · obtain ⟨clocks, p_r1, p_os⟩ := a_part hpart
+      have p_us : c2.retrans.una_since = c.now := congrArg Prod.fst clocks
       have hold := (hmatch0.snd_sync hft hiss_max0).2.1
       have hsnd' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
           (procInc inc (Entry.received x m :: es)) := by
@@ -1842,7 +1842,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           c'.keep_alive_owed = conn.KeepAlive.No) ∧
         (c'.idle = conn.Idle.On →
           c'.keep_alive_at.val = keepAliveDeadline c' ∧
-          c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+          c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+        KaOwedDue c') ∧
       c'.keep_alive_from.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val := by
     cases hid0 : c.idle with
     | Off =>
@@ -1859,7 +1860,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         rw [e_idle, w1, d_min, f_ka, f_ut, Nat.min_self]
       refine ⟨fun hne => absurd ut' hne, fun hne => absurd hfar_idle hne,
         ⟨by rw [hfar_idle, ka', ut', Nat.min_self], fun _ => kao',
-          fun _ => ⟨ka', ut', kao'⟩, fun hon => by rw [k_idle, hid0] at hon; cases hon⟩,
+          fun _ => ⟨ka', ut', kao'⟩, (fun hon => by rw [k_idle, hid0] at hon; cases hon),
+          KaOwedDue.of_no kao'⟩,
         by rw [e_kaf, a_kaf, k_now]; exact o_kaf, by rw [e_lh, a_lh, k_now]; exact o_lh⟩
     | On =>
       have hon2 : c2.idle = .On := a_idle.trans hid0
@@ -1870,7 +1872,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         (by rw [a_now]; exact w_outstanding)
       exact ⟨hcl.ut_valid, hcl.idle_pos,
         ⟨hcl.idle_min, fun _ => e_kao, (fun hoff => by rw [k_idle, hid0] at hoff; cases hoff),
-          fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩,
+          fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩, KaOwedDue.of_no e_kao⟩,
         by rw [e_kaf, k_now, a_now], by rw [e_lh, k_now, a_now]⟩
   -- `unacked_rto_armed` and the retransmission half of `zwp_armed`.
   have h_unacked_core : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →

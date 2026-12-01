@@ -565,7 +565,7 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
             · refine ⟨by simp [hr'_tm, conn.Timers.NONE, hr'_kaa, hr'_uta],
                 fun _ => hr'_kow,
                 fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩,
-                fun h => by rw [hr'_idl] at h; cases h⟩
+                (fun h => by rw [hr'_idl] at h; cases h), KaOwedDue.of_no hr'_kow⟩
             · exact hnb.idle_deadlines_exact j rj hsj
           rtt_min_floor := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

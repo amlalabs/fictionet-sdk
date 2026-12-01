@@ -52,7 +52,7 @@ theorem slotInv_ecn_release
     (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hmax : row.send.una = row.send.max) (owes : row.owes = true)
     (deadlineSpec : deadline = seq.FAR ∨
-      deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val)
+      deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val)
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
       { row with
         incarnation.timers := { row.timers with retransmit := deadline },
@@ -161,11 +161,10 @@ theorem slotInv_ecn_release
       rto_floor := fun _ _ finite => by
         rcases deadlineSpec with disabled | armed
         · exact (finite disabled).elim
-        · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rtoMin, _, _,
-            began, _⟩ := hfr hft
-          refine ⟨row.retrans.una_since.val, began, ?_⟩
-          change min (row.retrans.una_since.val + max 1000 row.rtt.rto.val) seq.FAR.val ≤ deadline.val
-          rw [armed, Nat.max_eq_right rtoMin]
+        · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rtoMin, _⟩ := hfr hft
+          refine ⟨0, Nat.zero_le _, ?_⟩
+          rw [armed, Nat.max_eq_right rtoMin, Nat.zero_add]
+          exact min_le_min (by omega) (le_refl _)
       persist_floor := fun _ _ => h.persist_floor inc hact0
       persist_at_una := fun _ _ => h.persist_at_una inc hact0
       time_wait_exact := fun inc0 ha => by

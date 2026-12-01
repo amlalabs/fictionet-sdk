@@ -252,10 +252,10 @@ theorem ecn_deferred_backoff_cond {l : List (CallsEv Msg)} {nm : Nat} {row : con
     (window : row.send.window ≠ 0#u64)
     (openWindow : zeroWindowRegime inc.agreed inc.proto = false)
     (origin : deferredRtoOrigin inc.agreed (entries inc.log) =
-      some ⟨row.retrans.una_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
+      some ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
     (position : earliestRtoPosition inc.agreed (entries inc.log) =
       some (UInt32.ofNat row.send.una.val))
-    (finite : row.retrans.una_since.val < seq.FAR.val)
+    (finite : row.retrans.retry_since.val < seq.FAR.val)
     (count : row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max)
@@ -304,13 +304,13 @@ theorem ecn_deferred_r2_close_cond {l : List (CallsEv Msg)} {nm : Nat} {row : co
     (window : row.send.window ≠ 0#u64)
     (openWindow : zeroWindowRegime inc.agreed inc.proto = false)
     (origin : deferredRtoOrigin inc.agreed (entries inc.log) =
-      some ⟨row.retrans.una_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
+      some ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
     (position : earliestRtoPosition inc.agreed (entries inc.log) =
       some (UInt32.ofNat row.send.una.val))
     (count : row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max)
-    (clockOrder : row.retrans.una_since.val ≤ now.val)
+    (clockOrder : row.retrans.retry_since.val ≤ now.val)
     (hit : TcpLayerTopTimersTickRtoShape.RtoR2Hit row now)
     (due : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val) :
@@ -336,7 +336,7 @@ theorem ecn_deferred_r2_close_cond {l : List (CallsEv Msg)} {nm : Nat} {row : co
   have noAnswer : probesAnswered inc.agreed inc.proto = false := by
     cases answered : probesAnswered inc.agreed inc.proto
     · rfl
-    · exact (window (((matched.alive_sync four).2.2 notTw).mpr answered).1).elim
+    · exact (window (((matched.alive_sync four).2.2.1 notTw).mpr answered).1).elim
   have afterSyn : awaitingSynAck inc.agreed inc.proto = false := by
     unfold awaitingSynAck
     simp only [synAcked, Bool.not_true, Bool.and_false]
@@ -415,7 +415,7 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
   change probesAnswered inc.agreed inc.proto = false
   cases answered : probesAnswered inc.agreed inc.proto
   · rfl
-  · exact (window (((matched.alive_sync four).2.2 notTw).mpr answered).1).elim
+  · exact (window (((matched.alive_sync four).2.2.1 notTw).mpr answered).1).elim
 
 #print axioms ecn_deferred_backoff_trace
 

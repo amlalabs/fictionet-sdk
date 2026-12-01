@@ -113,7 +113,7 @@ def output.Conn.arm_deferred_first
                               {
                                 self.incarnation.retrans
                                   with
-                                  una_since := now,
+                                  retry_since := now,
                                   probe_since := i2,
                                   retransmissions := 0#u8,
                                   first_handoff := conn.FirstHandoff.Deferred,
@@ -139,7 +139,7 @@ def output.Conn.arm_deferred_first
                               {
                                 self.incarnation.retrans
                                   with
-                                  una_since := now,
+                                  retry_since := now,
                                   probe_since := i2,
                                   retransmissions := 0#u8,
                                   first_handoff := conn.FirstHandoff.Deferred,
@@ -163,7 +163,7 @@ def output.Conn.arm_deferred_first
                               {
                                 self.incarnation.retrans
                                   with
-                                  una_since := now,
+                                  retry_since := now,
                                   probe_since := i2,
                                   retransmissions := 0#u8,
                                   first_handoff := conn.FirstHandoff.Deferred,

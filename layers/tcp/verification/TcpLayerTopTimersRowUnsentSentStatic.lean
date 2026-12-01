@@ -142,8 +142,8 @@ private theorem sent_static_tup {B E : Type}
         (plan.seq < row.incarnation.send.max)) then do
       let rto ← conn.Conn.rto_ms iR iM eR eM self5
       let (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-        «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41,
-        a3, b10, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, isnChosenAt, rexB,
+        «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, minRtt, tc1, o2, i40, i41,
+        a3, b10, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, isnChosenAt, rexB,
         s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16,
         timer_changed2) ←
         if plan.text > 0#u64 then do
@@ -172,10 +172,10 @@ private theorem sent_static_tup {B E : Type}
             self6.incarnation.timers.idle, self6.incarnation.timers.wake,
             self6.incarnation.send, self6.incarnation.recv,
             self6.incarnation.congestion, self6.incarnation.rtt,
-            self6.incarnation.rtt_config, self6.incarnation.opened,
+            self6.incarnation.min_rtt_sample, self6.incarnation.rtt_config, self6.incarnation.opened,
             self6.incarnation.isn, self6.incarnation.probes_unanswered,
             self6.incarnation.probe_answered, self6.incarnation.tw_at_far, self6.incarnation.last_heard,
-            self6.incarnation.keep_alive_from, self6.incarnation.outstanding_since,
+            self6.incarnation.keep_alive_from, self6.incarnation.last_keep_alive, self6.incarnation.outstanding_since,
             self6.incarnation.keep_alive_at, self6.incarnation.user_timeout_at,
             self6.incarnation.soft_error, self6.incarnation.retrans,
             self6.incarnation.karn, self6.incarnation.challenge,
@@ -198,10 +198,11 @@ private theorem sent_static_tup {B E : Type}
             self5.incarnation.timers.ack, self5.incarnation.timers.idle,
             self5.incarnation.timers.wake, self5.incarnation.send,
             self5.incarnation.recv, self5.incarnation.congestion,
-            self5.incarnation.rtt, self5.incarnation.rtt_config,
+            self5.incarnation.rtt, self5.incarnation.min_rtt_sample, self5.incarnation.rtt_config,
             self5.incarnation.opened, self5.incarnation.isn,
             self5.incarnation.probes_unanswered, self5.incarnation.probe_answered, self5.incarnation.tw_at_far,
             self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
+            self5.incarnation.last_keep_alive,
             self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
             self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
             self5.incarnation.retrans, self5.incarnation.karn,
@@ -218,14 +219,18 @@ private theorem sent_static_tup {B E : Type}
             match rl1.first_handoff with
             | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
             | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+          let wireSince ←
+            if row.incarnation.send.max = s5.una then
+              if end1 > row.incarnation.send.max then ok now else ok rl1.una_since
+            else ok rl1.una_since
           let (i50, i51, fh1, b15, es3) ←
             if first_deferred then do
               let fh2 ← if end1 > row.incarnation.send.max then ok conn.FirstHandoff.None else ok fh
-              ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
+              ok (rl1.retry_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
             else do
               let (i52, i53, b16) ←
                 if ((«at» = seq.FAR) || es1.timer_hold) && (row.incarnation.send.max = s5.una) then ok (now, 0#u8, false)
-                else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
+                else ok (rl1.retry_since, rl1.retransmissions, rl1.r1_advised)
               ok (i52, i53, fh, b16, es1)
           let (es4, at1) ←
             if first_deferred then do
@@ -234,7 +239,7 @@ private theorem sent_static_tup {B E : Type}
             else ok (es3, core.num.U64.saturating_add now rto)
           let (i52, b16) ←
             if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true) else ok («at», timer_changed2)
-          ok (i52, s5, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
+          ok (i52, s5, { rl1 with una_since := wireSince, retry_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
             es4, b16)
         else do
           let (i50, b15) ←
@@ -247,8 +252,8 @@ private theorem sent_static_tup {B E : Type}
             else ok («at», timer_changed2)
           ok (i50, s5, rl1, es1, b15)
       ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-        i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, tc1, o2, i40, i41, a3, b10,
-        i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB, s6,
+        i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, minRtt, tc1, o2, i40, i41, a3, b10,
+        i42, i43, iLka, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB, s6,
         b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, b14)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
@@ -263,10 +268,11 @@ private theorem sent_static_tup {B E : Type}
         self5.incarnation.timers.ack, self5.incarnation.timers.idle,
         self5.incarnation.timers.wake, self5.incarnation.send,
         self5.incarnation.recv, self5.incarnation.congestion,
-        self5.incarnation.rtt, self5.incarnation.rtt_config,
+        self5.incarnation.rtt, self5.incarnation.min_rtt_sample, self5.incarnation.rtt_config,
         self5.incarnation.opened, self5.incarnation.isn,
         self5.incarnation.probes_unanswered, self5.incarnation.probe_answered, self5.incarnation.tw_at_far,
         self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
+        self5.incarnation.last_keep_alive,
         self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
         self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
         self5.incarnation.retrans, self5.incarnation.karn,
@@ -289,10 +295,11 @@ private theorem sent_static_tup {B E : Type}
         self5b.incarnation.timers.ack, self5b.incarnation.timers.idle,
         self5b.incarnation.timers.wake, self5b.incarnation.send,
         self5b.incarnation.recv, self5b.incarnation.congestion,
-        self5b.incarnation.rtt, self5b.incarnation.rtt_config,
+        self5b.incarnation.rtt, self5b.incarnation.min_rtt_sample, self5b.incarnation.rtt_config,
         self5b.incarnation.opened, self5b.incarnation.isn,
         self5b.incarnation.probes_unanswered, self5b.incarnation.probe_answered, self5b.incarnation.tw_at_far,
         self5b.incarnation.last_heard, self5b.incarnation.keep_alive_from,
+        self5b.incarnation.last_keep_alive,
         self5b.incarnation.outstanding_since, self5b.incarnation.keep_alive_at,
         self5b.incarnation.user_timeout_at, self5b.incarnation.soft_error,
         self5b.incarnation.retrans, self5b.incarnation.karn,
@@ -318,10 +325,11 @@ private theorem sent_static_tup {B E : Type}
           self5a.incarnation.timers.ack, self5a.incarnation.timers.idle,
           self5a.incarnation.timers.wake, self5a.incarnation.send,
           self5a.incarnation.recv, self5a.incarnation.congestion,
-          self5a.incarnation.rtt, self5a.incarnation.rtt_config,
+          self5a.incarnation.rtt, self5a.incarnation.min_rtt_sample, self5a.incarnation.rtt_config,
           self5a.incarnation.opened, self5a.incarnation.isn,
           self5a.incarnation.probes_unanswered, self5a.incarnation.probe_answered, self5a.incarnation.tw_at_far,
           self5a.incarnation.last_heard, self5a.incarnation.keep_alive_from,
+          self5a.incarnation.last_keep_alive,
           self5a.incarnation.outstanding_since, self5a.incarnation.keep_alive_at,
           self5a.incarnation.user_timeout_at, self5a.incarnation.soft_error,
           self5a.incarnation.retrans, self5a.incarnation.karn,
@@ -355,6 +363,7 @@ private theorem sent_static_tup {B E : Type}
       simp only [uncurry_apply_pair] at htup
       obtain rfl := ok_inj htup
       obtain ⟨⟨fh, first_deferred⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
+      obtain ⟨wireSince, _, hblk⟩ := bind_ok_inv hblk
       obtain ⟨⟨i50, i51, fh1, b15, es3⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
       obtain ⟨⟨es4, at1⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
       obtain ⟨⟨i52, b16⟩, _, hblk⟩ := bind_ok_inv hblk; simp only [uncurry_apply_pair] at hblk
@@ -365,7 +374,7 @@ private theorem sent_static_tup {B E : Type}
       exact ⟨{ self5a with incarnation := { self5a.incarnation with
         timers := { self5a.incarnation.timers with retransmit := i52 },
         retrans := { self5a.incarnation.retrans with
-          una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
+          una_since := wireSince, retry_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
         ecn := es4 } }, b16, h5a_s, rfl⟩
     · -- no first rearm: the fast-retransmit rearm (N14) moves only the retransmit deadline
       obtain ⟨⟨i49, s7, rl2, es2, b14⟩, hblk, htup⟩ := bind_ok_inv htup

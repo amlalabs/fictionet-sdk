@@ -419,7 +419,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
         have holdRec : RowRecords (runsLaw laws) row inc := holdLast.last inc hlast
         have hest_false : established inc.agreed inc.proto = false :=
           synRecv_established_false matched hsr
-        let cr : Bool := !rtoZwp row && ectEver inc.proto
+        let cr : Bool := !TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto
         have hproto_cw : afterInc.proto = cwOpt cr s0.clock.val inc.proto := by
           change proj (entries afterInc.log) = cwOpt cr s0.clock.val (proj (entries inc.log))
           rw [appendOwn_entries, entries_map_entry]
@@ -593,7 +593,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
         have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
           rw [hut_r1]
           exact idleKept_user_timeout_at houtstanding
-            (fun hon => (hinv.idle_deadlines_exact.2.2.2 hon).2) hk
+            (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
         have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
           synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
         have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
@@ -717,7 +717,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
       have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
         rw [hrow1_tail]; change rowI.user_timeout_at = row.user_timeout_at
         exact idleKept_user_timeout_at houtstanding
-          (fun hon => (hinv.idle_deadlines_exact.2.2.2 hon).2) hk
+          (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
       have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
         synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
       have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=

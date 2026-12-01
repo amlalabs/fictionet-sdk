@@ -179,18 +179,18 @@ structure DeferredOriginFacts {B E : Type} (row : conn.Conn B E) (inc : Inc Msg)
     row.retrans.first_handoff = .Deferred
   /-- The deferred RTO origin's `syn` field matches the row's SYN state; while the
   retransmission timer is armed its `probe` field matches the zero-window-probe
-  state and `una_since` is finite. -/
+  state and `retry_since` is finite. -/
   origin_shape : HasFourTuple row.state → row.send.una = row.send.max →
     row.retrans.first_handoff = .Deferred →
     ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
       o.seq = UInt32.ofNat row.send.una.val ∧
-      o.time = row.retrans.una_since.val ∧
+      o.time = row.retrans.retry_since.val ∧
       o.syn = decide (row.send.una = row.send.iss) ∧
       (row.timers.retransmit ≠ seq.FAR →
         o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
           if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
           else none) ∧
-        row.retrans.una_since.val < seq.FAR.val)
+        row.retrans.retry_since.val < seq.FAR.val)
   /-- While our SYN is unacknowledged, any earlier deferred origin with nothing
   outstanding was also a SYN origin (matching `BackoffRetry` for `rto_sync`). -/
   deferred_syn_prefix : HasFourTuple row.state → row.send.una = row.send.iss →
