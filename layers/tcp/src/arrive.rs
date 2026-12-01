@@ -1709,8 +1709,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             congestion.duplicate_acks = 0;
             if was_fast {
                 if ack > prev_recover {
+                    // ECE keeps cwnd from growing to ssthresh (RFC 6582
+                    // section 3.2 step 3); RFC 3168 section 6.1.2 bounds it
+                    // below by one SMSS.
                     congestion.recovery = Recovery::None;
-                    let capped = min64(congestion.cwnd, congestion.ssthresh);
+                    let capped = max64(
+                        min64(congestion.cwnd, congestion.ssthresh),
+                        congestion.mss,
+                    );
                     congestion.cwnd = capped;
                     congestion.ssthresh = capped;
                     congestion.round_end = self.incarnation.send.max;
