@@ -121,15 +121,26 @@ static struct netif the_netif;
 #ifdef LWIP_DIFFTEST_ASSERT_LOG
 /* Diagnosis only: what the shim was doing, for arch/cc.h's assertion line. */
 const char *lwip_difftest_where = "";
-static char where_buf[128];
+static char where_buf[160];
+/* The how-many-th lwIP host of this process (the library is loaded afresh for each, so the
+ * count lives in the environment). */
+static int host_number;
 static void where(const char *what, struct tcp_pcb *pcb) {
   const u8_t *a = (const u8_t *)&netif_ip4_addr(&the_netif)->addr;
   if (pcb)
-    snprintf(where_buf, sizeof where_buf, "host %u.%u.%u.%u %s port %u -> %u", a[0], a[1], a[2],
-             a[3], what, pcb->local_port, pcb->remote_port);
+    snprintf(where_buf, sizeof where_buf, "lwip-host#%d host %u.%u.%u.%u %s port %u -> %u",
+             host_number, a[0], a[1], a[2], a[3], what, pcb->local_port, pcb->remote_port);
   else
-    snprintf(where_buf, sizeof where_buf, "host %u.%u.%u.%u %s", a[0], a[1], a[2], a[3], what);
+    snprintf(where_buf, sizeof where_buf, "lwip-host#%d host %u.%u.%u.%u %s", host_number, a[0],
+             a[1], a[2], a[3], what);
   lwip_difftest_where = where_buf;
+}
+static void count_host(void) {
+  char buf[16];
+  const char *v = getenv("LWIP_DIFFTEST_HOSTS");
+  host_number = (v ? atoi(v) : 0) + 1;
+  snprintf(buf, sizeof buf, "%d", host_number);
+  setenv("LWIP_DIFFTEST_HOSTS", buf, 1);
 }
 #define WHERE(what, pcb) where(what, pcb)
 #else
@@ -339,6 +350,9 @@ void lwip_difftest_host_new(const u8_t *mac, uint64_t seed, u16_t mtu,
                             const u8_t *v4, u8_t prefix4, const u8_t *router4,
                             const u8_t *v6) {
   ip4_addr_t addr, mask, gw;
+#ifdef LWIP_DIFFTEST_ASSERT_LOG
+  count_host();
+#endif
   lwip_init();
   ext_id = tcp_ext_arg_alloc_id();
   rand_state = seed;
