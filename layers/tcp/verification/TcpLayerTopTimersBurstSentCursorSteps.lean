@@ -975,7 +975,7 @@ theorem sent_resent_cold {B E : Type}
         exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The recovery bookkeeping `Conn::resent` leaves alone: the previous loss window, the
-episode's flight, budget, count and last send, and the congestion state. -/
+episode's flight, budget, count, last send and round ends, and the congestion state. -/
 def ResentCongKeep {B E : Type} (c c' : conn.Conn B E) : Prop :=
   c'.incarnation.send_cold.prev_loss_start = c.incarnation.send_cold.prev_loss_start ∧
   c'.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end ∧
@@ -983,7 +983,8 @@ def ResentCongKeep {B E : Type} (c c' : conn.Conn B E) : Prop :=
   c'.incarnation.send_cold.ep_seg_budget = c.incarnation.send_cold.ep_seg_budget ∧
   c'.incarnation.send_cold.ep_seg_sent = c.incarnation.send_cold.ep_seg_sent ∧
   c'.incarnation.send_cold.ep_last_seq = c.incarnation.send_cold.ep_last_seq ∧
-  c'.incarnation.send_cold.ep_last_at = c.incarnation.send_cold.ep_last_at ∧
+  (c'.incarnation.send_cold.ep_min_until, c'.incarnation.send_cold.ep_round_until) =
+    (c.incarnation.send_cold.ep_min_until, c.incarnation.send_cold.ep_round_until) ∧
   c'.incarnation.congestion = c.incarnation.congestion ∧
   c'.incarnation.send_cold.ep_partial = c.incarnation.send_cold.ep_partial
 

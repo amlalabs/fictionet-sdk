@@ -875,15 +875,10 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
     let row = &sim.a.rows[0];
     assert_eq!(row.incarnation.congestion.recovery, Recovery::Fast);
     assert!(row.incarnation.congestion.duplicate_acks < 3);
-    let (n, _) = sim
-        .a
-        .pull(&mut sim.out, now)
-        .expect("retransmit the lost segment");
-    assert!(text_of(&sim.out[..n]) > 0);
-    assert_eq!(seq_of(&sim.out[..n]), wire(una));
 
-    // Keep the recovery flight and its real sent repair, and give the RTT
-    // estimator identical send and ACK clock readings.
+    // Keep the recovery flight, and give the RTT estimator identical send
+    // and ACK clock readings before the repair goes: the round it starts
+    // lasts the SRTT as it stands at that send, floored at one millisecond.
     let row = &mut sim.a.rows[0];
     row.incarnation.rtt = fictionet_core::rtt::Tcp::new(&row.incarnation.rtt_config);
     fictionet_core::rtt::Tcp::observe(
@@ -897,7 +892,13 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
         },
     );
     assert_eq!(row.incarnation.rtt.smoothed_rtt(), Some(0));
-    let previous = row.incarnation.send_cold.ep_seg_sent;
+    let (n, _) = sim
+        .a
+        .pull(&mut sim.out, now)
+        .expect("retransmit the lost segment");
+    assert!(text_of(&sim.out[..n]) > 0);
+    assert_eq!(seq_of(&sim.out[..n]), wire(una));
+    let previous = sim.a.rows[0].incarnation.send_cold.ep_seg_sent;
     assert!(previous > 0);
 
     let elapsed_ack = Outgoing {
