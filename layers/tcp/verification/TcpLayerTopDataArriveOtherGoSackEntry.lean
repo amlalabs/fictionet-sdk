@@ -1,6 +1,6 @@
 import TcpLayerTopDataGeneralGoSameAckEntry
 import TcpLayerTopDataGeneralGoReactCongSackEntryStep
-import TcpLayerTopStreamClosedRx
+import TcpLayerTopStreamClosedRxCut
 
 /-! # The ESTABLISHED SACK entry on an ACK of nothing new (`TcpLayerTopDataArriveOtherGoSackEntry`)
 
@@ -404,7 +404,8 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [procInc_entries, ← hesdef]
         have hne : c.state ≠ .TimeWait := fun h => by rcases hest with e | e | e <;> rw [e] at h <;> cases h
         by_cases hcut : eceCut c sg
-        · exact sorry
+        · exact TcpLayerTopStreamClosedRxCut.sc_same_ack_cut env hmatch0 hft hne hestL hseg hnoadv hgo
+            vcong hcut u
         · exact TcpLayerTopStreamClosedRx.sc_rx_lossSuffix hmatch0 hft hne rfl u
             (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg oldSynAcked
               hcut rfl _)

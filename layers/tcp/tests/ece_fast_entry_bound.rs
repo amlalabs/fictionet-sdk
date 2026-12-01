@@ -206,3 +206,105 @@ fn cubic_ece_on_fast_entry_meets_the_ecn_bound() {
         check(Algorithm::Cubic, true, w, s);
     }
 }
+
+/// RFC 5681 section 3.2 step 5 with RFC 3168 section 6.1.2: in fast recovery
+/// without SACK, an ACK of nothing new (a duplicate, one that moves the
+/// window, one with an ECN-Echo inside the reduced window) never lowers cwnd:
+/// the only same-ACK record is the inflation (StreamClosed.cwndCong, the
+/// quiet reaction's record is no reduction).
+fn quiet_fast(algorithm: Algorithm) {
+    let mut a = host(65536, 92);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A,
+                destination: B,
+            },
+            local_port: 10000,
+            remote_port: 80,
+        },
+        0,
+    )
+    .unwrap();
+    let mut syn_buf = vec![0u8; 200];
+    a.pull(&mut syn_buf, 0).expect("SYN");
+    let iss = u32::from_be_bytes([syn_buf[4], syn_buf[5], syn_buf[6], syn_buf[7]]);
+    let mut o = Summary::absent();
+    o.mss = Some(SMSS as u16);
+    a.take(&PEER, &from_peer(iss, 1, SYN | ACK, &[], o), Syns::Taken, 10);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    while pull(&mut a, iss, 10).is_some() {}
+    a.rows[0].settings.algorithm = algorithm;
+    a.rows[0].incarnation.agreed.ecn = Ecn::On;
+    a.rows[0].refresh_cold_mask();
+    let mut base = 1u64;
+    let mut now = 20;
+    a.rows[0].send(&[1u8; SMSS as usize]).unwrap();
+    assert_eq!(pull(&mut a, iss, now), Some((base, SMSS)));
+    base += SMSS;
+    now += 10;
+    a.take(
+        &PEER,
+        &from_peer(iss, base, ACK, &[], Summary::absent()),
+        Syns::Taken,
+        now,
+    );
+    a.rows[0].incarnation.congestion.cwnd = 10 * SMSS;
+    a.rows[0].send(&vec![2u8; (10 * SMSS) as usize]).unwrap();
+    while pull(&mut a, iss, now).is_some() {}
+    now += 10;
+    for _ in 0..3 {
+        a.take(
+            &PEER,
+            &from_peer(iss, base, ACK, &[], Summary::absent()),
+            Syns::Taken,
+            now,
+        );
+    }
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    let mut window = 65535u16;
+    for step in 0..12 {
+        let before = a.rows[0].incarnation.congestion;
+        let flags = if step % 3 == 0 { ACK | ECE } else { ACK };
+        if step % 4 == 1 {
+            window = window.wrapping_sub(1000);
+        }
+        let sum = segment::encode(
+            &PEER,
+            &Outgoing {
+                source_port: 80,
+                destination_port: 10000,
+                sequence: IRS + 1,
+                acknowledgment: iss.wrapping_add(base as u32),
+                flags,
+                window,
+                urgent: 0,
+                options: Summary::absent(),
+            },
+            &[],
+        )
+        .expect("fits");
+        let seg = sum.bytes[..sum.len as usize].to_vec();
+        a.take(&PEER, &seg, Syns::Taken, now);
+        while pull(&mut a, iss, now).is_some() {}
+        let after = a.rows[0].incarnation.congestion;
+        println!(
+            "{algorithm:?} step {step} flags {flags:#x} window {window}: cwnd {} -> {} ssthresh {} -> {} recovery {:?}",
+            before.cwnd, after.cwnd, before.ssthresh, after.ssthresh, after.recovery
+        );
+        assert_eq!(after.recovery, Recovery::Fast);
+        assert!(after.cwnd >= before.cwnd, "cwnd lowered without SACK");
+        assert_eq!(after.ssthresh, before.ssthresh);
+    }
+}
+
+#[test]
+fn reno_quiet_fast_without_sack_keeps_cwnd() {
+    quiet_fast(Algorithm::Reno);
+}
+
+#[test]
+fn cubic_quiet_fast_without_sack_keeps_cwnd() {
+    quiet_fast(Algorithm::Cubic);
+}
