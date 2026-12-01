@@ -248,6 +248,22 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           · rw [hSeatNowEq] at hd; dsimp only at hd; rw [hNoHandoff] at hd; cases hd
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
           (Nat.le_of_eq (by rw [hSeatNowEq]))
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
+          (fun _ hne => (hne (by rw [hSeatNowEq])).elim)
+          (fun _ hs ho => by
+            have hst' : seatedNow.state = row.state := by rw [hSeatNowEq]
+            have hag' : seatedNow.agreed = row.agreed := by rw [hSeatNowEq]
+            have hrep' : seatedNow.congestion.repair = row.congestion.repair := by rw [hSeatNowEq]
+            rw [hrep']
+            exact (hrec0.fast_gate four0).2.1 (by rw [← hst']; exact hs) (by rw [← hag']; exact ho))
+          (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_kept (hrec0.fast_gate four0).2.2.1
+            (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]))
+          (by
+            have hrv : seatedNow.congestion.recovery = row.congestion.recovery := by rw [hSeatNowEq]
+            rw [hrv]
+            rcases hState with hs | hs
+            · exact fun f => (hrd0.syn_sent hs).not_fast f
+            · exact fun f => (hrd0.syn_recv_fresh hs).not_fast f)
         dup_idle := fun _ _ => hrec0.dup_idle four0 huna_max0
         resent_sync := hrec0.resent_sync.seat four0 hMaxIss huna_max0 (by rw [hSeatNowEq])
           (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]) }

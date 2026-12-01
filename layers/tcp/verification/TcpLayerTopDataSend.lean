@@ -559,7 +559,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
       set now' : U64 := if now1 > row.now then now1 else row.now
       set row0 : conn.Conn Bf Rn := { row with now := now' }
       have hwf0 := hrows.slot_wf nm.row row hslot
-      obtain ⟨res0, row0', hsd0, hwf_sbuf', hscap', hdef', herr_spec, hok_spec⟩ :=
+      obtain ⟨res0, row0', hsd0, hwf_sbuf', hscap', hdef', hlim', herr_spec, hok_spec⟩ :=
         user_send_data_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1032,7 +1032,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h => by rw [hrow'_eq]; exact h) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
                   (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -1703,7 +1703,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
                    by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩

@@ -66,7 +66,8 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
               recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
               recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
         mss ws seg.stamps sack_perm shift = ok c2 ∧
-      (mask &&& conn.COLD_DEFERRED) = (c2.incarnation.cold_mask &&& conn.COLD_DEFERRED) ∧
+      ((mask &&& conn.COLD_DEFERRED) = (c2.incarnation.cold_mask &&& conn.COLD_DEFERRED) ∧
+        mask.val &&& conn.COLD_LIMITED.val = c2.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) ∧
       arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
         ok (.None,
           { c2 with
@@ -135,7 +136,11 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
               .Awaited else .Settled } } }
   refine ⟨c1, c2, irs, nxt, wnd, wl2, mk x4,
     by rw [hirsv, hsq], by simp [hnxtv], hwin, by rw [hwl2v, hak], hheard, hagree,
-    by simp only [x4, x3, hmkd], ?_⟩
+    ⟨by simp only [x4, x3, hmkd],
+      by
+        have l4 := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM x4 _ (hmk x4)
+        have l3 := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM x3 _ (hmk x3)
+        exact l4.trans l3⟩, ?_⟩
   unfold arrive.Conn.arrive_syn_sent
   simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
     ↓reduceIte, hheard, lift, hirs, hnxt]

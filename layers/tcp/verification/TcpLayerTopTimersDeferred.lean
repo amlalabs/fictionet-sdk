@@ -117,6 +117,26 @@ theorem walkRow_eq {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
   · exact clrRow_eq r
   · exact ⟨r.owes, r.cold_mask, rfl⟩
 
+/-- The host's walk keeps the `COLD_LIMITED` bit: it clears only `COLD_DEFERRED`. -/
+theorem walkRow_limited {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
+    ((walkRow b r).cold_mask.val &&& conn.COLD_LIMITED.val) =
+      (r.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+  unfold walkRow TcpLayerTopTimersDeferred.clrRow
+  split
+  · split
+    · change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_LIMITED.val) =
+        (r.cold_mask.val &&& conn.COLD_LIMITED.val)
+      rw [← UScalar.val_and, ← UScalar.val_and]
+      have hbv : ((r.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_LIMITED).bv =
+          (r.cold_mask &&& conn.COLD_LIMITED).bv := by
+        rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
+        have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_LIMITED.bv = conn.COLD_LIMITED.bv := by
+          unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
+        rw [h1]
+      exact congrArg BitVec.toNat hbv
+    · rfl
+  · rfl
+
 /-- `RowMatchesInc` reads neither `owes` nor `cold_mask`. -/
 theorem rmi_with {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}

@@ -208,6 +208,10 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                 rowR1 sv hpresR1
+            have hmaskLim := TcpLayerTopTimersTickRto.restore_time_wait_lim
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              rowR1 sv hpresR1 mask hactual
             have hselfEq : self1 = { TcpLayerTopTimersTickRto.timeWaitRestoreRow rowR1 sv with
                 incarnation.cold_mask := mask, changed := true } := ok_inj (hres.symm.trans hactual)
             have hrow1Eq : row1 = { TcpLayerTopTimersTickRto.timeWaitRestoreRow rowR1 sv with
@@ -254,7 +258,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
               obtain rfl := (List.cons.inj hcons).1
               exact rowRecords_restore_time_wait (mem := mem) (laws := laws) hbody0 savedEst
                 ((hRec slot row hslot).saved hsr hsaved.1 sv pre prev inc hsv hL).2 hsr hsaved.1 hsv hL
-                (by rw [hnowR1]; exact hle_now) hrow1Eq
+                (by rw [hnowR1]; exact hle_now) hrow1Eq hmaskLim
             have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
                 ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩

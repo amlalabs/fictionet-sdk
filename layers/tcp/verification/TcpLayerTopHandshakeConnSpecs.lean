@@ -67,6 +67,28 @@ theorem refresh_cold_mask_sound {B E : Type}
     ColdMaskSound { c with incarnation.cold_mask := mask } := by
   exact (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM c _ hm).2
 
+/-- `conn.Conn.refresh_cold_mask` keeps the `COLD_LIMITED` bit. -/
+theorem refresh_cold_mask_lim {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c d : conn.Conn B E) (hm : conn.Conn.refresh_cold_mask bR bM eR eM c = ok d) :
+    d.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+      c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
+  obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM c d hm
+  obtain ⟨i, _, run, _, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_eval bR bM eR eM c
+  rw [run] at hm
+  have same := congrArg conn.Conn.cold_mask (TcpLayerArrive.ok_inj hm)
+  have k : (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) =
+      (c.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) :=
+    (congrArg (· &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) same).symm.trans kept
+  have kv := congrArg UScalar.val k
+  rw [UScalar.val_and, UScalar.val_and] at kv
+  have sixteen : ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&&
+      conn.COLD_LIMITED.val = conn.COLD_LIMITED.val := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED; decide
+  change m.val &&& conn.COLD_LIMITED.val = c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
+  rw [← sixteen, ← Nat.and_assoc, ← Nat.and_assoc, kv]
+
 /-- Total specification of `user.Conn.reset_settings`: resets all per-connection
 settings to their `Conn::closed` defaults and refreshes `cold_mask` preserving
 `COLD_DEFERRED`. -/
