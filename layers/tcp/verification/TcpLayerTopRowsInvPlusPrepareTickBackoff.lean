@@ -614,6 +614,13 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
             (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
             (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩
+          fast_gate := TcpLayerTopRowRecovery.FastGate.of_timeout hrec0.fast_gate (fun _ => four)
+            (by rw [state])
+            (by rw [show row.agreed = r.agreed from kept .agreed (by decide)])
+            (kept .repair (by decide))
+            (by rw [hisMax]; exact hrecov_p1)
+            (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
+            (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
           dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hafter_ag, hafter_ent_assoc, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ htail_quiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
           resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
             hrec0.resent_sync (fun _ => four) four issUna branch.2.2.2.2.1 hout_eo hisIss.symm hisUna hisMax

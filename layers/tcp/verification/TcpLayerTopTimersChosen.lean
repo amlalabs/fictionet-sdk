@@ -256,6 +256,16 @@ theorem deferRow_keeps_isn_selection {B E : Type}
   · rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩
   · rw [armedFields]; exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- Marking a row deferred keeps its `COLD_LIMITED` bit. -/
+theorem deferRow_lim (c : conn.Conn Bf Rn) :
+    ((deferRow c).cold_mask.val &&& conn.COLD_LIMITED.val) =
+      (c.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+  have h : conn.COLD_DEFERRED.val &&& conn.COLD_LIMITED.val = 0 := by
+    unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
+  change ((c.incarnation.cold_mask ||| conn.COLD_DEFERRED).val &&& conn.COLD_LIMITED.val) =
+    c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
+  rw [UScalar.val_or, Nat.and_or_distrib_right, h, Nat.or_zero]
+
 /-- The host after `step_clock` at `now`. -/
 def stepped (s : Tcp M Bf Rn Rw Ow) (now : U64) : Tcp M Bf Rn Rw Ow :=
   if now > s.clock then { s with clock := now } else s

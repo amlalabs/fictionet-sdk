@@ -21,6 +21,8 @@ import TcpLayerTopTimersRowEmitResidualRtoFields
 import TcpLayerTopTimersRowEmitResidualRcvSync
 import TcpLayerTopTimersRowEmitResidualTouchedDefs
 import TcpLayerTopTimersRtoRfc
+import TcpLayerTopTimersRowEmitResidualCongWrap
+import TcpLayerTopTimersRowEmitResidualCongGateEmit
 
 /-! # TcpLayerTopTimersRowEmitResidual: RowMatchesInc after the emit from the minimal residual -/
 
@@ -854,6 +856,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       s'.built.plan.seq.val < row.incarnation.send.una.val → tx.seg.header.flags.urg = false)
     (hiss_guard : TcpLayerTopRowReads.IssGuard row)
     (hfin_past : TcpLayerTopRowReads.FinPastIss row)
+    (hgateRow : TcpLayerTopRowRecovery.FastGate row inc)
     (harm : row.send.una.val < row.send.max.val →
       row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
     (htr_res : EmitTouchedResidual (bufLaw laws) (runsLaw laws)
@@ -1294,7 +1297,17 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     change row'.incarnation.ack_owed = true at hao
     rw [hf] at hao
     cases hao
-  case cong_sync => exact htr_res.cong_sync
+  case cong_sync =>
+    have hseglen : s'.built.plan.seq.val + tx.seg.segLen = end1.val := by
+      have hend := hcur.end_val
+      rw [segLen_eq_end hcur hdlen hsyn_bit hfin_bit]
+      split_ifs at hend <;> omega
+    exact cong_sync_after_emit_wired hft hrm0 hcore hcur hpost.congestion_eq _hsent
+      (hRows.cold_mask_sound at_ row hslot) f_iss_una f_una_nxt f_nxt_max (span_of_room f_max_span)
+      hend_span ready.plan_facts.seq_le_max hseq_ge hseq hseglen hno_rst hxt hdlen hsyn_bit hfin_bit
+      hspan htr0.1 htr0.2.2.2.2.1
+      (TcpLayerTopTimersRowEmitResidual.hgate_at_emit hRows hslot ready hrm0 hfin_past hgateRow
+        hseq hdlen hsyn_bit hfin_bit)
   case cubic_sync =>
     intro _ notTimeWait active
     rw [hcore.cubic_eq] at active

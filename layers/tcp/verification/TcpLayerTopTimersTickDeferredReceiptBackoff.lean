@@ -276,8 +276,18 @@ theorem deferred_backoff_branch
         rw [hm, rf.last_keep_alive]
         have hk := TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hready.idle
         exact hk
+      have hmz : (row.send_cold.limited_credit ≠ 0#u8 →
+          (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
+          marked.send_cold.limited_credit = 0#u8 := by
+        intro hl
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_credit_zero ready (fun c => by
+          rw [hready.limited_bit, hrI]
+          exact hl (by rw [rr.send_cold] at c; exact c))
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hz
       rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hafter] <;>
         exact {
+          marked_credit_zero := hmz,
           state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
           opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
           user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,

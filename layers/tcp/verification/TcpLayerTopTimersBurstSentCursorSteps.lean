@@ -304,13 +304,14 @@ private theorem rowSendProgress_lt_of_same_next {B E : Type} (c self6 : conn.Con
 
 def SendResendFrame {B E : Type} (before after : conn.Conn B E) (plan : output.Plan) : Prop :=
   (after.incarnation.resend = before.incarnation.resend ∧ after.incarnation.send_cold.rxt = before.incarnation.send_cold.rxt ∧
-    before.incarnation.ack_owed = true ∧ plan.flags = arrive.ACK) ∨
+    before.incarnation.ack_owed = true ∧ plan.flags = arrive.ACK ∧ plan.text = 0#u64) ∨
   ((before.incarnation.resend = .No → after.incarnation.resend = .No) ∧
     (before.incarnation.resend = .First → after.incarnation.resend = .No) ∧
     (before.incarnation.resend = .Lost → after.incarnation.resend = .No ∨
       (after.incarnation.resend = .Lost ∧ plan.text ≠ 0#u64 ∧
         (before.incarnation.send_cold.rxt.val < plan.seq.val + plan.text.val →
-          after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val))))
+          after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val) ∧
+        before.incarnation.send_cold.ep_seg_sent.val + 1 < before.incarnation.send_cold.ep_seg_budget.val)))
 
 theorem sent_final_progress {B E : Type}
     (now : U64) (c self6 c1 : conn.Conn B E) (built : output.Built)
@@ -418,7 +419,7 @@ theorem sent_final_progress {B E : Type}
     split
     · exact le_rfl
     · exact Nat.le_max_right _ _
-  rcases resendFrame with ⟨kept, cursor, owed, ack⟩ | ⟨hres_no, hres_first, hres_lost⟩
+  rcases resendFrame with ⟨kept, cursor, owed, ack, -⟩ | ⟨hres_no, hres_first, hres_lost⟩
   · have keptRank : resendRank self6 = resendRank c := by
       unfold resendRank
       rw [kept, cursor]
@@ -441,7 +442,7 @@ theorem sent_final_progress {B E : Type}
   · have hrr : resendRank self6 < resendRank c := by unfold resendRank; rw [hres_first hfirst, hfirst]; simp
     exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_lt hrr) hkao6_le hao6_le (Or.inl hrr)
   · have hrr : resendRank self6 < resendRank c := by
-      rcases hres_lost hlost with hno | ⟨hlo, _, hrxt_eq⟩
+      rcases hres_lost hlost with hno | ⟨hlo, _, hrxt_eq, _⟩
       · unfold resendRank; rw [hno, hlost]; simp
       · unfold resendRank; rw [hlo, hlost, hrxt_eq hrxt_lt]; dsimp only; omega
     exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_lt hrr) hkao6_le hao6_le (Or.inl hrr)
@@ -879,8 +880,27 @@ private theorem resent_frame {B E : Type}
       · obtain rfl := ok_inj run
         refine ⟨rfl, Or.inr ?_⟩
         simp [resend]
-      · obtain rfl := ok_inj run
-        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨rfl, text, fun _ => endValue⟩⟩⟩
+      · rename_i keepCond
+        have budget : row.incarnation.send_cold.ep_seg_sent.val + 1 <
+            row.incarnation.send_cold.ep_seg_budget.val := by
+          have hlt : (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64).val <
+              row.incarnation.send_cold.ep_seg_budget.val := by
+            simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at keepCond
+            have := keepCond.2
+            simp only [ge_iff_le, UScalar.le_equiv, not_le] at this
+            exact this
+          have hmax : UScalar.max .U64 = 18446744073709551615 := by
+            rw [UScalar.max_def]; simp [UScalarTy.numBits]
+          rw [core.num.U64.saturating_add_val_eq, hmax] at hlt
+          have hb : row.incarnation.send_cold.ep_seg_budget.val ≤ 18446744073709551615 := by
+            scalar_tac
+          change min 18446744073709551615 (row.incarnation.send_cold.ep_seg_sent.val + (1#u64).val) <
+            row.incarnation.send_cold.ep_seg_budget.val at hlt
+          have h1 : (1#u64).val = 1 := rfl
+          rw [h1] at hlt
+          omega
+        obtain rfl := ok_inj run
+        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨rfl, text, fun _ => endValue, budget⟩⟩⟩
         · intro impossible
           rw [resend] at impossible
           cases impossible
@@ -964,7 +984,8 @@ def ResentCongKeep {B E : Type} (c c' : conn.Conn B E) : Prop :=
   c'.incarnation.send_cold.ep_seg_sent = c.incarnation.send_cold.ep_seg_sent ∧
   c'.incarnation.send_cold.ep_last_seq = c.incarnation.send_cold.ep_last_seq ∧
   c'.incarnation.send_cold.ep_last_at = c.incarnation.send_cold.ep_last_at ∧
-  c'.incarnation.congestion = c.incarnation.congestion
+  c'.incarnation.congestion = c.incarnation.congestion ∧
+  c'.incarnation.send_cold.ep_partial = c.incarnation.send_cold.ep_partial
 
 private theorem resent_cong_keep {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -974,7 +995,7 @@ private theorem resent_cong_keep {B E : Type}
     ResentCongKeep c c' := by
   unfold output.Conn.resent at h
   split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     have hrep : { c.incarnation.congestion with repair := r } = c.incarnation.congestion := by
@@ -983,10 +1004,10 @@ private theorem resent_cong_keep {B E : Type}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
-    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep⟩
+    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep⟩)
+      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep, rfl⟩)
 
 /-- The first send step keeps the recovery bookkeeping (`ResentCongKeep`). -/
 theorem sent_resent_cong {B E : Type}
@@ -1012,7 +1033,7 @@ theorem sent_resent_cong {B E : Type}
   | true =>
     simp only [↓reduceIte] at hs1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hs1
     obtain ⟨self2, selected, hs1⟩ := bind_ok_inv hs1
@@ -1025,7 +1046,7 @@ theorem sent_resent_cong {B E : Type}
       cases kept
       · exact resent_cong_keep iR iM eR eM _ _ _ _ _ result
       · obtain rfl := ok_inj result
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The first send step either holds a resend for an owed ACK or updates the resend cursor. -/
 theorem sent_resent_facts {B E : Type}
@@ -1079,17 +1100,25 @@ theorem sent_resent_facts {B E : Type}
     have same : { c with incarnation.resend := r0 } = c := by rw [hr0_eq]
     rw [same] at selected
     have branch :
-        (self2 = c ∧ c.incarnation.ack_owed = true ∧ built.plan.flags = arrive.ACK) ∨
+        (self2 = c ∧ c.incarnation.ack_owed = true ∧ built.plan.flags = arrive.ACK ∧
+          built.plan.text = 0#u64) ∨
         output.Conn.resent iR iM eR eM c built.plan.seq built.plan.text c.incarnation.send.max = ok self2 := by
       split at selected
       · exact Or.inr selected
-      · obtain ⟨kept, guard, result⟩ := bind_ok_inv selected
+      · rename_i notText
+        obtain ⟨kept, guard, result⟩ := bind_ok_inv selected
         cases kept
         · exact Or.inr result
         · obtain rfl := ok_inj result
-          exact Or.inl ⟨rfl, resend_waits_ack iR iM eR eM c built.plan guard⟩
-    rcases branch with ⟨rfl, owed, ack⟩ | resent
-    · exact ⟨rfl, rfl, id, Or.inl ⟨rfl, rfl, owed, ack⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          have t0 : built.plan.text = 0#u64 := by
+            by_contra hne
+            apply notText
+            have : built.plan.text.val ≠ 0 := fun h => hne (UScalar.eq_of_val_eq h)
+            scalar_tac
+          exact Or.inl ⟨rfl, (resend_waits_ack iR iM eR eM c built.plan guard).1,
+            (resend_waits_ack iR iM eR eM c built.plan guard).2, t0⟩
+    rcases branch with ⟨rfl, owed, ack, t0⟩ | resent
+    · exact ⟨rfl, rfl, id, Or.inl ⟨rfl, rfl, owed, ack, t0⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨shape, frame⟩ := resent_frame iR iM eR eM c self2 built.plan pending resent
       exact ⟨rfl, shape, fun no => (pending no).elim, frame,
         resent_cursor_fields iR iM eR eM _ _ _ _ _ resent⟩

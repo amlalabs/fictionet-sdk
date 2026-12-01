@@ -601,6 +601,15 @@ theorem clear_deferred_iw_bits (cm : U8) :
   · rw [show (243 : Nat) &&& 1 = 1 by decide]
   · rw [show (243 : Nat) &&& 2 = 2 by decide]
 
+/-- Clearing `COLD_DEFERRED` and `COLD_IW` keeps `COLD_LIMITED`. -/
+theorem clear_deferred_iw_limited (cm : U8) :
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_LIMITED.val) =
+      (cm.val &&& conn.COLD_LIMITED.val) := by
+  have hn : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val = 243 := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+  have hl : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+  rw [UScalar.val_and, hn, hl, Nat.and_assoc, show (243 : Nat) &&& 16 = 16 by decide]
+
 /-- Clearing `COLD_DEFERRED` and `COLD_IW` twice is clearing them once. -/
 theorem clear_deferred_iw_idem (cm : U8) :
     ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) =

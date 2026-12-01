@@ -1765,7 +1765,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     exact TcpLayerTopRowsInvPlusClose.recordsInv_tw_stay hold hcnt_f hget_fne hslot hget_fi hcs_eq
       hcs'_nm hcs'_ne htw hstay
       (TcpLayerTopRowsInvPlusClose.established_of_timeWait_row hR hRows hNb hact htw)
-      huna_max hsnd_una hsnd_nxt
+      huna_max hiss_lt hsnd_una hsnd_nxt
       ((sndState_snoc_tw (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i).2.1.trans hsnd_una)
       hnow_le (Nat.le_of_eq (by rw [hstay.last_send]))
       (fun hm => by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled]; exact hm) hchal

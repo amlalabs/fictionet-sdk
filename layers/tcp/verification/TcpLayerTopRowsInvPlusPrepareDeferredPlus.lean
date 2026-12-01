@@ -153,6 +153,14 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       · exact Or.inl hsame
       · exact Or.inr ⟨dl, wk, _, hshape, rfl⟩
     let marked := deferRow armed
+    have m_lim0 : (marked.cold_mask.val &&& conn.COLD_LIMITED.val) =
+        (armed.cold_mask.val &&& conn.COLD_LIMITED.val) :=
+      TcpLayerTopTimersChosen.deferRow_lim armed
+    have m_lim : (marked.cold_mask.val &&& conn.COLD_LIMITED.val) =
+        (row.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+      rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩
+      · exact m_lim0
+      · rw [m_lim0, ha]
     have hmarked_state : marked.state = row.state := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have hmarked_send : marked.send = row.send := by
@@ -456,6 +464,13 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             rw [hdv, htick]
             omega)
         (congrArg (·.timer_resent_end) m_sc)
+        (fun o => TcpLayerTopRowRecovery.FastGate.snoc_same o (fun hf => hmarked_state ▸ hf)
+          (by rw [hmarked_state]) (by rw [hmarked_send]) (by rw [hmarked_send]) (by rw [m_cong])
+          (by rw [m_cong]) (by rw [m_cong]) (by rw [m_ag]) m_res (by rw [m_sc]) (by rw [m_sc])
+          (by rw [m_sc]) (by rw [m_sc]) rfl htr'
+          (TcpLayerTopRowRecovery.lossEpisode_snoc_lowerDeferred _ _ _ _ _)
+          (fun _ _ h => by cases h) (fun he => by rw [hproto'] at he; exact he)
+          (fun h h0 => h (m_lim.symm.trans h0)))
     have hRd_after : RowReads marked inc2 := by
       refine TcpLayerTopRowReads.RowReads.frame hRec0.2.1
         ([.retransState, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
@@ -596,7 +611,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       refine recordsInv_step hRec hcnt'' hother'' (fun _ _ => rfl) hslot hat_s'' ?_
       intro hold_lr
       exact hold_lr.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr0 =>
-        rowRecords_of_same_fields hr0 rfl (Nat.le_refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        rowRecords_of_same_fields
+          (hlim := fun h h0 => h ((TcpLayerTopTimersChosen.deferRow_lim _).symm.trans h0))
+          hr0 rfl (Nat.le_refl _) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
           rfl rfl rfl rfl rfl rfl rfl
           (fun hss => (hr0.2.1.syn_sent hss).ack_far)
           (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
