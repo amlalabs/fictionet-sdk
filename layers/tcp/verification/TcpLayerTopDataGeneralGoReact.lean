@@ -1418,7 +1418,7 @@ theorem same_ack_karn_active_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
         DuplicateFirstGuard c sg.window))
     : c'.karn.active = c.karn.active := by
   obtain ⟨hk', -, -⟩ := same_ack_tail_karn lwB lwE env hm hwf hruns hroom hle hedge hseg hrst
-    hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+    hsyn hack hgo hrun hest hkf1 hrfin hgeometry (Or.inl hfin) hverd hbytes
   obtain ⟨ack, before, same, hbu, hbm, hbi, hbk, -, -, -, hiff, hout⟩ :=
     same_ack_decision lwB lwE env hest hkf1 hgo hseg hnoadv
   have hnot : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
