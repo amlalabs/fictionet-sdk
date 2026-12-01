@@ -133,8 +133,12 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     rw [heo_eq, hdef_eq]; rfl
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- 1. `RowRecovery after inc'`
-    refine
-      { newreno_sync := fun hf hsyn => by
+    refine TcpLayerTopRowRecovery.rowRecovery_frame hrec0
+      [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit] (by rr_parts_by [ha_shape])
+      [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_nosent hag' [e] hent' (by simp [e])) ?_
+    rr_fields
+    case newreno_sync =>
+      exact fun hf hsyn => by
           rw [ha_shape] at hf hsyn ⊢
           have hnr_eq : newRenoRecoveryEnd inc.agreed (entries inc'.log) =
               newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -142,7 +146,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
           rw [hag', hnr_eq]
           exact hrec0.newreno_sync hf hsyn
-        limited_sync := fun hf hest hep hdup => by
+    case limited_sync =>
+      exact fun hf hest hep hdup => by
           rw [ha_shape] at hf ⊢
           rw [hag', hest_eq] at hest
           have hle_eq : lossEpisode inc.agreed (entries inc'.log) = lossEpisode inc.agreed (entries inc.log) := by
@@ -158,7 +163,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           rw [hag', hda_eq] at hdup
           rw [hag', hls_eq]
           exact hrec0.limited_sync hf hest hep hdup
-        retrans_origin_sync := fun hf hflight => by
+    case retrans_origin_sync =>
+      exact fun hf hflight => by
           rw [ha_shape] at hf hflight ⊢
           obtain ⟨hpos, hsince, hcnt⟩ := hrec0.retrans_origin_sync hf hflight
           have hq_after : sndState inc.agreed (proj (entries inc.log ++ [e])) =
@@ -213,7 +219,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
               (fun _ => nofun) (fun _ _ => nofun), ← hent', herp_eq, hpos]; simp
           rw [hag', herp_eq, hss_eq, hrt_eq]
           exact ⟨hpos, hsince, hcnt⟩
-        rto_sync := fun hf hsyn rp hrp => by
+    case rto_sync =>
+      exact fun hf hsyn rp hrp => by
           rw [ha_shape] at hf hsyn ⊢
           have hrp_eq : rtoRecoveryPoint inc.agreed (entries inc'.log) =
               rtoRecoveryPoint inc.agreed (entries inc.log) := by
@@ -221,7 +228,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
           rw [hag', hrp_eq] at hrp
           exact hrec0.rto_sync hf hsyn rp hrp
-        handoff_sync := fun hf hidle => by
+    case handoff_sync =>
+      exact fun hf hidle => by
           rw [ha_shape] at hf hidle ⊢
           obtain ⟨hdef_h, hnone_h⟩ := hrec0.handoff_sync hf hidle
           rw [hag', hdef_eq, herp_eq]
@@ -233,14 +241,17 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
               (fun _ => nofun) (fun _ _ => nofun), ← hent', herp_eq, hpos]; simp
           rw [hrt_eq]
           exact ⟨o, ho, hseq, htime, hpos, hcnt⟩
-        syn_resent_timeout := fun hst hsyns => by
+    case syn_resent_timeout =>
+      exact fun hst hsyns => by
           rw [ha_shape] at hst ⊢
           rw [hos_eq] at hsyns
           exact hrec0.syn_resent_timeout hst hsyns
-        karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
+    case karn_unsampled =>
+      exact TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
-        rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same hrec0.rto_est_sync
+    case rto_est_sync =>
+      exact TcpLayerTopRowRecovery.rtoEst_of_same hrec0.rto_est_sync
           (by rw [ha_shape]; exact id) (by rw [ha_shape])
           (by
             have hrto_eq : rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc'.log) =
@@ -257,10 +268,12 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
               rw [hest_after, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
               simp only [Bool.false_eq_true, ↓reduceIte]
             rw [hag', hrto_eq])
-        last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_same hrec0.last_send_sync
+    case last_send_sync =>
+      exact TcpLayerTopRowRecovery.lastSendLe_of_same hrec0.last_send_sync
           (by rw [ha_shape]; exact id) (by rw [ha_shape])
           (by unfold TcpLayerTopRowRecovery.lastTextSendAt; change ((txs inc'.proto).filter _).getLast?.map _ = _; rw [htxs_eq]; rfl)
-        deferred_origin := fun f => by
+    case deferred_origin =>
+      exact fun f => by
           have hd2 : deferredRtoOrigin inc.agreed (entries inc.log ++ [e]) =
               deferredRtoOrigin inc.agreed (entries inc.log) := by
             rw [← hent']; exact hdef_eq
@@ -285,12 +298,30 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           · rw [hd2] at ho
             rw [hs2]
             exact o0.syn_prefix_sync _ (List.prefix_refl _) o ho
-        una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_same hrec0.una_since_far
+    case una_since_far =>
+      exact TcpLayerTopRowRecovery.UnaSinceFar.of_same hrec0.una_since_far
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
+    case flight_cover =>
+      exact TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨[e], hent'⟩
-        fast_gate := hrec0.fast_gate.snoc_same (e := e) (by rw [ha_shape]; exact id) (by rw [ha_shape])
+    case resent_sync =>
+      exact hrec0.resent_sync.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (fun y => by
+            rw [hag', hent']
+            dsimp only [e]
+            exact TcpLayerTopRowRecovery.timerResentPosition_snoc_other _ _ _ _
+              (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+              (fun _ _ h => by cases h))
+          (fun _ => by rw [hag', hsnd_eq])
+    case dup_idle =>
+      exact TcpLayerTopRowRecovery.DupIdle.of_same hrec0.dup_idle
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (Or.inl (by
+            rw [hag', hent']; unfold dupAcks
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]))
+    case fast_gate =>
+      exact hrec0.fast_gate.snoc_same (e := e) (by rw [ha_shape]; exact id) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (by
@@ -301,23 +332,12 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             cases h) (fun he => by
             change established inc'.agreed inc'.proto = true at he
             rw [hag', hest_eq] at he; exact he) (by rw [ha_shape]; exact id)
-        go_back := TcpLayerTopRowRecovery.GoBackCover.of_same hrec0.go_back
+    case go_back =>
+      exact TcpLayerTopRowRecovery.GoBackCover.of_same hrec0.go_back
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e])
-        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_same hrec0.go_back_pending
+    case go_back_pending =>
+      exact TcpLayerTopRowRecovery.GoBackPending.of_same hrec0.go_back_pending
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e]) hos_eq
-        dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same hrec0.dup_idle
-          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (Or.inl (by
-            rw [hag', hent']; unfold dupAcks
-            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]))
-        resent_sync := hrec0.resent_sync.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-          (fun y => by
-            rw [hag', hent']
-            dsimp only [e]
-            exact TcpLayerTopRowRecovery.timerResentPosition_snoc_other _ _ _ _
-              (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-              (fun _ _ h => by cases h))
-          (fun _ => by rw [hag', hsnd_eq]) }
   · -- 2. `RowReads after inc'`
     refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.agreed, .congestion] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [ha_shape, TcpLayerUser.connSynTimestampOffer])

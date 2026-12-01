@@ -170,8 +170,8 @@ theorem ce_and_ecnOn_eq {B E : Type} (c : conn.Conn B E) {ce arvCe : Bool}
 theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now' : U64} (h : RowRecovery row inc) :
     RowRecovery { row with now := now' } inc :=
-  TcpLayerTopRowRecovery.rowRecovery_frame_row h []
-    (fun p _ => by cases p <;> first | rfl | exact ⟨rfl, rfl⟩) (fun _ hf => by simp at hf)
+  TcpLayerTopRowRecovery.rowRecovery_frame h [] (by rr_parts_by []) TcpLayerTopRowRecovery.RFld.all
+    (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f) (by rr_fields)
 
 /-- Moving a row's clock forward preserves `RowPathCong` against the same incarnation. -/
 theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}

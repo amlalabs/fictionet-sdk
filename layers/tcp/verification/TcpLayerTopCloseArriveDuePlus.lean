@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryRto
 import TcpLayerTopCloseArriveClosingDue
 import TcpLayerTopCloseArriveClosingDueClose
 import TcpLayerTopCloseArriveClosingDueSurvive
@@ -454,8 +455,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
   have hece : row1.ecn.ece_owed = row.ecn.ece_owed := by
     rw [hrow1, hr2]; exact congrArg (·.ece_owed) f12
   have hRec1 : RowRecovery row1 afterInc := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by rw [hsend, huna])),
+    refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend, huna]))
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       old.1.resent_sync.timer_idle (fun f => hstate ▸ f) (congrArg (·.iss) hsend)
         (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsc]) (by rw [hcong])
         (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h),
@@ -472,10 +473,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (by
           rw [hcong]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hco.four
-            hsynSent (congrArg UScalar.val huna)),
-      TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend, huna])),
-      TcpLayerTopRowRecovery.GoBackPending.of_send_timer (es := []) (t := now.val) old.1.go_back_pending
-        (fun f => hstate ▸ f) hsend hagreed (by rw [hentries]; simp) (by simp)⟩
+            hsynSent (congrArg UScalar.val huna))⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
@@ -485,9 +483,6 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     · intro _ _ _ _
       rw [hagreed, hentries, TcpLayerTopRowRecovery.limitedSent_snoc_timer]
       exact Nat.zero_le _
-    · intro _ hflt
-      rw [hsend, huna] at hflt
-      exact absurd hflt (Nat.lt_irrefl _)
     · intro hf hsyn rp hrp
       rw [hagreed, hentries, TcpLayerTopRowRecovery.rtoRecoveryPoint_snoc_timer, heo] at hrp
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hrp
@@ -667,9 +662,10 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
 /-- **`RowRecovery` across an RTO backoff on any non-`SYN-SENT` row** (covers both
 open-window timeout where `recovery = .Timeout` and zero-window-probe timeout where
 `recovery = .None`; the timer-resent record is the caller's, `resentSync_backoff`). -/
-theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
-    {inc inc' : Inc Msg} {t : Nat} {es : List (Entry Msg)}
+theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row0 row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {t : Nat} {now : U64} {es : List (Entry Msg)}
     (h : RowRecovery row inc)
+    (fields : TcpLayerTopTimersTickRtoShape.BackoffHostFields row0 row' now)
     (hne_ss : row'.state ≠ .SynSent)
     (four' : HasFourTuple row'.state → HasFourTuple row.state)
     (hout : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val))
@@ -698,10 +694,10 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
     (resent : TcpLayerTopRowRecovery.ResentSync row inc →
       TcpLayerTopRowRecovery.ResentSync row' inc')
     (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
-    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by exact sorry)
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc' := by exact sorry) :
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
     RowRecovery row' inc' :=
-  h.backoff four' hout hnxt iss una smax flightLe recover since count
+  h.of_rto fields four' hout hnxt iss una smax flightLe recover since count
     agreed log quiet flight rewind (fun hss => absurd hss hne_ss)
     rtoEst lastSend origin sinceFar flightCover resent fastGate iwCount ltCredit
 
@@ -858,7 +854,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
     have hlastText : TcpLayerTopRowRecovery.lastTextSendAt (entries afterInc.log) =
         TcpLayerTopRowRecovery.lastTextSendAt (entries inc.log) :=
       lastTextSendAt_of_txs_eq (by change txs afterInc.proto = txs inc.proto; rw [hlogEq, txs_cw])
-    exact rowRecovery_backoff_not_synSent old.1 (by rw [hstate]; exact hco.ne_synSent)
+    exact rowRecovery_backoff_not_synSent old.1 fields (by rw [hstate]; exact hco.ne_synSent)
       (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (by rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui])

@@ -45,13 +45,15 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     LastRecords lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
   ⟨fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
-    ⟨TcpLayerTopRowRecovery.rowRecovery_frame_row h1 [.limitedBit, .iwBit]
-        (fun p hp => by cases p <;> first | rfl | exact ⟨rfl, rfl⟩ | simp at hp)
-        (fun f hf => by
-          cases f <;> simp [TcpLayerTopRowRecovery.RFld.reads] at hf
-          · exact h1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    ⟨TcpLayerTopRowRecovery.rowRecovery_frame h1 [.limitedBit, .iwBit] (by rr_parts_by [])
+        TcpLayerTopRowRecovery.RFld.all
+        (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f) (by
+          rr_fields
+          case fast_gate =>
+            exact h1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
               (fun _ _ he => ⟨he, id⟩) limited
-          · exact h1.iw_count.of_same id rfl rfl rfl rfl rfl iw rfl rfl rfl rfl
+          case iw_count =>
+            exact h1.iw_count.of_same id rfl rfl rfl rfl rfl iw rfl rfl rfl rfl
               (TcpLayerTopRowIwCount.IwLogKept.rfl inc)),
       -- `owes`, the cold mask and the reports are read by no row read.
       TcpLayerTopRowReads.RowReads.frame h2 [] (by parts_same) [] (by xparts_same)

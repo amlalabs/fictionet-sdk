@@ -281,7 +281,8 @@ theorem crossing_native {B E : Type}
       after.timers.wake.val = min after.timers.retransmit.val
         (min after.timers.ack.val
           (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val))) ∧
-      after.keep_alive_owed = .No ∧ after.keep_alive_from = clock ∧ after.last_heard = clock) := by
+      after.keep_alive_owed = .No ∧ after.keep_alive_from = clock ∧ after.last_heard = clock) ∧
+    after.send_cold.rxt = row.send_cold.rxt := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, hheard, hagree, hrun, hsound⟩ :=
     crossing_spec_sound bR bM eR eM { row with now := clock } mss ws sack_perm seg bytes shift v
       noAck noRst synSet room positive hshift
@@ -337,7 +338,8 @@ theorem crossing_native {B E : Type}
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
       fun _ => ⟨by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
-        by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩, fun h => ?_⟩
+        by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩, fun h => ?_,
+      by subst hafter; rfl⟩
     have h' : row.incarnation.idle = .On := h
     rw [hid] at h'
     cases h'
@@ -383,7 +385,7 @@ theorem crossing_native {B E : Type}
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
       fun h => ?_, fun _ => ⟨by subst hafter; exact hka, hutD, hidle, hwake,
-        by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩⟩
+        by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩, by subst hafter; rfl⟩
     have h' : row.incarnation.idle = .Off := h
     rw [hid] at h'
     cases h'
@@ -458,7 +460,7 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have he := (Prod.mk.inj (TcpLayerArrive.ok_inj harr')).2
   subst after'
   obtain ⟨n_sound, n_sacked, n_sbuf, n_settings, n_ch, n_rtt, n_cfg, n_retrans, n_os, n_tso,
-    n_txb, n_txm, n_reopen, n_twf, n_idle, n_isn, n_rsh, n_scal, n_mss, n_rec, n_off, n_on⟩ :=
+    n_txb, n_txm, n_reopen, n_twf, n_idle, n_isn, n_rsh, n_scal, n_mss, n_rec, n_off, n_on, -⟩ :=
     crossing_native _ _ _ _ row clock mss ws sack seg bytes row.agreed.receive_shift v noAck noRst
       synSet room positive o_rs14 hst huna0 after harr
   have hA_st : after.state = .SynReceived := f_st
