@@ -337,8 +337,8 @@ theorem rfc3042_2_states :
     sackAgreed (proj ((ltLog peerSack dupPlain).take 7)) = true ∧
     sackAgreed (proj ((ltLog peerPlain dupPlain).take 7)) = false ∧
     dupAcks ltAgreed ((ltLog peerSack dupPlain).take 7) = 1 ∧
-    newSackInfo ltAgreed (proj ((ltLog peerSack dupPlain).take 7)) = false ∧
-    newSackInfo ltAgreed (proj ((ltLog peerSack dupSack).take 7)) = true := by
+    newSackInfo ltAgreed ((ltLog peerSack dupPlain).take 7) = false ∧
+    newSackInfo ltAgreed ((ltLog peerSack dupSack).take 7) = true := by
   decide +kernel
 
 set_option synthInstance.maxSize 512 in

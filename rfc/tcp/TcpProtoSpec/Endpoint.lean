@@ -4321,18 +4321,25 @@ def synLost (p : List Event) : Bool :=
       included in this calculation.
 -/
 
+/-- A log position whose entry is a duplicate ACK (`isDuplicateAck`). -/
+def dupAckEntry (a : Agreed) (q : List (Entry Message) × Entry Message) : Bool :=
+  match q.2 with
+  | .received x _ => isDuplicateAck a (proj q.1) x
+  | _ => false
+
 /-- The last duplicate ACK received carried SACK information not reported
 before (RFC 5681 §3.2 step 1; RFC 6675 §2: under SACK a duplicate ACK
-without new SACK information does not count). Arrivals that are not
-duplicate ACKs leave the verdict as it was. -/
-def newSackInfo (a : Agreed) (p : List Event) : Bool :=
-  match ((withPrefix p).filter fun q => match q.2 with
-      | .received x => isDuplicateAck a q.1 x
-      | _ => false).getLast? with
-  | some (q, .received r) =>
-    let earlier := (rxs q).flatMap fun z => z.seg.sackValues.flatten
+without new SACK information does not count): a block not within one of the
+valid blocks held since the last retransmission timeout and not yet covered
+by the cumulative ACK (`sackedBlocksSinceRto` before it; RFC 2018 §5.1 and
+RFC 6675 §5.1: after a timeout the sender ignores prior SACK information).
+Arrivals that are not duplicate ACKs leave the verdict as it was. -/
+def newSackInfo (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  match ((prefixes tr).filter (dupAckEntry a)).getLast? with
+  | some (q, .received r _) =>
+    let held := sackedBlocksSinceRto a q
     r.seg.sackValues.flatten.any fun b =>
-      !earlier.any fun e => SackBlock.within b e
+      !held.any fun e => SackBlock.within b e
   | _ => false
 
 /-- The duplicate ACKs authorize a Limited Transmit send only before
@@ -4341,7 +4348,7 @@ recovery, and only with new information on a connection using SACK
 def limitedTransmitAllowed (a : Agreed) (tr : List (Entry Message)) : Bool :=
   let p := proj tr
   decide (1 ≤ dupAcks a tr ∧ dupAcks a tr ≤ 2) && !inRecovery a tr &&
-    (!sackAgreed p || newSackInfo a p)
+    (!sackAgreed p || newSackInfo a tr)
 
 /-- A Limited Transmit send (RFC 3042 §2): new data at SND.NXT while the
 duplicate ACKs allow it and the flight has reached cwnd. -/

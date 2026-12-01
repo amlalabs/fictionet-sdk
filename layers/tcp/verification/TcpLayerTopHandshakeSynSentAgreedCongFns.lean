@@ -134,13 +134,22 @@ theorem isDuplicateAck_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : 
     isDuplicateAck a p x = isDuplicateAck a' p x := by
   simp only [isDuplicateAck, sndState_agreed_noProc a a' p h]
 
-theorem newSackInfo_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    newSackInfo a p = newSackInfo a' p := by
-  unfold newSackInfo
-  congr 1
-  exact congrArg List.getLast? (List.filter_congr fun q hq => by
+theorem newSackInfo_eqA (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    newSackInfo a tr = newSackInfo a' tr := by
+  have hf : ∀ b : Agreed, (prefixes tr).filter (dupAckEntry b) = [] := by
+    intro b
+    rw [List.filter_eq_nil_iff]
+    intro q hq
     obtain ⟨q1, e⟩ := q
-    cases e <;> simp only [isDuplicateAck_eqA a a' (noProc_fst_of_mem_withPrefix h hq)])
+    cases e with
+    | received x m =>
+      obtain ⟨r, hr⟩ := prefixes_mem hq
+      have he : Entry.received x m ∈ tr := by rw [← hr]; simp
+      have hp : (x.d.action == .process) = false := beq_false_of_ne (notProc_of_mem h he)
+      simp [dupAckEntry, isDuplicateAck, hp]
+    | _ => simp [dupAckEntry]
+  unfold newSackInfo
+  rw [hf a, hf a']; rfl
 
 theorem acksNew_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
