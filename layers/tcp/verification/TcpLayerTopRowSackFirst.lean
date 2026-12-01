@@ -297,11 +297,14 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
     · rw [hag, hent, hS, hmss, hU]
       rcases hev with hd | hpa | he
       · refine Or.inl ?_
-        unfold dupAcks
-        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        dsimp only
-        rw [hacks, hdup]
-        simpa using hd
+        have hdu : dupAcks inc.agreed (entries inc.log ++ [.received x m]) =
+            dupAcks inc.agreed (entries inc.log) := by
+          unfold dupAcks
+          rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          dsimp only
+          rw [hacks, hdup]
+          simp
+        rw [hdu]; exact hd
       · exact Or.inr (Or.inl (partial_append (by rw [hp, hu]) hpa))
       · exact Or.inr (Or.inr he)
   · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
