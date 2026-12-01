@@ -22,7 +22,7 @@ abbrev SentTup (B E : Type) : Type :=
     U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending ×
     conn.Receiving × congestion.Congestion × fictionet_core.rtt.Tcp × fictionet_core.rtt.TcpConfig ×
     conn.Opened × conn.Isn × U8 × conn.Answered ×
-    U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
+    U64 × U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
     conn.SendCold × conn.RecvCold × conn.Cc × Bool × Option conn.RecoveryExit × conn.Settings ×
     Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
@@ -33,7 +33,7 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
     recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
-    lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
+    lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
     owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, _) =>
@@ -45,7 +45,8 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
         timers := { retransmit, persist, time_wait := timeWait, ack, idle := idleTimer, wake },
         send, recv, congestion, rtt, rtt_config := rttConfig, opened, isn,
         probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
-        last_heard := lastHeard, keep_alive_from := keepAliveFrom, outstanding_since := outstandingSince,
+        last_heard := lastHeard, keep_alive_from := keepAliveFrom, last_keep_alive := lastKeepAlive,
+        outstanding_since := outstandingSince,
         keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
         retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar },
       recovery_exit := recoveryExit, settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
@@ -159,6 +160,7 @@ def sentTupStep {B E : Type}
             self6.incarnation.isn, self6.incarnation.probes_unanswered,
             self6.incarnation.probe_answered, self6.incarnation.last_heard,
             self6.incarnation.keep_alive_from,
+            self6.incarnation.last_keep_alive,
             self6.incarnation.outstanding_since,
             self6.incarnation.keep_alive_at, self6.incarnation.user_timeout_at,
             self6.incarnation.soft_error, self6.incarnation.retrans,
@@ -189,6 +191,7 @@ def sentTupStep {B E : Type}
             self5.incarnation.probes_unanswered,
             self5.incarnation.probe_answered, self5.incarnation.last_heard,
             self5.incarnation.keep_alive_from,
+            self5.incarnation.last_keep_alive,
             self5.incarnation.outstanding_since,
             self5.incarnation.keep_alive_at, self5.incarnation.user_timeout_at,
             self5.incarnation.soft_error, self5.incarnation.retrans,
@@ -287,6 +290,7 @@ def sentTupStep {B E : Type}
         self5.incarnation.opened, self5.incarnation.isn,
         self5.incarnation.probes_unanswered, self5.incarnation.probe_answered,
         self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
+        self5.incarnation.last_keep_alive,
         self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
         self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
         self5.incarnation.retrans, self5.incarnation.karn,

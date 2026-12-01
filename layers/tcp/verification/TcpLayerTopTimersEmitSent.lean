@@ -146,6 +146,7 @@ theorem idle_sent_spec {B E : Type}
         incarnation.probes_unanswered := if isKa then core.num.U8.saturating_add row.incarnation.probes_unanswered 1#u8
           else row.incarnation.probes_unanswered,
         incarnation.keep_alive_from := if isKa then now else row.incarnation.keep_alive_from,
+        incarnation.last_keep_alive := if isKa then now else row.incarnation.last_keep_alive,
         incarnation.outstanding_since := if occupies && decide (row.incarnation.send.max = row.incarnation.send.una) then now
           else row.incarnation.outstanding_since } := by
   dsimp only

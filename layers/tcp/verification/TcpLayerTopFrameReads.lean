@@ -43,7 +43,8 @@ inductive Part where
   | nagle | ccAlgorithm | retransLimits | retransState | userTimeoutMs | keepAliveMs
   | reportsEnabled | tos | hopLimit
   | congestion | cubic | repair | timersAck | timersRetransmit
-  | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
+  | probesUnanswered | idle | lastHeard | keepAliveFrom | lastKeepAlive | keepAliveOwed | probeAnswered
+  | outstandingSince
   | rtt | karn | settingsRead | crossing
   deriving DecidableEq, Repr
 
@@ -120,6 +121,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .idle, r, r' => r'.idle = r.idle
   | .lastHeard, r, r' => r'.last_heard = r.last_heard
   | .keepAliveFrom, r, r' => r'.keep_alive_from = r.keep_alive_from
+  | .lastKeepAlive, r, r' => r'.last_keep_alive = r.last_keep_alive
   | .keepAliveOwed, r, r' => r'.keep_alive_owed = r.keep_alive_owed
   | .probeAnswered, r, r' => r'.probe_answered = r.probe_answered
   | .outstandingSince, r, r' => r'.outstanding_since = r.outstanding_since

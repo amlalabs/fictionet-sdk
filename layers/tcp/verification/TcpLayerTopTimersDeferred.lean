@@ -852,9 +852,12 @@ noncomputable def kaDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
   then seq.FAR.val
   else
     let by_idle := min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
-    if 0 < row.incarnation.probes_unanswered.val then
+    let by_probe := if 0 < row.incarnation.probes_unanswered.val then
       max by_idle (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
     else by_idle
+    if row.incarnation.last_keep_alive = seq.FAR then by_probe
+    else max by_probe
+      (min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
 
 open Classical in
 /-- Exact user-timeout deadline computed by `alive.Conn.user_timeout_deadline` (via `rto_ms`). -/
@@ -890,6 +893,9 @@ theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
     min_le_min grows (le_refl _)
   have wait : min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
       min (row.incarnation.keep_alive_from.val + min rtt.rto.val seq.FAR.val) seq.FAR.val :=
+    min_le_min (Nat.add_le_add_left rto _) (le_refl _)
+  have wait2 : min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
+      min (row.incarnation.last_keep_alive.val + min rtt.rto.val seq.FAR.val) seq.FAR.val :=
     min_le_min (Nat.add_le_add_left rto _) (le_refl _)
   constructor
   · unfold kaDeadline
@@ -982,7 +988,8 @@ theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     kaDeadline row = keepAliveDeadline row := by
   unfold kaDeadline keepAliveDeadline
   simp only [conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms,
-    conn.Conn.send, conn.Conn.keep_alive_from, conn.Conn.probes_unanswered, conn.Conn.rtt]
+    conn.Conn.send, conn.Conn.keep_alive_from, conn.Conn.probes_unanswered, conn.Conn.rtt,
+    conn.Conn.last_keep_alive]
   cases row.incarnation.state <;> cases row.incarnation.keep_alive_owed <;> simp
 
 theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)

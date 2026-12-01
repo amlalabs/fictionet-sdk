@@ -250,6 +250,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     (htx_base : row'.tx_base_sum = row.tx_base_sum)
     (htx_max : row'.tx_max_len = row.tx_max_len)
     (hka_from : row'.keep_alive_from = row.keep_alive_from)
+    (hlast_ka : row'.last_keep_alive = row.last_keep_alive)
     (hout_since : row'.outstanding_since = row.outstanding_since)
     (hlast_heard : row'.last_heard = row.last_heard)
     (hoffer_ts : row'.offer_timestamps = row.offer_timestamps)
@@ -984,7 +985,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         obtain ⟨hka_eq, hut_eq⟩ := h3 (hidle ▸ hon)
         refine ⟨?_, ?_⟩
         · unfold keepAliveDeadline at hka_eq ⊢
-          rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt]; exact hka_eq
+          rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt, hlast_ka]; exact hka_eq
         · unfold userTimeoutDeadline at hut_eq ⊢
           rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt]; exact hut_eq
       · exact hNB.idle_deadlines_exact i r0 hs
