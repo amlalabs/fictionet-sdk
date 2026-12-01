@@ -22,6 +22,7 @@ import TcpLayerTopRowSack
 import TcpLayerTopRowPath
 import TcpLayerTopRowReads
 import TcpLayerTopRowRecovery
+import TcpLayerTopRowRecoveryFrame
 import TcpLayerTopDataArriveDuePlusHelpers
 
 /-! # TcpLayerTopDataArriveDuePlus: open-data RowRecords across an ECN release -/
@@ -174,61 +175,90 @@ theorem rowRecords_open_ecn_release
     have hlast1 : row1.incarnation.last_send = row.incarnation.last_send := by
       rw [hrow1, hr2eq]; exact lastEq
     have hag1 : row1.agreed = row.agreed := by rw [hrow1, hr2eq]; exact agEq
-    have hrec1 : RowRecovery row1 inc' :=
-      { newreno_sync := fun _ hsyn => by
-          rw [hagreed, hentries, newRenoRecoveryEnd_snoc_timer]
-          have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo
-          rw [heo']; simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-          rw [huna1, hmax1, congrArg (·.recover) hcong1]
-          exact old.1.newreno_sync hft (by rw [← hiss1, ← hmax1]; exact hsyn)
-        limited_sync := fun _ _ _ _ => by
-          rw [hagreed, hentries, limitedSent_snoc_timer]; exact Nat.zero_le _
-        retrans_origin_sync := fun _ hfl => by
-          rw [huna1, hmax1, huna] at hfl; exact absurd hfl (Nat.lt_irrefl _)
-        rto_sync := fun _ hsyn rp hrp => by
-          rw [hagreed, hentries, rtoRecoveryPoint_snoc_timer] at hrp
-          have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo
-          rw [heo'] at hrp; simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hrp
-          rw [huna1, hmax1, congrArg (·.recover) hcong1]
-          exact old.1.rto_sync hft (by rw [← hiss1, ← hmax1]; exact hsyn) rp hrp
-        handoff_sync := fun _ _ => by
-          rw [congrArg (·.first_handoff) hret1, noHandoff]
-          refine ⟨(fun h => by cases h), (fun _ => ?_)⟩
-          rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]
-          exact (old.1.handoff_sync hft huna).2 noHandoff
-        syn_resent_timeout := fun hss => absurd hss hnotSs1
-        karn_unsampled := karnUnsampled_snoc old.1.karn_unsampled (fun _ => hft)
-          (congrArg (·.stamps) hag1) hkarn1 huna1 hmax1 hagreed hentries
-          (fun _ _ h => by cases h)
-        rto_est_sync := fun _ => by
-          rw [hagreed, hentries, rtoAfter_estimate_snoc_timer, hrtt1]
-          exact old.1.rto_est_sync hft
-        last_send_sync := lastSendLe_of_same old.1.last_send_sync (fun _ => hft) hlast1 (by
-          unfold lastTextSendAt
-          simp only [show proj (entries inc'.log) = inc.proto from hproto]
-          rfl)
-        deferred_origin := fun _ => DeferredOriginRowInv.of_none
-          (by rw [congrArg (·.first_handoff) hret1]; exact noHandoff)
-          (by rw [hrow1, hr2eq])
-          (by
-            rw [hagreed, hentries]
-            exact syn_prefix_sync_snoc_timer inc.agreed _ clk.val (old.1.deferred_origin hft).syn_prefix_sync)
-        una_since_far := UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq])
-        flight_cover := flightCover_of_same old.1.flight_cover (fun _ => hft) hsend1
-          (congrArg (·.largest_flight_segment) hsc1) hagreed ⟨_, hentries⟩
-        fast_gate := TcpLayerTopRowRecovery.FastGate.of_idle_row old.1.fast_gate (fun _ => hft)
-          (by rw [hst1]) (by rw [hsend1]) (by rw [hsend1]) (by rw [hcong1]) (by rw [hcong1])
-          (by rw [hcong1]) (by rw [hag1]) hres1 (by rw [hsc1]) (by rw [hsc1]) (by rw [hsc1])
-          (by rw [hsc1])
-          (TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
-            (by rw [huna])) (fun h h0 => h (hlimRow.symm.trans h0))
-        go_back := GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
-        go_back_pending := GoBackPending.of_same old.1.go_back_pending (fun _ => hft) hsend1 hagreed _
-          hentries (by simp) (by rw [show inc'.proto = inc.proto from hproto])
-        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
-        resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
-          (congrArg (·.timer_resent_end) hsc1) (congrArg (·.recovery) hcong1)
-          (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h) }
+    have hdro : deferredRtoOrigin inc.agreed (entries inc.log) = none :=
+      (old.1.handoff_sync hft huna).2 noHandoff
+    have hrec1 : RowRecovery row1 inc' := by
+      -- The release clears the retransmission timer and the ECN hold; every field is read
+      -- against the log with the timer entry appended.
+      refine rowRecovery_frame old.1 [.timerRetransmit, .timerHold] ?_ [] (fun _ h => nomatch h) ?_
+      · intro p hp
+        cases p <;> simp at hp <;>
+          simp [RPart.Same, hst1, hsend1, hcong1, hsc1, hret1, hkarn1, hrtt1, hlast1, hag1, hres1]
+        exact hlimRow
+      · have heo' : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := heo
+        intro f _
+        cases f
+        case newreno_sync =>
+          exact fun _ hsyn => by
+            rw [hagreed, hentries, newRenoRecoveryEnd_snoc_timer]
+            rw [heo']; simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdro]
+            rw [huna1, hmax1, congrArg (·.recover) hcong1, congrArg (·.recovery) hcong1]
+            exact old.1.newreno_sync hft (by rw [← hiss1, ← hmax1]; exact hsyn)
+        case limited_sync =>
+          exact fun _ _ _ _ => by
+            rw [hagreed, hentries, limitedSent_snoc_timer]; exact Nat.zero_le _
+        case retrans_origin_sync =>
+          exact fun _ hfl => by
+            rw [huna1, hmax1, huna] at hfl; exact absurd hfl (Nat.lt_irrefl _)
+        case rto_sync =>
+          exact fun _ hsyn rp hrp => by
+            rw [hagreed, hentries, rtoRecoveryPoint_snoc_timer] at hrp
+            rw [heo'] at hrp; simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hrp
+            rw [huna1, hmax1, congrArg (·.recover) hcong1]
+            exact old.1.rto_sync hft (by rw [← hiss1, ← hmax1]; exact hsyn) rp hrp
+        case handoff_sync =>
+          exact fun _ _ => by
+            rw [congrArg (·.first_handoff) hret1, noHandoff]
+            refine ⟨(fun h => by cases h), (fun _ => ?_)⟩
+            rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]
+            exact hdro
+        case syn_resent_timeout =>
+          exact fun hss => absurd hss hnotSs1
+        case karn_unsampled =>
+          exact karnUnsampled_snoc old.1.karn_unsampled (fun _ => hft)
+            (congrArg (·.stamps) hag1) hkarn1 huna1 hmax1 hagreed hentries
+            (fun _ _ h => by cases h)
+        case rto_est_sync =>
+          exact fun _ => by
+            rw [hagreed, hentries, rtoAfter_estimate_snoc_timer, hrtt1]
+            exact old.1.rto_est_sync hft
+        case last_send_sync =>
+          exact lastSendLe_of_same old.1.last_send_sync (fun _ => hft) hlast1 (by
+            unfold lastTextSendAt
+            simp only [show proj (entries inc'.log) = inc.proto from hproto]
+            rfl)
+        case deferred_origin =>
+          exact fun _ => DeferredOriginRowInv.of_none
+            (by rw [congrArg (·.first_handoff) hret1]; exact noHandoff)
+            (by rw [hrow1, hr2eq])
+            (by
+              rw [hagreed, hentries]
+              exact syn_prefix_sync_snoc_timer inc.agreed _ clk.val
+                (old.1.deferred_origin hft).syn_prefix_sync)
+        case una_since_far =>
+          exact UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq])
+        case flight_cover =>
+          exact flightCover_of_same old.1.flight_cover (fun _ => hft) hsend1
+            (congrArg (·.largest_flight_segment) hsc1) hagreed ⟨_, hentries⟩
+        case fast_gate =>
+          exact TcpLayerTopRowRecovery.FastGate.of_idle_row old.1.fast_gate (fun _ => hft)
+            (by rw [hst1]) (by rw [hsend1]) (by rw [hsend1]) (by rw [hcong1]) (by rw [hcong1])
+            (by rw [hcong1]) (by rw [hag1]) hres1 (by rw [hsc1]) (by rw [hsc1]) (by rw [hsc1])
+            (by rw [hsc1])
+            (TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
+              (by rw [huna])) (fun h h0 => h (hlimRow.symm.trans h0))
+        case go_back =>
+          exact GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
+        case go_back_pending =>
+          exact GoBackPending.of_same old.1.go_back_pending (fun _ => hft) hsend1 hagreed _
+            hentries (by simp) (by rw [show inc'.proto = inc.proto from hproto])
+        case dup_idle =>
+          exact TcpLayerTopRowRecovery.dupIdle_of_zero (by
+            rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
+        case resent_sync =>
+          exact old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
+            (congrArg (·.timer_resent_end) hsc1) (congrArg (·.recovery) hcong1)
+            (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h)
     have hece1 : row1.ecn.ece_owed = row.ecn.ece_owed := by
       rw [hrow1, hr2eq]; exact congrArg (·.ece_owed) ecnEq
     have hka1 : row1.keep_alive_ms = row.keep_alive_ms := by rw [hrow1, hr2eq]; exact kaEq
@@ -303,9 +333,10 @@ theorem rowRecords_open_ecn_release
       cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
       | none => have := hnr.2 he; omega
       | some e =>
-        have := (hnr.1 e he).2.2
         have hu := congrArg UScalar.val huna
-        omega
+        rcases (hnr.1 e he).2.2 with h | ⟨_, _, hnf⟩
+        · omega
+        · exact hnf fast
     have hpath1 : RowPathCong row1 inc' :=
       old.2.2.1.of_append (RowPathCong.same_state hst1)
         (by rw [hrow1, hr2eq]; exact enEq) (congrArg (·.path_mss) hsc1)
