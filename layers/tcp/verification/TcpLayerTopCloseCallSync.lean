@@ -857,6 +857,7 @@ theorem call_close_sync
           (by simp [Entry.setting, UserCall.isSetting])
         rw [hinc1_ent, e1, e2, e3, hr1_eq']
         exact ⟨o1, o2, o3⟩
+      probe_at_sync := sorry
       retrans_sync := fun _ hlt0 => by
         rw [hr1_eq'] at hlt0
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0

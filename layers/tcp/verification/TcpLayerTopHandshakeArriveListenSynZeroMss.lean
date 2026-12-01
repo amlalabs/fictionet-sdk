@@ -449,6 +449,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       settings_reads := by
         simp only [sameSettings]
         exact matched.settings_reads
+      probe_at_sync := sorry
       retrans_sync := ?_
       rto_sync := ?_
       retrans_timer_ge_lastSend := ?_

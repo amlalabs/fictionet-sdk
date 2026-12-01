@@ -288,6 +288,7 @@ theorem listenRow_match_of {Bf Rn : Type}
         exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
           limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
           interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
+      probe_at_sync := sorry
       retrans_sync := fun h => absurd h hnft
       rto_sync := fun h => absurd h hnft
       retrans_timer_ge_lastSend := fun h => absurd h hnft

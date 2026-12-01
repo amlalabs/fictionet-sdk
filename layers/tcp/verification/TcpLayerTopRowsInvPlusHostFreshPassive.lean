@@ -293,6 +293,7 @@ theorem step_fresh_open_passive_plus
         simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
           lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT,
           conn.DEFAULT_CHALLENGE_INTERVAL_MS]
+      probe_at_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       retrans_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       rto_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       retrans_timer_ge_lastSend := fun hft => by rw [hr'_st] at hft; exact False.elim hft

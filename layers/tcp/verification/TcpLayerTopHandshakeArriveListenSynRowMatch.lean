@@ -800,6 +800,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           (by simp [Entry.setting])
         rw [hlog', e1, e2, e3, keepSettings]
         exact hrm.settings_reads
+      probe_at_sync := sorry
       retrans_sync := fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
       rto_sync := fun _ => by
         dsimp only [inc']
