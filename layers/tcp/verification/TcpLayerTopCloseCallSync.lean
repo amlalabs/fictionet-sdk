@@ -857,7 +857,19 @@ theorem call_close_sync
           (by simp [Entry.setting, UserCall.isSetting])
         rw [hinc1_ent, e1, e2, e3, hr1_eq']
         exact ⟨o1, o2, o3⟩
-      probe_at_sync := sorry
+      probe_at_sync := by
+        rw [hinc1_proto, hr1_eq']
+        exact TcpLayerTopFrame.probeAt_same hm.probe_at_sync hft_r
+          (by rcases hsync_st with hst | hst | hst <;> simp [hst])
+          rfl rfl (Nat.le_refl _)
+          (by rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst])
+          (fun e => by
+            rcases hsync_st with hst | hst | hst <;>
+              simp [TcpLayerTopCloseSpec.finQueuedState, hst] at e ⊢)
+          (fun h => by
+            rw [TcpLayerTopInv.probeLatched_snoc_of _ _ _ (fun _ h0 => by cases h0)
+              (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0)]
+            exact h)
       retrans_sync := fun _ hlt0 => by
         rw [hr1_eq'] at hlt0
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0

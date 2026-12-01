@@ -800,7 +800,11 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           (by simp [Entry.setting])
         rw [hlog', e1, e2, e3, keepSettings]
         exact hrm.settings_reads
-      probe_at_sync := sorry
+      probe_at_sync := TcpLayerTopFrame.probeAt_far (by
+        rw [accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'
+          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+          sg ends eff hlis hacc]
+        exact TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)
       retrans_sync := fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
       rto_sync := fun _ => by
         dsimp only [inc']

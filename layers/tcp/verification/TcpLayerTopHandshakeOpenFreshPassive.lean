@@ -293,7 +293,7 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
           simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
             lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT,
             conn.DEFAULT_CHALLENGE_INTERVAL_MS]
-        probe_at_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        probe_at_sync := TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by unfold conn.RetransLimits.DEFAULT; rfl))
         retrans_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         rto_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         retrans_timer_ge_lastSend := fun hft => by rw [hr'_st] at hft; exact False.elim hft

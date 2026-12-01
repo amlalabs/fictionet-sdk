@@ -989,7 +989,7 @@ theorem crossingRowOk_of
     (urgN.trans fx.urgent_clear) (unackN.trans fx.unacked_zero) (ackTimerAfter.trans fx.ack_far)
     hrxAck.1 hrxAck.2 rtAfter hrtt rmssN (hopen.trans openedActive) (htw.trans fromTw) hecn
     hscale hshiftX htsX hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps
-    (sameOf .offerTs (by decide))
+    (sameOf .offerTs (by decide)) (sameOf .probeAt (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state
   have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept

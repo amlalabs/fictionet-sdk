@@ -1790,7 +1790,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       ack_allowance_sync := fun _ _ =>
         ⟨by rw [hrf.recv_unack]; exact Nat.zero_le _, fun _ => hrf.recv_unack,
           fun h => by rw [hrf.ack_owed] at h; cases h⟩
-      probe_at_sync := sorry
+      probe_at_sync := TcpLayerTopFrame.probeAt_far (by rw [hrf.probe_at])
       retrans_sync := fun _ less => by rw [hrf.send_una, hrf.send_max] at less; omega
       rto_sync := fun _ => by
         rw [hent_eq, htransport.2.2.1, hrf.rtt]

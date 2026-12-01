@@ -212,7 +212,9 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
   exact { h0 with
     cong_sync := fun impossible => False.elim impossible
     cubic_sync := fun impossible => False.elim impossible
-    probe_at_sync := fun impossible => False.elim impossible
+    probe_at_sync := (by
+        have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr hst)
+        exact TcpLayerTopFrame.probeAt_far hfar)
     retrans_sync := fun impossible => False.elim impossible }
 
 end

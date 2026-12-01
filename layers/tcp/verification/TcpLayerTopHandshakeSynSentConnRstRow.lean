@@ -461,7 +461,9 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
           hprocf]
         exact hm.alive_sync h
       ack_allowance_sync := fun _ h => hnot h
-      probe_at_sync := sorry
+      probe_at_sync := (by
+        have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inl hss)
+        exact TcpLayerTopFrame.probeAt_far hfar)
       retrans_sync := fun h hlt => by
         have ho := hout hlt
         have ho1 : outstanding (sndState inc.agreed (proj ((entries inc.log) ++ [Entry.received x m])))

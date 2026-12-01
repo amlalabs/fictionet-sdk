@@ -1939,6 +1939,9 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
   case tw_una_max =>
     intro htw
     rcases hState with hs | hs <;> rw [hs] at htw <;> cases htw
+  case probe_at_sync =>
+    have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync hState
+    exact TcpLayerTopFrame.probeAt_far hfar
   case retrans_sync =>
     intro _ hlt; exact (Nat.lt_irrefl _ hlt).elim
   case retrans_timer_ge_lastSend =>
