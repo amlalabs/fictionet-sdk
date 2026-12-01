@@ -9,8 +9,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS,
-    Recovery, Run, SYN, State, Syns, Tcp, layout, runs_for,
+    ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery,
+    Run, SYN, State, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, SackBlock, Summary};
 
@@ -120,7 +120,12 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
     if sack {
         o.sack_permitted = Permitted::Yes;
     }
-    a.take(&PEER, &from_peer(iss, 1, SYN | ACK, &[], o), Syns::Taken, 10);
+    a.take(
+        &PEER,
+        &from_peer(iss, 1, SYN | ACK, &[], o),
+        Syns::Taken,
+        10,
+    );
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     while pull(&mut a, iss, 10).is_some() {}
     a.rows[0].settings.algorithm = algorithm;
@@ -141,15 +146,19 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
     a.rows[0].incarnation.congestion.cwnd = cwnd0;
     a.rows[0].incarnation.congestion.ssthresh = ssthresh0;
     let segs = cwnd0 / SMSS;
-    a.rows[0]
-        .send(&vec![2u8; (segs * SMSS) as usize])
-        .unwrap();
+    a.rows[0].send(&vec![2u8; (segs * SMSS) as usize]).unwrap();
     for i in 0..segs {
         assert_eq!(pull(&mut a, iss, now), Some((base + i * SMSS, SMSS)));
     }
     assert_eq!(pull(&mut a, iss, now), None);
     let at = |k: u64| base + k * SMSS;
-    let blocks = |k: u64| if sack { vec![(at(1), at(1 + k))] } else { vec![] };
+    let blocks = |k: u64| {
+        if sack {
+            vec![(at(1), at(1 + k))]
+        } else {
+            vec![]
+        }
+    };
     now += 10;
     for k in 1..=2 {
         a.take(
@@ -161,7 +170,10 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
     }
     let before = &a.rows[0].incarnation;
     assert_ne!(before.congestion.recovery, Recovery::Fast);
-    assert!(before.send.una >= before.ecn.reduced_until, "not reduced this window");
+    assert!(
+        before.send.una >= before.ecn.reduced_until,
+        "not reduced this window"
+    );
     let pc = before.congestion;
     let flight = before.send.max - before.send.una;
     a.take(
@@ -186,9 +198,21 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
         "{algorithm:?} sack {sack}: before cwnd {} ssthresh {} flight {flight}; after cwnd {} ssthresh {} recovery {:?}; bounds cwnd <= {cb} ssthresh <= {sb}",
         pc.cwnd, pc.ssthresh, c.cwnd, c.ssthresh, c.recovery
     );
-    assert_eq!(c.recovery, Recovery::Fast, "the third duplicate enters fast recovery");
-    assert!(c.cwnd <= cb, "cwnd {} above the ECN-Echo bound {cb}", c.cwnd);
-    assert!(c.ssthresh <= sb, "ssthresh {} above the loss threshold {sb}", c.ssthresh);
+    assert_eq!(
+        c.recovery,
+        Recovery::Fast,
+        "the third duplicate enters fast recovery"
+    );
+    assert!(
+        c.cwnd <= cb,
+        "cwnd {} above the ECN-Echo bound {cb}",
+        c.cwnd
+    );
+    assert!(
+        c.ssthresh <= sb,
+        "ssthresh {} above the loss threshold {sb}",
+        c.ssthresh
+    );
 }
 
 #[test]
@@ -232,7 +256,12 @@ fn quiet_fast(algorithm: Algorithm) {
     let iss = u32::from_be_bytes([syn_buf[4], syn_buf[5], syn_buf[6], syn_buf[7]]);
     let mut o = Summary::absent();
     o.mss = Some(SMSS as u16);
-    a.take(&PEER, &from_peer(iss, 1, SYN | ACK, &[], o), Syns::Taken, 10);
+    a.take(
+        &PEER,
+        &from_peer(iss, 1, SYN | ACK, &[], o),
+        Syns::Taken,
+        10,
+    );
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     while pull(&mut a, iss, 10).is_some() {}
     a.rows[0].settings.algorithm = algorithm;
