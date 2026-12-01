@@ -423,7 +423,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
            (c'.incarnation.resend = .First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
              c.incarnation.send.window = 0#u64))) ∧
          c'.incarnation.idle = c.incarnation.idle ∧
-         c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
+         (c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
+           (c.incarnation.send.max = c.incarnation.send.una ∧ c'.incarnation.keep_alive_owed = .No)) ∧
          (c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∨
            (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
              c'.incarnation.keep_alive_at.val = keepAliveDeadline c')) ∧
@@ -554,7 +555,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           reports := r
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss))
           incarnation.timers.retransmit := core.num.U64.saturating_add now rto
-          incarnation.rtt := t_rtt }
+          incarnation.rtt := t_rtt
+          incarnation.keep_alive_owed := conn.KeepAlive.No }
       have rearm : ∃ ka ut idle wake : U64,
           (do
             let active ← alive.Conn.idle_on bR bM eR eM backed
@@ -611,7 +613,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         · exact Or.inr ⟨hmu, enabled, rearmed⟩
       refine ⟨after, arm, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h,
         Or.inr rfl, hrtt_cfg, ht_rtt_b, rfl, rfl, rfl, Or.inr ⟨rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd hmu h, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd hmu h, rfl, Or.inr ⟨hmu, rfl⟩,
         kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inl rfl,
         Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl, rfl, idleFrame,
         fun h => absurd hmu h, fun _ => rfl⟩⟩
@@ -715,7 +717,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       exact ⟨by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => hr4,
-        by rw [hs2eq], by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
+        by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
         by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact hcg_rec, by rw [hs2eq]; exact hcg_cw,
         fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, by rw [hs2eq], by rw [hs2eq],
@@ -804,7 +806,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
     h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33⟩
   · exact Or.inl ⟨hcl, hpend⟩
   · exact Or.inr ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16 hflight,
-      h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27.imp_right (fun h => h.2), h28, h29, h30, h31, h32, h33.1 hflight⟩
+      h17, h18.resolve_right (fun h => hflight h.1), h19, h20, h21, h22, h23, h24, h25, h26, h27.imp_right (fun h => h.2), h28, h29, h30, h31, h32, h33.1 hflight⟩
 
 private theorem conn_time_wait_due_ok {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
