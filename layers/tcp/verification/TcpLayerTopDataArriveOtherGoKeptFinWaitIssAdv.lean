@@ -755,7 +755,7 @@ theorem fw1_iss_kept_adv_procRowOk
       (by rw [htk.congestion]; exact n_dup) (by rw [htk.congestion]; exact n_nf)
       (by rw [htk.send_cold, n_prev, hcong0I.prev_loss_zero])
       (fun _ => by rw [htk.congestion]; exact n_rec) g_has hlastw
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (r := r_evs) hrel hR hRows hslot hopen hcs_nm
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm
     hmatch0 env hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hact hgo
     htk ce hce (fun h _ hon => hce_back h hon) samp hsamp_ok
     hrq (TcpLayerTopCloseArrivePeerFinInputs.peerFin_crossingAckCompatible (mem := mem) (laws := laws)

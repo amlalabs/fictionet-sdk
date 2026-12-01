@@ -1964,6 +1964,27 @@ theorem passiveSynOffer_of_find {a : Agreed} {tr : List (Entry Msg)} {r : Bool}
       rw [← hnone]; congr 1; funext pe; rcases pe with ⟨q, en⟩; cases en <;> rfl
     rw [h] at h'; cases h'
 
+/-- The arrivals still waiting for our acknowledgment, for a row in state `st` with RCV.NXT
+`next` and right edge `edge` (unwrapped), against log `p` under Agreed `a`: none is taken in
+SYN-SENT (only a SYN or a SYN,ACK is taken there, and either leaves SYN-SENT), and each one
+not acknowledged by a later segment of ours left RCV.NXT at a point `n` that RCV.NXT has not
+moved back from and that the right edge is less than half a sequence cycle past. RCV.NXT
+moves only inside the window offered, and offering more takes an ACK, which acknowledges the
+arrival (RFC 9293 sections 3.8.6.2.2 and 3.10.7.4). The comparison is on the unwrapped line
+because `le32` is not transitive. -/
+def UnackedRxLe (st : conn.State) (next edge : Nat) (a : Agreed) (p : List TcpProtoSpec.Event) :
+    Prop :=
+  HasFourTuple st →
+    (st = .SynSent → ∀ rx, TcpProtoSpec.Event.received rx ∈ p → rx.taken = false) ∧
+    ∀ idx rx q, idx < p.length →
+      p[idx]? = some (.received rx) →
+      TcpProtoSpec.needsAck a (p.take idx) rx = true →
+      TcpProtoSpec.receiveArrival a (p.take idx) (TcpProtoSpec.receiveState a (p.take idx)) rx =
+        some q →
+      (∀ k t, idx < k → k < p.length → p[k]? = some (.sent t) →
+        TcpProtoSpec.acksRx a (p.take idx) rx t = false) →
+      ∃ n, q.next = UInt32.ofNat n ∧ n ≤ next ∧ edge < n + 2 ^ 31
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2493,6 +2514,9 @@ structure RowMatchesInc {Bf Rn : Type}
       ∃ pre e, (prefixes (entries inc.log)).find? synTakenPe = some (pre, e) ∧
         (match row.agreed.stamps with | .On => true | .Off => false) =
           (tsOfferSetting inc.agreed pre inc.start.isReopened && !syn.tsValues.isEmpty)
+  /-- The arrivals still waiting for our acknowledgment left RCV.NXT where it has not moved
+  back from and less than half a cycle before the right edge (`UnackedRxLe`). -/
+  unacked_rx_le : UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto
 
 /-- `syn_ack_ts_offer` for a row with the old row's state, SND.UNA, ISS and Timestamps
 agreement after a step that appends entries and keeps our SYNs and the first accepted peer SYN. -/
@@ -2566,6 +2590,227 @@ theorem syn_ack_ts_offer_of_peer_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
         (match row.agreed.stamps with | .On => true | .Off => false) =
           (tsOfferSetting inc'.agreed pre inc'.start.isReopened && !syn.tsValues.isEmpty) :=
   fun _ _ _ _ syn hp => by rw [hnone] at hp; cases hp
+
+/-- A step whose processed arrivals are the old ones appends no taken arrival. -/
+theorem unacked_quiet_of_rxProc {p p' X : List TcpProtoSpec.Event} (hX : p' = p ++ X)
+    (h : (TcpProtoSpec.rxs p').filter (fun r => r.d.action == .process) =
+      (TcpProtoSpec.rxs p).filter (fun r => r.d.action == .process)) :
+    ∀ r, TcpProtoSpec.Event.received r ∈ X → r.taken = false := by
+  intro r hr
+  subst hX
+  unfold TcpProtoSpec.rxs at h
+  rw [List.filterMap_append, List.filter_append] at h
+  have hl := congrArg List.length h
+  rw [List.length_append] at hl
+  have hnil : (List.filterMap TcpProtoSpec.Event.rx? X).filter (fun r => r.d.action == .process) = [] :=
+    List.eq_nil_of_length_eq_zero (by omega)
+  have hmem : r ∈ List.filterMap TcpProtoSpec.Event.rx? X := List.mem_filterMap.mpr ⟨_, hr, rfl⟩
+  have hnp : ¬ ((r.d.action == .process) = true) := fun hp => by
+    have hin := (List.mem_filter (p := fun r : TcpProtoSpec.Rx => r.d.action == .process)).mpr ⟨hmem, hp⟩
+    rw [hnil] at hin
+    cases hin
+  unfold TcpProtoSpec.Rx.taken
+  simp only [Bool.not_eq_true] at hnp
+  rw [hnp, Bool.and_false]
+
+theorem needsAck_taken {a : Agreed} {p : List TcpProtoSpec.Event} {x : TcpProtoSpec.Rx}
+    (h : TcpProtoSpec.needsAck a p x = true) : x.taken = true := by
+  unfold TcpProtoSpec.needsAck at h
+  exact (Bool.and_eq_true _ _ |>.mp h).1
+
+/-- `UnackedRxLe` after a step that appends the events `X`: out of SYN-SENT the Agreed stays,
+RCV.NXT does not move back and the right edge does not move forward (`hold`); in SYN-SENT no
+old arrival is taken; each arrival of `X` still waiting for an acknowledgment is `hnew`. -/
+theorem unackedRxLe_append {st st' : conn.State} {nx nx' ed ed' : Nat} {a a' : Agreed}
+    {p X : List TcpProtoSpec.Event} (h : UnackedRxLe st nx ed a p)
+    (hft0 : HasFourTuple st' → HasFourTuple st) (hss : st' = .SynSent → st = .SynSent)
+    (hold : st ≠ .SynSent → a' = a ∧ nx ≤ nx' ∧ ed' ≤ ed)
+    (hXq : st' = .SynSent → ∀ r, TcpProtoSpec.Event.received r ∈ X → r.taken = false)
+    (hnew : HasFourTuple st' → ∀ j rx q, p.length + j < (p ++ X).length →
+      X[j]? = some (.received rx) →
+      TcpProtoSpec.needsAck a' ((p ++ X).take (p.length + j)) rx = true →
+      TcpProtoSpec.receiveArrival a' ((p ++ X).take (p.length + j))
+        (TcpProtoSpec.receiveState a' ((p ++ X).take (p.length + j))) rx = some q →
+      (∀ k t, p.length + j < k → k < (p ++ X).length → (p ++ X)[k]? = some (.sent t) →
+        TcpProtoSpec.acksRx a' ((p ++ X).take (p.length + j)) rx t = false) →
+      ∃ n, q.next = UInt32.ofNat n ∧ n ≤ nx' ∧ ed' < n + 2 ^ 31) :
+    UnackedRxLe st' nx' ed' a' (p ++ X) := by
+  intro hft'
+  obtain ⟨hS, hU⟩ := h (hft0 hft')
+  refine ⟨fun hs' rx hr => ?_, ?_⟩
+  · rcases List.mem_append.mp hr with hr | hr
+    · exact hS (hss hs') rx hr
+    · exact hXq hs' rx hr
+  · intro idx rx q hlt hidx hneeds hra hno
+    by_cases hi : idx < p.length
+    · have htake : (p ++ X).take idx = p.take idx := List.take_append_of_le_length (Nat.le_of_lt hi)
+      rw [htake] at hneeds hra hno
+      rw [List.getElem?_append_left hi] at hidx
+      by_cases hsyn : st = .SynSent
+      · exfalso
+        have ht := needsAck_taken hneeds
+        rw [hS hsyn rx (List.mem_of_getElem? hidx)] at ht
+        cases ht
+      · obtain ⟨hag, hnx, hed⟩ := hold hsyn
+        subst hag
+        obtain ⟨n, h1, h2, h3⟩ := hU idx rx q hi hidx hneeds hra
+          (fun k t hik hk hkt => hno k t hik (by rw [List.length_append]; omega)
+            (by rw [List.getElem?_append_left hk]; exact hkt))
+        exact ⟨n, h1, Nat.le_trans h2 hnx, Nat.lt_of_le_of_lt hed h3⟩
+    · obtain ⟨j, rfl⟩ : ∃ j, idx = p.length + j := ⟨idx - p.length, by omega⟩
+      rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at hidx
+      exact hnew hft' j rx q hlt hidx hneeds hra hno
+
+/-- `UnackedRxLe` after a step that appends events with no taken arrival. -/
+theorem unackedRxLe_quiet {st st' : conn.State} {nx nx' ed ed' : Nat} {a a' : Agreed}
+    {p p' : List TcpProtoSpec.Event} (h : UnackedRxLe st nx ed a p)
+    (hft0 : HasFourTuple st' → HasFourTuple st) (hss : st' = .SynSent → st = .SynSent)
+    (hold : st ≠ .SynSent → a' = a ∧ nx ≤ nx' ∧ ed' ≤ ed) (X : List TcpProtoSpec.Event)
+    (hp : p' = p ++ X) (hX : ∀ r, TcpProtoSpec.Event.received r ∈ X → r.taken = false) :
+    UnackedRxLe st' nx' ed' a' p' := by
+  subst hp
+  exact unackedRxLe_append h hft0 hss hold (fun _ => hX) (fun _ j rx _ _ hx hn _ _ => by
+    have ht := needsAck_taken hn
+    rw [hX rx (List.mem_of_getElem? hx)] at ht
+    cases ht)
+
+/-- `UnackedRxLe` for the same state, RCV.NXT, right edge, Agreed and events. -/
+theorem unackedRxLe_congr {st st' : conn.State} {nx nx' ed ed' : Nat} {a a' : Agreed}
+    {p p' : List TcpProtoSpec.Event} (h : UnackedRxLe st nx ed a p) (hst : st' = st)
+    (hnx : nx' = nx) (hed : ed' = ed) (hag : a' = a) (hp : p' = p) :
+    UnackedRxLe st' nx' ed' a' p' := by
+  subst hst hnx hed hag hp
+  exact h
+
+/-- `UnackedRxLe` for a log with no protocol events. -/
+theorem unackedRxLe_nil (st : conn.State) (nx ed : Nat) (a : Agreed) :
+    UnackedRxLe st nx ed a [] :=
+  fun _ => ⟨fun _ _ hr => absurd hr List.not_mem_nil, fun _ _ _ hlt => absurd hlt (Nat.not_lt_zero _)⟩
+
+theorem withPrefixAux_snoc_inv (acc p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event) :
+    TcpProtoSpec.withPrefixAux acc (p ++ [e]) =
+      TcpProtoSpec.withPrefixAux acc p ++ [(acc ++ p, e)] := by
+  induction p generalizing acc with
+  | nil => simp [TcpProtoSpec.withPrefixAux]
+  | cons u p ih =>
+    simp only [List.cons_append, TcpProtoSpec.withPrefixAux]
+    rw [ih (acc ++ [u])]
+    simp [List.append_assoc]
+
+theorem receiveState_snoc_inv (a : Agreed) (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event) :
+    TcpProtoSpec.receiveState a (p ++ [e]) =
+      TcpProtoSpec.receiveStep a (TcpProtoSpec.receiveState a p) (p, e) := by
+  unfold TcpProtoSpec.receiveState TcpProtoSpec.withPrefix
+  rw [withPrefixAux_snoc_inv, List.foldl_append]
+  simp
+
+/-- Events other than arrivals keep RCV.NXT of the protocol's receive state. -/
+theorem receiveState_next_append_nonrx (a : Agreed) (p Y : List TcpProtoSpec.Event)
+    (hY : ∀ r, TcpProtoSpec.Event.received r ∈ Y → False) :
+    (TcpProtoSpec.receiveState a (p ++ Y)).map (·.next) =
+      (TcpProtoSpec.receiveState a p).map (·.next) := by
+  induction Y using List.reverseRecOn with
+  | nil => simp
+  | append_singleton Y e ih =>
+    have ih' := ih (fun r h => hY r (List.mem_append_left _ h))
+    rw [← List.append_assoc, receiveState_snoc_inv]
+    cases e
+    case received r => exact (hY r (by simp)).elim
+    all_goals
+      simp only [TcpProtoSpec.receiveStep]
+      cases hs : TcpProtoSpec.receiveState a (p ++ Y) <;> simp_all
+
+/-- `UnackedRxLe` after an arrival `x` followed by events other than arrivals: the new row's
+RCV.NXT is the protocol's (`hrs`) and its right edge is less than half a cycle past it
+(`hwin`); out of SYN-SENT before, the Agreed stays, RCV.NXT does not move back and the right
+edge does not move forward (`hold`). -/
+theorem unackedRxLe_arrival {st st' : conn.State} {nx nx' ed ed' : Nat} {a a' : Agreed}
+    {p p' : List TcpProtoSpec.Event} (h : UnackedRxLe st nx ed a p)
+    (hft0 : HasFourTuple st' → HasFourTuple st) (hss : st' = .SynSent → st = .SynSent)
+    (hold : st ≠ .SynSent → a' = a ∧ nx ≤ nx' ∧ ed' ≤ ed)
+    (x : TcpProtoSpec.Rx) (Y : List TcpProtoSpec.Event) (hp : p' = p ++ [.received x] ++ Y)
+    (hY : ∀ r, TcpProtoSpec.Event.received r ∈ Y → False)
+    (hxq : st' = .SynSent → x.taken = false)
+    (hrs : HasFourTuple st' → x.taken = true → ∃ rs,
+      TcpProtoSpec.receiveState a' (p ++ [.received x] ++ Y) = some rs ∧ rs.next = UInt32.ofNat nx')
+    (hwin : HasFourTuple st' → ed' < nx' + 2 ^ 31) :
+    UnackedRxLe st' nx' ed' a' p' := by
+  have hp' : p' = p ++ ([.received x] ++ Y) := by rw [hp, List.append_assoc]
+  rw [hp']
+  refine unackedRxLe_append h hft0 hss hold (fun hs r hr => ?_) ?_
+  · rcases List.mem_append.mp hr with hr | hr
+    · simp only [List.mem_singleton, TcpProtoSpec.Event.received.injEq] at hr
+      subst hr
+      exact hxq hs
+    · exact (hY r hr).elim
+  · intro hft j rx q _ hx hn hra _
+    cases j with
+    | zero =>
+      simp only [List.singleton_append, List.getElem?_cons_zero, Option.some.injEq,
+        TcpProtoSpec.Event.received.injEq] at hx
+      subst hx
+      have htake : (p ++ ([TcpProtoSpec.Event.received x] ++ Y)).take (p.length + 0) = p := by
+        simp
+      rw [htake] at hn hra
+      obtain ⟨rs, hrs1, hrs2⟩ := hrs hft (needsAck_taken hn)
+      have hmap := receiveState_next_append_nonrx a' (p ++ [.received x]) Y hY
+      rw [hrs1, receiveState_snoc_inv] at hmap
+      simp only [TcpProtoSpec.receiveStep, hra, Option.map_some] at hmap
+      refine ⟨nx', ?_, Nat.le_refl _, hwin hft⟩
+      rw [← hrs2]
+      exact (Option.some.inj hmap).symm
+    | succ j =>
+      simp only [List.singleton_append, List.getElem?_cons_succ] at hx
+      exact (hY rx (List.mem_of_getElem? hx)).elim
+
+/-- `UnackedRxLe` right after the first processed arrival of a log with none processed before,
+a SYN that leaves RCV.NXT at SEG.SEQ + 1 (where the default before it puts it), in a state
+other than SYN-SENT: it needs no acknowledgment of its own. -/
+theorem unackedRxLe_first_syn {st : conn.State} {nx ed : Nat} {a' : Agreed} {p : List Event}
+    {x : Rx} {qd : List UInt32} {fn : Option UInt32} {fd : Bool} (hnp : ∀ r ∈ TcpProtoSpec.rxs p, r.d.action ≠ .process)
+    (hnone : TcpProtoSpec.receiveState a' p = none)
+    (hrs : receiveState a' (p ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := qd, fin := fn, finDone := fd })
+    (hst : st ≠ .SynSent) :
+    UnackedRxLe st nx ed a' (p ++ [.received x]) := by
+  intro _
+  refine ⟨fun h => absurd h hst, fun idx rx q hlt hidx hn _ _ => ?_⟩
+  have htk := needsAck_taken hn
+  have hlt' : idx < p.length + 1 := by simpa using hlt
+  by_cases hi : idx < p.length
+  · exfalso
+    rw [List.getElem?_append_left hi] at hidx
+    have hmem : rx ∈ TcpProtoSpec.rxs p :=
+      List.mem_filterMap.mpr ⟨_, List.mem_of_getElem? hidx, rfl⟩
+    have hproc : rx.d.action = .process := by
+      unfold Rx.taken at htk
+      simp only [Bool.and_eq_true, beq_iff_eq] at htk
+      exact htk.2
+    exact hnp rx hmem hproc
+  · have h0 : idx = p.length := by omega
+    subst h0
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hidx
+    simp only [List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq] at hidx
+    subst rx
+    rw [List.take_left] at hn
+    have hs := receiveState_snoc_inv a' p (.received x)
+    rw [hrs, hnone] at hs
+    have hlt_self : lt32 (x.seg.header.seq + 1) (x.seg.header.seq + 1) = false := by
+      rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+      unfold TcpProtoSpec.Before.lt32
+      simp
+    unfold needsAck at hn
+    rw [hnone] at hn
+    cases hra : receiveArrival a' p none x with
+    | none => rw [hra] at hn; simp at hn
+    | some q' =>
+      rw [hra] at hn
+      simp only [receiveStep, hra, Option.map_some, Option.some.injEq] at hs
+      have hnx : q'.next = x.seg.header.seq + 1 := by
+        have := congrArg ReceiveState.next hs
+        simpa using this.symm
+      simp only [Option.map_none, Option.getD_none, hnx, hlt_self, Bool.and_false] at hn
+      cases hn
 
 /-- `syn_ack_ts_stamps` for a row with the old row's state and Timestamps agreement after a
 step that sends no SYN. -/

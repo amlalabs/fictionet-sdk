@@ -1087,7 +1087,16 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         post_slot_after_emit hRows hNB hDue hslot hslot'' hclk
           (hclkInv.row_ecn_hold_clock at_ row hslot) ready hfinOk hspan hnow hsent
           hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hack_iff.mpr hack
-          hceil hcnq hmin.unacked_rx_le }
+          hceil hcnq (by
+            intro _ idx rx q hlt hidx hneeds hra hno
+            obtain ⟨n, h1, h2, h3⟩ := (hrm0.unacked_rx_le hft).2 idx rx q hlt hidx hneeds hra hno
+            obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -⟩ :=
+              hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+            have h2' : n ≤ row.incarnation.recv.next.val := h2
+            have h3' : row.incarnation.recv.edge.val < n + 2 ^ 31 := h3
+            have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
+            rw [h1]
+            exact TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega)) }
 
 /-- **Build `RowEmitStepResidual` from `RowEmitMinimalResidual`** for one prepared row emit
 (producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`), given the row's

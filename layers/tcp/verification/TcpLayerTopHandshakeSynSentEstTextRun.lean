@@ -963,7 +963,8 @@ theorem synAck_plain_run_facts {Secret : Type} {cfgOf : Secret → LocalConfig}
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
     hA, fun hnine => ?_⟩
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_plain_rowMatchesInc (bytes := bytes) hm hst
-    hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv hA hrtA
+    hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv
+    (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) hA hrtA
     (by rw [hnextA, hnextO]) (by rw [hlenA, hlenO]; omega)
     (fun j hj => by
       have := hnewA j hj
@@ -1415,7 +1416,8 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by rw [hA], hrtA,
     fun hnine => ?_⟩
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc (bytes := bytes) hm hst
-    hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv hA hrtA htsv hefv hupv hurgA
+    hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv
+    (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) hA hrtA htsv hefv hupv hurgA
     hsigA hconsA
     (by rw [hnextA, hnextO]) hlenA hnewA
     hun1 hackt (haoA o_ackow) hkf hnp hph hfin0 hrs hsa0 hact hackf hsyn hnofin htaken hq
@@ -1665,7 +1667,8 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (bytes := bytes) (mid := mid)
-    hm hst hsent hmax1 huna0 hf good o_recv hnxtv rfl hrtA
+    hm hst hsent hmax1 huna0 hf good o_recv hnxtv
+    (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) rfl hrtA
     (by show after.recv.next.val = _; rw [hnextA, hnextO])
     (by show after.recv_buffer.len.val = _; rw [hlenA, hlenO]; omega)
     (fun j hj => by
@@ -1969,7 +1972,8 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_finUrg_rowMatchesInc (bytes := bytes) (mid := mid)
-    hm hst hsent hmax1 huna0 hf good o_recv hnxtv rfl hrtA htsv hefv
+    hm hst hsent hmax1 huna0 hf good o_recv hnxtv
+    (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) rfl hrtA htsv hefv
     (by show after.recv.next.val = _; rw [hnextA, hnextO])
     (by show after.recv_buffer.len.val = _; rw [hlenA])
     (fun j hj => hnewA j hj)

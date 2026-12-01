@@ -619,6 +619,18 @@ theorem rcvdData_crossing {a' : Agreed} {p : List Event} {x : Rx}
     rw [hrcv, TcpLayerTopHandshakeSynSentAgreedBase.receiveState_none_of_noProc a' p hnp]
     simp
 
+/-- `unacked_rx_le` after a crossing `<SYN>`: no arrival of the SYN-SENT log was processed,
+and the `<SYN>` leaves RCV.NXT at SEG.SEQ + 1, where the default before it puts it, so it
+needs no acknowledgment of its own. -/
+theorem crossing_unacked_rx_le (hnp : NoProc inc.proto)
+    (hrs : receiveState a' (inc.proto ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := x.d.queued, fin := none, finDone := false })
+    (hst' : row'.state = .SynReceived) :
+    Fld.unacked_rx_le.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
+  exact TcpLayerTopHandshakeSynSentEstLog.unackedRxLe_noProc_syn hnp hrs
+    (by rw [hst']; intro h; cases h)
+
 /-- `rcv_sync` after a crossing `<SYN>` whose only octet is its SYN: RCV.NXT
 = SEG.SEQ + 1, no FIN, no ACK sent yet, nothing queued (RFC 9293 section
 3.10.7.3). -/
@@ -926,7 +938,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -992,6 +1004,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · refine TcpLayerTopInv.syn_ack_ts_offer_of_ourSyns_ne ?_
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
     exact ourSyns_ne_of_sent hm (by rw [hst]; trivial) (by omega)
+  · exact crossing_unacked_rx_le hnp hrcv hst'
 
 end
 

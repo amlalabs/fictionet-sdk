@@ -1177,6 +1177,27 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_ack_ts_stamps => exact lf.syn_ack_ts_stamps
   case syn_sent_edge => exact lf.syn_sent_edge
   case syn_ack_ts_offer => exact lf.syn_ack_ts_offer
+  case unacked_rx_le =>
+    -- after the peer's FIN the receive tail keeps RCV.NXT and the right edge; the reaction
+    -- events are no arrivals
+    have hnss' : c'.state ≠ .SynSent := by
+      rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    have hwnd := env.wnd_le
+    have hnx : c'.recv.next = c.recv.next := by rw [k.recv]
+    have hed : c'.recv.edge = c.recv.edge := by rw [k.recv]
+    show UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc.agreed
+      (procInc inc (Entry.received x m :: es)).proto
+    refine unackedRxLe_arrival hm.unacked_rx_le (fun _ => hft) (fun h => absurd h hnss')
+      (fun _ => ⟨rfl, Nat.le_of_eq (by rw [hnx]), Nat.le_of_eq (by rw [hed])⟩) x (proj es) hproto
+      (fun r h => by obtain ⟨t, ht⟩ := hws _ h; cases ht) (fun h => absurd h hnss') ?_
+      (fun _ => by
+        rw [hnx, hed]
+        have h31 : (2 : Nat) ^ 31 = 2147483648 := rfl
+        omega)
+    intro hft' _
+    obtain ⟨rs', h1, h2, -⟩ := rf1 hft' hnss'
+    rw [hproto] at h1
+    exact ⟨rs', h1, h2⟩
   case syn_ack_peer_sync => exact lf.syn_ack_peer_sync
   case ecn_setup_syn_ack => exact lf.ecn_setup_syn_ack
   case urgent_sync => exact named.urgent_sync
