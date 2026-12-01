@@ -1409,7 +1409,7 @@ theorem same_ack_karn_active_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hquiet : arv.segment.header.ack = UInt32.ofNat c.send.una.val →
@@ -1418,7 +1418,7 @@ theorem same_ack_karn_active_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
         DuplicateFirstGuard c sg.window))
     : c'.karn.active = c.karn.active := by
   obtain ⟨hk', -, -⟩ := same_ack_tail_karn lwB lwE env hm hwf hruns hroom hle hedge hseg hrst
-    hsyn hack hgo hrun hest hkf1 hrfin hgeometry (Or.inl hfin) hverd hbytes
+    hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   obtain ⟨ack, before, same, hbu, hbm, hbi, hbk, -, -, -, hiff, hout⟩ :=
     same_ack_decision lwB lwE env hest hkf1 hgo hseg hnoadv
   have hnot : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
