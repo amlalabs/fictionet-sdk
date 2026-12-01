@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvGoTail
 import TcpLayerTopCloseArriveClosingGoKeep
+import TcpLayerTopArriveTextGate
 
 /-! # The receive tail of a processed open row (`TcpLayerTopOpenGoTail`)
 
@@ -207,7 +208,19 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
     rw [hst']
     rcases h2st with e | e | e | e <;> rw [e] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
-  refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer, st'.1,
+  have bitLim : (c2.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (c'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by
+    obtain ⟨-, -, hm', hpass⟩ :=
+      TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any lwB lwE env hseg hrst hsyn hverd
+    have hfl : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
+    have e := TcpLayerTopArriveTextGate.go_tail_bit iR iM eR eM c c' c2 sg bytes sack sack_len ce _
+      hrun (by rw [← hfl]; exact hrst) hm' hpass (by rw [← hfl]; exact hsyn)
+      (by rw [← hfl]; exact hack) hgo (by rcases h2st with e | e | e | e <;> rw [e] <;> intro h <;> cases h)
+    intro hb
+    change TcpLayerTopAckStageGate.limBit c' ≠ 0
+    rw [e]; exact hb
+  refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer
+      (fun o => o.of_tailKeep (fun _ => four2) (by rw [hst']) keep (by rw [hshape]) bitLim), st'.1,
     st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩⟩
   rcases timer with e | ⟨tw, -⟩
   · exact e
@@ -287,7 +300,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       (c'.state ≠ .TimeWait →
         c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
   obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, timer6, -, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a12, a13, timer6, -, -, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   have g : TcpLayerTopCloseArriveClosingGoStep.GoKeep c2 c5 :=
     TcpLayerTopCloseArriveClosingGoStep.pre_text_keep iR iM eR eM hlim2 a1 a2 a3 a4 a5
@@ -325,15 +338,39 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     · exact absurd (last.2.2.1.trans tw) ntw
   intro inc h2
   have four5 : HasFourTuple c5.state := by rw [g.state]; exact four2
+  have bit5 := TcpLayerTopArriveTextGate.pre_text_bit iR iM eR eM a1 a2 a3 a4 a5
+  have ns5 : c5.state ≠ .SynReceived := by
+    rw [g.state]; rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
+  have bit6 := TcpLayerTopArriveTextGate.arrive_text_bit iR iM eR eM c5 c6 sg bytes ns5 a6
   have r5 : RowRecovery c5 inc := h2.of_tail_state four2 g.state g.keep g.timer
+    (fun o => o.of_tailKeep (fun _ => four2) (by rw [g.state]) g.keep (by rw [shape])
+      (fun hb => by
+        change TcpLayerTopAckStageGate.limBit c5 ≠ 0
+        rw [bit5.1]; exact hb))
+  have ns6 : c6.state ≠ .SynSent ∧ c5.state ≠ .SynSent := by
+    have n5 : c5.state ≠ .SynSent := by
+      rw [g.state]; rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
+    refine ⟨?_, n5⟩
+    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
+    · exact n5
+    all_goals (intro h; cases h)
+  have fg6 : TcpLayerTopRowRecovery.FastGate c5 inc → TcpLayerTopRowRecovery.FastGate c6 inc :=
+    fun o => o.of_tailKeep (fun _ => four5) ⟨fun e => absurd e ns6.1, fun e => absurd e ns6.2⟩ k6
+      (by have f := a12; unfold TailFrame at f; rw [f])
+      (fun hb => by
+        change TcpLayerTopAckStageGate.limBit c6 ≠ 0
+        rw [bit6]; exact hb)
   have r6 : RowRecovery c6 inc :=
     TcpLayerTopHandshakeSynRecvGoTail.rowRecovery_of_open_tail lwB lwE env hgo g.state
-      g.keep.send r5 four5 a13 k6 timer6
+      g.keep.send r5 four5 a13 k6 timer6 fg6
   have four6 : HasFourTuple c6.state := by
     rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
     · exact four5
     all_goals trivial
   exact r6.of_tail_state four6 last.2.2.1 last.1 (Or.inl last.2.2.2)
+    (fun o => o.of_tailKeep (fun _ => four6) (by rw [last.2.2.1]) last.1
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact id))
 
 #print axioms open_tail_facts
 

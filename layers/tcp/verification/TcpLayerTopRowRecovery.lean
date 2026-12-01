@@ -3230,6 +3230,18 @@ theorem TailKeep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : TailKeep a
     h2.retrans.trans h1.retrans, h2.karn.trans h1.karn, h2.rtt.trans h1.rtt,
     h2.agreed.trans h1.agreed, h2.lastSend.trans h1.lastSend, h2.hold.trans h1.hold⟩
 
+/-- `FastGate` across a step that keeps what `TailKeep` reads, the resend owed and the
+`COLD_LIMITED` bit, against the same log. -/
+theorem FastGate.of_tailKeep {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : FastGate row inc) (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (state : row'.state = .SynSent ↔ row.state = .SynSent) (k : TailKeep row row')
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) : FastGate row' inc :=
+  h.of_same four state (by rw [k.send]) (by rw [k.send]) (by rw [k.cong]) (by rw [k.cong])
+    (by rw [k.cong]) (by rw [k.agreed]) resend (by rw [k.cold]) (by rw [k.cold]) (by rw [k.cold])
+    (by rw [k.cold]) (fun _ _ he => ⟨he, id⟩) limited
+
 /-- **The tail frame.** The receive tail of a processed arrival keeps
 every row part the record reads (`TailKeep`); the retransmission timer is kept, or set to `seq.FAR` on
 entering TIME-WAIT. A row that leaves the live states had no hand-off
