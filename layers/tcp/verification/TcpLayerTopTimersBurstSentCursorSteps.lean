@@ -1022,6 +1022,7 @@ theorem sent_resent_facts {B E : Type}
         resent_cursor_fields iR iM eR eM _ _ _ _ _ resent⟩
 
 /-- Step 2 of `output.Conn.sent`: `Conn::idle_sent` when the idle timers run. -/
+open Classical in
 theorem sent_idle_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1058,7 +1059,7 @@ theorem sent_idle_facts {B E : Type}
     simp only [Bool.false_eq_true, ↓reduceIte] at hs2
     obtain rfl := ok_inj hs2
     exact ⟨rfl, Or.inl (by rw [hs1_eq]), fun hon => absurd hon hoff,
-      by rw [if_neg (fun h => hoff h.1), hs1_eq]⟩
+      by rw [ite_eq_right (fun h => hoff h.1), hs1_eq]⟩
   | true =>
     have hon : c.incarnation.idle = .On := hidle_iff.1 rfl
     simp only [↓reduceIte, TcpLayerTopTimersEmitSent.idle_sent_spec] at hs2

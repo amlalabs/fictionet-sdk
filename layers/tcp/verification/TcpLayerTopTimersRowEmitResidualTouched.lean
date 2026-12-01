@@ -1482,13 +1482,13 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       have hon : row.incarnation.idle = .On := hidle_owed hown
       show row'.incarnation.last_keep_alive.val = tx.t
       rw [TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built _hsent
-        ready.rto_ge, if_pos ⟨hon, hn⟩, hxt]
+        ready.rto_ge, ite_eq_left ⟨hon, hn⟩, hxt]
     · have hn : ¬ (s'.built.plan.seq.val < row.incarnation.send.next.val ∧ s'.built.plan.text = 0#u64 ∧
           (s'.built.plan.flags &&& arrive.FIN) = 0#u8) := fun h => by
         rw [hiff.mpr h] at hkf; cases hkf
       show row'.incarnation.last_keep_alive = row.incarnation.last_keep_alive
       rw [TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built _hsent
-        ready.rto_ge, if_neg (fun h => hn h.2)]
+        ready.rto_ge, ite_eq_right (fun h => hn h.2)]
   case retrans_sync => exact htr_res.retrans_sync
   case retrans_timer_ge_lastSend =>
     obtain ⟨eS, curS, tA, _, tC, tN1, tN2⟩ :=

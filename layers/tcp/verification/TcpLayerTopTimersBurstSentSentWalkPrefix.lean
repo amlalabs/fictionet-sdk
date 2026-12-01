@@ -272,6 +272,7 @@ theorem sent_walk_prefix_karn {B E : Type}
     hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
     hs1_cold hs4_karn
 
+open Classical in
 theorem sent_walk_prefix {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

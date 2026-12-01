@@ -313,6 +313,7 @@ theorem sent_walk {B E : Type}
 
 /-- `output.Conn.sent` writes `last_keep_alive` only for a keep-alive while the idle timers run
 (`alive.rs::idle_sent`): the send time then, else the row's value. -/
+open Classical in
 theorem sent_last_keep_alive {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
