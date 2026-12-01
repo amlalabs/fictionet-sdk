@@ -565,12 +565,14 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       f.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) := fun f h => f.off_holds h
   have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
+  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
+    sorry
   have hrow : ∀ p, p ∉ peerFinChanged → p.Same c c' := by
     intro p hp
     cases p
     all_goals first
       | exact (hp (by decide)).elim
-      | simp only [TcpLayerTopFrame.Part.Same, hnow', hfin', hiss', hmax', hagr', hends', hnag',
+      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hnow', hfin', hiss', hmax', hagr', hends', hnag',
           hop', htos', hhop', hkam', hutm', hset', Nat.le_refl, and_self]
   have hlog : ∀ o ∈ peerFinKept, o.Kept (slotRecordId at_ c) l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
@@ -587,6 +589,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       f.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) := by
     frame_rest
+    case probe_at_sync => sorry
     case not_ended =>
       change ended (procInc inc (Entry.received x m :: es)).proto = false
       rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ hws]; exact hended

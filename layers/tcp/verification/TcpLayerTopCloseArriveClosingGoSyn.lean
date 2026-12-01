@@ -234,7 +234,6 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       syn_probe_unanswered :=
         TcpLayerTopCloseArriveClosingGoReplies.close_go_syn_probe_unanswered (bufLaw laws)
           (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hgo hrun hunseen
-      probe_at_sync := rest.probe_at_sync
       retrans_sync := rest.retrans_sync
       rto_sync := rest.rto_sync
       retrans_timer_ge_lastSend := rest.retrans_timer_ge_lastSend

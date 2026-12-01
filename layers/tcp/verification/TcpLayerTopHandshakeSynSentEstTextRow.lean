@@ -451,7 +451,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   · exact fr _ (by decide) (synAck_retrans_sync hunamax)
   · exact fr _ (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
       (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
-      (by rw [huna, hackv, huna0]; omega) (by rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst))
+      (by rw [huna, hackv, huna0]; omega) (by show offered.incarnation.state ≠ _; rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (synAck_retrans_timer_ge_lastSend hunamax)
   · exact synAck_last_send_rto hs hnp hact hackf hackv hackw
@@ -880,7 +880,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact fr _ (by decide) (synAck_retrans_sync hunamax)
   · exact fr _ (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
       (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
-      (by rw [huna, hackv, huna0]; omega) (by rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst))
+      (by rw [huna, hackv, huna0]; omega) (by show offered.incarnation.state ≠ _; rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (synAck_retrans_timer_ge_lastSend hunamax)
   · exact synAck_last_send_rto hs hnp hact hackf hackv hackw
@@ -925,7 +925,7 @@ CLOSE-WAIT. -/
 def swapFields : List Fld :=
   [.no_pending_obl, .agreed_scaling_sync, .agreed_sack_sync, .snd_sync, .rx_ack_window_sync,
     .agreed_sync, .ts_sync,
-    .cong_sync, .ecn_sync, .receive_mss_ok, .alive_sync, .retrans_sync, .rto_sync,
+    .cong_sync, .ecn_sync, .receive_mss_ok, .alive_sync, .retrans_sync, .probe_at_sync, .rto_sync,
     .retrans_timer_ge_lastSend, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
     .repair_sack_sync]
 
@@ -943,11 +943,12 @@ theorem fld_closeWait_of_est {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
     f.holds lwB lwE l nm { row with incarnation.state := .CloseWait } inc := by
   simp only [swapFields, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact h
   all_goals
     simp only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
       rowRepairHistory, textStart] at h ⊢
+    try unfold ProbeAtSync at h ⊢
     rw [hst] at h
     simpa [HasFourTuple] using h
 
@@ -1285,7 +1286,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   · exact frs _ (by decide) (by decide) (synAck_retrans_sync hunamax)
   · exact frs _ (by decide) (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
       (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
-      (by rw [huna, hackv, huna0]; omega) (by rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst))
+      (by rw [huna, hackv, huna0]; omega) (by show offered.incarnation.state ≠ _; rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst))
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact frs _ (by decide) (by decide) (synAck_retrans_timer_ge_lastSend hunamax)
   · exact synAck_last_send_rto hs hnp hact hackf hackv hackw
@@ -1646,7 +1647,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   · exact fr _ (by decide) (synAck_retrans_sync hunamax)
   · exact fr _ (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
       (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
-      (by rw [huna, hackv, huna0]; omega) (by rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst))
+      (by rw [huna, hackv, huna0]; omega) (by show offered.incarnation.state ≠ _; rw [h.state]; intro h0; cases h0) (fun _ => Or.inl hst))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact fr _ (by decide) (synAck_retrans_timer_ge_lastSend hunamax)
   · exact synAck_last_send_rto hs hnp hact hackf hackv hackw
