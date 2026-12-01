@@ -9,6 +9,7 @@ import TcpLayerTopRowPeerFinSynAcked
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopSndShift
 import TcpLayerTopDataGeneralGoAckBounds
+import TcpLayerTopStreamClosedRx
 
 /-! # The rest of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRest`)
 
@@ -1061,7 +1062,12 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (named : CloseGoOpenFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
-    (cubic : Fld.cubic_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es))) :
+    (cubic : Fld.cubic_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
+    (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
+      (Entry.received x m :: es) 0 (Entry.received x m))
+    (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
+      TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
+        (j + 1) e) :
     RowMatchesInc lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
@@ -1233,7 +1239,14 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl)
-  case stream_closed => sorry
+  case stream_closed =>
+    show StreamClosed (network inc.pair) inc.agreed
+      (entries (procInc inc (Entry.received x m :: es)).log)
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    have hntw : c.state ≠ .TimeWait := by
+      rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    exact hm.stream_closed.rx_append (TcpLayerTopStreamClosedRx.twLive_false_of_row hm hft hntw)
+      hscRx hscEs
 
 #print axioms close_go_rowMatchesInc
 
@@ -1601,7 +1614,12 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
     (cubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
-      (procInc inc (Entry.received x m :: es))) :
+      (procInc inc (Entry.received x m :: es)))
+    (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
+      (Entry.received x m :: es) 0 (Entry.received x m))
+    (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
+      TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
+        (j + 1) e) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any (bufLaw laws) (runsLaw laws) env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn hack hverd
     hgo hrun
@@ -1667,7 +1685,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (List.mem_of_getLast? hlast)
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
     hrfin ((hRows.syn_una_iss_sync at_ c hslot hft).2) hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hes hnxt hq
-    hle hiss_max hsmb hfinpos hfin_flight hkao hshift named cubic
+    hle hiss_max hsmb hfinpos hfin_flight hkao hshift named cubic hscRx hscEs
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
   have hncl' : c'.state ≠ .Closed := by
     rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
