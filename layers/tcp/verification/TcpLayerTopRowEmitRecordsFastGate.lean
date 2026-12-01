@@ -546,7 +546,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
       obtain ⟨hres, hcase⟩ := hcur.resend_kept (by rw [hl]; intro c; cases c)
       change row'.incarnation.send_cold.ep_seg_sent.val < row'.incarnation.send_cold.ep_seg_budget.val
       rw [hbudv]
-      rcases hcase with ⟨hf, ht⟩ | ⟨-, hb⟩
+      rcases hcase with ⟨hf, ht⟩ | ⟨-, hb, -⟩
       · rw [hackKeep hf ht]
         exact f4 (by rw [← hres, hl])
       · rcases hsent with h1 | h1 <;> omega
