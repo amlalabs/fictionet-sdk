@@ -751,6 +751,7 @@ theorem advance_una_cold_frame (x d : conn.Conn B E) (una ack acked : U64)
     · split at hx2
       · split at hx2
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
+          obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           rw [← ok_inj hx2]; exact ⟨a1, a2, a3⟩
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
@@ -1338,6 +1339,7 @@ private theorem advance_una_cold_ack_storage (x d : conn.Conn B E) (una ack acke
     · split at hx2
       · split at hx2
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
+          obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           rw [← ok_inj hx2]; exact a1
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
