@@ -255,7 +255,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         c5.recv_cold.early_fin.val < c5.recv.edge.val
       rw [h5recv, stageFin]
       exact kept
-    obtain ⟨c6', hc6', hpost, -, offPost, -⟩ :=
+    obtain ⟨c6', hc6', hpost, -, offPost, mk6⟩ :=
       TcpLayerTopDataProcText.arrive_text_open_bytes_marker lwB lwE c5 sg bytes
         h5st (by rw [h5recv]; exact hrfin) hsyn0 hfin0
         (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
@@ -312,7 +312,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         omega
     refine ⟨heq, by rw [n6, h5recv], by rw [n6, h5recv]; exact hle, e6,
       fun _ => by rw [n6, h5recv], fun _ h => ack6 h, ackMono, rt, tw, per, idle, wake,
-      deferred, geometry, backed6, fun _ => by rw [unack6]; exact Nat.le_succ _⟩
+      deferred, geometry, backed6, fun _ => by rw [unack6]; exact Nat.le_succ _, mk6⟩
 
 theorem apart_take' : ∀ (b : Board) (n : Nat), Apart b → Apart (b.take n)
   | [], _, _ => by simp [Apart]
@@ -549,7 +549,7 @@ theorem go_text_stage_fin_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         obtain ⟨y, hy, hy1⟩ := origin held hheld
         rw [← hy1]; exact geo0.early_above_next y hy
       · show fin.val < c0.recv.edge.val
-        rw [hfv, edge0]; rw [h5recv] at hlt; exact hlt
+        rw [hfv, edge0, ← h5recv]; exact hlt
     · -- (C) the FIN before a held run: it and the runs from it dropped
       obtain ⟨cm', href', hdef', -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
         { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := seq.FAR, early.len := index }
