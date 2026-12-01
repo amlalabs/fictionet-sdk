@@ -566,8 +566,16 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hres1 : row1.incarnation.resend = row.incarnation.resend := by
+    rw [hrow1, hready]
+    change rowI.incarnation.resend = row.incarnation.resend
+    rcases hk with rfl | ⟨_, rr, _, _, _, _, hrr, rfl, _⟩
+    · rfl
+    · rcases hrr with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
     rowRecords_of_append_finAckOwed (es := [release]) (dropped := by rw [hsacked])
+      (resendEq := hres1) (creditEq := by rw [hsendCold]) (budgetEq := by rw [hsendCold])
+      (sentEq := by rw [hsendCold]) (partialEq := by rw [hsendCold])
       (isnDue := fun o => TcpLayerTopRowReads.isnDuePassive_of_same o hstate (by rw [hsend])
         (by rw [hsend]) hisn hopened hftw)
       (fastRu := fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o hstate hagreed hcong hred)

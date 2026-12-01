@@ -482,10 +482,6 @@ theorem saved_una_karn {M Bf Rn Rw Ow : Type}
     dsimp only at body
     repeat (first | exact body.1 | replace body := body.2)
 
-/-- Restore `RowRecords` on the `TIME-WAIT` row `{ timeWaitRestoreRow rowR1 sv with
-incarnation.cold_mask := mask, changed := true }` against `resumedNext prev inc`,
-combining `SavedTw` (`SND.UNA = SND.MAX`, `karn.active = false`), `SavedEst`
-(`rtoEst_of_saved`), and `SavedTwRecords`. -/
 /-- The saved TIME-WAIT incarnation sent its FIN below SND.MAX (`ReopenBody`). -/
 theorem saved_fin_sent {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -498,6 +494,10 @@ theorem saved_fin_sent {M Bf Rn Rw Ow : Type}
   dsimp only at body
   repeat (first | (obtain ⟨at', h1, -, h3⟩ := body.1; exact ⟨at', h1, h3⟩) | replace body := body.2)
 
+/-- Restore `RowRecords` on the `TIME-WAIT` row `{ timeWaitRestoreRow rowR1 sv with
+incarnation.cold_mask := mask, changed := true }` against `resumedNext prev inc`,
+combining `SavedTw` (`SND.UNA = SND.MAX`, `karn.active = false`), `SavedEst`
+(`rtoEst_of_saved`), and `SavedTwRecords`. -/
 theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}

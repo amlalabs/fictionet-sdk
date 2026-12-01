@@ -456,6 +456,12 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             rw [hdv, htick]
             omega)
         (congrArg (·.timer_resent_end) m_sc)
+        (fun o => TcpLayerTopRowRecovery.FastGate.snoc_same o (fun hf => hmarked_state ▸ hf)
+          (by rw [hmarked_state]) (by rw [hmarked_send]) (by rw [hmarked_send]) (by rw [m_cong])
+          (by rw [m_cong]) (by rw [m_cong]) (by rw [m_ag]) m_res (by rw [m_sc]) (by rw [m_sc])
+          (by rw [m_sc]) (by rw [m_sc]) rfl htr'
+          (TcpLayerTopRowRecovery.lossEpisode_snoc_lowerDeferred _ _ _ _ _)
+          (fun _ _ h => by cases h) (fun he => by rw [hproto'] at he; exact he))
     have hRd_after : RowReads marked inc2 := by
       refine TcpLayerTopRowReads.RowReads.frame hRec0.2.1
         ([.retransState, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)

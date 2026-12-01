@@ -678,11 +678,12 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
     (flightCover : TcpLayerTopRowRecovery.FlightCover row inc →
       TcpLayerTopRowRecovery.FlightCover row' inc')
     (resent : TcpLayerTopRowRecovery.ResentSync row inc →
-      TcpLayerTopRowRecovery.ResentSync row' inc') :
+      TcpLayerTopRowRecovery.ResentSync row' inc')
+    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc') :
     RowRecovery row' inc' :=
   h.backoff four' hout hnxt iss una smax flightLe recover since count
     agreed log quiet flight (fun hss => absurd hss hne_ss)
-    rtoEst lastSend origin sinceFar flightCover resent
+    rtoEst lastSend origin sinceFar flightCover resent fastGate
 
 private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -861,6 +862,10 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun r => TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched r (fun _ => hft) hft
         (hpre.iss hft) houtstanding heo hiss huna hsmax hloss.1 hcong.2.2.2.1 hagreed hlog_cons
         hquiet)
+      (fun o => TcpLayerTopRowRecovery.FastGate.of_timeout o (fun _ => hft) (by rw [hstate])
+        (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
+        (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
+        (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
