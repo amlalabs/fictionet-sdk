@@ -126,7 +126,7 @@ open TcpLayerTopInv
 
 open TcpLayerTopRowsInvPlus
 
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
@@ -451,7 +451,7 @@ theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun os => TcpLayerTopRowReads.ourSynIss_of_send os rfl) rfl rfl id id id (fun _ => id) st)
-    rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
     rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `TcpLayerTopTimersDeferred.walkRow` preserves `RowRecords`. -/

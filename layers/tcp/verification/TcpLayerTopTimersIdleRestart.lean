@@ -3292,7 +3292,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           (by rw [hframe.send]) hframe.recover (by rw [hframe.send_cold])
           (by rw [hframe.retrans]) (by rw [hframe.retrans]) (by rw [hframe.retrans])
           hagr' hent' hquiet_rec (fun h => by rw [hframe.state] at h; exact h) hframe.recovery
-          (fun oldKarn => TcpLayerTopRowRecovery.karnBefore_snoc oldKarn
+          (fun oldKarn => TcpLayerTopRowRecovery.karnUnsampled_snoc oldKarn
             (by rw [hframe.state]; exact id) (by rw [hframe.agreed]) (by rw [hframe.eq])
             (by rw [hframe.send]) (by rw [hframe.send]) hagr' hent' (fun _ _ h => by cases h))
           (fun oldRto => TcpLayerTopRowRecovery.rtoEst_of_same oldRto
@@ -3301,9 +3301,6 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           (fun oldLS => TcpLayerTopRowRecovery.lastSendLe_of_same oldLS
             (by rw [hframe.state]; exact id) (by rw [hframe.eq])
             (by rw [hent']; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ hquiet_rec))
-          (fun oldKarn => TcpLayerTopRowRecovery.karnAfter_snoc oldKarn
-            (by rw [hframe.state]; exact id) (by rw [hframe.agreed]) (by rw [hframe.eq])
-            (by rw [hframe.send]) (by rw [hframe.send]) hagr' hent' (fun _ _ h => by cases h))
           (fun oldOrigin => oldOrigin.append_quiet hframe.state hframe.send
             (by rw [hframe.eq]) (by rw [hframe.ecn]) (by rw [hframe.retrans])
             (by rw [hframe.retrans]) hagr' hent' hquiet_rec)

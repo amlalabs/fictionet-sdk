@@ -407,15 +407,13 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         rw [hfh']
         exact ⟨(fun h => by cases h), fun _ => hdef'⟩
       syn_resent_timeout := fun hss => absurd hss (by rw [stay.state]; exact conn.State.noConfusion)
-      karn_before := karnBefore_snoc old.karn_before (fun _ => h4t) (by rw [stay.agreed]) stay.karn
+      karn_unsampled := karnUnsampled_snoc old.karn_unsampled (fun _ => h4t) (by rw [stay.agreed]) stay.karn
         stay.send_una stay.send_max hag hent (fun _ _ h => by cases h)
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) stay.rtt
         (by rw [hag, hent, rtoAfter_estimate_snoc _ _ _ _ (fun _ _ h => by cases h)
               (fun _ h => by cases h)])
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by rw [hent, lastTextSendAt_snoc_received] at ht0; exact ht0))
-      karn_after := karnAfter_snoc old.karn_after (fun _ => h4t) (by rw [stay.agreed]) stay.karn
-        stay.send_una stay.send_max hag hent (fun _ _ h => by cases h)
       deferred_origin := fun _ =>
         have hfh0 : row.retrans.first_handoff = .None := oldHandoff htw
         DeferredOriginRowInv.of_timeWait
@@ -706,10 +704,6 @@ theorem rowRecords_tw_preserved
         show r1.send = row.send from keeps.send]
       exact before h4t)
     (fun est => rtoEst_of_same est (fun _ => h4t) keeps.rtt rfl)
-    (fun after _ => by
-      rw [show r1.agreed = row.agreed from keeps.agreed, show r1.karn = row.karn from keeps.karn,
-        show r1.send = row.send from keeps.send]
-      exact after h4t)
     keeps.last_send (by rw [keeps.sacked]) rfl (List.append_nil _).symm
     (fun _ he => by simp at he) (fun _ he => by simp at he) id
     (by rw [keeps.recv]) (by rw [keeps.recv]) (by rw [keeps.recv]) (by rw [keeps.reopen])
@@ -969,7 +963,12 @@ theorem savedEst_tw_reopen
             show live.incarnation.ecn.reduced_until = row.incarnation.ecn.reduced_until
               from pres.ecn_red]
           exact saved.fast_recover_lt_ru
-        dup_zero := saved.dup_zero }
+        dup_zero := saved.dup_zero,
+        karn_unsampled := by
+          rw [show live.incarnation.agreed = row.incarnation.agreed from pres.agreed,
+            show live.incarnation.karn = row.incarnation.karn from pres.karn,
+            show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.karn_unsampled }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1110,10 +1109,16 @@ theorem rowRecovery_tw_reopen
     hhandoff
     hdef
     (by rw [hproto]; exact Nat.zero_le 1)
-    (karnBefore_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
+    (karnUnsampled_of_no_sends (by
+      rw [hent]
+      intro e he z m' h'
+      rcases List.mem_append.mp he with h | h
+      · exact (hquiet0 e h).not_sent z m' h'
+      · simp only [List.mem_singleton] at h
+        subst h
+        cases h'))
     hrtoEst
     hlastSend
-    (karnAfter_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
     (DeferredOriginRowInv.of_clear hhandoff
       (Or.inl (by simp [facts.timers, conn.Timers.NONE]))
       (by

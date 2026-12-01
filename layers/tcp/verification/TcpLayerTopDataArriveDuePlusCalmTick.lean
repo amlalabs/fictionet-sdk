@@ -140,20 +140,11 @@ theorem rowRecords_open_calm_tick
         limEq (congrArg (·.una_since) retEq) (congrArg (·.retransmissions) retEq)
         (congrArg (·.first_handoff) retEq) rfl (by simp) (fun _ h => by cases h)
         (fun h => absurd h hnotSs) rcEq
-        (fun k => by
-          intro four off act
-          rw [congrArg (·.stamps) agEq] at off
-          rw [karnEq] at act
-          rw [karnEq, hunaEq, hmaxEq]
-          exact k (stEq ▸ four) off act)
+        (fun k => TcpLayerTopRowRecovery.karnUnsampled_frame k (fun four => stEq ▸ four)
+          (congrArg (·.stamps) agEq) (fun _ => karnEq) (Nat.le_of_eq (by rw [hunaEq]))
+          (Nat.le_of_eq (by rw [hmaxEq])) rfl (List.append_nil _).symm (fun _ h => nomatch h))
         (fun e => rtoEst_of_same e (fun four => stEq ▸ four) rttEq rfl)
         (fun l => lastSendLe_of_same l (fun four => stEq ▸ four) lastEq rfl)
-        (fun k => by
-          intro four off act
-          rw [congrArg (·.stamps) agEq] at off
-          rw [karnEq] at act
-          rw [karnEq, hunaEq, hmaxEq]
-          exact k (stEq ▸ four) off act)
         (fun o => o.append_quiet (es := []) stEq sendEq rtEq
           (congrArg (·.timer_hold) ecnEq) (congrArg (·.first_handoff) retEq)
           (congrArg (·.probe_since) retEq) rfl (by simp) (fun _ h => by cases h))

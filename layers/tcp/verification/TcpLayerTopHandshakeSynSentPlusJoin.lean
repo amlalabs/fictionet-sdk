@@ -3020,8 +3020,8 @@ private theorem crossing_recovery_unsent {B E : Type}
         change after.incarnation.state = .SynSent at impossible
         rw [stateAfter] at impossible
         cases impossible
-      karn_before := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_karn_before
-        old.karn_before state noProc oldOff keepMarker unaEq maxEq
+      karn_unsampled := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_karn_unsampled
+        old.karn_unsampled state noProc oldOff keepMarker unaEq maxEq
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync (fun _ => four) rtt (by
         change (rtoAfter tcpEndpointConfig.rto a (entries
           (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log)).estimate = _
@@ -3042,8 +3042,6 @@ private theorem crossing_recovery_unsent {B E : Type}
         have sameTx : txs (inc.proto ++ [.received x]) = txs inc.proto := by
           simp [txs, List.filterMap_append, Event.tx?]
         rw [sameTx])
-      karn_after := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_karn_after
-        old.karn_after state noProc oldOff keepMarker unaEq maxEq
       deferred_origin := fun _ => defOrig
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [unaEq])
         (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept

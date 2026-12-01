@@ -461,6 +461,8 @@ def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
             lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) ∧
+      (rtt = none → TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg = false →
+        c.incarnation.karn.active = false) ∧
       after.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net a'
         ((entries inc.log ++ [.received x m]) ++
           (match rtt with | none => [] | some r => [.rtt x.t r]))
