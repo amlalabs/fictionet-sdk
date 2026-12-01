@@ -1629,7 +1629,7 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : rxVerd c x.seg = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
     (hcex : x.d.ceHonored = (ce && ecnOn c))
@@ -1751,7 +1751,7 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin) (hverd : rxVerd c x.seg = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val) (hun_nx : c.send.una.val ≤ c.send.next.val)
     (hact : x.d.action = .process) (haccept : x.d.verdict = .accept) :

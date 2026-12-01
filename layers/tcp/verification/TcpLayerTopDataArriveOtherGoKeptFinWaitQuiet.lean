@@ -604,11 +604,14 @@ theorem otherGoKeptJoinFw1Quiet : OtherGoKeptJoinFw1QuietStep := by
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
     hlift _ hclk _ _ _ _ _ _ _ _ _ _ _ _
-  have hfin : arv.segment.header.flags.fin = false := hfinOk.false_of_kept hslice.2.2.2.2.2.1
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  have hfin : arv.segment.header.flags.fin = false := by
+    obtain ⟨-, -, -, -, -, k0, -, p0', t0', l0', tl0', i0', n0', -⟩ := hslice
+    exact hfinOk.untaken.false_of_join k0 hseg (by have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this; exact this)
+      (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (by rw [← hseg.flags]; exact hsyn)) l0' tl0' i0' n0'
   have hfw1 : c.state = .FinWait1 := hslice.1
   have hiu : c.send.iss.val < c.send.una.val := hslice.2.1
   have hnadv : ¬ c.send.una.val < ack.val := hslice.2.2.1

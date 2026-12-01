@@ -333,7 +333,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
         RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
-  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin :=
+  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
@@ -626,7 +626,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
         RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
-  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin :=
+  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
