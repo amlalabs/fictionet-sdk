@@ -287,10 +287,40 @@ private theorem ecnSync_row_frame {lwB : PoolProofs.Lawful bR bM}
     implies_true] at hs
   simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
 
+private theorem ackAllowance_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ack_allowance_sync) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ack_allowance_sync) :
+    Fld.holds lwB lwE l nm row' inc .ack_allowance_sync := by
+  have e1 : row'.state = row.state := hs .state (by decide)
+  have e2 : row'.recv.unacknowledged = row.recv.unacknowledged := hs .recvUnack (by decide)
+  have e3 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
+  have e4 : row'.recv_buffer = row.recv_buffer := hs .recvBuffer (by decide)
+  have e5 : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
+  have e6 : row'.recv.next = row.recv.next := hs .recvNext (by decide)
+  have e7 : row'.agreed = row.agreed := hs .agreed (by decide)
+  dsimp only [Fld.holds, OfferOpens] at h ⊢
+  rw [e1, e2, e3, e4, e5, e6, e7]
+  exact h
+
+private theorem ackOwedRead_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ack_owed_read) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ack_owed_read) :
+    Fld.holds lwB lwE l nm row' inc .ack_owed_read := by
+  have e1 : row'.state = row.state := hs .state (by decide)
+  have e2 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
+  dsimp only [Fld.holds] at h ⊢
+  rw [e1, e2]
+  exact h
+
 /-- The fields `Fld.row_frame` proves case by case; the rest go through their statement. -/
 def Fld.rowFrameExplicit : Fld → Bool
   | .snd_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
-  | .unacked_rx_le | .ts_sync | .ecn_sync | .probe_at_sync | .cubic_sync => true
+  | .unacked_rx_le | .ts_sync | .ack_allowance_sync | .ack_owed_read
+  | .ecn_sync | .probe_at_sync | .cubic_sync => true
   | _ => false
 
 private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
