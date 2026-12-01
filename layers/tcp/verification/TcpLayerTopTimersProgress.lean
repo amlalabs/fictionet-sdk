@@ -695,10 +695,16 @@ private theorem plan_new_tx_empty_fin_nothing_cap (row : conn.Conn Bf Rn) (count
           change row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val
           omega
         have notRep : rep = false := by
-          unfold output.Conn.ep_repairing at repRun
           have hn := opposite.2
-          cases hr : row.congestion.repair <;> cases hp : row.send_cold.ep_partial <;>
-            simp_all [bind_ok]
+          unfold output.Conn.ep_repairing at repRun
+          dsimp only at repRun
+          revert repRun
+          cases hr : row.congestion.repair <;> cases hp : row.send_cold.ep_partial <;> intro repRun <;>
+            simp only [bind_ok] at repRun
+          · exact (ok_inj repRun).symm
+          · exact absurd ⟨hr, hp⟩ hn
+          · exact (ok_inj repRun).symm
+          · exact (ok_inj repRun).symm
         exact denied (by simp [below, notRep])
       have fast : inFast = true := by
         cases flag : inFast
