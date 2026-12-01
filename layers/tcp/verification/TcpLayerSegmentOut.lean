@@ -1298,18 +1298,13 @@ theorem or_preserves_bit (f m : U8) (k : Nat) (hm : m.val.testBit k = false) :
     (f ||| m).val.testBit k = f.val.testBit k := by
   rw [UScalar.val_or, Nat.testBit_or, hm, Bool.or_false]
 
-/-- The FIN, SYN and ACK bits of the header `outgoing` fills are the plan's:
-the ECN bits (ECE, CWR) and URG it may add are other bits. -/
-theorem outgoing_bit (c : conn.Conn B E) (pl : output.Plan) (win : U16)
-    (o : fictionet_proto_tcp.segment.Outgoing) (k : Nat) (hk : k = 0 ∨ k = 1 ∨ k = 4)
+/-- `outgoing` keeps every flag bit of the plan that ECE, CWR and URG do not hold. -/
+theorem outgoing_bit_of (c : conn.Conn B E) (pl : output.Plan) (win : U16)
+    (o : fictionet_proto_tcp.segment.Outgoing) (k : Nat)
+    (hece : arrive.ECE.val.testBit k = false) (hcwr : arrive.CWR.val.testBit k = false)
+    (hurg : arrive.URG.val.testBit k = false)
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
     o.flags.val.testBit k = pl.flags.val.testBit k := by
-  have hece : arrive.ECE.val.testBit k = false := by
-    rcases hk with rfl | rfl | rfl <;> simp only [arrive.ECE] <;> decide
-  have hcwr : arrive.CWR.val.testBit k = false := by
-    rcases hk with rfl | rfl | rfl <;> simp only [arrive.CWR] <;> decide
-  have hurg : arrive.URG.val.testBit k = false := by
-    rcases hk with rfl | rfl | rfl <;> simp only [arrive.URG] <;> decide
   unfold output.Conn.outgoing at h
   obtain ⟨i, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨c1, ack⟩, -, h⟩ := bind_ok_inv h
@@ -1353,6 +1348,26 @@ theorem outgoing_bit (c : conn.Conn B E) (pl : output.Plan) (win : U16)
   obtain ⟨op, -, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
   exact hfl1_b
+
+/-- The FIN, SYN and ACK bits of the header `outgoing` fills are the plan's:
+the ECN bits (ECE, CWR) and URG it may add are other bits. -/
+theorem outgoing_bit (c : conn.Conn B E) (pl : output.Plan) (win : U16)
+    (o : fictionet_proto_tcp.segment.Outgoing) (k : Nat) (hk : k = 0 ∨ k = 1 ∨ k = 4)
+    (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
+    o.flags.val.testBit k = pl.flags.val.testBit k :=
+  outgoing_bit_of iR iM eR eM c pl win o k
+    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.ECE] <;> decide)
+    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.CWR] <;> decide)
+    (by rcases hk with rfl | rfl | rfl <;> simp only [arrive.URG] <;> decide) h
+
+/-- `outgoing` keeps the plan's PSH bit. -/
+theorem outgoing_psh (c : conn.Conn B E) (pl : output.Plan) (win : U16)
+    (o : fictionet_proto_tcp.segment.Outgoing)
+    (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
+    o.flags.val.testBit 3 = pl.flags.val.testBit 3 :=
+  outgoing_bit_of iR iM eR eM c pl win o 3
+    (by simp only [arrive.ECE]; decide) (by simp only [arrive.CWR]; decide)
+    (by simp only [arrive.URG]; decide) h
 
 theorem outgoing_facts (c : conn.Conn B E) (pl : output.Plan) (win : U16)
     (o : fictionet_proto_tcp.segment.Outgoing)
@@ -2332,7 +2347,7 @@ theorem finish_write_ok (c : conn.Conn B E) (b : output.Built) (o : fictionet_pr
 
 /-- What `write` writes: `rfc/tcp`'s encoding of the segment of the built
 header and the text from its place in the send buffer. -/
-theorem write_facts (c : conn.Conn B E) (b : output.Built) (out out' : Slice U8)
+theorem write_facts_psh (c : conn.Conn B E) (b : output.Built) (out out' : Slice U8)
     (hsz : b.plan.text.val % 2 ^ System.Platform.numBits + 8 ≤ Usize.max)
     (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.ends.network = ok pc ∧
       c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
@@ -2349,6 +2364,7 @@ theorem write_facts (c : conn.Conn B E) (b : output.Built) (out out' : Slice U8)
       s.header.flags.ack = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).ack ∧
       s.header.flags.syn = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).syn ∧
       s.header.flags.fin = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).fin ∧
+      s.header.flags.psh = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).psh ∧
       s.data.length = b.plan.text.val % 2 ^ System.Platform.numBits ∧
       s.data = ⟪((st.val ++ st.val).drop
           (if c.send_buffer.start.val + (b.plan.seq.val - c.incarnation.send.una.val) % 2 ^ System.Platform.numBits <
@@ -2400,12 +2416,14 @@ theorem write_facts (c : conn.Conn B E) (b : output.Built) (out out' : Slice U8)
     obtain ⟨hhl, hs2v, hhs⟩ := hp0
     obtain ⟨st, s, hst, henc, hencs, hs_seq, hs_ack, hs_fl, hs_len, hs_data⟩ :=
       finish_write_ok iR iM eR eM c b o out out' s1' s2 back' text sum hol htv hsz hs1l hback hhl hs2v hhs hbuf h
-    refine ⟨st, s, hst, henc, hencs, ?_, ?_, ?_, ?_, ?_, hs_len, hs_data⟩
+    refine ⟨st, s, hst, henc, hencs, ?_, ?_, ?_, ?_, ?_, ?_, hs_len, hs_data⟩
     · rw [hs_seq, TcpLayerArrive.ofNat32_eq, osq]; simp
     · intro hb; rw [hs_ack, TcpLayerArrive.ofNat32_eq, oack hb]; simp
     · rw [hs_fl]; exact ofl 4 (Or.inr (Or.inr rfl))
     · rw [hs_fl]; exact ofl 1 (Or.inr (Or.inl rfl))
     · rw [hs_fl]; exact ofl 0 (Or.inl rfl)
+    · rw [hs_fl]; simp only [TcpProtoSpec.Flags.ofNat]
+      rw [outgoing_psh iR iM eR eM c b.plan b.window o ho]
   · -- Established (non-full-header) fast path via `begin_established`.
     obtain ⟨⟨c1, ack⟩, hack, h⟩ := bind_ok_inv h
     have hc1 : c1 = c ∧ (b.plan.flags.val.testBit 4 = true → ack.val = c.incarnation.recv.next.val % 4294967296) := by
@@ -2454,10 +2472,40 @@ theorem write_facts (c : conn.Conn B E) (b : output.Built) (out out' : Slice U8)
       hpc hbs hml hbeg
     obtain ⟨st, s, hst, henc, hencs, hs_seq, hs_ack, hs_fl, hs_len, hs_data⟩ :=
       finish_write_ok iR iM eR eM c b _ out out' s1' s2 back' text sum hol htv hsz hs1l hback hhl hs2v hhs hbuf h
-    refine ⟨st, s, hst, henc, hencs, ?_, ?_, by rw [hs_fl], by rw [hs_fl], by rw [hs_fl], hs_len,
-      hs_data⟩
+    refine ⟨st, s, hst, henc, hencs, ?_, ?_, by rw [hs_fl], by rw [hs_fl], by rw [hs_fl],
+      by rw [hs_fl], hs_len, hs_data⟩
     · rw [hs_seq, TcpLayerArrive.ofNat32_eq, wire_val _ _ hsq]; simp
     · intro hb; rw [hs_ack, TcpLayerArrive.ofNat32_eq, hack_val hb]; simp
+
+
+theorem write_facts (c : conn.Conn B E) (b : output.Built) (out out' : Slice U8)
+    (hsz : b.plan.text.val % 2 ^ System.Platform.numBits + 8 ≤ Usize.max)
+    (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.ends.network = ok pc ∧
+      c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
+    (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
+    (hbuf : ∃ st, iR.as_ref c.send_buffer.storage = ok st)
+    (h : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
+    ∃ (st : Slice U8) (s : TcpProtoSpec.Segment),
+      iR.as_ref c.send_buffer.storage = ok st ∧
+      ⟪out'.val⟫ = TcpProtoSpec.WireRoundTrip.encode net⟦c.ends.network⟧ s ∧
+      TcpProtoSpec.Encodes net⟦c.ends.network⟧ (TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s)
+        ⟪out'.val⟫ ∧
+      s.header.seq = UInt32.ofNat b.plan.seq.val ∧
+      (b.plan.flags.val.testBit 4 = true → s.header.ack = UInt32.ofNat c.incarnation.recv.next.val) ∧
+      s.header.flags.ack = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).ack ∧
+      s.header.flags.syn = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).syn ∧
+      s.header.flags.fin = (TcpProtoSpec.Flags.ofNat b.plan.flags.val).fin ∧
+      s.data.length = b.plan.text.val % 2 ^ System.Platform.numBits ∧
+      s.data = ⟪((st.val ++ st.val).drop
+          (if c.send_buffer.start.val + (b.plan.seq.val - c.incarnation.send.una.val) % 2 ^ System.Platform.numBits <
+              st.length
+            then c.send_buffer.start.val + (b.plan.seq.val - c.incarnation.send.una.val) % 2 ^ System.Platform.numBits
+            else c.send_buffer.start.val + (b.plan.seq.val - c.incarnation.send.una.val) % 2 ^ System.Platform.numBits -
+              st.length)).take
+          (b.plan.text.val % 2 ^ System.Platform.numBits)⟫ := by
+  obtain ⟨st, s, h1, h2, h3, h4, h5, h6, h7, h8, -, h9, h10⟩ :=
+    write_facts_psh iR iM eR eM c b out out' hsz hsum hml hbuf h
+  exact ⟨st, s, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
 
 end plan
 
