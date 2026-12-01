@@ -1340,14 +1340,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// earliest segment that has not been acknowledged"), not past the
     /// refused range: the timer's retransmissions stay one run from
     /// SND.UNA, which `timer_resent_end` ends, as RFC 5681 section 3.1 reads
-    /// them for the octet at SND.UNA at the next expiry.
+    /// them for the octet at SND.UNA at the next expiry. A refused segment
+    /// that occupied no sequence space (an acknowledgment alone) sent
+    /// nothing of the flight, so SND.NXT stays where it was.
     #[cold]
     #[inline(never)]
-    pub const fn refused_after_sent(&mut self) {
-        if matches!(
-            self.incarnation.congestion.recovery,
-            congestion::Recovery::Timeout
-        ) {
+    pub const fn refused_after_sent(&mut self, plan: &Plan) {
+        let occupied = (plan.text > 0) | (plan.flags & (SYN | FIN) != 0);
+        if occupied
+            & matches!(
+                self.incarnation.congestion.recovery,
+                congestion::Recovery::Timeout
+            )
+        {
             if self.incarnation.send.next == self.incarnation.send.una
                 && self.incarnation.send.next != self.incarnation.send.max
                 && self.incarnation.timers.persist != FAR

@@ -69,7 +69,7 @@ fn timeout_refusal_clears_persist_when_leaving_una() {
     let mut expected = row.incarnation.timers;
     expected.persist = FAR;
     expected.wake = 250;
-    row.refused_after_sent();
+    row.refused_after_sent(&DATA);
     assert_eq!(row.incarnation.send.next, 120);
     assert_eq!(row.incarnation.timers, expected);
 
@@ -78,7 +78,7 @@ fn timeout_refusal_clears_persist_when_leaving_una() {
     row.incarnation.timers.persist = 201;
     row.incarnation.timers.settle();
     let retry = row.incarnation.timers;
-    row.refused_after_sent();
+    row.refused_after_sent(&DATA);
     assert_eq!(row.incarnation.send.next, 120);
     assert_eq!(row.incarnation.timers, retry);
 }
