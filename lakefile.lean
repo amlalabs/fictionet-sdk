@@ -115,7 +115,10 @@ require stackProofs from "stack/verification"
 require lemmaIndex from "xtask/lemmas"
 require reviewDoc from "xtask/review-doc"
 
-package fictionet
+package fictionet where
+  -- Compiled modules go into Lake's shared artifact cache, keyed by their
+  -- inputs, so every clone and worktree with the same sources reuses them.
+  enableArtifactCache := true
 
 /-- `lake build` builds the default targets of every package in this tree
 (not of Aeneas, Mathlib and the other packages Lake cloned). -/

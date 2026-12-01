@@ -17,7 +17,7 @@ private def namedFolders : List String → IO (List (String × String))
 -- Lake tells packages apart by the name they are required under. Each folder
 -- is required here under the name its dependents use, so Lake loads it once.
 private def aggregate (env : Lake.Env) (dir : FilePath) (inputs : String) (folders : List (String × String)) : IO Workspace := do
-  let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\n"
+  let mut config := s!"# Package configurations: {inputs}\nname = \"verification\"\nenableArtifactCache = true\n"
   for (name, folder) in folders do
     if some folder == folders.head?.map (·.2) then
       let some ws ← (loadWorkspaceRoot {lakeEnv := env, wsDir := folder}).toBaseIO
