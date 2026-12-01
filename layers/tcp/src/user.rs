@@ -247,6 +247,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.incarnation.rtt_config = TcpConfig::default();
         self.incarnation.rtt = Estimator::new(&self.incarnation.rtt_config);
+        self.incarnation.min_rtt_sample = None;
         self.incarnation.congestion = Congestion::opened(
             DEFAULT_MSS_V4,
             self.incarnation.send.iss,

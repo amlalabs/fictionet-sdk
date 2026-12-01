@@ -421,11 +421,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             retransmitted: false,
             timestamp_disambiguated: false,
         };
-        Estimator::observe(
-            &self.incarnation.rtt_config,
-            &mut self.incarnation.rtt,
-            &observation,
-        );
+        self.observe_rtt(&observation);
     }
 
     /// An RTT sample from the echoed timestamp `echo` (RFC 7323 section
@@ -444,10 +440,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             retransmitted: false,
             timestamp_disambiguated: true,
         };
+        self.observe_rtt(&observation);
+    }
+
+    #[inline]
+    fn observe_rtt(&mut self, observation: &TcpSample) {
+        let elapsed = observation.acknowledged_at - observation.sent_at;
+        self.incarnation.min_rtt_sample = Some(match self.incarnation.min_rtt_sample {
+            Some(previous) => min64(previous, elapsed),
+            None => elapsed,
+        });
         Estimator::observe(
             &self.incarnation.rtt_config,
             &mut self.incarnation.rtt,
-            &observation,
+            observation,
         );
     }
 
@@ -724,7 +730,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// acknowledges, cumulatively or by a SACK block (`covered`), that
     /// segment, whatever holes remain below it. An ACK of an earlier segment
     /// of the round, even one sent in the same millisecond, can come sooner
-    /// than one RTT after the later ones. With SACK, when those segments were
+    /// than one RTT after the later ones. The minimum observed RTT also
+    /// prevents an ACK of the original transmission from ending the round
+    /// too soon after its retransmission. With SACK, when those segments were
     /// lost, the ACKs of earlier ones still arrive, and the round ends at the
     /// first a smoothed RTT after the last segment went. Without SACK the
     /// repairs follow partial ACKs, each of which acknowledges the repair
@@ -732,16 +740,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn ep_round_check(&mut self, covered: bool) {
+        let cold = &self.incarnation.send_cold;
+        let elapsed = self.now.saturating_sub(cold.ep_last_at);
+        let min_rtt = match self.incarnation.min_rtt_sample {
+            Some(rtt) if cold.ep_last_retransmitted => rtt,
+            _ => 0,
+        };
         let srtt = match self.incarnation.rtt.smoothed_rtt() {
             Some(r) => r,
-            None => self.rto_ms(),
+            None => max64(self.rto_ms(), min_rtt),
         };
-        let elapsed = self
-            .now
-            .saturating_sub(self.incarnation.send_cold.ep_last_at);
         let timed = matches!(self.incarnation.congestion.repair, Repair::Sack)
             & (elapsed >= max64(srtt, 1));
-        if covered | timed {
+        if (covered & (elapsed >= min_rtt)) | timed {
             self.incarnation.send_cold.ep_seg_sent = 0;
         }
     }
