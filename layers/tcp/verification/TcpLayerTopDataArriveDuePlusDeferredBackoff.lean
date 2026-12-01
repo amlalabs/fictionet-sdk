@@ -575,7 +575,7 @@ theorem deferred_backoff_step_plus
     have hlkaM : marked.last_keep_alive = row.last_keep_alive := by
       have hm : marked.last_keep_alive = ready.last_keep_alive := by
         by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
-          simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;> (try rfl)
+          simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit]
       have hr : ready.last_keep_alive = rowI.last_keep_alive := by
         rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rfl
       rw [hm, hr]

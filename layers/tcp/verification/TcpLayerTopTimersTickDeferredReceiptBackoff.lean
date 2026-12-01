@@ -269,7 +269,7 @@ theorem deferred_backoff_branch
             fun h0 => hackRowRto.2.1.trans h0⟩
       have hlkaM : marked.last_keep_alive = row.last_keep_alive := by
         have hm : marked.last_keep_alive = ready.last_keep_alive := by
-          by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> (try rfl)
+          by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
         rw [hm, rf.last_keep_alive]
         have hk := TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hready.idle
         exact hk
