@@ -7,7 +7,7 @@ RFC 9293 section 3.10.7.4. A CLOSE-WAIT row has taken the peer's FIN
 CLOSE-WAIT STATE: "This should not occur, since a FIN has been received from the remote side.
 Ignore the segment text."), and our FIN is not sent. `otherGoCloseWaitStep_holds` proves
 `TcpLayerTopDataArriveQuietResidual.OtherGoCloseWaitStep`: the premises of
-`DataQuietGoLeafResidual.other_go` make the `Ctx` of
+`dataQuietGoPlusStep_of_arms` make the `Ctx` of
 `TcpLayerTopCloseArriveClosingGoClasses` (no crossing SYN,ACK on a synchronized row, the run's
 TSval), and `TcpLayerTopCloseArriveClosingGoInputs.closeWait_procOut_all` gives `ProcOut` for
 every ACK class.

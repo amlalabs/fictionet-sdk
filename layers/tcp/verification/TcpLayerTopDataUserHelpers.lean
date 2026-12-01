@@ -498,7 +498,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
               match e0 with
               | .lossDetected _ _ | .timerExpired _ => True
               | .sent z _ => ∃ y', retransmits last'.agreed (proj (tr'.take k)) z.seg y' = true
-              | _ => False))) := by
+              | _ => False)) ∧
+      (row'.karn.active = true → row'.agreed.stamps = .Off)) := by
   intro last' tr'
   set tr := entries last.log
   have hlog' : last'.log = last.log ++ [.entry e] := by unfold Conn.log; simp [last', List.append_assoc]
@@ -674,10 +675,11 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       (fun j hij hjlt e' hj => hnote j hij (by simp [tr]; omega) e' (by rw [List.getElem?_append_left hjlt]; exact hj))
   · intro hft
     have hft0 : HasFourTuple row.state := hst ▸ hft
-    obtain ⟨k1, k2⟩ := hm.karn_sync hft0
+    obtain ⟨k1, k2, k3⟩ := hm.karn_sync hft0
     rw [htr', show last'.agreed = last.agreed from rfl, hkarn, huna, hmax, hag]
     have htr_def : entries last.log = tr := rfl
-    refine ⟨fun hact => ?_, fun hoff hnf i s n hlti hi hss hso y hy1 hy2 hocc => ?_⟩
+    refine ⟨fun hact => ?_, fun hoff hnf i s n hlti hi hss hso y hy1 hy2 hocc => ?_,
+      fun hact => k3 hact⟩
     · obtain ⟨h1, h2, i, s, n, hlti, hi, ht, hss, hso, hocc⟩ := k1 hact
       rw [htr_def] at hlti hi hss hso
       exact ⟨h1, h2, i, s, n, by simp; omega, by rw [List.getElem?_append_left hlti]; exact hi, ht,

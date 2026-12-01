@@ -182,6 +182,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           rw [hproto_eq, crossingSyns_snoc_nonProcess _ _ hne] at hcr; exact hcr
         rw [hproto_eq, ourSyns_snoc_received, hagreed]
         exact hm.syn_unacked_syn_acks (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hns) hcr0
+      syn_ack_ts_offer := syn_ack_ts_offer_of_append hm hstate (by rw [hagreed]) (by rw [hsend])
+        (by rw [hsend]) (by rw [hproto_eq, ourSyns_snoc_received])
+        (by rw [hproto_eq]; exact peerInitialSyn_snoc_of (fun y hy => by cases hy; simp [hne])) ⟨_, hent_eq⟩
       syn_unacked_no_text := fun hft' huna hfw => by
         rw [hsendBuf]
         exact hm.syn_unacked_no_text (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hfw)
@@ -555,9 +558,10 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [hent_eq, hrr.2.2.2.1]
         exact hm.last_send_rto hft he y t0 r0 hout hls
       karn_sync := fun _ => by
-        obtain ⟨hk1, hk2⟩ := hm.karn_sync hft
+        obtain ⟨hk1, hk2, hk3⟩ := hm.karn_sync hft
         rw [hkarn, hsend, hagreed, hent_eq]
-        refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_⟩
+        refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_,
+          fun hk3a => hk3 hk3a⟩
         · obtain ⟨h1, h2, i, s, n, hilt, hi, ht, hss, hso, hocc⟩ := hk1 hact_k
           refine ⟨h1, h2, i, s, n, by simp; omega, by rw [getElem?_snoc_lt hilt]; exact hi, ht,
             by rw [take_snoc_of_le (Nat.le_of_lt hilt)]; exact hss, ?_, hocc⟩

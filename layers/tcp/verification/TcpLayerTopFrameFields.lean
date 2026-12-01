@@ -105,6 +105,7 @@ inductive Fld where
   | syn_unacked_syn_acks
   | syn_ack_ts_stamps
   | syn_sent_edge
+  | syn_ack_ts_offer
   deriving DecidableEq, Repr
 
 section
@@ -496,7 +497,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
             match e with
             | .lossDetected _ _ | .timerExpired _ => True
             | .sent z _ => ∃ y', retransmits inc.agreed (proj (tr.take k)) z.seg y' = true
-            | _ => False))
+            | _ => False)) ∧
+    (row.karn.active = true → row.agreed.stamps = .Off)
   | .sent_before => HasFourTuple row.state →
     ∀ y : Nat, textStart row ≤ y →
       y < min (textStart row + row.send_buffer.len.val) (row.send.una.val + 2147483648) →
@@ -568,6 +570,12 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       row.state ≠ .SynSent ∧
       (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false)
   | .syn_sent_edge => row.state = .SynSent → row.recv.next = seq.CYCLE ∧ row.recv.edge = row.recv.next
+  | .syn_ack_ts_offer => HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → TcpProtoSpec.ourSyns inc.proto = [] →
+    ∀ syn, TcpProtoSpec.peerInitialSyn inc.proto = some syn →
+      ∃ pre e, (prefixes (entries inc.log)).find? synTakenPe = some (pre, e) ∧
+        (match row.agreed.stamps with | .On => true | .Off => false) =
+          (tsOfferSetting inc.agreed pre inc.start.isReopened && !syn.tsValues.isEmpty)
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -593,7 +601,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
       h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps,
-      h.syn_sent_edge
+      h.syn_sent_edge, h.syn_ack_ts_offer
       ]
   · intro h
     exact ⟨
@@ -616,7 +624,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
       h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks, h Fld.syn_ack_ts_stamps,
-      h Fld.syn_sent_edge
+      h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer
       ⟩
 
 /-- Field `f` of a match. -/

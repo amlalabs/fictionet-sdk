@@ -149,7 +149,7 @@ theorem crossingNeeds_eq :
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
-        .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps] := by
+        .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer] := by
   decide
 
 end
@@ -649,11 +649,12 @@ theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
   intro hft
   have hS := L.same_entries
   obtain ⟨hst, -, -, hka, -⟩ := F.ts_keep
-  obtain ⟨hk1, hk2⟩ := hm.karn_sync hft
+  obtain ⟨hk1, hk2, hk3⟩ := hm.karn_sync hft
   have hkact : (finalRow row eff k).karn.active = row.karn.active := hka
   have hstamps : (finalRow row eff k).agreed.stamps = row.agreed.stamps := hst
   rw [hkact, hstamps]
-  refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_⟩
+  refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_,
+    fun hk3a => hk3 hk3a⟩
   · obtain ⟨h1, h2, i, s, n, hilt, hi, ht, hss, hso, hocc⟩ := hk1 hact_k
     have hso' := (TcpLayerTopAgreedSameRttRules.sentOnce_same _ _ hS i s).mp hso
     refine ⟨h1, h2, i, s, n, by simp; omega, by rw [getElem?_snoc_lt hilt]; exact hi, ht,
@@ -732,7 +733,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -769,6 +770,16 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
       ((show (finalRow row eff k).state = .SynReceived from F.state).trans F.state.symm)
       F.ts_keep.1
       (by rw [crossingInc_proto, TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received])
+  · exact TcpLayerTopInv.syn_ack_ts_offer_of_append hm
+      ((show (finalRow row eff k).state = .SynReceived from F.state).trans F.state.symm)
+      F.ts_keep.1 rfl rfl
+      (by rw [crossingInc_proto, TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received])
+      (by
+        rw [crossingInc_proto]
+        exact TcpLayerTopInv.peerInitialSyn_snoc_of (fun y hy => by
+          cases hy
+          simp [isNonProcessReply_ne_process L.nonProc]))
+      ⟨_, crossingInc_entries inc a' x m⟩
 
 end
 

@@ -505,13 +505,14 @@ theorem crossing_karn_sync (hm : RowMatchesInc lwB lwE l nm row inc)
     (hkarn : row'.karn = { row.karn with active := row'.karn.active })
     (hkact : row'.karn.active = true → row.karn.active = true)
     (hkoff : row'.agreed.stamps = .Off → row'.karn.active = row.karn.active)
-    (hstoff : row.agreed.stamps = .Off) :
+    (hstoff : row.agreed.stamps = .Off)
+    (hkon : row'.karn.active = true → row'.agreed.stamps = .Off) :
     Fld.karn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnp' : NoProc (proj (entries inc.log)) := hnp
   have hold := rowMatchesInc_field hm .karn_sync
   simp only [Fld.holds] at hold
-  obtain ⟨k1, k2⟩ := hold hft
+  obtain ⟨k1, k2, -⟩ := hold hft
   have hseq : row'.karn.seq = row.karn.seq := by rw [hkarn]
   have hsat : row'.karn.sent_at = row.karn.sent_at := by rw [hkarn]
   have hlen : ∀ i, i < (entries inc.log).length →
@@ -521,7 +522,7 @@ theorem crossing_karn_sync (hm : RowMatchesInc lwB lwE l nm row inc)
     omega
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries]
   intro _
-  refine ⟨fun ha => ?_, fun hoffS hna => ?_⟩
+  refine ⟨fun ha => ?_, fun hoffS hna => ?_, hkon⟩
   · obtain ⟨h1, h2, i, s, n, hi, hget, hst', hss, hso, hocc⟩ := k1 (hkact ha)
     refine ⟨by rw [huna, hseq]; exact h1, by rw [hseq, hmx]; exact h2, i, s, n, hlen i hi,
       by rw [List.getElem?_append_left hi]; exact hget, by rw [hsat]; exact hst', ?_, ?_,
@@ -674,6 +675,18 @@ theorem agreeTs_karn_off {B E : Type} (o : Bool) (x : conn.Conn B E) (st : Optio
   unfold agreeTs at h ⊢
   cases o <;> rcases st with _ | ⟨_, _⟩ <;> first | rfl | simp at h
 
+theorem agreeTs_stamps_of_active {B E : Type} (o : Bool) (x : conn.Conn B E)
+    (st : Option (U32 × U32)) (h : (agreeTs o x st).2.2.1.active = true) :
+    (agreeTs o x st).2.1 = .Off := by
+  unfold agreeTs at h ⊢
+  cases o <;> rcases st with _ | ⟨_, _⟩ <;> simp_all
+
+theorem stamps_ite_of (p : Prop) [Decidable p] (t e : conn.Agreed) {s : conn.Stamps}
+    (ht : t.stamps = e.stamps) (h : e.stamps = s) : (if p then t else e).stamps = s := by
+  split
+  · exact ht.trans h
+  · exact h
+
 theorem agreeTs_ts_on {B E : Type} (o : Bool) (x : conn.Conn B E) (st : Option (U32 × U32))
     (h : (agreeTs o x st).2.1 = .On) :
     ∃ p, st = some p ∧ (agreeTs o x st).1 = p.1 ∧ (agreeTs o x st).2.2.2.ts_recent_at = x.now := by
@@ -732,7 +745,8 @@ theorem crossing_sync_native {B E : Type}
       after.incarnation.ts_recent = p.1 ∧ after.incarnation.recv_cold.ts_recent_at = clock) ∧
     (row.incarnation.agreed.ecn = .On → after.incarnation.agreed.ecn = .On) ∧
     (row.incarnation.ecn.enabled = .On → ((seg.flags &&& arrive.ECE) != 0#u8) = true →
-      ((seg.flags &&& arrive.CWR) != 0#u8) = true → after.incarnation.agreed.ecn = .On) := by
+      ((seg.flags &&& arrive.CWR) != 0#u8) = true → after.incarnation.agreed.ecn = .On) ∧
+    (after.incarnation.karn.active = true → after.incarnation.agreed.stamps = .Off) := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
@@ -796,7 +810,8 @@ theorem crossing_sync_native {B E : Type}
   subst hc2
   refine ⟨hXpOff, hXpOn, hXl,
     agreeTs_karn_eta (TcpLayerUser.connSynTimestampOffer X) X seg.stamps hXk,
-    fun ha => ?_, fun hoffS => ?_, fun hon => ?_, fun he => ?_, fun hen hece hcwr => ?_⟩
+    fun ha => ?_, fun hoffS => ?_, fun hon => ?_, fun he => ?_, fun hen hece hcwr => ?_,
+    fun ha => ?_⟩
   · rw [← hXk]
     exact agreeTs_karn_imp (TcpLayerUser.connSynTimestampOffer X) X seg.stamps ha
   · have e := stamps_of_ite _ _ _ hoffS (by rfl)
@@ -815,6 +830,8 @@ theorem crossing_sync_native {B E : Type}
         ((seg.flags &&& arrive.ECE) != 0#u8) && ((seg.flags &&& arrive.CWR) != 0#u8)) = true
       rw [hXe, hen, hece, hcwr]
       try rfl) (by rfl)
+  · refine stamps_ite_of _ _ _ (by rfl) ?_
+    exact agreeTs_stamps_of_active (TcpLayerUser.connSynTimestampOffer X) X seg.stamps ha
 
 end TcpLayerTopHandshakeSynSentCrossingSync
 

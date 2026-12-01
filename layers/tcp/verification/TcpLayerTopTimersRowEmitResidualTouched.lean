@@ -857,7 +857,10 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
     (htr_res : EmitTouchedResidual (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
-      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (hkarn : Fld.holds (bufLaw laws) (runsLaw laws)
+      (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .karn_sync) :
     RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
@@ -1011,6 +1014,18 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
         unfold Segment.isSynAck; unfold Segment.isSyn at hsyn; rw [hsyn, hack]; rfl
       exact ⟨hsa, hsyn_ws hsa⟩
   case syn_ack_ts_stamps => exact hstk
+  case syn_ack_ts_offer =>
+    cases hsyn : tx.seg.isSyn
+    · exact syn_ack_ts_offer_of_append' hrm0 (fun _ => hft) (fun h h0 => h (hss_iff.mpr h0))
+        (by show row'.incarnation.agreed.stamps = row.incarnation.agreed.stamps; rw [hcore.agreed_eq])
+        (by show row'.incarnation.send.una = row.incarnation.send.una; rw [hcore.send_una_eq])
+        (by show row'.incarnation.send.iss = row.incarnation.send.iss; rw [hcore.send_iss_eq])
+        (by rw [hproto']; exact ourSyns_snoc_sent_keep _ _ hsyn)
+        (by rw [hproto']; exact peerInitialSyn_snoc_of (fun _ h => by cases h))
+        ⟨_, appendOwn_entries inc sfx⟩
+    · refine syn_ack_ts_offer_of_ourSyns_ne ?_
+      rw [hproto']
+      simp [ourSyns, txs, List.filterMap_append, Event.tx?, hsyn]
   case syn_sent_edge =>
     intro hss'
     have hss0 : row.state = .SynSent := hss_iff.mp hss'
@@ -1570,7 +1585,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
           · simp
         · simp
       rw [kaf]; rfl
-  case karn_sync => exact htr_res.karn_sync
+  case karn_sync => exact hkarn
   -- Unconditionally untouched fields (contradict `htf`):
   case in_names | not_ended | not_awaiting_rst | not_pending_abort | no_abort_call
      | no_pending_obl | settings_reads | settings_sync | path_room =>

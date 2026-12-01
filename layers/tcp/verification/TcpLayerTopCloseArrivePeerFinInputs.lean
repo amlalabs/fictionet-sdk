@@ -1161,18 +1161,14 @@ def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (_
 /-- A peer FIN past the FIN the row keeps (`KeptFin`), on accepted text from at or before RCV.NXT
 that joins the held runs (outside `TailGeometry`), case (4)(iii): the run cuts the text at the kept
 FIN, takes it and ignores the segment's (RFC 9293 section 3.10.7.4). Routed through the kept-join
-`other_go` steps (`KeptFinOk`) on ESTABLISHED, and on FIN-WAIT-1 past our SYN on an ACK of
-nothing new that keeps the recovery state (`KeptJoinFw1QuietSlice`). -/
+`other_go` steps (`KeptFinOk`) on ESTABLISHED, FIN-WAIT-1 and FIN-WAIT-2. -/
 def PeerFinKeptJoinCase {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (c c2 : conn.Conn Bf Rn) (sg : arrive.Seg) (arv : Arrival) : Prop :=
+    (laws : TcpStorageLaws mem) (c _c2 : conn.Conn Bf Rn) (sg : arrive.Seg) (arv : Arrival) : Prop :=
   TcpLayerArrive.KeptFin c ∧
     c.recv_cold.early_fin.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
     rxVerd c arv.segment = .accept ∧
     ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
-    (c.state = .Established ∨
-      (c.state = .FinWait1 ∧ c.send.iss.val < c.send.una.val ∧
-        (∀ ack, seq.lift_seq c.send.una sg.ack = ok ack → ¬ c.send.una.val < ack.val) ∧
-        c2.congestion.recovery = c.congestion.recovery))
+    (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
 
 /-- **Factored residual for `PeerFinGoInputs` over `TcpTopRel`**:
 universally discharges across all four open-data states:
