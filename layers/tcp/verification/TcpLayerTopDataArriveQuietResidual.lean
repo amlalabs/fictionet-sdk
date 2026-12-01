@@ -2586,7 +2586,13 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_quiet (u := u)
             env hmatch0 (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) oldSynAcked hseg hnoadv hgo epochView.2.2.2.2.1
             epochView.2.2.2.2.2.1 sameSettings sameIss sameUna t_est
-      exact open_fields hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic)
+      exact open_fields hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic (by
+        intro _ hu _ _ _ _
+        exfalso
+        have h1 := congrArg UScalar.val hu
+        have h2 := congrArg UScalar.val sameUna
+        have h3 := congrArg UScalar.val sameIss
+        omega))
   exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
 /-- The finite retransmission deadline after a same ACK covers the last send. -/
@@ -3695,7 +3701,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
   have hdisc0 : (discardsSyn arv ||
       (arv.segment.header.flags.syn && (TcpSegmentRfc.netOf netR).localGroup)) = false := by
     rw [hsyn] at hdisc ⊢; simpa using hdisc
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameIss,
       sameUna, sameMax, -, -, -, -, -, -, -, t_est'⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_tail_owes (config := config) (key := key)
       hRows hslot hmatch0 env hrecv0 hseg hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history
@@ -3912,7 +3918,13 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
             hverd hbytes hak oldSynAcked hthird).1
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
             env hmatch0 (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.2.1 fast
-      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic)
+      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+        intro _ hu _ _ _ _
+        exfalso
+        have h1 := congrArg UScalar.val hu
+        have h2 := congrArg UScalar.val sameUna
+        have h3 := congrArg UScalar.val sameIss
+        omega))
   exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
 /-- **`ProcOut` of an ESTABLISHED advancing ACK**, for any reactions of the receive: the burst
@@ -4230,7 +4242,13 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       (procInc inc (Entry.received x m :: es)) :=
     hefin _ _ _
   have hres := hfinish (fun f =>
-    adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
+    adv_open_fields (hsato := by
+        intro _ hu _ _ _ _
+        exfalso
+        have h1 := congrArg UScalar.val hu
+        have h2 : c'.send.iss.val = c.send.iss.val := by rw [view.2.1, iss2]
+        have h4 := congrArg UScalar.val hc'una
+        omega) hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
           hest.takesText hgo).takesText hest.takesText with e | e | e <;>
@@ -4561,7 +4579,13 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       view.2.2.2.2.1 view.2.2.2.2.2.1 hAlgorithm (by rw [view.2.1, iss2]) hc'una huna'
   have hres := hfinish (fun f => by
     rw [hes_eq]
-    exact adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
+    exact adv_open_fields (hsato := by
+        intro _ hu _ _ _ _
+        exfalso
+        have h1 := congrArg UScalar.val hu
+        have h2 : c'.send.iss.val = c.send.iss.val := by rw [view.2.1, iss2]
+        have h4 := congrArg UScalar.val hc'una
+        omega) hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
           hest.takesText hgo).takesText hest.takesText with e | e | e <;>
