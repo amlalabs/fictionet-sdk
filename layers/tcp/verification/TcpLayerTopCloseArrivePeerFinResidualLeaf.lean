@@ -90,7 +90,7 @@ theorem peerFin_est_bare_nonAdv_reaction :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → c.state = .Established → c.recv.fin = false →
-    ¬ TcpLayerArrive.KeptFin c →
+    TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     RowRecords (runsLaw laws) c inc →
@@ -197,7 +197,7 @@ theorem peerFin_finWait2_reaction :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → c.state = .FinWait2 → c.recv.fin = false →
-    ¬ TcpLayerArrive.KeptFin c →
+    TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     RowRecords (runsLaw laws) c inc →
@@ -551,7 +551,7 @@ theorem peerFin_finWait1_bare_adv_reaction :
     RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → c.state = .FinWait1 → c.send.una = c.send.iss →
     c.recv.fin = false →
-    ¬ TcpLayerArrive.KeptFin c →
+    TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     RowRecords (runsLaw laws) c inc →

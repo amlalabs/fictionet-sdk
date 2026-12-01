@@ -1054,5 +1054,6 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersWakeStep,
     `TcpLayerUser,
     `TcpLayerTopDataGeneralGoTextKeptFinOff,
-    `TcpLayerTopCloseArrivePeerFinOtherUnkept
+    `TcpLayerTopCloseArrivePeerFinOtherUnkept,
+    `TcpLayerTopCloseArriveFinTakeKept
   ]

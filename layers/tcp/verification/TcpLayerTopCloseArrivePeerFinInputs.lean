@@ -11,6 +11,7 @@ import TcpLayerTopCloseArriveFinTake
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopDataCloseDueCompose
 import TcpLayerTopCloseArrivePeerFinOtherUnkept
+import TcpLayerTopCloseArriveFinTakeKept
 
 /-! # Discharged Go inputs and `RowsInvPlus` producers for open-data peer-`<FIN>` arrivals
 
@@ -1287,7 +1288,7 @@ structure PeerFinGoInputsResidual : Prop where
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       SlotSome mem s at_ c →
-      c.state = .Established → c.recv.fin = false → ¬ TcpLayerArrive.KeptFin c →
+      c.state = .Established → c.recv.fin = false → TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
       RowRecords (runsLaw laws) c inc →
@@ -1403,7 +1404,7 @@ structure PeerFinGoInputsResidual : Prop where
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       SlotSome mem s at_ c →
-      c.state = .Established → c.recv.fin = false → ¬ TcpLayerArrive.KeptFin c →
+      c.state = .Established → c.recv.fin = false → TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
       RowRecords (runsLaw laws) c inc →
@@ -1514,7 +1515,7 @@ structure PeerFinGoInputsResidual : Prop where
       SlotSome mem s at_ c →
       (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) →
       (c.state = .Established → ack.val < c.send.una.val) →
-      c.recv.fin = false → ¬ TcpLayerArrive.KeptFin c →
+      c.recv.fin = false → TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
       RowRecords (runsLaw laws) c inc →
@@ -1679,7 +1680,7 @@ structure PeerFinGoInputsResidual : Prop where
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
       ¬ (c.state = .CloseWait ∧ c.recv.fin = true) →
       ¬ ((c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) ∧
-          c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
+          c.recv.fin = false ∧ TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg ∧
           rxVerd c arv.segment = .accept ∧ c'.recv.fin = true ∧
           (established inc.agreed
             (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
@@ -2036,7 +2037,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
       hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
       hrep_none hurg_set hok hest
   · by_cases hbare : (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) ∧
-        c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
+        c.recv.fin = false ∧ TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg ∧
         rxVerd c arv.segment = .accept ∧ c'.recv.fin = true ∧
         (established inc.agreed
           (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
