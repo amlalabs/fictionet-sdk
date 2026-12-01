@@ -188,6 +188,12 @@ theorem deferred_return_tw_branch
   obtain ⟨mask0, hm0⟩ : ∃ m : U8, m = (if b4 = true then
       mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) else mask) := ⟨_, rfl⟩
   have hbits := TcpLayerTopInv.clear_deferred_iw_bits mask
+  have hmaskLim0 : (mask0.val &&& conn.COLD_LIMITED.val) = (saved.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+    have h1 := TcpLayerTopTimersTickRto.restore_time_wait_lim _ _ _ _ _ saved hpresent mask restoreRun
+    rw [hm0]
+    split
+    · rw [TcpLayerTopInv.clear_deferred_iw_limited]; exact h1
+    · exact h1
   have hTwDue0 : TwDue (twOf rowI saved mask0) now ↔ TwDue (twOf rowI saved mask) now := by
     unfold TwDue; exact Iff.rfl
   have hcl0 : b4 = true → arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -277,11 +283,11 @@ theorem deferred_return_tw_branch
   have hph : phase inc.agreed inc.proto ≠ .start := by rw [hm.phase_eq]; simp [rowPhase, hst]
   have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
     TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
-  obtain ⟨o, ho, _, _, _, _⟩ := horig.origin_shape hft huna hdef
+  obtain ⟨o, ho, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
   obtain ⟨hoseq, hprobeSome, hr2Shape⟩ :=
     deferred_r2_meta_helpers hm hft hntw hiss huna hdef horig htr0 ho hr2 armed
   have hcond := deferred_r2ToListen_cond hm hst ((hm.syn_recv_passive hst).2 (Or.inr hftw))
-    hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (hus.trans hle)
+    hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)
     (hps.imp id (fun h0 => h0.trans hle)) hret hr2 armed
   have hsplit : entries inc.log ++ retAll t fresh =
       entries inc.log ++ (Entry.negativeAdvice t ::
@@ -752,7 +758,7 @@ theorem deferred_return_tw_branch
     · intro r pre' prev' inc' hr _ hL _ savedEst
       rw [slot_eq hr hslot']
       exact TcpLayerTopRowsInvPlusReturns.rowRecords_restored_of_rows hRows hslot hst hftw savedRead
-        hL savedEst (by change row.now.val ≤ ready.now.val; rw [rr.now]; exact hle) hselfR0
+        hL savedEst (by change row.now.val ≤ ready.now.val; rw [rr.now]; exact hle) hselfR0 hmaskLim0
 
 end UnifiedBranches
 

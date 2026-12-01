@@ -260,6 +260,8 @@ theorem plan_first_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   obtain ⟨hpt, -⟩ := plan_again_text hp
   obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   intro q hq
   split at h
   · rw [← ok_inj h] at hq

@@ -407,6 +407,137 @@ def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
     row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
     seq.FAR.val / 2 ≤ clock.val
 
+/-- A row at either side of the handshake whose first SYN has yet to go. -/
+def FirstSynPending {B E : Type} (row : conn.Conn B E) : Prop :=
+  (row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) ∧
+  row.incarnation.send.max = row.incarnation.send.iss
+
+/-- The recorded clock and the selected ISS of a fresh connection. -/
+def FreshIssSelected {B E : Type} (key : Std.Array U8 32#usize) (row : conn.Conn B E) : Prop :=
+  let ends := row.incarnation.ends
+  let net : Network := match ends.network with
+    | .V4 s d => .ipv4 s.bv d.bv
+    | .V6 s d => .ipv6 s.bv d.bv
+  UInt32.ofNat row.incarnation.send.iss.val =
+    UInt32.ofNat (250 * row.incarnation.isn_chosen_at.val +
+      tcpIsnOffset key net (UInt16.ofNat ends.local_port.val) (UInt16.ofNat ends.remote_port.val))
+
+theorem FreshIssSelected.frame {B E : Type} {key : Std.Array U8 32#usize} {row next : conn.Conn B E}
+    (selected : FreshIssSelected key row)
+    (ends : next.incarnation.ends = row.incarnation.ends)
+    (iss : next.incarnation.send.iss = row.incarnation.send.iss)
+    (clock : next.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at) :
+    FreshIssSelected key next := by
+  unfold FreshIssSelected at *
+  rwa [ends, iss, clock]
+
+/-- A fresh row whose seated ISS still waits for its first SYN was selected
+from `key` at its recorded clock, no later than the host clock `clock`
+(RFC 9293 section 3.4.1: the ISN is chosen when the connection is initiated). -/
+def FreshIsnClock {B E : Type} (key : Std.Array U8 32#usize) (row : conn.Conn B E) (clock : U64) : Prop :=
+  row.reopen.from_tw = false → row.incarnation.isn = .Seated → FirstSynPending row →
+    FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ clock.val
+
+theorem FreshIsnClock.of_step {B E : Type} {key : Std.Array U8 32#usize}
+    {before after : conn.Conn B E}
+    {beforeClock afterClock : U64} (prior : FreshIsnClock key before beforeClock)
+    (step : after.reopen.from_tw = false → after.incarnation.isn = .Seated → FirstSynPending after →
+      before.reopen.from_tw = false ∧ before.incarnation.isn = .Seated ∧ FirstSynPending before)
+    (ends : after.incarnation.ends = before.incarnation.ends)
+    (iss : after.incarnation.send.iss = before.incarnation.send.iss)
+    (chosen : after.incarnation.isn_chosen_at = before.incarnation.isn_chosen_at)
+    (clock : beforeClock.val ≤ afterClock.val) : FreshIsnClock key after afterClock := by
+  intro f seated waiting
+  obtain ⟨f0, s0, w0⟩ := step f seated waiting
+  obtain ⟨sel, le⟩ := prior f0 s0 w0
+  exact ⟨sel.frame ends iss chosen, by rw [chosen]; omega⟩
+
+theorem FreshIsnClock.of_frame {B E : Type} {key : Std.Array U8 32#usize} {before after : conn.Conn B E}
+    {beforeClock afterClock : U64} (prior : FreshIsnClock key before beforeClock)
+    (fresh : after.reopen.from_tw = false → before.reopen.from_tw = false)
+    (isn : after.incarnation.isn = before.incarnation.isn)
+    (state : after.incarnation.state = before.incarnation.state)
+    (send : after.incarnation.send = before.incarnation.send)
+    (ends : after.incarnation.ends = before.incarnation.ends)
+    (chosen : after.incarnation.isn_chosen_at = before.incarnation.isn_chosen_at)
+    (clock : beforeClock.val ≤ afterClock.val) : FreshIsnClock key after afterClock :=
+  prior.of_step (fun f seated pending => ⟨fresh f, isn ▸ seated,
+      by unfold FirstSynPending at *; rw [state, send] at pending; exact pending⟩)
+    ends (congrArg conn.Sending.iss send) chosen clock
+
+theorem FreshIsnClock.of_parts {B E : Type} {key : Std.Array U8 32#usize}
+    {before after : conn.Conn B E}
+    {beforeClock afterClock : U64} (prior : FreshIsnClock key before beforeClock)
+    (fresh : after.reopen.from_tw = before.reopen.from_tw)
+    (isn : after.incarnation.isn = before.incarnation.isn)
+    (state : after.incarnation.state = before.incarnation.state)
+    (max : after.incarnation.send.max = before.incarnation.send.max)
+    (iss : after.incarnation.send.iss = before.incarnation.send.iss)
+    (ends : after.incarnation.ends = before.incarnation.ends)
+    (chosen : after.incarnation.isn_chosen_at = before.incarnation.isn_chosen_at)
+    (clock : beforeClock.val ≤ afterClock.val) : FreshIsnClock key after afterClock :=
+  prior.of_step (fun f seated pending => ⟨fresh ▸ f, isn ▸ seated,
+      by unfold FirstSynPending at *; rw [state, max, iss] at pending; exact pending⟩)
+    ends iss chosen clock
+
+theorem FreshIsnClock.clock_mono {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {beforeClock afterClock : U64} (prior : FreshIsnClock key row beforeClock)
+    (clock : beforeClock.val ≤ afterClock.val) : FreshIsnClock key row afterClock :=
+  prior.of_frame id rfl rfl rfl rfl rfl clock
+
+theorem FreshIsnClock.of_due {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (due : row.incarnation.isn = .Due) : FreshIsnClock key row clock := by
+  intro _ seated
+  rw [due] at seated
+  cases seated
+
+theorem FreshIsnClock.of_reopened {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (reopened : row.reopen.from_tw = true) : FreshIsnClock key row clock := by
+  intro fresh
+  rw [reopened] at fresh
+  cases fresh
+
+theorem FreshIsnClock.of_not_pending {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (sent : ¬ FirstSynPending row) : FreshIsnClock key row clock :=
+  fun _ _ pending => (sent pending).elim
+
+theorem FreshIsnClock.of_state {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (state : row.incarnation.state ≠ .SynSent ∧ row.incarnation.state ≠ .SynReceived) :
+    FreshIsnClock key row clock :=
+  FreshIsnClock.of_not_pending fun pending => by
+    rcases pending.1 with h | h
+    · exact state.1 h
+    · exact state.2 h
+
+theorem FreshIsnClock.of_state_eq {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} {st : conn.State} (state : row.incarnation.state = st)
+    (other : st ≠ .SynSent ∧ st ≠ .SynReceived) : FreshIsnClock key row clock :=
+  FreshIsnClock.of_state (by rw [state]; exact other)
+
+theorem FreshIsnClock.of_no_four {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (none : ¬ HasFourTuple row.state) : FreshIsnClock key row clock :=
+  FreshIsnClock.of_state ⟨fun h => none (show HasFourTuple row.incarnation.state by rw [h]; trivial),
+    fun h => none (show HasFourTuple row.incarnation.state by rw [h]; trivial)⟩
+
+theorem FreshIsnClock.of_takes_text {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64}
+    (text : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2) :
+    FreshIsnClock key row clock := by
+  rcases text with st | st | st <;> exact FreshIsnClock.of_state_eq st ⟨nofun, nofun⟩
+
+theorem FreshIsnClock.of_closed {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (closed : row.incarnation.state = .Closed) : FreshIsnClock key row clock :=
+  FreshIsnClock.of_state (by rw [closed]; exact ⟨nofun, nofun⟩)
+
+theorem FreshIsnClock.of_time_wait {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (waiting : row.incarnation.state = .TimeWait) : FreshIsnClock key row clock :=
+  FreshIsnClock.of_state (by rw [waiting]; exact ⟨nofun, nofun⟩)
+
+theorem FreshIsnClock.of_sent {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (sent : row.incarnation.send.max ≠ row.incarnation.send.iss) :
+    FreshIsnClock key row clock :=
+  FreshIsnClock.of_not_pending fun pending => sent pending.2
+
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
@@ -424,6 +555,7 @@ structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   deferred_clock  : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val
   row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
   row_ecn_hold_clock : ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
+  row_fresh_isn : ∀ i row, SlotSome mem s i row → FreshIsnClock key row s.clock
 
 /-- A TIME-WAIT row deferred at `at_` (`deferred_chosen`, lib.rs) has its 2 MSL
 deadline past `at_`, or a FAR deadline that never fires (`tw_at_far` clear): the
@@ -468,6 +600,15 @@ theorem clear_deferred_iw_bits (cm : U8) :
   · rw [show (243 : Nat) &&& 4 = 0 by decide, Nat.and_zero]
   · rw [show (243 : Nat) &&& 1 = 1 by decide]
   · rw [show (243 : Nat) &&& 2 = 2 by decide]
+
+/-- Clearing `COLD_DEFERRED` and `COLD_IW` keeps `COLD_LIMITED`. -/
+theorem clear_deferred_iw_limited (cm : U8) :
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_LIMITED.val) =
+      (cm.val &&& conn.COLD_LIMITED.val) := by
+  have hn : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val = 243 := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+  have hl : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+  rw [UScalar.val_and, hn, hl, Nat.and_assoc, show (243 : Nat) &&& 16 = 16 by decide]
 
 /-- Clearing `COLD_DEFERRED` and `COLD_IW` twice is clearing them once. -/
 theorem clear_deferred_iw_idem (cm : U8) :
@@ -2068,6 +2209,201 @@ def UnackedRxLe (st : conn.State) (next edge : Nat) (a : Agreed) (p : List TcpPr
         TcpProtoSpec.acksRx a (p.take idx) rx t = false) →
       ∃ n, q.next = UInt32.ofNat n ∧ n ≤ next ∧ edge < n + 2 ^ 31
 
+/-- An entry that is an ACK-bearing segment sent without SYN or RST. -/
+def AckSend (e : Entry Msg) : Bool :=
+  match e with
+  | .sent y _ => y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst
+  | _ => false
+
+/-- Since the last ACK-bearing segment sent without SYN or RST, a RECEIVE returned octets:
+a bare ACK that updates the window then answers the room the application freed
+(RFC 5681 section 4.2, "to update the offered window as the receiving application consumes
+new data"). -/
+def ReadSinceAck (tr : List (Entry Msg)) : Prop :=
+  ∀ j t n, j < tr.length → tr[j]? = some (.sent t n) →
+    t.seg.header.flags.ack = true → t.seg.header.flags.syn = false →
+    t.seg.header.flags.rst = false →
+    (∀ k, j < k → k < tr.length → ∀ y o, tr[k]? = some (.sent y o) →
+      !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
+    (receivedStream (tr.take j)).length < (receivedStream tr).length
+
+theorem receivedStream_append' (a b : List (Entry Msg)) :
+    receivedStream (a ++ b) = receivedStream a ++ receivedStream b := by
+  unfold receivedStream
+  rw [List.filterMap_append, List.flatten_append]
+
+/-- Entries that send no ACK-bearing segment without SYN or RST keep `ReadSinceAck`. -/
+theorem readSinceAck_append {tr es : List (Entry Msg)} (hes : ∀ e ∈ es, AckSend e = false)
+    (h : ReadSinceAck tr) : ReadSinceAck (tr ++ es) := by
+  intro j t n hj hjt hack hsyn hrst hlater
+  have hjl : j < tr.length := by
+    by_contra hge
+    have hmem : (tr ++ es)[j]'hj ∈ es := by
+      rw [List.getElem_append_right (by omega)]; exact List.getElem_mem _
+    have hjt' : (tr ++ es)[j]'hj = .sent t n := by
+      rw [List.getElem?_eq_getElem hj] at hjt; exact Option.some.inj hjt
+    have := hes _ hmem
+    rw [hjt'] at this
+    simp [AckSend, hack, hsyn, hrst] at this
+  rw [List.getElem?_append_left hjl] at hjt
+  have hold := h j t n hjl hjt hack hsyn hrst (fun k hjk hk y o hy => by
+    have := hlater k hjk (by simp; omega) y o (by rw [List.getElem?_append_left hk]; exact hy)
+    exact this)
+  rw [List.take_append_of_le_length (Nat.le_of_lt hjl), receivedStream_append', List.length_append]
+  omega
+
+/-- A RECEIVE that returned octets gives `ReadSinceAck`. -/
+theorem readSinceAck_snoc_receive (tr : List (Entry Msg)) (t : Nat) (d : Bytes)
+    (hd : 0 < d.length) : ReadSinceAck (tr ++ [.user t (.receive d)]) := by
+  intro j t0 n hj hjt _ _ _ _
+  have hjl : j < tr.length := by
+    simp only [List.length_append, List.length_singleton] at hj
+    by_contra hge
+    have : j = tr.length := by omega
+    subst this
+    simp at hjt
+  rw [List.take_append_of_le_length (Nat.le_of_lt hjl), receivedStream_append',
+    List.length_append]
+  have hle : (receivedStream (tr.take j)).length ≤ (receivedStream tr).length := by
+    conv_rhs => rw [← List.take_append_drop j tr]
+    rw [receivedStream_append', List.length_append]; omega
+  have hr : (receivedStream ([Entry.user t (.receive d)] : List (Entry Msg))).length = d.length := by
+    simp [receivedStream]
+  omega
+
+private theorem withPrefix_snoc_inv (p : List Event) (e : Event) :
+    withPrefix (p ++ [e]) = withPrefix p ++ [(p, e)] := by
+  have haux : ∀ (acc xs : List Event), withPrefixAux acc (xs ++ [e]) =
+      withPrefixAux acc xs ++ [(acc ++ xs, e)] := by
+    intro acc xs
+    induction xs generalizing acc with
+    | nil => simp [withPrefixAux]
+    | cons u v ih =>
+      simp only [List.cons_append, withPrefixAux]; rw [ih (acc ++ [u])]; simp [List.append_assoc]
+  simpa [withPrefix] using haux [] p
+
+/-- After a received segment the ACK credit is positive (RFC 5681 section 4.2). -/
+theorem ackAllowance_snoc_received_pos (a : Agreed) (p : List Event) (x : Rx) :
+    0 < (ackAllowance a (p ++ [.received x])).1 := by
+  unfold ackAllowance
+  rw [withPrefix_snoc_inv, List.foldl_append]
+  simp only [List.foldl_cons, List.foldl_nil]
+  split <;> simp
+
+/-- Events that neither send nor receive a segment leave the ACK credit of an arrival. -/
+theorem ackAllowance_received_quiet_pos (a : Agreed) (p q : List Event) (x : Rx)
+    (hq : ∀ e ∈ q, (∀ t, e ≠ .sent t) ∧ (∀ r, e ≠ .received r)) :
+    0 < (ackAllowance a (p ++ [.received x] ++ q)).1 := by
+  induction q using List.reverseRecOn with
+  | nil => simpa using ackAllowance_snoc_received_pos a p x
+  | append_singleton q e ih =>
+    have ih' := ih (fun e' h => hq e' (List.mem_append_left _ h))
+    obtain ⟨hs, hr⟩ := hq e (by simp)
+    rw [← List.append_assoc]
+    unfold ackAllowance at ih' ⊢
+    rw [withPrefix_snoc_inv, List.foldl_append]
+    simp only [List.foldl_cons, List.foldl_nil]
+    cases e with
+    | sent t => exact absurd rfl (hs t)
+    | received r => exact absurd rfl (hr r)
+    | _ => exact ih'
+/-- The persist-probe latch of `onlyZeroWindowProbeOutstanding`: some segment was sent
+as the one-octet probe at SND.UNA with nothing else outstanding into a zero effective
+window, and no ACK has moved SND.UNA since. -/
+def probeLatched (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event) : Bool :=
+  let zero q := TcpProtoSpec.adoptedZero a q
+  (TcpProtoSpec.withPrefix p).foldl (fun probe pe =>
+    let before := TcpProtoSpec.sndState a pe.1
+    match pe.2 with
+    | .sent x =>
+      probe || (zero pe.1 && before.synAcked && before.nxt == before.una &&
+        x.seg.firstDataSeq == before.una && x.seg.data.length == 1 && x.seg.segLen == 1)
+    | .received _ => probe && (TcpProtoSpec.sndStep a before pe).una == before.una
+    | .closed .. => false
+    | _ => probe) false
+
+private theorem withPrefix_snoc_latch (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event) :
+    TcpProtoSpec.withPrefix (p ++ [e]) = TcpProtoSpec.withPrefix p ++ [(p, e)] := by
+  have haux : ∀ acc xs, TcpProtoSpec.withPrefixAux acc (xs ++ [e]) =
+      TcpProtoSpec.withPrefixAux acc xs ++ [(acc ++ xs, e)] := by
+    intro acc xs; induction xs generalizing acc with
+    | nil => simp [TcpProtoSpec.withPrefixAux]
+    | cons u v ihv =>
+      simp only [List.cons_append, TcpProtoSpec.withPrefixAux, ihv (acc ++ [u]), List.append_assoc,
+        List.singleton_append, List.nil_append]
+  simpa [TcpProtoSpec.withPrefix] using haux [] p
+
+/-- The latch after one more event. -/
+theorem probeLatched_snoc (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (e : TcpProtoSpec.Event) :
+    probeLatched a (p ++ [e]) =
+      (let before := TcpProtoSpec.sndState a p
+       match e with
+       | .sent x =>
+         probeLatched a p || (TcpProtoSpec.adoptedZero a p && before.synAcked &&
+           before.nxt == before.una && x.seg.firstDataSeq == before.una &&
+           x.seg.data.length == 1 && x.seg.segLen == 1)
+       | .received _ =>
+         probeLatched a p && (TcpProtoSpec.sndStep a before (p, e)).una == before.una
+       | .closed .. => false
+       | _ => probeLatched a p) := by
+  unfold probeLatched
+  rw [withPrefix_snoc_latch, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- A send keeps the latch. -/
+theorem probeLatched_snoc_sent (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Tx) (h : probeLatched a p = true) :
+    probeLatched a (p ++ [.sent x]) = true := by
+  rw [probeLatched_snoc]; simp [h]
+
+/-- An arrival that leaves SND.UNA where it was keeps the latch. -/
+theorem probeLatched_snoc_received (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Rx) (h : probeLatched a p = true)
+    (huna : (TcpProtoSpec.sndState a (p ++ [.received x])).una = (TcpProtoSpec.sndState a p).una) :
+    probeLatched a (p ++ [.received x]) = true := by
+  have hs : TcpProtoSpec.sndState a (p ++ [.received x]) =
+      TcpProtoSpec.sndStep a (TcpProtoSpec.sndState a p) (p, .received x) := by
+    unfold TcpProtoSpec.sndState
+    rw [withPrefix_snoc_latch, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [hs] at huna
+  rw [probeLatched_snoc]; simp [h, huna]
+
+/-- A send of the one-octet probe at SND.UNA with nothing outstanding into a zero effective
+window sets the latch. -/
+theorem probeLatched_snoc_probe (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Tx) (hz : TcpProtoSpec.adoptedZero a p = true)
+    (hsa : (TcpProtoSpec.sndState a p).synAcked = true)
+    (hnx : (TcpProtoSpec.sndState a p).nxt = (TcpProtoSpec.sndState a p).una)
+    (hfd : x.seg.firstDataSeq = (TcpProtoSpec.sndState a p).una)
+    (hlen : x.seg.data.length = 1) (hsl : x.seg.segLen = 1) :
+    probeLatched a (p ++ [.sent x]) = true := by
+  rw [probeLatched_snoc]; simp [hz, hsa, hnx, hfd, hlen, hsl]
+
+/-- An event other than a send, an arrival or the close keeps the latch. -/
+theorem probeLatched_snoc_of (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (e : TcpProtoSpec.Event) (hs : ∀ x, e ≠ .sent x) (hr : ∀ x, e ≠ .received x)
+    (hc : ∀ t c, e ≠ .closed t c) :
+    probeLatched a (p ++ [e]) = probeLatched a p := by
+  rw [probeLatched_snoc]
+  cases e <;> simp_all
+
+theorem onlyZeroWindowProbeOutstanding_eq (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event) :
+    TcpProtoSpec.onlyZeroWindowProbeOutstanding a p =
+      ((TcpProtoSpec.adoptedZero a p && TcpProtoSpec.flightSize a p == 1) && probeLatched a p) := rfl
+
+/-- `RowMatchesInc.probe_at_sync`: no persist probe is recorded (`retrans.probe_at = FAR`) in
+LISTEN, SYN-SENT or SYN-RECEIVED (`sent_zwp` sets it only on a non-SYN send into a zero window),
+or a recorded one lies at or below SND.UNA, and while it names SND.UNA that octet is outstanding
+and the specification's probe latch is set. Outside TIME-WAIT, which sends no data. -/
+def ProbeAtSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (a : TcpProtoSpec.Agreed)
+    (p : List TcpProtoSpec.Event) : Prop :=
+  (HasFourTuple row.state ∨ row.state = .Listen) → row.state ≠ .TimeWait →
+    row.retrans.probe_at = seq.FAR ∨
+    ((HasFourTuple row.state ∧ row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) ∧
+      row.retrans.probe_at.val ≤ row.send.una.val ∧
+      (row.retrans.probe_at = row.send.una →
+        row.send.una.val < row.send.max.val ∧ probeLatched a p = true))
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2397,7 +2733,9 @@ structure RowMatchesInc {Bf Rn : Type}
         t0 ≤ row.keep_alive_from.val)) ∧
     (row.state ≠ .TimeWait →
       ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-        probesAnswered inc.agreed inc.proto = true))
+        probesAnswered inc.agreed inc.proto = true)) ∧
+    (row.state ≠ .TimeWait →
+      ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0)
   ack_allowance_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     row.recv.unacknowledged.val ≤ (ackAllowance inc.agreed inc.proto).1 ∧
     ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧
@@ -2405,6 +2743,13 @@ structure RowMatchesInc {Bf Rn : Type}
       0 < (ackAllowance inc.agreed inc.proto).1 ∨
       (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
       OfferOpens lwB row)
+  /-- An ACK owed with no ACK credit left and no owed acknowledgment is a window update owed
+  to a RECEIVE that returned octets since the last ACK-bearing segment sent (user.rs
+  `consume` owes one only when it freed octets; RFC 5681 section 4.2). -/
+  ack_owed_read : HasFourTuple row.state → row.state ≠ .SynSent → row.ack_owed = true →
+    (ackAllowance inc.agreed inc.proto).1 = 0 →
+    (owedReplies inc.agreed inc.proto).any Reply.isAck = false →
+    ReadSinceAck (entries inc.log)
   /-- A running delayed-ACK timer means received text is not yet acknowledged: the
   timer is armed only after `recv.unacknowledged` was raised (`text_taken_delayed`),
   and every write of `unacknowledged := 0` also stops it. -/
@@ -2445,6 +2790,12 @@ structure RowMatchesInc {Bf Rn : Type}
           (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k)
             (UInt32.ofNat row.send.una.val)).1 = true ∧
         (entries inc.log)[k]? = some (.report t .excessiveRetransmission))
+  /-- No persist probe is recorded (`retrans.probe_at = FAR`) in LISTEN, or a recorded one
+  (set by `sent_zwp`) lies at or below SND.UNA, and while it names SND.UNA that octet is
+  outstanding and the specification's probe latch is set: it was sent as the one-octet probe
+  at SND.UNA with nothing else outstanding into a zero effective window, and SND.UNA has not
+  moved since. Outside TIME-WAIT, which sends no data. -/
+  probe_at_sync     : ProbeAtSync row inc.agreed inc.proto
   rto_sync          : HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
     rt.rto ≤ (row.rtt.rto.val : Rat) ∧
@@ -3917,10 +4268,69 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   then seq.FAR.val
   else
     let byIdle := min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val
-    if 0 < row.probes_unanswered.val then
+    let byProbe := if 0 < row.probes_unanswered.val then
       max byIdle
         (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
     else byIdle
+    -- Never sooner than an RTO after the last keep-alive (`last_keep_alive`, `FAR` before any).
+    if row.last_keep_alive = seq.FAR then byProbe
+    else max byProbe (min (row.last_keep_alive.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+
+/-- An owed keep-alive is due (`alive.rs::keep_alive_due` sets `Owed` once `keep_alive_at`,
+`keepAliveDeadline`, is reached, and only an arrival, the keep-alive going out or a SETTING
+call clears it): its interval has passed since `keep_alive_from`, before `FAR`, and an RTO has
+passed since the previous keep-alive (`last_keep_alive`, `FAR` before any). -/
+def KaOwedDue {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.keep_alive_owed = conn.KeepAlive.Owed → row.send.max = row.send.una →
+    row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
+    row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+    (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
+
+/-- A keep-alive deadline reached before `FAR`: its interval and an RTO after the previous
+keep-alive have passed. -/
+theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
+    (hle : keepAliveDeadline row ≤ t) (hlt : keepAliveDeadline row < seq.FAR.val) :
+    row.keep_alive_from.val + row.keep_alive_ms.val ≤ t ∧
+    row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+    (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ t) := by
+  unfold keepAliveDeadline at hle hlt
+  dsimp only at hle hlt
+  split_ifs at hle hlt with h1 h2 h3 <;> refine ⟨by omega, by omega, fun hl => ?_⟩ <;>
+    first
+    | exact absurd ‹row.last_keep_alive = seq.FAR› hl
+    | omega
+
+/-- No keep-alive owed: nothing to be due. -/
+theorem KaOwedDue.of_no {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (h : row.keep_alive_owed = conn.KeepAlive.No) : KaOwedDue row := by
+  intro ho; rw [h] at ho; cases ho
+
+/-- A row keeping the keep-alive fields, SND.UNA, SND.MAX and the RTO, with a clock no earlier. -/
+theorem KaOwedDue.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : KaOwedDue row)
+    (owed : row'.keep_alive_owed = row.keep_alive_owed) (max : row'.send.max = row.send.max)
+    (una : row'.send.una = row.send.una) (kaf : row'.keep_alive_from = row.keep_alive_from)
+    (ms : row'.keep_alive_ms = row.keep_alive_ms) (lka : row'.last_keep_alive = row.last_keep_alive)
+    (rto : row'.rtt.rto = row.rtt.rto) (now : row.now.val ≤ row'.now.val) : KaOwedDue row' := by
+  intro ho hm
+  rw [owed] at ho
+  rw [max, una] at hm
+  obtain ⟨k1, k2, k3⟩ := h ho hm
+  rw [kaf, ms, lka, rto]
+  exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+
+/-- A row keeping the keep-alive fields and the RTO, with a clock no earlier, whose SND.MAX =
+SND.UNA was already so. -/
+theorem KaOwedDue.frame_send {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : KaOwedDue row)
+    (owed : row'.keep_alive_owed = row.keep_alive_owed)
+    (empty : row'.send.max = row'.send.una → row.send.max = row.send.una)
+    (kaf : row'.keep_alive_from = row.keep_alive_from) (ms : row'.keep_alive_ms = row.keep_alive_ms)
+    (lka : row'.last_keep_alive = row.last_keep_alive) (rto : row'.rtt.rto = row.rtt.rto)
+    (now : row.now.val ≤ row'.now.val) : KaOwedDue row' := by
+  intro ho hm
+  rw [owed] at ho
+  obtain ⟨k1, k2, k3⟩ := h ho (empty hm)
+  rw [kaf, ms, lka, rto]
+  exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
 
 /-- Exact user-timeout deadline computed by `layers/tcp/src/alive.rs::user_timeout_deadline`. -/
 def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
@@ -4071,7 +4481,8 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
       row.keep_alive_owed = conn.KeepAlive.No) ∧
     (row.idle = conn.Idle.On →
       row.keep_alive_at.val = keepAliveDeadline row ∧
-      row.user_timeout_at.val = userTimeoutDeadline row)
+      row.user_timeout_at.val = userTimeoutDeadline row) ∧
+    KaOwedDue row
   rtt_min_floor : ∀ i row, SlotSome mem s i row →
     1000 ≤ row.rtt_config.minimum.val ∧
     row.rtt_config =
@@ -4478,3 +4889,133 @@ theorem synSent_early_empty_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   ((hrows.pre_sync_clean i row hslot).2.2 hst).2.2.2.2
 
 end TcpLayerTopInv
+
+namespace TcpLayerTopFrame
+open TcpLayerTopInv
+
+section ProbeAt
+variable {Bf Rn : Type}
+
+/-- `probe_at_sync` read off a live row outside TIME-WAIT. -/
+theorem probeAt_of_live {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait) :
+    row.retrans.probe_at = seq.FAR ∨
+    ((row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) ∧ row.retrans.probe_at.val ≤ row.send.una.val ∧
+      (row.retrans.probe_at = row.send.una →
+        row.send.una.val < row.send.max.val ∧ probeLatched a q = true)) := by
+  unfold ProbeAtSync at *
+  rcases h (Or.inl hft) hntw with h0 | ⟨⟨-, s1, s2⟩, h1, h2⟩
+  · exact Or.inl h0
+  · exact Or.inr ⟨⟨s1, s2⟩, h1, h2⟩
+
+/-- `probe_at_sync` for a live row outside TIME-WAIT from the probe position's facts. -/
+theorem probeAt_holds {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : HasFourTuple row.state → row.state ≠ .TimeWait →
+      row.retrans.probe_at = seq.FAR ∨
+      ((row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) ∧ row.retrans.probe_at.val ≤ row.send.una.val ∧
+        (row.retrans.probe_at = row.send.una →
+          row.send.una.val < row.send.max.val ∧ probeLatched a q = true)))
+    (hfar : row.state = .Listen → row.retrans.probe_at = seq.FAR) :
+    ProbeAtSync row a q := by
+  unfold ProbeAtSync at *
+  intro hft hntw
+  rcases hft with hft | hl
+  · rcases h hft hntw with h0 | ⟨⟨s1, s2⟩, h1, h2⟩
+    · exact Or.inl h0
+    · exact Or.inr ⟨⟨hft, s1, s2⟩, h1, h2⟩
+  · exact Or.inl (hfar hl)
+
+/-- After SND.UNA moved up, a recorded probe no longer names it. -/
+theorem probeAt_advance {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
+    (hadv : row.send.una.val < row'.send.una.val)
+    (hst : row'.state ≠ .Listen)
+    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
+      row.state = .SynSent ∨ row.state = .SynReceived) :
+    ProbeAtSync row' a' q' := by
+  refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
+  rw [hpa]
+  rcases probeAt_of_live h hft hntw with h0 | ⟨⟨s1, s2⟩, h1, -⟩
+  · exact Or.inl h0
+  · refine Or.inr ⟨⟨fun e => ?_, fun e => ?_⟩, by omega, fun he => ?_⟩
+    · rcases hpre (Or.inl e) with e' | e'
+      · exact s1 e'
+      · exact s2 e'
+    · rcases hpre (Or.inr e) with e' | e'
+      · exact s1 e'
+      · exact s2 e'
+    · have := congrArg UScalar.val he
+      omega
+
+/-- A row whose SND.UNA and SND.MAX are kept and whose recorded probe is kept, against a log
+that keeps the latch. -/
+theorem probeAt_same {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
+    (huna : row'.send.una = row.send.una) (hmax : row.send.max.val ≤ row'.send.max.val)
+    (hst : row'.state ≠ .Listen)
+    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
+      row.state = .SynSent ∨ row.state = .SynReceived)
+    (hlatch : probeLatched a q = true → probeLatched a' q' = true) :
+    ProbeAtSync row' a' q' := by
+  refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
+  rw [hpa, huna]
+  rcases probeAt_of_live h hft hntw with h0 | ⟨⟨s1, s2⟩, h1, h2⟩
+  · exact Or.inl h0
+  · refine Or.inr ⟨⟨fun e => ?_, fun e => ?_⟩, h1, fun he => ⟨by have := (h2 he).1; omega, hlatch (h2 he).2⟩⟩
+    · rcases hpre (Or.inl e) with e' | e'
+      · exact s1 e'
+      · exact s2 e'
+    · rcases hpre (Or.inr e) with e' | e'
+      · exact s1 e'
+      · exact s2 e'
+
+/-- Nothing is recorded: `probe_at = FAR`. -/
+theorem probeAt_far {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : row.retrans.probe_at = seq.FAR) : ProbeAtSync row a q :=
+  fun _ _ => Or.inl h
+
+/-- A row in the same state whose SND.UNA and recorded probe are kept and whose SND.MAX does
+not fall, against a log that keeps the latch. -/
+theorem probeAt_keep {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q)
+    (hst : row'.state = row.state)
+    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
+    (huna : row'.send.una = row.send.una) (hmax : row.send.max.val ≤ row'.send.max.val)
+    (hlatch : probeLatched a q = true → probeLatched a' q' = true) :
+    ProbeAtSync row' a' q' := by
+  unfold ProbeAtSync at *
+  intro hft hntw
+  rw [hst] at hft hntw
+  rw [hpa, huna, hst]
+  rcases h hft hntw with h0 | ⟨h1, h2, h3⟩
+  · exact Or.inl h0
+  · exact Or.inr ⟨h1, h2, fun he => ⟨by have := (h3 he).1; omega, hlatch (h3 he).2⟩⟩
+
+/-- A LISTEN row records no persist probe. -/
+theorem probeAt_listen_far {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hl : row.state = .Listen) : row.retrans.probe_at = seq.FAR := by
+  unfold ProbeAtSync at h
+  rcases h (Or.inr hl) (by rw [hl]; exact fun h0 => nomatch h0) with h0 | ⟨⟨hf, -⟩, -⟩
+  · exact h0
+  · rw [hl] at hf; exact (show False from hf).elim
+
+/-- A SYN-SENT or SYN-RECEIVED row records no persist probe. -/
+theorem probeAt_presync_far {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hs : row.state = .SynSent ∨ row.state = .SynReceived) :
+    row.retrans.probe_at = seq.FAR := by
+  unfold ProbeAtSync at h
+  have hft : HasFourTuple row.state := by rcases hs with e | e <;> rw [e] <;> trivial
+  have hntw : row.state ≠ .TimeWait := by rcases hs with e | e <;> rw [e] <;> exact fun h0 => nomatch h0
+  rcases h (Or.inl hft) hntw with h0 | ⟨⟨-, s1, s2⟩, -⟩
+  · exact h0
+  · rcases hs with e | e
+    · exact absurd e s1
+    · exact absurd e s2
+end ProbeAt
+
+end TcpLayerTopFrame

@@ -245,7 +245,7 @@ def arrive.Conn.duplicate
                       cc := c1
                   }
             }
-        let (i1, i2) ←
+        let (i1, s1, i2) ←
           if (((((¬ was_fast) && (¬ ece_block)) && (c2.duplicate_acks >
             0#u64)) && (b || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
             0#u64)
@@ -253,8 +253,17 @@ def arrive.Conn.duplicate
             do
             let i3 ← sc.limited_credit + 1#u8
             let i4 ← lift (self1.incarnation.cold_mask ||| conn.COLD_LIMITED)
-            ok (i4, i3)
-          else ok (self1.incarnation.cold_mask, sc.limited_credit)
+            ok (i4, s, i3)
+          else
+            do
+            let b1 ←
+              match s with
+              | conn.Sack.Off => ok true
+              | conn.Sack.On => ok false
+            let i3 ← if b1 || new_sack
+                       then ok sc.limited_credit
+                       else ok 0#u8
+            ok (self1.incarnation.cold_mask, s, i3)
         ok
           {
             self1
@@ -264,7 +273,7 @@ def arrive.Conn.duplicate
                   self1.incarnation
                     with
                     cold_mask := i1,
-                    agreed := { self1.incarnation.agreed with sack := s },
+                    agreed := { self1.incarnation.agreed with sack := s1 },
                     congestion := c2,
                     send_cold := { sc with limited_credit := i2 },
                     cc := c1

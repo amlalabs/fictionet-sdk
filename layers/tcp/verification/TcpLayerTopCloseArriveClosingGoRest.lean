@@ -155,6 +155,31 @@ theorem crossingOptionsSettled_cwnd (p ws : List Event) (hws : CwndOnly ws) :
         TcpProtoSpec.Progress.ourSyns_quiet (quiet_cwnd t) q,
         TcpProtoSpec.Progress.peerSyns_quiet (quiet_cwnd t) q]) p ws hws
 
+/-- `probe_at_sync` after an arrival and its `cwndReduced` reactions, for a row whose recorded
+probe the arrival kept (`arrive_ack_with_go_probe_at`) and whose SND.UNA did not fall: SND.UNA
+moved past the probe (`probeAt_advance`), or it stayed and so did the specification's SND.UNA
+(`hsame`), which keeps the latch over the arrival and the reactions (`probeAt_same`). -/
+theorem probeAt_after_rx {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {a : Agreed}
+    {p ws : List Event} {x : Rx}
+    (h : ProbeAtSync row a p) (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
+    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
+    (huna : row.send.una.val ≤ row'.send.una.val) (hmax : row.send.max.val ≤ row'.send.max.val)
+    (hst : row'.state ≠ .Listen)
+    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
+      row.state = .SynSent ∨ row.state = .SynReceived)
+    (hws : CwndOnly ws)
+    (hsame : row'.send.una = row.send.una →
+      (sndState a (p ++ [.received x])).una = (sndState a p).una) :
+    ProbeAtSync row' a (p ++ [.received x] ++ ws) := by
+  by_cases hadv : row.send.una.val < row'.send.una.val
+  · exact TcpLayerTopFrame.probeAt_advance h hft hntw hpa hadv hst hpre
+  · have he : row'.send.una = row.send.una := UScalar.eq_of_val_eq (by omega)
+    refine TcpLayerTopFrame.probeAt_same h hft hntw hpa he hmax hst hpre (fun hl => ?_)
+    rw [TcpLayerTopDataGeneralGoAdvRow.cwnd_list (probeLatched a)
+      (fun q t => probeLatched_snoc_of a q _ (fun _ h0 => by cases h0) (fun _ h0 => by cases h0)
+        (fun _ _ h0 => by cases h0)) _ ws hws]
+    exact probeLatched_snoc_received a p x hl (hsame he)
+
 /-- A received segment without SYN settles the crossing options at most. -/
 theorem crossingOptionsSettled_mono_rx (a : Agreed) (p : List Event) (x : Rx)
     (hno_syn : x.seg.header.flags.syn = false)
@@ -1108,12 +1133,18 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have e_cu : c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
       c'.recv_cold.consumed = c.recv_cold.consumed := by rw [k.recv_cold]; exact ⟨rfl, rfl⟩
   have e_cf : c'.recv_cold.early_fin = c.recv_cold.early_fin := by rw [k.recv_cold]
+  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
+    obtain ⟨-, -, -, -, -, t_retrans, -⟩ :=
+      TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
+        hack hverd hgo hrun
+    rw [t_retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have hrow : ∀ p, p ∉ closeGoChanged → p.Same c c' := by
     intro p hp
     cases p
     all_goals first
       | exact (hp (by decide)).elim
-      | simp only [TcpLayerTopFrame.Part.Same, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
+      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
           k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, k.nagle, k.settings,
           k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle,
           Nat.le_refl, and_self]
@@ -1138,6 +1169,22 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           rfl
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
   frame_rest
+  case probe_at_sync =>
+    have hft' : HasFourTuple c'.state := by
+      rcases k.state with h | h | h | h <;> rw [h] <;> trivial
+    have hntw : c.state ≠ .TimeWait := by rcases hst with h | h | h <;> rw [h] <;> exact nofun
+    show ProbeAtSync c' inc.agreed (procInc inc (Entry.received x m :: es)).proto
+    rw [hproto]
+    refine probeAt_after_rx hm.probe_at_sync hft hntw hProbeAt k.una_ge (by rw [k.max]) ?_ ?_ hws ?_
+    · rcases k.state with h | h | h | h <;> rw [h] <;> exact nofun
+    · intro hs
+      rcases k.state with h | h | h | h <;> rw [h] at hs <;> rcases hs with hs | hs <;> cases hs
+    · intro he
+      have hs1 := (hsnd hft' (by rw [k.iss, k.max]; exact hiss_max)).2.1
+      change (sndState inc.agreed (procInc inc (Entry.received x m :: es)).proto).una = _ at hs1
+      rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
+        hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc, he] at hs1
+      rw [hs1, env.snd_una]
   case not_ended => exact lf.not_ended
   case not_awaiting_rst => exact lf.not_awaiting_rst
   case not_pending_abort => exact lf.not_pending_abort
@@ -1209,6 +1256,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case urgent_sync => exact named.urgent_sync
   case alive_sync => exact named.alive_sync
   case ack_allowance_sync => exact aa
+  case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
   case ack_timer_unacked =>
     exact close_go_ack_timer_unacked (l' := l ++ r) (nm' := nm) (x := x) (m := m) (es := es) lwB lwE
       env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
@@ -1630,8 +1678,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
       hst hrfin hseg hrst hsyn hack hverd hgo hrun hclk
   -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
-  have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := by
-    intro _
+  have hkao0 : c'.keep_alive_owed = .No := by
     obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst
         hrfin hseg hrst hsyn hack hverd hgo hrun
@@ -1650,6 +1697,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         have := env.iss_le_una
         omega
       · rw [← a_os, ← a_now]; exact t_os
+  have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := fun _ => hkao0
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
     rcases hst with h | h | h
@@ -1769,7 +1817,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       time_wait_only := t_two
       user_timeout_valid := t_ut
       idle_positive_and_eligible := t_idle
-      idle_deadlines_exact := t_ide
+      idle_deadlines_exact := ⟨t_ide.1, t_ide.2.1, t_ide.2.2.1, t_ide.2.2.2, KaOwedDue.of_no hkao0⟩
       rtt_min_floor := r_rmf
       timers_wake_eq := t_wake
       owed_conn_replies := h_ocr
@@ -1799,7 +1847,8 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       pending_reset_tracked := r_prt
       pending_report_pullable := fun h => absurd named.no_pending_obl h
       from_tw_clear := t_ftw
-      ecn_hold_clock := hecn_hold_clock }
+      ecn_hold_clock := hecn_hold_clock
+      fresh_isn := by rcases k.state with h0 | h0 | h0 | h0 <;> exact FreshIsnClock.of_state_eq h0 ⟨nofun, nofun⟩ }
   · rw [k.generation]
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at hg
     rcases hg with hg | hg

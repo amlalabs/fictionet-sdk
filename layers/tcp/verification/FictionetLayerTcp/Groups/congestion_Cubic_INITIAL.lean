@@ -151,6 +151,7 @@ def user.Conn.start_sending
                     self1.incarnation.retrans
                       with
                       una_since := self1.now,
+                      retry_since := self1.now,
                       probe_since := seq.FAR,
                       retransmissions := 0#u8,
                       r1_advised := false,

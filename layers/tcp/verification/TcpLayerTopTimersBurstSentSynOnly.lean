@@ -304,7 +304,7 @@ theorem sent_synOnly_fields {B E : Type}
     c1.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since := by
   apply sent_walk_prefix iR iM eR eM now c c1 built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked unacked tupleRun remainder _hs1cold
   obtain ⟨_, ack5, recv5⟩ := unacked noAck
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by

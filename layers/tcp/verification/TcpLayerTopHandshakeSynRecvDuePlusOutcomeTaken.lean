@@ -174,7 +174,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair act ceHon rs.queued none
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
       intro hst; show (match row.agreed.stamps with | .On => true | .Off => false) = true; rw [hst]
-    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
+    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl)
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
       (m := segIn.ip)

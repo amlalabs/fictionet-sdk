@@ -77,15 +77,16 @@ private theorem onlyZeroWindowProbeOutstanding_take (a a' : Agreed)
     onlyZeroWindowProbeOutstanding a (proj (tr.take i)) =
       onlyZeroWindowProbeOutstanding a' (proj (tr.take i)) := by
   have ht := TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take h i
+  have zero : ∀ {q : List Event}, NoProc q → adoptedZero a q = adoptedZero a' q := by
+    intro q hq; unfold adoptedZero effectiveWindow; rw [sndState_agreed_noProc a a' q hq]
   unfold onlyZeroWindowProbeOutstanding
   dsimp only
-  rw [peerAckWindow_agreed a a' ht, flightSize_eqA a a' ht]
+  rw [zero ht, flightSize_eqA a a' ht]
   congr 1
   apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
   intro acc pe hpe
   have hp := noProc_fst_of_mem_withPrefix ht hpe
-  simp only [sndState_agreed_noProc a a' _ hp, peerAckWindow_agreed a a' hp,
-    sndStep_eqA a a' pe hp]
+  simp only [sndState_agreed_noProc a a' _ hp, zero hp, sndStep_eqA a a' pe hp]
 
 theorem congestionRecordsOk_agreed (lcfg : LocalConfig) (p : RtoProfile) (net : Network) (a a' : Agreed)
     {tr : List (Entry Message)}

@@ -115,10 +115,11 @@ private theorem keepAliveDeadline_mono {r r' : conn.Conn B E}
     (h1 : r'.keep_alive_ms = r.keep_alive_ms) (h2 : r'.state = r.state)
     (h3 : r'.keep_alive_owed = r.keep_alive_owed) (h4 : r'.send.max = r.send.max)
     (h5 : r'.send.una = r.send.una) (h6 : r'.keep_alive_from = r.keep_alive_from)
-    (h7 : r'.probes_unanswered = r.probes_unanswered) (h8 : r.rtt.rto.val ≤ r'.rtt.rto.val) :
+    (h7 : r'.probes_unanswered = r.probes_unanswered) (h8 : r.rtt.rto.val ≤ r'.rtt.rto.val)
+    (h9 : r'.last_keep_alive = r.last_keep_alive) :
     keepAliveDeadline r ≤ keepAliveDeadline r' := by
   unfold keepAliveDeadline
-  rw [h1, h2, h3, h4, h5, h6, h7]
+  rw [h1, h2, h3, h4, h5, h6, h7, h9]
   dsimp only
   split_ifs <;> omega
 
@@ -331,11 +332,11 @@ private theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
     (e10 : marked.probes_unanswered = X.probes_unanswered)
     (e11 : marked.last_heard = X.last_heard) (e12 : marked.keep_alive_from = X.keep_alive_from)
     (e13 : marked.rtt.rto = X.rtt.rto)
-    (e14 : marked.keep_alive_at = X.keep_alive_at) (e15 : marked.keep_alive_owed = X.keep_alive_owed)
+    (e14 : marked.keep_alive_at = X.keep_alive_at) (_e15 : marked.keep_alive_owed = X.keep_alive_owed)
     (p1 : HasFourTuple X.state → X.send.iss.val ≤ X.send.una.val)
     (p9 : X.rtt.rto.val ≤ 60000)
     (p10 : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X)
-    (p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X) :
+    (_p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X) :
     row2.owes = X.owes ∧ row2.now = X.now ∧
     ¬ (row2.timers.retransmit.val ≤ now.val ∧ row2.timers.retransmit.val < seq.FAR.val) ∧
     (¬ (X.user_timeout_at.val ≤ now.val ∧ X.user_timeout_at.val < seq.FAR.val) →
@@ -358,7 +359,7 @@ private theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
     have e9' : marked.incarnation.outstanding_since = X.incarnation.outstanding_since := e9
     rw [e5', e6', e7, e8', e9'] at h
     exact h
-  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ka, ut, idl, wk, harm, hrow⟩
+  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, ka, ut, idl, wk, hko, harm, hrow⟩
   · refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_⟩
     · intro h; rw [← e3] at h; exact h
     · intro h hh
@@ -398,16 +399,6 @@ private theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
       · exact e11
       · exact e12
       · exact hrtoX
-    have hkmono : keepAliveDeadline X ≤ keepAliveDeadline (backed marked deadline rtt) := by
-      apply keepAliveDeadline_mono
-      · exact congrArg (·.keep_alive_ms) e7
-      · exact e5
-      · exact e15
-      · exact congrArg (·.max) e6
-      · exact congrArg (·.una) e6
-      · exact e12
-      · exact e10
-      · exact hrtoX
     have hXon : X.idle = conn.Idle.On := e4 ▸ hon
     subst hrow
     refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_⟩
@@ -418,12 +409,14 @@ private theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
           (backed marked deadline rtt) := hutv
       change ut.val ≤ now.val ∧ ut.val < seq.FAR.val at hh
       omega
-    · intro hX hh
-      apply hX
-      have hXka := p10ka hXon
-      have hkav' : ka.val = keepAliveDeadline (backed marked deadline rtt) := hkav
+    · intro _ hh
       change ka.val ≤ now.val ∧ ka.val < seq.FAR.val at hh
-      constructor <;> omega
+      cases ko with
+      | Owed =>
+        have hfarKa : ka.val = seq.FAR.val := by rw [hkav]; unfold keepAliveDeadline; simp
+        omega
+      | No =>
+        exact absurd (hko.mpr (by rw [hkav] at hh; exact hh)) (by intro h; cases h)
 
 /-- **A retransmission timeout that keeps an open row's state** keeps `owes`
 and the clock, does not bring the user timeout or the keep-alive deadline

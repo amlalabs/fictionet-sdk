@@ -1935,6 +1935,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     { hinv with
       row_now_le := Nat.le_refl _
       row_ecn_hold_clock := hinv.row_ecn_hold_clock.of_frame rfl id rfl (by rw [h_cb])
+      row_fresh_isn := hinv.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (by rw [h_cb])
       slot_wf := by
         have hwf := hinv.slot_wf
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
@@ -1961,6 +1962,9 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
       idle_positive_and_eligible := fun hne => by
         obtain ⟨helig, t_arm, ht1, ht2⟩ := hinv.idle_positive_and_eligible hne
         exact ⟨helig, t_arm, Nat.le_trans ht1 hnow_le, ht2⟩
+      idle_deadlines_exact := ⟨hinv.idle_deadlines_exact.1, hinv.idle_deadlines_exact.2.1,
+        hinv.idle_deadlines_exact.2.2.1, hinv.idle_deadlines_exact.2.2.2.1,
+        KaOwedDue.frame hinv.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl hnow_le⟩
       owed_conn_replies := fun inc ha => hinv.owed_conn_replies inc ((hact_iff inc).mp ha)
       active_open_syn_due := fun _ _ hss => by change row.state = .SynSent at hss; rw [hlis] at hss; cases hss
       ack_deadline_armed := fun inc idx rx ha => by
@@ -2225,6 +2229,7 @@ theorem replace_listener_after_zero_mss_with
     rw [shape] at h; exact (h clear).elim
   · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
+      (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts)
   · simpa only [update.clock, reports, advice] using newFacts
 
 /-- `arrive_transport_listener_zero_mss` at a named witness `cs`. -/
@@ -3436,8 +3441,9 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, _, hmax,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret, _⟩, -, hsc0, -⟩ :=
+  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, hnxt, hmax,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret, _⟩, -, hsc0, -, -, -, -,
+      hsackIff, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3566,6 +3572,13 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
         simp [sndState, SndState.init, withPrefix, withPrefixAux]
       rw [hlog', TcpProtoSpec.dupAcks_snoc_received inc'.agreed tr0 rx more, hno_ack, hno_dup, hdup0]
       rfl))
+    (TcpLayerTopRowRecovery.FastGate.of_not_fast
+      (fun _ hne => absurd (by change row'.send.next = row'.send.max; rw [hnxt, hmax]) hne)
+      (fun _ _ ho => hsackIff.mpr ho)
+      (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
+        change row'.send_cold.limited_credit = 0#u8; rw [hsc0]; simp [conn.SendCold.EMPTY]))
+      (by change row'.congestion.recovery ≠ .Fast; rw [hrecov0]; exact fun h0 => nomatch h0))
+    (Nat.le_of_eq (by change row'.send.max.val = row'.send.next.val; rw [hmax, hnxt]))
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -4087,6 +4100,16 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
+      fast_gate := old.fast_gate.snoc_fst id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hag
+        hlog (TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack)
+        (fun _ _ h => by cases h) (fun he => by
+          change established inc'.agreed (proj (entries inc'.log)) = true at he
+          rw [hag, hlog, TcpLayerTopRowRecovery.proj_snoc_received,
+            TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne] at he
+          exact he)
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _ hlog (by simp)
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_same old.go_back_pending id rfl hag _
+        hlog (by simp) (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
       dup_idle := fun hf hu => by
         rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
         simp only [Bool.false_eq_true, ↓reduceIte]

@@ -465,7 +465,7 @@ theorem coldaudit_row8_ptb_immediate_retransmit_accepted :
         (fun s => s.bytes.length + s.loc.ipOptionSize) = some 120)
       (by decide +kernel) y hocc
     obtain ⟨s, hs, hlen⟩ := Option.map_eq_some_iff.1 hsz
-    exact Or.inr (Or.inr ⟨4, 13, 80, rfl, by decide +kernel, s, hs, by omega⟩)
+    exact Or.inr (Or.inr (Or.inl ⟨4, 13, 80, rfl, by decide +kernel, s, hs, by omega⟩))
 
 /-- RFC 1191 §6.4: "One MUST not retransmit in response to every Datagram
 Too Big message ... the TCP layer must be able to recognize when a Datagram
@@ -480,7 +480,7 @@ theorem rfc1191_6_4_repeat_ptb_retransmit_rejected :
     show _ ∈ prefixes ((onPtb ++ [ptbAt 14]) ++ [.sent (small 14) sMore])
     exact mem_prefixes_last _ _)
   rcases this (by decide +kernel) 1001 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, _, s, hs, hlt⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, _, s, hs, hlt⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed (onPtb ++ [ptbAt 14]) 1001 = some (13, 1000) := by
       decide +kernel
@@ -496,6 +496,8 @@ theorem rfc1191_6_4_repeat_ptb_retransmit_rejected :
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [onPtb, ptbBase, ptbAt] at hj)
     all_goals first | (cases hj; omega) | cases hj
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-- An arrival between the notification and the resend takes it
 outside the immediate response described in RFC 1191 §6.4. RFC 6298 §5
@@ -510,7 +512,7 @@ theorem rfc6298_5_late_ptb_retransmit_rejected :
         [.sent (small 15) sMore])
       exact mem_prefixes_last _ _)
   rcases this (by decide +kernel) 1001 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hresp, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hresp, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed
         (ptbBase ++ [ptbAt 13, .received (mkRx 14 5001 1001 fAck 5001) rMore]) 1001 =
@@ -523,6 +525,8 @@ theorem rfc6298_5_late_ptb_retransmit_rejected :
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [ptbBase, ptbAt] at hj)
     all_goals first | (cases hj; revert hresp; decide +kernel) | cases hj
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 end Ptb
 
@@ -586,6 +590,18 @@ theorem rfc9293_3_4_1_isn_zero_rejected :
   dsimp only at this
   unfold IsnFormulaOk at this
   revert this
+  decide +kernel
+
+/-- A deferred first SYN retains the clock used at selection. The send
+clock alone cannot justify its sequence number, and selection cannot follow
+transmission. -/
+theorem deferred_syn_uses_recorded_selection_clock :
+    let deferred := { exWireSend with t := 5000, isnChosenAt := some exWireSend.t }
+    IsnFormulaOk exNet exWireConfig exWireAgreed [] deferred ∧
+    ¬ IsnFormulaOk exNet exWireConfig exWireAgreed [] { deferred with isnChosenAt := none } ∧
+    ¬ IsnFormulaOk exNet exWireConfig exWireAgreed [] { deferred with t := 0 } := by
+  dsimp only
+  unfold IsnFormulaOk
   decide +kernel
 
 /-- RFC 9293 §3.6.1 (MAY-2): a connection reopened from TIME-WAIT keeps the

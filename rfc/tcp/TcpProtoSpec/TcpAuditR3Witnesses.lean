@@ -1267,25 +1267,28 @@ def r3m5NegTr : List (Entry Unit) :=
    .sent r3m5Seg2_0 (sMore),      -- 4 (t0 = 0, initial RTO = 1000)
    .received r3m5Ack1_500 (rMore),-- 5
    .rtt 500 2000,                 -- 6 (RTO grows 1000 -> 6000)
-   .timerExpired 1000,            -- 7
-   .sent r3m5RetxEarly (sMore)]   -- 8 (retransmit prematurely at t = 1000 < 0 + 6000)
+   .sent r3m5RetxEarly (sMore)]   -- 7 (retransmit prematurely at t = 1000 < 0 + 6000)
 
 /-- **R3-M5 Negative:** After `RTO` grows from `1000` to `6000` via an `.rtt` sample,
-retransmitting `1003` prematurely at `t = 1000` violates `RetransmitTimingOk`. -/
+retransmitting `1003` prematurely at `t = 1000` violates `RetransmitTimingOk`. (No timer
+expires here: an expiry with `1003` outstanding would allow its go-back-N resend, and
+`TimerManagedOk` is what keeps such an expiry at least one RTO after the restart.) -/
 theorem r3_m5_neg :
-    lastSend rtoStd agreed (r3m5NegTr.take 8) 1003 = some (0, 6000) ∧
+    lastSend rtoStd agreed (r3m5NegTr.take 7) 1003 = some (0, 6000) ∧
     ¬ RetransmitTimingOk rtoStd agreed r3m5NegTr := by
   refine ⟨by decide +kernel, fun h => ?_⟩
-  have h1 := h (r3m5NegTr.take 8, .sent r3m5RetxEarly (sMore)) (mem_prefixes_last _ _)
+  have h1 := h (r3m5NegTr.take 7, .sent r3m5RetxEarly (sMore)) (mem_prefixes_last _ _)
   rcases h1 (by decide +kernel) 1003 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
-  · have hls' : lastSend rtoStd agreed (r3m5NegTr.take 8) 1003 = some (0, 6000) := by decide +kernel
+  · have hls' : lastSend rtoStd agreed (r3m5NegTr.take 7) 1003 = some (0, 6000) := by decide +kernel
     rw [hls'] at hls
     cases hls
     revert hle
     decide +kernel
   · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-! ## R3-M6: `OpenOk` Local Address Binding & `returnRoutes` Filtering -/
 
@@ -1591,8 +1594,9 @@ def m3NegNoReportTr : List (Entry Unit) :=
    .received peerSynAck (rMore),            -- 1
    .sent synAckAck (sMore),                 -- 2
    .sent m3Data (sMore),                    -- 3
-   .negativeAdvice 3100,                    -- 4
-   .sent m3Retx1 (sMore)]                   -- 5 (missing report)
+   .timerExpired 3100,                      -- 4 (R1 reached, reports on)
+   .negativeAdvice 3100,                    -- 5
+   .sent m3Retx1 (sMore)]                   -- 6 (missing report)
 
 def m3NegReportBeforeR1Tr : List (Entry Unit) :=
   [.sent openSyn (sMore),                   -- 0
@@ -1600,8 +1604,9 @@ def m3NegReportBeforeR1Tr : List (Entry Unit) :=
    .sent synAckAck (sMore),                 -- 2
    .sent m3Data (sMore),                    -- 3 (t = 100)
    .report 500 .excessiveRetransmission,    -- 4 (t = 500: 400 ms < R1 = 3000 ms!)
-   .negativeAdvice 3100,                    -- 5
-   .sent m3Retx1 (sMore)]                   -- 6 (t = 3100: R1 reached, no post-R1 report)
+   .timerExpired 3100,                      -- 5 (R1 reached, reports on)
+   .negativeAdvice 3100,                    -- 6
+   .sent m3Retx1 (sMore)]                   -- 7 (t = 3100: R1 reached, no post-R1 report)
 
 /-- **2G M3 Positive:** Two consecutive retransmissions past R1 in the same stall,
 each preceded by fresh `.negativeAdvice` and sharing a single `.report _ .excessiveRetransmission`
@@ -1630,7 +1635,7 @@ theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
       · exact absurd hox (by decide +kernel)
       · rfl
     subst hi3
-    refine ⟨⟨4, 3100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, by decide +kernel, rfl⟩⟩
+    refine ⟨⟨4, 3100, by omega, by omega, rfl⟩, fun _ _ _ _ _ _ => ⟨5, 3100, ?_, by decide +kernel, rfl⟩⟩
     refine Or.inl ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
     · rcases (show l = 5 ∨ l = 6 by omega) with rfl | rfl <;> decide +kernel
     · rcases (show l = 5 by omega) with rfl; cases hr
@@ -1648,7 +1653,7 @@ theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
         exact absurd h6 (by decide +kernel)
       · rfl
     subst hi6
-    refine ⟨⟨7, 7100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, by decide +kernel, rfl⟩⟩
+    refine ⟨⟨7, 7100, by omega, by omega, rfl⟩, fun _ _ _ _ _ _ => ⟨5, 3100, ?_, by decide +kernel, rfl⟩⟩
     refine Or.inl ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
     · rcases (show l = 5 ∨ l = 6 ∨ l = 7 ∨ l = 8 by omega) with rfl | rfl | rfl | rfl <;>
         decide +kernel
@@ -1665,19 +1670,24 @@ theorem m3_r1_split_neg_no_second_advice : ¬ R1Ok ecfgM3 agreed m3NegNoAdviceTr
       (fun k hk1 hk2 => by omega)).1
   omega
 
-/-- **2G M3 Negative (b):** Omitting `.report _ .excessiveRetransmission` entirely
-when `reportsOn = true` violates `R1Ok`. -/
+/-- **2G M3 Negative (b):** Omitting `.report _ .excessiveRetransmission` entirely,
+although the expiry that reached R1 found `reportsOn = true`, violates `R1Ok`. -/
 theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
   intro h
   obtain ⟨k, t, hstall, _, hrep⟩ :=
-    (h 3 5 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
+    (h 3 6 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (by decide +kernel) (by decide +kernel)
       (fun k hk1 hk2 w o hk => by
-        rcases (show k = 4 by omega) with rfl; cases hk)).2 (by decide +kernel)
-  have hlt : k < 5 := hstall.elim (·.1) (·.1)
-  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 by omega) with
-    rfl | rfl | rfl | rfl | rfl <;> cases hrep
+        rcases (show k = 4 ∨ k = 5 by omega) with rfl | rfl <;> cases hk)).2 4 3100
+      (Or.inl ⟨by omega, fun l hl1 hl2 => by
+          rcases (show l = 4 ∨ l = 5 ∨ l = 6 by omega) with rfl | rfl | rfl <;> decide +kernel,
+        fun l r mr hl1 hl2 hr => by
+          rcases (show l = 4 ∨ l = 5 by omega) with rfl | rfl <;> cases hr⟩)
+      rfl (by decide +kernel) (by decide +kernel)
+  have hlt : k < 6 := hstall.elim (·.1) (·.1)
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;> cases hrep
 
 /-- **2G M3 Negative (c):** Emitting `.report _ .excessiveRetransmission` before R1
 is reached (`t = 500`, only 400 ms after `t = 100` vs `R1 = 3000 ms`) and none after
@@ -1685,14 +1695,19 @@ violates `R1Ok` (RFC 9293 §3.8.3 (e): "when R1 is reached and before R2"). -/
 theorem m3_r1_split_neg_report_before_r1 : ¬ R1Ok ecfgM3 agreed m3NegReportBeforeR1Tr := by
   intro h
   obtain ⟨k, t, hstall, hreachk, hrep⟩ :=
-    (h 3 6 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
+    (h 3 7 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (by decide +kernel) (by decide +kernel)
       (fun k hk1 hk2 w o hk => by
-        rcases (show k = 4 ∨ k = 5 by omega) with rfl | rfl <;> cases hk)).2 (by decide +kernel)
-  have hlt : k < 6 := hstall.elim (·.1) (·.1)
-  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
-    rfl | rfl | rfl | rfl | rfl | rfl <;>
+        rcases (show k = 4 ∨ k = 5 ∨ k = 6 by omega) with rfl | rfl | rfl <;> cases hk)).2 5 3100
+      (Or.inl ⟨by omega, fun l hl1 hl2 => by
+          rcases (show l = 5 ∨ l = 6 ∨ l = 7 by omega) with rfl | rfl | rfl <;> decide +kernel,
+        fun l r mr hl1 hl2 hr => by
+          rcases (show l = 5 ∨ l = 6 by omega) with rfl | rfl <;> cases hr⟩)
+      rfl (by decide +kernel) (by decide +kernel)
+  have hlt : k < 7 := hstall.elim (·.1) (·.1)
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     (dsimp only [m3NegReportBeforeR1Tr, List.getElem?_cons_zero, List.getElem?_cons_succ] at hrep; try cases hrep)
   exact absurd hreachk (by decide +kernel)
 
@@ -2772,7 +2787,7 @@ theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7
     have heq : f7NegUnbackedHoleTr = f7NegUnbackedHoleTr.take 6 ++ [.sent f7BogusHoleRetx sMore] := rfl
     rw [heq]; exact mem_prefixes_last _ _
   have hcl := h _ hmem (by decide +kernel) 1005 (by decide +kernel)
-  rcases hcl with ⟨_, _, hev⟩ | ⟨t0, r0, hls, htime, _⟩ | ⟨j, tj, nj, hj, _⟩
+  rcases hcl with ⟨_, _, hev⟩ | ⟨t0, r0, hls, htime, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · rcases hev with hsack | ⟨huna, _⟩
     · revert hsack; decide +kernel
     · revert huna; decide +kernel
@@ -2783,6 +2798,8 @@ theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7
     rcases Prod.mk.inj this with ⟨rfl, rfl⟩
     revert htime; decide +kernel
   · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-! ### 2H C4: Active close starts at `CLOSE` call (even while FIN is queued) -/
 

@@ -75,6 +75,7 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   refine
     { row_now_le := hclk
       row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -107,7 +108,9 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       idle_positive_and_eligible := fun hne => by
         obtain ⟨he, t, ht, hm⟩ := h.idle_positive_and_eligible hne
         exact ⟨he, t, le_trans ht hle, hm⟩
-      idle_deadlines_exact := h.idle_deadlines_exact
+      idle_deadlines_exact := ⟨h.idle_deadlines_exact.1, h.idle_deadlines_exact.2.1,
+        h.idle_deadlines_exact.2.2.1, h.idle_deadlines_exact.2.2.2.1,
+        KaOwedDue.frame h.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl hle⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun inc ha => h.owed_conn_replies inc (hback inc ha)

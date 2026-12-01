@@ -318,6 +318,7 @@ private theorem validTrace_closeReq_userClose (t : Nat) :
           pendingAbort, lastAck, timeWait, ourFinSeq, txs, activeClose, CloseOk, phase,
           established, sndState, SndState.init, ourSyns, hpf, hpf1, hfa1, htx1]⟩
 
+set_option synthInstance.maxSize 512 in
 /-- Full `EndpointTrace` proof for a 2-entry active-open + `<SYN>` log
 `[.user tOpen (.openActive (some addr1) false none), .sent tx sendMore1]`. -/
 private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)

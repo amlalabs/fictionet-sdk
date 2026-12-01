@@ -141,7 +141,7 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    rfl rfl
+    rfl rfl rfl
     hrow.challenge_le
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono

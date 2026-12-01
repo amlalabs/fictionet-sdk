@@ -1799,7 +1799,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hinv.slot_wf
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
-  obtain ⟨e1, _, e3, e4⟩ := hinv.idle_deadlines_exact
+  obtain ⟨e1, _, e3, e4, -⟩ := hinv.idle_deadlines_exact
   exact
     { iss := fun _ => a2
       una := Nat.le_trans a3 a4
@@ -1822,7 +1822,7 @@ private theorem synRecv_idle_not_due_after {M Bf Rn Rw Ow : Type}
     (hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff)
     (hut_eq : row1.user_timeout_at = row.user_timeout_at) :
     row1.timers.idle = seq.FAR ∨ eff.val < row1.timers.idle.val := by
-  obtain ⟨e1, _, e3, e4⟩ := nb'.idle_deadlines_exact slot row1 slot'
+  obtain ⟨e1, _, e3, e4, -⟩ := nb'.idle_deadlines_exact slot row1 slot'
   have hut : row1.user_timeout_at = seq.FAR ∨ eff.val < row1.user_timeout_at.val := by
     rw [hut_eq]; exact far_or_gt_of_not_due hnoIdle.1
   cases hi : row1.idle with
@@ -2140,7 +2140,7 @@ theorem synRecv_arrival_due_tick_cs {M Bf Rn Rw Ow : Type}
             exact hnp ⟨hdueP, Or.inr (Or.inr (Or.inr hr2st))⟩
         have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
           rw [hut_r1]
-          exact idleKept_user_timeout_at houtstanding (fun hon => (hinv.idle_deadlines_exact.2.2.2 hon).2) hk
+          exact idleKept_user_timeout_at houtstanding (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
         have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
           synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
         have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
@@ -2254,7 +2254,7 @@ theorem synRecv_arrival_due_tick_cs {M Bf Rn Rw Ow : Type}
           exact far_or_gt_of_not_due (fun hdp => hnp ⟨hdp, Or.inr (Or.inr (Or.inr hrIst))⟩)
       have hut_eq : row1.user_timeout_at = row.user_timeout_at := by
         rw [hrow1_tail]; change rowI.user_timeout_at = row.user_timeout_at
-        exact idleKept_user_timeout_at houtstanding (fun hon => (hinv.idle_deadlines_exact.2.2.2 hon).2) hk
+        exact idleKept_user_timeout_at houtstanding (fun hon => (hinv.idle_deadlines_exact.2.2.2.1 hon).2) hk
       have hidleGt : row1.timers.idle = seq.FAR ∨ s0.clock.val < row1.timers.idle.val :=
         synRecv_idle_not_due_after nb' currentSlot hstSr hnoIdle hut_eq
       have hnotWake : ¬ (row1.timers.wake.val ≤ s0.clock.val ∧ row1.timers.wake < seq.FAR) :=
@@ -3449,7 +3449,7 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl hrow.challenge_le (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+      rfl rfl rfl hrow.challenge_le (by show eff.val ≤ s2.clock.val; rw [F.clock2])
       hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
       (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2)
       (by

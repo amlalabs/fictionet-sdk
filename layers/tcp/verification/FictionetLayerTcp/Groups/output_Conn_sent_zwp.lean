@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -42,7 +43,7 @@ def output.Conn.sent_zwp
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)
-  («end» : Std.U64) (now : Std.U64) :
+  (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
   let i ← lift (plan.flags &&& arrive.SYN)
@@ -55,7 +56,15 @@ def output.Conn.sent_zwp
         (self.incarnation.retrans.probe_since = seq.FAR)
       then ok now
       else ok self.incarnation.retrans.probe_since
-    if plan.text > 0#u64
+    let (a, b) ←
+      if plan.text > 0#u64
+      then ok (conn.Answered.No, true)
+      else
+        ok (self.incarnation.probe_answered,
+          self.incarnation.retrans.probe_seen)
+    let i2 ← lift (plan.flags &&& arrive.FIN)
+    if (((prev_max = self.incarnation.send.una) && (plan.seq = prev_max)) &&
+      (plan.text = 1#u64)) && (i2 = 0#u8)
     then
       ok
         {
@@ -65,12 +74,14 @@ def output.Conn.sent_zwp
               {
                 self.incarnation
                   with
-                  probe_answered := conn.Answered.No,
+                  probe_answered := a,
                   retrans :=
                     {
                       self.incarnation.retrans
                         with
-                        probe_since := i1, probe_seen := true
+                        probe_since := i1,
+                        probe_seen := b,
+                        probe_at := prev_max
                     }
               }
         }
@@ -83,8 +94,13 @@ def output.Conn.sent_zwp
               {
                 self.incarnation
                   with
+                  probe_answered := a,
                   retrans :=
-                    { self.incarnation.retrans with probe_since := i1 }
+                    {
+                      self.incarnation.retrans
+                        with
+                        probe_since := i1, probe_seen := b
+                    }
               }
         }
 
@@ -165,7 +181,7 @@ def output.Conn.sent_cold
                             iw_sent := i4
                         }
                   }
-            } plan «end» now
+            } plan prev_max «end» now
         else
           ok
             {
@@ -351,7 +367,7 @@ def output.Conn.sent_cold
                           limited_sent := i1, limited_credit := i2
                       }
                 }
-          } plan «end» now
+          } plan prev_max «end» now
       else
         ok
           {

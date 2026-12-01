@@ -917,7 +917,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-      f ≠ .last_send_rto → f ≠ .unacked_rx_le →
+      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -994,9 +994,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       ⟨hest.1, hest.kept⟩ hlift hrange
       (fun he => hsa_of (TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established he))).2.2.1 hadv
   have w_una_since : c2.retrans.una_since.val ≤ c.now.val := by
-    rcases a_us with h | h
-    · rw [h]; exact o_us
-    · rw [h]
+    rcases a_us with h | h <;> rw [show c2.retrans.una_since = _ from congrArg Prod.fst h]
+    exact o_us
   have w_probe_since : c2.retrans.probe_since = seq.FAR ∨
       c2.retrans.probe_since.val ≤ c.now.val := by
     rcases a_ps with h | h <;> rw [h]
@@ -1333,7 +1332,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hretrans_sync : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     by_cases hpart : ack.val < c.send.max.val
-    · obtain ⟨p_us, p_r1, p_os⟩ := a_part hpart
+    · obtain ⟨clocks, p_r1, p_os⟩ := a_part hpart
+      have p_us : c2.retrans.una_since = c.now := congrArg Prod.fst clocks
       have hold := (hmatch0.snd_sync hft hiss_max0).2.1
       have hsnd' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
           (procInc inc (Entry.received x m :: es)) := by
@@ -1440,6 +1440,9 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     exact advancing_ack_urgent_sync (l' := l') (nm' := slotRecordId at_ c') htr hmatch0 hft
       hfinNQ env.iss_le_una env.una_le_max env.flight_le (hRows.send_max_le_buf at_ c hslot hft)
       hsa hadv hrange.2 hnew hes k_iss (by rw [t_cold]; exact a_urg) (by rw [t_cold]; exact a_uact)
+  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
+    rw [t_retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
     have hrow' : ∀ p, p ∉ advRowChanged → p ≠ .state → p.Same c c' := by
@@ -1450,7 +1453,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         | exact (hps rfl).elim
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
             k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
-            hReports, hTos, hHop, hOpened, Nat.le_refl]
+            hReports, hTos, hHop, hOpened, hProbeAt, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
@@ -1468,6 +1471,13 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       frame_rest
       case snd_sync =>
         exact hsnd
+      case probe_at_sync =>
+        have hntw : c.state ≠ .TimeWait := by
+          intro h0; have h1 := hest.takesText; rw [h0] at h1; rcases h1 with e | e | e <;> cases e
+        exact TcpLayerTopFrame.probeAt_advance hmatch0.probe_at_sync hft hntw hProbeAt
+          (by rw [k_una]; exact hadv)
+          (by intro h0; rw [h0] at ht'; rcases ht' with e | e | e <;> cases e)
+          (fun e => by rcases ht' with e' | e' | e' <;> rw [e'] at e <;> rcases e with e | e <;> cases e)
       case written_eq =>
         rw [hinc']; exact hsend_fields.1
       case send_buf_bytes =>
@@ -1842,7 +1852,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           c'.keep_alive_owed = conn.KeepAlive.No) ∧
         (c'.idle = conn.Idle.On →
           c'.keep_alive_at.val = keepAliveDeadline c' ∧
-          c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+          c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+        KaOwedDue c') ∧
       c'.keep_alive_from.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val := by
     cases hid0 : c.idle with
     | Off =>
@@ -1859,7 +1870,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         rw [e_idle, w1, d_min, f_ka, f_ut, Nat.min_self]
       refine ⟨fun hne => absurd ut' hne, fun hne => absurd hfar_idle hne,
         ⟨by rw [hfar_idle, ka', ut', Nat.min_self], fun _ => kao',
-          fun _ => ⟨ka', ut', kao'⟩, fun hon => by rw [k_idle, hid0] at hon; cases hon⟩,
+          fun _ => ⟨ka', ut', kao'⟩, (fun hon => by rw [k_idle, hid0] at hon; cases hon),
+          KaOwedDue.of_no kao'⟩,
         by rw [e_kaf, a_kaf, k_now]; exact o_kaf, by rw [e_lh, a_lh, k_now]; exact o_lh⟩
     | On =>
       have hon2 : c2.idle = .On := a_idle.trans hid0
@@ -1870,7 +1882,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         (by rw [a_now]; exact w_outstanding)
       exact ⟨hcl.ut_valid, hcl.idle_pos,
         ⟨hcl.idle_min, fun _ => e_kao, (fun hoff => by rw [k_idle, hid0] at hoff; cases hoff),
-          fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩,
+          fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩, KaOwedDue.of_no e_kao⟩,
         by rw [e_kaf, k_now, a_now], by rw [e_lh, k_now, a_now]⟩
   -- `unacked_rto_armed` and the retransmission half of `zwp_armed`.
   have h_unacked_core : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
@@ -2047,7 +2059,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       (go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
         hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes)
       hHoldClock hft (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) o_rhi rtoRange.2 hclk hnow'
-      (by rw [k_now]; exact hnow') }, ?_⟩
+      (by rw [k_now]; exact hnow')
+    fresh_isn := FreshIsnClock.of_takes_text ht' }, ?_⟩
   exact hrto_pair.2
 
 #print axioms goStep_adv_procRowOk

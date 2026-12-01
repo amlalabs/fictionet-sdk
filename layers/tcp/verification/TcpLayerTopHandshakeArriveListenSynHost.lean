@@ -226,7 +226,7 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
     (hr'_rst : row'.reset = .None) (hr'_rep : row'.reports = row.reports)
     (hr'_cm_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hr'_nega : row'.retrans.negative_advice_owed = false)
-    (hr'_hold : row'.ecn.timer_hold = false) :
+    (hr'_hold : row'.ecn.timer_hold = false) (hr'_isn : row'.incarnation.isn = .Due) :
     let pair' : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩
@@ -441,7 +441,13 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
           intro _ _ hh _
           rw [hr'_hold] at hh
           cases hh
-        · exact (hRel.clock_inv.row_ecn_hold_clock j rj hs_old).clock_mono hclk_le }
+        · exact (hRel.clock_inv.row_ecn_hold_clock j rj hs_old).clock_mono hclk_le
+      row_fresh_isn := fun j rj hs => by
+        rw [hs2_clk]
+        rcases hslot2_cases j rj hs with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
+        · rw [hrjeq]
+          exact FreshIsnClock.of_due hr'_isn
+        · exact (hRel.clock_inv.row_fresh_isn j rj hs_old).clock_mono hclk_le }
   -- `HostQueueInv`
   have hqueue' : HostQueueInv mem laws s2 (l ++ [.host he]) :=
     { owed_match := by

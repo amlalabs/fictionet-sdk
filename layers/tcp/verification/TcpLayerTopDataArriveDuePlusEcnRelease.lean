@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
@@ -115,6 +116,13 @@ theorem rowRecords_open_ecn_release
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
       incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
     ok_inj (hrel.symm.trans hmaskRun)
+  have hlimRow : (row1.cold_mask.val &&& conn.COLD_LIMITED.val) =
+      (row.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+    have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hmaskRun
+    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    rw [hrow1, hr2eq]
+    refine h.trans ?_
+    rw [hrI]
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hentries : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] :=
     TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired clk.val)
@@ -208,6 +216,15 @@ theorem rowRecords_open_ecn_release
         una_since_far := UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq])
         flight_cover := flightCover_of_same old.1.flight_cover (fun _ => hft) hsend1
           (congrArg (·.largest_flight_segment) hsc1) hagreed ⟨_, hentries⟩
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_idle_row old.1.fast_gate (fun _ => hft)
+          (by rw [hst1]) (by rw [hsend1]) (by rw [hsend1]) (by rw [hcong1]) (by rw [hcong1])
+          (by rw [hcong1]) (by rw [hag1]) hres1 (by rw [hsc1]) (by rw [hsc1]) (by rw [hsc1])
+          (by rw [hsc1])
+          (TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
+            (by rw [huna])) (fun h h0 => h (hlimRow.symm.trans h0))
+        go_back := GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
+        go_back_pending := GoBackPending.of_same old.1.go_back_pending (fun _ => hft) hsend1 hagreed _
+          hentries (by simp) (by rw [show inc'.proto = inc.proto from hproto])
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
           (congrArg (·.timer_resent_end) hsc1) (congrArg (·.recovery) hcong1)

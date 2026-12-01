@@ -115,6 +115,8 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   /-- The crossing SYN,ACK leaves the congestion window as it was. -/
   cwnd_keep : k.ccwnd = row.congestion.cwnd
   ws_shift : WsOn row x → ∃ sc ∈ x.seg.wsValues, k.ss.val = effectiveShift sc
+  /-- The crossing SYN,ACK keeps the `COLD_LIMITED` bit (the marked row's, `refresh_cold_mask`). -/
+  limited : k.mask.val &&& conn.COLD_LIMITED.val = row.cold_mask.val &&& conn.COLD_LIMITED.val
 
 section
 variable {Bf Rn : Type}
@@ -148,7 +150,7 @@ theorem crossingNeeds_eq :
         .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
-        .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
+        .ack_allowance_sync, .ack_owed_read, .retrans_sync, .probe_at_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
         .unacked_rx_le] := by
   decide
@@ -420,6 +422,14 @@ theorem f_ack_allowance_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatches
     rw [hz]
     exact ⟨by decide, (fun h => by cases h), fun _ => Or.inl (by decide)⟩
   · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
+
+theorem f_ack_owed_read :
+    Fld.ack_owed_read.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
+  intro _ _ _ h0
+  have := ackAllowance_snoc_received_pos a' inc.proto x
+  omega
 
 theorem f_crossing_offers (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k) (hest : established inc.agreed inc.proto = false) :
@@ -782,7 +792,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -808,7 +818,13 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_syn_ack_peer_sync L hm
   · exact f_ecn_setup_syn_ack L hm F
   · exact f_ack_allowance_sync L hm
+  · exact f_ack_owed_read
   · exact f_retrans_sync L hm (Nat.le_of_eq (by rw [F.una])) hspan
+  · have hk : (finalRow row eff k).retrans.probe_at = row.retrans.probe_at :=
+      finalRow_parts row eff k F.now .probeAt (by decide)
+    have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync
+      (Or.inr (show row.state = .SynReceived from F.state))
+    exact TcpLayerTopFrame.probeAt_far (hk.trans hfar)
   · exact f_last_send_rto L hest
   · exact f_karn_sync L hm F
   · exact f_crossing_offers L hm F hest

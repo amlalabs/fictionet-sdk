@@ -512,6 +512,16 @@ theorem synAck_ack_allowance_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
   · rw [hunack]; exact Nat.zero_le _
   · split <;> omega
 
+/-- `ack_owed_read`: the `<SYN,ACK>` leaves ACK credit. -/
+theorem synAck_ack_owed_read {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat} :
+    Fld.ack_owed_read.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
+  intro _ _ _ h0
+  have := ackAllowance_snoc_received_pos a' inc.proto x
+  omega
+
 /-- `ack_timer_unacked`: the delayed-ACK timer the SYN-SENT row left is off. -/
 theorem synAck_ack_timer_unacked {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
@@ -1267,7 +1277,8 @@ theorem synAck_alive_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have hk0 := keepAlivesUnanswered_noProc_zero inc.agreed hnp
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
   intro _
-  refine ⟨?_, fun hon => ?_, fun _ => ?_⟩
+  refine ⟨?_, fun hon => ?_, fun _ => ?_,
+    fun _ t0 h0 => by rw [lastKeepAliveTime_snoc_proc _ _ _ hact] at h0; cases h0⟩
   · rw [keepAlivesUnanswered_snoc_proc _ _ _ hact]
     show row.incarnation.probes_unanswered.val ≤ 0
     cases hi : c.incarnation.idle with

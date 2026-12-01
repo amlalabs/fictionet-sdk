@@ -662,8 +662,10 @@ pub struct RetransLimits {
     /// R2 retransmission threshold for SYN in milliseconds; at least 180,000
     /// ms (MUST-23).
     pub r2_syn_ms: u64,
-    /// Time of the first handoff or transmission of the current SND.UNA, for R1/R2.
+    /// Wire stall origin for the current SND.UNA, used by the user timeout.
     pub una_since: u64,
+    /// Retry stall origin for R1 and R2. It can start at a lower-layer deferral.
+    pub retry_since: u64,
     /// Time of the first unanswered transmission of SND.UNA since the last
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
     /// section 3.8.6.1 MUST-37, `probeTransmissions`).
@@ -679,6 +681,10 @@ pub struct RetransLimits {
     /// Whether at least one zero-window probe has been sent in this incarnation
     /// (`probesAnswered`).
     pub probe_seen: bool,
+    /// SND.UNA when the octet there was first sent as a one-octet persist
+    /// probe with nothing else outstanding (RFC 9293 section 3.8.6.1), or
+    /// `FAR`. Once SND.UNA moves on it no longer names the oldest octet.
+    pub probe_at: u64,
     /// Negative advice owed to IP (RFC 9293 section 3.8.3 (b)).
     pub negative_advice_owed: bool,
 }
@@ -688,11 +694,13 @@ impl RetransLimits {
     pub const DEFAULT: Self = Self {
         r2_syn_ms: MIN_R2_SYN_MS,
         una_since: 0,
+        retry_since: 0,
         probe_since: FAR,
         retransmissions: 0,
         first_handoff: FirstHandoff::None,
         r1_advised: false,
         probe_seen: false,
+        probe_at: FAR,
         negative_advice_owed: false,
     };
 }
@@ -950,11 +958,17 @@ pub struct Incarnation {
     /// An acknowledgment arrived since the last zero-window probe went
     /// (section 3.8.6.1, MUST-37).
     pub probe_answered: Answered,
+    /// Whether the 2 MSL deadline equals `FAR` exactly.
+    pub tw_at_far: bool,
     /// When a segment last arrived for the row.
     pub last_heard: u64,
     /// The later of `last_heard` and when the last keep-alive went: the
     /// next keep-alive is due an interval after it.
     pub keep_alive_from: u64,
+    /// When the last keep-alive went, `FAR` before any: kept through
+    /// arrivals and SETTING calls, so a keep-alive goes at least an RTO
+    /// after the one before it (RFC 9293 section 3.8.4).
+    pub last_keep_alive: u64,
     /// A time no earlier than the first transmission of the oldest
     /// position outstanding: the user timeout runs from it.
     pub outstanding_since: u64,
@@ -979,8 +993,8 @@ pub struct Incarnation {
     pub recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
     pub cc: Cc,
-    /// Whether the 2 MSL deadline equals `FAR` exactly.
-    pub tw_at_far: bool,
+    /// Millisecond clock at which the initial send sequence was selected.
+    pub isn_chosen_at: u64,
 }
 
 /// Congestion values after ACK processing, just before entering SACK recovery.
@@ -1146,6 +1160,17 @@ impl Receiving {
 }
 
 impl Incarnation {
+    /// Whether more than a persist probe's octet is in flight: anything
+    /// outstanding beyond the one octet at SND.UNA first sent as a probe.
+    pub(crate) const fn flight_beyond_probe(&self) -> bool {
+        let probe = if self.retrans.probe_at == self.send.una {
+            1
+        } else {
+            0
+        };
+        sub0(self.send.max, self.send.una) > probe
+    }
+
     pub(crate) const EMPTY: Self = Self {
         state: State::Closed,
         ack_owed: false,
@@ -1182,8 +1207,10 @@ impl Incarnation {
         isn: Isn::Seated,
         probes_unanswered: 0,
         probe_answered: Answered::No,
+        tw_at_far: false,
         last_heard: 0,
         keep_alive_from: 0,
+        last_keep_alive: FAR,
         outstanding_since: 0,
         keep_alive_at: FAR,
         user_timeout_at: FAR,
@@ -1195,7 +1222,7 @@ impl Incarnation {
         send_cold: SendCold::EMPTY,
         recv_cold: RecvCold::EMPTY,
         cc: Cc::DEFAULT,
-        tw_at_far: false,
+        isn_chosen_at: 0,
     };
 }
 

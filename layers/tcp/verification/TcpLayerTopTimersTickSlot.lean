@@ -41,6 +41,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (i : Usize) (row : conn.Conn Bf Rn) : Prop where
   row_now_le : row.now.val ≤ clk.val
   row_ecn_hold_clock : EcnHoldClock row clk
+  row_fresh_isn : FreshIsnClock key row clk
   reports_owed_sound : ro = false → row.reports.pending = false
   advice_owed_sound : ao = false → row.retrans.negative_advice_owed = false
   cold_mask_sound : ColdMaskSound row
@@ -196,7 +197,8 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       row.keep_alive_owed = conn.KeepAlive.No) ∧
     (row.idle = conn.Idle.On →
       row.keep_alive_at.val = keepAliveDeadline row ∧
-      row.user_timeout_at.val = userTimeoutDeadline row)
+      row.user_timeout_at.val = userTimeoutDeadline row) ∧
+    KaOwedDue row
   rtt_min_floor :
     1000 ≤ row.rtt_config.minimum.val ∧
     row.rtt_config =
@@ -289,6 +291,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i row where
   row_now_le := hci.row_now_le i row hs
   row_ecn_hold_clock := hci.row_ecn_hold_clock i row hs
+  row_fresh_isn := hci.row_fresh_isn i row hs
   reports_owed_sound := fun h => hq.reports_owed_sound h i row hs
   advice_owed_sound := fun h => hq.advice_owed_sound h i row hs
   cold_mask_sound := hRows.cold_mask_sound i row hs

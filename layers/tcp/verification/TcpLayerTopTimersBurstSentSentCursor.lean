@@ -53,13 +53,19 @@ structure SentCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) (c1 : c
         c.incarnation.send.window (pl.flags &&& arrive.SYN)
         (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false)
     else c.incarnation.send_cold.timer_resent_end.val
+  /-- A resend still pending after the send was pending before: kept by an empty ACK, or a
+  `Lost` resend kept only with room in the round for one more segment (`Conn::resent`). -/
+  resend_kept : c1.incarnation.resend ≠ .No → c1.incarnation.resend = c.incarnation.resend ∧
+    ((pl.flags = arrive.ACK ∧ pl.text = 0#u64) ∨ (c.incarnation.resend = .Lost ∧
+      c.incarnation.send_cold.ep_seg_sent.val + 1 < c.incarnation.send_cold.ep_seg_budget.val))
 
 theorem SentCursor.before_clock {B E : Type} {old after : conn.Conn B E}
     {clock endSeq : U64} {plan : output.Plan}
     (cursor : SentCursor (rowAtClock clock old) plan after endSeq) :
     SentCursor old plan after endSeq :=
   ⟨cursor.end_val, cursor.end_ne, cursor.una, cursor.next_val, cursor.max_val,
-    cursor.window, cursor.recovery, cursor.resend_no, cursor.resent_end⟩
+    cursor.window, cursor.recovery, cursor.resend_no, cursor.resent_end,
+    cursor.resend_kept⟩
 
 /-- The SYN/FIN-only call of `Conn::sent_cold` in `output.Conn.sent` (no text, `COLD_TX` set). -/
 theorem sent_syn_fin_cold {B E : Type}
@@ -150,6 +156,7 @@ theorem sent_cursor_assemble {B E : Type}
     (s5_iss : self5.incarnation.send.iss = c.incarnation.send.iss) (s5_nxt : self5.incarnation.send.next = next1)
     (s5_max : self5.incarnation.send.max = max1) (s5_win : self5.incarnation.send.window = c.incarnation.send.window)
     (s5_res : self5.incarnation.resend = self1.incarnation.resend)
+    (hs1_resend : SendResendFrame c self1 pl)
     (tp : cp.congestion.recovery = self5.incarnation.congestion.recovery ∧ cp.send = self5.incarnation.send ∧
       cp.resend = self5.incarnation.resend ∧ (pl.text = 0#u64 → cp.cold_mask = self5.incarnation.cold_mask) ∧
       cp.send_cold.timer_resent_end.val =
@@ -197,7 +204,21 @@ theorem sent_cursor_assemble {B E : Type}
   refine ⟨hend1_v, hend1_ne, by rw [c1_send, s5_una], by rw [c1_send, s5_nxt]; exact hnext1_v,
     by rw [c1_send, s5_max]; exact hmax1_v, by rw [c1_send, s5_win],
     by rw [c1_cong, hpre.1]; exact k_rec.trans (tp_rec.trans rec5),
-    fun hno => by rw [c1_res, hpre.2.2.1, k_res, tp_res, s5_res]; exact hs1_no hno, ?_⟩
+    fun hno => by rw [c1_res, hpre.2.2.1, k_res, tp_res, s5_res]; exact hs1_no hno, ?_, ?_⟩
+  rotate_left
+  · have hres : c1.incarnation.resend = self1.incarnation.resend := by
+      rw [c1_res, hpre.2.2.1, k_res, tp_res, s5_res]
+    intro hne
+    rw [hres] at hne ⊢
+    rcases hs1_resend with ⟨kept, -, -, ack, t0⟩ | ⟨hno, hfirst, hlost⟩
+    · exact ⟨kept, Or.inl ⟨ack, t0⟩⟩
+    · cases hc : c.incarnation.resend with
+      | No => exact absurd (hno hc) hne
+      | First => exact absurd (hfirst hc) hne
+      | Lost =>
+        rcases hlost hc with h0 | ⟨hl, -, -, hb⟩
+        · exact absurd h0 hne
+        · exact ⟨hl, Or.inr ⟨rfl, hb⟩⟩
   rw [c1_sc, hpre.2.2.2, k_end]
   by_cases ht : 0 < pl.text.val
   · have ht0 : pl.text ≠ 0#u64 := fun h0 => by simp [h0] at ht
@@ -325,7 +346,7 @@ theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64) :
 def sentTupChanged {B E : Type} : SentTup B E → Bool
   | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, changedTimer) => changedTimer
+    _, _, _, _, changedTimer) => changedTimer
 
 /-- The native send continuation after its text and retransmit step. -/
 def sentAfterTuple {B E : Type}

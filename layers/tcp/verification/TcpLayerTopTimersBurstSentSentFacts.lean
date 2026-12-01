@@ -260,9 +260,9 @@ theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
       (old.incarnation.timers.retransmit = seq.FAR →
         old.incarnation.send.max = old.incarnation.send.una → old.retrans.first_handoff = .None →
         (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
-        row.incarnation.retrans.una_since = s'.clock ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
+        row.incarnation.retrans.retry_since = s'.clock ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
       (old.incarnation.timers.retransmit ≠ seq.FAR → old.incarnation.ecn.timer_hold = false →
-        row.incarnation.retrans.una_since = old.incarnation.retrans.una_since ∧
+        row.incarnation.retrans.retry_since = old.incarnation.retrans.retry_since ∧
           row.incarnation.retrans.retransmissions = old.incarnation.retrans.retransmissions) := by
   obtain ⟨count, counted, bound, observed⟩ := present
   obtain ⟨back, row, read, _, sent, clock, rows, _⟩ :=

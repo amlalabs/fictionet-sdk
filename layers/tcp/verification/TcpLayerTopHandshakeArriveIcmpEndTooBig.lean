@@ -1025,7 +1025,8 @@ theorem arrive_icmp_too_big_records
           turn_bound := ?_
           deferred_clock := ?_
           row_now_le := ?_
-          row_ecn_hold_clock := ?_ }
+          row_ecn_hold_clock := ?_
+          row_fresh_isn := ?_ }
       · intro event member time eventTime
         rw [reductionTailCallsLog, List.mem_append] at member
         rw [clockRead, ← timeRead]
@@ -1061,6 +1062,15 @@ theorem arrive_icmp_too_big_records
             (by rw [rowShape]) (fun h => by rw [rowShape] at h; exact h)
             (by rw [rowShape]) step.clk_le
         · exact (clockedRel.clock_inv.row_ecn_hold_clock j otherRow previousSlot).clock_mono
+            step.clk_le
+      · intro j otherRow slot
+        rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
+          ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
+        · rw [rowRead]
+          exact (clockedRel.clock_inv.row_fresh_isn at_ row selectedPath).of_frame
+            (by rw [rowShape]; exact id) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+            (by rw [rowShape]) (by rw [rowShape]) step.clk_le
+        · exact (clockedRel.clock_inv.row_fresh_isn j otherRow previousSlot).clock_mono
             step.clk_le
     have selectedLive : row.state ≠ .Closed := by
       intro closed
@@ -1195,9 +1205,9 @@ theorem arrive_icmp_too_big_records
       rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
       rfl
     let observers : List TcpLayerTopFrame.Obs :=
-      [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
+      [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
         .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-        .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall]
+        .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall, .probeLatch]
     have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
         observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current) next := by
@@ -1205,7 +1215,10 @@ theorem arrive_icmp_too_big_records
       rcases member with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, entriesRead]
+        exact fun old => readSinceAck_append (fun entry member => by
+          rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl) old
       · intro nameRead old
         exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
       · exact fun _ => nextPending
@@ -1466,6 +1479,11 @@ theorem arrive_icmp_too_big_records
             outstandingOld, fun k =>
           TcpLayerTopTimersTickRtoRmiLog.sameStall_append
             _ _ _ _ k noIo⟩
+      · intro latched
+        show probeLatched next.agreed next.proto = true
+        rw [protocolRead, probeLatched_snoc_of _ _ _ (fun _ h => by simp only [pathEvent] at h; cases h)
+          (fun _ h => by simp only [pathEvent] at h; cases h) (fun _ _ h => by simp only [pathEvent] at h; cases h)]
+        exact latched
     have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)

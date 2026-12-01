@@ -476,14 +476,14 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     (old.incarnation.send_cold.ep_min_until, old.incarnation.send_cold.ep_round_until)) := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked tupleRun
     remainder _cold1 _karn keep
   refine ⟨end1, hend, ?_⟩
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
     rw [shape5, shape4, shape3, shape2]
   have cong5 : self5.incarnation.congestion = old.incarnation.congestion := by
-    rw [shape5, shape4, shape3, shape2]; exact keep.2.2.2.2.2.2.2
+    rw [shape5, shape4, shape3, shape2]; exact keep.2.2.2.2.2.2.2.1
   have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have una5 : self5.incarnation.send.una = old.incarnation.send.una := by

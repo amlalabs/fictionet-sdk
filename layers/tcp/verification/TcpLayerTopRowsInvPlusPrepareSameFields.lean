@@ -98,7 +98,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hsynTimers : TcpLayerTopRowReads.SynTimersQuiet r0 → TcpLayerTopRowReads.SynTimersQuiet r1 := by
       exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl)
     (hresend : r1.incarnation.resend = r0.incarnation.resend ∨ r1.incarnation.resend = .No := by
-      first | exact Or.inl rfl | exact Or.inr rfl) :
+      first | exact Or.inl rfl | exact Or.inr rfl)
+    (hlim : (r0.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (r1.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -132,6 +134,13 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         una_since_far := hsince hrec0.una_since_far
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover hft.mp hsend
           (by rw [hscold]) rfl ⟨[], (List.append_nil _).symm⟩
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_same_or_no hrec0.fast_gate hft.mp
+          (by rw [hstate]) (by rw [hsend]) (by rw [hsend]) (by rw [hcong]) (by rw [hcong])
+          (by rw [hcong]) (by rw [hag]) hresend (by rw [hscold]) (by rw [hscold]) (by rw [hscold])
+          (by rw [hscold]) (fun _ _ he => ⟨he, id⟩) hlim
+        go_back := hrec0.go_back.of_same hft.mp hsend rfl [] (List.append_nil _).symm (by simp)
+        go_back_pending := hrec0.go_back_pending.of_same hft.mp hsend rfl []
+          (List.append_nil _).symm (by simp) rfl
         dup_idle := fun hf hu => by rw [hsend] at hu; exact hrec0.dup_idle (hft.mp hf) hu
         resent_sync := hrec0.resent_sync.of_same hft.mp (by rw [hsend]) (by rw [hsend]) (by rw [hsend])
           (by rw [hscold]) (by rw [hcong]) (fun _ => rfl) (fun _ => rfl) }

@@ -27,6 +27,22 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowDeferred
 
+/-- Arming a lower deferral and marking the row keeps the fresh ISS
+equation along with its recorded selection time. -/
+theorem deferRow_keeps_fresh_iss {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {key : Array U8 32#usize} {row armed : conn.Conn B E} {plan : output.Plan} {now : U64}
+    {cutoff : Nat}
+    (selected : TcpLayerTopTimersEmitRow.FreshIssSelected key row)
+    (before : row.incarnation.isn_chosen_at.val ≤ cutoff)
+    (arm : output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed) :
+    TcpLayerTopTimersEmitRow.FreshIssSelected key (TcpLayerTopTimersChosen.deferRow armed) ∧
+      (TcpLayerTopTimersChosen.deferRow armed).incarnation.isn_chosen_at.val ≤ cutoff := by
+  obtain ⟨_, ends, iss, clock⟩ :=
+    TcpLayerTopTimersChosen.deferRow_keeps_isn_selection bR bM eR eM row armed plan now arm
+  exact ⟨selected.frame ends iss clock, by rwa [clock]⟩
+
 /-- A row whose ISS is no longer to be chosen: `plan_row` seats the ISS of a row
 whose first SYN is still to go (`syn_unsent`) before it plans, so the row it
 answers with a segment is not one. -/

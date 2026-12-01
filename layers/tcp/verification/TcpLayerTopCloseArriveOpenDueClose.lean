@@ -647,7 +647,7 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
   obtain rfl := ok_inj (run.symm.trans hok2)
   change row2.incarnation.state = rowI.incarnation.state
   rcases hBackoff notR2 with ⟨_, _, _, _, _, _, _, _, _, waitingShape⟩ | ⟨_, sent⟩
-  · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, afterEq⟩ <;>
+  · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, _, _, afterEq⟩ <;>
       rw [afterEq] <;> exact ite_incarnation_state rfl rfl
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterEq, _⟩ := sent
     rw [afterEq]
@@ -826,7 +826,7 @@ theorem open_tick_closes {M Bf Rn Rw Ow : Type}
           change R2Hit rowI eff at hr2Ready
           rw [hIeq] at hr2Ready
           exact hr2Ready
-        have hdeadRow : deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val := by
+        have hdeadRow : deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val := by
           rw [hIeq] at hdead
           exact hdead
         have defDead : DeferredDeadlineDue row eff := by

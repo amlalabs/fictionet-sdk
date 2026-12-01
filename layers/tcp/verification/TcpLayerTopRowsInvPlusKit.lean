@@ -113,7 +113,10 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       mss_pos := old.2.1.mss_pos four
       fast_recover_lt_ru := old.2.1.fast_recover_lt_ru four
       dup_zero := by rw [hag, hdrop]; exact old.1.dup_idle four hunaMax,
-      karn_unsampled := by rw [hag, hdrop]; exact old.1.karn_unsampled four }
+      karn_unsampled := by rw [hag, hdrop]; exact old.1.karn_unsampled four,
+      fast_gate := ⟨(old.1.fast_gate four).1,
+        (old.1.fast_gate four).2.1 (by rw [htw]; exact conn.State.noConfusion),
+        (old.1.fast_gate four).2.2.1⟩ }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
@@ -278,7 +281,14 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (synTimers : TcpLayerTopRowReads.SynTimersQuiet row → TcpLayerTopRowReads.SynTimersQuiet row' := by
       exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
+    (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
+    (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
+    (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
+    (sentEq : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := by rfl)
+    (partialEq : row'.send_cold.ep_partial = row.send_cold.ep_partial := by rfl)
+    (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -296,7 +306,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     rw [hrx]
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact recovery.append_quiet (fun four => state ▸ four) (by rw [send]) (by rw [send])
-      (by rw [send]) (by rw [congestion]) sendCold.limited
+      (by rw [send]) (by rw [send]) (by rw [congestion]) sendCold.limited
       (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) agreed log quiet (fun st => state ▸ st) (by rw [congestion])
       karnUnsampled rtoEst
@@ -306,6 +316,10 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun four => state ▸ four) send
         sendCold.largest agreed ⟨es, log⟩)
       sendCold.resent
+      (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (fun f => state ▸ f)
+        (by rw [state]) (by rw [send]) (by rw [send]) (by rw [congestion]) (by rw [congestion])
+        (by rw [congestion]) (by rw [agreedRow]) resendEq creditEq
+        budgetEq sentEq partialEq agreed log quiet limitedEq)
   · refine TcpLayerTopRowReads.RowReads.frame reads ([.timersAck, .recvUnack, .recvColdUrgent, .opened, .ackOwed, .sendBuffer, .timersRetransmit, .rtt, .sendColdLoss] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [state, send, congestion, retrans, sendCold.crossing, agreedRow, ka, probes, answered, recvNext, recvEdge, recvIrs, fromTw, lastAck, offer, tsBytes, tsBytesAt, earlyFin, recvFin])
       ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd])
@@ -454,9 +468,16 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (opened : row'.opened = row.opened := by rfl)
     (persist : row'.timers.persist = row.timers.persist := by rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
+    (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
+    (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
+    (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
+    (sentEq : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := by rfl)
+    (partialEq : row'.send_cold.ep_partial = row.send_cold.ep_partial := by rfl)
+    (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     RowRecords lwE row' inc' :=
-  rowRecords_of_append_finAckOwed
+  rowRecords_of_append_finAckOwed (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq)
     (unheld := fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o state hold)
     (synTimers := fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o state ackTimer persist probes) h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnUnsampled
@@ -539,7 +560,14 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (opened : row'.opened = row.opened := by rfl)
     (persist : row'.timers.persist = row.timers.persist := by rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
+    (resendEq : row'.incarnation.resend = row.incarnation.resend := by rfl)
+    (creditEq : row'.send_cold.limited_credit = row.send_cold.limited_credit := by rfl)
+    (budgetEq : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := by rfl)
+    (sentEq : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := by rfl)
+    (partialEq : row'.send_cold.ep_partial = row.send_cold.ep_partial := by rfl)
+    (limitedEq : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -550,7 +578,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     rw [List.mem_singleton] at hx
     subst hx
     exact quiet_of_dataUser he
-  refine rowRecords_of_append (cursor := cursor) h state send congestion retrans sendCold agreedRow ends ka probes
+  refine rowRecords_of_append (cursor := cursor) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq) h state send congestion retrans sendCold agreedRow ends ka probes
     (by rw [ecn]) clock challenge (synSent h.2.1.syn_sent) (by rw [retrans]) answered
     (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto, agreed])
     (fun old => TcpLayerTopRowReads.crossingTaken_of_same old state

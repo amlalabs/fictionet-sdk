@@ -104,7 +104,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    (huna_le : row.retrans.una_since.val ≤ now.val)
+    (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
     (hnoR2 : ¬ RtoR2Hit row now)
@@ -133,7 +133,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
       | true => rfl
       | false =>
         exact (hnoR2 ((deferred_r2_iff hrm hft hntw hiss huna hdef hr2s hrec horig htr
-          huna_le hprobe_le armed).mp ⟨r2, hr2Th, hr2Reach, hp⟩)).elim
+          hretry_le hprobe_le armed).mp ⟨r2, hr2Th, hr2Reach, hp⟩)).elim
     · intro i x m _ hi ha heceF hmay hred c hc hcw hno
       exact hece i x m hi ha heceF hmay hred c hc hcw
         (fun j hj1 hj2 e' he' => by cases e' <;> exact hno j hj1 hj2 _ he')
@@ -154,7 +154,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
       rw [hr1v, hcntAfter] at h3
       exact h3.trans (Nat.min_le_left _ _)
     have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-        probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2 hntw
+        probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
     have hnoPa : probesAnswered inc.agreed inc.proto = false := by
       cases hp : probesAnswered inc.agreed inc.proto with
       | false => rfl

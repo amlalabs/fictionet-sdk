@@ -570,10 +570,12 @@ theorem rmi_snoc_status_or_setting
           by rw [hop, hpres.opened]; exact hrm.settings_sync.2.2.2.2.2.2.2.2.2⟩
       settings_reads := by rw [hent]; exact hreads_new
       alive_sync := fun hft => by
-        obtain ⟨a1, a2, a3⟩ := hrm.alive_sync (hst ▸ hft)
+        obtain ⟨a1, a2, a3, a4⟩ := hrm.alive_sync (hst ▸ hft)
         rw [hproto]
         refine ⟨Nat.le_trans hstep.probes_le a1, fun hon => ⟨?_, ?_, ?_⟩,
-          fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst ▸ live)⟩
+          fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst ▸ live),
+          fun live t0 ht0 => (congrArg UScalar.val hpres.last_keep_alive).trans
+            (a4 (hst ▸ live) t0 ht0)⟩
         · intro r hr
           rcases hstep.last_heard_ok hon with hle | ⟨hon0, heq⟩
           · exact Nat.le_trans (hmem_proto_time (.received r) (TcpLayerTopHandshakeStatusSet.mem_rxs_event (List.mem_filter.mp hr).1)) hle
@@ -587,6 +589,11 @@ theorem rmi_snoc_status_or_setting
           · obtain ⟨x, hx, hxt⟩ := TcpLayerTopHandshakeStatusSet.lastKeepAliveTime_mem ht0
             rw [← hxt]; exact Nat.le_trans (hmem_proto_time (.sent x) hx) hle
           · rw [heq]; exact (a2 hon0).2.2 t0 ht0
+      ack_owed_read := fun hft hns hao h0 hno => by
+        rw [hpres.ack_owed] at hao
+        rw [hproto] at h0 hno
+        rw [hent]
+        exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read (hst ▸ hft) (hst ▸ hns) hao h0 hno)
       ack_allowance_sync := fun hft hns => by
         dsimp only [OfferOpens]
         rw [hproto, hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]
@@ -598,6 +605,10 @@ theorem rmi_snoc_status_or_setting
       tw_una_max := fun htw => by rw [hpres.send]; exact hrm.tw_una_max (hst ▸ htw)
       tw_probe_clear := fun htw => hstep.probe_clear (hrm.tw_probe_clear (hst ▸ htw))
       tw_retransmit_clear := fun htw => by rw [hpres.timer_retx]; exact hrm.tw_retransmit_clear (hst ▸ htw)
+      probe_at_sync := by
+        rw [hproto]
+        exact TcpLayerTopFrame.probeAt_keep hrm.probe_at_sync hst hpres.retrans_probe_at
+          (by rw [hpres.send]) (le_of_eq (by rw [hpres.send])) id
       retrans_sync := fun hft hlt => by
         have hft0 : HasFourTuple row.state := hst ▸ hft
         have hlt0 : row.send.una.val < row.send.max.val := hpres.send ▸ hlt

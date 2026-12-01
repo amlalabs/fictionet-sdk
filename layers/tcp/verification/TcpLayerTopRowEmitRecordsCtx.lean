@@ -44,7 +44,8 @@ structure EmitRecCtx {M Bf Rn Rw Ow : Type}
       bytes := tcpOcts out'.val
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
       dontFragment := true
-      loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+      loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+      isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   hmore : more = rowSendMore row inc.pair
   hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
   hRowsP : RowsInvPlus mem laws config key s' cs l
@@ -161,7 +162,8 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
       (rowSendMore row inc.pair) end1 := by
   have hRows := hRowsP.1
   have hft : HasFourTuple row.state := ready.live
@@ -177,7 +179,9 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
   have hbase := rowEmitStep_of_minimal res hR hRows hNB hDue
     hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
     hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
-    (hRowsP.reads hslot (by rw [hcs_nm]; simp)) htw_live
+    (hRowsP.reads hslot (by rw [hcs_nm]; simp))
+    ((hRowsP.2 at_ row hslot).last inc (by rw [hcs_nm]; simp)).1
+    (hRowsP.sack hslot (by rw [hcs_nm]; simp)) htw_live
   have hplan : PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row s'.built.plan := by

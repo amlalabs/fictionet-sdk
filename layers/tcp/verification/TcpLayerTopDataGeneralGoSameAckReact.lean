@@ -293,7 +293,7 @@ theorem cw_list {β : Type} (f : List Event → β)
 /-- The groups of log observers that quiet reaction entries keep. -/
 def reactKept : List Obs :=
   [.names, .live, .owed, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams,
-    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead]
+    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince, .probeLatch]
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj sndState_cwnd txs_cwnd rxs_cwnd) in
 open TcpLayerTopDataGeneralGoAdvRow in
@@ -337,6 +337,9 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       by rw [connectionLive_react _ _ _ _ hreact]; exact id⟩
     exact pendingAbort_append_cwnd _ _ _ hws
   case owed => exact owedReplies_cwnd _ _ _ hws
+  case ackSince =>
+    exact readSinceAck_append (fun e he => by
+      rcases hes e he with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> rfl)
   case bytesSent => intro t; unfold bytesSent; rw [txs_cwnd _ _ hws]
   case phase => exact phase_cwnd _ _ _ hws
   case calls =>
@@ -378,6 +381,12 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     rw [cw_list (tsState inc.agreed) (fun t p => tsState_cw true t p inc.agreed) _ _ hws]
     exact ⟨id, fun state stateEq => ⟨state, stateEq, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp only [rxs_cwnd _ _ hws, and_self]
+  case probeLatch =>
+    rw [cw_list (probeLatched inc.agreed) (fun t p => by
+      show probeLatched inc.agreed (p ++ [.cwndReduced t]) = probeLatched inc.agreed p
+      exact probeLatched_snoc_of _ _ _ (fun _ h => by cases h) (fun _ h => by cases h)
+        (fun _ _ h => by cases h)) _ _ hws]
+    exact id
   case alive =>
     exact ⟨cw_list (keepAlivesUnanswered inc.agreed)
         (fun t p => keepAlivesUnanswered_cw true t p inc.agreed) _ _ hws,
@@ -682,7 +691,8 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           c'.keep_alive_owed = conn.KeepAlive.No) ∧
         (c'.idle = conn.Idle.On →
           c'.keep_alive_at.val = keepAliveDeadline c' ∧
-          c'.user_timeout_at.val = userTimeoutDeadline c')) := by
+          c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+        KaOwedDue c') := by
     cases hid : c.idle with
     | Off =>
       obtain ⟨e_idle, e_ka, e_ut, e_kao, -, -⟩ := k_off hid
@@ -694,12 +704,12 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       refine ⟨fun hne => absurd (e_ut.trans f_ut) hne, fun hne => absurd hfar_idle hne,
         ⟨by rw [hfar_idle, e_ka, e_ut, f_ka, f_ut, Nat.min_self], fun _ => e_kao.trans f_kao,
           fun _ => ⟨e_ka.trans f_ka, e_ut.trans f_ut, e_kao.trans f_kao⟩,
-          fun hon => by rw [k_idle, hid] at hon; cases hon⟩⟩
+          (fun hon => by rw [k_idle, hid] at hon; cases hon), KaOwedDue.of_no (e_kao.trans f_kao)⟩⟩
     | On =>
       obtain ⟨e_kao, -, -, hcl⟩ := k_on hid
       exact ⟨hcl.ut_valid, hcl.idle_pos,
         ⟨hcl.idle_min, fun _ => e_kao, (fun hoff => by rw [k_idle, hid] at hoff; cases hoff),
-          fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩⟩
+          fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩, KaOwedDue.of_no e_kao⟩⟩
   have hfar60 : 60000 < seq.FAR.val := by unfold seq.FAR; decide
   have hreact : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
     fun e he => quietEntry_react (hes e he)
@@ -925,6 +935,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         · exact Or.inl h
         · rw [List.mem_singleton] at h; subst h; exact Or.inr List.mem_cons_self)) a1
     ecn_hold_clock := h_hold_clock
+    fresh_isn := FreshIsnClock.of_takes_text (by rw [h'st]; exact hest)
     unacked_rto_armed := h_unacked_rto_armed
     unacked_retransmit_armed := h_unacked_retransmit_armed
     zwp_armed := fun b hb hlen =>
@@ -1097,7 +1108,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
-      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le →
+      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →

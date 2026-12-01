@@ -571,6 +571,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   rx_urgent_floor := h.rx_urgent_floor
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
+  ack_owed_read := h.ack_owed_read
   ack_allowance_sync := h.ack_allowance_sync
   ack_timer_unacked := h.ack_timer_unacked
   syn_probe_unanswered := h.syn_probe_unanswered
@@ -580,6 +581,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   settings_reads := h.settings_reads
   crossing_offers := h.crossing_offers
   syn_recv_crossing_offer := h.syn_recv_crossing_offer
+  probe_at_sync := h.probe_at_sync
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
@@ -673,6 +675,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   rx_urgent_floor := h.rx_urgent_floor
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
+  ack_owed_read := h.ack_owed_read
   ack_allowance_sync := h.ack_allowance_sync
   ack_timer_unacked := h.ack_timer_unacked
   syn_probe_unanswered := h.syn_probe_unanswered
@@ -682,6 +685,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   settings_reads := h.settings_reads
   crossing_offers := h.crossing_offers
   syn_recv_crossing_offer := h.syn_recv_crossing_offer
+  probe_at_sync := h.probe_at_sync
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
@@ -1464,12 +1468,13 @@ theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
       row.keep_alive_owed = conn.KeepAlive.No) ∧
     (row.idle = conn.Idle.On →
       row.keep_alive_at.val = keepAliveDeadline row ∧
-      row.user_timeout_at.val = userTimeoutDeadline row) := by
+      row.user_timeout_at.val = userTimeoutDeadline row) ∧
+    KaOwedDue row := by
   refine ⟨by rw [htim, hka, hut]; simp [conn.Timers.NONE],
     fun _ => how,
     fun _ => ⟨hka, hut, how⟩,
     fun _ => ⟨by unfold keepAliveDeadline; simp [hst, hka],
-      by unfold userTimeoutDeadline; simp [hst, hut]⟩⟩
+      by unfold userTimeoutDeadline; simp [hst, hut]⟩, KaOwedDue.of_no how⟩
 
 theorem connRtoU64_val_eq {Bf Rn : Type} (c : conn.Conn Bf Rn) :
     (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by

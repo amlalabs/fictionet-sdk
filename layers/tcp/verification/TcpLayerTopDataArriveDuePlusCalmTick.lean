@@ -102,6 +102,11 @@ theorem rowRecords_open_calm_tick
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · exact isOpenDataState_ne_synReceived openRow
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synReceived openRow
+  have maskEq0 : row1.cold_mask = row.cold_mask := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have resEq0 : row1.incarnation.resend = row.incarnation.resend := by
     subst hrow1
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
@@ -136,8 +141,9 @@ theorem rowRecords_open_calm_tick
     have hunaEq : row1.send.una = row.send.una := congrArg (·.una) sendEq
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
     refine ⟨?_, ?_, ?_, ?_⟩
-    · refine old.1.append_quiet (es := []) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq recEq
-        limEq (congrArg (·.una_since) retEq) (congrArg (·.retransmissions) retEq)
+    · refine old.1.append_quiet (es := []) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq
+        (congrArg (·.next) sendEq) recEq
+        limEq (congrArg (·.retry_since) retEq) (congrArg (·.retransmissions) retEq)
         (congrArg (·.first_handoff) retEq) rfl (by simp) (fun _ h => by cases h)
         (fun h => absurd h hnotSs) rcEq
         (fun k => TcpLayerTopRowRecovery.karnUnsampled_frame k (fun four => stEq ▸ four)
@@ -149,10 +155,15 @@ theorem rowRecords_open_calm_tick
           (congrArg (·.timer_hold) ecnEq) (congrArg (·.first_handoff) retEq)
           (congrArg (·.probe_since) retEq) rfl (by simp) (fun _ h => by cases h))
         (fun u => u.of_same (fun four => stEq ▸ four) hunaEq hmaxEq
-          (congrArg (·.first_handoff) retEq) (congrArg (·.una_since) retEq) rtEq)
+          (congrArg (·.first_handoff) retEq) (congrArg (·.retry_since) retEq) rtEq)
         (fun fc => flightCover_of_same fc (fun four => stEq ▸ four) sendEq lfsEq rfl
           ⟨[], (List.append_nil _).symm⟩)
         trEq
+        (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet (es := []) o
+          (fun four => stEq ▸ four) (by rw [stEq]) (by rw [sendEq]) (by rw [sendEq]) rcEq
+          (by rw [cgEq]) (by rw [cgEq]) (by rw [agEq]) resEq0 (by rw [scEq]) (by rw [scEq])
+          (by rw [scEq]) (by rw [scEq]) rfl (by simp) (fun _ h => by cases h)
+          (fun h => by rw [maskEq0]; exact h))
     · -- `RowReads row1 inc`
       -- the tick moves the delayed-ACK timer and `ack_owed`; the parts below with no equation
       -- here are listed as changed

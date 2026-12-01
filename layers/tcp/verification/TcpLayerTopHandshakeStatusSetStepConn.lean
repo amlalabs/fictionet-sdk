@@ -613,10 +613,12 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               send_cold_fields hpres, hpres.send]
           exact hrm.urgent_sync (hst_eq ▸ hft)
         alive_sync := fun hft => by
-          obtain ⟨a1, a2, a3⟩ := hrm.alive_sync (hst_eq ▸ hft)
+          obtain ⟨a1, a2, a3, a4⟩ := hrm.alive_sync (hst_eq ▸ hft)
           rw [hinc'_proto]
           refine ⟨Nat.le_trans hstep.probes_le a1, fun hon => ?_,
-            fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst_eq ▸ live)⟩
+            fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst_eq ▸ live),
+            fun live t0 ht0 => (congrArg UScalar.val hpres.last_keep_alive).trans
+              (a4 (hst_eq ▸ live) t0 ht0)⟩
           have hrxs_le : ∀ rx ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), rx.t ≤ t := by
             intro rx hrx
             have hmem_ev : Event.received rx ∈ inc.proto := mem_rxs_event (List.mem_filter.mp hrx).1
@@ -639,6 +641,12 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           · rcases hstep.ka_from_ok hon with hle_t | ⟨hon0, heq_kf⟩
             · exact Nat.le_trans (hka_le t0 ht0) hle_t
             · rw [heq_kf]; exact (a2 hon0).2.2 t0 ht0
+        ack_owed_read := fun hft hns hao h0 hno => by
+          rw [hpres.ack_owed] at hao
+          rw [hinc'_proto] at h0 hno
+          rw [hinc'_entries]
+          exact readSinceAck_append (by simp [AckSend])
+            (hrm.ack_owed_read (hst_eq ▸ hft) (hst_eq ▸ hns) hao h0 hno)
         ack_allowance_sync := fun hft hns => by
           dsimp only [OfferOpens]
           rw [hinc'_proto, hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]
@@ -661,6 +669,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         settings_reads := by
           have next := hreads_new (entries inc.log) hrm.settings_reads
           rw [hinc'_entries]; exact next
+        probe_at_sync := by
+          rw [hinc'_proto]
+          exact TcpLayerTopFrame.probeAt_keep hrm.probe_at_sync hst_eq hpres.retrans_probe_at
+            (by rw [hpres.send]) (le_of_eq (by rw [hpres.send])) id
         retrans_sync := fun hft hlt => by
           obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
@@ -818,7 +830,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rcases (hslot_cases j rj).mp hjs with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · exact (hRel.clock_inv.row_ecn_hold_clock i row hslot).of_frame hpres.state
               (fun h => hpres.ecn_hold.symm.trans h) hpres.timer_retx hclk_le
-          · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+          · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+        row_fresh_isn := fun j rj hjs => by
+          rw [hf_clk]
+          rcases (hslot_cases j rj).mp hjs with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+          · exact (hRel.clock_inv.row_fresh_isn i row hslot).of_frame (fun f => (congrArg conn.ReopenState.from_tw hpres.reopen).symm.trans f)
+                hpres.isn hpres.state hpres.send hpres.ends hpres.isn_chosen_at hclk_le
+          · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
   have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
       (i = j ∧ row' = rj ∧ inc' = c0) ∨
       (j ≠ i ∧ ActiveRowInc mem laws s cs l j rj c0) := by

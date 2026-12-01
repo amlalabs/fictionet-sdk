@@ -312,7 +312,12 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       alive_sync := fun _ => by
         rw [hP]
         exact ⟨savedProbes, fun _ => ⟨fun r hr => hrx_t r (List.mem_filter.mp hr).1,
-          fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, fun live => False.elim (live rfl)⟩
+          fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, fun live => False.elim (live rfl),
+          fun live => False.elim (live rfl)⟩
+      ack_owed_read := fun _ _ h => by
+        change sv.ack_owed = true at h
+        rw [savedAck] at h
+        cases h
       ack_allowance_sync := fun _ _ => by
         rw [hP]
         refine ⟨savedAllowance, savedAcked, ?_⟩
@@ -332,6 +337,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         exact ⟨offer.trans (congrArg Settings.timestamps (hSettings {})).symm,
           limit.trans (congrArg Settings.challengeLimit hCurrent).symm,
           interval.trans (congrArg Settings.challengeIntervalMs hCurrent).symm⟩
+      probe_at_sync := fun _ hne => absurd hRst hne
       retrans_sync := fun _ h => absurd h (by change ¬ sv.send.una.val < sv.send.max.val; rw [savedUna]; omega)
       rto_sync := fun _ => by rw [hA, hRto]; exact ⟨s70, s71⟩
       retrans_timer_ge_lastSend := fun _ h => by

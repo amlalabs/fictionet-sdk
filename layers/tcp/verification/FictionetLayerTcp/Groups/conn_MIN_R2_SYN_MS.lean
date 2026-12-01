@@ -68,11 +68,13 @@ def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
   {
     r2_syn_ms := conn.MIN_R2_SYN_MS,
     una_since := 0#u64,
+    retry_since := 0#u64,
     probe_since := seq.FAR,
     retransmissions := 0#u8,
     first_handoff := conn.FirstHandoff.None,
     r1_advised := false,
     probe_seen := false,
+    probe_at := seq.FAR,
     negative_advice_owed := false
   }
 
@@ -120,8 +122,10 @@ def conn.Incarnation.EMPTY : Result conn.Incarnation := do
       isn := conn.Isn.Seated,
       probes_unanswered := 0#u8,
       probe_answered := conn.Answered.No,
+      tw_at_far := false,
       last_heard := 0#u64,
       keep_alive_from := 0#u64,
+      last_keep_alive := seq.FAR,
       outstanding_since := 0#u64,
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,
@@ -133,7 +137,7 @@ def conn.Incarnation.EMPTY : Result conn.Incarnation := do
       send_cold := conn.SendCold.EMPTY,
       recv_cold := conn.RecvCold.EMPTY,
       cc := conn.Cc.DEFAULT,
-      tw_at_far := false
+      isn_chosen_at := 0#u64
     }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::reopen_from_time_wait]:

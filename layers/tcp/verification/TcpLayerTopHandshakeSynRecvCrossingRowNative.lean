@@ -67,6 +67,8 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
     (¬ WsTurns c ws → c'.incarnation.agreed.scaling = c.incarnation.agreed.scaling ∧
       c'.incarnation.agreed.send_shift = c.incarnation.agreed.send_shift ∧
       c'.incarnation.agreed.receive_shift = c.incarnation.agreed.receive_shift) ∧
+    c'.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+      c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val ∧
     ColdMaskSound c' := by
   unfold arrive.Conn.crossing_syn_ack at h
   rw [arrived] at h
@@ -107,6 +109,7 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
   obtain ⟨⟨i2, i3, s3⟩, hws, h⟩ := bind_ok_inv h
   rw [hass, hars] at hws
   obtain ⟨e, sound⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ c' h
+  have limited := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim iR iM eR eM _ _ h
   -- The window scaling part.
   have hWs : (WsTurns c ws → ∃ sh, ws = some sh ∧ s3 = .On ∧ i2 = (if sh > 14#u8 then 14#u8 else sh) ∧
         i3.val ≤ 14 ∧ i3.val = tcpShiftFor (lw.view c.recv_buffer.storage).length) ∧
@@ -153,7 +156,7 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
   have esc : c'.incarnation.agreed.scaling = s3 := by rw [e]
   have eae : c'.incarnation.agreed.ecn = a.ecn := by rw [e]
   have eee : c'.incarnation.ecn.ece_owed = es.ece_owed := by rw [e]
-  refine ⟨?_, ?_, ?_, ?_, ?_, sound⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, limited, sound⟩
   · rw [ess, ers, esc, eae, eee]
     rw [ha, hes] at e
     exact e

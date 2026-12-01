@@ -67,6 +67,7 @@ def arrive.Conn.listen_again
               timers := conn.Timers.NONE,
               send := { self.incarnation.send with fin := conn.Fin.None },
               recv := { self.incarnation.recv with fin := false },
+              tw_at_far := false,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
               retrans :=
@@ -75,8 +76,7 @@ def arrive.Conn.listen_again
                     with
                     first_handoff := conn.FirstHandoff.None
                 },
-              challenge := { self.incarnation.challenge with count := 0#u32 },
-              tw_at_far := false
+              challenge := { self.incarnation.challenge with count := 0#u32 }
           },
         recovery_exit := none,
         reopen := conn.ReopenState.NONE,

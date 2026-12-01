@@ -366,7 +366,7 @@ theorem r2_500ms_advice_before_close :
           (by decide +kernel)
       · rfl
     subst hi8
-    refine ⟨⟨10, 7100, by omega, by omega, rfl⟩, fun _ => ⟨11, 7100, ?_, by decide +kernel, rfl⟩⟩
+    refine ⟨⟨10, 7100, by omega, by omega, rfl⟩, fun _ _ _ _ _ _ => ⟨11, 7100, ?_, by decide +kernel, rfl⟩⟩
     refine Or.inl ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
     · rcases (show l = 11 ∨ l = 12 by omega) with rfl | rfl <;> decide +kernel
     · rcases (show l = 11 by omega) with rfl; cases hr
@@ -521,7 +521,7 @@ theorem deferred_syn_r1_report_survives_first_wire_send :
   cases first
   cases retry
   obtain rfl : y = 1000 := (occupies_one (by decide +kernel) occupiesSyn).trans rfl
-  refine ⟨⟨8, 18000, by decide, by decide, rfl⟩, fun _ => ?_⟩
+  refine ⟨⟨8, 18000, by decide, by decide, rfl⟩, fun _ _ _ _ _ _ => ?_⟩
   refine ⟨5, 8000, Or.inr ⟨by decide, ⟨⟨1000, 1000, true, none⟩, rfl,
     rfl, rfl, ?_⟩, ?_⟩, by decide +kernel, rfl⟩
   · intro i first last
@@ -549,7 +549,12 @@ theorem deferred_syn_r1_report_does_not_cover_new_data_stall :
       intro i early late x m sent
       rcases (show i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 by omega) with
         rfl | rfl | rfl | rfl <;> cases sent)
-  obtain ⟨k, tr, same, _, report⟩ := explained (by decide +kernel)
+  obtain ⟨k, tr, same, _, report⟩ := explained 12 19000
+    (Or.inl ⟨by decide, fun l early late => by
+        rcases (show l = 12 ∨ l = 13 ∨ l = 14 by omega) with rfl | rfl | rfl <;> decide +kernel,
+      fun l rx m early late received => by
+        rcases (show l = 12 ∨ l = 13 by omega) with rfl | rfl <;> cases received⟩)
+    rfl (by decide +kernel) (by decide +kernel)
   have less : k < 14 := same.elim (·.1) (·.1)
   have reportIndex : k = 5 := by
     rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨

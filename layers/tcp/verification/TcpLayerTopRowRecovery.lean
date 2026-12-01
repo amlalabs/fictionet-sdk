@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopTimersTickRtoRmiQuiet
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeSynRecvRstObsEnd
+import TcpLayerTopRowRecoveryFastGateFrames
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -132,21 +133,21 @@ theorem DeferredOriginRowInv.probe {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc :
   · exact typed
   · exact absurd far armed
 
-/-- A stall clock at the clock's last value (`una_since = seq.FAR`, written by
-`una_since := now` at `now = u64::MAX`) has no retransmission timer armed: an
+/-- A stall clock at the clock's last value (`retry_since = seq.FAR`, written by
+`retry_since := now` at `now = u64::MAX`) has no retransmission timer armed: an
 arrival at that clock first fires every armed timer (`tick_row_for_take`), and
 every arm at that clock saturates to `seq.FAR` (`now.saturating_add`,
-`una_since.saturating_add`). -/
+`retry_since.saturating_add`). -/
 def UnaSinceFar {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state →
     (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
-    row.retrans.una_since = seq.FAR → row.timers.retransmit = seq.FAR
+    row.retrans.retry_since = seq.FAR → row.timers.retransmit = seq.FAR
 
 theorem UnaSinceFar.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : UnaSinceFar row)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (retransmit : row'.timers.retransmit = row.timers.retransmit) : UnaSinceFar row' := by
   intro hf hcase hs
   rw [retransmit]; rw [una, smax, handoff] at hcase; rw [since] at hs
@@ -158,7 +159,7 @@ theorem UnaSinceFar.of_disarmed {Bf Rn : Type} {row : conn.Conn Bf Rn}
 
 /-- A row whose stall clock is a time before the clock's last value. -/
 theorem UnaSinceFar.of_since_ne {Bf Rn : Type} {row : conn.Conn Bf Rn}
-    (h : row.retrans.una_since ≠ seq.FAR) : UnaSinceFar row := fun _ _ hs => absurd hs h
+    (h : row.retrans.retry_since ≠ seq.FAR) : UnaSinceFar row := fun _ _ hs => absurd hs h
 
 /-- A row that keeps its stall clock, with an armed timer before (the tick that
 fired it): the stall clock was not at the clock's last value. -/
@@ -166,7 +167,7 @@ theorem UnaSinceFar.of_armed {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : Un
     (four : HasFourTuple row.state)
     (stall : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred)
     (armed : row.timers.retransmit ≠ seq.FAR)
-    (since : row'.retrans.una_since = row.retrans.una_since) : UnaSinceFar row' :=
+    (since : row'.retrans.retry_since = row.retrans.retry_since) : UnaSinceFar row' :=
   UnaSinceFar.of_since_ne (by rw [since]; exact fun hs => armed (h four stall hs))
 
 /-- The flight coverage behind the RFC 5681 section 4.3 budget ("half the number of
@@ -323,6 +324,380 @@ theorem DupIdle.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
   · rw [e]; rw [una, smax] at hu; exact h (four hf) hu
   · exact e
 
+/-- The go-back-N cover after a retransmission timeout (RFC 5681 section 3.1, RFC 6298
+section 5.4, RFC 6675 section 5.1): for a timeout that expired with data outstanding and no
+processed segment with a SACK option since, while SND.NXT is below SND.MAX, every lifted
+position from SND.UNA to SND.NXT was taken by a stream send after that timeout.
+`output.rs` `retransmit_timeout` pulls SND.NXT back to SND.UNA (to the ISS for the SYN) and
+clears the scoreboard; `sent` moves SND.NXT to the end of a send that starts at or below it
+(a resend from the scoreboard can start above it only with a SACK block since the timeout);
+an ACK past SND.NXT moves SND.NXT to SND.UNA; a refused send moves SND.NXT to SND.MAX. -/
+def GoBackCover {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.send.next.val < row.send.max.val →
+    ∀ i t, (entries inc.log)[i]? = some (.timerExpired t) →
+      earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) ≠ none →
+      (∀ k r m, i < k → (entries inc.log)[k]? = some (.received r m) →
+        r.d.action = .process → r.seg.sackValues = []) →
+      ∀ z, row.send.una.val ≤ z → z < row.send.next.val →
+        ∃ k s n, i < k ∧ (entries inc.log)[k]? = some (.sent s n) ∧
+          streamSend inc.agreed (proj ((entries inc.log).take k)) s.seg = true ∧
+          occupies s.seg (UInt32.ofNat z) = true
+
+theorem GoBackCover.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : GoBackCover row inc := fun f => absurd f h
+
+/-- SND.NXT at or below SND.UNA (after a timeout's rewind, an open or a crossing SYN):
+nothing to cover. -/
+theorem GoBackCover.of_caught {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.next.val ≤ row.send.una.val) : GoBackCover row inc :=
+  fun _ _ _ _ _ _ _ _ lo hi => absurd (Nat.lt_of_le_of_lt lo hi) (Nat.not_lt.mpr h)
+
+/-- SND.NXT at SND.MAX: nothing is being sent again. -/
+theorem GoBackCover.of_full {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.max.val ≤ row.send.next.val) : GoBackCover row inc :=
+  fun _ lt => absurd (Nat.lt_of_lt_of_le lt h) (Nat.lt_irrefl _)
+
+/-- **The frame.** The log grows (with no new timeout that expired with data outstanding),
+and wherever the new row has something to cover, the old row covered a range containing it:
+SND.UNA did not go down, SND.NXT did not go up, and SND.NXT was below SND.MAX. -/
+theorem GoBackCover.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : GoBackCover row inc)
+    (range : HasFourTuple row'.state → row'.send.next.val < row'.send.max.val →
+      row'.send.una.val < row'.send.next.val →
+      HasFourTuple row.state ∧ row.send.next.val < row.send.max.val ∧
+        row.send.una.val ≤ row'.send.una.val ∧ row'.send.next.val ≤ row.send.next.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : ∃ es, entries inc'.log = entries inc.log ++ es)
+    (fresh : ∀ j t, (entries inc.log).length ≤ j → (entries inc'.log)[j]? = some (.timerExpired t) →
+      earliestOutstanding inc'.agreed (proj ((entries inc'.log).take j)) = none) :
+    GoBackCover row' inc' := by
+  intro hf hlt i t hi hout hsack z hz1 hz2
+  obtain ⟨es, hlog⟩ := log
+  obtain ⟨hf0, hlt0, huna, hnext⟩ := range hf hlt (Nat.lt_of_le_of_lt hz1 hz2)
+  have hilt : i < (entries inc.log).length := by
+    by_contra hge
+    exact hout (fresh i t (Nat.le_of_not_lt hge) hi)
+  have htake : ∀ j, j ≤ (entries inc.log).length →
+      (entries inc'.log).take j = (entries inc.log).take j := by
+    intro j hj; rw [hlog, List.take_append_of_le_length hj]
+  have hget : ∀ j, j < (entries inc.log).length →
+      (entries inc'.log)[j]? = (entries inc.log)[j]? := by
+    intro j hj; rw [hlog, List.getElem?_append_left hj]
+  rw [hget i hilt] at hi
+  rw [htake i (Nat.le_of_lt hilt), agreed] at hout
+  obtain ⟨k, s, n, hik, hk, hstream, hocc⟩ :=
+    h hf0 hlt0 i t hi hout
+      (fun k r m hik hk hact => by
+        have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
+        exact hsack k r m hik (by rw [hget k hklt]; exact hk) hact)
+      z (Nat.le_trans huna hz1) (Nat.lt_of_lt_of_le hz2 hnext)
+  have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
+  exact ⟨k, s, n, hik, by rw [hget k hklt]; exact hk,
+    by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hstream, hocc⟩
+
+/-- The frame with no timeout among the new entries. -/
+theorem GoBackCover.of_step_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : GoBackCover row inc)
+    (range : HasFourTuple row'.state → row'.send.next.val < row'.send.max.val →
+      row'.send.una.val < row'.send.next.val →
+      HasFourTuple row.state ∧ row.send.next.val < row.send.max.val ∧
+        row.send.una.val ≤ row'.send.una.val ∧ row'.send.next.val ≤ row.send.next.val)
+    (agreed : inc'.agreed = inc.agreed) (es : List (Entry Msg))
+    (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t) :
+    GoBackCover row' inc' :=
+  h.of_step range agreed ⟨es, log⟩ (fun j t hj hjt => by
+    exfalso
+    rw [log, List.getElem?_append_right hj] at hjt
+    exact quiet _ (List.mem_of_getElem? hjt) t rfl)
+
+/-- The frame with the row's send sequence and four-tuple kept. -/
+theorem GoBackCover.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : GoBackCover row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (send : row'.send = row.send)
+    (agreed : inc'.agreed = inc.agreed) (es : List (Entry Msg))
+    (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t) :
+    GoBackCover row' inc' :=
+  h.of_step_quiet (fun hf hlt _ => ⟨four hf, by rw [← send]; exact hlt, by rw [send],
+    by rw [send]⟩) agreed es log quiet
+
+/-- **A send.** The old cover stays; when the send moves SND.NXT up, the new positions are
+the send's own, provided some timeout with data outstanding and no SACK since needs them. -/
+theorem GoBackCover.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {tx : Tx} {more : SendMore}
+    (h : GoBackCover row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row.send.una.val ≤ row'.send.una.val)
+    (max : row'.send.next.val < row'.send.max.val → row.send.next.val < row.send.max.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.sent tx more])
+    (fresh : (∃ i t, (entries inc.log)[i]? = some (.timerExpired t) ∧
+        earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) ≠ none ∧
+        ∀ k r m, i < k → (entries inc.log)[k]? = some (.received r m) →
+          r.d.action = .process → r.seg.sackValues = []) →
+      ∀ z, row.send.next.val ≤ z → z < row'.send.next.val →
+        streamSend inc.agreed (proj (entries inc.log)) tx.seg = true ∧
+        occupies tx.seg (UInt32.ofNat z) = true) :
+    GoBackCover row' inc' := by
+  intro hf hlt i t hi hout hsack z hz1 hz2
+  have hget : ∀ j, j < (entries inc.log).length →
+      (entries inc'.log)[j]? = (entries inc.log)[j]? := by
+    intro j hj; rw [log, List.getElem?_append_left hj]
+  have htake : ∀ j, j ≤ (entries inc.log).length →
+      (entries inc'.log).take j = (entries inc.log).take j := by
+    intro j hj; rw [log, List.take_append_of_le_length hj]
+  have hilt : i < (entries inc.log).length := by
+    have hlen : i < (entries inc'.log).length := (List.getElem?_eq_some_iff.mp hi).1
+    rw [log, List.length_append, List.length_singleton] at hlen
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hlen with h' | h'
+    · exact h'
+    · subst h'
+      rw [log, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hi
+      cases hi
+  rw [hget i hilt] at hi
+  rw [htake i (Nat.le_of_lt hilt), agreed] at hout
+  have hsack0 : ∀ k r m, i < k → (entries inc.log)[k]? = some (.received r m) →
+      r.d.action = .process → r.seg.sackValues = [] := fun k r m hik hk hact => by
+    have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
+    exact hsack k r m hik (by rw [hget k hklt]; exact hk) hact
+  by_cases hold : z < row.send.next.val
+  · obtain ⟨k, s, n, hik, hk, hstream, hocc⟩ :=
+      h (four hf) (max hlt) i t hi hout hsack0 z (Nat.le_trans una hz1) hold
+    have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
+    exact ⟨k, s, n, hik, by rw [hget k hklt]; exact hk,
+      by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hstream, hocc⟩
+  · obtain ⟨hstream, hocc⟩ := fresh ⟨i, t, hi, hout, hsack0⟩ z (Nat.le_of_not_lt hold) hz2
+    refine ⟨(entries inc.log).length, tx, more, hilt, ?_, ?_, hocc⟩
+    · rw [log]; simp
+    · rw [agreed, htake _ (Nat.le_refl _), List.take_length]; exact hstream
+
+/-- The positions still owed again after a rewind (RFC 5681 section 3.1 go-back-N, RFC 9293
+section 3.5): every lifted position from SND.NXT to SND.MAX was outstanding when a
+retransmission timer expired with data outstanding and has not been taken by a stream send
+since, or it is the ISS rewound by a crossing SYN before this side sent any <SYN,ACK>
+(positions below SND.UNA are not outstanding and need no reason).
+`retransmit_timeout` sets SND.NXT := SND.UNA (the ISS for the SYN) with every position up
+to SND.MAX outstanding; a crossing SYN in SYN-SENT sets SND.NXT := ISS with only our SYN
+outstanding; every other step moves SND.NXT up or to SND.MAX, and a send moves it past
+every position it takes. -/
+def GoBackPending {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state →
+    ∀ z, row.send.next.val ≤ z → row.send.una.val ≤ z → z < row.send.max.val →
+      (∃ k t, (entries inc.log)[k]? = some (.timerExpired t) ∧
+        earliestOutstanding inc.agreed (proj ((entries inc.log).take k)) ≠ none ∧
+        outstanding (sndState inc.agreed (proj ((entries inc.log).take k))) (UInt32.ofNat z) = true ∧
+        ∀ j s n, k < j → (entries inc.log)[j]? = some (.sent s n) →
+          occupies s.seg (UInt32.ofNat z) = false ∨
+            streamSend inc.agreed (proj ((entries inc.log).take j)) s.seg = false) ∨
+      (z = row.send.iss.val ∧ (ourSyns inc.proto).any (·.isSynAck) = false)
+
+theorem GoBackPending.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : GoBackPending row inc := fun f => absurd f h
+
+/-- SND.NXT at SND.MAX: nothing is owed again. -/
+theorem GoBackPending.of_full {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.max.val ≤ row.send.next.val) : GoBackPending row inc :=
+  fun _ _ lo _ hi => absurd (Nat.lt_of_le_of_lt lo hi) (Nat.not_lt.mpr h)
+
+/-- Nothing outstanding: nothing is owed again. -/
+theorem GoBackPending.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.max.val ≤ row.send.una.val) : GoBackPending row inc :=
+  fun _ _ _ lo hi => absurd (Nat.lt_of_le_of_lt lo hi) (Nat.not_lt.mpr h)
+
+/-- **The frame.** The log grows with no send that takes a position of the new range, the
+new range lies within the old one, ISS is kept, and no <SYN,ACK> of ours is added. -/
+theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : GoBackPending row inc)
+    (range : HasFourTuple row'.state → row'.send.next.val < row'.send.max.val →
+      HasFourTuple row.state ∧ row.send.next.val ≤ row'.send.next.val ∧
+        row'.send.max.val ≤ row.send.max.val ∧ row'.send.iss = row.send.iss ∧
+        row.send.una.val ≤ row'.send.una.val)
+    (agreed : inc'.agreed = inc.agreed) (es : List (Entry Msg))
+    (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, ∀ s n, e ≠ .sent s n)
+    (syns : (ourSyns inc.proto).any (·.isSynAck) = false →
+      (ourSyns inc'.proto).any (·.isSynAck) = false) :
+    GoBackPending row' inc' := by
+  intro hf z hz1 hzu hz2
+  obtain ⟨hf0, hnext, hmax, hiss, huna⟩ := range hf (Nat.lt_of_le_of_lt hz1 hz2)
+  have hget : ∀ j, j < (entries inc.log).length →
+      (entries inc'.log)[j]? = (entries inc.log)[j]? := by
+    intro j hj; rw [log, List.getElem?_append_left hj]
+  have htake : ∀ j, j ≤ (entries inc.log).length →
+      (entries inc'.log).take j = (entries inc.log).take j := by
+    intro j hj; rw [log, List.take_append_of_le_length hj]
+  rcases h hf0 z (Nat.le_trans hnext hz1) (Nat.le_trans huna hzu) (Nat.lt_of_lt_of_le hz2 hmax) with
+    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa⟩
+  · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
+    refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
+      by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
+    by_cases hjlt : j < (entries inc.log).length
+    · rw [hget j hjlt] at hj
+      rw [agreed, htake j (Nat.le_of_lt hjlt)]
+      exact hno j s n hkj hj
+    · exfalso
+      rw [log, List.getElem?_append_right (Nat.le_of_not_lt hjlt)] at hj
+      exact quiet _ (List.mem_of_getElem? hj) s n rfl
+  · exact Or.inr ⟨by rw [hiss]; exact hz, syns hsa⟩
+
+/-- The frame across new entries whose sends are all <RST>s (no stream send). -/
+theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : GoBackPending row inc)
+    (range : HasFourTuple row'.state → row'.send.next.val < row'.send.max.val →
+      HasFourTuple row.state ∧ row.send.next.val ≤ row'.send.next.val ∧
+        row'.send.max.val ≤ row.send.max.val ∧ row'.send.iss = row.send.iss ∧
+        row.send.una.val ≤ row'.send.una.val)
+    (agreed : inc'.agreed = inc.agreed) (es : List (Entry Msg))
+    (log : entries inc'.log = entries inc.log ++ es)
+    (rst : ∀ e ∈ es, ∀ s n, e = .sent s n → s.seg.header.flags.rst = true)
+    (syns : (ourSyns inc.proto).any (·.isSynAck) = false →
+      (ourSyns inc'.proto).any (·.isSynAck) = false) :
+    GoBackPending row' inc' := by
+  intro hf z hz1 hzu hz2
+  obtain ⟨hf0, hnext, hmax, hiss, huna⟩ := range hf (Nat.lt_of_le_of_lt hz1 hz2)
+  have hget : ∀ j, j < (entries inc.log).length →
+      (entries inc'.log)[j]? = (entries inc.log)[j]? := by
+    intro j hj; rw [log, List.getElem?_append_left hj]
+  have htake : ∀ j, j ≤ (entries inc.log).length →
+      (entries inc'.log).take j = (entries inc.log).take j := by
+    intro j hj; rw [log, List.take_append_of_le_length hj]
+  rcases h hf0 z (Nat.le_trans hnext hz1) (Nat.le_trans huna hzu) (Nat.lt_of_lt_of_le hz2 hmax) with
+    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa⟩
+  · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
+    refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
+      by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
+    by_cases hjlt : j < (entries inc.log).length
+    · rw [hget j hjlt] at hj
+      rw [agreed, htake j (Nat.le_of_lt hjlt)]
+      exact hno j s n hkj hj
+    · rw [log, List.getElem?_append_right (Nat.le_of_not_lt hjlt)] at hj
+      have hr := rst _ (List.mem_of_getElem? hj) s n rfl
+      refine Or.inr ?_
+      unfold streamSend
+      simp [hr]
+  · exact Or.inr ⟨by rw [hiss]; exact hz, syns hsa⟩
+
+/-- **A timeout's rewind.** Every position of the new range was outstanding when the timer
+expired with data outstanding, and nothing after the expiry is a send. -/
+theorem GoBackPending.of_timer {Bf Rn : Type} {row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} (es : List (Entry Msg))
+    (log : entries inc'.log = entries inc.log ++ [.timerExpired t] ++ es)
+    (quiet : ∀ e ∈ es, ∀ s n, e ≠ .sent s n)
+    (fresh : HasFourTuple row'.state → ∀ z, row'.send.next.val ≤ z → row'.send.una.val ≤ z →
+      z < row'.send.max.val →
+      earliestOutstanding inc'.agreed (proj (entries inc.log)) ≠ none ∧
+      outstanding (sndState inc'.agreed (proj (entries inc.log))) (UInt32.ofNat z) = true) :
+    GoBackPending row' inc' := by
+  intro hf z hz1 hzu hz2
+  obtain ⟨hout, hpos⟩ := fresh hf z hz1 hzu hz2
+  have hlen : (entries inc.log).length < (entries inc'.log).length := by
+    rw [log]; simp
+  have htake : (entries inc'.log).take (entries inc.log).length = entries inc.log := by
+    rw [log, List.append_assoc, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+  refine Or.inl ⟨(entries inc.log).length, t, ?_, by rw [htake]; exact hout,
+    by rw [htake]; exact hpos, fun j s n hkj hj => ?_⟩
+  · rw [log, List.append_assoc, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
+  · exfalso
+    rw [log, List.append_assoc, List.getElem?_append_right (Nat.le_of_lt hkj)] at hj
+    have hj' : ([Entry.timerExpired t] ++ es)[j - (entries inc.log).length]? = some (.sent s n) := hj
+    rw [List.getElem?_append_right (by simp; omega)] at hj'
+    exact quiet _ (List.mem_of_getElem? hj') s n rfl
+
+/-- **A send.** Every position of the new range was in the old range and the send does not
+take it; a crossing ISS left in the range keeps no <SYN,ACK> of ours. -/
+theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {tx : Tx} {more : SendMore}
+    (h : GoBackPending row inc)
+    (range : HasFourTuple row'.state → ∀ z, row'.send.next.val ≤ z → row'.send.una.val ≤ z →
+      z < row'.send.max.val →
+      HasFourTuple row.state ∧ row.send.next.val ≤ z ∧ row.send.una.val ≤ z ∧ z < row.send.max.val ∧
+        (occupies tx.seg (UInt32.ofNat z) = false ∨
+          streamSend inc.agreed (proj (entries inc.log)) tx.seg = false) ∧
+        (z = row.send.iss.val → (ourSyns inc.proto).any (·.isSynAck) = false →
+          z = row'.send.iss.val ∧ (ourSyns inc'.proto).any (·.isSynAck) = false))
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.sent tx more]) :
+    GoBackPending row' inc' := by
+  intro hf z hz1 hzu hz2
+  obtain ⟨hf0, hlo, hlu, hhi, hnot, hsyn⟩ := range hf z hz1 hzu hz2
+  have hget : ∀ j, j < (entries inc.log).length →
+      (entries inc'.log)[j]? = (entries inc.log)[j]? := by
+    intro j hj; rw [log, List.getElem?_append_left hj]
+  have htake : ∀ j, j ≤ (entries inc.log).length →
+      (entries inc'.log).take j = (entries inc.log).take j := by
+    intro j hj; rw [log, List.take_append_of_le_length hj]
+  rcases h hf0 z hlo hlu hhi with ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa⟩
+  · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
+    refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
+      by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
+    by_cases hjlt : j < (entries inc.log).length
+    · rw [hget j hjlt] at hj
+      rw [agreed, htake j (Nat.le_of_lt hjlt)]
+      exact hno j s n hkj hj
+    · have hjeq : j = (entries inc.log).length := by
+        have := (List.getElem?_eq_some_iff.mp hj).1
+        rw [log, List.length_append, List.length_singleton] at this
+        omega
+      subst hjeq
+      rw [log, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hj
+      have hsn : Entry.sent tx more = Entry.sent s n := Option.some.inj hj
+      cases hsn
+      rw [agreed, htake _ (Nat.le_refl _), List.take_length]
+      exact hnot
+  · exact Or.inr (hsyn hz hsa)
+
+/-- The frame with the row's send sequence and four-tuple kept and our segments unchanged. -/
+theorem GoBackPending.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : GoBackPending row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (send : row'.send = row.send)
+    (agreed : inc'.agreed = inc.agreed) (es : List (Entry Msg))
+    (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, ∀ s n, e ≠ .sent s n)
+    (syns : ourSyns inc'.proto = ourSyns inc.proto) :
+    GoBackPending row' inc' :=
+  h.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]), Nat.le_of_eq (by rw [send]),
+    by rw [send], Nat.le_of_eq (by rw [send])⟩) agreed es log quiet (fun hs => by rw [syns]; exact hs)
+
+/-- Our segments are those of the protocol log's sends. -/
+theorem ourSyns_of_txs {p q : List Event} (h : txs q = txs p) : ourSyns q = ourSyns p := by
+  unfold ourSyns; rw [h]
+
+/-- A lifted position between SND.UNA and SND.MAX, within one cycle, is in range. -/
+theorem inRange32_lift {u z m : Nat} (h1 : u ≤ z) (h2 : z < m) (hw : m - u < 4294967296) :
+    TcpProtoSpec.inRange32 (UInt32.ofNat u) (UInt32.ofNat m - UInt32.ofNat u).toNat
+      (UInt32.ofNat z) = true := by
+  have hm : (UInt32.ofNat m - UInt32.ofNat u).toNat = m - u := by
+    rw [UInt32.toNat_sub]; simp only [UInt32.toNat_ofNat']; omega
+  rw [TcpLayerAcceptable.inRange32_eq, hm, decide_eq_true_eq]
+  simp only [UInt32.toNat_ofNat']
+  omega
+
+/-- A lifted position from SND.UNA to SND.MAX is outstanding in the spec's sending state when
+that state's SND.UNA and SND.NXT are the lifted ones. -/
+theorem outstanding_of_lift {a : Agreed} {p : List Event} {u m z : Nat}
+    (hout : earliestOutstanding a p = some (UInt32.ofNat u))
+    (hnxt : (sndState a p).nxt = UInt32.ofNat m)
+    (h1 : u ≤ z) (h2 : z < m) (hw : m - u < 4294967296) :
+    outstanding (sndState a p) (UInt32.ofNat z) = true := by
+  unfold earliestOutstanding at hout
+  unfold outstanding
+  dsimp only at hout
+  split at hout
+  · rename_i hc
+    simp only [Bool.and_eq_true] at hc
+    have hu := Option.some.inj hout
+    rw [hc.1, hu, hnxt]
+    simpa using inRange32_lift h1 h2 hw
+  · cases hout
+
+/-- An idle row (SND.MAX at or below SND.UNA) covers nothing. -/
+theorem GoBackCover.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.max.val ≤ row.send.una.val) : GoBackCover row inc :=
+  fun _ lt _ _ _ _ _ _ lo hi => by omega
+
 /-- The loss-recovery facts of the live row `row` against its incarnation
 `inc`.
 
@@ -334,14 +709,14 @@ theorem DupIdle.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
   the Limited Transmit octets the spec excludes from the loss threshold
   (RFC 5681 section 3.2 step 2) are at most the native `limited_sent`.
 * `retrans_origin_sync`: with data outstanding, SND.UNA is the oldest RTO
-  position, the native `una_since` is its ordinary RTO origin, and the native
+  position, the native `retry_since` is its ordinary RTO origin, and the native
   retransmission count is the counted expiries of that stall, saturated.
 * `rto_sync`: a post-RTO RecoveryPoint (RFC 6675 section 5.1) is the native
   `recover + 1`, and SND.UNA is still at or below `recover` (the point clears
   once SND.UNA reaches it).
 * `handoff_sync`: with nothing outstanding, a first segment still held by
   the layer below (`FirstHandoff.Deferred`) is the spec's deferred RTO origin
-  at SND.UNA, started at `una_since` with the counted expiries as the native
+  at SND.UNA, started at `retry_since` with the counted expiries as the native
   count; with no hand-off pending there is no deferred origin.
 * `syn_resent_timeout`: a SYN-SENT row whose initial SYN was sent more than
   once is in timeout recovery, so the native window after the handshake is
@@ -353,7 +728,10 @@ theorem DupIdle.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
 * `una_since_far`: `UnaSinceFar`.
 * `flight_cover`: `FlightCover`.
 * `resent_sync`: `ResentSync`.
-* `dup_idle`: `DupIdle`. -/
+* `dup_idle`: `DupIdle`.
+* `fast_gate`: `FastGate`.
+* `go_back`: `GoBackCover`.
+* `go_back_pending`: `GoBackPending`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -369,7 +747,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   retrans_origin_sync : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
     ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val ∧
+      some row.retrans.retry_since.val ∧
     row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max
@@ -381,7 +759,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   handoff_sync : HasFourTuple row.state → row.send.una = row.send.max →
     (row.retrans.first_handoff = .Deferred →
       ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
-        o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.una_since.val ∧
+        o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.retry_since.val ∧
         earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
         row.retrans.retransmissions.val =
           min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
@@ -398,6 +776,9 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   flight_cover : FlightCover row inc
   resent_sync : ResentSync row inc
   dup_idle : DupIdle row inc
+  fast_gate : FastGate row inc
+  go_back : GoBackCover row inc
+  go_back_pending : GoBackPending row inc
 
 /-! ## `flight_cover` producers -/
 
@@ -530,7 +911,7 @@ theorem RowRecovery.retryDeferred {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : 
     (idle : row.send.una = row.send.max) (held : row.retrans.first_handoff = .Deferred) :
     earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
     ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val ∧
+      some row.retrans.retry_since.val ∧
     row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max := by
@@ -545,7 +926,7 @@ theorem RowRecovery.retry {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecovery row inc) (four : HasFourTuple row.state)
     (flight : row.send.una.val < row.send.max.val) :
     ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val ∧
+      some row.retrans.retry_since.val ∧
     row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max :=
@@ -666,6 +1047,17 @@ theorem lossEpisode_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry M
   | timerExpired t => exact absurd rfl (ht t)
   | lossDetected t y => exact absurd rfl (hl t y)
   | _ => rfl
+
+/-- A quiet entry keeps the opening of the active loss episode. -/
+theorem lossEpisodeStart_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : lossEpisodeStart a (tr ++ [e]) = lossEpisodeStart a tr := by
+  have hl := lossEpisode_snoc_quiet a tr e q
+  unfold lossEpisodeStart
+  rw [hl, TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
+  obtain ⟨_, _, _, hd⟩ := q
+  cases e with
+  | lossDetected t y => exact absurd rfl (hd t y)
+  | _ => simp
 
 theorem dupAcks_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
     (q : Quiet e) : dupAcks a (tr ++ [e]) = dupAcks a tr := by
@@ -1410,6 +1802,77 @@ theorem karnUnsampled_of_timeout {Bf Rn : Type} {row' : conn.Conn Bf Rn} {inc in
 
 #print axioms karnUnsampled_of_timeout
 
+/-- `FastGate` over quiet entries, the clause fields kept. -/
+theorem FastGate.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : FastGate row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (state : row'.state = .SynSent ↔ row.state = .SynSent)
+    (next : row'.send.next = row.send.next) (smax : row'.send.max = row.send.max)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (repair : row'.congestion.repair = row.congestion.repair)
+    (sackA : row'.agreed.sack = row.agreed.sack)
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
+    (budget : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
+    (sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
+    (epPartial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, Quiet e)
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
+    FastGate row' inc' :=
+  h.of_same (limited := limited) four state next smax recovery recover repair sackA resend credit
+    budget sent epPartial
+    (fun _ _ he => by
+      have hest : established inc.agreed inc.proto = true := by
+        change established inc'.agreed (proj (entries inc'.log)) = true at he
+        rw [agreed, log, established_append_quiet _ _ _ quiet] at he
+        exact he
+      refine ⟨hest, fun s => ?_⟩
+      rw [agreed, log]
+      exact s.append (append_quiet_of_snoc _ (lossEpisodeStart_snoc_quiet inc.agreed) _ _ quiet))
+
+/-- **A timeout's rewind with data outstanding** (`retransmit_timeout`): SND.NXT back to
+SND.UNA with SND.UNA and SND.MAX kept, the log gaining the expiry and then quiet entries. -/
+theorem GoBackPending.of_rewind {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)}
+    (log : entries inc'.log = entries inc.log ++ [.timerExpired t] ++ es)
+    (quiet : ∀ e ∈ es, Quiet e) (agreed : inc'.agreed = inc.agreed)
+    (hout : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val))
+    (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (rewind : row'.send.next.val = row'.send.una.val)
+    (flightLe : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    GoBackPending row' inc' :=
+  GoBackPending.of_timer es log (fun e he => (quiet e he).not_sent) (fun _ z hz1 _ hz2 => by
+    rw [agreed]
+    have hout' : earliestOutstanding inc.agreed (proj (entries inc.log)) =
+        some (UInt32.ofNat row.send.una.val) := hout
+    have hnxt' : (sndState inc.agreed (proj (entries inc.log))).nxt =
+        UInt32.ofNat row.send.max.val := hnxt
+    rw [rewind, una] at hz1
+    rw [smax] at hz2
+    exact ⟨by rw [hout']; exact Option.some_ne_none _,
+      outstanding_of_lift hout' hnxt' hz1 hz2 (by omega)⟩)
+
+/-- The send sequence kept across an expiry followed by quiet entries. -/
+theorem GoBackPending.of_send_timer {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)} (h : GoBackPending row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (send : row'.send = row.send) (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.timerExpired t] ++ es)
+    (quiet : ∀ e ∈ es, Quiet e) : GoBackPending row' inc' := by
+  have hsyn : ourSyns inc'.proto = ourSyns inc.proto := by
+    change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
+    rw [log, append_quiet_of_snoc (fun tr => ourSyns (proj tr))
+      (fun tr e q => ourSyns_snoc_quiet tr e q) _ _ quiet, proj_snoc_none _ _ rfl]
+  refine h.of_same four send agreed ([.timerExpired t] ++ es) (by rw [log, List.append_assoc])
+    (fun e he s n hs => ?_) hsyn
+  rcases List.mem_append.mp he with he | he
+  · simp at he; subst he; cases hs
+  · exact (quiet e he).not_sent s n hs
+
 /-- **The quiet frame.** A step that keeps the row fields the record reads
 and appends only quiet entries to the incarnation's log keeps the record. -/
 theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -1417,9 +1880,10 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (next : row'.send.next = row.send.next)
     (recover : row'.congestion.recover = row.congestion.recover)
     (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions = row.retrans.retransmissions)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
     (agreed : inc'.agreed = inc.agreed)
@@ -1432,14 +1896,26 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (fastGate : FastGate row inc → FastGate row' inc') :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover h.flight_cover,
     h.resent_sync.append_quiet four iss una smax resentEnd recovery agreed log quiet,
     DupIdle.of_same h.dup_idle four una smax (Or.inl (by
-      rw [agreed, log, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet]))⟩
+      rw [agreed, log, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet])), fastGate h.fast_gate,
+    h.go_back.of_step_quiet (fun hf hlt _ => ⟨four hf, by rw [← next, ← smax]; exact hlt,
+        Nat.le_of_eq (by rw [una]), Nat.le_of_eq (by rw [next])⟩) agreed es log
+      (fun e he t => (quiet e he).2.1 t),
+    h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [next]),
+        Nat.le_of_eq (by rw [smax]), iss, Nat.le_of_eq (by rw [una])⟩) agreed es log
+      (fun e he => (quiet e he).not_sent)
+      (fun hs => by
+        change (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = false
+        rw [log, append_quiet_of_snoc (fun tr => ourSyns (proj tr))
+          (fun tr e q => ourSyns_snoc_quiet tr e q) _ _ quiet]
+        exact hs)⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -1499,20 +1975,22 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (flightLe : row.send.max.val - row.send.una.val ≤ 1073741826)
     (recover : row'.congestion.recover.val + 1 = row.send.max.val)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t])
         (UInt32.ofNat row.send.una.val)) U8.max)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
     (quiet : ∀ e ∈ es, Quiet e) (flight : row.send.una.val < row.send.max.val)
+    (rewind : row'.send.next.val = row'.send.una.val)
     (timeout : row'.state = .SynSent → row'.congestion.recovery = .Timeout)
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
-    (resent : ResentSync row inc → ResentSync row' inc') :
+    (resent : ResentSync row inc → ResentSync row' inc')
+    (fastGate : FastGate row inc → FastGate row' inc') :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
@@ -1521,7 +1999,9 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     sinceFar h.una_since_far, flightCover h.flight_cover, resent h.resent_sync,
     dupIdle_of_zero (by
       rw [agreed, hlog, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet,
-        dupAcks_snoc_timer_zero])⟩
+        dupAcks_snoc_timer_zero]), fastGate h.fast_gate,
+    GoBackCover.of_caught (Nat.le_of_eq rewind),
+    GoBackPending.of_rewind hlog quiet agreed hout hnxt una smax rewind flightLe⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -1594,10 +2074,12 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1)
     (karnUnsampled : KarnUnsampled row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (origin : DeferredOriginRowInv row inc)
-    (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc) :
+    (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc)
+    (fast : FastGate row inc)
+    (full : row.send.max.val ≤ row.send.next.val) :
     RowRecovery row inc := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled, rtoEst, lastSend, fun _ => origin, sinceFar,
-    flightCover_of_idle idle, resent, dup⟩
+    flightCover_of_idle idle, resent, dup, fast, GoBackCover.of_full full, GoBackPending.of_full full⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -2038,7 +2520,7 @@ theorem rto_append_reaction (a : Agreed) (tr es : List (Entry Msg)) (q : ∀ e �
 
 /-- **The retransmission origin after an advancing ACK.** An ACK that moves
 the oldest outstanding octet starts a new stall at its arrival time with no
-expiries counted; the native ACK processing sets `una_since` to the arrival
+expiries counted; the native ACK processing sets `retry_since` to the arrival
 clock and the count to zero (`arrive.rs`, the advance with data still
 outstanding). -/
 theorem retrans_origin_sync_advance {Bf Rn : Type} {row' : conn.Conn Bf Rn}
@@ -2047,13 +2529,13 @@ theorem retrans_origin_sync_advance {Bf Rn : Type} {row' : conn.Conn Bf Rn}
     (after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.received x]) =
       some (UInt32.ofNat row'.send.una.val))
     (moved : UInt32.ofNat row'.send.una.val ≠ y)
-    (since : row'.retrans.una_since.val = x.t) (count : row'.retrans.retransmissions.val = 0)
+    (since : row'.retrans.retry_since.val = x.t) (count : row'.retrans.retransmissions.val = 0)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
     (react : ∀ e ∈ es, Reaction e) :
     earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
     ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
         U8.max := by
@@ -2182,7 +2664,7 @@ theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
 /-- **The retransmission origin across a send with data outstanding.** A
 send (new data or a retransmission) while SND.UNA is outstanding keeps the
 oldest position, its ordinary origin and its count; the native send keeps
-`una_since` and the count when the retransmission timer is running. -/
+`retry_since` and the count when the retransmission timer is running. -/
 theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {x : Tx} {m : SendMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
     (four' : HasFourTuple row'.state → HasFourTuple row.state)
@@ -2190,7 +2672,7 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
     (after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.sent x]) =
       some (UInt32.ofNat row.send.una.val))
     (una : row'.send.una = row.send.una)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions = row.retrans.retransmissions)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .sent x m :: es)
@@ -2198,7 +2680,7 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
     HasFourTuple row'.state →
     earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
     ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
         U8.max := by
@@ -2211,7 +2693,7 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
       some (UInt32.ofNat row.send.una.val) := by
     simp only [earliestRtoPosition, hp, after, Option.some_or]
   have hord : ordinaryRtoStallSince inc.agreed (entries inc.log ++ [.sent x m])
-      (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val := by
+      (UInt32.ofNat row.send.una.val) = some row.retrans.retry_since.val := by
     rcases rto_position_cases inc.agreed (entries inc.log) _ hpos with _ | ⟨o, ho, hseq⟩
     · rw [ordinary_eq] at hsince ⊢
       rw [deferredRtoOrigin_snoc_sent]
@@ -2232,7 +2714,7 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
 data outstanding and the oldest octet unchanged, a processed ACK in the
 zero-window regime restarts the stall at the arrival with no expiries
 counted (`zw`); any other arrival keeps the origin and the count, as the
-native row keeps `una_since` and the count (`same`). -/
+native row keeps `retry_since` and the count (`same`). -/
 theorem retrans_origin_sync_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
     (four' : HasFourTuple row'.state → HasFourTuple row.state)
@@ -2245,11 +2727,11 @@ theorem retrans_origin_sync_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (zw : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
-      row'.retrans.una_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
+      row'.retrans.retry_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
     (same : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false →
-      row'.retrans.una_since = row.retrans.una_since ∧
+      row'.retrans.retry_since = row.retrans.retry_since ∧
         row'.retrans.retransmissions = row.retrans.retransmissions)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
@@ -2257,7 +2739,7 @@ theorem retrans_origin_sync_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     HasFourTuple row'.state →
     earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
     ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
         U8.max := by
@@ -2470,7 +2952,7 @@ private theorem fold_snoc_deferred {β : Type} (step : β → List (Entry Msg) �
 /-- **Arming the retry timer for a first segment held below TCP**
 (`arm_deferred_first`). Nothing is outstanding, no hand-off was pending and
 there is no deferred origin; the log gains `.lowerDeferred t SND.UNA syn`
-and the native row marks the hand-off `Deferred`, starts `una_since` at `t`
+and the native row marks the hand-off `Deferred`, starts `retry_since` at `t`
 and zeroes the count, keeping the other read fields. -/
 theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {t : Nat} {syn : Bool} (h : RowRecovery row inc)
@@ -2481,7 +2963,7 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (idle : row.send.una = row.send.max)
     (recover : row'.congestion.recover = row.congestion.recover)
     (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
-    (since : row'.retrans.una_since.val = t)
+    (since : row'.retrans.retry_since.val = t)
     (count : row'.retrans.retransmissions.val = 0)
     (handoff : row'.retrans.first_handoff = .Deferred)
     (fresh : row.retrans.first_handoff = .None)
@@ -2494,7 +2976,9 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
-    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end) :
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (fastGate : FastGate row inc → FastGate row' inc')
+    (next : row'.send.next = row.send.next) :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -2510,7 +2994,12 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle]),
     h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (fun _ => by rw [hp, agreed]),
     DupIdle.of_same h.dup_idle four una smax (Or.inl (by
-      rw [agreed, log, dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h)]))⟩
+      rw [agreed, log, dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h)])), fastGate h.fast_gate,
+    h.go_back.of_step_quiet (fun hf hlt _ => ⟨four hf, by rw [← next, ← smax]; exact hlt,
+        Nat.le_of_eq (by rw [una]), Nat.le_of_eq (by rw [next])⟩) agreed _ log (by simp),
+    h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [next]),
+        Nat.le_of_eq (by rw [smax]), iss, Nat.le_of_eq (by rw [una])⟩) agreed _ log (by simp)
+      (fun hs => by rw [hp]; exact hs)⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -3080,9 +3569,10 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (next : row'.send.next = row.send.next)
     (recover : row'.congestion.recover = row.congestion.recover)
     (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions = row.retrans.retransmissions)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
     (agreed : inc'.agreed = inc.agreed)
@@ -3108,7 +3598,8 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         (lossEpisode inc'.agreed (entries inc'.log)).1 = none →
         dupAcks inc'.agreed (entries inc'.log) < 3 →
         limitedSent inc'.agreed (entries inc'.log) ≤ row'.send_cold.limited_sent.val) ∧
-      ResentSync row' inc') :
+      ResentSync row' inc')
+    (fastGate : FastGate row inc → FastGate row' inc') :
     RowRecovery row' inc' := by
   by_cases hl : ∃ t y, Entry.lossDetected t y ∈ es
   · obtain ⟨hnew, hlim, hres⟩ := loss hl
@@ -3117,7 +3608,21 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       fun f => origin (h.deferred_origin (four f)), sinceFar h.una_since_far,
       flightCover h.flight_cover, hres,
       DupIdle.of_same h.dup_idle four una smax (Or.inl (by
-        rw [agreed, log, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react]))⟩
+        rw [agreed, log, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react])), fastGate h.fast_gate,
+      h.go_back.of_step_quiet (fun hf hlt _ => ⟨four hf, by rw [← next, ← smax]; exact hlt,
+          Nat.le_of_eq (by rw [una]), Nat.le_of_eq (by rw [next])⟩) agreed es log
+        (fun e he t => (react e he).not_timer t),
+      h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [next]),
+          Nat.le_of_eq (by rw [smax]), iss, Nat.le_of_eq (by rw [una])⟩) agreed es log
+        (fun e he z n hs => by
+          rcases react e he with q | ⟨t, y, rfl⟩
+          · exact q.not_sent z n hs
+          · cases hs)
+        (fun hs => by
+          change (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = false
+          rw [log, append_reaction_of_snoc (fun tr => ourSyns (proj tr)) ourSyns_snoc_reaction _ _
+            react]
+          exact hs)⟩
     · intro hf hflight
       rw [una, smax] at hflight
       obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
@@ -3151,9 +3656,9 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       rw [hs] at hsyns
       rw [recovery]
       exact h.syn_resent_timeout (synSent hst) hsyns
-  · exact h.append_quiet four iss una smax recover limited since count handoff agreed log
+  · exact h.append_quiet four iss una smax next recover limited since count handoff agreed log
       (quiet_of_reaction react hl) synSent recovery karnUnsampled rtoEst lastSend origin
-      sinceFar flightCover resentEnd
+      sinceFar flightCover resentEnd fastGate
 
 /-- The row parts the recovery record reads that the receive tail of a
 processed arrival keeps (`heard`, `note_timestamp`, the ECN echo, `arrive_text`,
@@ -3180,6 +3685,18 @@ theorem TailKeep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : TailKeep a
     h2.retrans.trans h1.retrans, h2.karn.trans h1.karn, h2.rtt.trans h1.rtt,
     h2.agreed.trans h1.agreed, h2.lastSend.trans h1.lastSend, h2.hold.trans h1.hold⟩
 
+/-- `FastGate` across a step that keeps what `TailKeep` reads, the resend owed and the
+`COLD_LIMITED` bit, against the same log. -/
+theorem FastGate.of_tailKeep {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : FastGate row inc) (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (state : row'.state = .SynSent ↔ row.state = .SynSent) (k : TailKeep row row')
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) : FastGate row' inc :=
+  h.of_same four state (by rw [k.send]) (by rw [k.send]) (by rw [k.cong]) (by rw [k.cong])
+    (by rw [k.cong]) (by rw [k.agreed]) resend (by rw [k.cold]) (by rw [k.cold]) (by rw [k.cold])
+    (by rw [k.cold]) (fun _ _ he => ⟨he, id⟩) limited
+
 /-- **The tail frame.** The receive tail of a processed arrival keeps
 every row part the record reads (`TailKeep`); the retransmission timer is kept, or set to `seq.FAR` on
 entering TIME-WAIT. A row that leaves the live states had no hand-off
@@ -3196,10 +3713,15 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     (finAcked : row'.state = .FinWait2 → row.retrans.first_handoff = .None)
     (k : TailKeep row row')
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
-      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
+      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR))
+    (fastGate : FastGate row inc → FastGate row' inc) :
     RowRecovery row' inc := by
   obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold⟩ := k
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fastGate h.fast_gate,
+    h.go_back.of_same four send rfl [] (by simp) (by simp),
+    h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]),
+      Nat.le_of_eq (by rw [send]), by rw [send], Nat.le_of_eq (by rw [send])⟩) rfl [] (by simp)
+      (by simp) id⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)
@@ -3260,13 +3782,14 @@ theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (h : RowRecovery row inc) (four : HasFourTuple row.state)
     (state : row'.state = row.state) (k : TailKeep row row')
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
-      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
+      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR))
+    (fastGate : FastGate row inc → FastGate row' inc) :
     RowRecovery row' inc :=
   h.of_tail (fun _ => four) (fun hs => by rw [← state]; exact hs)
     (fun c l t => by rw [state] at c l t; exact ⟨c, l, t⟩)
     (fun nl => by rw [state] at nl; exact (h.deferred_origin four).non_live_no_handoff nl)
     (fun fw => by rw [state] at fw; exact (h.deferred_origin four).fin_acked_no_handoff fw)
-    k timer
+    k timer fastGate
 
 #print axioms lastSendLe_of
 #print axioms RowRecovery.of_tail
