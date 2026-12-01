@@ -278,7 +278,11 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (synTimers : TcpLayerTopRowReads.SynTimersQuiet row → TcpLayerTopRowReads.SynTimersQuiet row' := by
       exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
+    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc' := by
+      exact fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (fun f => state ▸ f)
+        (by rw [state]) (by rw [send]) (by rw [send]) congestion (by rw [agreedRow]) rfl rfl rfl rfl
+        rfl agreed log quiet) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -305,7 +309,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       origin sinceFar
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun four => state ▸ four) send
         sendCold.largest agreed ⟨es, log⟩)
-      sendCold.resent
+      sendCold.resent fastGate
   · refine TcpLayerTopRowReads.RowReads.frame reads ([.timersAck, .recvUnack, .recvColdUrgent, .opened, .ackOwed, .sendBuffer, .timersRetransmit, .rtt, .sendColdLoss] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [state, send, congestion, retrans, sendCold.crossing, agreedRow, ka, probes, answered, recvNext, recvEdge, recvIrs, fromTw, lastAck, offer, tsBytes, tsBytesAt, earlyFin, recvFin])
       ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd])

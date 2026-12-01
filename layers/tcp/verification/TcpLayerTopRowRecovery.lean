@@ -1424,6 +1424,31 @@ theorem karnUnsampled_of_timeout {Bf Rn : Type} {row' : conn.Conn Bf Rn} {inc in
 
 #print axioms karnUnsampled_of_timeout
 
+/-- `FastGate` over quiet entries, the clause fields kept. -/
+theorem FastGate.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : FastGate row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (state : row'.state = .SynSent ↔ row.state = .SynSent)
+    (next : row'.send.next = row.send.next) (smax : row'.send.max = row.send.max)
+    (cong : row'.congestion = row.congestion)
+    (sackA : row'.agreed.sack = row.agreed.sack)
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
+    (budget : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
+    (sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
+    (epPartial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, Quiet e) : FastGate row' inc' :=
+  h.of_same four state next smax cong sackA resend credit budget sent epPartial
+    (fun _ _ he => by
+      have hest : established inc.agreed inc.proto = true := by
+        change established inc'.agreed (proj (entries inc'.log)) = true at he
+        rw [agreed, log, established_append_quiet _ _ _ quiet] at he
+        exact he
+      refine ⟨hest, fun s => ?_⟩
+      rw [agreed, log]
+      exact s.append (append_quiet_of_snoc _ (lossEpisodeStart_snoc_quiet inc.agreed) _ _ quiet))
+
 /-- **The quiet frame.** A step that keeps the row fields the record reads
 and appends only quiet entries to the incarnation's log keeps the record. -/
 theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
