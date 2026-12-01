@@ -979,7 +979,7 @@ theorem est_tail_alive_fields {B E : Type}
   have v56 : IdleView c5 c6 := by
     rw [shape]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, idle6, rt, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, idle6, rt, rfl, rfl, rfl, rfl⟩
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq (h6st.trans h52.symm)).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
@@ -3474,7 +3474,7 @@ theorem dataQuiet_open_step_plus {M Bf Rn Rw Ow : Type}
       reports_owed := (owing row0 ak ow ch ece cm).reports.pending ||
         (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
-    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (x := xN) (m := m)
+    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := afterN) (now := now1) (b := b)
       rel1b hR hRows hNb hDue hslot1b h4t0 (open_data_state_ne openRow).2.1
       (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm (hnc xN rfl)
