@@ -537,13 +537,7 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
         dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
     SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx
-  -- 6. Irreducible `SentEndpointObl` core (3 non-stream + stream-specific):
-  hka : keepAliveForm (sndState inc.agreed inc.proto) seg = true →
-    (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true ∧
-    (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process)).getLast? = some r →
-      r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ s'.clock.val) ∧
-    ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
-      (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤ (s'.clock.val : Rat)
+  -- 6. Irreducible `SentEndpointObl` core (2 non-stream + stream-specific):
   hwu : bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = true →
     (ackAllowance inc.agreed inc.proto).1 = 0 →

@@ -90,7 +90,7 @@ def sentTupStep {B E : Type}
           self5
       let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o2, i40,
-        i41, a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
+        i41, a3, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
         b11, rexB, s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17,
         tc_in2) ←
         if plan.text > 0#u64
@@ -270,7 +270,7 @@ def sentTupStep {B E : Type}
           ok (i50, s5, rl1, es1, b16)
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, t1, tc1, o2, i40, i41,
-        a3, i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b11, rexB,
+        a3, i42, i43, iLka, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b11, rexB,
         s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
@@ -323,7 +323,8 @@ theorem sent_tup_facts_with_timer {B E : Type}
       cp.incarnation.tw_at_far = self5.incarnation.tw_at_far) ∧ cp.incarnation.timers.ack = self5.incarnation.timers.ack ∧
     cp.incarnation.timers.idle = self5.incarnation.timers.idle ∧
     (cp.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-    timerReached cp.incarnation.timers.retransmit now ≤ timerReached self5.incarnation.timers.retransmit now) ∧
+    timerReached cp.incarnation.timers.retransmit now ≤ timerReached self5.incarnation.timers.retransmit now ∧
+    cp.incarnation.last_keep_alive = self5.incarnation.last_keep_alive) ∧
     (let cp := tupToConn tup
      (cp.incarnation.timers.retransmit = self5.incarnation.timers.retransmit ∨
        cp.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
@@ -380,7 +381,8 @@ theorem sent_tup_facts_with_timer {B E : Type}
        else self5.incarnation.send_cold.iw_sent
      else self5.incarnation.send_cold.iw_sent) ∧
         c2.retrans.first_handoff = self5.retrans.first_handoff ∧
-        c2.ecn.timer_hold = self5.ecn.timer_hold := by
+        c2.ecn.timer_hold = self5.ecn.timer_hold ∧
+        c2.incarnation.last_keep_alive = self5.incarnation.last_keep_alive := by
       split at htup2
       · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
         simp only [lift, bind_ok] at htup2
@@ -430,13 +432,13 @@ theorem sent_tup_facts_with_timer {B E : Type}
             rw [ite_eq_left (by assumption)]
             exact hs6_count,
           hs6_f.2.2.2.2.1,
-          hs6_f.2.2.2.2.2⟩
+          hs6_f.2.2.2.2.2, by rw [hs6_f.1]⟩
       · obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl, rfl, rfl⟩
+          rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl, rfl, rfl, rfl⟩
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       i39_t, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
+      _, _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨i56, s7, rl2, es2, b12⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
@@ -450,7 +452,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
         min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max := by
       rw [sat_add_val, rto_ms_val' iR iM eR eM self5 rto hrto_eq]
     have innerHold : es1_t.timer_hold = self5.ecn.timer_hold :=
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have timerPick :
         (i56 = self5.timers.retransmit ∨ i56 = core.num.U64.saturating_add now rto) ∧
         (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
@@ -655,10 +657,10 @@ theorem sent_tup_facts_with_timer {B E : Type}
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      hi56_le⟩, timer_info, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+      hi56_le, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩, timer_info, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
   · obtain rfl := ok_inj htup
     refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      ⟨rfl, rfl⟩, rfl, rfl, rfl, le_refl _⟩, ⟨Or.inl rfl, ?_, fun _ => le_rfl, fun _ => le_rfl, ?_⟩, ?_⟩
+      ⟨rfl, rfl⟩, rfl, rfl, rfl, le_refl _, rfl⟩, ⟨Or.inl rfl, ?_, fun _ => le_rfl, fun _ => le_rfl, ?_⟩, ?_⟩
     · rename_i no_step
       intro occupies was_far _
       simp [bne_iff_ne.mpr occupies, was_far] at no_step

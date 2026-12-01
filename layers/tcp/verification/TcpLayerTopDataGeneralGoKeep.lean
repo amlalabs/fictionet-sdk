@@ -261,7 +261,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have v56 : IdleView c5 c6 := by
     rw [heq]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      h6idl, h6rt, rfl, rfl, rfl⟩
+      h6idl, h6rt, rfl, rfl, rfl, rfl⟩
   have hcl6 : c6.state ≠ .Closed := by
     rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by

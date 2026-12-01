@@ -190,9 +190,7 @@ theorem waiting_backoff_idle_bounds
     dsimp only at hkaLt ⊢
     obtain ⟨h1, hkaLt⟩ := hite_lt hkaLt
     rw [ite_eq_right h1]
-    by_cases hp : 0 < after.probes_unanswered.val
-    · rw [ite_eq_left hp] at hkaLt ⊢; omega
-    · rw [ite_eq_right hp] at hkaLt ⊢; omega
+    split_ifs at hkaLt ⊢ <;> omega
   have hutPos : after.user_timeout_at ≠ seq.FAR → after.last_heard.val < after.user_timeout_at.val := by
     intro hutNe
     obtain ⟨hutMsNe, _, _, _, _⟩ := hutValid hutNe
