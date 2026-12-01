@@ -3377,8 +3377,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])
           hent' (fun _ hm _ _ => by obtain rfl := List.mem_singleton.mp hm; exact ⟨(fun h => by cases h), (fun h => by cases h)⟩),
         TcpLayerTopRowSack.RowSackCong.of_quiet hOldRec.2.2.2
-          (fun hft => by rw [← hframe.state]; exact hft) rfl hent' (fun e he => by first | simp_all [TcpLayerTopRowRecovery.Quiet, Entry.event?] | (obtain rfl := List.mem_singleton.mp he; refine ⟨Or.inl rfl, nofun, nofun, nofun⟩))
-          (by rw [hframe.send]) (by rw [hframe.sacked]) (by first | rfl | simp_all) (by first | rfl | simp_all) (by first | rfl | simp_all) (by first | rfl | simp_all) ⟩
+          (fun hft => by rw [← hframe.state]; exact hft) rfl hent' hquiet_rec
+          (by rw [hframe.send]) (by rw [hframe.sacked]) (by rw [hframe.eq]) hframe.recovery
+          (by rw [hframe.eq]) hframe.mss ⟩
     · have hslot0 : SlotSome mem s j r' := by
         obtain ⟨cnt', hcnt', hlt', hread'⟩ := hs'
         have hread0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r') := by
