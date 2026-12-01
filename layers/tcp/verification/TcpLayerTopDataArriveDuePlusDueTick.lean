@@ -393,7 +393,13 @@ theorem open_data_due_tick_plus
                 DueInv mem laws installed cs' ((l ++ clockEvents) ++ evs) ∧
                 (∀ n, n ≠ nm → cs' n = cs n) ∧ cs' = records := by
             refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
-              (recordsFit := fun cs' => cs' = records) steppedRel steppedSlot hup
+              (recordsFit := fun cs' => cs' = records)
+              (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
+                rw [hst1]; intro htw
+                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+                  _, _, _, _, _, hmW, _⟩ := wfF hft
+                exact (Nat.ne_of_lt hretDue.2) (congrArg UScalar.val (hmW.tw_retransmit_clear htw))))
+              steppedRel steppedSlot hup
               TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
               fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
               fields.reset_eq hlive (Or.inl hst1)

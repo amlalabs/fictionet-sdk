@@ -391,6 +391,7 @@ theorem deferred_return_listen_branch
         (by rw [hrow2]) (by rw [hrow2]) (by rw [hrow2]) (by rw [hrow2])
     let suffix := retEvs at_ row now fresh
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (hdtw := fun _ _ hne _ => absurd hrow2Closed hne)
       (recordsFit := fun cs1 =>
         ClockInv mem laws config.receive_bytes key (raiseFlags R { s with rows := back2 (some row2) })
           (l ++ suffix) →
@@ -545,7 +546,9 @@ theorem deferred_return_listen_branch
     let suffix := retEvs at_ row now fresh
     have hlastN : (records nm).getLast? = some (listenAfter inc) := by simp [records, csEnd]
     have framed := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
-      (cs' := records) (ie := endedRecord) (cn := listenAfter inc) hRel hR hRows oldNotBefore oldDue
+      (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
+      (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
+      hRel hR hRows oldNotBefore oldDue
       hslot hup0 raiseFlags_ro raiseFlags_ao hR_gen hR_ends hR_bound hR_reset hst (Or.inl rfl)
       (fun _ j r2 hj hslot2 hst2 hp2' => by
         rw [hR_lp] at hp2'; rw [hR_bound]; exact hlisten j r2 hj hslot2 hst2 hp2')

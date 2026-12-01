@@ -91,7 +91,8 @@ theorem arrive_process_step_records_of_out {M Bf Rn Rw Ow : Type}
     (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
     (hrecords : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc →
       TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' inc')
-    (hkept : TcpLayerTopRowsInvPlus.ReopenKept row row') :
+    (hkept : TcpLayerTopRowsInvPlus.ReopenKept row row')
+    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -100,6 +101,12 @@ theorem arrive_process_step_records_of_out {M Bf Rn Rw Ow : Type}
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ es) := by
   refine TcpLayerTopRowsInvPlusProc.arrive_process_step_records (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
+    (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
+      (by
+        have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
+          (key := key) l now
+        rw [← hrel.clock_inv.clock_eq] at h2
+        exact h2) hss)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_
     hout.rest_urgent (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried
     hout.syns hout.acks hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm
@@ -932,6 +939,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
+      (hss := Or.inr (fun h0 => nomatch hf.state.symm.trans h0))
       (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck

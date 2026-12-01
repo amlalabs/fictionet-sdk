@@ -1184,7 +1184,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     obtain ⟨prs, hprs, hpnd, hp1, hp2⟩ := hQ.pending_reports_match
     refine
       { owed_match := ⟨ost, by rw [howed_l']; exact host, hlen, hk1, hnd, ?_, ?_⟩
-        deferred_rows_sync := ?_, deferred_row_logged := ?_,
+        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_tw_live := ?_,
         deferred_owed_imp := hQ.deferred_owed_imp, deferred_mask_bits := hQ.deferred_mask_bits,
         deferred_at_far := hQ.deferred_at_far, reports_owed_sound := ?_,
         advice_owed_sound := fun hao j r' hsl' => by
@@ -1214,6 +1214,23 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         exact List.mem_append_left _ (hQ.deferred_row_logged j row hslot (by rw [htw]; intro h0; cases h0)
           (by rwa [← hstay.cold_def_eq]))
       · exact List.mem_append_left _ (hQ.deferred_row_logged j r' hsl0 hst' hdef')
+    · intro j r' hsl' hst' hdef'
+      rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+      · -- A TIME-WAIT arrival: the anchor stays (and the arrival came below its
+        -- deadline) or moves to the arrival; `deferred_at` is at most the clock.
+        have hdm : s.deferred_mask ≠ 0#u8 := fun h0 => by
+          apply hQ.deferred_rows_sync ⟨j, row, hslot, (by rw [htw]; intro h1; cases h1),
+            by rwa [← hstay.cold_def_eq]⟩
+          rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
+        have hda : s.deferred_at.val ≤ x.t := by
+          rw [hxt]; exact Nat.le_trans (hClk.deferred_clock hdm) hclk_le
+        refine TcpLayerTopInv.DeferredTwLive.of_exact hstay.tw_exact ?_
+        have hmsl : 0 < 2 * mslMs := by decide
+        have hda' : s'.deferred_at.val ≤ x.t := hda
+        rcases TcpLayerTopCloseArriveRfc.twAnchor_snoc_received_cases inc.agreed inc.proto x with h | h
+        · rw [h]; omega
+        · rw [h]; omega
+      · exact hQ.deferred_tw_live j r' hsl0 hst' hdef'
     · intro hro j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · rw [hstay.reports]; exact hQ.reports_owed_sound hro j row hslot
@@ -2020,7 +2037,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       · exact hne_nm_other j rj hji hidj
     refine
       { owed_match := ⟨ost, howed_l', hlen, hk1, hnd, ?_, ?_⟩
-        deferred_rows_sync := ?_, deferred_row_logged := ?_,
+        deferred_rows_sync := ?_, deferred_row_logged := ?_, deferred_tw_live := ?_,
         deferred_owed_imp := hQ.deferred_owed_imp, deferred_mask_bits := hQ.deferred_mask_bits,
         deferred_at_far := hQ.deferred_at_far,
         reports_owed_sound := (fun h0 => by cases h0),
@@ -2052,6 +2069,10 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · exact absurd hrst.state hst'
       · exact List.mem_append_left _ (hQ.deferred_row_logged j r' hsl0 hst' hdef')
+    · intro j r' hsl' hst' hdef'
+      rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+      · exact absurd hrst.state hst'
+      · deferred_tw (hQ.deferred_tw_live j r' hsl0 hst' hdef')
     · intro j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · rw [hrst.reports]

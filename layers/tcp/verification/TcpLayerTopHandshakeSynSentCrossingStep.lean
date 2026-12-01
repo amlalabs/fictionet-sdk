@@ -222,6 +222,7 @@ theorem synSent_crossing_step_rel {M Bf Rn Rw Ow : Type}
       have := hrel.host_queue.advice_owed_sound hro at_ row hslot
       rw [this]; rfl
   refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none)
+    (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst']; intro h0; cases h0))
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m]))
     (inc' := crossingInc inc a' x m)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
