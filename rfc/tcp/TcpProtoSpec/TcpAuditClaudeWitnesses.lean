@@ -550,7 +550,7 @@ theorem claude_c2_neg :
     exact absurd hrp (by decide +kernel)
   · have h1 := h (c2NegDoubleRetx.take 12, .sent c2Retx1Again (sMore)) (mem_prefixes_last _ _)
     rcases h1 (by decide +kernel) 1001 (by decide +kernel) with
-      ⟨_, hnot, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩
+      ⟨_, hnot, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩
     · exact absurd hnot (by decide +kernel)
     · have hls' : lastSend rtoStd agreed (c2NegDoubleRetx.take 12) 1001 = some (23, 1000) := by
         decide +kernel
@@ -559,6 +559,7 @@ theorem claude_c2_neg :
       revert hle
       decide +kernel
     · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
+    · exact absurd hsa (by decide +kernel)
 
 /-! ## M3 (Claude C1 check): Fresh log without OPEN cannot take SYN or become live -/
 

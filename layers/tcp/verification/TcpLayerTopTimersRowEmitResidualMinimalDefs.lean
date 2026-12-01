@@ -154,7 +154,8 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
               occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)) ∨
       (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
         inResponse tr j tr.length = true ∧
-        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)
+        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
+      (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false)
   timResend_new :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
@@ -231,7 +232,7 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       reducedThisWindow a (tr.take i) = false →
       ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
       0 < newOctets a (proj tr) x.seg →
-      ∃ k t, i < k ∧ k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
+      ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)
   ecnResp_new :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
@@ -529,13 +530,7 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx
-  -- 6. Irreducible `SentEndpointObl` core (3 non-stream + stream-specific):
-  hka : keepAliveForm (sndState inc.agreed inc.proto) seg = true →
-    (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true ∧
-    (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process)).getLast? = some r →
-      r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ s'.clock.val) ∧
-    ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
-      (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤ (s'.clock.val : Rat)
+  -- 6. Irreducible `SentEndpointObl` core (stream-specific only):
   hstream_obl :
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,

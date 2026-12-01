@@ -956,8 +956,9 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       · rcases hut.2.2.2.2 with hlt | hka
         · omega
         · exact Or.inr hka
-  · obtain ⟨i1, i2, i3, i4⟩ := h.idle_deadlines_exact
-    refine ⟨i1, i2, i3, fun hon => ?_⟩
+  · obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
+    refine ⟨i1, i2, i3, fun hon => ?_,
+      KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl (le_refl _)⟩
     obtain ⟨ika, iut⟩ := i4 hon
     refine ⟨?_, ?_⟩
     · rw [ika]; unfold keepAliveDeadline; simp [hState]
@@ -2636,7 +2637,8 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
           after.keep_alive_owed = conn.KeepAlive.No) ∧
         (after.idle = conn.Idle.On →
           after.keep_alive_at.val = keepAliveDeadline after ∧
-          after.user_timeout_at.val = userTimeoutDeadline after)) ∧
+          after.user_timeout_at.val = userTimeoutDeadline after) ∧
+        KaOwedDue after) ∧
       after.timers.wake.val = min after.timers.retransmit.val
         (min after.timers.ack.val
           (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val))) := by
@@ -2653,7 +2655,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       have _ := congrArg UScalar.val e_lh
       refine ⟨⟨by omega, by omega⟩, fun hh => absurd ut' hh, fun hh => absurd idle' hh,
         ⟨by rw [idle', ka', ut', Nat.min_self], fun _ => kao', fun _ => ⟨ka', ut', kao'⟩,
-          fun hh => ?_⟩, ?_⟩
+          fun hh => ?_, KaOwedDue.of_no kao'⟩, ?_⟩
       · rw [n_idle, hidr] at hh; cases hh
       · rw [e_wake, hA_tr, hA_ta, hA_ttw, hA_tp, e_idle]
         exact hNB.timers_wake_eq at_ row hslot
@@ -2672,7 +2674,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       refine ⟨⟨by omega, by omega⟩, fun hh => absurd ut' hh, fun hh => absurd idle' hh,
         ⟨by rw [idle', e_ka, ut', Nat.min_self], fun _ => e_kao,
           fun hh => (by rw [n_idle, hidr] at hh; cases hh),
-          fun _ => ⟨by rw [e_ka, kad_far], e_ut⟩⟩, e_wake⟩
+          fun _ => ⟨by rw [e_ka, kad_far], e_ut⟩, KaOwedDue.of_no e_kao⟩, e_wake⟩
   exact {
     gen_mono := TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc (rest := []) (es := [])
       (fun g hg => hRows.gen_mono at_ row g hslot hg) hA_gen (by simp [toHostLog])
@@ -4399,7 +4401,7 @@ private theorem synSent_unsent_idle_far {M Bf Rn Rw Ow : Type}
     rcases (nb.user_timeout_valid slot row atRow timeout).2.2 with sends | unanswered
     · rw [empty] at sends; exact (Nat.lt_irrefl _) sends
     · omega
-  obtain ⟨idle, _, off, on⟩ := nb.idle_deadlines_exact slot row atRow
+  obtain ⟨idle, _, off, on, -⟩ := nb.idle_deadlines_exact slot row atRow
   have hka : row.keep_alive_at.val = seq.FAR.val := by
     cases status : row.idle
     · rw [(off status).1]
@@ -4545,7 +4547,7 @@ private theorem synSent_deferred_retry_waiting_fields {M Bf Rn Rw Ow : Type}
     dsimp only at wait
     split at wait <;>
       (obtain ⟨_, _, _, _, _, _, _, _, _, shape⟩ := wait
-       rcases shape with ⟨_, hshape⟩ | ⟨_, _, _, _, _, _, hshape⟩ <;>
+       rcases shape with ⟨_, hshape⟩ | ⟨_, _, _, _, _, _, _, _, hshape⟩ <;>
          (rw [hshape]; refine ⟨by dsimp only; split <;> rfl,
            by dsimp only [conn.Conn.ends]; split <;> rfl⟩))
   have state' : rtoRow.state = .SynSent := rSt.trans (f1.trans state)

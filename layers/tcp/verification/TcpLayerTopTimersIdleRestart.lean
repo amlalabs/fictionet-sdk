@@ -946,6 +946,8 @@ private theorem IdleRestartFullFrame.last_heard {B E : Type} {r1 r2 : conn.Conn 
     (h : IdleRestartFullFrame r1 r2) : r2.last_heard = r1.last_heard := by rw [h.eq]
 private theorem IdleRestartFullFrame.keep_alive_from {B E : Type} {r1 r2 : conn.Conn B E}
     (h : IdleRestartFullFrame r1 r2) : r2.keep_alive_from = r1.keep_alive_from := by rw [h.eq]
+private theorem IdleRestartFullFrame.last_keep_alive {B E : Type} {r1 r2 : conn.Conn B E}
+    (h : IdleRestartFullFrame r1 r2) : r2.last_keep_alive = r1.last_keep_alive := by rw [h.eq]
 private theorem IdleRestartFullFrame.keep_alive_owed {B E : Type} {r1 r2 : conn.Conn B E}
     (h : IdleRestartFullFrame r1 r2) : r2.keep_alive_owed = r1.keep_alive_owed := by rw [h.eq]
 private theorem IdleRestartFullFrame.probe_answered {B E : Type} {r1 r2 : conn.Conn B E}
@@ -2856,8 +2858,8 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
       idle_deadlines_exact := by
         simpa only [hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered,
           hframe.keep_alive_at, hframe.user_timeout_at, hframe.keep_alive_ms, hframe.user_timeout_ms,
-          hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline,
-          hframe.keep_alive_from, hframe.outstanding_since, hframe.last_heard, hframe.send,
+          hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline, KaOwedDue,
+          hframe.keep_alive_from, hframe.last_keep_alive, hframe.outstanding_since, hframe.last_heard, hframe.send,
           hframe.retrans, hframe.probes_unanswered, hframe.now] using hold.idle_deadlines_exact
       rtt_min_floor := by rw [hframe.rtt_config]; exact hold.rtt_min_floor
       timers_wake_eq := by rw [hframe.timers]; exact hold.timers_wake_eq

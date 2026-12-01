@@ -1780,13 +1780,16 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         rw [hent_eq, htransport.2.1]
         simp [hrf.send_cold, conn.SendCold.EMPTY]
       alive_sync := fun _ => by
-        refine ⟨by rw [hrf.probes_unanswered]; exact Nat.zero_le _, ?_, ?_⟩
+        refine ⟨by rw [hrf.probes_unanswered]; exact Nat.zero_le _, ?_, ?_, ?_⟩
         · rw [hproto_eq]
           intro _
           simp [rxs, Event.rx?, hy_time, hrf.now_eq, hrf.last_heard, hrf.keep_alive_from,
             lastKeepAliveTime, withPrefix, withPrefixAux]
         · rw [hproto_eq, hrf.probe_answered]
           simp [probesAnswered, withPrefix, withPrefixAux]
+        · rw [hproto_eq]
+          intro _ t0 ht0
+          simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0
       ack_owed_read := fun _ _ h => by rw [hrf.ack_owed] at h; cases h
       ack_allowance_sync := fun _ _ =>
         ⟨by rw [hrf.recv_unack]; exact Nat.zero_le _, fun _ => hrf.recv_unack,
@@ -3197,8 +3200,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
       idle_deadlines_exact := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
         · simp [hrf.timers, hrf.keep_alive_at, hrf.user_timeout_at, hrf.keep_alive_owed, hrf.idle,
-            keepAliveDeadline, userTimeoutDeadline, hrf.state, hrf.send_una, hrf.send_max, hrf.send_iss,
-            hrf.probes_unanswered, hrf.probe_answered, conn.Timers.NONE]
+            keepAliveDeadline, userTimeoutDeadline, KaOwedDue, hrf.state, hrf.send_una, hrf.send_max,
+            hrf.send_iss, hrf.probes_unanswered, hrf.probe_answered, conn.Timers.NONE]
         · exact hNb.idle_deadlines_exact j r' hsl0
       rtt_min_floor := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

@@ -32,11 +32,13 @@ inductive conn.FirstHandoff where
 structure conn.RetransLimits where
   r2_syn_ms : Std.U64
   una_since : Std.U64
+  retry_since : Std.U64
   probe_since : Std.U64
   retransmissions : Std.U8
   first_handoff : conn.FirstHandoff
   r1_advised : Bool
   probe_seen : Bool
+  probe_at : Std.U64
   negative_advice_owed : Bool
 
 end fictionet_layer_tcp

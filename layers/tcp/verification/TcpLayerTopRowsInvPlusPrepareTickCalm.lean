@@ -94,7 +94,7 @@ theorem rowRecords_tick_calm
       (row.idle = conn.Idle.On →
         row.keep_alive_at.val = keepAliveDeadline row ∧
         row.user_timeout_at.val = userTimeoutDeadline row) := by
-    obtain ⟨e1, _, e3, e4⟩ := hsi.idle_deadlines_exact
+    obtain ⟨e1, _, e3, e4, -⟩ := hsi.idle_deadlines_exact
     exact ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
   have hspec := TcpLayerTopTimersTickRto.output_tick_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -200,7 +200,7 @@ theorem rowRecords_tick_calm
         (congrArg (·.timer_hold) i_ecn) (congrArg (·.first_handoff) i_ret)
         (congrArg (·.probe_since) i_ret) rfl (by simp) (by simp))
       (fun u => u.of_same (fun f => i_st ▸ f) (by rw [i_send]) (by rw [i_send])
-        (congrArg (·.first_handoff) i_ret) (congrArg (·.una_since) i_ret) i_tret)
+        (congrArg (·.first_handoff) i_ret) (congrArg (·.retry_since) i_ret) i_tret)
       (TcpLayerTopRowReads.tickAck_mono i_ack hack_s rfl)
       (congrArg (·.reduced_until) i_ecn) i_isn
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o i_st (congrArg (·.timer_hold) i_ecn)

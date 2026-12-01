@@ -917,7 +917,7 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
     (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
     RowMatchesInc lwB lwE l nm { row with incarnation := { row.incarnation with
       retrans := { row.incarnation.retrans with
-        una_since := now
+        retry_since := now
         probe_since := probe
         r1_advised := false
         retransmissions := 0#u8
@@ -1380,7 +1380,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             have unaClock : armed.retrans.una_since.val ≤ r0.now.val := by
               rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩
               · exact a22
-              · exact preparedClock
+              · exact a22
             have probeClock : armed.retrans.probe_since = seq.FAR ∨
                 armed.retrans.probe_since.val ≤ r0.now.val := by
               rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩
@@ -1510,7 +1510,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       idle_deadlines_exact := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, idle, keepAliveDeadline, userTimeoutDeadline] using hnb.idle_deadlines_exact j r0 hs0
+          simpa only [KaOwedDue, frame, deferRow, conn.Conn.retrans, conn.Conn.timers, idle, keepAliveDeadline, userTimeoutDeadline] using hnb.idle_deadlines_exact j r0 hs0
       rtt_min_floor := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>
@@ -1699,7 +1699,7 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
         (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [.entry entry]) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened ∧
       earliestRtoPosition inc.agreed afterHistory = some (UInt32.ofNat armed.send.una.val) ∧
-      ordinaryRtoStallSince inc.agreed afterHistory y = some armed.retrans.una_since.val ∧
+      ordinaryRtoStallSince inc.agreed afterHistory y = some armed.retrans.retry_since.val ∧
       armed.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed afterHistory y) U8.max := by
   dsimp only
   obtain ⟨slot, live, lastSelected, matched⟩ := active
@@ -2423,7 +2423,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.idle_deadlines_exact j r0 hs0
-        · simpa [r2, hclosed, TcpLayerTopInv.keepAliveDeadline, TcpLayerTopInv.userTimeoutDeadline] using
+        · simpa [KaOwedDue, r2, hclosed, TcpLayerTopInv.keepAliveDeadline, TcpLayerTopInv.userTimeoutDeadline] using
             hnb.idle_deadlines_exact j r0 hs0
       rtt_min_floor := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'

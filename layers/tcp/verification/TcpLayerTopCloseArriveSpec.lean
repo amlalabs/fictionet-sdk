@@ -100,9 +100,11 @@ def keepAliveVal (c : conn.Conn B E) : U64 :=
     if (c.keep_alive_ms = seq.FAR) || !eligible || (c.send.max != c.send.una) then seq.FAR
     else
       let by_idle := core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms
-      if c.probes_unanswered > 0#u8 then
+      let by_probe := if c.probes_unanswered > 0#u8 then
         max64Val by_idle (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
       else by_idle
+      if c.last_keep_alive = seq.FAR then by_probe
+      else max64Val by_probe (core.num.U64.saturating_add c.last_keep_alive (connRtoU64 c))
 
 theorem user_timeout_deadline_general_spec (c : conn.Conn B E) :
     alive.Conn.user_timeout_deadline iR iM eR eM c = ok (userTimeoutVal c) := by
@@ -146,15 +148,19 @@ theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
       (if (c.keep_alive_ms = seq.FAR) || (c.send.max != c.send.una) then seq.FAR
        else
          let by_idle := core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms
-         if c.probes_unanswered > 0#u8 then
+         let by_probe := if c.probes_unanswered > 0#u8 then
            max64Val by_idle (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
-         else by_idle).val =
+         else by_idle
+         if c.last_keep_alive = seq.FAR then by_probe
+         else max64Val by_probe (core.num.U64.saturating_add c.last_keep_alive (connRtoU64 c))).val =
       if c.keep_alive_ms = seq.FAR ∨ c.send.max ≠ c.send.una then seq.FAR.val
       else
         let byIdle := min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val
-        if 0 < c.probes_unanswered.val then
+        let byProbe := if 0 < c.probes_unanswered.val then
           max byIdle (min (c.keep_alive_from.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val)
-        else byIdle := by
+        else byIdle
+        if c.last_keep_alive = seq.FAR then byProbe
+        else max byProbe (min (c.last_keep_alive.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
     by_cases hms : c.keep_alive_ms = seq.FAR
     · simp [hms]
     · by_cases hmx : c.send.max = c.send.una
@@ -162,9 +168,13 @@ theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
           ↓reduceIte, ne_eq, not_true_eq_false, false_or, or_self]
         by_cases hpr : c.probes_unanswered > 0#u8
         · have hprv : 0 < c.probes_unanswered.val := hpr
-          simp only [hpr, hprv, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
+          by_cases hl : c.last_keep_alive = seq.FAR
+          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
+          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
         · have hprv : ¬ (0 < c.probes_unanswered.val) := hpr
-          simp only [hpr, hprv, ↓reduceIte, hsat]
+          by_cases hl : c.last_keep_alive = seq.FAR
+          · simp only [hpr, hprv, hl, ↓reduceIte, hsat]
+          · simp only [hpr, hprv, hl, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
       · simp [hms, hmx]
   cases hko : c.keep_alive_owed <;> cases hst : c.state <;>
     simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
@@ -285,24 +295,33 @@ theorem arm_idle_general_spec (c : conn.Conn B E) :
       (if ((c.keep_alive_ms = seq.FAR) || inelig) || (c.incarnation.send.max != c.incarnation.send.una) then ok seq.FAR
        else do
          let by_idle ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from c.keep_alive_ms)
-         if c.incarnation.probes_unanswered > 0#u8 then
+         let keep_alive1 ←
+           if c.incarnation.probes_unanswered > 0#u8 then do
+             let i ← conn.Conn.rto_ms iR iM eR eM { c with incarnation.state := st }
+             let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
+             seq.max64 by_idle i1
+           else ok by_idle
+         if c.incarnation.last_keep_alive = seq.FAR then ok keep_alive1
+         else
            let i ← conn.Conn.rto_ms iR iM eR eM { c with incarnation.state := st }
-           let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
-           seq.max64 by_idle i1
-         else ok by_idle) =
+           let i1 ← lift (core.num.U64.saturating_add c.incarnation.last_keep_alive i)
+           seq.max64 keep_alive1 i1) =
       ok (if (c.keep_alive_ms = seq.FAR) || inelig || (c.incarnation.send.max != c.incarnation.send.una) then seq.FAR
           else
             let by_idle := core.num.U64.saturating_add c.incarnation.keep_alive_from c.keep_alive_ms
-            if c.incarnation.probes_unanswered > 0#u8 then
+            let by_probe := if c.incarnation.probes_unanswered > 0#u8 then
               max64Val by_idle (core.num.U64.saturating_add c.incarnation.keep_alive_from (connRtoU64 c))
-            else by_idle) := by
+            else by_idle
+            if c.incarnation.last_keep_alive = seq.FAR then by_probe
+            else max64Val by_probe (core.num.U64.saturating_add c.incarnation.last_keep_alive (connRtoU64 c))) := by
     intro st inelig hst _
     by_cases hcond : ((c.keep_alive_ms = seq.FAR) || inelig || (c.incarnation.send.max != c.incarnation.send.una)) = true
     · simp only [hcond, ↓reduceIte]
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
-      by_cases hp : c.incarnation.probes_unanswered > 0#u8
-      · simp only [hp, ↓reduceIte, hst_eta _ hst, rto_ms_spec, bind_ok, lift, max64_spec]
-      · simp only [hp, ↓reduceIte]
+      by_cases hp : c.incarnation.probes_unanswered > 0#u8 <;>
+        by_cases hl : c.incarnation.last_keep_alive = seq.FAR <;>
+        simp only [hp, ↓reduceIte, hst_eta _ hst, rto_ms_spec, bind_ok, lift, max64_spec] <;>
+        simp only [hl, ↓reduceIte, bind_ok, max64_spec]
   unfold alive.Conn.arm_idle
   split <;> (
     rename_i hst
@@ -1475,11 +1494,12 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
           incarnation.congestion := cg0,
           incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
           incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+          incarnation.min_rtt_sample := none,
           incarnation.isn := conn.Isn.Due,
           incarnation.soft_error := none,
           incarnation.idle := reopenIdle c.settings,
           incarnation.retrans := { c.incarnation.retrans with
-            una_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
+            una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
             r1_advised := false, negative_advice_owed := false },
           incarnation.karn := { c.incarnation.karn with active := false },
           incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
@@ -1545,11 +1565,12 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
     incarnation.congestion := cg0,
     incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
     incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    incarnation.min_rtt_sample := none,
     incarnation.isn := conn.Isn.Due,
     incarnation.soft_error := none,
     incarnation.idle := reopenIdle c.settings,
     incarnation.retrans := { c.incarnation.retrans with
-      una_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
+      una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, negative_advice_owed := false },
     incarnation.karn := { c.incarnation.karn with active := false },
     incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
@@ -1854,6 +1875,7 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
     incarnation.congestion := congestionState,
     incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
     incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    incarnation.min_rtt_sample := none,
     incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := reopenIdle c.settings,
     incarnation.probes_unanswered := 0#u8,
     incarnation.probe_answered := conn.Answered.No,
@@ -1863,7 +1885,7 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
     incarnation.keep_alive_at := seq.FAR,
     incarnation.user_timeout_at := seq.FAR,
     incarnation.retrans := { c.incarnation.retrans with
-      una_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
+      una_since := now, retry_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, negative_advice_owed := false, first_handoff := .None },
     incarnation.challenge := conn.ChallengeLimit.DEFAULT,
     incarnation.karn := { c.incarnation.karn with active := false },
@@ -1966,11 +1988,12 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     incarnation.congestion := cg0,
     incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
     incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    incarnation.min_rtt_sample := none,
     incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := reopenIdle c.settings, incarnation.probes_unanswered := 0#u8, incarnation.probe_answered := conn.Answered.No,
     incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.outstanding_since := now,
     incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
     incarnation.retrans := { c.incarnation.retrans with
-      una_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
+      una_since := now, retry_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, negative_advice_owed := false, first_handoff := .None },
     incarnation.challenge := conn.ChallengeLimit.DEFAULT,
     incarnation.karn := { c.incarnation.karn with active := false }, incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
@@ -2031,7 +2054,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
       incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
       incarnation.agreed := c2.incarnation.agreed, incarnation.timers := conn.Timers.NONE, incarnation.send := c2.incarnation.send,
       incarnation.recv := c2.incarnation.recv, early := c2.early, send_buffer := c2.send_buffer,
-      recv_buffer := c2.recv_buffer, incarnation.congestion := cg0, incarnation.rtt := c2.incarnation.rtt, incarnation.rtt_config := c2.incarnation.rtt_config,
+      recv_buffer := c2.recv_buffer, incarnation.congestion := cg0, incarnation.rtt := c2.incarnation.rtt, incarnation.min_rtt_sample := c2.incarnation.min_rtt_sample, incarnation.rtt_config := c2.incarnation.rtt_config,
       incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := reopenIdle c.settings, reset := c.reset, incarnation.retrans := c2.incarnation.retrans, incarnation.karn := c2.incarnation.karn,
       incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
       incarnation.challenge := conn.ChallengeLimit.DEFAULT,

@@ -149,7 +149,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         c'.keep_alive_owed = conn.KeepAlive.No) ∧
       (c'.idle = conn.Idle.On →
         c'.keep_alive_at.val = keepAliveDeadline c' ∧
-        c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+        c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+      KaOwedDue c') ∧
     c'.timers.wake.val =
       min c'.timers.retransmit.val
         (min c'.timers.ack.val
@@ -346,12 +347,12 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         c'.user_timeout_at = c6.user_timeout_at ∧ c'.keep_alive_owed = c5.keep_alive_owed ∧
         c'.keep_alive_from = c5.keep_alive_from ∧ c'.last_heard = c5.last_heard ∧
         c'.probes_unanswered = c5.probes_unanswered ∧ c'.probe_answered = c5.probe_answered ∧
-        c'.send_cold = c5.send_cold := by
+        c'.send_cold = c5.send_cold ∧ c'.last_keep_alive = c5.last_keep_alive := by
       rw [hc', frame6]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨kNow5, kRtt5, kRetrans5, kOs5, kReopen5, kSend5, kAgr5, kIdle5, kKam5, kUtm5, kTwf6, kSt6,
-      kTm, kKa6, kUt6, kKao5, kKaf5, kLh5, kPr5, kPa5, kSc5⟩ := kc
+      kTm, kKa6, kUt6, kKao5, kKaf5, kLh5, kPr5, kPa5, kSc5, kLka5⟩ := kc
     have kTwf5 : c'.incarnation.tw_at_far = c5.incarnation.tw_at_far := kTwf6.trans keep.tw_at_far
     obtain ⟨n52, rtt52, retrans52, os52, reopen52, send52, agr52, idle52, kam52, utm52, twf52, -⟩ :=
       k52
@@ -436,7 +437,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             c'.keep_alive_owed = conn.KeepAlive.No) ∧
           (c'.idle = conn.Idle.On →
             c'.keep_alive_at.val = keepAliveDeadline c' ∧
-            c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+            c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+          KaOwedDue c') ∧
         c'.keep_alive_from.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val := by
       cases hid0 : c.idle with
       | Off =>
@@ -462,7 +464,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         refine ⟨fun hne => absurd ut' hne, fun hne => absurd hfar_idle hne,
           ⟨by rw [hfar_idle, ka', ut', Nat.min_self], fun _ => kao',
             fun _ => ⟨ka', ut', kao'⟩,
-            fun hon' => by rw [kIdleC, hid0] at hon'; cases hon'⟩,
+            (fun hon' => by rw [kIdleC, hid0] at hon'; cases hon'), KaOwedDue.of_no kao'⟩,
           by rw [kKaf5, e_kaf, hkaf2, kNow]; exact old_kaf,
           by rw [kLh5, e_lh, hlh2, kNow]; exact old_lh⟩
       | On =>
@@ -485,7 +487,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             have v : IdleView c5 c' :=
               ⟨kSt6.trans hst, kIdle5, kKao5, kKam5, kUtm5, kSend5, kKaf5, kPr5, kRtt5, kPa5, kOs5,
                 kLh5, kKa6.trans kKa56, kUt6.trans kUt56, kNow5, by rw [kTm]; exact t_idle6,
-                by rw [kTm]; exact t_rt', kReopen5, kRetrans5, kSc5⟩
+                by rw [kTm]; exact t_rt', kReopen5, kRetrans5, kSc5, kLka5⟩
             exact hcl.congr v
           · rw [idle52, hon2] at hoff5; cases hoff5
           · -- a peer FIN taken on an idle row: the deadlines re-armed for the new state
@@ -514,7 +516,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         exact ⟨hcl'.ut_valid, hcl'.idle_pos,
           ⟨hcl'.idle_min, fun _ => kKao5.trans e_kao,
             (fun hoff' => by rw [kIdleC, hid0] at hoff'; cases hoff'),
-            fun _ => ⟨hcl'.ka_exact, hcl'.ut_exact⟩⟩,
+            fun _ => ⟨hcl'.ka_exact, hcl'.ut_exact⟩, KaOwedDue.of_no (kKao5.trans e_kao)⟩,
           by rw [kKaf5, e_kaf, kNow, c2Now], by rw [kLh5, e_lh, kNow, c2Now]⟩
     refine ⟨?rto, ?persistFloor, ?persistWake, ?twOnly, hidle_cl.1, hidle_cl.2.1,
       hidle_cl.2.2.1, ?wake, by rw [kReopen5, reopen52, hcr.2.2.2.1]; exact r_ftw,
@@ -586,7 +588,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     case us =>
       rw [kRetrans, kNow]
       change r.incarnation.retrans.una_since.val ≤ _
-      rcases r_us with h | h <;> rw [h] <;> first | exact old_us | exact le_rfl
+      rcases r_us with h | h <;>
+        rw [show r.retrans.una_since = _ from congrArg Prod.fst h] <;> first | exact old_us | exact le_rfl
     case os =>
       rw [kOs, kNow]
       change r.incarnation.outstanding_since.val ≤ _

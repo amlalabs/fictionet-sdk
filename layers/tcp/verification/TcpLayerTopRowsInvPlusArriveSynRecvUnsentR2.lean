@@ -245,7 +245,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           (row.retrans.first_handoff = .Deferred ∧
             ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) →
+          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)) →
       ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, reached, notPacingOnly, threshold⟩

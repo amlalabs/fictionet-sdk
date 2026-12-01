@@ -125,7 +125,8 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
               occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)) ∨
       (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
         inResponse tr j tr.length = true ∧
-        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)
+        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
+      (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false)
   timResend_new :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
@@ -211,7 +212,7 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
       reducedThisWindow a (tr.take i) = false →
       ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
       0 < newOctets a (proj tr) x.seg →
-      ∃ k t, i < k ∧ k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
+      ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)
   ecnResp_new :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
@@ -615,7 +616,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hnew
           obtain ⟨k, tk, hik, hkj, hk, hle⟩ :=
             hobl.eceTim_new i r m' hilt hi hact hece hmay hred cv hcv hcwnd hnew
-          exact ⟨k, tk, hik, hkj, by simp [List.getElem?_append_left hkj, hk, Entry.ecnHoldExpiry?],
+          exact ⟨k, tk, hik, hkj, by rw [List.getElem?_append_left hkj]; exact hk,
             by rwa [rtoAtReaction_snoc_sent cfg.rto a tr x m hilt]⟩
         · have hjlt : j < tr.length := by omega
           rw [List.getElem?_append_left hjlt] at hj

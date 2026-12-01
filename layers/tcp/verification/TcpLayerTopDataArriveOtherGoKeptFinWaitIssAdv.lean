@@ -820,7 +820,8 @@ theorem fw1_iss_kept_adv_procRowOk
         rw [h1] at h0 <;> cases h0),
       (fun hui' => absurd (congrArg UScalar.val hui') (by rw [huna_eq, g_iss]; omega))⟩)
     hrto_fl hpers_fl hpers_w htw_ex
-    (fun hntw => ⟨(hntw_k hntw).2.2.1, (hntw_k hntw).2.2.2⟩) hut_v hidle_pos hidle_ex hwake_eq
+    (fun hntw => ⟨(hntw_k hntw).2.2.1, (hntw_k hntw).2.2.2⟩) hut_v hidle_pos ⟨hidle_ex.1, hidle_ex.2.1, hidle_ex.2.2.1, hidle_ex.2.2.2,
+      KaOwedDue.of_no hkao'⟩ hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
     (peerFin_ecn_hold_clock hRows hslot hopen env hgo htk
       (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hclk_le hnow_le hnow' hrhi

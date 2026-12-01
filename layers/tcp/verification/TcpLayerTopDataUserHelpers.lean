@@ -1337,7 +1337,11 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
         · simp [hgt]; exact hta
     · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hnb.idle_deadlines_exact i row' hs
-      · exact hnb.idle_deadlines_exact i row0 hs0
+      · obtain ⟨d1, d2, d3, d4, d5⟩ := hnb.idle_deadlines_exact i row0 hs0
+        refine ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl ?_⟩
+        dsimp only
+        by_cases hgt : now1 > row0.now <;> simp only [hgt, ↓reduceIte] <;>
+          first | exact Nat.le_of_lt hgt | exact le_refl _
     · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hnb.rtt_min_floor i row' hs
       · exact hnb.rtt_min_floor i row0 hs0
@@ -1516,6 +1520,9 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       (row'.idle = conn.Idle.On →
         row'.keep_alive_at.val = keepAliveDeadline row' ∧
         row'.user_timeout_at.val = userTimeoutDeadline row'))
+    (hr_ka_owed : row'.keep_alive_owed = row.keep_alive_owed)
+    (hr_ka_from : row'.keep_alive_from = row.keep_alive_from)
+    (hr_lka : row'.last_keep_alive = row.last_keep_alive)
     (hr_rtt_min : 1000 ≤ row'.rtt_config.minimum.val ∧
       row'.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
@@ -2164,7 +2171,9 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · exact hnb.idle_positive_and_eligible i r0 hs hne_far
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · exact hr_idle_exact
+      · exact ⟨hr_idle_exact.1, hr_idle_exact.2.1, hr_idle_exact.2.2.1, hr_idle_exact.2.2.2,
+          KaOwedDue.frame (hnb.idle_deadlines_exact nm.row row hslot).2.2.2.2 hr_ka_owed hr_max hr_una
+            hr_ka_from hr_ka_ms hr_lka hr_rto hnow_mono⟩
       · exact hnb.idle_deadlines_exact i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩

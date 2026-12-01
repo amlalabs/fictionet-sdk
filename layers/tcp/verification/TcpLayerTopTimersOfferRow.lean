@@ -2194,8 +2194,9 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         · have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
           omega
         · exact Or.inr hka
-  · obtain ⟨i1, i2, i3, i4⟩ := h.idle_deadlines_exact
-    refine ⟨i1, i2, i3, fun hon => ?_⟩
+  · obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
+    refine ⟨i1, i2, i3, fun hon => ?_,
+      KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl hNow⟩
     obtain ⟨ika, iut⟩ := i4 hon
     refine ⟨?_, ?_⟩
     · rw [ika]; unfold keepAliveDeadline

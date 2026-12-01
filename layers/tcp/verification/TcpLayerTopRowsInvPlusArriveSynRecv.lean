@@ -1768,7 +1768,7 @@ theorem synRecv_nonProcess_step_plus
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    rfl rfl hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hreply_ack
+    rfl rfl rfl hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hreply_ack
     hts_sync' hece_sync'
   have hclk := hrel.clock_inv
   have ht_val : t = max now.val s.clock.val := by
@@ -1876,7 +1876,7 @@ theorem synRecv_nonProcess_step_plus
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl hle rfl rfl rfl hts_sync' hece_sync'
+      rfl rfl rfl rfl hle rfl rfl rfl hts_sync' hece_sync'
   have H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := rfl, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
@@ -1972,7 +1972,9 @@ theorem synRecv_nonProcess_step_plus
         idle_positive_and_eligible := fun htimer => by
           obtain ⟨he, arm, ht, hin⟩ := hNB.idle_positive_and_eligible at_ row hslot htimer
           exact ⟨he, arm, ht.trans hle, hin⟩
-        idle_deadlines_exact := hNB.idle_deadlines_exact at_ row hslot
+        idle_deadlines_exact := by
+          obtain ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact at_ row hslot
+          exact ⟨e1, e2, e3, e4, KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl hle⟩
         rtt_min_floor := hNB.rtt_min_floor at_ row hslot
         timers_wake_eq := hNB.timers_wake_eq at_ row hslot }
   have hrdy_mono : RowReadyOrDeferred row → RowReadyOrDeferred row' := by

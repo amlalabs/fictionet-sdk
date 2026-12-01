@@ -137,7 +137,7 @@ theorem rowRecords_open_calm_tick
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
     refine ⟨?_, ?_, ?_, ?_⟩
     · refine old.1.append_quiet (es := []) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq recEq
-        limEq (congrArg (·.una_since) retEq) (congrArg (·.retransmissions) retEq)
+        limEq (congrArg (·.retry_since) retEq) (congrArg (·.retransmissions) retEq)
         (congrArg (·.first_handoff) retEq) rfl (by simp) (fun _ h => by cases h)
         (fun h => absurd h hnotSs) rcEq
         (fun k => TcpLayerTopRowRecovery.karnUnsampled_frame k (fun four => stEq ▸ four)
@@ -149,7 +149,7 @@ theorem rowRecords_open_calm_tick
           (congrArg (·.timer_hold) ecnEq) (congrArg (·.first_handoff) retEq)
           (congrArg (·.probe_since) retEq) rfl (by simp) (fun _ h => by cases h))
         (fun u => u.of_same (fun four => stEq ▸ four) hunaEq hmaxEq
-          (congrArg (·.first_handoff) retEq) (congrArg (·.una_since) retEq) rtEq)
+          (congrArg (·.first_handoff) retEq) (congrArg (·.retry_since) retEq) rtEq)
         (fun fc => flightCover_of_same fc (fun four => stEq ▸ four) sendEq lfsEq rfl
           ⟨[], (List.append_nil _).symm⟩)
         trEq

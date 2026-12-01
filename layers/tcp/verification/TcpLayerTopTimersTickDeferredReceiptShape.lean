@@ -95,7 +95,7 @@ structure DeferredReady (row rowI ready : conn.Conn Bf Rn) (now : U64) : Prop wh
       incarnation.cold_mask := mask } ∧
     (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     ColdMaskSound ready ∧
-    deadline.val = row.retrans.una_since.val + row.rtt.rto.val
+    deadline.val = row.retrans.retry_since.val + row.rtt.rto.val
   timer_hold_false : ready.ecn.timer_hold = false
   cold_sound : ColdMaskSound ready
   deferred_bit : (ready.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -180,6 +180,7 @@ structure ReadyFields (ready rowI : conn.Conn Bf Rn) : Prop where
   last_rx_ack_window : ready.last_rx_ack_window = rowI.last_rx_ack_window
   ts_recent : ready.ts_recent = rowI.ts_recent
   last_ack_sent : ready.last_ack_sent = rowI.last_ack_sent
+  last_keep_alive : ready.last_keep_alive = rowI.last_keep_alive
 
 theorem readyFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ReadyFields ready rowI := by
@@ -197,7 +198,8 @@ theorem readyFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       probes_unanswered := rfl, last_heard := rfl,
       outstanding_since := rfl, tw_at_far := rfl, ack_delay_ms := rfl, challenge := rfl,
       tx_base_sum := rfl, tx_max_len := rfl, tos := rfl, hop_limit := rfl, nagle := rfl,
-      has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl }
+      has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl,
+      last_keep_alive := rfl }
 
 /-- Named field equalities between `ready` and the pre-tick `row`. -/
 structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Prop where
@@ -465,7 +467,7 @@ theorem tick_deferred_heldExpiry_shape_exact
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       rowI now hdefI
-  have hdead : deadline.val = row.retrans.una_since.val + row.rtt.rto.val := by
+  have hdead : deadline.val = row.retrans.retry_since.val + row.rtt.rto.val := by
     rw [hdeadVal, (idleKept_fields hk).2.2.2.2.2.2.1,
       (idleKept_fields hk).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       Nat.min_eq_left (Nat.le_of_lt hdue.2)]

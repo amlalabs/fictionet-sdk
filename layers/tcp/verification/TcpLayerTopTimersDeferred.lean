@@ -872,9 +872,12 @@ noncomputable def kaDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
   then seq.FAR.val
   else
     let by_idle := min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
-    if 0 < row.incarnation.probes_unanswered.val then
+    let by_probe := if 0 < row.incarnation.probes_unanswered.val then
       max by_idle (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
     else by_idle
+    if row.incarnation.last_keep_alive = seq.FAR then by_probe
+    else max by_probe
+      (min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
 
 open Classical in
 /-- Exact user-timeout deadline computed by `alive.Conn.user_timeout_deadline` (via `rto_ms`). -/
@@ -910,6 +913,9 @@ theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
     min_le_min grows (le_refl _)
   have wait : min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
       min (row.incarnation.keep_alive_from.val + min rtt.rto.val seq.FAR.val) seq.FAR.val :=
+    min_le_min (Nat.add_le_add_left rto _) (le_refl _)
+  have wait2 : min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
+      min (row.incarnation.last_keep_alive.val + min rtt.rto.val seq.FAR.val) seq.FAR.val :=
     min_le_min (Nat.add_le_add_left rto _) (le_refl _)
   constructor
   · unfold kaDeadline
@@ -1002,7 +1008,8 @@ theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     kaDeadline row = keepAliveDeadline row := by
   unfold kaDeadline keepAliveDeadline
   simp only [conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms,
-    conn.Conn.send, conn.Conn.keep_alive_from, conn.Conn.probes_unanswered, conn.Conn.rtt]
+    conn.Conn.send, conn.Conn.keep_alive_from, conn.Conn.probes_unanswered, conn.Conn.rtt,
+    conn.Conn.last_keep_alive]
   cases row.incarnation.state <;> cases row.incarnation.keep_alive_owed <;> simp
 
 theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
@@ -1053,6 +1060,58 @@ theorem waiting_idle_rearm_deadline {B E : Type}
   rw [idleRead, kaRead, utRead, ← kaDeadline_eq_keepAliveDeadline,
     ← utDeadline_eq_userTimeoutDeadline backed sender]
   exact le_trans cached (min_le_min kaLater utLater)
+
+/-- The rearm of `backoff_waiting_first` with the keep-alive owed exactly when its deadline, with
+nothing owed, is reached: the idle timer stays past a clock it was past. -/
+theorem waiting_idle_rearm_owed {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (rtt : fictionet_core.rtt.Tcp) (retransmit now : U64)
+    (ko : conn.KeepAlive)
+    (sender : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (grows : row.rtt.rto.val ≤ rtt.rto.val)
+    (hko : ko = conn.KeepAlive.Owed ↔
+      (keepAliveDeadline ({ row with
+          incarnation.rtt := rtt,
+          incarnation.timers.retransmit := retransmit,
+          incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) ≤ now.val ∧
+        keepAliveDeadline ({ row with
+          incarnation.rtt := rtt,
+          incarnation.timers.retransmit := retransmit,
+          incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) < seq.FAR.val))
+    (run : alive.Conn.arm_idle iR iM eR eM
+      { row with
+        incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit,
+        incarnation.keep_alive_owed := ko } = ok after) :
+    now.val < seq.FAR.val → now.val < row.timers.idle.val → now.val < after.timers.idle.val := by
+  intro nonFar before
+  let backed : conn.Conn B E := { row with
+    incarnation.rtt := rtt,
+    incarnation.timers.retransmit := retransmit, incarnation.keep_alive_owed := ko }
+  obtain ⟨ka, ut, idle, _, actual, kaRead, utRead, idleRead, _⟩ :=
+    TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM backed sender
+  have same := ok_inj (run.symm.trans actual)
+  have utLater := (idleDeadlines_mono_rto row rtt retransmit grows).2
+  change utDeadline row ≤ utDeadline backed at utLater
+  rw [← utDeadline_eq_userTimeoutDeadline backed sender] at utRead
+  have kaCases : keepAliveDeadline backed = seq.FAR.val ∨
+      ¬ (keepAliveDeadline backed ≤ now.val ∧ keepAliveDeadline backed < seq.FAR.val) := by
+    cases ko with
+    | Owed =>
+      left
+      unfold keepAliveDeadline
+      simp [backed]
+    | No =>
+      right
+      intro h
+      have := hko.mpr h
+      cases this
+  have rowUt : row.timers.idle.val ≤ utDeadline row := le_trans cached (min_le_right _ _)
+  rw [same]
+  change now.val < idle.val
+  rw [idleRead, kaRead, utRead]
+  rcases kaCases with h | h <;> omega
 
 /-- The nonclosing idle handler leaves a cached deadline no later than its current clocks. -/
 theorem idle_due_cached_deadline {B E : Type}
@@ -1120,7 +1179,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         calc
           row.keep_alive_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).1
           _ = keepAliveDeadline row := by simp [keepAliveDeadline, (hidle_iff.1 hi).1]
-      | On => exact (hde.2.2.2 hi).1
+      | On => exact (hde.2.2.2.1 hi).1
     · apply Nat.le_of_eq
       apply Eq.trans _ (utDeadline_eq_userTimeoutDeadline row hiss_una).symm
       cases hi : row.idle with
@@ -1128,7 +1187,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         calc
           row.user_timeout_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).2.1
           _ = userTimeoutDeadline row := by simp [userTimeoutDeadline, (hidle_iff.1 hi).2]
-      | On => exact (hde.2.2.2 hi).2
+      | On => exact (hde.2.2.2.1 hi).2
     · intro _ ho
       cases hi : row.idle with
       | On => exact hi
@@ -1161,7 +1220,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl).2.1,
     fun hli => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli).1,
-    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2⟩, fun hft => ?_, hnow_le, ?_⟩
+    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2.1⟩, fun hft => ?_, hnow_le, ?_⟩
   · rcases hwf.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1

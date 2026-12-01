@@ -188,7 +188,8 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
         sc1 = { sc with
           ep_seg_sent := core.num.U64.saturating_add sc.ep_seg_sent 1#u64,
           ep_last_seq := plan.seq,
-          ep_last_at := now }) ∧
+          ep_last_at := now,
+          ep_last_retransmitted := decide (plan.seq < pm) }) ∧
       (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) → sc1 = sc) := by
     split at hsc1
     · rename_i hg
@@ -302,7 +303,7 @@ private theorem tup_cong (self5 : conn.Conn B E) (plan : output.Plan)
         (tupToConn tup).incarnation.cold_mask = (tupToConn tup2).incarnation.cold_mask := by
           as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, snd2, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, snd2, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [uncurry_apply_pair] at run
@@ -457,7 +458,7 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
         sent.incarnation.send_cold.ep_last_at = old.incarnation.send_cold.ep_last_at) := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked tupleRun
     remainder _cold1 _karn keep
   refine ⟨end1, hend, ?_⟩

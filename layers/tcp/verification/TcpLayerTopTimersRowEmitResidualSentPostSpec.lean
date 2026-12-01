@@ -1581,8 +1581,8 @@ private def sentTupStep {B E : Type}
   then do
     let rto ← conn.Conn.rto_ms iR iM eR eM self5
     let (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-      «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41,
-      a3, b10, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, isnChosenAt, rexB,
+      «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, minRtt, tc1, o2, i40, i41,
+      a3, b10, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, isnChosenAt, rexB,
       s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16,
       timer_changed2) ←
       if plan.text > 0#u64 then do
@@ -1609,10 +1609,10 @@ private def sentTupStep {B E : Type}
           self6.incarnation.timers.idle, self6.incarnation.timers.wake,
           self6.incarnation.send, self6.incarnation.recv,
           self6.incarnation.congestion, self6.incarnation.rtt,
-          self6.incarnation.rtt_config, self6.incarnation.opened,
+          self6.incarnation.min_rtt_sample, self6.incarnation.rtt_config, self6.incarnation.opened,
           self6.incarnation.isn, self6.incarnation.probes_unanswered,
           self6.incarnation.probe_answered, self6.incarnation.tw_at_far, self6.incarnation.last_heard,
-          self6.incarnation.keep_alive_from, self6.incarnation.outstanding_since,
+          self6.incarnation.keep_alive_from, self6.incarnation.last_keep_alive, self6.incarnation.outstanding_since,
           self6.incarnation.keep_alive_at, self6.incarnation.user_timeout_at,
           self6.incarnation.soft_error, self6.incarnation.retrans,
           self6.incarnation.karn, self6.incarnation.challenge,
@@ -1635,10 +1635,11 @@ private def sentTupStep {B E : Type}
           self5.incarnation.timers.ack, self5.incarnation.timers.idle,
           self5.incarnation.timers.wake, self5.incarnation.send,
           self5.incarnation.recv, self5.incarnation.congestion,
-          self5.incarnation.rtt, self5.incarnation.rtt_config,
+          self5.incarnation.rtt, self5.incarnation.min_rtt_sample, self5.incarnation.rtt_config,
           self5.incarnation.opened, self5.incarnation.isn,
           self5.incarnation.probes_unanswered, self5.incarnation.probe_answered, self5.incarnation.tw_at_far,
           self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
+          self5.incarnation.last_keep_alive,
           self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
           self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
           self5.incarnation.retrans, self5.incarnation.karn,
@@ -1655,14 +1656,18 @@ private def sentTupStep {B E : Type}
         let (fh, first_deferred) ← match rl1.first_handoff with
           | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
           | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+        let wireSince ←
+          if prev_max = s5.una then
+            if end1 > prev_max then ok now else ok rl1.una_since
+          else ok rl1.una_since
         let (i50, i51, fh1, b15, es3) ←
           if first_deferred then do
             let fh2 ← if end1 > prev_max then ok conn.FirstHandoff.None else ok fh
-            ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
+            ok (rl1.retry_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
           else do
             let (i52, i53, b16) ←
               if ((«at» = seq.FAR) || es1.timer_hold) && (prev_max = s5.una) then ok (now, 0#u8, false)
-              else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
+              else ok (rl1.retry_since, rl1.retransmissions, rl1.r1_advised)
             ok (i52, i53, fh, b16, es1)
         let (es4, at1) ←
           if first_deferred then do
@@ -1673,7 +1678,7 @@ private def sentTupStep {B E : Type}
         let (i52, b16) ←
           if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true)
           else ok («at», timer_changed2)
-        ok (i52, s5, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 }, es4, b16)
+        ok (i52, s5, { rl1 with una_since := wireSince, retry_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 }, es4, b16)
       else do
         let (i50, b15) ←
           if ((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
@@ -1685,8 +1690,8 @@ private def sentTupStep {B E : Type}
           else ok («at», timer_changed2)
         ok (i50, s5, rl1, es1, b15)
     ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-      i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, tc1, o2, i40, i41, a3, b10,
-      i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB, s6,
+      i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, minRtt, tc1, o2, i40, i41, a3, b10,
+      i42, i43, iLka, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB, s6,
       b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, b14)
   else
     ok (self5.incarnation.state, self5.incarnation.ack_owed,
@@ -1701,10 +1706,11 @@ private def sentTupStep {B E : Type}
       self5.incarnation.timers.ack, self5.incarnation.timers.idle,
       self5.incarnation.timers.wake, self5.incarnation.send,
       self5.incarnation.recv, self5.incarnation.congestion,
-      self5.incarnation.rtt, self5.incarnation.rtt_config,
+      self5.incarnation.rtt, self5.incarnation.min_rtt_sample, self5.incarnation.rtt_config,
       self5.incarnation.opened, self5.incarnation.isn,
       self5.incarnation.probes_unanswered, self5.incarnation.probe_answered, self5.incarnation.tw_at_far,
       self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
+      self5.incarnation.last_keep_alive,
       self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
       self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
       self5.incarnation.retrans, self5.incarnation.karn,
@@ -1812,8 +1818,8 @@ private theorem sentTupStep_preserves {B E : Type}
             tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl⟩,
           fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
     rcases t1 with ⟨s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-      at0, i35, i36, i37, i38, i39, s5, r10, c2, t1_, tc1, o2, i40, i41,
-      a3, b10, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, isnChosenAt, rexB,
+      at0, i35, i36, i37, i38, i39, s5, r10, c2, t1_, minRtt, tc1, o2, i40, i41,
+      a3, b10, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, isnChosenAt, rexB,
       s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, timer_changed2⟩
     obtain ⟨hcms_1, hs_1, htc_1, hpers_1, hret_1⟩ := ht1_f
     obtain ⟨⟨i49, s7, rl2, es2, b14⟩, hquad, htup⟩ := bind_ok_inv htup
@@ -1836,9 +1842,19 @@ private theorem sentTupStep_preserves {B E : Type}
         have fh_eq : fh = rl1.first_handoff := by
           cases old : rl1.first_handoff <;> rw [old] at hhandoff <;>
             exact (Prod.mk.inj (ok_inj hhandoff)).1.symm
+        obtain ⟨wireSince, wireRun, hquad⟩ := bind_ok_inv hquad
+        have wireBound : rl1.una_since.val ≤ now.val → wireSince.val ≤ now.val := by
+          intro previous
+          split at wireRun
+          · split at wireRun
+            · obtain rfl := ok_inj wireRun
+              exact le_refl _
+            · obtain rfl := ok_inj wireRun
+              exact previous
+          · obtain rfl := ok_inj wireRun
+            exact previous
         obtain ⟨⟨i50, i51, fh1, b15, es3⟩, h50, hquad⟩ := bind_ok_inv hquad; simp only [uncurry_apply_pair] at hquad
         have h50_f : es3 = es1 ∧ (b15 = true → rl1.r1_advised = true) ∧
-            (rl1.una_since.val ≤ now.val → i50.val ≤ now.val) ∧
             (fh1 = .None ∨ fh1 = rl1.first_handoff) := by
           split at h50
           · obtain ⟨handoff, hnew, h50⟩ := bind_ok_inv h50
@@ -1850,7 +1866,7 @@ private theorem sentTupStep_preserves {B E : Type}
             obtain ⟨_, hp⟩ := Prod.mk.inj hp
             obtain ⟨component, hp⟩ := Prod.mk.inj hp
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp
-            exact ⟨rfl, id, id, component ▸ nextHandoff⟩
+            exact ⟨rfl, id, component ▸ nextHandoff⟩
           · obtain ⟨⟨i52, i53, b16⟩, h52, h50⟩ := bind_ok_inv h50; simp only [uncurry_apply_pair] at h50
             obtain ⟨rfl, hp⟩ := Prod.mk.inj (ok_inj h50)
             obtain ⟨_, hp⟩ := Prod.mk.inj hp
@@ -1859,9 +1875,9 @@ private theorem sentTupStep_preserves {B E : Type}
             have kept : fh1 = rl1.first_handoff := component.symm.trans fh_eq
             split at h52
             · obtain ⟨rfl, hp2⟩ := Prod.mk.inj (ok_inj h52); obtain ⟨_, rfl⟩ := Prod.mk.inj hp2
-              exact ⟨rfl, (fun h => by cases h), fun _ => le_refl _, Or.inr kept⟩
+              exact ⟨rfl, (fun h => by cases h), Or.inr kept⟩
             · obtain ⟨rfl, hp2⟩ := Prod.mk.inj (ok_inj h52); obtain ⟨_, rfl⟩ := Prod.mk.inj hp2
-              exact ⟨rfl, id, id, Or.inr kept⟩
+              exact ⟨rfl, id, Or.inr kept⟩
         obtain ⟨⟨es4, at1⟩, hat1, hquad⟩ := bind_ok_inv hquad; simp only [uncurry_apply_pair] at hquad
         have hes4 : es4 = es3 := by
           split at hat1
@@ -1876,8 +1892,8 @@ private theorem sentTupStep_preserves {B E : Type}
           split at hi52
           · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hi52); intro hc; cases hc
           · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hi52); intro h; exact ⟨rfl, h⟩
-        exact ⟨hes4.trans h50_f.1, rfl, rfl, h50_f.2.1, hi52_f, h50_f.2.2.1,
-          (fun he => by simp [he] at hcond_q), h50_f.2.2.2⟩
+        exact ⟨hes4.trans h50_f.1, rfl, rfl, h50_f.2.1, hi52_f, wireBound,
+          (fun he => by simp [he] at hcond_q), h50_f.2.2⟩
       · -- no first rearm: the fast-retransmit rearm (N14) or the old deadline
         obtain ⟨⟨i50, b15⟩, hfast, hquad⟩ := bind_ok_inv hquad
         simp only [uncurry_apply_pair] at hquad
@@ -2539,7 +2555,7 @@ theorem sent_post_spec {B E : Type}
   obtain ⟨tup, htup, h⟩ := bind_ok_inv h
   have htup_f := sentTupStep_preserves bR bM eR eM self5 b.plan end1 c.incarnation.send.max now tc0 hcms5 tup htup
   rcases tup with ⟨s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a, i12, i13,
-    i14, i15, i16, i17, s2, r2, c0, t, tc, o, i18, i19, a1, b4, i20, i21, i22, i23,
+    i14, i15, i16, i17, s2, r2, c0, t, minRtt, tc, o, i18, i19, a1, b4, i20, i21, iLka, i22, i23,
     i24, o1, rl, kr, cl, es, sc, rc, c2, isnChosenAt, rexA, s3, b5, b6, i25, b7, r3, i26, r4,
     rs, r5, r6, r7, r8, timer_changed1⟩
   have hmid_spec := sent_post_finish bR bM eR eM self5 c1 _ b.plan c.incarnation.send.max end1 now syn_fin tc0 idle timer_changed1

@@ -2,6 +2,7 @@ import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerTier1
 import TcpLayerTopHandshakeConnSpecs
+import TcpLayerTopTimersBackoffIdle
 
 /-! # Phase 4 `output.Conn.retransmit_timeout` specification (`TcpLayerTopTimersRetransmit`)
 
@@ -68,7 +69,7 @@ theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
 /-- The count immediately after this RTO, before either retry threshold is checked. -/
 def rtoExpiryCount {B E : Type} (row : conn.Conn B E) : U8 :=
   let zwp := decide (row.send.una ≠ row.send.iss) && decide (row.send.window = 0#u64)
-  let since := if zwp then row.retrans.probe_since else row.retrans.una_since
+  let since := if zwp then row.retrans.probe_since else row.retrans.retry_since
   let answered := match row.incarnation.probe_answered with | .Yes => true | .No => false
   if (decide (since < seq.FAR) && decide (¬ (zwp && answered) = true)) = true then
     core.num.U8.saturating_add row.retrans.retransmissions 1#u8
@@ -76,7 +77,7 @@ def rtoExpiryCount {B E : Type} (row : conn.Conn B E) : U8 :=
 
 theorem rtoExpiryCount_of_eligible {B E : Type} (row : conn.Conn B E)
     (finite : (if !decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)
-      then row.retrans.probe_since else row.retrans.una_since).val < seq.FAR.val)
+      then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val)
     (unanswered : ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
       row.incarnation.probe_answered = .Yes)) :
     rtoExpiryCount row = core.num.U8.saturating_add row.retrans.retransmissions 1#u8 := by
@@ -220,7 +221,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let zwpAnswered : Prop :=
         row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered) :
@@ -228,7 +229,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
     let zwp : Bool := !syn && (row.send.window == 0#u64)
     let zwpAnswered : Prop :=
       row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
       if r1Hit then
@@ -286,7 +287,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
   dsimp only [clearLimitedTransmit]
   set syn : Bool := decide (row.send.una = row.send.iss)
   set zwp : Bool := !syn && (row.send.window == 0#u64)
-  set since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  set since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   rw [bind_eq_of_ok (v := since) (by
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
       simp [since, zwp, syn, h1, h2'])]
@@ -476,11 +477,15 @@ def WaitingBackoff {B E : Type}
     deadline.val = min (now.val + rtt.rto.val) seq.FAR.val ∧
     let backed := { marked with
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
-      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
+      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
+      incarnation.keep_alive_owed := conn.KeepAlive.No }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
-    (marked.incarnation.idle = .On ∧ ∃ ka ut idle wake,
-      alive.Conn.arm_idle bR bM eR eM backed = ok after ∧
+    (marked.incarnation.idle = .On ∧ ∃ (ko : conn.KeepAlive) (ka ut idle wake : U64),
+      (ko = conn.KeepAlive.Owed ↔
+        (keepAliveDeadline backed ≤ now.val ∧ keepAliveDeadline backed < seq.FAR.val)) ∧
+      alive.Conn.arm_idle bR bM eR eM { backed with incarnation.keep_alive_owed := ko } = ok after ∧
       after = { backed with
+        incarnation.keep_alive_owed := ko
         incarnation.keep_alive_at := ka
         incarnation.user_timeout_at := ut
         incarnation.timers.idle := idle
@@ -521,14 +526,22 @@ private theorem retransmit_rto_waiting {B E : Type}
   let backed : conn.Conn B E :=
     { marked with
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
-      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
+      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
+      incarnation.keep_alive_owed := conn.KeepAlive.No }
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
     rfl
   have runTail : output.Conn.backoff_waiting_first bR bM eR eM marked now syn =
       (do
         let active ← alive.Conn.idle_on bR bM eR eM backed
-        if active then alive.Conn.arm_idle bR bM eR eM backed else ok backed) := by
+        if active then do
+          let s1 ← alive.Conn.arm_idle bR bM eR eM backed
+          let b1 ← seq.reached s1.incarnation.keep_alive_at now
+          if b1 then do
+            let s2 ← alive.Conn.keep_alive_due bR bM eR eM s1 now
+            alive.Conn.arm_idle bR bM eR eM s2
+          else ok s1
+        else ok backed) := by
     unfold output.Conn.backoff_waiting_first
     rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok, expiry, bind_ok, rtoRead, bind_ok]
     simp only [lift, bind_ok]
@@ -546,16 +559,22 @@ private theorem retransmit_rto_waiting {B E : Type}
       cases read : marked.incarnation.idle
       · exact (off read).elim
       · rfl
-    obtain ⟨ka, ut, idle, wake, arm, _, _, _, _, _⟩ :=
-      TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM backed
+    obtain ⟨after, tail⟩ := TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ok bR bM eR eM backed now
+    obtain ⟨ko, hko, arm⟩ :=
+      TcpLayerTopTimersBackoffIdle.backoff_idle_tail bR bM eR eM backed after now rfl tail
+    obtain ⟨ka, ut, idle, wake, arm', _, _, _, _, _⟩ :=
+      TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM
+        { backed with incarnation.keep_alive_owed := ko }
+    have shape := ok_inj (arm.symm.trans arm')
     have active : alive.Conn.idle_on bR bM eR eM backed = ok true := by
       unfold alive.Conn.idle_on
       change (match marked.incarnation.idle with | .Off => ok false | .On => ok true) = _
       rw [enabled]
-    refine ⟨_, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
-      rttShort, deadlineValue, Or.inr ⟨enabled, ka, ut, idle, wake, arm, rfl⟩⟩, sameEstimate⟩
+    refine ⟨after, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
+      rttShort, deadlineValue, Or.inr ⟨enabled, ko, ka, ut, idle, wake, hko, arm, shape⟩⟩,
+      by rw [shape]; exact sameEstimate⟩
     rw [active, bind_ok]
-    exact arm
+    exact tail
 
 open Classical in
 private theorem retransmit_timeout_backoff {B E : Type}
@@ -575,15 +594,16 @@ private theorem retransmit_timeout_backoff {B E : Type}
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let zwpAnswered : Prop :=
         row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered)) :
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
+    let beyond : Bool := TcpLayerTier1.flightBeyondProbe row.incarnation
     let zwpAnswered : Prop :=
       row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
       if r1Hit then
@@ -618,12 +638,28 @@ private theorem retransmit_timeout_backoff {B E : Type}
           (row.congestion.recovery ≠ .Fast →
             pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end)) ∧
         (zwp = true →
-          c' = { row.congestion with
-            duplicate_acks := 0#u64
-            recovery := .None
-            recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
-          cb' = row.cc.cubic ∧
-          cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+          (beyond = false →
+            c' = { row.congestion with
+              duplicate_acks := 0#u64
+              recovery := .None
+              recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
+            cb' = row.cc.cubic ∧
+            cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+          (beyond = true →
+            (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+            (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+            (row.settings.algorithm = .Reno →
+              ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+                fl.val = row.send.max.val - row.send.una.val ∧
+                congestion.timeout row.congestion fl row.send.max
+                  (row.send.una < row.send_cold.timer_resent_end) = ok cT ∧
+                c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
+            (row.settings.algorithm = .Cubic →
+              ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+                fl.val = row.send.max.val - row.send.una.val ∧
+                congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                  (row.send.una < row.send_cold.timer_resent_end) = ok (cT, cb') ∧
+                c' = { cT with recovery := .None }))) ∧
         (zwp = false →
           (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
           (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
@@ -663,7 +699,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
   dsimp only [clearLimitedTransmit]
   set syn : Bool := decide (row.send.una = row.send.iss)
   set zwp : Bool := !syn && (row.send.window == 0#u64)
-  set since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  set since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   rw [bind_eq_of_ok (v := since) (by
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
       simp [since, zwp, syn, h1, h2'])]
@@ -765,14 +801,18 @@ private theorem retransmit_timeout_backoff {B E : Type}
     congestion_cubic_timeout_spec row.congestion row.cc.cubic fl row.send.max resent hmss
   set ecnOn : Bool := match row.incarnation.agreed.ecn with | .On => true | .Off => false
   set recFast : Bool := match row.congestion.recovery with | .Fast => true | _ => false
+  set beyond : Bool := TcpLayerTier1.flightBeyondProbe row.incarnation with hbeyond
+  set cAlg : congestion.Congestion :=
+    match row.settings.algorithm with | .Reno => cReno | .Cubic => cCubic
   set c' : congestion.Congestion :=
-    if zwp then { row.congestion with duplicate_acks := 0#u64, recovery := .None, recover := recover }
-    else match row.settings.algorithm with | .Reno => cReno | .Cubic => cCubic
+    if zwp && !beyond then
+      { row.congestion with duplicate_acks := 0#u64, recovery := .None, recover := recover }
+    else if zwp then { cAlg with recovery := .None } else cAlg
   set cb' : congestion.Cubic :=
-    if zwp then row.cc.cubic
+    if zwp && !beyond then row.cc.cubic
     else match row.settings.algorithm with | .Reno => row.cc.cubic | .Cubic => cbCubic
   set cwr_owed' : Bool :=
-    if zwp then row.ecn.cwr_owed else (if ecnOn then true else row.ecn.cwr_owed)
+    if zwp && !beyond then row.ecn.cwr_owed else (if ecnOn then true else row.ecn.cwr_owed)
   let red_until' : U64 := row.send.max
   set pls' : U64 :=
     if recFast then core.num.U64.saturating_add row.congestion.recover 1#u64
@@ -796,15 +836,41 @@ private theorem retransmit_timeout_backoff {B E : Type}
         | Fast => exact absurd hrec hr
         | None | Timeout => rfl
       simp [pls', ple', hrf]
-  have hcc_zwp : zwp = true →
-      c' = { row.congestion with
-        duplicate_acks := 0#u64
-        recovery := .None
-        recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
-      cb' = row.cc.cubic ∧
-      cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max := by
+  have hcc_zwp : (zwp = true →
+        (beyond = false →
+          c' = { row.congestion with
+            duplicate_acks := 0#u64
+            recovery := .None
+            recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
+          cb' = row.cc.cubic ∧
+          cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+        (beyond = true →
+          (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+          (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+          (row.settings.algorithm = .Reno →
+            ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+              fl.val = row.send.max.val - row.send.una.val ∧
+              congestion.timeout row.congestion fl row.send.max
+                (row.send.una < row.send_cold.timer_resent_end) = ok cT ∧
+              c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
+          (row.settings.algorithm = .Cubic →
+            ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+              fl.val = row.send.max.val - row.send.una.val ∧
+              congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                (row.send.una < row.send_cold.timer_resent_end) = ok (cT, cb') ∧
+              c' = { cT with recovery := .None }))) := by
     intro hz
-    simp [c', cb', cwr_owed', red_until', hz, hrecoverv]
+    refine ⟨fun hb => by simp [c', cb', cwr_owed', red_until', hz, hb, hrecoverv], fun hb => ?_⟩
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro he; simp [cwr_owed', red_until', ecnOn, hz, hb, he]
+    · intro he; simp [cwr_owed', red_until', ecnOn, hz, hb, he]
+    · intro ha
+      exact ⟨fl, cReno, hfl, hflv, by simpa [resent] using hcReno,
+        by simp [c', cAlg, hz, hb, ha], by simp [cb', hz, hb, ha]⟩
+    · intro ha
+      refine ⟨fl, cCubic, hfl, hflv, ?_, by simp [c', cAlg, hz, hb, ha]⟩
+      have hcb : cb' = cbCubic := by simp [cb', hz, hb, ha]
+      rw [hcb]; simpa [resent] using hcCubic
   have hcc_nzwp : zwp = false →
       (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
       (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
@@ -824,9 +890,9 @@ private theorem retransmit_timeout_backoff {B E : Type}
     · intro he; simp [cwr_owed', red_until', ecnOn, hz, he]
     · intro he; simp [cwr_owed', red_until', ecnOn, hz, he]
     · intro ha
-      exact ⟨fl, hfl, hflv, by simpa [c', hz, ha, resent] using hcReno, by simp [cb', hz, ha]⟩
+      exact ⟨fl, hfl, hflv, by simpa [c', cAlg, hz, ha, resent] using hcReno, by simp [cb', hz, ha]⟩
     · intro ha
-      exact ⟨fl, hfl, hflv, by simpa [c', cb', hz, ha, resent] using hcCubic⟩
+      exact ⟨fl, hfl, hflv, by simpa [c', cAlg, cb', hz, ha, resent] using hcCubic⟩
   apply bind_exists_of_ok (row.congestion.recovery, recFast)
     (by dsimp only [recFast]; cases row.congestion.recovery <;> rfl)
   simp only [uncurry_apply_pair]
@@ -840,15 +906,40 @@ private theorem retransmit_timeout_backoff {B E : Type}
     cases hr : recFast <;> simp [pls', ple', hr, lift, hspan]
   apply bind_exists_of_ok (pls', ple') hpl_ok
   simp only [uncurry_apply_pair]
+  apply bind_exists_of_ok beyond (TcpLayerTier1.flight_beyond_probe_ok _)
   apply bind_exists_of_ok (row.incarnation.agreed, c', cwr_owed',
       ({ cubic := cb' } : conn.Cc), row.settings)
     (by
       rw [hzwp_eq]
       cases hz : zwp with
       | true =>
-        simp only [↓reduceIte, c', cb', cwr_owed', hz, hrecover, bind_ok]
+        cases hb : beyond with
+        | false =>
+          simp only [↓reduceIte, c', cb', cwr_owed', hz, hb, hrecover, bind_ok, Bool.false_eq_true,
+            not_false_eq_true, decide_true, Bool.and_self, Bool.not_false]
+        | true =>
+        simp only [Bool.true_and, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+          not_true_eq_false, decide_false]
+        refine Eq.trans (bind_eq_of_ok (v := (row.incarnation.agreed.ecn, ecnOn)) (by dsimp only [ecnOn]; cases row.incarnation.agreed.ecn <;> rfl)) ?_
+        simp only [uncurry_apply_pair]
+        have hcwr_ok : (if ecnOn = true then ok true else ok row.ecn.cwr_owed) =
+            ok cwr_owed' := by
+          cases he : ecnOn <;> simp [cwr_owed', hz, hb, he]
+        rw [hcwr_ok, bind_ok, hfl, bind_ok]
+        have hcong_eq : { row.congestion with recovery := row.congestion.recovery } = row.congestion := rfl
+        have hag_eq : { row.incarnation.agreed with ecn := row.incarnation.agreed.ecn } = row.incarnation.agreed := rfl
+        dsimp only [resent] at hcReno hcCubic
+        have hzw : (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = true :=
+          hzwp_eq.trans hz
+        cases halg : row.settings.algorithm with
+        | Reno =>
+          simp only [c', cb', cAlg, hz, hb, halg, Bool.true_and, Bool.not_true, Bool.false_eq_true,
+            ↓reduceIte, hcong_eq, hcReno, bind_ok, uncurry_apply_pair, hag_eq, hzw]
+        | Cubic =>
+          simp only [c', cb', cAlg, hz, hb, halg, Bool.true_and, Bool.not_true, Bool.false_eq_true,
+            ↓reduceIte, hcong_eq, hcCubic, bind_ok, uncurry_apply_pair, hag_eq, hzw]
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte]
+        simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_and]
         refine Eq.trans (bind_eq_of_ok (v := (row.incarnation.agreed.ecn, ecnOn)) (by dsimp only [ecnOn]; cases row.incarnation.agreed.ecn <;> rfl)) ?_
         simp only [uncurry_apply_pair]
         have hcwr_ok : (if ecnOn = true then ok true else ok row.ecn.cwr_owed) =
@@ -858,13 +949,15 @@ private theorem retransmit_timeout_backoff {B E : Type}
         have hcong_eq : { row.congestion with recovery := row.congestion.recovery } = row.congestion := rfl
         have hag_eq : { row.incarnation.agreed with ecn := row.incarnation.agreed.ecn } = row.incarnation.agreed := rfl
         dsimp only [resent] at hcReno hcCubic
+        have hzw : (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = false :=
+          hzwp_eq.trans hz
         cases halg : row.settings.algorithm with
         | Reno =>
-          simp only [c', cb', hz, halg, Bool.false_eq_true, ↓reduceIte, hcong_eq, hcReno, bind_ok,
-            uncurry_apply_pair, hag_eq]
+          simp only [c', cb', cAlg, hz, halg, Bool.false_eq_true, Bool.false_and, ↓reduceIte, hcong_eq,
+            hcReno, bind_ok, uncurry_apply_pair, hag_eq, hzw]
         | Cubic =>
-          simp only [c', cb', hz, halg, Bool.false_eq_true, ↓reduceIte, hcong_eq, hcCubic, bind_ok,
-            uncurry_apply_pair, hag_eq])
+          simp only [c', cb', cAlg, hz, halg, Bool.false_eq_true, Bool.false_and, ↓reduceIte, hcong_eq,
+            hcCubic, bind_ok, uncurry_apply_pair, hag_eq, hzw])
   simp only [uncurry_apply_pair]
   set rowPreMask : conn.Conn B E :=
     { rowR1 with
@@ -972,9 +1065,10 @@ theorem retransmit_timeout_spec {B E : Type}
     (hrto_lo : 1000 ≤ row.rtt.rto.val) (hrto_hi : row.rtt.rto.val ≤ 60000) :
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
+    let beyond : Bool := TcpLayerTier1.flightBeyondProbe row.incarnation
     let zwpAnswered : Prop :=
       row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
     let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
     let elapsed : Nat := now.val - since.val
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
@@ -1049,12 +1143,28 @@ theorem retransmit_timeout_spec {B E : Type}
             (row.congestion.recovery ≠ .Fast →
               pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end)) ∧
           (zwp = true →
-            c' = { row.congestion with
-              duplicate_acks := 0#u64
-              recovery := .None
-              recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
-            cb' = row.cc.cubic ∧
-            cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+            (beyond = false →
+              c' = { row.congestion with
+                duplicate_acks := 0#u64
+                recovery := .None
+                recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
+              cb' = row.cc.cubic ∧
+              cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+            (beyond = true →
+              (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+              (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+              (row.settings.algorithm = .Reno →
+                ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+                  fl.val = row.send.max.val - row.send.una.val ∧
+                  congestion.timeout row.congestion fl row.send.max
+                    (row.send.una < row.send_cold.timer_resent_end) = ok cT ∧
+                  c' = { cT with recovery := .None } ∧ cb' = row.cc.cubic) ∧
+              (row.settings.algorithm = .Cubic →
+                ∃ fl cT, congestion.flight row.send.una row.send.max = ok fl ∧
+                  fl.val = row.send.max.val - row.send.una.val ∧
+                  congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                    (row.send.una < row.send_cold.timer_resent_end) = ok (cT, cb') ∧
+                  c' = { cT with recovery := .None }))) ∧
           (zwp = false →
             (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
             (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
@@ -1093,7 +1203,7 @@ theorem retransmit_timeout_spec {B E : Type}
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let zwpAnswered : Prop :=
         row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered
@@ -1110,10 +1220,10 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (now : U64)
     (syn : row.send.una = row.send.iss) (noFlight : row.send.max = row.send.una)
-    (beforeR2 : ¬ (row.retrans.una_since.val < seq.FAR.val ∧
+    (beforeR2 : ¬ (row.retrans.retry_since.val < seq.FAR.val ∧
       conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
       row.retrans.r2_syn_ms.val < seq.FAR.val ∧
-      row.retrans.r2_syn_ms.val ≤ now.val - row.retrans.una_since.val))
+      row.retrans.r2_syn_ms.val ≤ now.val - row.retrans.retry_since.val))
     (mss : row.congestion.mss.val ≤ 65535)
     (cfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
                               minimum := 1000#u64, maximum := some 60000#u64 })
@@ -1121,12 +1231,12 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     (bounded : (RttProofs.tcp row.rtt).Bounded)
     (floor : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
     (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
-    let r1 := row.retrans.una_since.val < seq.FAR.val ∧
+    let r1 := row.retrans.retry_since.val < seq.FAR.val ∧
       conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val
     after.incarnation.retrans.retransmissions = rtoExpiryCount row ∧
       after.incarnation.send = row.incarnation.send ∧
       after.incarnation.state = row.incarnation.state ∧
-      after.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      after.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since ∧
       after.incarnation.retrans.r1_advised = (if r1 then true else row.retrans.r1_advised) ∧
       after.incarnation.retrans.negative_advice_owed =
         (if r1 then true else row.retrans.negative_advice_owed) ∧
@@ -1151,8 +1261,8 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     simpa only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true] using beforeR2)
   rcases waiting with ⟨_, rtt, deadline, _, doubled, _, _, _, timer, shape⟩ | ⟨conflict, _⟩
-  · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
-      by_cases hit : row.retrans.una_since.val < seq.FAR.val ∧
+  · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
+      by_cases hit : row.retrans.retry_since.val < seq.FAR.val ∧
         conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val <;>
       simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
         ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, hit, ↓reduceIte] at shape doubled ⊢ <;>
@@ -1166,10 +1276,10 @@ theorem retransmit_timeout_syn_retry_fields {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (now : U64)
     (syn : row.send.una = row.send.iss)
-    (beforeR2 : ¬ (row.retrans.una_since.val < seq.FAR.val ∧
+    (beforeR2 : ¬ (row.retrans.retry_since.val < seq.FAR.val ∧
       conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
       row.retrans.r2_syn_ms.val < seq.FAR.val ∧
-      row.retrans.r2_syn_ms.val ≤ now.val - row.retrans.una_since.val))
+      row.retrans.r2_syn_ms.val ≤ now.val - row.retrans.retry_since.val))
     (una : row.send.una.val ≤ row.send.max.val)
     (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
     (mss : row.congestion.mss.val ≤ 65535)
@@ -1180,7 +1290,7 @@ theorem retransmit_timeout_syn_retry_fields {B E : Type}
     (floor : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
     (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
     after.incarnation.send.una = row.incarnation.send.una ∧
-      after.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      after.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since ∧
       after.incarnation.retrans.retransmissions = rtoExpiryCount row := by
   obtain ⟨row', result, _, backoff⟩ :=
     retransmit_timeout_spec bR bM eR eM row now una flight mss cfg valid bounded floor cap
@@ -1188,13 +1298,13 @@ theorem retransmit_timeout_syn_retry_fields {B E : Type}
   have kept := backoff (by
     simpa only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true] using beforeR2)
-  by_cases hit : row.retrans.una_since.val < seq.FAR.val ∧
+  by_cases hit : row.retrans.retry_since.val < seq.FAR.val ∧
       conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val <;>
     simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
       ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, hit, ↓reduceIte] at kept
   all_goals
     rcases kept with ⟨_, _, _, _, _, _, _, _, _, shape⟩ | ⟨_, sent⟩
-    · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+    · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
         rw [shape] <;> exact ⟨rfl, rfl, rfl⟩
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, shape, _⟩ := sent
       rw [shape]
@@ -1208,10 +1318,10 @@ theorem retransmit_timeout_active_syn_close {B E : Type}
     (row after : conn.Conn B E) (now : U64)
     (opening : row.incarnation.state = .SynSent)
     (syn : row.incarnation.send.una = row.incarnation.send.iss)
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (r2 : row.incarnation.retrans.r2_syn_ms.val = 180000)
     (enough : 4 ≤ (rtoExpiryCount row).val ∧
-      row.incarnation.retrans.una_since.val + 180000 ≤ now.val)
+      row.incarnation.retrans.retry_since.val + 180000 ≤ now.val)
     (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
     after.incarnation.state = .Closed ∧ after.incarnation.timers = conn.Timers.NONE ∧
       after.incarnation.retrans.retransmissions = rtoExpiryCount row ∧
@@ -1222,7 +1332,7 @@ theorem retransmit_timeout_active_syn_close {B E : Type}
         (match row.settings.reports with | .On => true | .Off => false))) := by
   have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
   have elapsed : row.incarnation.retrans.r2_syn_ms.val ≤
-      now.val - row.incarnation.retrans.una_since.val := by rw [r2]; omega
+      now.val - row.incarnation.retrans.retry_since.val := by rw [r2]; omega
   have limitFinite : row.incarnation.retrans.r2_syn_ms.val < seq.FAR.val := by
     rw [r2, seq_FAR_nat]
     decide
@@ -1237,7 +1347,7 @@ theorem retransmit_timeout_active_syn_close {B E : Type}
   have same := ok_inj (actual.symm.trans run)
   subst after
   obtain ⟨_, _, closed⟩ := closed (by simp [opening])
-  have advice : row.incarnation.retrans.una_since.val < seq.FAR.val ∧
+  have advice : row.incarnation.retrans.retry_since.val < seq.FAR.val ∧
       conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val :=
     ⟨finite, by rw [threshold]; omega⟩
   simp only [ordinary, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
@@ -1270,7 +1380,7 @@ theorem retransmit_timeout_backoff_estimate {B E : Type}
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let answered : Prop :=
         row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ answered))

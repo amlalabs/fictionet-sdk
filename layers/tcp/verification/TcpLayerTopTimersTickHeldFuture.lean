@@ -649,14 +649,14 @@ theorem tick_ecn_deferred_not_due_step
     (inv : SlotInv laws config key cs l clk ro ao i row)
     (clock : now = clk) (release : TickEcnRelease row now)
     (pending : row.retrans.first_handoff = .Deferred)
-    (notDue : ¬ (row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
-      row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val))
+    (notDue : ¬ (row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧
+      row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val))
     (run : output.Conn.tick bR bM eR eM row now = ok after) :
     HasFourTuple row.state ∧
     ∃ (idleRow ready : conn.Conn Bf Rn) (deadline : U64)
       (ack : Bool) (ackAt persist wake : U64),
       IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now ∧
-      deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val ∧
+      deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val ∧
       conn.Conn.refresh_cold_mask bR bM eR eM
         { idleRow with
           incarnation.ecn.timer_hold := false,
@@ -683,7 +683,7 @@ theorem tick_ecn_deferred_not_due_step
   rw [retrans, rtt] at exactAt
   have notReached : ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by
     rw [exactAt]
-    by_cases finite : row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val
+    by_cases finite : row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val
     · rwa [Nat.min_eq_left (Nat.le_of_lt finite)]
     · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
       exact fun h => (Nat.lt_irrefl _) h.2
@@ -791,7 +791,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have hid : slotRecordId at_ rowI = slotRecordId at_ row := by unfold slotRecordId; rw [f2]
   have hid1 : slotRecordId at_ row1 = slotRecordId at_ row := by unfold slotRecordId; rw [g2]
   have hdeadI : deadline.val =
-      min (rowI.retrans.una_since.val + rowI.rtt.rto.val) seq.FAR.val := by
+      min (rowI.retrans.retry_since.val + rowI.rtt.rto.val) seq.FAR.val := by
     rw [f7, f20]; exact hdeadline
   set nm := slotRecordId at_ row
   set p := endsToPair row.ends

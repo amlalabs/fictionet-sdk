@@ -107,7 +107,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
-public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
+public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
@@ -338,6 +338,7 @@ public import FictionetLayerTcp.Groups.conn_Cc_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Cc_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Cc_Insts_CoreCmpPartialEqCc_eq
 public import FictionetLayerTcp.Groups.conn_Cc_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerTcp.Groups.conn_Incarnation_flight_beyond_probe
 public import FictionetLayerTcp.Groups.ring_Ring_new
 public import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 public import FictionetLayerTcp.Groups.user_Conn_release_nagle

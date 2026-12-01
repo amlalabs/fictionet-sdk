@@ -209,7 +209,9 @@ fn ece_after_zero_window_timeout_does_not_cut_again() {
     assert_eq!(after.send.window, u64::from(u16::MAX));
     assert_eq!(after.congestion.cwnd, before.cwnd);
     assert_eq!(after.congestion.ssthresh, before.ssthresh);
-    assert!(!after.ecn.cwr_owed);
+    // RFC 3168 section 6.1.2: the timeout reduced the window, so CWR is owed
+    // until the first new data after it; none has been sent yet.
+    assert!(after.ecn.cwr_owed);
 }
 
 fn check_fin_only_ece(first_ack_flags: u8) {

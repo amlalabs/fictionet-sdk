@@ -79,18 +79,10 @@ theorem keepAliveDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     row'.keep_alive_from.val < keepAliveDeadline row' := by
   unfold keepAliveDeadline at hlt ⊢
   dsimp only at hlt ⊢
-  split_ifs at hlt ⊢ with hcond hpr
+  split_ifs at hlt ⊢ with hcond
   · exact absurd hlt (Nat.lt_irrefl _)
-  · have hka_ne : row'.keep_alive_ms ≠ seq.FAR := fun h => hcond (Or.inl h)
-    have helig : row'.state = .Established ∨ row'.state = .CloseWait ∨ row'.state = .FinWait2 := by
-      cases hs : row'.state <;> simp [hs] at hcond ⊢
-    have hmu : row'.send.max = row'.send.una :=
-      Classical.not_not.mp (fun h => hcond (Or.inr (Or.inr (Or.inl h))))
-    have howed : row'.keep_alive_owed = conn.KeepAlive.No := by
-      cases ho : row'.keep_alive_owed <;> simp [ho] at hcond ⊢
-    have h1 := hka_pos hka_ne
-    exact ⟨hka_ne, howed, helig, hmu, by omega⟩
-  · have hka_ne : row'.keep_alive_ms ≠ seq.FAR := fun h => hcond (Or.inl h)
+  all_goals
+    have hka_ne : row'.keep_alive_ms ≠ seq.FAR := fun h => hcond (Or.inl h)
     have helig : row'.state = .Established ∨ row'.state = .CloseWait ∨ row'.state = .FinWait2 := by
       cases hs : row'.state <;> simp [hs] at hcond ⊢
     have hmu : row'.send.max = row'.send.una :=

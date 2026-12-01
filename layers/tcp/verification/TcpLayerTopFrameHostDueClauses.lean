@@ -121,7 +121,8 @@ def NBClause.holds (act : Prop) (clock : U64) (row : conn.Conn Bf Rn) (inc : Inc
       row.keep_alive_owed = conn.KeepAlive.No) ∧
     (row.idle = conn.Idle.On →
       row.keep_alive_at.val = keepAliveDeadline row ∧
-      row.user_timeout_at.val = userTimeoutDeadline row)
+      row.user_timeout_at.val = userTimeoutDeadline row) ∧
+    KaOwedDue row
   | .rtt_min_floor =>
     1000 ≤ row.rtt_config.minimum.val ∧
     row.rtt_config =
@@ -148,7 +149,7 @@ def NBClause.reads : NBClause → List Part
   | .idle_deadlines_exact =>
     [.keepAliveMs, .keepAliveOwed, .idle, .state, .sendMax, .sendUna, .sendIss, .keepAliveFrom,
       .probesUnanswered, .rtt, .probeAnswered, .userTimeoutMs, .sendWindow, .outstandingSince,
-      .lastHeard]
+      .lastHeard, .now]
   | .rtt_min_floor => []
   | .timers_wake_eq => [.timersRetransmit, .timersAck]
 
@@ -265,7 +266,7 @@ theorem NBClause.frame (c : NBClause) {act act' : Prop} {clock clock' : U64}
     have e4 : row'.state = row.state := hr .state (by decide)
     have e5 : row'.send.max = row.send.max := hr .sendMax (by decide)
     have e6 : row'.send.una = row.send.una := hr .sendUna (by decide)
-    have e7 : row'.keep_alive_from = row.keep_alive_from := hr .keepAliveFrom (by decide)
+    have e7 : row'.keep_alive_from = row.keep_alive_from := (hr .keepAliveFrom (by decide)).1
     have e8 : row'.probes_unanswered = row.probes_unanswered := hr .probesUnanswered (by decide)
     have e9 : row'.rtt = row.rtt := hr .rtt (by decide)
     have e10 : row'.send.iss = row.send.iss := hr .sendIss (by decide)
@@ -274,14 +275,23 @@ theorem NBClause.frame (c : NBClause) {act act' : Prop} {clock clock' : U64}
     have e13 : row'.send.window = row.send.window := hr .sendWindow (by decide)
     have e14 : row'.outstanding_since = row.outstanding_since := hr .outstandingSince (by decide)
     have e15 : row'.last_heard = row.last_heard := hr .lastHeard (by decide)
+    have e16 : row'.last_keep_alive = row.last_keep_alive := (hr .keepAliveFrom (by decide)).2
     have hk : keepAliveDeadline row' = keepAliveDeadline row := by
       unfold keepAliveDeadline
-      rw [e1, e2, e4, e5, e6, e7, e8, e9]
+      rw [e1, e2, e4, e5, e6, e7, e8, e9, e16]
     have hu : userTimeoutDeadline row' = userTimeoutDeadline row := by
       unfold userTimeoutDeadline
       rw [e4, e6, e10, e11, e12, e13, e5, e14, e1, e8, e15, e7, e9]
+    have e17 : row.now.val ≤ row'.now.val := hr .now (by decide)
+    have hka : KaOwedDue row' := by
+      intro ho hm
+      rw [e2] at ho
+      rw [e5, e6] at hm
+      obtain ⟨k1, k2, k3⟩ := h.2.2.2.2 ho hm
+      rw [e7, e1, e16, e9]
+      exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
     rw [e0, e0a, e0b, e1, e2, e3, hk, hu]
-    exact h
+    exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, hka⟩
   case rtt_min_floor =>
     have e0 : row'.rtt_config = row.rtt_config := ht .rttConfig (by decide)
     rw [e0]

@@ -2628,7 +2628,9 @@ structure RowMatchesInc {Bf Rn : Type}
         t0 ≤ row.keep_alive_from.val)) ∧
     (row.state ≠ .TimeWait →
       ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-        probesAnswered inc.agreed inc.proto = true))
+        probesAnswered inc.agreed inc.proto = true)) ∧
+    (row.state ≠ .TimeWait →
+      ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0)
   ack_allowance_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     row.recv.unacknowledged.val ≤ (ackAllowance inc.agreed inc.proto).1 ∧
     ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧
@@ -4155,10 +4157,69 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   then seq.FAR.val
   else
     let byIdle := min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val
-    if 0 < row.probes_unanswered.val then
+    let byProbe := if 0 < row.probes_unanswered.val then
       max byIdle
         (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
     else byIdle
+    -- Never sooner than an RTO after the last keep-alive (`last_keep_alive`, `FAR` before any).
+    if row.last_keep_alive = seq.FAR then byProbe
+    else max byProbe (min (row.last_keep_alive.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+
+/-- An owed keep-alive is due (`alive.rs::keep_alive_due` sets `Owed` once `keep_alive_at`,
+`keepAliveDeadline`, is reached, and only an arrival, the keep-alive going out or a SETTING
+call clears it): its interval has passed since `keep_alive_from`, before `FAR`, and an RTO has
+passed since the previous keep-alive (`last_keep_alive`, `FAR` before any). -/
+def KaOwedDue {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.keep_alive_owed = conn.KeepAlive.Owed → row.send.max = row.send.una →
+    row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
+    row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+    (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
+
+/-- A keep-alive deadline reached before `FAR`: its interval and an RTO after the previous
+keep-alive have passed. -/
+theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
+    (hle : keepAliveDeadline row ≤ t) (hlt : keepAliveDeadline row < seq.FAR.val) :
+    row.keep_alive_from.val + row.keep_alive_ms.val ≤ t ∧
+    row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+    (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ t) := by
+  unfold keepAliveDeadline at hle hlt
+  dsimp only at hle hlt
+  split_ifs at hle hlt with h1 h2 h3 <;> refine ⟨by omega, by omega, fun hl => ?_⟩ <;>
+    first
+    | exact absurd ‹row.last_keep_alive = seq.FAR› hl
+    | omega
+
+/-- No keep-alive owed: nothing to be due. -/
+theorem KaOwedDue.of_no {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (h : row.keep_alive_owed = conn.KeepAlive.No) : KaOwedDue row := by
+  intro ho; rw [h] at ho; cases ho
+
+/-- A row keeping the keep-alive fields, SND.UNA, SND.MAX and the RTO, with a clock no earlier. -/
+theorem KaOwedDue.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : KaOwedDue row)
+    (owed : row'.keep_alive_owed = row.keep_alive_owed) (max : row'.send.max = row.send.max)
+    (una : row'.send.una = row.send.una) (kaf : row'.keep_alive_from = row.keep_alive_from)
+    (ms : row'.keep_alive_ms = row.keep_alive_ms) (lka : row'.last_keep_alive = row.last_keep_alive)
+    (rto : row'.rtt.rto = row.rtt.rto) (now : row.now.val ≤ row'.now.val) : KaOwedDue row' := by
+  intro ho hm
+  rw [owed] at ho
+  rw [max, una] at hm
+  obtain ⟨k1, k2, k3⟩ := h ho hm
+  rw [kaf, ms, lka, rto]
+  exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+
+/-- A row keeping the keep-alive fields and the RTO, with a clock no earlier, whose SND.MAX =
+SND.UNA was already so. -/
+theorem KaOwedDue.frame_send {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : KaOwedDue row)
+    (owed : row'.keep_alive_owed = row.keep_alive_owed)
+    (empty : row'.send.max = row'.send.una → row.send.max = row.send.una)
+    (kaf : row'.keep_alive_from = row.keep_alive_from) (ms : row'.keep_alive_ms = row.keep_alive_ms)
+    (lka : row'.last_keep_alive = row.last_keep_alive) (rto : row'.rtt.rto = row.rtt.rto)
+    (now : row.now.val ≤ row'.now.val) : KaOwedDue row' := by
+  intro ho hm
+  rw [owed] at ho
+  obtain ⟨k1, k2, k3⟩ := h ho (empty hm)
+  rw [kaf, ms, lka, rto]
+  exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
 
 /-- Exact user-timeout deadline computed by `layers/tcp/src/alive.rs::user_timeout_deadline`. -/
 def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
@@ -4309,7 +4370,8 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
       row.keep_alive_owed = conn.KeepAlive.No) ∧
     (row.idle = conn.Idle.On →
       row.keep_alive_at.val = keepAliveDeadline row ∧
-      row.user_timeout_at.val = userTimeoutDeadline row)
+      row.user_timeout_at.val = userTimeoutDeadline row) ∧
+    KaOwedDue row
   rtt_min_floor : ∀ i row, SlotSome mem s i row →
     1000 ≤ row.rtt_config.minimum.val ∧
     row.rtt_config =

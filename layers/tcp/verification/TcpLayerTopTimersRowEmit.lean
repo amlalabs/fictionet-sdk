@@ -47,7 +47,7 @@ to `TcpLayerTopInv` or Rust:
      against `Down.conn pair.localSocket.address pair.remoteSocket.address (.segment ...)`.
 
 4. **Explicit two-clock-domain split (`ClockDomains`)**:
-   * **Ordinary retry clock domain (`ordinaryRtoStallSince` / `retrans.una_since`)**:
+   * **Ordinary retry clock domain (`ordinaryRtoStallSince` / `retrans.retry_since`)**:
      `emit_row_ordinary_retry_fresh`, `emit_row_ordinary_retry_deferred`, and
      `emit_row_ordinary_retry_armed` connect `output.Conn.sent` directly to
      `first_wire_retry_readback`, `first_deferred_retry_readback` (clearing
@@ -2030,10 +2030,14 @@ private theorem sent_close_arm {B E : Type}
         let (fh, first_deferred) ← match s7.incarnation.retrans.first_handoff with
           | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
           | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+        let wireSince ←
+          if c.incarnation.send.max = s7.incarnation.send.una then
+            if end1 > c.incarnation.send.max then ok now else ok s7.incarnation.retrans.una_since
+          else ok s7.incarnation.retrans.una_since
         let (i50, i51, fh1, b15, es3) ←
           if first_deferred then do
             let fh2 ← if end1 > c.incarnation.send.max then ok conn.FirstHandoff.None else ok fh
-            ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
+            ok (s7.incarnation.retrans.retry_since, s7.incarnation.retrans.retransmissions,
               fh2, s7.incarnation.retrans.r1_advised, s7.incarnation.ecn)
           else do
             let (i52, i53, b16) ←
@@ -2041,7 +2045,7 @@ private theorem sent_close_arm {B E : Type}
                   (c.incarnation.send.max = s7.incarnation.send.una) then
                 ok (now, 0#u8, false)
               else
-                ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
+                ok (s7.incarnation.retrans.retry_since, s7.incarnation.retrans.retransmissions,
                   s7.incarnation.retrans.r1_advised)
             ok (i52, i53, fh, b16, s7.incarnation.ecn)
         let (es4, at1) ←
@@ -2057,7 +2061,8 @@ private theorem sent_close_arm {B E : Type}
           else ok (s7.incarnation.timers.retransmit, tc2)
         ok (i52, s7.incarnation.send,
           { s7.incarnation.retrans with
-            una_since := i50,
+            una_since := wireSince,
+            retry_since := i50,
             retransmissions := i51,
             first_handoff := fh1,
             r1_advised := b15 },
@@ -2083,17 +2088,28 @@ private theorem sent_close_arm {B E : Type}
             retrans := rl2,
             ecn := es2 } }) := by
   split
-  · cases hfh : s7.incarnation.retrans.first_handoff <;>
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
+  · let wireClock : U64 :=
+      if c.incarnation.send.max = s7.incarnation.send.una then
+        if end1 > c.incarnation.send.max then now else s7.incarnation.retrans.una_since
+      else s7.incarnation.retrans.una_since
+    have wireRun : (if c.incarnation.send.max = s7.incarnation.send.una then
+        if end1 > c.incarnation.send.max then ok now else ok s7.incarnation.retrans.una_since
+      else ok s7.incarnation.retrans.una_since) = ok wireClock := by
+      dsimp only [wireClock]
+      split
+      · split <;> rfl
+      · rfl
+    cases hfh : s7.incarnation.retrans.first_handoff <;>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, wireRun]
     · let arm_rst : Bool := ((s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold) &&
         (c.incarnation.send.max = s7.incarnation.send.una)
-      set i52_arm : U64 := if arm_rst then now else s7.incarnation.retrans.una_since
+      set i52_arm : U64 := if arm_rst then now else s7.incarnation.retrans.retry_since
       set i53_arm : U8 := if arm_rst then 0#u8 else s7.incarnation.retrans.retransmissions
       set b16_arm : Bool := if arm_rst then false else s7.incarnation.retrans.r1_advised
       have hp_arm : (if ((s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold) &&
             (c.incarnation.send.max = s7.incarnation.send.una)
           then ok (now, 0#u8, false)
-          else ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
+          else ok (s7.incarnation.retrans.retry_since, s7.incarnation.retrans.retransmissions,
             s7.incarnation.retrans.r1_advised)) = ok (i52_arm, i53_arm, b16_arm) := by
         dsimp only [i52_arm, i53_arm, b16_arm, arm_rst]; split <;> rfl
       rw [hp_arm]; simp only [bind_ok, uncurry_apply_pair]
@@ -2755,15 +2771,15 @@ end WireDecodeAndDown
 
 /-! ## Section 4: Explicit two-clock-domain split (`#576`)
 
-1. **Ordinary retry clock domain (`ordinaryRtoStallSince` / `retrans.una_since`)**:
-   * Fresh wire send (`first_handoff = .None`, `timers.retransmit = seq.FAR`) -> `una_since = now`,
-     `retransmissions = 0`, matching `ordinaryRtoStallSince = some una_since.val`.
+1. **Ordinary retry clock domain (`ordinaryRtoStallSince` / `retrans.retry_since`)**:
+   * Fresh wire send (`first_handoff = .None`, `timers.retransmit = seq.FAR`) -> `retry_since = now`,
+     `retransmissions = 0`, matching `ordinaryRtoStallSince = some retry_since.val`.
    * First wire send after `.lowerDeferred` (`deferredRtoOrigin = some origin`,
      `first_handoff = .Deferred`) -> `output.Conn.sent` clears `first_handoff := .None` when
-     `endSeq > send.max` while retaining `una_since` at `origin.time`, matching
-     `ordinaryRtoStallSince = some una_since.val` (`first_deferred_retry_readback`).
-   * Already-armed flight send -> retains `una_since` and `retransmissions`, matching
-     `ordinaryRtoStallSince = some una_since.val` (`armed_retry_readback_after_send`).
+     `endSeq > send.max` while retaining `retry_since` at `origin.time`, matching
+     `ordinaryRtoStallSince = some retry_since.val` (`first_deferred_retry_readback`).
+   * Already-armed flight send -> retains `retry_since` and `retransmissions`, matching
+     `ordinaryRtoStallSince = some retry_since.val` (`armed_retry_readback_after_send`).
 
 2. **Physical wire stall clock domain (`stalledSince` / `idle_sent`'s `outstanding_since`)**:
    * When `row.idle = .On` and `(0 < text ∨ syn_fin ≠ 0) ∧ send.max = send.una`,
@@ -2774,7 +2790,7 @@ end WireDecodeAndDown
 section ClockDomains
 
 /-- **Domain A (1/3) — Fresh ordinary retry clock:** a fresh control wire send starts
-`una_since = now` and `retransmissions = 0`, matching `ordinaryRtoStallSince` and
+`retry_since = now` and `retransmissions = 0`, matching `ordinaryRtoStallSince` and
 `retransmissionTimeouts`. -/
 theorem emit_row_ordinary_retry_fresh {B E Message : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -2795,19 +2811,19 @@ theorem emit_row_ordinary_retry_fresh {B E Message : Type}
     (hstream : streamSend a (proj tr) x.seg = true)
     (hocc : TcpProtoSpec.occupies x.seg (UInt32.ofNat row'.send.una.val) = true)
     (holdest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat row'.send.una.val)) :
-    row'.incarnation.retrans.una_since = now ∧
+    row'.incarnation.retrans.retry_since = now ∧
     row'.incarnation.retrans.retransmissions = 0#u8 ∧
     ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val = min
       (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat row'.send.una.val)) U8.max := by
   obtain ⟨hclk, hcnt⟩ := sent_starts_wire_retry bR bM eR eM now old row' b hnoText hctrl hunarmed hstopped hfresh hsent
   have hrd := first_wire_retry_readback row' a tr x m hinactive hnoDef hnoStall hstream hocc holdest
-    (by change row'.incarnation.retrans.una_since.val = x.t; rw [hclk, hxt]) hcnt
+    (by change row'.incarnation.retrans.retry_since.val = x.t; rw [hclk, hxt]) hcnt
   exact ⟨hclk, hcnt, hrd.1, hrd.2⟩
 
-/-- **Domain A (2/3) — Post-deferral ordinary retry clock (`#576`):** on the first wire send
-after `.lowerDeferred`, `output.Conn.sent` retains `una_since` (`= origin.time`) and
+/-- **Domain A (2/3) — Post-deferral ordinary retry clock:** on the first wire send
+after `.lowerDeferred`, `output.Conn.sent` retains `retry_since` (`= origin.time`) and
 `retransmissions` (while clearing `first_handoff := .None` when `endSeq > old.send.max`),
 preserving `ordinaryRtoStallSince` and `retransmissionTimeouts`. -/
 theorem emit_row_ordinary_retry_deferred {B E Message : Type}
@@ -2816,14 +2832,14 @@ theorem emit_row_ordinary_retry_deferred {B E Message : Type}
     (hcore : SentCorePreserved old row')
     (hdef : deferredRtoOrigin a tr = some origin)
     (hpos : origin.seq = UInt32.ofNat old.send.una.val)
-    (hclk_kept : row'.retrans.una_since = old.retrans.una_since)
+    (hclk_kept : row'.retrans.retry_since = old.retrans.retry_since)
     (hcnt_kept : row'.retrans.retransmissions = old.retrans.retransmissions)
     (holdest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat row'.send.una.val))
-    (hclk0 : ordinaryRtoStallSince a tr (UInt32.ofNat old.send.una.val) = some old.retrans.una_since.val)
+    (hclk0 : ordinaryRtoStallSince a tr (UInt32.ofNat old.send.una.val) = some old.retrans.retry_since.val)
     (hcnt0 : old.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat old.send.una.val)) U8.max) :
     ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val = min
       (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat row'.send.una.val)) U8.max :=
   first_deferred_retry_readback old row' a tr x m origin hdef hpos hcore.send_una_eq
@@ -2835,14 +2851,14 @@ theorem emit_row_ordinary_retry_armed {B E Message : Type}
     (old row' : conn.Conn B E)
     (a : Agreed) (tr : List (Entry Message)) (x : Tx) (m : SendMore)
     (hcore : SentCorePreserved old row')
-    (hclk_kept : row'.retrans.una_since = old.retrans.una_since)
+    (hclk_kept : row'.retrans.retry_since = old.retrans.retry_since)
     (hcnt_kept : row'.retrans.retransmissions = old.retrans.retransmissions)
     (holdest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat row'.send.una.val))
-    (hclk0 : ordinaryRtoStallSince a tr (UInt32.ofNat old.send.una.val) = some old.retrans.una_since.val)
+    (hclk0 : ordinaryRtoStallSince a tr (UInt32.ofNat old.send.una.val) = some old.retrans.retry_since.val)
     (hcnt0 : old.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat old.send.una.val)) U8.max) :
     ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val = min
       (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat row'.send.una.val)) U8.max :=
   armed_retry_readback_after_send old row' a tr x m hcore.send_una_eq

@@ -176,8 +176,8 @@ theorem ack_decodes : TcpProtoSpec.decode (TcpProtoSpec.Network.ipv4 (UScalar.bv
   rw [sl_val]; decide +kernel
 
 def defRetrans : conn.RetransLimits :=
-  { r2_syn_ms := 0#u64, una_since := 0#u64,
-    probe_since := 0#u64, retransmissions := 0#u8, first_handoff := .None,
+  { r2_syn_ms := 0#u64, una_since := 0#u64, retry_since := 0#u64,
+    probe_since := 0#u64, probe_at := 0#u64, retransmissions := 0#u8, first_handoff := .None,
     r1_advised := false, probe_seen := false, negative_advice_owed := false }
 def defKarn : conn.KarnRtt := { seq := 0#u64, sent_at := 0#u64, active := false }
 def defIcmpRep : conn.IcmpReport := { active := false, ipv6 := false, kind := 0#u8, code := 0#u8 }
@@ -276,6 +276,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
           recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+      min_rtt_sample := none
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
       opened := .Active
       isn := .Seated
@@ -283,6 +284,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       probe_answered := .No
       last_heard := 0#u64
       keep_alive_from := 0#u64
+      last_keep_alive := 0#u64
       outstanding_since := 0#u64
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
@@ -490,7 +492,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 14370899611187206722)
+  (pin := 15767977558304904204)
 
 /-! ## The segment out -/
 
@@ -525,6 +527,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
           recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+      min_rtt_sample := none
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
       opened := .Active
       isn := .Seated
@@ -532,6 +535,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       probe_answered := .No
       last_heard := 0#u64
       keep_alive_from := 0#u64
+      last_keep_alive := 0#u64
       outstanding_since := 0#u64
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
@@ -2153,7 +2157,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 13694967783315988952)
+  (pin := 16904998317762514630)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2577,7 +2581,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 3008542348788451061)
+  (pin := 3506870792997491043)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2590,7 +2594,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 4377848073837461995)
+  (pin := 3185257179725831352)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
@@ -2616,6 +2620,7 @@ end SackRecovery
 def r1r2AbortRetrans : conn.RetransLimits where
   r2_syn_ms := 180000#u64
   una_since := 0#u64
+  retry_since := 0#u64
   probe_since := 0#u64
   retransmissions := 3#u8
   first_handoff := .None
@@ -2682,7 +2687,7 @@ theorem retransmit_timeout_abort_wit :
         reports := { zwpRow.reports with close := .Aborted, pending := true } }
       6000#u64 rfl).2.1 ⟨rfl, rfl, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
-  (pin := 12234043954974941673)
+  (pin := 10324661472171928526)
 
 def karnRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with

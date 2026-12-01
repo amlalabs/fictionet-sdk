@@ -29,18 +29,24 @@ def conn.RetransLimits.Insts.CoreCmpPartialEqRetransLimits.eq
   then
     if self.una_since = other.una_since
     then
-      if self.probe_since = other.probe_since
+      if self.retry_since = other.retry_since
       then
-        if self.retransmissions = other.retransmissions
+        if self.probe_since = other.probe_since
         then
-          if self.r1_advised = other.r1_advised
+          if self.retransmissions = other.retransmissions
           then
-            if self.probe_seen = other.probe_seen
+            if self.r1_advised = other.r1_advised
             then
-              if self.negative_advice_owed = other.negative_advice_owed
+              if self.probe_seen = other.probe_seen
               then
-                conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff.eq
-                  self.first_handoff other.first_handoff
+                if self.probe_at = other.probe_at
+                then
+                  if self.negative_advice_owed = other.negative_advice_owed
+                  then
+                    conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff.eq
+                      self.first_handoff other.first_handoff
+                  else ok false
+                else ok false
               else ok false
             else ok false
           else ok false

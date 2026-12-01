@@ -56,7 +56,7 @@ theorem tick_premises {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := h.slot_wf
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
-  obtain ⟨e1, _, e3, e4⟩ := h.idle_deadlines_exact
+  obtain ⟨e1, _, e3, e4, -⟩ := h.idle_deadlines_exact
   exact ⟨fun _ => a2, by omega, (span_of_room a6), a26.1, h.rtt_min_floor.2, a17, a18, a19, a20,
     e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
 
