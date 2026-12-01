@@ -1046,6 +1046,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             probe_answered := self5a.incarnation.probe_answered,
             last_heard := self5a.incarnation.last_heard,
             keep_alive_from := self5a.incarnation.keep_alive_from,
+            last_keep_alive := self5a.incarnation.last_keep_alive,
             outstanding_since := self5a.incarnation.outstanding_since,
             keep_alive_at := self5a.incarnation.keep_alive_at,
             user_timeout_at := self5a.incarnation.user_timeout_at,
