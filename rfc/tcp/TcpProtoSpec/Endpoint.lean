@@ -2621,7 +2621,15 @@ STATE, fourth, the SYN bit): "Otherwise, enter SYN-RECEIVED, form a SYN,ACK
 segment <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> and send it." That <SYN,ACK> goes at
 ISS while our SYN at ISS is still outstanding, so it retransmits ISS at once, with
 no loss evidence and no timer. So the first <SYN,ACK> this side sends may also
-retransmit its ISS at once; any later <SYN,ACK> resending ISS needs the timer. -/
+retransmit its ISS at once; any later <SYN,ACK> resending ISS needs the timer.
+
+RFC 5681 §3.1: after a retransmission timeout the sender is in slow start
+from one segment and sends again what it had sent from SND.UNA on ("go-back-N",
+RFC 6582 §4: "after a retransmit timeout, the TCP data sender ... retransmits
+... the segments ... since the timeout"). So a position that was outstanding
+when a retransmission timer expired with data outstanding, and has not been
+sent since, may be sent again once, whenever the window lets it, even before
+its own last transmission plus RTO. -/
 def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
@@ -2644,7 +2652,12 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
                 occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false)) ∨
         (∃ j t n, pe.1[j]? = some (.wire (.pathMtuReduced t n)) ∧ inResponse pe.1 j pe.1.length = true ∧
           ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
-        (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false)
+        (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
+        (∃ k t, k < pe.1.length ∧ pe.1[k]? = some (.timerExpired t) ∧
+          earliestOutstanding a (proj (pe.1.take k)) ≠ none ∧
+          outstanding (sndState a (proj (pe.1.take k))) y = true ∧
+          ∀ j, k < j → j < pe.1.length → ∀ s m', pe.1[j]? = some (.sent s m') →
+            occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false)
     | _ => True
 
 /-- A log with no path-MTU reduction has no entry at any index that is one;
@@ -2652,6 +2665,15 @@ the RFC 1191 §6.4 branch of `RetransmitTimingOk` is then closed. -/
 theorem getElem?_ne_pathMtuReduced {tr : List (Entry Message)}
     (h : tr.all (fun e => match e with | .wire (.pathMtuReduced _ _) => false | _ => true) = true)
     (j t n : Nat) : tr[j]? ≠ some (.wire (.pathMtuReduced t n)) := by
+  intro hj
+  have hm := List.all_eq_true.1 h _ (List.mem_of_getElem? hj)
+  simp at hm
+
+/-- A log with no retransmission-timer expiry has no entry at any index that is one;
+the go-back-N branch of `RetransmitTimingOk` is then closed. -/
+theorem getElem?_ne_timerExpired {tr : List (Entry Message)}
+    (h : tr.all (fun e => match e with | .timerExpired _ => false | _ => true) = true)
+    (j t : Nat) : tr[j]? ≠ some (.timerExpired t) := by
   intro hj
   have hm := List.all_eq_true.1 h _ (List.mem_of_getElem? hj)
   simp at hm
@@ -3905,9 +3927,10 @@ include: ... Excessive retransmissions (see Section 3.8.3)" (MUST-47). RFC
 failure.
 
 Once R1 is reached for a segment (not answered zero-window probes), before each
-subsequent transmission negative advice has gone to IP, and (unless the
-application disabled reports) the application has been informed at least once
-during the current stall. -/
+subsequent transmission negative advice has gone to IP, and the application has
+been informed at least once during the current stall when an expiry of the stall
+reached R1 while reports were on (the application can disable reports,
+§3.9.1.8; a report owed when they are switched on goes at the next expiry). -/
 def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j x m z n y, i < j → tr[i]? = some (.sent x m) → tr[j]? = some (.sent z n) →
     streamSend a (proj (tr.take i)) x.seg = true → occupies x.seg y = true →
@@ -3917,7 +3940,9 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
     (∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
       streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false) →
     (∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.negativeAdvice t)) ∧
-    (reportsOn cfg (tr.take j) = true →
+    (∀ k₀ t₀, sameR1Stall a tr y k₀ j → tr[k₀]? = some (.timerExpired t₀) →
+      reached a (tr.take (k₀ + 1)) y t₀ (thresholds cfg a (tr.take (k₀ + 1)) y).1 = true →
+      reportsOn cfg (tr.take k₀) = true →
       ∃ k t, sameR1Stall a tr y k j ∧
         reached a (tr.take k) y t (thresholds cfg a (tr.take k) y).1 = true ∧
         tr[k]? = some (.report t .excessiveRetransmission))
@@ -3959,9 +3984,14 @@ theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry 
   refine ⟨?_, ?_⟩
   · obtain ⟨k, t, later, earlier, advised⟩ := advice
     exact ⟨k, t, later, earlier, by rwa [List.getElem?_append_left (Nat.lt_trans earlier retryBound)]⟩
-  · intro enabled
-    rw [retryPrefix] at enabled
-    obtain ⟨k, t, continuity, hit, reported⟩ := reports enabled
+  · intro k₀ t₀ stall₀ timer₀ hit₀ enabled
+    have earlier₀ : k₀ < j := stall₀.elim (·.1) (·.1)
+    have inside₀ := Nat.lt_trans earlier₀ retryBound
+    rw [List.take_append_of_le_length (Nat.le_of_lt inside₀)] at enabled
+    rw [List.take_append_of_le_length (Nat.succ_le_of_lt inside₀)] at hit₀
+    rw [List.getElem?_append_left inside₀] at timer₀
+    obtain ⟨k, t, continuity, hit, reported⟩ := reports k₀ t₀
+      (sameR1Stall_of_take_eq a (tr ++ [e]) tr y k₀ j retryPrefix stall₀) timer₀ hit₀ enabled
     have earlier : k < j := continuity.elim (·.1) (·.1)
     have inside := Nat.lt_trans earlier retryBound
     exact ⟨k, t, sameR1Stall_of_take_eq a tr (tr ++ [e]) y k j retryPrefix.symm continuity,
