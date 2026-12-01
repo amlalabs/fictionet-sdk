@@ -1848,7 +1848,15 @@ impl Checker<'_> {
                     qi.send.una, qi.send.next, qi.send.max, qi.agreed.sack, m.ep_new_ack
                 )
             };
+            if !matches!(qi.state, State::Closed | State::Listen) && qi.send.next != qi.send.max {
+                r.check(
+                    "p37 SND.NXT != SND.MAX -> recover + 1 = SND.MAX",
+                    qi.congestion.recover.wrapping_add(1) == qi.send.max,
+                    what,
+                );
+            }
             if fast {
+                r.check("p37 Fast -> 0 < ep_seg_budget", 0 < c.ep_seg_budget, what);
                 r.check("p35 Fast -> limited_credit = 0", c.limited_credit == 0, what);
                 r.check("p35 Fast -> SND.NXT = SND.MAX", qi.send.next == qi.send.max, what);
                 if qi.resend == crate::conn::Resend::Lost {
