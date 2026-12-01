@@ -4577,7 +4577,8 @@ theorem other_go_procOut_of_procRowOk
     env hst hsg_rst hm_false hpass hsg_syn hsg_ack hgo hrun hnc'
   have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
     (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
-    (by rw [s_agr]) (s_una ack hlift) rfl
+    (by rw [s_agr]) (s_una ack hlift)
+    (rfl : rttOf c sg.stamps ack tv = rttOf c sg.stamps ack tv)
   exact procOut_of_adv (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est
