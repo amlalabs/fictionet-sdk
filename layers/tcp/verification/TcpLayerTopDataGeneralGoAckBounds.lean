@@ -69,7 +69,8 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_una : c.send.iss.val ≤ c.send.una.val)
     (huna_nxt : c.send.una.val ≤ c.send.next.val) (hnxt_max : c.send.next.val ≤ c.send.max.val)
     (hmax_lim : c.send.max.val < seq.LIMIT.val)
-    (hspan : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826)
+    (hspan : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826 ∧
+      sendEnd c + 3 ≤ seq.LIMIT.val)
     (hwnd : c.send.window.val ≤ 1073741824) (hmw : c.send.max_window.val ≤ 1073725440)
     (hsh : c.agreed.send_shift.val ≤ 14)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
@@ -95,7 +96,7 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
       c'.send.una.val ≤ c'.send.next.val ∧
       c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧
-      c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
+      (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 ≤ seq.LIMIT.val) ∧
       c'.send.window.val ≤ 1073741824 ∧
       c'.send.max_window.val ≤ 1073725440 ∧
       c'.agreed.send_shift.val ≤ 14 ∧
@@ -120,7 +121,27 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
   · rw [hiss', huna']; split <;> omega
   · rw [huna', hnxt']; split <;> omega
   · rw [hnxt', hmax']; split <;> omega
-  · rw [hmax', huna', hfin']; split <;> omega
+  · refine ⟨by rw [hmax', huna', hfin']; have := hspan.1; split <;> omega, ?_⟩
+    -- An ACK only moves SND.UNA up: the end of the send space stays where it was.
+    have hse := hspan.2
+    unfold sendEnd at hse ⊢
+    rw [hfin', e1, huna', hlen']
+    simp only [textStart, finAt] at hse hsmb hfinpos ⊢
+    cases hf : c.send.fin with
+    | None =>
+      rw [hf] at hse hsmb
+      by_cases h1 : c.send.una.val < A <;>
+        simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hse hsmb ⊢ <;> omega
+    | Queued =>
+      rw [hf] at hse hsmb
+      by_cases h1 : c.send.una.val < A <;>
+        simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hse hsmb ⊢ <;> omega
+    | Sent at' =>
+      rw [hf] at hse hsmb
+      obtain ⟨hp1, hp2⟩ := hfinpos at' hf
+      by_cases h1 : c.send.una.val < A <;> by_cases h2 : c.send.una.val ≤ at'.val <;>
+        by_cases h3 : A ≤ at'.val <;>
+        simp only [h1, h2, h3, ↓reduceIte] at hse hsmb ⊢ <;> omega
   · rcases hwnd' with h | h
     · rw [h]; exact hwnd
     · rw [h]; omega

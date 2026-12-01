@@ -83,7 +83,7 @@ abbrev SlotSenderGeometry {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       config.send_bytes.val ≤ ((bufLaw laws).view c'.send_buffer.storage).length ∧
       seq.CYCLE.val ≤ c'.send.iss.val ∧ c'.send.iss.val ≤ c'.send.una.val ∧
       c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
-      c'.send.max.val < seq.LIMIT.val ∧ c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
+      c'.send.max.val < seq.LIMIT.val ∧ (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 ≤ seq.LIMIT.val) ∧
       (RttProofs.config c'.rtt_config).Valid ∧ (RttProofs.tcp c'.rtt).Bounded ∧
       (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
         (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
@@ -697,7 +697,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         c'.send.una.val ≤ c'.send.next.val ∧
         c'.send.next.val ≤ c'.send.max.val ∧
         c'.send.max.val < seq.LIMIT.val ∧
-        c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
+        (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 ≤ seq.LIMIT.val) ∧
         c'.send.window.val ≤ 1073741824 ∧
         c'.send.max_window.val ≤ 1073725440 ∧
         c'.agreed.send_shift.val ≤ 14 ∧

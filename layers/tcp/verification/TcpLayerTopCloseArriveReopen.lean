@@ -1955,7 +1955,9 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
       have := hrf.edge_diff; omega
     refine ⟨by rw [hrf.send_iss], by rw [hrf.send_iss, hrf.send_una], by rw [hrf.send_una, hrf.send_next],
       by rw [hrf.send_next, hrf.send_max], by rw [hrf.send_max, hcyc, hlim]; omega,
-      by rw [hrf.send_max, hrf.send_una, hrf.send_fin]; simp only [finRoom]; omega, by rw [hrf.send_window]; omega,
+      ⟨by rw [hrf.send_max, hrf.send_una, hrf.send_fin]; simp only [finRoom]; omega,
+        by unfold sendEnd textStart; rw [hrf.send_iss, hrf.send_una, hrf.send_buffer, hrf.send_fin]
+           simp [seq.CYCLE, seq.LIMIT]⟩, by rw [hrf.send_window]; omega,
       by rw [hrf.send_max_window]; omega,
       hsndsh_le, hrf.agreed_recv_shift_le,
       by rw [hrf.recv_irs]; omega, by rw [hrf.recv_irs, hrf.recv_next]; omega, hrf.edge_ge,
@@ -2994,7 +2996,14 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto]; exact oldFinSaved,
           rfl, by rw [sendKept]; exact hiss_lo,
           by rwa [sendKept, ← unaMax],
-          by rwa [sendKept],
+          by
+            rw [sendKept]
+            have scope := (Bool.and_eq_true_iff.mp hcan).1
+            simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
+              decide_eq_true_eq] at scope
+            have hguard := scope.1.2
+            have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+            omega,
           by rwa [sendKept],
           by rwa [sendKept],
           by rw [hdl_proto, sendKept]; exact oldSnd.1,

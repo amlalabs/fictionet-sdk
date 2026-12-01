@@ -419,7 +419,7 @@ theorem step_status_or_setting_conn_plus
             hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (hpres.state ▸ hft)
           have ht := hstep.idle_times_le hft
           refine ⟨by rw [hpres.send]; exact a1, by rw [hpres.send]; exact a2, by rw [hpres.send]; exact a3,
-            by rw [hpres.send]; exact a4, by rw [hpres.send]; exact a5, by rw [hpres.send]; exact a6,
+            by rw [hpres.send]; exact a4, by rw [hpres.send]; exact a5, by rw [hpres.send, sendEnd_congr hpres.send hpres.send_buffer]; exact a6,
             by rw [hpres.send]; exact a7, by rw [hpres.send]; exact a8, by rw [hpres.agreed]; exact a9,
             by rw [hpres.agreed]; exact a10, by rw [hpres.recv]; exact a11, by rw [hpres.recv]; exact a12,
             by rw [hpres.recv]; exact a13, by rw [hpres.recv]; exact a14, by rw [hpres.recv, hpres.agreed]; exact a15,

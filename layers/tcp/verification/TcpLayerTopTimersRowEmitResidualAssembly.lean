@@ -542,7 +542,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hev := hcur.end_val
     have hsq : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
     have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
-      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span
+      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span.1
     have hwnd : row.incarnation.send.window.val ≤ 1073741824 := f_wnd
     have hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := f_iss_una
     have hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := f_una_nxt
@@ -586,7 +586,62 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         have h2 := hfin_lt_max at0 hf
         change at0.val < row.incarnation.send.max.val at h2
         omega
-    refine ⟨hmin.send_ceiling hgt, ?_⟩
+    -- No position the segment takes reaches `LIMIT`: it ends by the end of the send sequence
+    -- space (`sendEnd`), the queue's end plus the FIN's octet, which `slot_wf` keeps below it.
+    have hLim : end1.val < seq.LIMIT.val := by
+      have hse : sendEnd row + 3 ≤ seq.LIMIT.val := f_max_span.2
+      suffices h : end1.val ≤ sendEnd row by omega
+      have hterm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+          (match row.incarnation.send.fin with
+            | .Sent at' => if row.incarnation.send.una.val ≤ at'.val then 1 else 0
+            | _ => 1) = 1 := by
+        intro hF
+        have hbit0 := hfinbit hF
+        obtain ⟨_, _, huna_le, _, _⟩ := hfinOk hbit0
+        cases hf : row.incarnation.send.fin with
+        | None => rfl
+        | Queued => rfl
+        | Sent at0 =>
+          dsimp only
+          rcases hff.fin_sent_at_ge hbit0 at0 hf with h | h
+          · rw [if_pos (by omega)]
+          · rw [if_pos (by omega)]
+      have hmb := hRows.send_max_le_buf at_ row hslot hft
+      unfold sendEnd textStart at hmb ⊢
+      dsimp only [conn.Conn.send] at hmb ⊢
+      by_cases hS : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true
+      · obtain ⟨hseq_iss, htext0, hnofin⟩ := hff.syn_at_iss (hsynbit hS)
+        have hsqv : s'.built.plan.seq.val = row.incarnation.send.iss.val := by rw [hseq_iss]
+        have htv : s'.built.plan.text.val = 0 := by rw [htext0]; rfl
+        have hF : ¬ (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true :=
+          fun h => by rw [hfinbit h] at hnofin; cases hnofin
+        simp only [hS, hF, ite_true, ite_false, Bool.false_eq_true] at hev
+        omega
+      have hS' : ¬ (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := hS
+      simp only [hS', ite_false, Bool.false_eq_true] at hev
+      by_cases hF : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+      · have ht1 := hterm hF
+        rw [if_pos hF] at hev
+        rcases Nat.eq_zero_or_pos s'.built.plan.text.val with ht0 | htpos
+        · -- A FIN alone past SND.MAX goes at SND.MAX, with nothing sent past the queue.
+          have heq : s'.built.plan.seq.val + s'.built.plan.text.val = row.incarnation.send.max.val := by
+            omega
+          have hr := hfin_end hF heq
+          cases hf : row.incarnation.send.fin with
+          | Sent at0 => rw [hf] at hr; simp [finRoom] at hr
+          | None => rw [hf] at hmb ht1; dsimp only at hmb ht1 ⊢; omega
+          | Queued => rw [hf] at hmb ht1; dsimp only at hmb ht1 ⊢; omega
+        · have hsp2 := (hspan htpos).2.1
+          omega
+      · rw [if_neg hF] at hev
+        have hterm0 : 0 ≤ (match row.incarnation.send.fin with
+            | .Sent at' => if row.incarnation.send.una.val ≤ at'.val then 1 else 0
+            | _ => 1) := Nat.zero_le _
+        rcases Nat.eq_zero_or_pos s'.built.plan.text.val with ht0 | htpos
+        · omega
+        · have hsp2 := (hspan htpos).2.1
+          omega
+    refine ⟨hLim, ?_⟩
     change end1.val - row.incarnation.send.una.val + finRoom row'.incarnation.send.fin ≤ 1073741826
     rw [hroom']
     by_cases hS : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true
@@ -651,10 +706,10 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     · omega
   have hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826 := by
     by_cases hgt : row.send.max.val < end1.val
-    · exact span_of_room (hceil hgt).2
+    · have := (hceil hgt).2; omega
     · change ¬ row.incarnation.send.max.val < end1.val at hgt
       have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
-        finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span
+        finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span.1
       omega
   -- With the FIN bit planned the whole queue lies below the segment's end
   -- (`FinOk`), and the end is within `hend_span` of SND.UNA.
@@ -672,7 +727,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have hat := (f_fin_slot at' hs).1 hle
     have hlt := hfin_lt_max at' hs
     have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
-      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span
+      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span.1
     unfold textStart at hat
     change at'.val = max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1) +
       row.send_buffer.len.val at hat

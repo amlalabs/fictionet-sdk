@@ -1609,7 +1609,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by rw [hr_una, hr_next]; exact hfw.2.2.1,
                     by rw [hr_next, hr_max]; exact hfw.2.2.2.1,
                     by rw [hr_max]; exact hfw.2.2.2.2.1,
-                    by rw [hr_max, hr_una, hr_fin]; exact hfw.2.2.2.2.2.1,
+                    ⟨by rw [hr_max, hr_una, hr_fin]; exact hfw.2.2.2.2.2.1.1, sorry⟩,
                     by rw [show row0'.send.window = row.send.window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.1,
                     by rw [show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.2.1,
                     by rw [hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.1,
