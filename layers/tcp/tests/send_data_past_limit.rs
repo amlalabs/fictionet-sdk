@@ -207,7 +207,10 @@ fn every_entry_refuses_within_a_cycle_of_limit() {
         let una = a.rows[0].incarnation.send.una;
         shift(&mut a, LIMIT - CAP - 5 - una);
         assert!(a.rows[0].incarnation.send.una + CAP + 4 < LIMIT);
-        assert!(!send_via(&mut a, entry), "{entry:?} takes text within a CYCLE of LIMIT");
+        assert!(
+            !send_via(&mut a, entry),
+            "{entry:?} takes text within a CYCLE of LIMIT"
+        );
     }
 }
 
@@ -242,6 +245,9 @@ fn every_entry_refuses_before_the_seat_near_limit() {
         s.next += by;
         s.max += by;
         s.wl2 += by;
-        assert!(!send_via(&mut a, entry), "{entry:?} takes text before the seat near LIMIT");
+        assert!(
+            !send_via(&mut a, entry),
+            "{entry:?} takes text before the seat near LIMIT"
+        );
     }
 }
