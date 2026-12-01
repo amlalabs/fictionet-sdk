@@ -150,6 +150,40 @@ theorem backoff_idle_tail_ineligible (backed : conn.Conn B E) (now : U64)
     rw [hself] at arm
     rw [tail, arm]
 
+/-- A keep-alive owed only when its deadline with nothing owed is reached by `t`, a clock no later
+than the row's: `KaOwedDue`. -/
+theorem kaOwedDue_of_owed_due {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
+    (ht : t ≤ row.now.val)
+    (h : row.keep_alive_owed = conn.KeepAlive.No ∨
+      (row.keep_alive_owed = conn.KeepAlive.Owed ∧
+        keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+          conn.Conn Bf Rn) ≤ t ∧
+        keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+          conn.Conn Bf Rn) < seq.FAR.val)) :
+    KaOwedDue row := by
+  rcases h with h | ⟨-, hle, hlt⟩
+  · exact KaOwedDue.of_no h
+  · intro _ _
+    have k := KaOwedDue.at_deadline hle hlt
+    change row.keep_alive_from.val + row.keep_alive_ms.val ≤ t ∧
+      row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+      (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ t) at k
+    obtain ⟨k1, k2, k3⟩ := k
+    exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+
+/-- A keep-alive owed only when its deadline with nothing owed is finite: keep-alives are on. -/
+theorem owed_due_keep_alive_on {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
+    (h : row.keep_alive_owed = conn.KeepAlive.No ∨
+      (row.keep_alive_owed = conn.KeepAlive.Owed ∧
+        keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+          conn.Conn Bf Rn) ≤ t ∧
+        keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+          conn.Conn Bf Rn) < seq.FAR.val))
+    (hfar : row.keep_alive_ms = seq.FAR) : row.keep_alive_owed = conn.KeepAlive.No := by
+  rcases h with h | ⟨-, -, hlt⟩
+  · exact h
+  · exact absurd hfar (keepAliveDeadline_lt_far hlt).2.2
+
 end TcpLayerTopTimersBackoffIdle
 
 #print axioms TcpLayerTopTimersBackoffIdle.backoff_idle_tail
