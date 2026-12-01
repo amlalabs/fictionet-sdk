@@ -435,6 +435,14 @@ theorem crossing_ack_allowance_sync (hunack : row'.recv.unacknowledged = 0#u8) :
   · rw [hunack]; exact Nat.zero_le _
   · split <;> omega
 
+/-- `ack_owed_read` after the crossing `<SYN>`: it leaves ACK credit. -/
+theorem crossing_ack_owed_read :
+    Fld.ack_owed_read.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, ackAllowance_snoc_rx]
+  intro _ _ _ h0
+  exfalso
+  split at h0 <;> simp at h0
+
 /-- `recv_buf_bytes` after the crossing `<SYN>`: nothing received, nothing
 buffered, RCV.NXT = IRS + 1. -/
 theorem crossing_recv_buf_bytes (hrcvd : rcvdData a' (inc.proto ++ [.received x]) = 0)
@@ -926,7 +934,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -958,6 +966,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_ecn_setup_syn_ack hnp hinit hact hecn
   · exact hAlive
   · exact crossing_ack_allowance_sync hunack
+  · exact crossing_ack_owed_read
   · exact crossing_ack_timer_unacked hackt
   · exact hRetrans
   · exact crossing_rto_sync hm hst hnp hnest hrtt

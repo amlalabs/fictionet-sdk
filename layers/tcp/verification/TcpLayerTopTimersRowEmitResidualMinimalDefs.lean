@@ -543,15 +543,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
       r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ s'.clock.val) ∧
     ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
       (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤ (s'.clock.val : Rat)
-  hwu : bareAck inc.agreed inc.proto seg = true →
-    windowUpdate inc.agreed inc.proto seg = true →
-    (ackAllowance inc.agreed inc.proto).1 = 0 →
-    ∀ j t n, j < (entries inc.log).length → (entries inc.log)[j]? = some (.sent t n) →
-      t.seg.header.flags.ack = true → t.seg.header.flags.syn = false →
-      t.seg.header.flags.rst = false →
-      (∀ k, j < k → k < (entries inc.log).length → ∀ y o, (entries inc.log)[k]? = some (.sent y o) →
-        !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
-      (receivedStream ((entries inc.log).take j)).length < (receivedStream (entries inc.log)).length
   hstream_obl :
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,

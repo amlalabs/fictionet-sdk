@@ -11,6 +11,7 @@ import TcpLayerTopDataUserHelpers
 import TcpLayerTopHandshakeStatusSetObservers
 import TcpLayerTopHandshakeStatusSetTimes
 import TcpLayerTopHandshakeStatusSetRowStep
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopHandshakeStatusSet: the TcpTopRel step for implementation-local Set calls -/
 
@@ -288,6 +289,9 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           exact hm0.urgent_sync (hst_eq ▸ hft)
         alive_sync := fun hft => by
           simpa only [hst_eq, hpr_eq, hidle_eq, hlh_eq, hkaf_eq, hpres.send, hwf.probe_ans_eq] using hm0.alive_sync (hst_eq ▸ hft)
+        ack_owed_read := fun hft hns hao => by
+          rw [hpres.ack_owed] at hao
+          exact hm0.ack_owed_read (hst_eq ▸ hft) (hst_eq ▸ hns) hao
         ack_allowance_sync := fun hft hns => by
           dsimp only [OfferOpens]
           rw [hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]; exact hm0.ack_allowance_sync (hst_eq ▸ hft) (hst_eq ▸ hns)

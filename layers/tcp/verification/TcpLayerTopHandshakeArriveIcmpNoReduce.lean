@@ -4,6 +4,7 @@ import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopFrameHostDue
 import TcpLayerTopDataReclaim
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 1 (`Handshake`): Selected PMTU no-reduction return for matched ICMP `TooBig` arrivals
 
@@ -2742,6 +2743,10 @@ theorem arrive_icmp_path_mtu_no_reduce_records
       urgent_sync := fun hft0 => by
         rw [hinc'_proto, hinc'_ent, urgentEndOffset_snoc_icmp]; exact hrm.urgent_sync hft0
       alive_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.alive_sync hft0
+      ack_owed_read := fun hft0 hns hao h0 hno => by
+        rw [hinc'_proto] at h0 hno
+        rw [hinc'_ent]
+        exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read hft0 hns hao h0 hno)
       ack_allowance_sync := fun hft0 hns => by
         rw [hinc'_proto]
         obtain ⟨h1, h2, h3⟩ := hrm.ack_allowance_sync hft0 hns

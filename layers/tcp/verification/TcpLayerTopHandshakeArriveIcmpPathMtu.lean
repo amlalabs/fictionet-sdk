@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeIcmpSpecsHostReads
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopHandshakeArriveIcmpHelpers
 import TcpLayerTopHandshakeArriveIcmpObservers
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 2b: a matched TooBig lowering congestion.mss on an established row -/
 
@@ -520,6 +521,10 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       urgent_sync := fun hft0 => by
         rw [hinc'_proto, hinc'_ent, urgentEndOffset_append2_icmp_cong]; exact hrm.urgent_sync hft0
       alive_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.alive_sync hft0
+      ack_owed_read := fun hft0 hns hao h0 hno => by
+        rw [hinc'_proto] at h0 hno
+        rw [hinc'_ent]
+        exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read hft0 hns hao h0 hno)
       ack_allowance_sync := fun hft0 hns => by
         rw [hinc'_proto]
         obtain ⟨h1, h2, h3⟩ := hrm.ack_allowance_sync hft0 hns

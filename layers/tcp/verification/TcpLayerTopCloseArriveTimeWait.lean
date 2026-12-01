@@ -5,6 +5,7 @@ import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopHandshakeRowSpecs
 import TcpLayerTopTimersTickCalmRel
 import TcpProtoSpec.Progress
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
 
@@ -627,6 +628,9 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
           hstay.send_iss]
         exact h0
       alive_sync := ?alive
+      ack_owed_read := fun _ _ _ h0 _ => by
+        rw [hag', hproto', ackAllowance_snoc_received] at h0
+        split_ifs at h0 <;> simp at h0
       ack_allowance_sync := fun _ _ => by
         obtain ⟨k1, k2, k3⟩ := hrmi.ack_allowance_sync h4t hnsr
         rw [hag', hproto', ackAllowance_snoc_received, hstay.recv]

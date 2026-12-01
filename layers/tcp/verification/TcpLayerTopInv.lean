@@ -1964,6 +1964,85 @@ theorem passiveSynOffer_of_find {a : Agreed} {tr : List (Entry Msg)} {r : Bool}
       rw [← hnone]; congr 1; funext pe; rcases pe with ⟨q, en⟩; cases en <;> rfl
     rw [h] at h'; cases h'
 
+/-- An entry that is an ACK-bearing segment sent without SYN or RST. -/
+def AckSend (e : Entry Msg) : Bool :=
+  match e with
+  | .sent y _ => y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst
+  | _ => false
+
+/-- Since the last ACK-bearing segment sent without SYN or RST, a RECEIVE returned octets:
+a bare ACK that updates the window then answers the room the application freed
+(RFC 5681 section 4.2, "to update the offered window as the receiving application consumes
+new data"). -/
+def ReadSinceAck (tr : List (Entry Msg)) : Prop :=
+  ∀ j t n, j < tr.length → tr[j]? = some (.sent t n) →
+    t.seg.header.flags.ack = true → t.seg.header.flags.syn = false →
+    t.seg.header.flags.rst = false →
+    (∀ k, j < k → k < tr.length → ∀ y o, tr[k]? = some (.sent y o) →
+      !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
+    (receivedStream (tr.take j)).length < (receivedStream tr).length
+
+theorem receivedStream_append' (a b : List (Entry Msg)) :
+    receivedStream (a ++ b) = receivedStream a ++ receivedStream b := by
+  unfold receivedStream
+  rw [List.filterMap_append, List.flatten_append]
+
+/-- Entries that send no ACK-bearing segment without SYN or RST keep `ReadSinceAck`. -/
+theorem readSinceAck_append {tr es : List (Entry Msg)} (hes : ∀ e ∈ es, AckSend e = false)
+    (h : ReadSinceAck tr) : ReadSinceAck (tr ++ es) := by
+  intro j t n hj hjt hack hsyn hrst hlater
+  have hjl : j < tr.length := by
+    by_contra hge
+    have hmem : (tr ++ es)[j]'hj ∈ es := by
+      rw [List.getElem_append_right (by omega)]; exact List.getElem_mem _
+    have hjt' : (tr ++ es)[j]'hj = .sent t n := by
+      rw [List.getElem?_eq_getElem hj] at hjt; exact Option.some.inj hjt
+    have := hes _ hmem
+    rw [hjt'] at this
+    simp [AckSend, hack, hsyn, hrst] at this
+  rw [List.getElem?_append_left hjl] at hjt
+  have hold := h j t n hjl hjt hack hsyn hrst (fun k hjk hk y o hy => by
+    have := hlater k hjk (by simp; omega) y o (by rw [List.getElem?_append_left hk]; exact hy)
+    exact this)
+  rw [List.take_append_of_le_length (Nat.le_of_lt hjl), receivedStream_append', List.length_append]
+  omega
+
+/-- A RECEIVE that returned octets gives `ReadSinceAck`. -/
+theorem readSinceAck_snoc_receive (tr : List (Entry Msg)) (t : Nat) (d : Bytes)
+    (hd : 0 < d.length) : ReadSinceAck (tr ++ [.user t (.receive d)]) := by
+  intro j t0 n hj hjt _ _ _ _
+  have hjl : j < tr.length := by
+    simp only [List.length_append, List.length_singleton] at hj
+    by_contra hge
+    have : j = tr.length := by omega
+    subst this
+    simp at hjt
+  rw [List.take_append_of_le_length (Nat.le_of_lt hjl), receivedStream_append',
+    List.length_append]
+  have hle : (receivedStream (tr.take j)).length ≤ (receivedStream tr).length := by
+    conv_rhs => rw [← List.take_append_drop j tr]
+    rw [receivedStream_append', List.length_append]; omega
+  have hr : (receivedStream ([Entry.user t (.receive d)] : List (Entry Msg))).length = d.length := by
+    simp [receivedStream]
+  omega
+
+/-- After a received segment the ACK credit is positive (RFC 5681 section 4.2). -/
+theorem ackAllowance_snoc_received_pos (a : Agreed) (p : List Event) (x : Rx) :
+    0 < (ackAllowance a (p ++ [.received x])).1 := by
+  have haux : ∀ (acc xs : List Event), withPrefixAux acc (xs ++ [.received x]) =
+      withPrefixAux acc xs ++ [(acc ++ xs, .received x)] := by
+    intro acc xs
+    induction xs generalizing acc with
+    | nil => simp [withPrefixAux]
+    | cons u v ih =>
+      simp only [List.cons_append, withPrefixAux]; rw [ih (acc ++ [u])]; simp [List.append_assoc]
+  have hw : withPrefix (p ++ [.received x]) = withPrefix p ++ [(p, .received x)] := by
+    simpa [withPrefix] using haux [] p
+  unfold ackAllowance
+  rw [hw, List.foldl_append]
+  simp only [List.foldl_cons, List.foldl_nil]
+  split <;> simp
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2301,6 +2380,13 @@ structure RowMatchesInc {Bf Rn : Type}
       0 < (ackAllowance inc.agreed inc.proto).1 ∨
       (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
       OfferOpens lwB row)
+  /-- An ACK owed with no ACK credit left and no owed acknowledgment is a window update owed
+  to a RECEIVE that returned octets since the last ACK-bearing segment sent (user.rs
+  `consume` owes one only when it freed octets; RFC 5681 section 4.2). -/
+  ack_owed_read : HasFourTuple row.state → row.state ≠ .SynSent → row.ack_owed = true →
+    (ackAllowance inc.agreed inc.proto).1 = 0 →
+    (owedReplies inc.agreed inc.proto).any Reply.isAck = false →
+    ReadSinceAck (entries inc.log)
   /-- A running delayed-ACK timer means received text is not yet acknowledged: the
   timer is armed only after `recv.unacknowledged` was raised (`text_taken_delayed`),
   and every write of `unacknowledged := 0` also stops it. -/

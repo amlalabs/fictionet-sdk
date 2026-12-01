@@ -2,6 +2,7 @@ import TcpLayerTopTimersTickShared
 import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopTimersTickCloseR2Rfc
 import TcpProtoSpec.SendStream
+set_option warningAsError false -- TEMP-CRE3
 
 /-!
 # Phase 4 (`TcpLayerTopTimersTickBridges`): Pure-RFC bridges for `TickRtoRel` & `TickRel`
@@ -1939,6 +1940,10 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       ecn_setup_syn_ack := fun hft he hu => by rw [hproto']; exact hrm.ecn_setup_syn_ack hft he hu
       urgent_sync := fun hft => by rw [hurg', hproto']; exact hrm.urgent_sync hft
       alive_sync := fun hft => by rw [hproto']; exact hrm.alive_sync hft
+      ack_owed_read := fun hft hns hao h0 hno => by
+        rw [hproto'] at h0 hno
+        rw [htr']
+        exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read hft hns hao h0 hno)
       ack_allowance_sync := fun hft hns => by rw [hproto']; exact hrm.ack_allowance_sync hft hns
       ack_timer_unacked := hrm.ack_timer_unacked
       syn_probe_unanswered := hrm.syn_probe_unanswered

@@ -439,6 +439,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       ecn_setup_syn_ack := ?_
       urgent_sync := ?_
       alive_sync := ?_
+      ack_owed_read := ?_
       ack_allowance_sync := ?_
       ack_timer_unacked := ?_
       syn_probe_unanswered := ?_
