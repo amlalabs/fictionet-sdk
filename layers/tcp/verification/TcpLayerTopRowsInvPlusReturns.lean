@@ -641,7 +641,10 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
           have hu := congrArg UScalar.val hunaMax
           cases he : newRenoRecoveryEnd prev.agreed (entries prev.log.dropLast) with
           | none => have := hnone he; omega
-          | some e => have := (hsome e he).2.2; omega
+          | some e =>
+            rcases (hsome e he).2.2 with h3 | ⟨_, _, h3⟩
+            · omega
+            · exact h3 hf
         TcpLayerTopRowRecovery.FastGate.of_not_fast
           (fun _ hne => by
             rw [hcong1, hsend1]

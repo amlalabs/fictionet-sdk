@@ -258,8 +258,10 @@ theorem loss_of_open {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc
   obtain ⟨hold, _⟩ := h.newreno_sync hf hsyn
   obtain ⟨hE, h1, h2⟩ := hold _ (newRenoRecoveryEnd_received_sub _ _ x m mid _ hend)
   rw [recover]
-  by_contra hne
-  exact ofNat_ne_of_lt (Nat.lt_of_le_of_ne h2 hne) (by omega) hE.symm
+  rcases h2 with h2 | ⟨_, _, _⟩
+  · by_contra hne
+    exact ofNat_ne_of_lt (Nat.lt_of_le_of_ne h2 hne) (by omega) hE.symm
+  · exact absurd hE (ofNat_ne_of_lt (by omega) (by omega))
 
 /-- **An ACK of new data outside a recovery entry** (partial or full ACK).
 `row` and `inc` are the row and its incarnation before the arrival, `row'` and `inc'`
@@ -295,7 +297,9 @@ theorem adv_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
     (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
@@ -320,7 +324,7 @@ theorem adv_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- NewReno's recovery end
     refine newreno_sync_received h four' hu hu' hnxt hnxt' mono una_le flight iss smax
-      (Or.inl recover) ?_ loss agreed log react
+      (Or.inl recover) ?_ loss (fun hidle _ => absurd hidle (by omega)) agreed log react
     intro _ _ hdup _
     rw [acksNew_false_of_duplicate hdup] at hack
     cases hack
@@ -390,6 +394,7 @@ theorem dup_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
     (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
     (iss : row'.send.iss = row.send.iss) (smax : row'.send.max = row.send.max)
     (recover : row'.congestion.recover = row.congestion.recover)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
     (zw : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
@@ -414,7 +419,9 @@ theorem dup_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
     (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
@@ -438,7 +445,7 @@ theorem dup_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
   refine ⟨?_, limited_sync_received h four' est limited agreed log react, ?_, ?_⟩
   · -- NewReno's recovery end: kept, no entry
     refine newreno_sync_received h four' hu hu' hnxt hnxt' mono una_le' flight iss smax
-      (Or.inl recover) ?_ loss agreed log react
+      (Or.inl recover) ?_ loss (fun _ hf => Or.inl (recovery ▸ hf)) agreed log react
     intro hn hep hdup hd2
     simp [entersFastRecovery, hn, hep, hdup, hd2] at noEnter
   · -- the RTO origin is kept (or restarts under a zero window)
@@ -508,7 +515,9 @@ theorem enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc 
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
     (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
@@ -556,7 +565,8 @@ theorem enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc 
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- NewReno's recovery end moved to SND.MAX with `recover`
     exact newreno_sync_received h four' hu hu' hnxt hnxt' mono una_le' flight iss smax
-      (Or.inr ⟨recover, hend⟩) (fun _ _ _ _ => recover) (fun _ _ => recover) agreed log react
+      (Or.inr ⟨recover, hend⟩) (fun _ _ _ _ => recover) (fun _ _ => recover) (fun _ _ => Or.inr recover)
+      agreed log react
   · -- Limited Transmit: the third duplicate or the open episode
     intro _ _ hep hdup
     exfalso
@@ -639,7 +649,9 @@ theorem adv_enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
     (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
@@ -671,7 +683,8 @@ theorem adv_enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- NewReno's recovery end moved to SND.MAX with `recover`
     exact newreno_sync_received h four' hu hu' hnxt hnxt' mono una_le flight iss smax
-      (Or.inr ⟨recover, hend⟩) (fun _ _ _ _ => recover) (fun _ _ => recover) agreed log react
+      (Or.inr ⟨recover, hend⟩) (fun _ _ _ _ => recover) (fun _ _ => recover) (fun _ _ => Or.inr recover)
+      agreed log react
   · -- Limited Transmit: the loss detection leaves the episode open
     intro _ _ hep _
     exfalso
