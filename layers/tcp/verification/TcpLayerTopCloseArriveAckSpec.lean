@@ -596,11 +596,11 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
   have hloop_total (limit : Usize) (hlimit : limit.val ≤ 4) :
       ∀ k (j : Usize) (runs : assemble.Runs E) (covered learned : Bool),
         limit.val - j.val = k → j.val ≤ limit.val →
-        TcpLayerSackInv.RunsInv lwE runs sending.una.val sending.max.val →
+        TcpLayerSackInv.RunsInv lwE runs (sending.una.val + 1) sending.max.val →
         ∃ runs' covered' learned',
           arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect limit
               last covered j learned = ok (sending, runs', covered', learned') ∧
-          TcpLayerSackInv.RunsInv lwE runs' sending.una.val sending.max.val ∧
+          TcpLayerSackInv.RunsInv lwE runs' (sending.una.val + 1) sending.max.val ∧
           (lwE.view runs'.rows).length = (lwE.view runs.rows).length := by
     intro k
     induction k with
@@ -629,7 +629,7 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
       by_cases valid : ((left > sending.una) && (left < right)) && (right <= sending.max)
       · have bounds := valid
         simp only [Bool.and_eq_true, decide_eq_true_eq] at bounds
-        have hlo : sending.una.val ≤ left.val := Nat.le_of_lt bounds.1.1
+        have hlo : sending.una.val + 1 ≤ left.val := bounds.1.1
         have hhi : right.val ≤ sending.max.val := bounds.2
         obtain ⟨added, next, hadd, hnextinv, hcap⟩ :=
           runs_add_total eR eM lwE runs left right _ _ hruns hlo hhi

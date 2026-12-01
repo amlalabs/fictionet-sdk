@@ -64,7 +64,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     {ack pos : U64} {st : arrive.Step}
     (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
     (hst : c.state = .FinWait1 ∨ c.state = .Closing) (hui : c.send.una = c.send.iss)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hring : RingWf lwB c.send_buffer) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmax_lt : c.send.max.val < seq.LIMIT.val)
     (hsh : c.agreed.send_shift.val ≤ 14)

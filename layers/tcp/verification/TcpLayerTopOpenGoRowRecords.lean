@@ -2189,7 +2189,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
     ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft⟩
   -- the ingest: the scoreboard `sk1` against the old history and the added blocks
-  have stage1 : TcpLayerSackInv.RunsInv (runsLaw laws) sk1 c.send.una.val c.send.max.val ∧
+  have stage1 : TcpLayerSackInv.RunsInv (runsLaw laws) sk1 (c.send.una.val + 1) c.send.max.val ∧
       TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val sk1.dropped.val
         (TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len)
         (sackedBlocksSinceRto inc.agreed (entries inc.log) ++ added) ∧
@@ -2219,7 +2219,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       exact ⟨henv.sacked, hok, fun p hp => Or.inl hp⟩
     · have on : c.agreed.sack = conn.Sack.On := by
         cases hs : c.agreed.sack <;> first | rfl | (rw [hs] at rd; simp at rd)
-      have hinvRow : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked row.send.una.val
+      have hinvRow : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked (row.send.una.val + 1)
           row.send.max.val := by
         rw [rowSacked, rowUna, rowMax]; exact henv.sacked
       have hokRow : TcpLayerTopRowSackNative.HistOk row.send.una.val row.send.max.val
@@ -2270,7 +2270,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     · have u2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
       rw [nadvEq adv, u2]
       exact ⟨Nat.le_refl _, fun p hp => hp, fun q hq => Or.inl hq, fun q hq _ => hq,
-        fun q hq => (hinv1.within q hq).1⟩
+        fun q hq => Nat.le_of_succ_le (hinv1.within q hq).1⟩
   obtain ⟨hD2, hsub2, hfate2, hkeep2, hwithin2⟩ := stage2
   -- the history after the step: the old history and the added blocks ending past `U'`
   have hmem : ∀ blk, blk ∈ sackedBlocksSinceRto inc'.agreed (entries inc'.log) ↔

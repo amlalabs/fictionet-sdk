@@ -35,7 +35,7 @@ theorem accept_ack_stage_core
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (_huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
@@ -146,7 +146,7 @@ theorem accept_ack_stage_core
       (RttProofs.tcp r.rtt).Bounded ∧ r.rtt_config = c.rtt_config ∧
       RingWf lwB r.send_buffer ∧
       (lwB.view r.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
-      TcpLayerSackInv.RunsInv lwE r.sacked r.send.una.val r.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE r.sacked (r.send.una.val + 1) r.send.max.val ∧
       (lwE.view r.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       r.send.iss = c.send.iss ∧
       r.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
@@ -269,7 +269,7 @@ theorem accept_ack_stage_core
             let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew
             ok (next, found)
          else ok (c0, false)) = ok (row, learned) ∧
-        TcpLayerSackInv.RunsInv lwE sk1 c.send.una.val c.send.max.val ∧
+        TcpLayerSackInv.RunsInv lwE sk1 (c.send.una.val + 1) c.send.max.val ∧
         (lwE.view sk1.rows).length = (lwE.view c.sacked.rows).length ∧
         (cm1.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         ColdMaskSound row ∧

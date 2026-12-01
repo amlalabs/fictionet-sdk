@@ -377,7 +377,7 @@ structure FastRow {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Prop where
   rx_wf : RingWf (bufLaw laws) row.recv_buffer
   tx_wf : RingWf (bufLaw laws) row.send_buffer
-  sacked : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked row.send.una.val row.send.max.val
+  sacked : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked (row.send.una.val + 1) row.send.max.val
   cold : ColdMaskSound row
   tw_far : row.tw_at_far = false
   iss_lo : seq.CYCLE.val ≤ row.send.iss.val

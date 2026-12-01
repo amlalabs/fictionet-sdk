@@ -281,7 +281,7 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
     by unfold TxChecksumAndMtuOk
        rw [htk.ends, hsum_eq, hlen_eq, a_ends, a_sum, a_len]; exact o_tx,
     by rw [htk.congestion, htk.cc]; exact a_cong,
-    by show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.max.val
+    by show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val
        rw [htk.sacked, htk.send]; exact a_sack,
     htk.agreed.trans a_agr,
     htk.ends.trans a_ends,
