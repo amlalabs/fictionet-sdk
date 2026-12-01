@@ -446,6 +446,55 @@ fn full_ack_ends_recovery_and_enters_a_new_one() {
     }
 }
 
+#[test]
+fn sack_reentry_retransmits_the_new_una_first() {
+    let mut link = Link::open(Algorithm::Reno, false);
+    let mss = link.mss();
+    link.grow(24);
+    let una = link.una();
+    link.write(60);
+    link.drain();
+    let flight_end = link.max();
+
+    // Lose the first segment and use duplicate ACKs to send beyond the flight.
+    for segments in 2..42 {
+        let right = (una + segments * mss).min(flight_end);
+        link.ack(una, &[(una + mss, right)], false, false);
+        link.drain();
+    }
+    let row = link.a.rows[0].incarnation;
+    assert_eq!(row.congestion.recovery, Recovery::Fast);
+    let ack = row.congestion.recover + 1 + mss;
+    let sack_start = ack + mss;
+    let sack_end = link.max() - 3 * mss;
+    assert!(sack_start < sack_end);
+
+    // Repair the hole in the old episode, then leave it unacknowledged in the
+    // new episode. The new episode starts retransmitting at the hole.
+    link.ack(
+        una,
+        &[(una + mss, ack - mss), (sack_start, sack_end)],
+        false,
+        false,
+    );
+    link.drain();
+    link.ack(ack, &[(sack_start, sack_end)], false, false);
+    assert_eq!(
+        link.a.rows[0].incarnation.congestion.recovery,
+        Recovery::Fast
+    );
+    let sequence = loop {
+        let (size, _) = link
+            .a
+            .pull(&mut link.out, link.now)
+            .expect("retransmission");
+        if text_of(&link.out[..size]) > 0 {
+            break u32::from_be_bytes(link.out[4..8].try_into().unwrap());
+        }
+    };
+    assert_eq!(sequence, wire(ack));
+}
+
 /// Reno, ESTABLISHED, no ECN. A retransmission timeout
 /// inside a SACK recovery sets the previous loss window (RFC 5681 section
 /// 4.3 as `output.rs` and the endpoint log's `lossEpisode` both read it:

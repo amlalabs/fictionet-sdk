@@ -223,7 +223,7 @@ theorem enter_sack_recovery_timer_rtt {x d : conn.Conn B E} {ece : Bool}
     have k4 := init_recovery_budget_tk hs4
     have s4st := (TcpLayerArrive.init_recovery_budget_frame iR iM eR eM _ _ _ _ _ hs4).2.1
     replace h :=
-      (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max).symm.trans h
+      (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max x.incarnation.send.una).symm.trans h
     have k5 := refresh_cold_mask_tk (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
     have s5st := (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ h).2.1
     have k04 : TailKeep x s4 :=

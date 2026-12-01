@@ -1027,7 +1027,7 @@ theorem emit_limited_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     (hfl : row.incarnation.send.una.val < row.incarnation.send.max.val) :
     row.incarnation.send_cold.limited_credit ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 := by
-  obtain ⟨src, srcEq, srcLe, srcPlan⟩ := C.ready.plan_source htext
+  obtain ⟨src, srcEq, srcLe, srcPlan⟩ := C.ready.plan_source (Or.inl htext)
   have esend : src.incarnation.send = row.incarnation.send :=
     by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send) srcEq; exact e
   have eresend : src.incarnation.resend = row.incarnation.resend :=

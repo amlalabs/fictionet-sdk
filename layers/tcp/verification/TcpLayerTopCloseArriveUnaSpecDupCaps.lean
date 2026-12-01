@@ -307,7 +307,8 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
   let accounted := { budgeted with
     incarnation.resend := .First,
     incarnation.ecn := TcpLayerArrive.sackEntryEcn budgeted.incarnation.agreed.ecn
-      budgeted.incarnation.ecn old.send.max }
+      budgeted.incarnation.ecn old.send.max,
+    incarnation.send_cold := { budgeted.incarnation.send_cold with rxt := old.send.una } }
   obtain ⟨newMask, maskRun, deferred, sound⟩ := refresh_cold_mask_spec iR iM eR eM accounted
   let next := { accounted with incarnation.cold_mask := newMask }
   have ecnFields : next.ecn.enabled = row.ecn.enabled ∧ next.ecn.ece_owed = row.ecn.ece_owed ∧
@@ -340,7 +341,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     rw [bind_ok, recoverRun, bind_ok]
     refine (congrArg (fun x => Std.bind x _) budgetRun).trans ?_
     rw [bind_ok]
-    exact (TcpLayerArrive.sack_entry_refresh iR iM eR eM budgeted old.send.max).trans maskRun
+    exact (TcpLayerArrive.sack_entry_refresh iR iM eR eM budgeted old.send.max old.send.una).trans maskRun
   · refine ⟨by change cg.mss.val ≤ 65535; rw [mss]; exact congestionOk.1, ?_, ?_⟩
     · change seq.CYCLE.val ≤ recover.val
       rw [recoverValue]
