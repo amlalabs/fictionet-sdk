@@ -246,7 +246,7 @@ theorem peerFin_in_order_recv_fields
     TcpLayerTopDataGeneralGoTextFin.text_fin_accept (bufLaw laws) (runsLaw laws)
       (c := c5) (x := x) hstate5 (by rw [h5recv]; exact hfresh) hseg
       hbytes hdata hsyn hfin hverd rfl (by rw [h5recv]; rfl) (by rw [h5recv]; rfl) hq6
-      env.peer_syn hready hcms5
+      env.peer_syn (Bool.or_eq_true_iff.mpr (Or.inl hready)) (fun _ => hready) hcms5
       (by rw [h5buf]; exact hwf.1) (by rw [h5early, h5recv]; exact hruns)
       (by rw [h5buf, h5recv]; exact hroom) (by rw [h5recv]; exact env.next_lo)
       (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.wnd_le) (by rw [h5recv]; exact hedge')

@@ -93,20 +93,20 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   by_cases hadv : c.send.una.val < ack.val
   · have hno_ent : ¬ advEntered c c2 ack := fun e => hnoEntry ⟨hadv, e⟩
     obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-      hseg hrst hsyn hack hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin geom hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes
     by_cases hcut : eceCut c sg
     · -- An advancing ACK with an ECN-Echo cut (outside fast recovery: `not_eceCut_of_fast`).
       have hnf := hcutFast hcut
       have hreact := TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok (bts := bts) (m := m)
         (tv := tv) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst
         hsrc hrr hgo hrun' (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin tailCong
-        tailSend tailFour hfin hverd hbytes hlift hadv htv hnf
+        tailSend tailFour (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes hlift hadv htv hnf
         hno_ent hcut
       rw [decide_eq_true hcut] at hreact
       subst hbts
       obtain ⟨c5, c6, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_adv_procOut_cut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-        hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin
+        hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
         (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin
         geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun' hlift hadv htv hno_ent hcut hnf hs_le hc_le
         hreact
@@ -128,7 +128,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established hest
     obtain ⟨c5, c6, hout', _⟩ := est_adv_procOut_no_cut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-      hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin
+      hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin
       geom history hverd hgo hrun' hlift hadv htv hno_ent hncut hs_le hc_le hreact
     exact ⟨false && ecnOn c, _, _, _, _, _, hout'⟩
   -- SEG.ACK at most SND.UNA.
@@ -173,12 +173,12 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     subst hbts
     obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_procOut (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-      hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
+      hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) (Or.inl hest)
       (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
       (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun' guard hrecKept hsentKept hcut hs_le hc_le
       (fun u _ => same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack
         hgo hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-        hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
+        hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
           (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
     exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
@@ -202,13 +202,13 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       subst hbts
       obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-        hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
+        hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
         (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
         history hverd hnoadv hgo hrun' (fun h _ => guard h) hrecKept hsent hncut hs_le hc_le
         (fun u _ =>
           same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
             hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-            hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
+            hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes hnoadv rfl rfl rfl
             (fun e he => quietEntry_react (urgent_quiet_entries _ u _
               (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
       exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
@@ -217,7 +217,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
     obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut (hkiss := hkiss)
       (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-      hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest)
+      hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) (Or.inl hest)
       (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
       hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun' hsack hthird hrecKept hs_le hc_le
     exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
@@ -232,13 +232,13 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   subst hbts
   obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-    hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
+    hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
     history hverd hnoadv hgo hrun' (fun h _ => guard h) hrecKept (oldRound hold) hncut hs_le hc_le
     (fun u _ =>
       same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
         hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-        hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
+        hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
           (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
   exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
@@ -340,10 +340,10 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
     subst hbts
     obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoEceCut.est_quiet_cut_procOut (hkiss := hkiss) (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-      hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1 hrfin geom
+      hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) ht hkf1 hrfin geom
       (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 guard hrecKept hsentKept hcut hs_le hc_le
       (fun u _ => same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack
-        hgo hrun0 ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
+        hgo hrun0 ht hkf1 hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
           (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
     exact ⟨ce0 && ecnOn c, _, none, _, _, u, hout'⟩
@@ -366,12 +366,12 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
       subst hbts
       obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-        hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
+        hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
         ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 (fun h _ => guard h) hrecKept hsent
         hncut hs_le hc_le
         (fun u _ =>
           same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
-            hrun0 ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
+            hrun0 ht hkf1 hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes hnoadv rfl rfl rfl
             (fun e he => quietEntry_react (urgent_quiet_entries _ u _
               (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
       exact ⟨ce0 && ecnOn c, _, none, _, _, u, hout'⟩
@@ -380,7 +380,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
     obtain ⟨u, _, hout', _⟩ := TcpLayerTopDataArriveOtherGoSackEntry.est_same_ack_sack_entry_procOut (hkiss := hkiss)
       (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-      hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1
+      hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) ht hkf1
       hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun0 hsack hthird hrecKept hs_le hc_le
     exact ⟨ce0 && ecnOn c, _, none, _, _, u, hout'⟩
   -- An ACK below SND.UNA: recovery state kept, no ECN-Echo cut.
@@ -394,12 +394,12 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
   subst hbts
   obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-    hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
     ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 (fun h _ => guard h) hrecKept
     (oldRound hold) hncut hs_le hc_le
     (fun u _ =>
       same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
-        hrun0 ht hkf1 hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
+        hrun0 ht hkf1 hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
           (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)))
   exact ⟨ce0 && ecnOn c, _, none, _, _, u, hout'⟩

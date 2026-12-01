@@ -367,7 +367,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, noFin⟩, _⟩, _⟩ := source
       exact noFin
     obtain ⟨ht, -, hfl, hhas, hlast⟩ :=
-      (same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hnoFin hak).mp hdup
+      (same_ack_dup_iff lwB lwE env hm hft hseg hiu hact hack hsyn hak).mp hdup
     obtain ⟨_, _, _, _, hcnt, _⟩ := hm.cong_sync hft hestL
     have hnative : c.congestion.duplicate_acks.val = 2 := by
       by_cases hlt : c.congestion.duplicate_acks.val < 3

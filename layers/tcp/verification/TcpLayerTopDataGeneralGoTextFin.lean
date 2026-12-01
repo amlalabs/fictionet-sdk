@@ -597,7 +597,7 @@ theorem text_fin_held (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hq : x.d.queued = boardSeqs (boardOf (lwE.view c'.early.rows) c'.early.len) ++
       (keptPeerFin c').toList)
     (hpeer : (peerSyn p).isSome = true)
-    (hest : established a (p ++ [.received x]) = true)
+    (hest : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hnext_lo : 4294967296 ≤ c.recv.next.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
@@ -912,7 +912,8 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hq : x.d.queued = boardSeqs (boardOf (lwE.view c'.early.rows) c'.early.len) ++
       (keptPeerFin c').toList)
     (hpeer : (peerSyn p).isSome = true)
-    (hest : established a (p ++ [.received x]) = true)
+    (hest : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
+    (hA : c'.recv.fin = true → established a (p ++ [.received x]) = true)
     (hcms : ColdMaskSound c)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
@@ -932,7 +933,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     RecvBufAt lwB c' a (p ++ [.received x]) dl ∧
     RecvEarlyAt lwB lwE c' a (p ++ [.received x]) := by
   have hrq := text_fin_queue lwB lwE hstate hfin0 hseg hbytes hnosyn hfin hverd hact hnxt hwnd hq
-    hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hcms hwf hruns hroom hnext_lo hle hspan hedge hnot_at_next hrcv hearly hnoKept hrun
+    hpeer hest hcms hwf hruns hroom hnext_lo hle hspan hedge hnot_at_next hrcv hearly hnoKept hrun
   refine ⟨hrq, ?_⟩
   have hfl : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
   have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
@@ -978,7 +979,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         (and_zero_of_flag (TcpLayerArrive.has_syn _)
           (by rw [TcpLayerTopCloseArriveFinTake.finFree_syn, ← hfl]; exact hnosyn))
         (and_zero_of_flag (TcpLayerArrive.has_fin _) (TcpLayerTopCloseArriveFinTake.finFree_fin sg))
-        hbytes hdata hnosyn hno hverd hact hnxt hwnd hq1 hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hwf hruns hroom hnext_lo hle
+        hbytes hdata hnosyn hno hverd hact hnxt hwnd hq1 hpeer hest hwf hruns hroom hnext_lo hle
         hspan hedge hnot_at_next hrcv hbuf hearly hnoKept hrun0
     rw [hc1]
     exact ⟨hrcv0, hbuf0, hearly0⟩
@@ -1038,13 +1039,13 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       exact hcovF q h1 (by rw [hXn]; exact h2)
     -- The log after the arrival.
     obtain ⟨-, hrs', hpf', hrcvd'⟩ := TcpLayerTopDataProcRfcFin.receiveArrival_open_fin_taken
-      a p x rs b0 c.recv.next.val c.recv.edge.val hverd hact hnosyn hfin hpeer hest hrs hrn
+      a p x rs b0 c.recv.next.val c.recv.edge.val hverd hact hnosyn hfin hpeer (hA hc1f) hrs hrn
       hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hfin_lo hfin_hi
       (fun q h1 h2 => (hcovX q h1 h2).imp id (fun h => h.1)) hq1
     have hoct := TcpLayerTopDataProcRfcFin.recvOctets_and_acceptedBytes_snoc_process_fin_taken
       a p x rs b0 c.recv.irs.val c.recv.next.val c.recv.edge.val
       (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
-      hverd hact hnosyn hfin hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
+      hverd hact hnosyn hfin hpeer (hA hc1f) hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
       hspan hdlen hsa1 hfin_lo hfin_hi hcovX hq1 hnxt_rcvd'
       (fun q hin => by
         obtain ⟨r, hr, h1, h2⟩ := hin
@@ -1198,6 +1199,50 @@ theorem text_fin_zero (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   · exact viaFree ao hc1A
   · -- (C) a FIN kept strictly inside an empty window: impossible.
     exfalso
+    omega
+
+/-- **A FIN the zero-window allowance lets through stays untaken** (RCV.WND = 0): the window
+`[RCV.NXT, RCV.EDGE)` is empty, so the FIN is neither taken in order nor kept
+(`arrive_text_fin_board`, arms (A) and (C) with the FIN kept are impossible). -/
+theorem fin_zero_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfin0 : c.recv.fin = false)
+    (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) (htext : sg.text.val < 2 ^ 62)
+    (hzero : c.recv.edge.val = c.recv.next.val)
+    (hcms : ColdMaskSound c)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val)
+    (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hrun : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c') :
+    c'.recv.fin = false := by
+  obtain ⟨c0, c1, -, hpost0, -, hrun1, hcases⟩ :=
+    TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
+      hfin0 hfin hsyn hcms hwf hruns hroom hle hedge hnot_at_next hbytes htext hnoKept
+  have hc1 : c' = c1 := TcpLayerArrive.ok_inj (hrun.symm.trans hrun1)
+  rw [← hc1] at hcases
+  have hpost := hpost0
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨heq0, -, -, -, -, -, -, htake⟩ := hpost
+  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
+  obtain ⟨-, -, -, -, hn_ge, -⟩ := htake
+  have fin0 : c0.recv.fin = false := by rw [heq0]; exact hfin0
+  rcases hcases with ⟨X, -, -, hXlt, -, -, -, -, -, -, hXbytes, -, -⟩ | ⟨-, -, hc1B⟩ |
+    ⟨-, -, ao, -, ⟨hc1A, -⟩ | ⟨hlo, hhi, -⟩⟩
+  · exfalso
+    dsimp only [TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes] at hXbytes
+    have := hXbytes.1
+    omega
+  · rw [hc1B]; exact fin0
+  · rw [hc1A]; exact fin0
+  · exfalso
     omega
 
 /-! ## A FIN segment on a row keeping the peer's FIN beyond RCV.NXT -/

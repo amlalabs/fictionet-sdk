@@ -189,7 +189,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce')
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce')
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce' = true)
     (m : RecvMore)
@@ -600,6 +600,14 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     · rw [t_send_buf]
       exact hmatch0.syn_unacked_no_text hft (by rw [← t_una, ← t_iss]; exact hui')
         (by rw [← t_st]; exact hfw)
+  by_cases hsyn_fin : f = .syn_unacked_fin_sent
+  · subst f
+    intro _ h hfw
+    rcases hiss_or with ⟨hsa, -⟩ | ⟨hui', -⟩
+    · exact (hsa h).elim
+    · rw [t_fin_eq]
+      exact hmatch0.syn_unacked_fin_sent hft (by rw [← t_una, ← t_iss]; exact hui')
+        (by rw [← t_st]; exact hfw)
   by_cases hefin : f = .early_fin_below_edge
   · subst f
     intro _ hrf
@@ -613,30 +621,22 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     change text.recv_cold.early_fin = seq.FAR ∨
       (text.state ≠ .SynSent ∧ text.recv_cold.early_fin.val < text.recv.edge.val)
     rw [f6] at hrf
-    rcases mark6 with m | m
+    rcases mark6 with (m | m) | m
     · rw [m, s_fin]
       rcases hmatch0.early_fin_below_edge hft hrf with h | ⟨_, h⟩
       · exact Or.inl h
       · exact Or.inr ⟨(stateText.takesText hest).ne_synSent, (by rw [e6]; exact h)⟩
     · exact Or.inl m
-  by_cases hsyn_fin : f = .syn_unacked_fin_sent
-  · subst f
-    intro _ h hfw
-    rcases hiss_or with ⟨hsa, -⟩ | ⟨hui', -⟩
-    · exact (hsa h).elim
-    · rw [t_fin_eq]
-      exact hmatch0.syn_unacked_fin_sent hft (by rw [← t_una, ← t_iss]; exact hui')
-        (by rw [← t_st]; exact hfw)
+    · exact Or.inr ⟨(stateText.takesText hest).ne_synSent, m⟩
   by_cases hsyn_acks : f = .syn_unacked_syn_acks
   · subst f
-    intro _ h hne hcr s hs
+    intro _ h hns hcr
     rcases hiss_or with ⟨hsa, -⟩ | ⟨hui', -⟩
     · exact (hsa h).elim
-    · rw [t_agr]
-      rw [hproto, hours] at hs
+    · rw [hproto, hours, t_agr]
       rw [hproto, hcrossing] at hcr
       exact hmatch0.syn_unacked_syn_acks hft (by rw [← t_una, ← t_iss]; exact hui')
-        (by rw [← t_st]; exact hne) hcr s hs
+        (by rw [← t_st]; exact hns) hcr
   by_cases hsats : f = .syn_ack_ts_stamps
   · subst f
     exact TcpLayerTopInv.syn_ack_ts_stamps_of_same hmatch0 t_st (by rw [t_agr])
