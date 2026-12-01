@@ -31,7 +31,7 @@ theorem hgate_at_emit {M Bf Rn Rw Ow : Type}
     {tx : Tx} {more : SendMore}
     (hRows : RowsInv mem laws config key s' cs l)
     (hslot : SlotSome mem s' at_ row)
-    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (ready : TcpLayerTopTimersBurstHost.PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built len)
