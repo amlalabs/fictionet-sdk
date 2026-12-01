@@ -212,10 +212,20 @@ fn r1_reached_while_held_then_sack_loss() {
     let mut b = make_host_bytes(1, RESETS, 64, bytes, runs_for(bytes));
     establish_pair(&mut a, &mut b, 0, 19032, 80, 100);
     assert_eq!(a.rows[0].incarnation.agreed.sack, Sack::On);
-    let _ = a.rows[0].send(b"x").expect("warmup send");
-    settle(&mut a, &mut b, 105);
+    // Warm up: slow start opens cwnd past three segments.
+    for _ in 0..12 {
+        let _ = a.rows[0].send(&vec![1u8; 4000]).expect("warmup send");
+        settle(&mut a, &mut b, 105);
+        let ready = {
+            let (x, y) = b.rows[0].readable();
+            x.len() + y.len()
+        };
+        b.rows[0].consume(ready);
+        settle(&mut a, &mut b, 105);
+    }
+    assert!(a.rows[0].incarnation.congestion.cwnd >= 8 * 1460);
 
-    let text = vec![7u8; 6000];
+    let text = vec![7u8; 12000];
     let _ = a.rows[0].send(&text).expect("send");
     a.prepare(110).expect("first segment offered");
     a.deferred(110);
