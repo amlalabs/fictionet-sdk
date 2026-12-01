@@ -1328,7 +1328,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
         | false =>
           have := rel.host_queue.reports_owed_sound hro i row hslot
           rw [hp] at this; cases this
-    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (x := xN) (m := m)
+    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := { s1 with
         clock := now1
         rows := rows_final

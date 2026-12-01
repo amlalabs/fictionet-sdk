@@ -346,12 +346,12 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         c'.user_timeout_at = c6.user_timeout_at ∧ c'.keep_alive_owed = c5.keep_alive_owed ∧
         c'.keep_alive_from = c5.keep_alive_from ∧ c'.last_heard = c5.last_heard ∧
         c'.probes_unanswered = c5.probes_unanswered ∧ c'.probe_answered = c5.probe_answered ∧
-        c'.send_cold = c5.send_cold := by
+        c'.send_cold = c5.send_cold ∧ c'.last_keep_alive = c5.last_keep_alive := by
       rw [hc', frame6]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨kNow5, kRtt5, kRetrans5, kOs5, kReopen5, kSend5, kAgr5, kIdle5, kKam5, kUtm5, kTwf6, kSt6,
-      kTm, kKa6, kUt6, kKao5, kKaf5, kLh5, kPr5, kPa5, kSc5⟩ := kc
+      kTm, kKa6, kUt6, kKao5, kKaf5, kLh5, kPr5, kPa5, kSc5, kLka5⟩ := kc
     have kTwf5 : c'.incarnation.tw_at_far = c5.incarnation.tw_at_far := kTwf6.trans keep.tw_at_far
     obtain ⟨n52, rtt52, retrans52, os52, reopen52, send52, agr52, idle52, kam52, utm52, twf52, -⟩ :=
       k52
@@ -485,7 +485,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             have v : IdleView c5 c' :=
               ⟨kSt6.trans hst, kIdle5, kKao5, kKam5, kUtm5, kSend5, kKaf5, kPr5, kRtt5, kPa5, kOs5,
                 kLh5, kKa6.trans kKa56, kUt6.trans kUt56, kNow5, by rw [kTm]; exact t_idle6,
-                by rw [kTm]; exact t_rt', kReopen5, kRetrans5, kSc5⟩
+                by rw [kTm]; exact t_rt', kReopen5, kRetrans5, kSc5, kLka5⟩
             exact hcl.congr v
           · rw [idle52, hon2] at hoff5; cases hoff5
           · -- a peer FIN taken on an idle row: the deadlines re-armed for the new state

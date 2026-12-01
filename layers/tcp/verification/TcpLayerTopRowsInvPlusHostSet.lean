@@ -176,7 +176,9 @@ theorem call_set_plus
           rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
           exact (hm.retrans_sync hft hlt0).2.1 hon)
-        (hNB.idle_deadlines_exact nm.row row hslot) (hNB.user_timeout_valid nm.row row hslot)
+        (let ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact nm.row row hslot
+          ⟨e1, e2, e3, e4, KaOwedDue.frame (row' := row_now) e5 rfl rfl rfl rfl rfl rfl rfl hnow_ge⟩)
+        (hNB.user_timeout_valid nm.row row hslot)
         (fun hne => let ⟨he0, ta, hta, hlt'⟩ := hNB.idle_positive_and_eligible nm.row row hslot hne
           ⟨he0, ta, Nat.le_trans hta hnow_ge, hlt'⟩)
       have hkept1 : SettingRecordsKept row row1 := by

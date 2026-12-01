@@ -2526,7 +2526,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
       reports_owed := (owing row0 ak ow ch ece cm).reports.pending ||
         (row.reports.pending || s1.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || s1.advice_owed }
-    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (x := xN) (m := m)
+    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := afterN) (now := now1) (b := b)
       rel1b hR hRows hNb hDue hslot1b h4t0 (open_data_state_ne openRow).2.1
       (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm (hnc xN rfl)
