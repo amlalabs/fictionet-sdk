@@ -1941,7 +1941,7 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
         exact hs)⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
-      una, smax, recover]
+      una, smax, recover, recovery]
     rw [iss, smax] at hsyn
     exact h.newreno_sync (four hf) hsyn
   · intro hf hest hep hdup
@@ -2279,6 +2279,8 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (loss : (∃ t y, Entry.lossDetected t y ∈ es) →
       newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some (UInt32.ofNat row.send.max.val) →
       row'.congestion.recover.val + 1 = row.send.max.val)
+    (fastKeep : row'.congestion.recovery = .Fast →
+      row.congestion.recovery = .Fast ∨ row'.congestion.recover.val + 1 = row.send.max.val)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
     (react : ∀ e ∈ es, Reaction e) :
@@ -2343,7 +2345,14 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
         refine ⟨fun e he => ?_, fun he => by cases he⟩
         cases he
-        refine ⟨hE, ?_, by omega⟩
+        refine ⟨hE, ?_, (by
+          have hrv := congrArg UScalar.val hr
+          rcases h2 with h2 | ⟨h2a, h2b, h2c⟩
+          · exact Or.inl (by omega)
+          · refine Or.inr ⟨by omega, by omega, fun hf => ?_⟩
+            rcases fastKeep hf with h | h
+            · exact h2c h
+            · omega)⟩
         by_contra hgt
         apply hlt
         rw [hE, hu']
@@ -2370,7 +2379,14 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
       refine ⟨fun e he => ?_, fun he => ?_⟩
       · obtain ⟨hE, h1, h2⟩ := hold e he
-        exact ⟨hE, by omega, by omega⟩
+        exact ⟨hE, by omega, (by
+        have hrv := congrArg UScalar.val hr
+        rcases h2 with h2 | ⟨h2a, h2b, h2c⟩
+        · exact Or.inl (by omega)
+        · refine Or.inr ⟨by omega, by omega, fun hf => ?_⟩
+          rcases fastKeep hf with h | h
+          · exact h2c h
+          · omega)⟩
       · have := holdNone he
         omega
 
@@ -2654,6 +2670,7 @@ theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
       x.seg.header.seq + 1 = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
         row'.congestion.recover.val + 1 ≤ row'.send.max.val)
+    (fastKeep : row'.congestion.recovery = .Fast → row.congestion.recovery = .Fast)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .sent x m :: es)
     (quiet : ∀ e ∈ es, Quiet e) :
@@ -2688,7 +2705,12 @@ theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
     rw [una hsyn, recover hsyn]
     refine ⟨fun e he => ?_, fun he => holdNone he⟩
     obtain ⟨hE, h1, h2⟩ := hold e he
-    exact ⟨hE, h1, by omega⟩
+    refine ⟨hE, h1, ?_⟩
+    rcases h2 with h2 | ⟨h2a, h2b, h2c⟩
+    · exact Or.inl (by omega)
+    · by_cases hm : row.send.max.val < row'.send.max.val
+      · exact Or.inl (by omega)
+      · exact Or.inr ⟨by omega, by omega, fun hf => h2c (fastKeep hf)⟩
 
 /-- **The retransmission origin across a send with data outstanding.** A
 send (new data or a retransmission) while SND.UNA is outstanding keeps the
@@ -3035,7 +3057,7 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
       rw [agreed, log]; unfold newRenoRecoveryEnd; rw [fold_snoc_deferred]
-    rw [hn, una, smax, recover]
+    rw [hn, una, smax, recover, recovery]
     rw [iss, smax] at hsyn
     exact h.newreno_sync (four hf') hsyn
   · intro hf' hest hep hdup
