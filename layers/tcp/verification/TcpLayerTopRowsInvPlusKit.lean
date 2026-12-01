@@ -598,7 +598,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       exact not_path_of_dataUser he)
     (fun hm => by rw [hproto]; exact hm) recvNext recvEdge recvIrs fromTw recvFin ackTimer ackOwed
     lastAck offer tsBytes tsBytesAt closingNoText retransmit (by rw [ecn]) (by rw [ecn]) isn
-    (by rw [rtt]) earlyFin (by rw [sacked]) (fun _ _ _ x hx => by
+    (by rw [rtt]) earlyFin (fun _ _ _ x hx => by
       rw [List.mem_singleton] at hx
       subst hx
       rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial)
