@@ -314,6 +314,14 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have hmaxA : after.send.max = c.send.max := by rw [hsendA]
   have hissA : after.send.iss = c.send.iss := by rw [hsendA]
   have heqA : after.send.una.val = after.send.max.val := by rw [hunaA, hmaxA]; omega
+  have hfullA : after.send.max.val ≤ after.send.next.val := by
+    have h1 := heqA
+    rw [hunaA, hmaxA] at h1
+    rw [hsendA]
+    dsimp only
+    split_ifs with hlt
+    · omega
+    · rw [UScalar.lt_equiv] at hlt; omega
   -- the congestion state `opened` gives (RFC 5681 section 3.1, RFC 6582 section 3.2)
   have hsm : smss.val ≤ 65535 := by omega
   obtain ⟨c0, hc0, hc0m, -, hc0s, hc0r, hc0rec, -, -, hc0cw⟩ :=
@@ -416,7 +424,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
-        flight_cover := ?_, dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        flight_cover := ?_, go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq heqA.symm),
+        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_full hfullA, dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
           rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
             TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet a')
               _ _ tailQ, TcpProtoSpec.dupAcks_snoc_received]

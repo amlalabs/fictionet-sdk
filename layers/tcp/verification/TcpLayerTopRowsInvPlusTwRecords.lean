@@ -433,6 +433,10 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         · rw [stay.retrans, oldHandoff htw] at hd; cases hd
       flight_cover := flightCover_of_idle
         (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent, dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu'_p]
         exact old.dup_idle h4t huna_max)
@@ -1152,6 +1156,7 @@ theorem rowRecovery_tw_reopen
         acksNew_false_of_una_eq cNew.agreed _ y_syn huna_rx,
         isDuplicateAck_false_of_idle cNew.agreed _ y_syn (by rw [hpre_proj]; rfl), hdup0]
       rfl))
+    (Nat.le_of_eq (by rw [facts.send_max, facts.send_next]))
 
 /-- The setting calls a reopen carries record no reduction. -/
 private theorem noRed_entries_settingsCarried :

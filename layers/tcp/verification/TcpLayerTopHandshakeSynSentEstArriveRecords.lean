@@ -161,7 +161,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     rcases st' with e | e <;> rw [e] <;> intro e' <;> cases e'
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rec.append_quiet (es := []) (inc' := inc) (fun _ => four) (by rw [send]) (by rw [send])
-      (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (by rw [retrans])
+      (by rw [send]) (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
       (fun st => absurd st notSS) (by rw [congestion])
       (fun ku => TcpLayerTopRowRecovery.karnUnsampled_frame ku (fun _ => four)
@@ -577,6 +577,8 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
           dup_idle := fx.recovery.dup_idle
+          go_back := fx.recovery.go_back
+          go_back_pending := fx.recovery.go_back_pending
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)

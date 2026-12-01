@@ -242,6 +242,9 @@ theorem deferred_backoff_rowRecords
         una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
           (Nat.le_of_eq (by rw [hwf.send, huna]))
+        go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
+        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_send_timer (t := now.val) hrec0.go_back_pending (fun _ => hft) hwf.send hag
+          (by rw [hent]) hq
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hq, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := hrec0.resent_sync.timer_idle (t := now.val) (fun _ => hft) (congrArg (·.iss) hwf.send)
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (by rw [hwf.send_cold])

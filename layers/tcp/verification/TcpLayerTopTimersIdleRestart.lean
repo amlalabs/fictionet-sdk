@@ -3294,7 +3294,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
       refine ⟨
         TcpLayerTopRowRecovery.RowRecovery.append_quiet hOldRec.1
           (by rw [hframe.state]; exact id) (by rw [hframe.send]) (by rw [hframe.send])
-          (by rw [hframe.send]) hframe.recover (by rw [hframe.send_cold])
+          (by rw [hframe.send]) (by rw [hframe.send]) hframe.recover (by rw [hframe.send_cold])
           (by rw [hframe.retrans]) (by rw [hframe.retrans]) (by rw [hframe.retrans])
           hagr' hent' hquiet_rec (fun h => by rw [hframe.state] at h; exact h) hframe.recovery
           (fun oldKarn => TcpLayerTopRowRecovery.karnUnsampled_snoc oldKarn

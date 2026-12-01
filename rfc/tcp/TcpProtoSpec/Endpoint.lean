@@ -3947,6 +3947,38 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
         reached a (tr.take k) y t (thresholds cfg a (tr.take k) y).1 = true ∧
         tr[k]? = some (.report t .excessiveRetransmission))
 
+/-- `R1Ok`'s report clause for the send at `j` reads only the log before `j`. -/
+theorem r1Report_of_take_eq {cfg : EndpointConfig} {a : Agreed} {tr tr' : List (Entry Message)}
+    {y : UInt32} {j : Nat} (same : tr.take j = tr'.take j)
+    (h : ∀ k₀ t₀, sameR1Stall a tr y k₀ j → tr[k₀]? = some (.timerExpired t₀) →
+      reached a (tr.take (k₀ + 1)) y t₀ (thresholds cfg a (tr.take (k₀ + 1)) y).1 = true →
+      reportsOn cfg (tr.take k₀) = true →
+      ∃ k t, sameR1Stall a tr y k j ∧
+        reached a (tr.take k) y t (thresholds cfg a (tr.take k) y).1 = true ∧
+        tr[k]? = some (.report t .excessiveRetransmission)) :
+    ∀ k₀ t₀, sameR1Stall a tr' y k₀ j → tr'[k₀]? = some (.timerExpired t₀) →
+      reached a (tr'.take (k₀ + 1)) y t₀ (thresholds cfg a (tr'.take (k₀ + 1)) y).1 = true →
+      reportsOn cfg (tr'.take k₀) = true →
+      ∃ k t, sameR1Stall a tr' y k j ∧
+        reached a (tr'.take k) y t (thresholds cfg a (tr'.take k) y).1 = true ∧
+        tr'[k]? = some (.report t .excessiveRetransmission) := by
+  have takeEq (i : Nat) (within : i ≤ j) : tr'.take i = tr.take i := by
+    have taken := congrArg (fun history : List (Entry Message) => history.take i) same.symm
+    simpa only [List.take_take, Nat.min_eq_left within] using taken
+  have entry (i : Nat) (within : i < j) : tr'[i]? = tr[i]? := by
+    have selected := congrArg (fun history : List (Entry Message) => history[i]?) same.symm
+    simpa only [List.getElem?_take_of_lt within] using selected
+  intro k₀ t₀ stall₀ timer₀ hit₀ enabled
+  have earlier₀ : k₀ < j := stall₀.elim (·.1) (·.1)
+  rw [takeEq k₀ (Nat.le_of_lt earlier₀)] at enabled
+  rw [takeEq (k₀ + 1) earlier₀] at hit₀
+  rw [entry k₀ earlier₀] at timer₀
+  obtain ⟨k, t, continuity, hit, reported⟩ :=
+    h k₀ t₀ (sameR1Stall_of_take_eq a tr' tr y k₀ j same.symm stall₀) timer₀ hit₀ enabled
+  have earlier : k < j := continuity.elim (·.1) (·.1)
+  exact ⟨k, t, sameR1Stall_of_take_eq a tr tr' y k j same continuity,
+    by rwa [takeEq k (Nat.le_of_lt earlier)], by rwa [entry k earlier]⟩
+
 /-- An entry other than a physical send adds no new R1 obligation. -/
 theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
     (e : Entry Message) (notSend : ∀ tx m, e ≠ .sent tx m)

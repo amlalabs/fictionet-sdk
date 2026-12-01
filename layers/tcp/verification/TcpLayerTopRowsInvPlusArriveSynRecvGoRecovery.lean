@@ -301,7 +301,9 @@ theorem goRowRecovery : GoRowRecovery := by
           syn_prefix_sync := ?_
           idle_probe_sync := fun _ _ hd => by rw [hnone'] at hd; cases hd },
       una_since_far := fun _ hc _ => ?_,
-      flight_cover := ?_, resent_sync := ?_, dup_idle := ?_ }
+      flight_cover := ?_, resent_sync := ?_, go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq hidleV.symm),
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle (Nat.le_of_eq hidleV.symm),
+      dup_idle := ?_ }
   · rcases k.live_state with e | e | e | e | e <;> rw [e] at st <;> cases st
   · -- Karn: nothing is outstanding after the ACK; a marker it clears logged its sample
     have nosend : ∀ e ∈ Entry.received x segIn.ip :: es, ∀ z n, e ≠ .sent z n := by

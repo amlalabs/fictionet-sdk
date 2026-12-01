@@ -208,6 +208,9 @@ theorem rowRecords_open_ecn_release
         una_since_far := UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq])
         flight_cover := flightCover_of_same old.1.flight_cover (fun _ => hft) hsend1
           (congrArg (·.largest_flight_segment) hsc1) hagreed ⟨_, hentries⟩
+        go_back := GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
+        go_back_pending := GoBackPending.of_same old.1.go_back_pending (fun _ => hft) hsend1 hagreed _
+          hentries (by simp) (by rw [show inc'.proto = inc.proto from hproto])
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
           (congrArg (·.timer_resent_end) hsc1) (congrArg (·.recovery) hcong1)
