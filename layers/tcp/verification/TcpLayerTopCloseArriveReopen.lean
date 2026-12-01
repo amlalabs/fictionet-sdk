@@ -3142,7 +3142,8 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           fun s0 hf => by
             rw [hdl_proto] at hf
             rw [hOldAgreed, oldAgreed.2.2.2.1]
-            exact (hrmi.syn_ack_ts_stamps h4t s0 hf).2⟩,
+            exact (hrmi.syn_ack_ts_stamps h4t s0 hf).2,
+          by rw [hdl_ent]; exact hrmi.stream_closed⟩,
           Or.inl ⟨hrf.isn, hrf.send_max.trans hrf.send_iss.symm⟩⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,

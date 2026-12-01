@@ -3837,7 +3837,10 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   sv.ends = ends ∧
   SavedRestoreWf sv nowv ∧
   (∀ s, (TcpProtoSpec.ourSyns pProto).find? (·.isSynAck) = some s →
-    (!s.tsValues.isEmpty) = prev.agreed.tsOk)
+    (!s.tsValues.isEmpty) = prev.agreed.tsOk) ∧
+  -- the TIME-WAIT log's congestion and CWR closures (`RowMatchesInc.stream_closed` of the
+  -- TIME-WAIT row at the reopen)
+  TcpLayerTopInv.StreamClosed (network prev.pair) prev.agreed pTr
 
 end TcpLayerTopTimersTickSlot
 
