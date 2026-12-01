@@ -356,7 +356,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
   refine ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) none false
     (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val true) ?_ ?_ ?_ ?_
     (fun _ hl0 _ h3 => absurd (close_go_third_fast H hiu hl0 h3) hnf2)
-    (nonadv_reaction H hiu hle) ?_ ?_ sorry (quietCut_es_closed _ _ _)⟩
+    (nonadv_reaction H hiu hle) ?_ ?_ ?_ (quietCut_es_closed _ _ _)⟩
   · -- the reactions
     rw [hqr]
     intro e he
@@ -469,6 +469,20 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
     · intro hnil
       rw [hqr, TcpLayerTopDataProcBurst.optCwnd_true] at hnil
       cases hnil
+  · -- `stream_closed`: the arrival closes its own closures (`sc_rx_cut`: the cut's record, then
+    -- `.cwndReduced`)
+    have vcong := tail_cong H
+    rw [hqr, TcpLayerTopDataProcBurst.optCwnd_true]
+    refine sc_rx_cut H hiu hle hcut _
+      (k := (burstEs (X).t (rttOf c sg.stamps ack tv) none none false).length)
+      (k' := (burstEs (X).t (rttOf c sg.stamps ack tv) none none false).length + 1)
+      (t := c.now.val) (t' := c.now.val)
+      ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ?_
+      (by rw [vcong]; exact ⟨rfl, rfl, rfl⟩) ?_
+    · rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+      rfl
+    · rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+      rfl
 
 /-! ### An advancing ACK with a cut -/
 

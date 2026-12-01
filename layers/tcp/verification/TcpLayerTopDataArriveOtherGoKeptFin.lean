@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopCloseArriveClosingGoSyn
 import TcpLayerTopCloseArriveClosingGoTiming
 import TcpLayerTopCloseArrivePeerFinResidualTimers
@@ -1839,7 +1840,20 @@ theorem peerFin_est_kept_adv_procRowOk
           TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt u ++ [Entry.congestion x.t cv] by
           simp [TcpLayerTopDataProcBurst.optCwnd]]
       exact hcong0 hent
-  have hmatch' := peerFin_rowMatchesInc (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+  have hmatch' := peerFin_rowMatchesInc (hsc := by
+      -- `stream_closed`: the pinned reaction of an advancing ACK (`sc_pin_adv`)
+      dsimp only
+      have hntwK : c.state ≠ .TimeWait := by rw [hest]; intro h0; cases h0
+      have hnsrK : c.state ≠ .SynReceived := by rw [hest]; intro h0; cases h0
+      refine TcpLayerTopStreamClosedPeerFin.sc_pin_adv env hmatch0 hrec.2.1 hft hntwK hnsrK hestL
+        hiu ?_ hgo hlift hadv hack_le ?_ htk.congestion
+        (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0
+          hft hestL hF) _ _ _
+      · exact hseg
+      · rw [peerFin_go_acks_new (mem := mem) (laws := laws) env
+          (by rw [(hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)).1]; rfl) hseg
+          hack hgo hlift]
+        exact decide_eq_true hadv) (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hact hgo htk
     ce hce (fun h _ hon => hce_back h hon) samp hsamp_ok
     hrq (peerFin_crossingAckCompatible_of_not_finWait1 (mem := mem) (laws := laws) hRows hslot hopen

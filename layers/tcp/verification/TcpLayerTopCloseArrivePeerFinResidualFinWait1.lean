@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopCloseArrivePeerFinInOrderTimers
 import TcpLayerTopCloseArrivePeerFinInOrderState
 import TcpLayerTopCloseArrivePeerFinInOrderRecv
@@ -1822,7 +1823,60 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks.1 hchecks.2 hgo hrun htaken (arv.ce && ecnOn c) [] samp
-  have hmatch' := peerFin_rowMatchesInc_arm (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+  have hmatch' := peerFin_rowMatchesInc_arm (hsc := by
+      -- `stream_closed`: the pinned reaction (`sc_pin`) past our SYN; at SND.UNA = ISS the log
+      -- has no congestion state (`sc_noCong_kept`)
+      dsimp only
+      rw [← hrsDef, ← hcrDef, ← hocDef]
+      have hntwK : c.state ≠ .TimeWait := by rw [hfw1]; intro h0; cases h0
+      have hnsrK : c.state ≠ .SynReceived := by rw [hfw1]; intro h0; cases h0
+      have hnclK : c.state ≠ .Closing := by rw [hfw1]; intro h0; cases h0
+      have hnssK : c.state ≠ .SynSent := by rw [hfw1]; intro h0; cases h0
+      have hss0K := hmatch0.snd_sync hft hiss_max
+      obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+      rw [hlift] at hlift0
+      have hack_eq : ack0 = ack := (TcpLayerArrive.ok_inj hlift0).symm
+      rw [hack_eq] at hlo0 hhi0
+      rcases hsa with hiuK | huiK
+      · have hestK : established inc.agreed inc.proto = true := by
+          unfold established; rw [env.peer_syn, hss0K.2.2.2.1, decide_eq_true hiuK]; rfl
+        obtain ⟨_, _, hrecv2, -⟩ :=
+          open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+            (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo0, hhi0⟩ hgo
+        exact TcpLayerTopStreamClosedPeerFin.sc_pin
+          (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv))
+          env hmatch0 hrec.2.1 hft hntwK hnsrK hnclK hnssK hestK hiuK hseg
+          (Or.inr (TcpLayerTopStreamClosedPeerFin.fin_u8_of hseg hfin)) hgo hlift hhi0
+          (fun hadv => by
+            rw [peerFin_go_acks_new (mem := mem) (laws := laws) env (by rw [hss0K.1]; rfl) hseg
+              hack hgo hlift]
+            exact decide_eq_true hadv)
+          htk.congestion
+          (TcpLayerTopStreamClosedPeerFin.ru_of_tail (peerFin_tail_ecn env hseg hrst hsyn hack
+            hverd hchecks.1 hchecks.2 hgo hrun (by rw [hrecv2]; exact env.next_lim)
+            (by rw [← htk.reopen]; exact hftw)))
+          (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0
+            hft hestK hF) _ _ _
+          (fun hadv => by unfold rttOf; simp [hadv])
+      · have hnestK : established inc.agreed inc.proto = false := by
+          unfold established; rw [hss0K.2.2.2.1, huiK]; simp
+        have hmemK : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
+        obtain ⟨-, -, -, htrK⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmemK
+        by_cases hadv : c.send.una.val < ack.val
+        · -- NOT PROVED: the ACK of our SYN at SND.UNA = ISS (one record: needs no SACK entry)
+          sorry
+        · obtain ⟨hoc, hoe⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
+            (t := c.now.val)).2.2.2 hadv
+          rw [hoc, hoe, show rttOf c sg.stamps ack tv = none by unfold rttOf; simp [hadv]]
+          refine TcpLayerTopStreamClosedPeerFin.sc_noCong_kept (c := c)
+            (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+              htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnestK)
+            (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntwK) hnestK ?_
+          unfold pinReaction
+          split
+          · exact Or.inr (Or.inr ⟨_, rfl⟩)
+          · rw [if_neg hadv]
+            exact Or.inr (Or.inl ⟨_, rfl⟩)) (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hactOk hgo htk
     arv.ce (fun h0 => h0) (fun h0 _ _ => h0) samp hsamp_ok
     hrq (peerFin_crossingAckCompatible (mem := mem) (laws := laws) hRows hslot hopen hmatch0 env offers

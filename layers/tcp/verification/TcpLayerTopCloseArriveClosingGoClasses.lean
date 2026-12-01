@@ -6,6 +6,7 @@ import TcpLayerTopCloseArrivePeerFinResidualNonAdv
 import TcpLayerTopCloseArrivePeerFinResidualLeafFields
 import TcpLayerTopDataGeneralGoSameAckFieldsSlice
 import TcpLayerTopStreamClosedClose
+import TcpLayerTopStreamClosedRxCut
 
 /-! # The ACK classes of a CLOSE-WAIT, CLOSING or LAST-ACK row past the ACK check (`TcpLayerTopCloseArriveClosingGoClasses`)
 
@@ -488,6 +489,66 @@ theorem sc_rx_noCut (H : CTX) (hiu : c.send.iss.val < c.send.una.val) (hncut : �
   exact TcpLayerTopStreamClosedRx.rxClosed_noCut H.match0 hft
     (TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu) rfl rfl
     rfl hseg hiu hncut rfl sfx
+
+/-- **An arrival on an ACK of nothing new that cuts closes its own closures** (RFC 3168 section
+6.1.2) when its reaction carries a congestion record with the ACK check's values and a
+`.cwndReduced`: the ACK check leaves cwnd and ssthresh within the cut (`same_ack_cut_cong`), and
+`rxClosed_cut_of_cong` closes the arrival. -/
+theorem sc_rx_cut (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+    (hle : ack.val ≤ c.send.una.val) (hcut : eceCut c sg)
+    (sfx : List (Entry Msg)) {k k' t t' : Nat} (cv : CongestionVars)
+    (hk : sfx[k]? = some (.congestion t cv))
+    (hcv : cv.cwnd = c2.congestion.cwnd.val ∧ cv.ssthresh = c2.congestion.ssthresh.val ∧
+      cv.smss = c2.congestion.mss.val)
+    (hk' : sfx[k']? = some (.wire (.cwndReduced t'))) :
+    TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log) (Entry.received X m :: sfx) 0
+      (Entry.received X m) := by
+  have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
+  have hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
+    rcases H.st with h0 | h0 | h0 <;> simp [h0]
+  obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.same_ack_cut_cong (runsLaw laws)
+    H.env.sacked (Nat.lt_of_le_of_lt H.env.una_le_max H.env.max_lim) H.env.cong hopen H.go H.lift
+    hle hcut
+  obtain ⟨h1, h2, h3⟩ := hcv
+  exact TcpLayerTopStreamClosedRxCut.rxClosed_cut_of_cong H.match0 hft
+    (TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu) hiu
+    H.env.una_le_max H.env.flight_le sfx hk (by rw [h3, bm]) (by rw [h1]; exact bcw)
+    (by rw [h2]; exact bss) ⟨k', t', hk'⟩
+
+/-- The receive tail keeps the ACK check's congestion state (`close_tail_any`). -/
+theorem tail_cong (H : CTX) : c'.congestion = c2.congestion := by
+  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
+    (by rw [← H.bts_eq]; exact H.recv) H.rep
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env H.st
+      (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
+  rw [hshape]
+
+/-- An ECN-Echo cut puts ECN on (`eceCut_ecn_on`). -/
+theorem ecnOn_of_cut (hcut : eceCut c sg) : ecnOn c = true := by
+  unfold ecnOn
+  rw [TcpLayerTopEceCutReaction.eceCut_ecn_on hcut]
+
+open TcpLayerTopDataGeneralGoReact (lossSuffix) in
+/-- **The loss reaction of an ACK of nothing new that cuts closes the arrival** (`sc_rx_cut`
+with the loss reaction's record of the ACK check's row and its `.cwndReduced`, ECN being on). -/
+theorem sc_rx_cut_loss (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+    (hle : ack.val ≤ c.send.una.val) (hcut : eceCut c sg) (r : Option Nat) :
+    TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
+      (Entry.received X m :: (burstEs (X).t r none none false ++
+        lossSuffix c c2 c.now.val (ecnOn c))) 0 (Entry.received X m) := by
+  rw [ecnOn_of_cut hcut]
+  refine sc_rx_cut H hiu hle hcut _
+    (k := (burstEs (X).t r none none false).length + 1)
+    (k' := (burstEs (X).t r none none false).length + 2) (t := c.now.val)
+    (t' := c.now.val)
+    ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩ ?_
+    ⟨rfl, rfl, rfl⟩ ?_
+  · rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+    rfl
+  · rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+    rfl
 
 /-- A burst with no congestion record and no window cut is quiet. -/
 theorem burst_quiet (t : Nat) (r : Option Nat) :
@@ -2401,7 +2462,7 @@ theorem classE3_third_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
     (fun _ => classE3_third_ecn H hE3 hT)
     (by
       by_cases hcut : eceCut c sg
-      · exact sorry
+      · exact sc_rx_cut_loss H hE3.1 (Nat.le_of_eq (congrArg UScalar.val hT.1)) hcut _
       · exact sc_rx_noCut H hE3.1 hcut _)
     (loss_es_closed H _ _)⟩
 
@@ -2577,7 +2638,8 @@ theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c 
     (classE3_sack_cong H hE3 hT) (fun _ => classE3_sack_ecn H hE3 hT)
     (by
       by_cases hcut : eceCut c sg
-      · exact sorry
+      · exact sc_rx_cut_loss H hE3.1
+          (Nat.le_of_eq (congrArg UScalar.val (classE3_ack_una H hE3))) hcut _
       · exact sc_rx_noCut H hE3.1 hcut _)
     (loss_es_closed H _ _)⟩
 
