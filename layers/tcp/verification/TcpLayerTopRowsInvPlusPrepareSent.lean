@@ -105,7 +105,9 @@ private theorem sent_cold_preserves_path_cmss_reopen {B E : Type}
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨sc1, hsc1, ht⟩ := bind_ok_inv ht
     have hsc1_pm : sc1.path_mss = sc0.path_mss := by
-      split at hsc1 <;> (obtain rfl := ok_inj hsc1; rfl)
+      split at hsc1
+      · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; rfl
+      · obtain rfl := ok_inj hsc1; rfl
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨⟨_, _⟩, _, ht⟩ := bind_ok_inv ht; simp only [uncurry_apply_pair] at ht

@@ -500,6 +500,8 @@ theorem same_ack_cong_sync_quiet
       c'.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
 
       c'.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
+      (c'.send_cold.ep_min_until, c'.send_cold.ep_round_until) =
+    (c.send_cold.ep_min_until, c.send_cold.ep_round_until) ∧
       c'.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       c'.send_cold.prev_loss_end = c.send_cold.prev_loss_end)
     (roundSent : c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
@@ -600,7 +602,7 @@ theorem same_ack_cong_sync_quiet
   dsimp only [Fld.holds] at hold
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, o2, o3, o4, o5, o6, o7, o8, o9, -, -, o12⟩ :=
     hold hft hestL
-  obtain ⟨hlf, hbud, hlastSeq, hlastAt, hpls, hple⟩ := hcold
+  obtain ⟨hlf, hbud, hlastSeq, -, hpls, hple⟩ := hcold
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- the congestion record in force
     rw [← hrsdef]
@@ -667,7 +669,7 @@ theorem same_ack_cong_sync_quiet
     rw [hlossE]
     intro ep hep
     obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := o8 ep hep
-    rw [hrecover, hlf, huna, hmax, hbud, hlastSeq, hlastAt]
+    rw [hrecover, hlf, huna, hmax, hbud, hlastSeq]
     have hes : ∀ e ∈ Entry.received x m :: rs, ∀ s n, e ≠ Entry.sent s n := by
       intro e he s n
       rcases List.mem_cons.mp he with rfl | he
@@ -874,6 +876,8 @@ def ColdKeep (c d : conn.Conn B E) : Prop :=
   d.send_cold.loss_flight = c.send_cold.loss_flight ∧
   d.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
   d.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
+  (d.send_cold.ep_min_until, d.send_cold.ep_round_until) =
+    (c.send_cold.ep_min_until, c.send_cold.ep_round_until) ∧
   d.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
   d.send_cold.prev_loss_end = c.send_cold.prev_loss_end
 

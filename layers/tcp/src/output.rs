@@ -16,7 +16,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, FirstHandoff,
-    Nagle, PartialAck, Sack, Scaling, Stamps, State,
+    Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
@@ -1208,30 +1208,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.congestion.cwnd < prev_cwnd
     }
 
-    /// A fast-recovery round send starting at `start` at `now` (RFC 5681
-    /// section 4.3): counted against the round's budget, and the round ends
-    /// no sooner than the minimum RTT (`ep_min_until`, 0 before any sample)
-    /// and, with SACK and no ACK of its last segment, the smoothed RTT
-    /// (`ep_round_until`; before any sample the RTO, or the minimum RTT when
-    /// larger; at least 1 ms) as they stand now, after it.
-    #[cold]
-    #[inline(never)]
-    const fn round_sent(&mut self, start: u64, now: u64) {
-        let min_rtt = match self.incarnation.min_rtt_sample {
-            Some(rtt) => rtt,
-            None => 0,
-        };
-        let round_rtt = match self.incarnation.rtt.smoothed_rtt() {
-            Some(r) => r,
-            None => max64(self.rto_ms(), min_rtt),
-        };
-        let cold = &mut self.incarnation.send_cold;
-        cold.ep_seg_sent = cold.ep_seg_sent.saturating_add(1);
-        cold.ep_last_seq = start;
-        cold.ep_min_until = max64(cold.ep_min_until, now.saturating_add(min_rtt));
-        cold.ep_round_until = max64(cold.ep_round_until, now.saturating_add(max64(round_rtt, 1)));
-    }
-
     /// Cold post-send housekeeping (ECN CWR clear, recovery episode segment
     /// accounting, prev-loss window tracking), outlined off the bulk fast path.
     #[cold]
@@ -1269,13 +1245,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             row.ecn.cwr_owed = false;
             self.refresh_cold_mask();
         }
-        if matches!(
-            self.incarnation.congestion.recovery,
-            congestion::Recovery::Fast
-        ) & (end > plan.seq)
-        {
-            self.round_sent(plan.seq, now);
-        }
         let row = &mut self.incarnation;
         if matches!(row.congestion.recovery, congestion::Recovery::Timeout)
             & (plan.seq < prev_max)
@@ -1292,6 +1261,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if plan.seq <= max64(row.send.una, tracked_end) {
                 row.send_cold.timer_resent_end = max64(tracked_end, min64(end, prev_max));
             }
+        }
+        if matches!(row.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
+            row.send_cold = round_sent(row.send_cold, &row.rtt, row.min_rtt_sample, plan.seq, now);
         }
         if (row.send_cold.prev_loss_end != 0)
             & !matches!(row.congestion.recovery, congestion::Recovery::Fast)
@@ -1898,4 +1870,37 @@ const fn find_run_covering(rows: &[Run], len: usize, pos: u64) -> usize {
         j += 1;
     }
     len
+}
+
+/// A fast-recovery round send starting at `start` at `now` (RFC 5681
+/// section 4.3): counted against the round's budget, and the round ends no
+/// sooner than the minimum RTT (`ep_min_until`, 0 before any sample) and,
+/// with SACK and no ACK of its last segment, the smoothed RTT
+/// (`ep_round_until`; before any sample the RTO, or the minimum RTT when
+/// larger; at least 1 ms) as they stand now, after it.
+#[cold]
+#[inline(never)]
+const fn round_sent(
+    cold: SendCold,
+    rtt: &Estimator,
+    min_rtt_sample: Option<u64>,
+    start: u64,
+    now: u64,
+) -> SendCold {
+    let min_rtt = match min_rtt_sample {
+        Some(r) => r,
+        None => 0,
+    };
+    let round_rtt = if let Some(r) = rtt.smoothed_rtt() {
+        r
+    } else {
+        let rto = rtt.rto();
+        max64(if rto > FAR as u128 { FAR } else { rto as u64 }, min_rtt)
+    };
+    let mut out = cold;
+    out.ep_seg_sent = out.ep_seg_sent.saturating_add(1);
+    out.ep_last_seq = start;
+    out.ep_min_until = max64(out.ep_min_until, now.saturating_add(min_rtt));
+    out.ep_round_until = max64(out.ep_round_until, now.saturating_add(max64(round_rtt, 1)));
+    out
 }

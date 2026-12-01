@@ -109,7 +109,7 @@ theorem cong_sync_after_emit_of_gate {Bf Rn : Type}
       rw [hmax']; omega)
     (hstream hest)
     (fun hlen => by
-      obtain ⟨h1, h2⟩ := hcnt ⟨hfast, by omega⟩
+      obtain ⟨h1, h2, -⟩ := hcnt ⟨hfast, by omega⟩
       have hv := sat_add_one_val row.incarnation.send_cold.ep_seg_sent
       change row.incarnation.send_cold.ep_seg_sent.val ≤ row'.incarnation.send_cold.ep_seg_sent.val ∧
         (row.incarnation.send_cold.ep_seg_sent.val < row.incarnation.send_cold.ep_seg_budget.val →
@@ -121,7 +121,7 @@ theorem cong_sync_after_emit_of_gate {Bf Rn : Type}
       simp only [UScalarTy.numBits] at hb hs
       refine ⟨by omega, fun hlt => by omega, rfl⟩)
     (fun hlen => by
-      obtain ⟨h1, h2, -, -⟩ := hkp (fun h => hlen (by omega))
+      obtain ⟨h1, h2, -⟩ := hkp (fun h => hlen (by omega))
       change row'.incarnation.send_cold.ep_seg_sent.val = row.incarnation.send_cold.ep_seg_sent.val ∧
         row'.incarnation.send_cold.ep_last_seq.val = row.incarnation.send_cold.ep_last_seq.val
       rw [h1, h2]; exact ⟨rfl, rfl⟩)

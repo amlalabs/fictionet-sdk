@@ -33,7 +33,7 @@ public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
-public import FictionetLayerTcp.Groups.output_Conn_round_sent
+public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
 public import FictionetLayerTcp.Groups.output_Conn_resent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

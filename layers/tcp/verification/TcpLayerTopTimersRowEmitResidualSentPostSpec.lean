@@ -842,7 +842,7 @@ private theorem sent_cold_preserves {B E : Type}
     have hsc1_f : sc1.ts_offset = sc0.ts_offset ∧ sc1.path_mss = sc0.path_mss ∧
         sc1.urgent_active = sc0.urgent_active ∧ sc1.prev_loss_end = sc0.prev_loss_end := by
       split at hsc1
-      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
       · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨_, _, hz⟩ := bind_ok_inv hz
     obtain ⟨i4, hi4, hz⟩ := bind_ok_inv hz

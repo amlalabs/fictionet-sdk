@@ -438,8 +438,8 @@ public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
+public import FictionetLayerTcp.Groups.output_round_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
-public import FictionetLayerTcp.Groups.output_Conn_round_sent
 public import FictionetLayerTcp.Groups.output_Conn_resent
 public import FictionetLayerTcp.Groups.output_Conn_resend_waits
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
