@@ -378,6 +378,8 @@ private theorem peerFin_rowMatchesInc_core {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
       Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc')
+    -- the receive tail moves RCV.NXT forward only and keeps the right edge
+    (hrecv_move : c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.edge = c.recv.edge)
     (hts_sync : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -673,6 +675,23 @@ private theorem peerFin_rowMatchesInc_core {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
         (open_data_state6 hst) hlast hmatch0
       have h1 := congrArg UScalar.val hmax'; have h2 := congrArg UScalar.val hiss'; omega
     case rcv_sync => exact hrecv_fields.1
+    case unacked_rx_le =>
+      obtain ⟨hnx, hed⟩ := hrecv_move
+      have hwnd := env.wnd_le
+      show UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val
+        (procInc inc (Entry.received x m :: es)).agreed (procInc inc (Entry.received x m :: es)).proto
+      rw [hagreed]
+      refine unackedRxLe_arrival hmatch0.unacked_rx_le (fun _ => hft) (fun h => absurd h hnss')
+        (fun _ => ⟨rfl, hnx, Nat.le_of_eq (by rw [hed])⟩) x (proj es) hproto
+        (fun r h => by obtain ⟨t, ht⟩ := hws _ h; cases ht) (fun h => absurd h hnss') ?_
+        (fun _ => by
+          rw [hed]
+          have h31 : (2 : Nat) ^ 31 = 2147483648 := rfl
+          omega)
+      intro hft0 _
+      obtain ⟨rs', h1, h2, -⟩ := hrecv_fields.1 hft0 hnss'
+      rw [hproto] at h1
+      exact ⟨rs', h1, h2⟩
     case rx_ack_window_sync =>
       exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go hes rfl hack hhas' hlastw' hseg.window
     case rx_urgent_sync => intro _ _ h; rw [hrfin'] at h; cases h
@@ -908,6 +927,8 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc')
+    -- the receive tail moves RCV.NXT forward only and keeps the right edge
+    (hrecv_move : c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.edge = c.recv.edge)
     (hts_sync : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -1048,6 +1069,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc')
+    -- the receive tail moves RCV.NXT forward only and keeps the right edge
+    (hrecv_move : c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.edge = c.recv.edge)
     (hts_sync : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -1185,6 +1208,8 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc')
+    -- the receive tail moves RCV.NXT forward only and keeps the right edge
+    (hrecv_move : c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.edge = c.recv.edge)
     (hts_sync : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'

@@ -1518,7 +1518,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
         f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
         f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-        f ≠ .last_send_rto →
+        f ≠ .last_send_rto → f ≠ .unacked_rx_le →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
         (TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
           TcpLayerTopDataGeneralGoAdvRow.IssAdvRow (bufLaw laws) (runsLaw laws) l'
@@ -1592,13 +1592,13 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     fun hrow hcont => ⟨himp hrow (fun _ => hcont), hcont⟩
   · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45 h46
-      h47 h48 h49 h50 h51 h52 h53
+      h47 h48 h49 h50 h51 h52 h53 h54
     by_cases hnpo : f = .no_pending_obl
     · subst hnpo
       exact hnp
     · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
         h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43
-        h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53
+        h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53 h54
 
 #print axioms goStep_adv
 

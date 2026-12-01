@@ -254,6 +254,54 @@ theorem go_slice_ecn_tail
 
 #print axioms go_slice_ecn_tail
 
+/-- `RowMatchesInc.unacked_rx_le` after the established pre-FIN receive tail and events `Y`
+that are no arrivals: the tail moves RCV.NXT forward only and keeps the right edge
+(`go_slice_ecn_tail`), and the arrival left RCV.NXT where the new row's receive state
+puts it (`hrs`). -/
+theorem go_slice_unacked_rx_le
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
+    (hgeometry : TailGeometry lwB lwE c sg)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    {x : Rx} {Y : List Event}
+    (hY : ∀ r, Event.received r ∈ Y → False)
+    (hrs : ∃ q, receiveState inc.agreed (inc.proto ++ [.received x] ++ Y) = some q ∧
+      q.next = UInt32.ofNat c'.recv.next.val)
+    (hnss' : c'.state ≠ .SynSent) :
+    UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc.agreed
+      (inc.proto ++ [.received x] ++ Y) := by
+  obtain ⟨-, -, -, ⟨t_nx, -, t_ed⟩, -⟩ := go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
+    hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  have hwnd := env.wnd_le
+  have hft := hest.hasFourTuple
+  have hedv : c'.recv.edge.val = c.recv.edge.val := by rw [t_ed]
+  exact unackedRxLe_arrival hm.unacked_rx_le (fun _ => hft) (fun h => absurd h hnss')
+    (fun _ => ⟨rfl, t_nx, Nat.le_of_eq hedv⟩) x Y rfl hY (fun h => absurd h hnss')
+    (fun _ _ => hrs)
+    (fun _ => by have h31 : (2 : Nat) ^ 31 = 2147483648 := rfl; omega)
+
+#print axioms go_slice_unacked_rx_le
+
 end Tail
 
 end TcpLayerTopDataGeneralGoSameAckFields
