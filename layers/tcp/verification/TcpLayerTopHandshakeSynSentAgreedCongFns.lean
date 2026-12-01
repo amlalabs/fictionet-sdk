@@ -134,6 +134,14 @@ theorem isDuplicateAck_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : 
     isDuplicateAck a p x = isDuplicateAck a' p x := by
   simp only [isDuplicateAck, sndState_agreed_noProc a a' p h]
 
+theorem newSackInfo_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) :
+    newSackInfo a p = newSackInfo a' p := by
+  unfold newSackInfo
+  congr 1
+  exact congrArg List.getLast? (List.filter_congr fun q hq => by
+    obtain ⟨q1, e⟩ := q
+    cases e <;> simp only [isDuplicateAck_eqA a a' (noProc_fst_of_mem_withPrefix h hq)])
+
 theorem acksNew_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
   simp only [acksNew, sndState_agreed_noProc a a' p h, sndState_snoc_eqA a a' h]
@@ -251,7 +259,7 @@ theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   have hq := np_prefixes h hpe
   rcases pe with ⟨pre, event⟩
   cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
-    flightSize_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
+    newSackInfo_eqA a a' hq, flightSize_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
     acksNew_eqA a a' hq, newOctets_eqA a a' hq]
   split_ifs with allowed
   · exact (ite_eq_left_of_eq_true _ _ (eq_true allowed)).symm

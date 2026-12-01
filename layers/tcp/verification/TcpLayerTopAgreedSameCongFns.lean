@@ -119,6 +119,14 @@ theorem isDuplicateAck_eqA (a a' : Agreed) {p : List Event} (h : Same a a' p) (x
     isDuplicateAck a p x = isDuplicateAck a' p x := by
   simp only [isDuplicateAck, sndState_agreed_same a a' p h]
 
+theorem newSackInfo_eqA (a a' : Agreed) {p : List Event} (h : Same a a' p) :
+    newSackInfo a p = newSackInfo a' p := by
+  unfold newSackInfo
+  congr 1
+  exact congrArg List.getLast? (List.filter_congr fun q hq => by
+    obtain ⟨q1, e⟩ := q
+    cases e <;> simp only [isDuplicateAck_eqA a a' (same_fst_of_mem_withPrefix h hq)])
+
 theorem acksNew_eqA (a a' : Agreed) {p : List Event} (h : Same a a' p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
   simp only [acksNew, sndState_agreed_same a a' p h, sndState_snoc_eqA a a' h]
@@ -217,6 +225,7 @@ theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   have hq := np_prefixes h hpe
   rcases pe with ⟨pre, event⟩
   cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
+    newSackInfo_eqA a a' hq,
     flightSize_eqA a a' hq, sndState_agreed_same a a' _ hq,
     acksNew_eqA a a' hq, newOctets_eqA a a' hq]
   split_ifs with allowed
