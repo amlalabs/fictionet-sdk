@@ -1,6 +1,8 @@
 import TcpLayerTopRowsInvPlusArriveSynRecvGoRows
 import TcpLayerTopOpenGoRowRecords
 import TcpLayerTopCloseArriveAckSyncSpecHoldSack
+import TcpLayerTopAckStageFastGate
+import TcpLayerTopArriveTextGate
 
 /-! # The loss-recovery record of the processed SYN-RECEIVED row (route 1)
 
@@ -68,11 +70,16 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
-    (hui : c.send.una = c.send.iss) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1) :
+    (hui : c.send.una = c.send.iss) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
+    (oldN : c.send.next ≠ c.send.max → c.congestion.recover.val + 1 = c.send.max.val)
+    (oldL : TcpLayerTopAckStageGate.LimitedMask c)
+    (notFast0 : c.congestion.recovery ≠ .Fast) (notFast' : c'.congestion.recovery ≠ .Fast)
+    (max' : c'.send.max = c.send.max) :
     c'.retrans.first_handoff = c.retrans.first_handoff ∧
     c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
     c'.incarnation.last_send = c.incarnation.last_send ∧
-    (c'.ecn.timer_hold = false → c'.timers.retransmit = seq.FAR) := by
+    (c'.ecn.timer_hold = false → c'.timers.retransmit = seq.FAR) ∧
+    TcpLayerTopAckStageGate.LimitedMask c' := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -88,7 +95,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
   obtain ⟨handoffK, resentK, -, -, -⟩ :=
     TcpLayerArrive.arrive_ack_with_go_sender_kept _ _ _ _ c c2 sg sack sack_len hgo
   -- The ACK check: an advancing ACK, through `synAckedRow`.
-  obtain ⟨ack, -, hout, hle, hadv⟩ :=
+  obtain ⟨ack, hackL, hout, hle, -⟩ :=
     TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -109,7 +116,12 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     have := hle hin1 hin2 (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  obtain ⟨w, mw, wl1, cm, -, -, -, -, mask, hacc⟩ := hadv hin1 hin2 advancing
+  obtain ⟨w, mw, wl1, cm, -, -, -, -, cmLim, mask, hacc⟩ :=
+    TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_accept
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      c sg sack sack_len state (by rw [limit] at recvLimit; exact recvLimit) shift ack hackL hin1 hin2
+      advancing
   have hgo' := hgo
   rw [hacc] at hgo'
   let opened := synAckedRow c w mw wl1 ack cm
@@ -157,7 +169,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight hgo'
       advancing (UScalar.eq_of_val_eq hfull)
   -- The receive tail, with or without <FIN>.
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, keep, -, -, -, -,
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, st5, -, -, -, -, keep, -, -, h6, -,
       hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack ownFin hverd hrfin hnoKept hbytes hgo hrun
@@ -175,7 +187,76 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2) hlim2 hc3 hc4a hc4b hc5a hc5b
   have k6 := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame keep.frame
   have k5 := g25.keep
-  refine ⟨?_, ?_, ?_, fun hold' => ?_⟩
+  -- The budget gate's Limited Transmit clause across the ACK stage (`AckSackStage.gate`) and
+  -- the receive tail (`pre_text_bit`, `arrive_text_bit`).
+  obtain ⟨stepS, cS, r, ⟨runS, rState, -⟩, afterS, ⟨stage, -⟩, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.accept_ack_stage_core
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
+      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
+  obtain ⟨stepEq, cEq⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans runS))
+  subst stepEq
+  subst cEq
+  obtain ⟨a1, -, a3, a4, a5, -, a7⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 afterS
+  have oldRow : TcpLayerTopAckStageFastGate.GateRow opened :=
+    ⟨oldN, fun hc => by
+      change cm.val &&& conn.COLD_LIMITED.val ≠ 0
+      rw [cmLim]; exact oldL hc, fun f => absurd f notFast0⟩
+  have unaPos : 0 < opened.send.una.val := by
+    have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
+    change 0 < c.send.una.val
+    omega
+  have rowMax : r.send.max = opened.send.max := by
+    rw [← a1]
+    have m := max'
+    rw [hc'] at m
+    change c6.send.max = c.send.max at m
+    rw [k6.send, k5.send] at m
+    exact m
+  have rNotFast : r.congestion.recovery ≠ .Fast := by
+    rw [← a5]
+    intro h
+    apply notFast'
+    rw [hc']
+    change c6.congestion.recovery = .Fast
+    rw [k6.cong, k5.cong]
+    exact h
+  obtain ⟨⟨-, gL, -⟩, -⟩ := TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos
+    (unaNxt.trans nxtMax) hin2 congestion.1 rowMax (fun _ f _ => absurd f rNotFast)
+  have lm2 : TcpLayerTopAckStageGate.LimitedMask c2 := fun hc => by
+    have e : TcpLayerTopAckStageGate.limBit c2 = TcpLayerTopAckStageGate.limBit r := by
+      unfold TcpLayerTopAckStageGate.limBit; rw [a4]
+    rw [e]
+    exact gL (by rw [← a3]; exact hc)
+  have bit5 := (TcpLayerTopArriveTextGate.pre_text_bit mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst hc3 hc4a hc4b hc5a hc5b).1
+  have notSr5 : c5.incarnation.state ≠ .SynReceived := by
+    change c5.state ≠ .SynReceived
+    rw [st5]
+    rcases a7 with e | e | e <;> rw [e]
+    · rw [rState]
+      intro h
+      rcases openedState with e' | e' <;> have := h.symm.trans e' <;> cases this
+    · intro h; cases h
+    · intro h; cases h
+  have bit6 := TcpLayerTopArriveTextGate.arrive_text_bit mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst c5 c6 sg bytes notSr5 h6
+  have lmC : TcpLayerTopAckStageGate.LimitedMask c' := fun hc => by
+    have e : c'.send_cold = c2.send_cold := by
+      rw [hc']
+      show c6.send_cold = _
+      rw [k6.cold, k5.cold]
+    have b : TcpLayerTopAckStageGate.limBit c' = TcpLayerTopAckStageGate.limBit c2 := by
+      rw [hc']
+      show TcpLayerTopAckStageGate.limBit c6 = _
+      rw [bit6, bit5]
+    rw [b]
+    exact lm2 (by rw [← e]; exact hc)
+  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC⟩
   · rw [hc']
     show c6.retrans.first_handoff = _
     rw [k6.retrans, k5.retrans]
@@ -227,10 +308,12 @@ theorem goRowRecovery : GoRowRecovery := by
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
     hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept hbytes hgoA hgen freshR.not_fast
     freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr)
-  obtain ⟨handoffN, resentN, lastN, farN⟩ := synRecv_go_recovery_native
+  have hft' : HasFourTuple row.state := by rw [hsr]; trivial
+  obtain ⟨oldGN, oldGS, oldGL, -⟩ := oldRec.fast_gate hft'
+  obtain ⟨handoffN, resentN, lastN, farN, limN⟩ := synRecv_go_recovery_native
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
     hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen env.una_iss
-    (oldReads.synrecv_max hsr)
+    (oldReads.synrecv_max hsr) oldGN oldGL freshR.not_fast cg.not_fast k.max
   obtain ⟨ack, _, _, _, _, _, _, hlift, hadvA, hle, _, _⟩ := id hstep
   have hui : row.send.una.val = row.send.iss.val := congrArg UScalar.val env.una_iss
   have hiss_max : row.send.iss.val < row.send.max.val := by omega
@@ -288,6 +371,20 @@ theorem goRowRecovery : GoRowRecovery := by
       TcpLayerTopRowDeferredOriginRx.deferredRtoOrigin_snoc_received_eq,
       TcpLayerTopRowRecovery.proj_snoc_received, outAfter, before]
     simp
+  -- The budget gate: SND.NXT = SND.MAX = SND.UNA after the ACK, SACK agreement and repair kept
+  -- (`SynRecvGoKeep`), the Limited Transmit clause (`synRecv_go_recovery_native`), no fast
+  -- recovery (`SynRecvGoCongNative.not_fast`).
+  have fastGateC : TcpLayerTopRowRecovery.FastGate c' inc' := by
+    have four' := TcpLayerTopOpenGoFacts.go_four hout
+    obtain ⟨-, -, unaNxt', nxtMax', -⟩ :=
+      hout.ok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four'
+    intro _
+    refine ⟨fun ne => ?_, fun _ on => ?_, limN, fun f => absurd f cg.not_fast⟩
+    · exact absurd (UScalar.eq_of_val_eq (by omega) : c'.send.next = c'.send.max) ne
+    · rw [k.repair]
+      have on' := on
+      rw [k.agreed] at on'
+      exact oldGS (by rw [hsr]; intro h; cases h) on'
   refine
     { newreno_sync := hnr, limited_sync := hlim, retrans_origin_sync := horg, rto_sync := hrto,
       handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,
@@ -301,7 +398,7 @@ theorem goRowRecovery : GoRowRecovery := by
           syn_prefix_sync := ?_
           idle_probe_sync := fun _ _ hd => by rw [hnone'] at hd; cases hd },
       una_since_far := fun _ hc _ => ?_,
-      flight_cover := ?_, resent_sync := ?_, fast_gate := sorry, dup_idle := ?_ }
+      flight_cover := ?_, resent_sync := ?_, fast_gate := fastGateC, dup_idle := ?_ }
   · rcases k.live_state with e | e | e | e | e <;> rw [e] at st <;> cases st
   · -- Karn: nothing is outstanding after the ACK; a marker it clears logged its sample
     have nosend : ∀ e ∈ Entry.received x segIn.ip :: es, ∀ z n, e ≠ .sent z n := by
