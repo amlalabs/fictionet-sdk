@@ -4282,7 +4282,19 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
             simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
             rcases ho with rfl | rfl | rfl <;> decide))
           (TcpLayerTopFrame.ackOwedRead_of_received (p := inc.proto) (x := x) (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]))
-      exact open_fields (hsc := sorry) haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws)
+          (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+          (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
+        show StreamClosed (network inc.pair) inc.agreed
+          (entries (procInc inc (Entry.received x m :: es)).log)
+        rw [procInc_entries, ← hesdef]
+        have hne : c.state ≠ .TimeWait := fun h => by rcases hest with e | e | e <;> rw [e] at h <;> cases h
+        by_cases hcut : eceCut c sg
+        · exact sorry
+        · exact TcpLayerTopStreamClosedRx.sc_rx_lossSuffix hmatch0 hft hne rfl u
+            (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg oldSynAcked
+              hcut rfl _)
+      exact open_fields (hsc := hsc) haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
