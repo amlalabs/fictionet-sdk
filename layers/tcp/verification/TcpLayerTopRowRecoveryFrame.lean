@@ -1,0 +1,345 @@
+import TcpLayerTopRowRecovery
+
+/-! # The frame theorem for `RowRecovery` (`TcpLayerTopRowRecoveryFrame`)
+
+`RowRecovery` reads a few parts of the row (`RPart`) and its incarnation's log.
+Each field (`RFld`) names the row parts it reads (`RFld.reads`) and is carried,
+for the same log, by a row that keeps those parts (`RFld.row_frame`, proved once
+per field).
+
+A step takes a row `row` with its record `RowRecovery row inc` to a row `row'`
+and an incarnation `inc'`. It states:
+
+* `changed`: the row parts it may change; every other part is kept
+  (`RPart.Same`);
+* `logKept`: the fields whose log reading it keeps (`RFld.LogKept`: the field
+  holds against `inc'` for every row it holds for against `inc`).
+
+`rowRecovery_frame` then gives the new record from the old one and a proof of
+only the touched fields: those that read a changed part or are not in
+`logKept` (`RFld.Touched`).
+
+Use: `refine rowRecovery_frame h [parts] hparts [fields] hlogKept ?_`, then
+`intro f hf; cases f <;> simp [RFld.Touched, RFld.reads] at hf ⊢`, which leaves
+one goal per touched field.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowRecovery
+
+/-- A part of a row read by some field of `RowRecovery`. -/
+inductive RPart where
+  | state | sendIss | sendUna | sendNext | sendMax | sendFin | sendWindow
+  | recover | recovery | limitedSent | retryClock | handoff | stamps | karn | rtt
+  | lastSend | timerRetransmit | timerHold | probeSince | largestFlight | resentEnd
+  deriving DecidableEq, Repr
+
+/-- `row'` keeps part `p` of `row`. -/
+def RPart.Same {Bf Rn : Type} : RPart → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop
+  | .state, r, r' => r'.state = r.state
+  | .sendIss, r, r' => r'.send.iss = r.send.iss
+  | .sendUna, r, r' => r'.send.una = r.send.una
+  | .sendNext, r, r' => r'.send.next = r.send.next
+  | .sendMax, r, r' => r'.send.max = r.send.max
+  | .sendFin, r, r' => r'.send.fin = r.send.fin
+  | .sendWindow, r, r' => r'.send.window = r.send.window
+  | .recover, r, r' => r'.congestion.recover = r.congestion.recover
+  | .recovery, r, r' => r'.congestion.recovery = r.congestion.recovery
+  | .limitedSent, r, r' => r'.send_cold.limited_sent = r.send_cold.limited_sent
+  | .retryClock, r, r' =>
+    r'.retrans.retry_since = r.retrans.retry_since ∧
+      r'.retrans.retransmissions = r.retrans.retransmissions
+  | .handoff, r, r' => r'.retrans.first_handoff = r.retrans.first_handoff
+  | .stamps, r, r' => r'.agreed.stamps = r.agreed.stamps
+  | .karn, r, r' => r'.karn = r.karn
+  | .rtt, r, r' => r'.rtt = r.rtt
+  | .lastSend, r, r' => r'.incarnation.last_send = r.incarnation.last_send
+  | .timerRetransmit, r, r' => r'.timers.retransmit = r.timers.retransmit
+  | .timerHold, r, r' => r'.ecn.timer_hold = r.ecn.timer_hold
+  | .probeSince, r, r' => r'.retrans.probe_since = r.retrans.probe_since
+  | .largestFlight, r, r' =>
+    r'.send_cold.largest_flight_segment = r.send_cold.largest_flight_segment
+  | .resentEnd, r, r' => r'.send_cold.timer_resent_end = r.send_cold.timer_resent_end
+
+/-- A field of `RowRecovery`. -/
+inductive RFld where
+  | newreno_sync | limited_sync | retrans_origin_sync | rto_sync | handoff_sync
+  | syn_resent_timeout | karn_unsampled | rto_est_sync | last_send_sync | deferred_origin
+  | una_since_far | flight_cover | resent_sync | dup_idle | go_back | go_back_pending
+  deriving DecidableEq, Repr
+
+section
+variable {Bf Rn : Type}
+
+/-- The statement of field `f` for `row` against `inc`. -/
+def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
+  | .newreno_sync, row, inc => HasFourTuple row.state → row.send.iss.val < row.send.max.val →
+    (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
+      e = UInt32.ofNat (row.congestion.recover.val + 1) ∧
+      row.send.una.val ≤ row.congestion.recover.val + 1 ∧
+      row.congestion.recover.val + 1 ≤ row.send.max.val) ∧
+    (newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
+      row.congestion.recover.val + 1 < row.send.una.val)
+  | .limited_sync, row, inc => HasFourTuple row.state → established inc.agreed inc.proto = true →
+    (lossEpisode inc.agreed (entries inc.log)).1 = none →
+    dupAcks inc.agreed (entries inc.log) < 3 →
+    limitedSent inc.agreed (entries inc.log) ≤ row.send_cold.limited_sent.val
+  | .retrans_origin_sync, row, inc => HasFourTuple row.state →
+    row.send.una.val < row.send.max.val →
+    earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
+    ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+      some row.retrans.retry_since.val ∧
+    row.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
+        U8.max
+  | .rto_sync, row, inc => HasFourTuple row.state → row.send.iss.val < row.send.max.val →
+    ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
+      rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
+      row.send.una.val ≤ row.congestion.recover.val ∧
+      row.congestion.recover.val + 1 ≤ row.send.max.val
+  | .handoff_sync, row, inc => HasFourTuple row.state → row.send.una = row.send.max →
+    (row.retrans.first_handoff = .Deferred →
+      ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
+        o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.retry_since.val ∧
+        earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
+        row.retrans.retransmissions.val =
+          min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
+            U8.max) ∧
+    (row.retrans.first_handoff = .None → deferredRtoOrigin inc.agreed (entries inc.log) = none)
+  | .syn_resent_timeout, row, inc => row.state = .SynSent →
+    1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length →
+    row.congestion.recovery = .Timeout
+  | .karn_unsampled, row, inc => KarnUnsampled row inc
+  | .rto_est_sync, row, inc => RtoEst row inc
+  | .last_send_sync, row, inc => LastSendLe row inc
+  | .deferred_origin, row, inc => HasFourTuple row.state → DeferredOriginRowInv row inc
+  | .una_since_far, row, _ => UnaSinceFar row
+  | .flight_cover, row, inc => FlightCover row inc
+  | .resent_sync, row, inc => ResentSync row inc
+  | .dup_idle, row, inc => DupIdle row inc
+  | .go_back, row, inc => GoBackCover row inc
+  | .go_back_pending, row, inc => GoBackPending row inc
+
+/-- The row parts field `f` reads. -/
+def RFld.reads : RFld → List RPart
+  | .newreno_sync => [.state, .sendIss, .sendUna, .sendMax, .recover]
+  | .limited_sync => [.state, .limitedSent]
+  | .retrans_origin_sync => [.state, .sendUna, .sendMax, .retryClock]
+  | .rto_sync => [.state, .sendIss, .sendUna, .sendMax, .recover]
+  | .handoff_sync => [.state, .sendUna, .sendMax, .handoff, .retryClock]
+  | .syn_resent_timeout => [.state, .recovery]
+  | .karn_unsampled => [.state, .stamps, .karn, .sendUna, .sendMax]
+  | .rto_est_sync => [.state, .rtt]
+  | .last_send_sync => [.state, .lastSend]
+  | .deferred_origin => [.state, .sendIss, .sendUna, .sendMax, .sendWindow, .handoff,
+      .timerRetransmit, .timerHold, .probeSince]
+  | .una_since_far => [.state, .sendUna, .sendMax, .handoff, .retryClock, .timerRetransmit]
+  | .flight_cover => [.state, .sendIss, .sendUna, .sendMax, .sendFin, .largestFlight]
+  | .resent_sync => [.state, .sendIss, .sendUna, .sendMax, .resentEnd, .recovery]
+  | .dup_idle => [.state, .sendUna, .sendMax]
+  | .go_back => [.state, .sendUna, .sendNext, .sendMax]
+  | .go_back_pending => [.state, .sendIss, .sendUna, .sendNext, .sendMax]
+
+/-- Field `f` holds against `inc'` for every row it holds for against `inc`. -/
+def RFld.LogKept (f : RFld) (inc inc' : Inc Msg) : Prop :=
+  ∀ row : conn.Conn Bf Rn, f.holds row inc → f.holds row inc'
+
+/-- Field `f` reads a part in `changed` or is not in `logKept`. -/
+def RFld.Touched (f : RFld) (changed : List RPart) (logKept : List RFld) : Bool :=
+  f.reads.any (fun p => decide (p ∈ changed)) || decide (f ∉ logKept)
+
+/-- Each field of a record. -/
+theorem RFld.of_rec {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowRecovery row inc) :
+    ∀ f : RFld, f.holds row inc
+  | .newreno_sync => h.newreno_sync
+  | .limited_sync => h.limited_sync
+  | .retrans_origin_sync => h.retrans_origin_sync
+  | .rto_sync => h.rto_sync
+  | .handoff_sync => h.handoff_sync
+  | .syn_resent_timeout => h.syn_resent_timeout
+  | .karn_unsampled => h.karn_unsampled
+  | .rto_est_sync => h.rto_est_sync
+  | .last_send_sync => h.last_send_sync
+  | .deferred_origin => h.deferred_origin
+  | .una_since_far => h.una_since_far
+  | .flight_cover => h.flight_cover
+  | .resent_sync => h.resent_sync
+  | .dup_idle => h.dup_idle
+  | .go_back => h.go_back
+  | .go_back_pending => h.go_back_pending
+
+/-- A record from its fields. -/
+theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ∀ f : RFld, f.holds row inc) : RowRecovery row inc :=
+  ⟨h .newreno_sync, h .limited_sync, h .retrans_origin_sync, h .rto_sync, h .handoff_sync,
+    h .syn_resent_timeout, h .karn_unsampled, h .rto_est_sync, h .last_send_sync,
+    h .deferred_origin, h .una_since_far, h .flight_cover, h .resent_sync, h .dup_idle,
+    h .go_back, h .go_back_pending⟩
+
+/-- **Each field across a row change.** A field holds for a row that keeps
+every part it reads, against the same log. -/
+theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (same : ∀ p ∈ f.reads, p.Same row row') (h : f.holds row inc) : f.holds row' inc := by
+  have e : ∀ p, p ∈ f.reads → p.Same row row' := same
+  cases f with
+  | newreno_sync =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have i : row'.send.iss = row.send.iss := e .sendIss (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have r : row'.congestion.recover = row.congestion.recover := e .recover (by simp [RFld.reads])
+    simpa only [RFld.holds, s, i, u, m, r] using h
+  | limited_sync =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have l : row'.send_cold.limited_sent = row.send_cold.limited_sent :=
+      e .limitedSent (by simp [RFld.reads])
+    simpa only [RFld.holds, s, l] using h
+  | retrans_origin_sync =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    obtain ⟨c1, c2⟩ : row'.retrans.retry_since = row.retrans.retry_since ∧
+        row'.retrans.retransmissions = row.retrans.retransmissions :=
+      e .retryClock (by simp [RFld.reads])
+    simpa only [RFld.holds, s, u, m, c1, c2] using h
+  | rto_sync =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have i : row'.send.iss = row.send.iss := e .sendIss (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have r : row'.congestion.recover = row.congestion.recover := e .recover (by simp [RFld.reads])
+    simpa only [RFld.holds, s, i, u, m, r] using h
+  | handoff_sync =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have d : row'.retrans.first_handoff = row.retrans.first_handoff :=
+      e .handoff (by simp [RFld.reads])
+    obtain ⟨c1, c2⟩ : row'.retrans.retry_since = row.retrans.retry_since ∧
+        row'.retrans.retransmissions = row.retrans.retransmissions :=
+      e .retryClock (by simp [RFld.reads])
+    simpa only [RFld.holds, s, u, m, d, c1, c2] using h
+  | syn_resent_timeout =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have r : row'.congestion.recovery = row.congestion.recovery :=
+      e .recovery (by simp [RFld.reads])
+    simpa only [RFld.holds, s, r] using h
+  | karn_unsampled =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have st : row'.agreed.stamps = row.agreed.stamps := e .stamps (by simp [RFld.reads])
+    have k : row'.karn = row.karn := e .karn (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    simpa only [RFld.holds, KarnUnsampled, s, st, k, u, m] using h
+  | rto_est_sync =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have r : row'.rtt = row.rtt := e .rtt (by simp [RFld.reads])
+    simpa only [RFld.holds, RtoEst, s, r] using h
+  | last_send_sync =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have l : row'.incarnation.last_send = row.incarnation.last_send :=
+      e .lastSend (by simp [RFld.reads])
+    simpa only [RFld.holds, LastSendLe, s, l] using h
+  | deferred_origin =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have i : row'.send.iss = row.send.iss := e .sendIss (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have w : row'.send.window = row.send.window := e .sendWindow (by simp [RFld.reads])
+    have d : row'.retrans.first_handoff = row.retrans.first_handoff :=
+      e .handoff (by simp [RFld.reads])
+    have t : row'.timers.retransmit = row.timers.retransmit :=
+      e .timerRetransmit (by simp [RFld.reads])
+    have th : row'.ecn.timer_hold = row.ecn.timer_hold := e .timerHold (by simp [RFld.reads])
+    have p : row'.retrans.probe_since = row.retrans.probe_since :=
+      e .probeSince (by simp [RFld.reads])
+    intro four
+    rw [s] at four
+    have o := h four
+    exact ⟨by rw [s, u, m, t, th, d]; exact o.unheld_deferred,
+      by rw [u, m, d]; exact o.flight_no_handoff,
+      by rw [s, d]; exact o.non_live_no_handoff,
+      by rw [s, d]; exact o.fin_acked_no_handoff,
+      o.syn_prefix_sync,
+      by rw [s, u, m, d, i, w, p, t]; exact o.idle_probe_sync⟩
+  | una_since_far =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have d : row'.retrans.first_handoff = row.retrans.first_handoff :=
+      e .handoff (by simp [RFld.reads])
+    obtain ⟨c1, -⟩ : row'.retrans.retry_since = row.retrans.retry_since ∧
+        row'.retrans.retransmissions = row.retrans.retransmissions :=
+      e .retryClock (by simp [RFld.reads])
+    have t : row'.timers.retransmit = row.timers.retransmit :=
+      e .timerRetransmit (by simp [RFld.reads])
+    exact UnaSinceFar.of_same h (fun f => by rw [s] at f; exact f) u m d c1 t
+  | flight_cover =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have i : row'.send.iss = row.send.iss := e .sendIss (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have fn : row'.send.fin = row.send.fin := e .sendFin (by simp [RFld.reads])
+    have l : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment :=
+      e .largestFlight (by simp [RFld.reads])
+    simpa only [RFld.holds, FlightCover, s, i, u, m, fn, l] using h
+  | resent_sync =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have i : row'.send.iss = row.send.iss := e .sendIss (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have re : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end :=
+      e .resentEnd (by simp [RFld.reads])
+    have r : row'.congestion.recovery = row.congestion.recovery :=
+      e .recovery (by simp [RFld.reads])
+    exact ResentSync.of_same h (fun f => by rw [s] at f; exact f) i u m re r
+      (fun _ => rfl) (fun _ => rfl)
+  | dup_idle =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    exact DupIdle.of_same h (fun f => by rw [s] at f; exact f) u m (Or.inl rfl)
+  | go_back =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have n : row'.send.next = row.send.next := e .sendNext (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    simpa only [RFld.holds, GoBackCover, s, u, n, m] using h
+  | go_back_pending =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have i : row'.send.iss = row.send.iss := e .sendIss (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have n : row'.send.next = row.send.next := e .sendNext (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    simpa only [RFld.holds, GoBackPending, s, i, u, n, m] using h
+
+/-- **The frame theorem.** A step that changes only the row parts in `changed`
+and keeps the log reading of the fields in `logKept` keeps every field that reads
+no changed part and is in `logKept`; the step proves the touched fields. -/
+theorem rowRecovery_frame {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowRecovery row inc)
+    (changed : List RPart) (hrow : ∀ p, p ∉ changed → p.Same row row')
+    (logKept : List RFld) (hlog : ∀ f ∈ logKept, RFld.LogKept (Bf := Bf) (Rn := Rn) f inc inc')
+    (hrest : ∀ f : RFld, f.Touched changed logKept = true → f.holds row' inc') :
+    RowRecovery row' inc' := by
+  refine RowRecovery.ofFields fun f => ?_
+  cases ht : f.Touched changed logKept with
+  | true => exact hrest f ht
+  | false =>
+    simp only [RFld.Touched, Bool.or_eq_false_iff, List.any_eq_false, decide_eq_true_eq,
+      decide_eq_false_iff_not, Decidable.not_not] at ht
+    exact f.row_frame (fun p hp => hrow p (ht.1 p hp)) (hlog f ht.2 row (RFld.of_rec h f))
+
+end
+
+#print axioms RFld.row_frame
+#print axioms rowRecovery_frame
+
+end TcpLayerTopRowRecovery
