@@ -441,6 +441,7 @@ theorem tick_rto_shape_with_estimate
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
+  have lkaI := idleKept_last_keep_alive hk
   obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, f17, timeWait, f19, f20, f21⟩ :=
     idleKept_fields hk
   have ⟨sameAdvice, expiryCount, settings⟩ :
@@ -680,7 +681,7 @@ theorem tick_rto_shape_with_estimate
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           Or.inl (tailPersist.elim id id), ?_, timeWait, f21,
           closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, idleKept_last_keep_alive hk⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, lkaI⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -721,7 +722,7 @@ theorem tick_rto_shape_with_estimate
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
           idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, idleKept_last_keep_alive hk⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, lkaI⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part
