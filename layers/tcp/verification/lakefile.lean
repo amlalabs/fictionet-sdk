@@ -262,6 +262,8 @@ lean_lib LayerTcp where
     `TcpLayerTopDataArriveOtherGoFw1IssAdv,
     `TcpLayerTopDataArriveOtherGoFw1FinAcked,
     `TcpLayerTopCloseArrivePeerFinUntaken,
+    `TcpLayerTopCloseArrivePeerFinKeptJoin,
+    `TcpLayerTopCloseArrivePeerFinKeptJoinStep,
     `TcpLayerTopDataArriveOtherGoFw1IssQuiet,
     `TcpLayerTopAdvReactionPinned,
     `TcpLayerTopCloseArriveLastAckRow,

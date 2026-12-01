@@ -27,6 +27,19 @@ open TcpLayerArrive (ok_inj bind_ok_inv add_ok sub_ok cast_usize_u64)
 open TcpLayerAcceptable (ok_of_spec sub0_spec lift_seq_spec)
 open TcpLayerSackInv (boardOf RunsInv SliceRunsOk runsInv_to_sliceRunsOk sliceRunsOk_to_runsInv)
 
+/-- Every run of an `Apart` board is nonempty. -/
+theorem apart_mem_lt : ∀ {b : Board} {r : Nat × Nat}, Apart b → r ∈ b → r.1 < r.2
+  | [], _, _, hm => by cases hm
+  | [s], r, ha, hm => by
+    rw [List.mem_singleton] at hm
+    subst hm
+    exact ha
+  | s :: t :: rest, r, ha, hm => by
+    have ha' : s.1 < s.2 ∧ s.2 < t.1 ∧ Apart (t :: rest) := ha
+    rcases List.mem_cons.mp hm with rfl | hm'
+    · exact ha'.1
+    · exact apart_mem_lt ha'.2.2 hm'
+
 /-! ## `inBoard` and `boardSeqs` membership over `RunsInv` -/
 
 /-- Whether stream position `p` is covered by some run in scoreboard `b`. -/

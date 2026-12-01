@@ -1,0 +1,88 @@
+import TcpLayerTopCloseArrivePeerFinKeptJoin
+import TcpLayerTopDataArriveOtherGoKeptQuiet
+import TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
+import TcpLayerTopDataArriveOtherGoKeptGeom
+
+/-! # A peer FIN past the kept one, routed through the kept-join steps
+
+Case (4)(iii) of the peer-`<FIN>` receive (`PeerFinKeptJoinCase`): the row keeps the peer's FIN at
+`kf` and accepted text from at or before RCV.NXT, outside `TailGeometry`, reaches the held run
+that ends at `kf`; the segment's own FIN lies past `kf`. The run cuts the text at `kf`, joins the
+held runs and takes the kept FIN; the segment's FIN is ignored
+(`TcpLayerTopCloseArrivePeerFinKeptJoin.arrive_text_fin_past_kept`). The kept-join steps of
+`other_go`, widened to `KeptFinOk`, give the `ProcOut`: on ESTABLISHED `KeptJoinCase`
+(`keptJoinCase_of_not_tailGeometry`), on FIN-WAIT-1 past our SYN on an ACK of nothing new that
+keeps the recovery state `KeptJoinFw1QuietSlice`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take)
+open TcpLayerTopRowsInvPlus (RowRecords)
+open TcpLayerTopDataArriveQuietInputs
+open TcpLayerTopDataArriveQuietResidual
+open TcpLayerTopCloseArrivePeerFinInputs (PeerFinKeptJoinStep PeerFinKeptJoinCase)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopCloseArrivePeerFinKeptJoinStep
+
+/-- **`PeerFinGoPlusStep` on a peer `<FIN>` past the kept one** (`PeerFinKeptJoinCase`), through
+the kept-join steps (module docstring). -/
+theorem peerFinKeptJoinStep_holds : PeerFinKeptJoinStep := by
+  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    bytes netR decoded
+    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv
+    hrep hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo
+    hrun hcw hkj hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+  obtain ⟨hkept, hpast, hacc, htg, hst2⟩ := hkj
+  have hfinOk : KeptFinStepOk c c' sg arv := Or.inr ⟨hfin, hpast⟩
+  have hsackArg := runSack_arg_of_take c arv.ce hdec hsg (by rw [← harv]; exact hack)
+  have hceF : (if TcpLayerTopCloseArriveClosingLastAck.sackUsed c decoded sg arv.ce = true
+      then arv.ce else false) = true → arv.ce = true := by
+    intro h0; split at h0
+    · exact h0
+    · cases h0
+  have hceB : arv.ce = true → c.agreed.ecn = .On →
+      (if TcpLayerTopCloseArriveClosingLastAck.sackUsed c decoded sg arv.ce = true
+        then arv.ce else false) = true :=
+    fun h0 hecn => sackUsed_ce_back c decoded sg arv.ce h0 hecn
+  obtain ⟨ack, hlift, _, _⟩ := open_go_ack_lift env hgo
+  have call : ∀ (S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) →
+      TcpStorageLaws mem → conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival →
+      arrive.Seg → U64 → Prop),
+      OtherGoKeptStepOf S (fun _ _ => KeptFinStepOk) → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+      ∃ ceHon q samp rest inc' urg,
+        ProcOut mem laws config key s' cs l
+          ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+          (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg :=
+    fun S step hS => step hS hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec
+      hsg hbts harv hrep hdisc hceF hceB hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk
+      hingress hact hgo hrun hlift hsackArg hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda
+      hcnt hother hat
+  obtain ⟨hseg, -, -, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+      (by rw [← hfl]; exact hsyn)
+  have hB2 : c.recv.next.val < 2 ^ 62 := by
+    have := env.next_lim
+    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    exact this
+  rcases hst2 with hest | ⟨hfw1, hiu, hnadv, hrec2⟩
+  · exact call _ TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_kept
+      (TcpLayerTopDataArriveOtherGoKeptGeom.keptJoinCase_of_not_tailGeometry hmatch0 env hseg hsyn
+        hest hacc (hRows.est_recv_fin at_ c hslot hest) htg)
+  · exact call _ TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet_kept
+      ⟨hfw1, hiu, hnadv ack hlift, hrec2,
+        TcpLayerTopDataArriveOtherGoKeptGeom.keptJoinTextFw_of_not_tailGeometry hmatch0
+          (Or.inl hfw1) hacc (hrec.2.1.recv_fin_state.2 hfw1) hsyn0 hB2 htg⟩
+
+#print axioms peerFinKeptJoinStep_holds
+
+end TcpLayerTopCloseArrivePeerFinKeptJoinStep
