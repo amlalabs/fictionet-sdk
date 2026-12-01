@@ -549,3 +549,59 @@ fn lwip_noassert_lw1_8000_octets_then_window_4096() {
     let problems = lwip_noassert_lw1(8000, 4096);
     assert!(problems.is_empty(), "lwIP: {problems:?}");
 }
+
+/// lwIP connects; the SYN,ACK offers window 65535, MSS `mss` and a TSopt
+/// (Timestamps agreed, so each segment carries 12 octets of options); lwIP
+/// takes one write of 1,000 octets, and the peer then acknowledges whatever
+/// arrives for 60 s. Gives the data octets lwIP sent.
+#[cfg(feature = "lwip")]
+fn lwip_one_write_with_peer_mss(mss: u16) -> usize {
+    let mut rig = lwip_connect(4096, 16384);
+    let [hi, lo] = mss.to_be_bytes();
+    let options = vec![2, 4, hi, lo, 1, 1, 8, 10, 0, 0, 0, 1, 0, 0, 0, 0];
+    let mut sent = rig.send_with(PEER_ISN, rig.iss + 1, flag::SYN | flag::ACK, 65535, 0, options);
+    assert_eq!(rig.host.tcp_state(rig.socket), TcpState::Established);
+    assert_eq!(rig.host.tcp_send(rig.socket, &[1; 1000]), 1000);
+    let mut octets = 0usize;
+    for _ in 0..120 {
+        let until = rig.now + 500_000;
+        sent.extend(rig.run(until));
+        for t in &sent {
+            let end = t.seq.wrapping_sub(rig.iss + 1) as usize + t.payload.len();
+            octets = octets.max(end);
+            eprintln!("lwIP: flags {:#04x} rel seq {} len {}", t.flags, t.seq.wrapping_sub(rig.iss + 1), t.payload.len());
+        }
+        let ack = rig.iss.wrapping_add(1).wrapping_add(octets as u32);
+        sent = rig.send_with(
+            PEER_ISN + 1,
+            ack,
+            flag::ACK,
+            65535,
+            0,
+            vec![1, 1, 8, 10, 0, 0, 0, 2, 0, 0, 0, 0],
+        );
+    }
+    octets
+}
+
+/// Control: with a peer MSS of 100, lwIP sends the whole write.
+#[cfg(feature = "lwip")]
+#[test]
+fn lwip_one_write_with_peer_mss_100_is_sent() {
+    assert_eq!(lwip_one_write_with_peer_mss(100), 1000);
+}
+
+/// A peer MSS of 4, below the 12 octets of TSopt every segment carries:
+/// `tcp_write` computes `max_len = mss_local - optlen` in `u16_t`
+/// (`tcp_out.c:603`), which wraps, so the 1,000 octets go into one segment
+/// no assertion checks. Its length is over the congestion window lwIP
+/// starts with (4 x MSS = 16 octets), so `tcp_output` cannot send it, and
+/// the persist timer is armed only when the send window, not the congestion
+/// window, is what limits (`tcp_out.c:1316`): nothing is ever sent and no
+/// timer is left. RFC 9293 3.7.1 lets a sender go below the MSS but not stop.
+#[cfg(feature = "lwip")]
+#[test]
+#[ignore = "lwIP: fails while a peer MSS below the option length stalls the sender"]
+fn lwip_one_write_with_peer_mss_4_is_sent() {
+    assert_eq!(lwip_one_write_with_peer_mss(4), 1000);
+}
