@@ -1043,5 +1043,7 @@ lean_lib LayerTcp where
     `TcpLayerTopDataGeneralGoSendAgreed,
     `TcpLayerTopOpenGoSettle,
     `TcpLayerTopRowEmitRecordsRecovery,
-    `TcpLayerTopRowRecoveryKarnOnce
+    `TcpLayerTopRowRecoveryKarnOnce,
+    `TcpLayerTopTimersRowEmitResidualAckAllow,
+    `TcpLayerTopTimersRowEmitResidualHackAllow
   ]

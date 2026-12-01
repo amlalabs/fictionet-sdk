@@ -1144,7 +1144,15 @@ def HeldBelow {B E : Type}
     c.incarnation.send.una = c.incarnation.send.iss →
     c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
     c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
-    pl.flags.val.testBit 1 = true)
+    pl.flags.val.testBit 1 = true) ∧
+  (PoolProofs.Lawful eR eM →
+    c.incarnation.send.iss.val ≤ c.incarnation.send.una.val →
+    c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
+    c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
+    pl.text.val = 0 → (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
+    (pl.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true) ∨
+      (pl.seq.val + 1 = c.incarnation.send.next.val ∧
+        c.incarnation.send.max = c.incarnation.send.una))
 
 /-- **While SND.NXT = ISS the plan is the SYN or an acknowledgment at SND.MAX**: `plan_syn`
 gives the SYN (or, unseated, `plan_ack`), and every other planner runs only past ISS
@@ -1482,7 +1490,9 @@ theorem plan_held_below {B E : Type}
         unfold output.Conn.plan_syn at ho
         rw [ite_eq_left hni] at ho
         obtain rfl := Option.some.inj (ok_inj ho)
-        exact or_bit_true_left syn_bit1_true⟩
+        exact or_bit_true_left syn_bit1_true,
+    fun lw hiss hun hnm htext hsf =>
+      TcpLayerTopTimersOfferRow.plan_segment_quiet bR bM eR eM lw c pl hiss hun hnm h htext hsf⟩
   intro hold cold issFree synUna finLt hiss_una huna_next hlost occ
   have notIss : c.incarnation.send.una ≠ c.incarnation.send.iss := fun e => by
     rw [issFree e] at hold; cases hold
@@ -1568,7 +1578,16 @@ theorem plan_ack_held_below {B E : Type}
       split at ho
       · obtain rfl := Option.some.inj (ok_inj ho); rfl
       · cases ok_inj ho),
-    fun hsr hmax huna hun hnm => False.elim (hnsr hsr hmax huna hun hnm)⟩
+    fun hsr hmax huna hun hnm => False.elim (hnsr hsr hmax huna hun hnm),
+    fun _ _ _ _ _ _ => Or.inl (by
+      unfold output.Conn.plan_ack at ho
+      obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+      split at ho
+      · rename_i hc
+        obtain rfl := Option.some.inj (ok_inj ho)
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨rfl, hc.1⟩
+      · cases ok_inj ho)⟩
 
 /-- The Timestamps byte budget only grows as the row's clock steps forward. -/
 theorem roomOk_now_mono {B E : Type} {c : conn.Conn B E} {pl : output.Plan} (clk : U64)
@@ -1584,7 +1603,8 @@ theorem heldBelow_now_mono {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {c : conn.Conn B E} {pl : output.Plan} (clk : U64)
     (hle : c.now.val ≤ clk.val) (h : HeldBelow eR eM c pl) : HeldBelow eR eM { c with now := clk } pl :=
-  ⟨h.1, h.2.1, h.2.2.1, fun cold => roomOk_now_mono clk hle (h.2.2.2.1 cold), h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, fun cold => roomOk_now_mono clk hle (h.2.2.2.1 cold), h.2.2.2.2.1, h.2.2.2.2.2.1,
+    h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
 
 private theorem syn_ack_has_ack : ((arrive.SYN ||| arrive.ACK) &&& arrive.ACK) ≠ 0#u8 := by
   unfold arrive.SYN arrive.ACK; decide

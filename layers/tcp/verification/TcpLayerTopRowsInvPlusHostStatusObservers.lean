@@ -492,6 +492,8 @@ theorem rmi_snoc_status_or_setting
       early_fin_below_edge := fun hft hrf => by
         simpa only [hpres.recv, hpres.recv_cold, hst] using
           hrm.early_fin_below_edge (hst ▸ hft) (hpres.recv ▸ hrf)
+      syn_sent_edge := fun hss => by
+        rw [hpres.recv]; exact hrm.syn_sent_edge (hst ▸ hss)
       syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hrm hst (by rw [hpres.agreed]) (by rw [hproto])
       syn_unacked_fin_sent := fun hft hu hfw => by rw [hpres.send]; exact hrm.syn_unacked_fin_sent (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hfw)
       syn_unacked_no_text := fun hft hu hfw => by rw [hpres.send_buffer]; exact hrm.syn_unacked_no_text (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hfw)
@@ -583,6 +585,7 @@ theorem rmi_snoc_status_or_setting
             rw [← hxt]; exact Nat.le_trans (hmem_proto_time (.sent x) hx) hle
           · rw [heq]; exact (a2 hon0).2.2 t0 ht0
       ack_allowance_sync := fun hft hns => by
+        dsimp only [OfferOpens]
         rw [hproto, hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]
         exact hrm.ack_allowance_sync (hst ▸ hft) (hst ▸ hns)
       ack_timer_unacked := fun hft hns hne => by

@@ -134,17 +134,204 @@ theorem update_step_spec {B E : Type}
   rw [hstv, cast_usize_u64, hhalfv, Slice.len_val]
   rfl
 
-/-- The receive offer keeps the old window or uses the available room. -/
+/-- Near the sequence limit the offer is the full room or the largest
+window whose right edge stays strictly below the limit minus one. -/
+theorem window_offered_near_limit_ok {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (room : U64)
+    (shift : c.agreed.receive_shift.val < 64)
+    (nextLimit : c.recv.next.val ≤ seq.LIMIT.val - 2) :
+    ∃ offered : U64, conn.Conn.window_offered_near_limit bR bM eR eM c room = ok offered ∧
+      (offered = room ∨
+        (offered.val = seq.LIMIT.val - 2 - c.recv.next.val ∧ offered.val ≤ room.val)) := by
+  unfold conn.Conn.window_offered_near_limit
+  obtain ⟨ceiling, ceilingRun, _, _⟩ := ok_of_spec
+    (UScalar.ShiftLeft_spec 65535#u64 c.agreed.receive_shift
+      (UScalar.size .U64) (by simpa only [UScalarTy.numBits] using shift) rfl)
+  obtain ⟨bounded, boundedRun, boundedVal⟩ := min64_spec room ceiling
+  have one : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+  obtain ⟨limit, limitRun, limitVal⟩ := ok_of_spec
+    (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) one)
+  rw [ceilingRun, bind_ok, boundedRun, bind_ok, lift, bind_ok, limitRun, bind_ok]
+  split
+  · exact ⟨room, rfl, Or.inl rfl⟩
+  · rename_i capped
+    have two : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+    obtain ⟨edge, edgeRun, edgeVal⟩ := ok_of_spec
+      (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) two)
+    have nextLe : c.recv.next.val ≤ edge.val := by rw [edgeVal.1]; exact nextLimit
+    obtain ⟨offered, offeredRun, offeredVal⟩ := ok_of_spec
+      (UScalar.sub_spec (x := edge) (y := c.recv.next) nextLe)
+    have value : offered.val = seq.LIMIT.val - 2 - c.recv.next.val := by
+      simp only [offeredVal.1, edgeVal.1, show (2#u64 : U64).val = 2 from rfl]
+    have cappedVal : ¬ (core.num.U64.saturating_add c.recv.next bounded).val < limit.val := capped
+    rw [core.num.U64.saturating_add_val_eq, limitVal.1] at cappedVal
+    have roomBound : bounded.val ≤ room.val := by rw [boundedVal]; exact Nat.min_le_left _ _
+    have withinRoom : offered.val ≤ room.val := by
+      rw [value]
+      have threshold : (1#u64 : U64).val = 1 := rfl
+      rw [threshold] at cappedVal
+      omega
+    simp only [edgeRun, bind_ok, offeredRun]
+    exact ⟨offered, rfl, Or.inr ⟨value, withinRoom⟩⟩
+
+/-- conn.rs `window_offered`, its value (`wndOffered`). -/
+theorem window_offered_val {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
+    (hwf : RingWf lw c.recv_buffer)
+    (hkept : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
+    (hsh : c.incarnation.agreed.receive_shift.val ≤ 14)
+    (hnxt : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
+    ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w ∧
+      w.val = wndOf ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+        (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) c.incarnation.recv.next.val
+        c.incarnation.agreed.receive_shift.val
+        (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val) := by
+  obtain ⟨kept, hk, hkv⟩ := receive_window_spec bR bM eR eM c
+  obtain ⟨room, hr, hrv⟩ := conn_room_spec eR eM lw c hwf
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  unfold conn.Conn.window_offered
+  unfold wndOf
+  rw [hk, bind_ok, hr, bind_ok]
+  by_cases heq : room = kept
+  · simp only [heq, ↓reduceIte]
+    have h1 : (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val =
+        c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
+      rw [← hrv, ← hkv, heq]
+    exact ⟨kept, rfl, by rw [ite_eq_left h1, hkv]⟩
+  · have hne : (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val ≠
+        c.incarnation.recv.edge.val - c.incarnation.recv.next.val := fun h =>
+      heq (UScalar.eq_of_val_eq (by rw [hrv, hkv]; exact h))
+    simp only [heq, ↓reduceIte]
+    rw [ite_eq_right hne]
+    obtain ⟨step, hs, hsv⟩ := update_step_spec eR eM lw c
+    rw [Nat.ceilDiv_eq_add_pred_div] at hsv
+    have hstep : step.val = min (((lw.view c.recv_buffer.storage).length + 1) / 2)
+        c.incarnation.agreed.send_mss.val := by
+      rw [hsv]; congr 1
+    have hs64 : step.val ≤ Usize.max / 4 + 1 := by
+      have hc := hwf.1
+      omega
+    have hu64 : UScalar.max .U64 = 2 ^ 64 - 1 := by
+      simp only [u64_max_eq, U64.max_def, U64.numBits, UScalarTy.numBits]
+    have husize : Usize.max ≤ 2 ^ 64 - 1 := by
+      simpa only [U64.max_def, U64.numBits, UScalarTy.numBits] using usize_max_le_u64_max
+    obtain ⟨sum, hsum, hsumv⟩ := ok_of_spec
+      (UScalar.add_spec (x := kept) (y := step) (by rw [hu64]; omega))
+    rw [hs, bind_ok, hsum, bind_ok]
+    split
+    · rename_i hge
+      have hge' : c.incarnation.recv.edge.val - c.incarnation.recv.next.val +
+          min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val ≤
+          (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+        have h := (TcpLayerTopTimersTickRow.uscalar_ge_iff room sum).mp hge
+        omega
+      rw [ite_eq_left hge']
+      obtain ⟨cut, hcut, hcutv, -⟩ := ok_of_spec
+        (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
+      have hcut_eq : cut.val = 2147483648 := by
+        rw [hcutv, Nat.shiftLeft_eq]
+        have h1 : (1#u64 : U64).val = 1 := rfl
+        have h31 : (31#i32 : I32).toNat = 31 := by decide
+        have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
+        rw [h1, h31, hsz]
+        norm_num
+      have hcut_le : cut.val ≤ seq.LIMIT.val := by omega
+      obtain ⟨near, hnear, hnearv⟩ := ok_of_spec
+        (UScalar.sub_spec (x := seq.LIMIT) (y := cut) hcut_le)
+      rw [hcut, bind_ok, hnear, bind_ok]
+      split
+      · rename_i hnl
+        have hnl' : 4611686018427387904 - 2 ^ 31 ≤ c.incarnation.recv.next.val := by
+          have h := (TcpLayerTopTimersTickRow.uscalar_ge_iff c.incarnation.recv.next near).mp hnl
+          omega
+        rw [ite_eq_left hnl']
+        unfold conn.Conn.window_offered_near_limit
+        have hsh64 : c.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
+          simp only [UScalarTy.numBits]; omega
+        obtain ⟨ceiling, hceiling, hceilv, -⟩ := ok_of_spec
+          (UScalar.ShiftLeft_spec 65535#u64 c.incarnation.agreed.receive_shift
+            (UScalar.size .U64) hsh64 rfl)
+        have hceil_eq : ceiling.val = 65535 * 2 ^ c.incarnation.agreed.receive_shift.val := by
+          rw [hceilv, Nat.shiftLeft_eq]
+          have h65 : (65535#u64 : U64).val = 65535 := rfl
+          have hpow : 2 ^ c.incarnation.agreed.receive_shift.val ≤ 2 ^ 14 :=
+            Nat.pow_le_pow_right (by decide) hsh
+          have hlt64 : 65535 * 2 ^ c.incarnation.agreed.receive_shift.val < UScalar.size .U64 := by
+            have h1 : 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 :=
+              Nat.mul_le_mul_left _ hpow
+            have h2 : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
+            omega
+          rw [h65]; exact Nat.mod_eq_of_lt hlt64
+        obtain ⟨bounded, hbounded, hboundedv⟩ := min64_spec room ceiling
+        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+        obtain ⟨limit, hlimit, hlimitv⟩ := ok_of_spec
+          (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
+        rw [hceiling, bind_ok, hbounded, bind_ok, lift, bind_ok, hlimit, bind_ok]
+        have hsat := TcpLayerTopTimersTickRow.u64_sat_add_val c.incarnation.recv.next bounded
+        have hfar : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
+        have h1v : (1#u64 : U64).val = 1 := rfl
+        split
+        · rename_i hlt
+          have hlt' : (core.num.U64.saturating_add c.incarnation.recv.next bounded).val < limit.val := hlt
+          have hcond : c.incarnation.recv.next.val +
+              min ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+                (65535 * 2 ^ c.incarnation.agreed.receive_shift.val) < 4611686018427387904 - 1 := by
+            rw [hsat] at hlt'
+            rw [← hrv, ← hceil_eq, ← hboundedv]
+            omega
+          rw [ite_eq_left hcond]
+          exact ⟨room, rfl, hrv⟩
+        · rename_i hlt
+          have hlt' : ¬ (core.num.U64.saturating_add c.incarnation.recv.next bounded).val < limit.val := hlt
+          have hcond : ¬ c.incarnation.recv.next.val +
+              min ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+                (65535 * 2 ^ c.incarnation.agreed.receive_shift.val) < 4611686018427387904 - 1 := by
+            rw [hsat] at hlt'
+            rw [← hrv, ← hceil_eq, ← hboundedv]
+            omega
+          rw [ite_eq_right hcond]
+          have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+          obtain ⟨l2, hl2, hl2v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) hlim2)
+          have h2v : (2#u64 : U64).val = 2 := rfl
+          obtain ⟨l3, hl3, hl3v⟩ := ok_of_spec
+            (UScalar.sub_spec (x := l2) (y := c.incarnation.recv.next) (by omega))
+          rw [hl2, bind_ok]
+          exact ⟨l3, hl3, by omega⟩
+      · rename_i hnl
+        have hnl' : ¬ 4611686018427387904 - 2 ^ 31 ≤ c.incarnation.recv.next.val := by
+          have h : ¬ near.val ≤ c.incarnation.recv.next.val := fun h =>
+            hnl ((TcpLayerTopTimersTickRow.uscalar_ge_iff c.incarnation.recv.next near).mpr h)
+          omega
+        rw [ite_eq_right hnl']
+        exact ⟨room, rfl, hrv⟩
+    · rename_i hge
+      have hge' : ¬ c.incarnation.recv.edge.val - c.incarnation.recv.next.val +
+          min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val ≤
+          (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+        have h : ¬ sum.val ≤ room.val := fun h =>
+          hge ((TcpLayerTopTimersTickRow.uscalar_ge_iff room sum).mpr h)
+        omega
+      rw [ite_eq_right hge']
+      exact ⟨kept, rfl, hkv⟩
+
+/-- The receive offer keeps the old window, uses the available room, or caps it at the sequence limit. -/
 private theorem window_offered_choice {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
     (hwf : RingWf lw c.recv_buffer)
     (hkept : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
-    (hsh : c.incarnation.agreed.receive_shift.val < 64) :
+    (hsh : c.incarnation.agreed.receive_shift.val < 64)
+    (nextLimit : c.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w ∧
       (w.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val ∨
-        w.val = (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val) := by
+        w.val = (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val ∨
+        (w.val = seq.LIMIT.val - 2 - c.recv.next.val ∧
+          w.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) := by
   obtain ⟨kept, hk, hkv⟩ := receive_window_spec bR bM eR eM c
   obtain ⟨room, hr, hrv⟩ := conn_room_spec eR eM lw c hwf
   unfold conn.Conn.window_offered
@@ -179,19 +366,13 @@ private theorem window_offered_choice {B E : Type}
         (UScalar.sub_spec (x := seq.LIMIT) (y := cut) hcut_le)
       rw [hcut, bind_ok, hnear, bind_ok]
       split
-      · unfold conn.Conn.window_offered_near_limit
-        obtain ⟨ceiling, hceiling, -, -⟩ := ok_of_spec
-          (UScalar.ShiftLeft_spec 65535#u64 c.incarnation.agreed.receive_shift
-            (UScalar.size .U64) (by simpa only [UScalarTy.numBits] using hsh) rfl)
-        obtain ⟨bounded, hbounded, _⟩ := min64_spec room ceiling
-        have hlim : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
-        obtain ⟨limit, hlimit, _⟩ := ok_of_spec
-          (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim)
-        rw [hceiling, bind_ok, hbounded, bind_ok, lift, bind_ok, hlimit, bind_ok]
-        split
-        · exact ⟨room, rfl, Or.inr hrv⟩
-        · exact ⟨kept, rfl, Or.inl hkv⟩
-      · exact ⟨room, rfl, Or.inr hrv⟩
+      · obtain ⟨offered, run, shape⟩ :=
+          window_offered_near_limit_ok bR bM eR eM c room hsh nextLimit
+        refine ⟨offered, run, ?_⟩
+        rcases shape with rfl | ⟨value, bound⟩
+        · exact Or.inr (Or.inl hrv)
+        · exact Or.inr (Or.inr ⟨value, bound.trans_eq hrv⟩)
+      · exact ⟨room, rfl, Or.inr (Or.inl hrv)⟩
     · exact ⟨kept, rfl, Or.inl hkv⟩
 
 /-! ## `user.Conn.receive`, `consume_cold`, `consume` -/
@@ -312,7 +493,9 @@ theorem user_consume_spec {B E : Type}
     (hwf : RingWf lw c.recv_buffer)
     (hw : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (hsh : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨ c.incarnation.state = .FinWait2 →
-      c.incarnation.agreed.receive_shift.val ≤ 14) :
+      c.incarnation.agreed.receive_shift.val ≤ 14)
+    (hlimit : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨ c.incarnation.state = .FinWait2 →
+      c.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ c', user.Conn.consume bR bM eR eM c count = ok c' ∧
       c' = { c with
         recv_buffer := c'.recv_buffer
@@ -331,8 +514,12 @@ theorem user_consume_spec {B E : Type}
       (c.incarnation.ack_owed = true → c'.incarnation.ack_owed = true) ∧
       (c.incarnation.ack_owed = false → c'.incarnation.ack_owed = true →
         c.incarnation.recv.edge.val - c.incarnation.recv.next.val <
-          (min (((lw.view c.recv_buffer.storage).length - c'.recv_buffer.len.val) >>>
-            c.incarnation.agreed.receive_shift.val) 65535) <<< c.incarnation.agreed.receive_shift.val) := by
+          wndScaled
+            (wndOf ((lw.view c.recv_buffer.storage).length - c'.recv_buffer.len.val)
+              (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) c.incarnation.recv.next.val
+              c.incarnation.agreed.receive_shift.val
+              (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val))
+            c.incarnation.agreed.receive_shift.val) := by
   unfold user.Conn.consume
   have hbuf_step : ∃ r,
       (if (count >= c.recv_buffer.len) && (c.early.len = 0#usize) then
@@ -398,9 +585,11 @@ theorem user_consume_spec {B E : Type}
       fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
       fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
   simp only [hsync, ↓reduceIte]
-  have hsh : c.incarnation.agreed.receive_shift.val ≤ 14 := hsh (by
+  have receives : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
+      c.incarnation.state = .FinWait2 := by
     rw [← hc1_st]
-    cases state : c1.incarnation.state <;> simp [state] at hsync ⊢)
+    cases state : c1.incarnation.state <;> simp [state] at hsync ⊢
+  have hsh := hsh receives
   have hoff_le : off.val ≤ 1073741824 := by rw [hoffv, hc1_recv]; exact hw
   have h64 : UScalar.max .U64 = 2 ^ 64 - 1 := by
     simp only [u64_max_eq, U64.max_def, U64.numBits, UScalarTy.numBits]
@@ -413,9 +602,11 @@ theorem user_consume_spec {B E : Type}
   by_cases hle : i2 <= cap64
   · simp only [hle, ↓reduceIte]
     have hc1_sh : c1.incarnation.agreed.receive_shift = c.incarnation.agreed.receive_shift := by rw [hc1eq]
+    have hc1_mss : c1.incarnation.agreed.send_mss = c.incarnation.agreed.send_mss := by rw [hc1eq]
     have hsh64 : c1.incarnation.agreed.receive_shift.val < 64 := by rw [hc1_sh]; omega
-    obtain ⟨next, hnext, hchoice⟩ := window_offered_choice eR eM lw c1
-      (by rw [hc1_buffer]; exact hwf_r) (by rw [hc1_recv]; exact hw) hsh64
+    obtain ⟨next, hnext, hnextv⟩ := window_offered_val eR eM lw c1
+      (by rw [hc1_buffer]; exact hwf_r) (by rw [hc1_recv]; exact hw) (by rw [hc1_sh]; exact hsh)
+      (by rw [hc1_recv]; exact hlimit receives)
     obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec
       (U64.ShiftRight_spec next c1.incarnation.agreed.receive_shift hsh64)
     obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 65535#u64
@@ -438,15 +629,6 @@ theorem user_consume_spec {B E : Type}
     erw [hnext, bind_ok, hi3, bind_ok, hi4, bind_ok, hsc, bind_ok]
     by_cases hgt : sc > off
     · simp only [hgt, ↓reduceIte]
-      have hsc_le : sc.val ≤ next.val := by
-        rw [hsc_val, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
-        exact (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)).trans (Nat.div_mul_le_self _ _)
-      have hroom : next.val = (lw.view c.recv_buffer.storage).length - r.len.val := by
-        rcases hchoice with hkept | hroom
-        · have hlt : off.val < sc.val := hgt
-          rw [← hkept] at hoffv
-          omega
-        · simpa only [hc1_buffer, c0, hst_r] using hroom
       have hsc_gt : c.incarnation.recv.edge.val - c.incarnation.recv.next.val < sc.val := by
         have : off.val < sc.val := hgt
         rw [hoffv, hc1_recv] at this; exact this
@@ -456,7 +638,9 @@ theorem user_consume_spec {B E : Type}
         fun _ => rfl, fun _ => rfl, fun _ _ => by
           dsimp only
           rw [hc1_buffer]
-          simpa only [hsc_val, hroom] using hsc_gt⟩
+          have hsc_eq : sc.val = wndScaled next.val c.incarnation.agreed.receive_shift.val := hsc_val
+          rw [hsc_eq, hnextv] at hsc_gt
+          simpa only [hc1_buffer, hc1_recv, hc1_sh, hc1_mss, c0, hst_r] using hsc_gt⟩
     · simp only [hgt, ↓reduceIte]
       refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
         by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
@@ -601,7 +785,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
       RingWf (bufLaw laws) row.recv_buffer ∧
       (row.incarnation.state ≠ .Closed → row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824) ∧
       (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
-        row.incarnation.agreed.receive_shift.val ≤ 14)) :
+        row.incarnation.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
     ∃ ans s' out', Tcp.host_receive mem s now nm out = ok (ans, s', out') ∧
       s'.clock = s.clock ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
@@ -771,7 +955,8 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
         obtain ⟨row1, hcons, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) { row with now := now' } n hwf_rx (hwin_rx hne_cl) hsh_rx
+          (bufLaw laws) { row with now := now' } n hwf_rx (hwin_rx hne_cl)
+          (fun state => (hsh_rx state).1) (fun state => (hsh_rx state).2)
         simp only [hn_eq, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs0, hs1, hcons,
           bind_ok, uncurry_apply_pair]
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1

@@ -354,7 +354,7 @@ theorem ack_allowance_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv M
   have edge : row.recv.edge = r.recv.edge := unchanged .recvEdge (by decide)
   have next : row.recv.next = r.recv.next := unchanged .recvNext (by decide)
   have agreed : row.agreed = r.agreed := unchanged .agreed (by decide)
-  simp only [Fld.holds, state, unacked, buffer, edge, next, agreed]
+  simp only [Fld.holds, OfferOpens, state, unacked, buffer, edge, next, agreed]
   intro four nonsyn
   obtain ⟨allowance, zero, oldOwed⟩ := before four nonsyn
   refine ⟨allowance, zero, ?_⟩
