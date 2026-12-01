@@ -185,7 +185,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
     (hmin : RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1)
-    (hreads : RowReads row inc) :
+    (hreads : RowReads row inc)
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   let nm := slotRecordId at_ row
   let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
@@ -456,10 +457,23 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0)
       (fun hss hsc => (rshift_on_off hrsync hss).2 hsc)
       hvu0.2.2.2.2.2.2.2.2.2.2
+  -- RFC 9293 section 3.10.7.4 (TIME-WAIT): the prepared row is live at the prepare's clock
+  -- (`prepare_row_tw_live`), and its deadline is `min (twAnchor + 2 MSL) FAR` (`time_wait_exact`).
+  have hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs := by
+    intro htwS
+    have hst : row.state = .TimeWait := by
+      have hs := (hrm0.state_sync hft).1
+      rw [htwS] at hs
+      cases h : row.state <;> simp [h] at hs
+      rfl
+    have hne_cl : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
+    have hact : ActiveRowInc mem laws s' cs l at_ row inc :=
+      ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hrm0⟩
+    exact (htw_live row hslot).lt_anchor hst (hNB.time_wait_exact at_ row inc hact hst)
   have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
     valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hts_clock
-      hack_allow hag' hmin.hntw hmin.hsend
+      hack_allow hag' hntw hmin.hsend
   have hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]) := by
     change ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
@@ -959,7 +973,8 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
-    (hreads : RowReads row inc) :
+    (hreads : RowReads row inc)
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot
@@ -975,7 +990,7 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     ready hfinOk hspan hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   exact rowEmitStepResidual_of_minimal hR hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan
     hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel hmin
-    hreads
+    hreads htw_live
 
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
 `path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and

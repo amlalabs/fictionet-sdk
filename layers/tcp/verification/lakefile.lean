@@ -955,6 +955,8 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualAgreed,
     `TcpLayerTopTimersRowEmitResidualHackAllow,
     `TcpLayerTopTimersRowEmitResidualKarn,
+    `TcpLayerTopTimersTickTwLive,
+    `TcpLayerTopTimersRowTwLive,
     `TcpLayerTopTimersRowEmitResidualAssembly,
     `TcpLayerTopCloseArriveDuePlus,
     `TcpLayerTopDataArriveQuietResidual,
