@@ -118,4 +118,63 @@ theorem deflation_of_sack {a : Agreed} {tr pre : List (Entry Msg)} {x : Rx} {m :
   rw [hnc]
   rcases hrec with h | h <;> simp [h]
 
+/-- **A SACK entry's loss reaction** (quiet head entries and possibly the pre-entry record, then
+`.lossDetected`, the entry's record and `.cwndReduced` when `red`) closes every entry: each
+record is followed by the final `.cwndReduced` (`red`), or no ECT was sent before it (nothing in
+the reaction is a send). -/
+theorem esClosed_entry {a : Agreed} {tr : List (Entry Msg)} {x : Rx} {m : RecvMore} {t : Nat}
+    {lost : UInt32} {cv : CongestionVars} {red : Bool} (hd : List (Entry Msg))
+    (hhd : ∀ e ∈ hd, QuietEntry e ∨ ∃ t c, e = .congestion t c)
+    (hsend : ∀ e ∈ hd, ∀ y, e.event? ≠ some (.sent y))
+    (hred : red = true ∨ ectEver (proj tr) = false) :
+    ∀ j e, (hd ++ Entry.lossDetected t lost :: Entry.congestion t cv ::
+        TcpLayerTopDataProcBurst.optCwnd red t)[j]? = some e →
+      QuietEntry e ∨ CongClosed a tr (Entry.received x m :: (hd ++ Entry.lossDetected t lost ::
+        Entry.congestion t cv :: TcpLayerTopDataProcBurst.optCwnd red t)) (j + 1) e := by
+  have hns : ∀ e ∈ (Entry.received x m :: (hd ++ Entry.lossDetected t lost ::
+      Entry.congestion t cv :: TcpLayerTopDataProcBurst.optCwnd red t) : List (Entry Msg)),
+      ∀ y, e.event? ≠ some (.sent y) := by
+    intro e he y
+    simp only [List.mem_cons, List.mem_append] at he
+    rcases he with rfl | he | rfl | rfl | he
+    · simp [Entry.event?]
+    · exact hsend e he y
+    · simp [Entry.event?]
+    · simp [Entry.event?]
+    · cases red <;> simp [TcpLayerTopDataProcBurst.optCwnd] at he; subst he; simp [Entry.event?]
+  have hcl : ∀ j t0 c0, j ≤ hd.length + 1 →
+      CongClosed a tr (Entry.received x m :: (hd ++ Entry.lossDetected t lost ::
+        Entry.congestion t cv :: TcpLayerTopDataProcBurst.optCwnd red t)) (j + 1)
+        (.congestion t0 c0) := by
+    intro j t0 c0 hj
+    rcases hred with hr | hect
+    · subst hr
+      refine TcpLayerTopStreamClosedRx.congClosed_of_cwndReduced (k := hd.length + 3) (t' := t)
+        (by omega) ?_
+      rw [List.getElem?_cons_succ, List.getElem?_append_right (by omega),
+        show hd.length + 2 - hd.length = 2 by omega]
+      rfl
+    · apply TcpLayerTopStreamClosedRx.congClosed_of_noEct
+      rw [TcpLayerTopStreamClosedRx.ectEver_take_noSend _ _ _ hns]
+      exact hect
+  intro j e hj
+  rcases Nat.lt_or_ge j hd.length with hlt | hge
+  · rw [List.getElem?_append_left hlt] at hj
+    rcases hhd e (List.mem_of_getElem? hj) with hq | ⟨t0, c0, rfl⟩
+    · exact Or.inl hq
+    · exact Or.inr (hcl j t0 c0 (by omega))
+  · rw [List.getElem?_append_right hge] at hj
+    obtain ⟨d, hd'⟩ : ∃ d, j - hd.length = d := ⟨_, rfl⟩
+    rw [hd'] at hj
+    rcases d with _ | _ | d
+    · simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+      subst hj; left; trivial
+    · simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hj
+      subst hj; right; exact hcl j t cv (by omega)
+    · simp only [List.getElem?_cons_succ] at hj
+      left
+      have hmem := List.mem_of_getElem? hj
+      cases red <;> simp [TcpLayerTopDataProcBurst.optCwnd] at hmem
+      subst hmem; trivial
+
 end TcpLayerTopStreamClosedClose
