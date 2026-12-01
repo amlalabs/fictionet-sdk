@@ -144,6 +144,24 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
         (fun _ _ he => ⟨by
           change established a' inc.proto = true at he
           rw [e_est] at he; exact he, fun s => seenAck_agreed_same hS' s⟩)
+      go_back := by
+        have e_eo : ∀ i, earliestOutstanding a' (proj ((entries inc.log).take i)) =
+            earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) := fun i =>
+          (TcpLayerTopAgreedSameUserCommon.earliestOutstanding_same _ _
+            (TcpLayerTopAgreedSameRttFns.same_take hS' i)).symm
+        have o := old.go_back; unfold GoBackCover at o ⊢
+        simpa only [hl, hp, e_stream, e_eo] using o
+      go_back_pending := by
+        have e_eo : ∀ i, earliestOutstanding a' (proj ((entries inc.log).take i)) =
+            earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) := fun i =>
+          (TcpLayerTopAgreedSameUserCommon.earliestOutstanding_same _ _
+            (TcpLayerTopAgreedSameRttFns.same_take hS' i)).symm
+        have e_sk : ∀ i, sndState a' (proj ((entries inc.log).take i)) =
+            sndState inc.agreed (proj ((entries inc.log).take i)) := fun i =>
+          (TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _
+            (TcpLayerTopAgreedSameRttFns.same_take hS' i)).symm
+        have o := old.go_back_pending; unfold GoBackPending at o ⊢
+        simpa only [hl, hp, e_stream, e_eo, e_sk] using o
       dup_idle := by
         have o := old.dup_idle; unfold DupIdle at o ⊢
         simpa only [hl, hp, e_dup] using o }
@@ -179,7 +197,7 @@ theorem rowRecovery_crossing
   have r2 := TcpLayerTopRowsInvPlusArriveSynRecv.rowRecovery_synRecv_nonProc (inc' := crossingInc inc a' x m)
     eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS) hne rfl
     (crossingInc_entries inc a' x m) RF.limited
-  refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by simp) (by simp) id rfl ?_ id id
     (fun d => ⟨d.1, d.2, d.3, d.4, d.5, d.6⟩) id id rfl
     (fun g => g.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

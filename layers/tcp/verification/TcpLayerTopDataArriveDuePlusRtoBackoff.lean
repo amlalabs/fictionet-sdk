@@ -165,7 +165,7 @@ theorem rowRecords_open_rto_backoff
   obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, congWf, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
-    hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, hnext_rto, _,
     hecn, hcong, hloss, fields, _, _, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -182,6 +182,8 @@ theorem rowRecords_open_rto_backoff
   have huna : row1.send.una = row.send.una := keptParts .sendUna (by decide)
   have hsmax : row1.send.max = row.send.max := keptParts .sendMax (by decide)
   have houtstanding : row.send.una.val < row.send.max.val := hbr.2.2.2.2.1
+  have hrewind : row1.send.next.val = row1.send.una.val := by
+    rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui]
   have hentries : entries afterInc.log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
   have hagreed : afterInc.agreed = inc.agreed := appendOwn_agreed _ _
@@ -309,7 +311,10 @@ theorem rowRecords_open_rto_backoff
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hquiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
           old.1.resent_sync (fun _ => hft) hft issUna houtstanding heo hiss huna hsmax hloss.1
-          hcong.2.2.2.1 hagreed hlog_cons hquiet }
+          hcong.2.2.2.1 hagreed hlog_cons hquiet
+        go_back := GoBackCover.of_caught (Nat.le_of_eq hrewind)
+        go_back_pending := GoBackPending.of_rewind hlog_app hquiet hagreed heo hnxt huna hsmax
+          hrewind (span_of_room flightLe) }
   have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
   have hstamps_eq : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hag
   have hfinAck : FinAckOwed row1 := by
