@@ -2,7 +2,6 @@ import TcpLayerTopAssembly
 import TcpLayerTopDataUserHelpers
 import TcpProtoSpec.SendStream
 import TcpLayerTopRowsInvPlusSteps
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 2 `call_send` (`Tcp.host_call` on `TcpHostCall.Send`)
 

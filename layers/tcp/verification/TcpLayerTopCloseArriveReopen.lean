@@ -2,7 +2,6 @@ import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopRowsInvPlusTwRecords
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 3 (close): RFC 6191 §2 `TIME-WAIT` reopen arrival (`arrive_phase3_reopen`)
 

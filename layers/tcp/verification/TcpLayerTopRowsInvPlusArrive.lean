@@ -12,7 +12,6 @@ import TcpLayerTopHandshakeArriveListenSynDecoded
 import TcpLayerTopHandshakeListenBackpressure
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopRowReadsFrame
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # Carried arrivals
 

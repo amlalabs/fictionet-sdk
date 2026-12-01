@@ -3,7 +3,6 @@ import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopHandshakeArriveIcmpHelpers
 import TcpLayerTopHandshakeArriveIcmpObservers
 import TcpLayerTopHandshakeArriveIcmpNote
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 4: a matched ICMP error with reports on -/
 

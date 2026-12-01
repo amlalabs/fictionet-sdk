@@ -4150,6 +4150,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | urgent_sync => exact hurgent
   | alive_sync => exact halive
   | ack_allowance_sync => exact hallow
+  | ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
   | ack_timer_unacked => exact hackunack
   | syn_probe_unanswered => exact logf.syn_probe_unanswered
   | tw_una_max => exact logf.tw_una_max

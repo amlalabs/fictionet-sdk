@@ -5,7 +5,6 @@ import TcpLayerTopDataRfcReact
 import TcpLayerTopDataRfcLossHost
 import TcpProtoSpec.Progress
 import TcpLayerTopDataArriveRfcCoreEndpoint
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopDataArriveRfcCore: RowMatchesInc kept by a non-process open-row arrival -/
 
@@ -487,13 +486,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
             hprobes, hidle, hlast_heard, hka_from, hsend, hprobe_ans, hstate]
         exact hm.alive_sync hft
       ack_owed_read := fun _ _ _ h0 _ => by
-        have halw : ackAllowance inc.agreed (inc.proto ++ [.received x]) =
-            if (ackAllowance inc.agreed inc.proto).2 then (1, false)
-            else ((ackAllowance inc.agreed inc.proto).1 + 1, false) := by
-          unfold ackAllowance
-          rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        rw [hproto_eq, halw] at h0
-        split_ifs at h0 <;> simp at h0
+        rw [hproto_eq] at h0
+        have := ackAllowance_snoc_received_pos inc'.agreed inc.proto x
+        omega
       ack_allowance_sync := fun _ hne_ss => by
         have hne_ss0 : row.state ≠ .SynSent := hstate ▸ hne_ss
         have halw : ackAllowance inc.agreed (inc.proto ++ [.received x]) =

@@ -438,10 +438,10 @@ theorem crossing_ack_allowance_sync (hunack : row'.recv.unacknowledged = 0#u8) :
 /-- `ack_owed_read` after the crossing `<SYN>`: it leaves ACK credit. -/
 theorem crossing_ack_owed_read :
     Fld.ack_owed_read.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
-  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, ackAllowance_snoc_rx]
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _ _ h0
-  exfalso
-  split at h0 <;> simp at h0
+  have := ackAllowance_snoc_received_pos a' inc.proto x
+  omega
 
 /-- `recv_buf_bytes` after the crossing `<SYN>`: nothing received, nothing
 buffered, RCV.NXT = IRS + 1. -/

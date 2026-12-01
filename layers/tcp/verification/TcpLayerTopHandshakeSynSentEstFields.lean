@@ -517,10 +517,10 @@ theorem synAck_ack_owed_read {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat} :
     Fld.ack_owed_read.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
-  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, ackAllowance_snoc_rx]
+  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
   intro _ _ _ h0
-  exfalso
-  split at h0 <;> simp at h0
+  have := ackAllowance_snoc_received_pos a' inc.proto x
+  omega
 
 /-- `ack_timer_unacked`: the delayed-ACK timer the SYN-SENT row left is off. -/
 theorem synAck_ack_timer_unacked {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}

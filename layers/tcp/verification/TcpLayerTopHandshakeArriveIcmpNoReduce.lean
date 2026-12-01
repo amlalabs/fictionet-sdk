@@ -4,7 +4,6 @@ import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopFrameHostDue
 import TcpLayerTopDataReclaim
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 1 (`Handshake`): Selected PMTU no-reduction return for matched ICMP `TooBig` arrivals
 

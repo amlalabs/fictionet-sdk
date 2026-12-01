@@ -2,7 +2,6 @@ import TcpLayerTopHandshakeSynRecvResumed
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopHandshakeStatusSetObservers
 import TcpLayerTopHandshakeStatusSetRowStep
-set_option warningAsError false -- TEMP-CRE3
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the TIME-WAIT row
 
