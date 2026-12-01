@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
@@ -205,6 +206,15 @@ private theorem rowRecords_open_deferred_backoff
             exact (old.1.deferred_origin hft).probe hft huna hdef armed o ho }
       una_since_far := old.1.una_since_far.of_armed hft (Or.inr hdef) armed hus1
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
+      fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.1.fast_gate (fun _ => hft)
+        (by rw [hst1]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (by rw [hwf.agreed])
+        (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
+          rw [hwf.send_cold]; exact hwf.marked_credit_zero hl))
+        (by
+          rw [hwf.congestion]
+          exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
+            (by rw [huna]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hquiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
       resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
         (by rw [hwf.send_cold]) (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo hagreed
@@ -581,8 +591,18 @@ theorem deferred_backoff_step_plus
       rw [hm, hr]
       have hk := TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hready.idle
       exact hk
+    have hmz : (row.send_cold.limited_credit ≠ 0#u8 →
+        (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
+        marked.send_cold.limited_credit = 0#u8 := by
+      intro hl
+      have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_credit_zero ready (fun c => by
+        rw [hready.limited_bit, hrI]
+        exact hl (by rw [rb47] at c; exact c))
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+        simp only [marked, h1, ↓reduceIte] <;> exact hz
     rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hrow1Eq] <;>
       exact {
+        marked_credit_zero := hmz,
         state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
         opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
         user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,

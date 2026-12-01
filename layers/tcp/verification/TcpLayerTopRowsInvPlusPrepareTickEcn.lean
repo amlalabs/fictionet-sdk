@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusTimers
@@ -150,6 +151,13 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       incarnation.cold_mask := mask,
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
       incarnation.ecn := TcpLayerTier1.releasedEcn rowI } := ok_inj (hr2.symm.trans hm)
+  have hlimRow : (row1.cold_mask.val &&& conn.COLD_LIMITED.val) =
+      (row.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+    have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hm
+    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    rw [hrow1, hr2eq]
+    refine h.trans ?_
+    rw [hrI]
   have hI_fields :
       rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
       rowI.send = row.send ∧ rowI.congestion = row.congestion ∧
@@ -338,6 +346,26 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret
             flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
               (fun hf => g_st ▸ hf) g_send (by rw [g_sc]) hinc'_ag ⟨_, hinc'_ent⟩
+            fast_gate := TcpLayerTopRowRecovery.FastGate.of_idle_row hrec0.fast_gate
+              (fun hf => g_st ▸ hf) (by rw [g_st]) (by rw [g_send]) (by rw [g_send])
+              (by rw [g_cong]) (by rw [g_cong]) (by rw [g_cong]) (by rw [g_ag]) g_res
+              (by rw [g_sc]) (by rw [g_sc]) (by rw [g_sc]) (by rw [g_sc]) (by
+                intro fast
+                by_cases hss : row.state = .SynSent
+                · exact (hrd0.syn_sent hss).not_fast fast
+                by_cases hsr : row.state = .SynReceived
+                · exact (hrd0.syn_recv_fresh hsr).not_fast fast
+                have hst : row.state = .Established ∨ row.state = .FinWait1 ∨
+                    row.state = .FinWait2 ∨ row.state = .CloseWait ∨ row.state = .Closing ∨
+                    row.state = .LastAck := by
+                  revert hft hss hsr hntw
+                  cases row.state <;> simp [HasFourTuple]
+                have hsynSent : row.send.iss.val < row.send.max.val :=
+                  TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows.1 hR slot hst hlast_some
+                    rmi0
+                exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
+                  hsynSent (congrArg UScalar.val huna_max) fast)
+              (fun h h0 => h (hlimRow.symm.trans h0))
             dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
             resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
               (congrArg (·.iss) g_send) (congrArg (·.una) g_send) (congrArg (·.max) g_send) (by rw [g_sc]) (by rw [g_cong])

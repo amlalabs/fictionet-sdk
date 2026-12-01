@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveTimeWait
+import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopHandshakeSynRecvRstMatch
 import TcpLayerTopFrameEvents
 import TcpLayerTopHandshakeSynRecvEndNextResumed
@@ -885,6 +886,7 @@ structure RestoreRow {Bf Rn : Type} (row c : conn.Conn Bf Rn) : Prop where
   ack_owed0 : row.ack_owed = false
   ack0 : row.timers.ack = seq.FAR
   deferred0 : (c.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  cold_lim : (c.cold_mask.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)
   advice : c.retrans.negative_advice_owed = true → row.retrans.negative_advice_owed = true
 
 
@@ -901,6 +903,7 @@ theorem restoreRow_of {B E : Type}
       incarnation.cold_mask := mask })
     (deferred : (mask.val &&& conn.COLD_DEFERRED.val) =
       (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (limited : (mask.val &&& conn.COLD_LIMITED.val) = (live.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val))
     (can : canReopenTw row seg = true)
     (idle : row.idle = conn.Idle.Off ↔ (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR))
     (now : row.now.val ≤ now1.val)
@@ -962,6 +965,7 @@ theorem restoreRow_of {B E : Type}
       ack_owed0 := owed0
       ack0 := ack0
       deferred0 := deferred.trans facts.cold_def0
+      cold_lim := limited.trans pres.cold_limited
       advice := fun h => by
         change tentative.retrans.negative_advice_owed = true at h
         rw [facts.neg_adv] at h; cases h }
@@ -1726,6 +1730,8 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
     (hhandoff : c.retrans.first_handoff = row.retrans.first_handoff)
     (hlast_send : row.incarnation.last_send.val ≤ c.incarnation.last_send.val)
     (huna_max : row.send.una = row.send.max)
+    (hiss_max : row.send.iss.val < row.send.max.val)
+    (fastUna : TcpLayerTopRowReads.FastUnaLe row)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
     (hx_ne : x.d.action ≠ .process)
@@ -1812,6 +1818,14 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
           · cases h'
           · cases h'; exact htx_rst)
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.fast_gate (fun _ => h4t)
+        (by rw [R.state, htw]) (by rw [R.send]) (by rw [R.send]) (by rw [R.congestion])
+        (by rw [R.congestion]) (by rw [R.agreed])
+        (fun hl => hl.of_bit (by rw [R.send_cold]) R.cold_lim)
+        (by
+          rw [R.congestion]
+          exact TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
+            (congrArg UScalar.val huna_max))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent12, dupAcks_snoc_sent,
           dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu_rx]
@@ -1965,6 +1979,7 @@ theorem rowRecords_tw_noRoom
     (hchal_win : c.challenge.window_ms = row.challenge.window_ms)
     (hchal_cnt : c.challenge.count.val ≤ row.challenge.count.val)
     (huna_max : row.send.una = row.send.max)
+    (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
     (hx_ne : x.d.action ≠ .process)
@@ -1974,7 +1989,7 @@ theorem rowRecords_tw_noRoom
     (htx_rst : tx.seg.header.flags.rst = true) (hkarn : c.karn = row.karn) :
     RowRecords lwE c (rstInc inc x m tx more) :=
   ⟨rowRecovery_tw_noRoom old.1 old.2.1.tw_no_handoff htw R hest hhandoff hlast_send
-      huna_max hu hnxt hx_ne htx_syn htx_data htx_rst hkarn,
+      huna_max hiss_max old.2.1.fast_una_le hu hnxt hx_ne htx_syn htx_data htx_rst hkarn,
    rowReads_tw_noRoom old.2.1 htw R hprobes0 hhandoff hprobe_seen hprobe_ans hece
       hchal_win hchal_cnt hx_ne hnc htx_syn htx_data huna_max
       (fun t => absurd ((old.1.resent_sync (TcpLayerTopRowReads.four_of_timeWait htw)).2.2.2.2 t)
@@ -2013,6 +2028,7 @@ theorem lastRecords_tw_noRoom
     (hchal_win : c.challenge.window_ms = row.challenge.window_ms)
     (hchal_cnt : c.challenge.count.val ≤ row.challenge.count.val)
     (huna_max : row.send.una = row.send.max)
+    (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
     (hx_ne : x.d.action ≠ .process)
@@ -2024,7 +2040,7 @@ theorem lastRecords_tw_noRoom
   old.of_snoc
     (ReopenKept.of_not_synReceived (by rw [R.state]; exact conn.State.noConfusion))
     (fun r => rowRecords_tw_noRoom r htw R hest hprobes0 hhandoff hprobe_seen hprobe_ans hece
-      hlast_send hchal_win hchal_cnt huna_max hu hnxt hx_ne hnc htx_syn htx_data htx_rst hkarn)
+      hlast_send hchal_win hchal_cnt huna_max hiss_max hu hnxt hx_ne hnc htx_syn htx_data htx_rst hkarn)
 
 /-- `RecordsInv` preserved across a single-slot `TIME-WAIT` no-room restore step. -/
 theorem recordsInv_tw_noRoom {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -2052,6 +2068,7 @@ theorem recordsInv_tw_noRoom {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
     (hchal_win : c.challenge.window_ms = row.challenge.window_ms)
     (hchal_cnt : c.challenge.count.val ≤ row.challenge.count.val)
     (huna_max : row.send.una = row.send.max)
+    (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
     (hx_ne : x.d.action ≠ .process)
@@ -2066,7 +2083,7 @@ theorem recordsInv_tw_noRoom {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
   exact lastRecords_tw_noRoom last htw R hest hprobes0 hhandoff hprobe_seen hprobe_ans hece
-    hlast_send hchal_win hchal_cnt huna_max hu hnxt hx_ne hnc htx_syn htx_data htx_rst hkarn
+    hlast_send hchal_win hchal_cnt huna_max hiss_max hu hnxt hx_ne hnc htx_syn htx_data htx_rst hkarn
 
 end TwNoRoom
 
@@ -2369,7 +2386,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
       now1 hsame hdec hseg hign_seg hfind hrow_get htw nativeTime hnot_tw1 hnot_ut1 hka_far
       hidle_eq farRto hrep_sound_i hadv_sound_i hends_ok (.ResetAck reply)
       (.inr ⟨fresh, resetRun, zero, room⟩)
-  obtain ⟨live, tentative, mask, pres, nfacts, finalEq, sound, deferred⟩ := freshPart fresh
+  obtain ⟨live, tentative, mask, pres, nfacts, finalEq, sound, deferred, limited⟩ := freshPart fresh
   subst finalEq
   -- The reset queued on the host.
   have lenLt : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
@@ -2416,7 +2433,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
   have kao0 : row.keep_alive_owed = conn.KeepAlive.No := hrmi.tw_probe_clear htw
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, idleIff, -, -, -⟩ := hwf0
   have R : RestoreRow row (restoredRow tentative live.incarnation mask) :=
-    restoreRow_of pres nfacts sound deferred fresh idleIff nativeTime kao0
+    restoreRow_of pres nfacts sound deferred limited fresh idleIff nativeTime kao0
   obtain ⟨owed0, -, recv0, send0, early0, -⟩ := canReopen_facts fresh
   have fromTw0 : row.reopen.from_tw = false := by
     cases hf : row.reopen.from_tw
@@ -2619,7 +2636,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
   exact TcpLayerTopRowsInvPlusClose.recordsInv_tw_noRoom records
     (by rw [aFrame]; exact finalCount) (fun j ne => by rw [aFrame]; exact finalOther j ne)
     hslot (by rw [aFrame]; exact finalAt) hcs_eq hcs'_nm hcs'_other htw R hest hprobes0 hhandoff
-    hprobe_seen hprobe_ans hece hlast_send hchal_win hchal_cnt huna_max una next notProcess noCross
+    hprobe_seen hprobe_ans hece hlast_send hchal_win hchal_cnt huna_max hiss_lt una next notProcess noCross
     (TcpLayerTopHandshakeSynRecvRstRfc.rstTx_flags (netSwap (TcpSegmentRfc.netOf net)) x.seg t stamp hold
       (tsval := tvR)).2.1
     (TcpLayerTopHandshakeSynRecvRstRfc.rstTx_fields (netSwap (TcpSegmentRfc.netOf net)) x.seg t stamp hold

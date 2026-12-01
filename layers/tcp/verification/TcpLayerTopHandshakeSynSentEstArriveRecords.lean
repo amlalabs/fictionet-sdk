@@ -152,7 +152,10 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (finAck : TcpLayerTopRowReads.FinAckOwed row')
     (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit)
     (finTaken : row'.state = .CloseWait → row'.recv.fin = true)
-    (notTimeout : row.congestion.recovery ≠ .Timeout) :
+    (notTimeout : row.congestion.recovery ≠ .Timeout)
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (limBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -193,6 +196,11 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (fun fc => TcpLayerTopRowRecovery.flightCover_of_same fc (fun _ => four) send
         (by rw [sendCold]) rfl ⟨[], (List.append_nil _).symm⟩)
       (by rw [sendCold])
+      (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (fun _ => four)
+        ⟨fun e => absurd e notSS, fun e => absurd e notSS0⟩ (by rw [send]) (by rw [send])
+        (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) (by rw [agreed]) resend
+        (by rw [sendCold]) (by rw [sendCold]) (by rw [sendCold]) (by rw [sendCold]) rfl
+        (List.append_nil _).symm (fun _ hm => nomatch hm) limBit)
   · -- The row is in ESTABLISHED or CLOSE-WAIT: only the clauses those states leave to prove.
     refine TcpLayerTopRowReads.RowReads.of_states [.Established, .CloseWait] (by
       rcases st' with e | e <;> rw [e] <;> simp) ?_
@@ -576,6 +584,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          fast_gate := fx.recovery.fast_gate
           dup_idle := fx.recovery.dup_idle
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
