@@ -502,6 +502,8 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
           flight_cover := fx.recovery.flight_cover
           fast_gate := fx.recovery.fast_gate
           dup_idle := fx.recovery.dup_idle
+          go_back := fx.recovery.go_back
+          go_back_pending := fx.recovery.go_back_pending
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
@@ -1218,6 +1220,8 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
           flight_cover := fx.recovery.flight_cover
           fast_gate := fx.recovery.fast_gate
           dup_idle := fx.recovery.dup_idle
+          go_back := fx.recovery.go_back
+          go_back_pending := fx.recovery.go_back_pending
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)

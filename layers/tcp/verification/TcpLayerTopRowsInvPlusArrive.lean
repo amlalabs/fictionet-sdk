@@ -3577,6 +3577,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
         change row'.send_cold.limited_credit = 0#u8; rw [hsc0]; simp [conn.SendCold.EMPTY]))
       (by change row'.congestion.recovery ≠ .Fast; rw [hrecov0]; exact fun h0 => nomatch h0))
+    (Nat.le_of_eq (by change row'.send.max.val = row'.send.next.val; rw [hmax, hnxt]))
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -4105,6 +4106,9 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hag, hlog, TcpLayerTopRowRecovery.proj_snoc_received,
             TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne] at he
           exact he)
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _ hlog (by simp)
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_same old.go_back_pending id rfl hag _
+        hlog (by simp) (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
       dup_idle := fun hf hu => by
         rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
         simp only [Bool.false_eq_true, ↓reduceIte]

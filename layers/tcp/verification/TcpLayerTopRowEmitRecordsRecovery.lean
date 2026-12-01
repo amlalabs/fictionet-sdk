@@ -1,6 +1,7 @@
 import TcpLayerTopRowEmitRecordsRecoveryOrigin
 import TcpLayerTopRowEmitRecordsRecoveryC
 import TcpLayerTopRowEmitRecordsFastGate
+import TcpLayerTopStreamGoBack
 
 /-! # TcpLayerTopRowEmitRecordsRecovery: `RowRecovery` of the changed row across a row emit
 
@@ -45,6 +46,8 @@ theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
   flight_cover := emit_flight_cover C h
   resent_sync := emit_resent_sync C h
   fast_gate := emit_fast_gate C h
+  go_back := TcpLayerTopStreamGoBack.emit_go_back C h
+  go_back_pending := TcpLayerTopStreamGoBack.emit_go_back_pending C h
   dup_idle := emit_dup_idle C h
 
 #print axioms emit_recovery

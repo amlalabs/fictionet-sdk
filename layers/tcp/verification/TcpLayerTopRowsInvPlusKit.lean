@@ -306,7 +306,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     rw [hrx]
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact recovery.append_quiet (fun four => state ▸ four) (by rw [send]) (by rw [send])
-      (by rw [send]) (by rw [congestion]) sendCold.limited
+      (by rw [send]) (by rw [send]) (by rw [congestion]) sendCold.limited
       (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) agreed log quiet (fun st => state ▸ st) (by rw [congestion])
       karnUnsampled rtoEst
