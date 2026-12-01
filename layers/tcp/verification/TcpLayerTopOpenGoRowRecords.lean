@@ -3433,7 +3433,8 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
       TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (x := x) (bufLaw laws) (runsLaw laws)
         henv hm (ack_snd_before hR hRows hslot hst hcs hm henv).2.2.2.2.2
         (by rw [hx]; exact segment) (by rw [hx]; rfl) (by rw [hx]; exact ackFlag) hack
-    obtain rfl := TcpLayerArrive.ok_inj (lifted'.symm.trans lifted)
+    have eqa : ack' = ack := TcpLayerArrive.ok_inj (lifted'.symm.trans lifted)
+    rw [eqa] at acksEq
     rw [hagreed, hlog]
     rcases origin with ⟨oldSeen, nadv⟩ | ⟨adv, notOver⟩
     · have old := (oldF bFast).2.2.2.2.2 oldSeen hest

@@ -215,7 +215,9 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     have hfl : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
     have e := TcpLayerTopArriveTextGate.go_tail_bit iR iM eR eM c c' c2 sg bytes sack sack_len ce _
       hrun (by rw [← hfl]; exact hrst) hm' hpass (by rw [← hfl]; exact hsyn)
-      (by rw [← hfl]; exact hack) hgo (by rcases h2st with e | e | e | e <;> exact fun h => by change c2.state = _ at h; rw [e] at h; cases h)
+      (by rw [← hfl]; exact hack) hgo (by
+        change c2.state ≠ .SynReceived
+        rcases h2st with e | e | e | e <;> rw [e] <;> intro h <;> cases h)
     intro hb
     change TcpLayerTopAckStageGate.limBit c' ≠ 0
     rw [e]; exact hb
