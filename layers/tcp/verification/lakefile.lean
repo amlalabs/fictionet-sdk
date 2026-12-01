@@ -947,6 +947,8 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualRowEcn,
     `TcpLayerTopTimersRowEmitResidualRcvSync,
     `TcpLayerTopTimersRowEmitResidualTouchedDefs,
+    `TcpLayerTopTimersRowEmitResidualCongSent,
+    `TcpLayerTopTimersRowEmitResidualCongRound,
     `TcpLayerTopTimersRowEmitResidualTouched,
     `TcpLayerTopTimersRowEmitResidualSynAckTs,
     `TcpLayerTopTimersRowEmitResidualReopens,

@@ -931,6 +931,79 @@ theorem sent_resent_cold {B E : Type}
       · obtain rfl := ok_inj result
         exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- The recovery bookkeeping `Conn::resent` leaves alone: the previous loss window, the
+episode's flight, budget, count and last send, and the congestion state. -/
+def ResentCongKeep {B E : Type} (c c' : conn.Conn B E) : Prop :=
+  c'.incarnation.send_cold.prev_loss_start = c.incarnation.send_cold.prev_loss_start ∧
+  c'.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end ∧
+  c'.incarnation.send_cold.loss_flight = c.incarnation.send_cold.loss_flight ∧
+  c'.incarnation.send_cold.ep_seg_budget = c.incarnation.send_cold.ep_seg_budget ∧
+  c'.incarnation.send_cold.ep_seg_sent = c.incarnation.send_cold.ep_seg_sent ∧
+  c'.incarnation.send_cold.ep_last_seq = c.incarnation.send_cold.ep_last_seq ∧
+  c'.incarnation.send_cold.ep_last_at = c.incarnation.send_cold.ep_last_at ∧
+  c'.incarnation.congestion = c.incarnation.congestion
+
+private theorem resent_cong_keep {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (start text prevMax : U64)
+    (h : output.Conn.resent iR iM eR eM c start text prevMax = ok c') :
+    ResentCongKeep c c' := by
+  unfold output.Conn.resent at h
+  split at h
+  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    have hrep : { c.incarnation.congestion with repair := r } = c.incarnation.congestion := by
+      cases hc : c.incarnation.congestion.repair <;> rw [hc] at hr <;>
+        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hr) <;> rw [← hc]
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    split at h
+    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep⟩
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep⟩)
+
+/-- The first send step keeps the recovery bookkeeping (`ResentCongKeep`). -/
+theorem sent_resent_cong {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c self1 : conn.Conn B E) (built : output.Built) (plan : output.Plan)
+    (r0 : conn.Resend) (b0 : Bool) (hr0_eq : r0 = c.incarnation.resend)
+    (hs1 : (if b0 = true then ok ({ c with incarnation.resend := r0 }, built.plan)
+      else do
+        let self2 ←
+          if built.plan.text > 0#u64 then
+            output.Conn.resent iR iM eR eM { c with incarnation.resend := r0 }
+              built.plan.seq built.plan.text c.incarnation.send.max
+          else do
+            let kept ← output.Conn.resend_waits iR iM eR eM { c with incarnation.resend := r0 } built.plan
+            if kept then ok { c with incarnation.resend := r0 }
+            else
+              output.Conn.resent iR iM eR eM { c with incarnation.resend := r0 }
+                built.plan.seq built.plan.text c.incarnation.send.max
+        ok (self2, built.plan)) = ok (self1, plan)) :
+    ResentCongKeep c self1 := by
+  cases b0 with
+  | true =>
+    simp only [↓reduceIte] at hs1
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hs1
+    obtain ⟨self2, selected, hs1⟩ := bind_ok_inv hs1
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
+    have same : { c with incarnation.resend := r0 } = c := by rw [hr0_eq]
+    rw [same] at selected
+    split at selected
+    · exact resent_cong_keep iR iM eR eM _ _ _ _ _ selected
+    · obtain ⟨kept, _, result⟩ := bind_ok_inv selected
+      cases kept
+      · exact resent_cong_keep iR iM eR eM _ _ _ _ _ result
+      · obtain rfl := ok_inj result
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- The first send step either holds a resend for an owed ACK or updates the resend cursor. -/
 theorem sent_resent_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
