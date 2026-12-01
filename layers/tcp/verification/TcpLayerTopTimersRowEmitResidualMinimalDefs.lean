@@ -163,14 +163,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
         ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
           occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)
   r1_ok : R1Ok cfg a (tr ++ [Entry.sent x m])
-  r2_new :
-    ∀ y, occupies x.seg y = true →
-      outstanding (sndState a (proj tr)) y = true →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 →
-        (match r2 with
-         | .count n => (effectiveTransmissions a tr y).1 < n
-         | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ => reached a tr y x.t r2 = false) ∨
-        probesAnswered a (proj tr) = true
   congRec_new_tim :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true →
@@ -370,6 +362,16 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
       ∀ i < tx.seg.data.length, sentBefore inc.agreed p (tx.seg.firstDataSeq + UInt32.ofNat i) = false →
         (sendStream (entries inc.log))[sentNew inc.agreed (entries inc.log) +
           newIndex inc.agreed p tx.seg i]? = some (tx.seg.data.getD i 0))
+    (hr2 : let a := inc.agreed
+      let tr := entries inc.log
+      ∀ y, occupies tx.seg y = true →
+        outstanding (sndState a (proj tr)) y = true →
+        ∀ r2, (thresholds tcpEndpointConfig a tr y).2 = some r2 →
+          (match r2 with
+           | .count n => (effectiveTransmissions a tr y).1 < n
+           | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
+              reached a tr y tx.t r2 = false) ∨
+          probesAnswered a (proj tr) = true)
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened) :
@@ -401,7 +403,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
       { retxTim_new := hso.retxTim_new
         timResend_new := htim_resend
         r1_ok := hso.r1_ok
-        r2_new := fun _ => hso.r2_new
+        r2_new := fun _ => hr2
         keepAlive_new := hka
         congRec_new_tim := fun i t hi ht he hc ho hp _ hd => hso.congRec_new_tim i t hi ht he hc ho hp hd
         congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ hd => hso.congRec_new_ack i r m' hi hr ha hir hln pc hpc hd

@@ -1,5 +1,9 @@
 import TcpLayerTopStreamResendGate
-import TcpLayerTopRowEmitRecordsRecoveryOrigin
+import TcpLayerTopRowRecovery
+import TcpLayerTopTimersRowEmitResidualKarn
+import TcpLayerTopTimersRowEmitResidualPlanFlags
+import TcpLayerTopTimersBurstSentSentCursor
+import TcpLayerTopTimersRtoRfc
 import TcpLayerTopTimersTickRecordInputs
 import TcpLayerTopTimersTickRtoCond
 import TcpLayerTopDataArriveRfcCoreEndpoint
@@ -12,17 +16,21 @@ row's records (the R1 count `RowRecovery.retrans_origin_sync`, the stall and pro
 `RowMatchesInc.retrans_sync`, the answered probe `RowMatchesInc.alive_sync`, the thresholds
 `thresholds_of_row`), the gate says R2 is not reached (RFC 9293 section 3.8.3 (c)) or the
 zero-window probes were answered (section 3.8.6.1). Every other outstanding position has no R1
-count (`retransmissionTimeouts_of_no_position`), so its R2 is not reached either. -/
+count (`retransmissionTimeouts_of_no_position`), so its R2 is not reached either.
+
+`row_r2_new` reads only the row's own facts at the emit, so the row-emit assembly
+(`rowEmitStepResidual_of_minimal`) uses it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopFrame (Inc.appendOwn appendOwn_entries appendOwn_agreed)
 open TcpLayerTopRowRecovery (RowRecovery)
-open TcpLayerTopRowEmitRecords
-open TcpLayerTopStreamResendGate (R2Blocked ResendGate prepare_resend_gate)
+open TcpLayerTopTimersBurstHost (PreparedRowReady)
+open TcpLayerTopTimersBurstSent (SentCursor)
+open TcpLayerTopTimersRowEmitResidual (HeldBelow)
+open TcpLayerTopStreamResendGate (R2Blocked ResendGate)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -30,11 +38,9 @@ namespace TcpLayerTopStreamR2
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-  {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
-  {init : List (Inc Msg)} {inc : Inc Msg}
-  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-  {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
+  {inc : Inc Msg} {built : output.Built} {len : Usize} {end1 : U64} {now : U64}
 
 /-- The R2 thresholds of this host are R1's three timeouts plus an elapsed time. -/
 theorem r2_shape (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) (r2 : Threshold)
@@ -58,27 +64,26 @@ theorem reached_r2_of_count (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) (n
   simp only [reached, Bool.and_eq_false_iff, decide_eq_false_iff_not, Nat.not_le]
   exact Or.inl h
 
-/-- The emit's flight bound after the send (`post_slot`). -/
-private theorem emit_flight_bound'
-    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (hf' : HasFourTuple row'.state) :
-    row'.incarnation.send.max.val - row'.incarnation.send.una.val ≤ 1073741826 := by
-  have hrm' := C.hrm'
-  have hb := C.hbase
-  have htx := C.htx
-  have hmore := C.hmore
-  subst htx hmore
-  have cr := (hb.post_slot hrm').1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft⟩ := cr.slot_wf
-  exact (span_of_room (w_ft hf').2.2.2.2.2.1)
-
-/-- **`EmitStreamOblResidual.r2_new` at the emit.** -/
-theorem emit_r2_new
-    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (h : RowRecovery row inc) :
+/-- **`EmitStreamOblResidual.r2_new` at the emit**, from the row's facts. -/
+theorem row_r2_new {nm : Nat} {x : Tx}
+    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (four : HasFourTuple row.state) (h : RowRecovery row inc)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
+    (held : HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row built.plan)
+    (hcur : SentCursor row built.plan row' end1)
+    (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
+    (gate : ResendGate row now built.plan)
+    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hseq : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
+    (hdlen : x.seg.data.length = built.plan.text.val)
+    (hsyn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)
+    (hfin : x.seg.header.flags.fin = built.plan.flags.val.testBit 0)
+    (hxt : x.t = now.val) :
     let a := inc.agreed
     let tr := entries inc.log
-    let x := tx
     ∀ y, occupies x.seg y = true →
       outstanding (sndState a (proj tr)) y = true →
       ∀ r2, (thresholds tcpEndpointConfig a tr y).2 = some r2 →
@@ -87,12 +92,10 @@ theorem emit_r2_new
          | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
             reached a tr y x.t r2 = false) ∨
         probesAnswered a (proj tr) = true := by
-  intro a tr x y hocc hout r2 hr2
-  change occupies tx.seg y = true at hocc
+  intro a tr y hocc hout r2 hr2
   have hproto : proj (entries inc.log) = inc.proto := rfl
-  have hrm := C.hrm0
-  have four := C.hfour
-  obtain ⟨issUna, hun, hnm, _, _⟩ := emit_send_wf C
+  obtain ⟨_, issUna, una_next, next_max, _⟩ :=
+    (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
   have hset := hrm.settings_sync.2.2.1
   obtain ⟨ms, rfl⟩ := r2_shape a tr y r2
     ⟨_, hset, fun t ht => by
@@ -129,46 +132,35 @@ theorem emit_r2_new
     decide
   subst hy
   -- the send occupies SND.UNA: it starts there, below SND.MAX, and passed the gate
-  have htxseg : tx.seg = seg := by rw [C.htx]
-  have hseglen := emit_segLen C
-  have hoccP : ¬ end1 = s'.built.plan.seq := by
+  have hseglen : x.seg.segLen + built.plan.seq.val = end1.val := by
+    have hev := hcur.end_val
+    rw [TcpLayerTopTimersRowEmitActive.synMask_testBit,
+      TcpLayerTopRowEmitRecords.finMask_testBit'] at hev
+    rw [hev]
+    unfold Segment.segLen
+    rw [hdlen, hsyn, hfin]
+    split_ifs <;> omega
+  have hoccP : ¬ end1 = built.plan.seq := by
     intro e
-    have : tx.seg.segLen = 0 := by have := congrArg UScalar.val e; omega
+    have : x.seg.segLen = 0 := by have := congrArg UScalar.val e; omega
     unfold occupies at hocc
     rw [this] at hocc
     simp [TcpLayerAcceptable.inRange32_eq] at hocc
-  have occ' : 0 < s'.built.plan.text.val ∨
-      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := C.hcur.end_ne.mp hoccP
-  obtain ⟨_, _, una_next, next_max, _⟩ :=
-    (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
-  have seqGe : row.incarnation.send.una.val ≤ s'.built.plan.seq.val :=
-    C.hplan.2.2.1 (runsLaw laws) C.ready.iss_una una_next next_max occ'
-  have hf' : HasFourTuple row'.state := by
-    change HasFourTuple row'.incarnation.state
-    rcases C.hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
-    · rw [e]; exact four
-    all_goals (rw [e]; trivial)
-  have hflight := emit_flight_bound' C hf'
-  have hmax' := C.hcur.max_val
-  have hu' : row'.send.una = row.send.una := C.hcur.una
-  have hu'v : row'.incarnation.send.una.val = row.incarnation.send.una.val := congrArg UScalar.val hu'
-  have seqLt : s'.built.plan.seq.val < row.send.max.val := by
-    have hseqv := C.hseq
-    rw [← htxseg] at hseqv
+  have occ' : 0 < built.plan.text.val ∨
+      (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := hcur.end_ne.mp hoccP
+  have seqGe : row.incarnation.send.una.val ≤ built.plan.seq.val :=
+    held.2.1 (runsLaw laws) ready.iss_una una_next next_max occ'
+  have seqLt : built.plan.seq.val < row.send.max.val := by
     unfold occupies at hocc
-    rw [hseqv, TcpLayerAcceptable.inRange32_eq, decide_eq_true_eq] at hocc
+    rw [hseq, TcpLayerAcceptable.inRange32_eq, decide_eq_true_eq] at hocc
     simp only [UInt32.toNat_ofNat'] at hocc
-    rw [hmax'] at hflight
-    rw [hu'v] at hflight
-    have hm1 := le_max_left end1.val row.incarnation.send.max.val
-    have hseqle : s'.built.plan.seq.val ≤ row.send.max.val := C.ready.plan_facts.seq_le_max
+    have hseqle : built.plan.seq.val ≤ row.send.max.val := ready.plan_facts.seq_le_max
     dsimp only [conn.Conn.send] at *
     omega
-  obtain ⟨s0, now0, hp⟩ := C.hprepare
-  have gate := prepare_resend_gate laws now0 hd at_ row hp C.hselected C.hslot seqLt occ'
+  have gate := gate seqLt occ'
   -- the row's readings
   have hsynIff := TcpLayerTopTimersTickRtoCond.synAcked_false_iff hrm four issUna hlt
-  have hr2s := C.hRowsP.1.retrans_limits_wf at_ row C.hslot
+  have hr2s := rows.retrans_limits_wf at_ row slot
   have hth := TcpLayerTopTimersRtoRfc.thresholds_of_row hrm four issUna hlt hr2s hsynIff
   dsimp only at hth
   rw [hth] at hr2
@@ -179,7 +171,6 @@ theorem emit_r2_new
   by_cases hanswered : row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
   · exact Or.inr (by rw [hproto]; exact hans.mp hanswered)
   left
-  have hxt : x.t = s'.clock.val := by show tx.t = _; rw [C.htx]
   rw [hxt]
   by_contra hreach
   rw [Bool.not_eq_false] at hreach
@@ -187,9 +178,9 @@ theorem emit_r2_new
   simp only [reached, Bool.and_eq_true, decide_eq_true_eq] at hreach
   obtain ⟨hcnt4, hany⟩ := hreach
   obtain ⟨f, hf, hfle⟩ : ∃ f, rtoStallSince inc.agreed (entries inc.log)
-      (UInt32.ofNat row.send.una.val) = some f ∧ f + ms ≤ s'.clock.val := by
+      (UInt32.ofNat row.send.una.val) = some f ∧ f + ms ≤ now.val := by
     change (rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).any
-      (fun f => decide (f + ms ≤ s'.clock.val)) = true at hany
+      (fun f => decide (f + ms ≤ now.val)) = true at hany
     cases hg : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) with
     | none => rw [hg] at hany; cases hany
     | some f => rw [hg] at hany; exact ⟨f, rfl, by simpa using hany⟩
@@ -276,6 +267,6 @@ theorem emit_r2_new
       dsimp only [conn.Conn.send, conn.Conn.retrans] at *
       omega
 
-#print axioms emit_r2_new
+#print axioms row_r2_new
 
 end TcpLayerTopStreamR2
