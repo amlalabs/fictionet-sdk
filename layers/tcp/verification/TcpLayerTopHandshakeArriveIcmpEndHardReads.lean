@@ -896,7 +896,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
         · exact Or.inr (Or.inl hc)
       · exact Or.inr (Or.inr (by simp [nextInc, listening]))
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
-    (ie := cE) (cn := nextInc) rel reads rows timers due active.1 update reportFlag adviceFlag
+    (ie := cE) (cn := nextInc) (hdtw := fun _ _ h => (h deferred).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset (by rw [state]; trivial) stateFinal freeListen
     (fun _ h => (h deferred).elim) host noWire noOpen tagTime atTime owed pend pending
     ⟨postReads, fun n hn => by

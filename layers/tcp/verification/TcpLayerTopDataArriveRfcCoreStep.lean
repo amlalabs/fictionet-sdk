@@ -505,7 +505,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     obtain ⟨prs, hprs, hnodup_prs, hpend_iff, hprs_iff⟩ := hq_inv.pending_reports_match
     refine ⟨⟨ost, by rw [howed_l']; exact host, by rw [hs'_len]; exact hlen_ost,
         fun k hk => by rw [hs'_owed, hs'_start]; exact hrep_ost k (by rw [← hs'_len]; exact hk),
-        hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro nm0 entry hmem
       obtain ⟨i, r0, ends0, seq0, tos0, hop0, tsp0, tsv0, tse0, hsi, hrid, hrst, hom⟩ := hab_fwd nm0 entry hmem
       rcases hslot_fwd i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi'⟩
@@ -531,6 +531,14 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         exact List.mem_append_left _ (hq_inv.deferred_row_logged at_ row hslot
           (by rw [← hstate]; exact hne0) (by rw [← hdef']; exact hdef0))
       · exact List.mem_append_left _ (hq_inv.deferred_row_logged i r0 hsi0 hne0 hdef0)
+    · intro i r0 hsi hne0 hdef0
+      rw [hs'_da]
+      rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
+      · subst i; subst r0
+        exact TcpLayerTopInv.DeferredTwLive.frame (hq_inv.deferred_tw_live at_ row hslot
+          (by rw [← hstate]; exact hne0) (by rw [← hdef']; exact hdef0)) hstate
+          (by rw [htimers]) htw_at_far
+      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef0
     · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)

@@ -110,9 +110,9 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es))
     (hkept : (tcpHostForm config.receive_bytes key).Allowed (l ++ es) →
       Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) next)
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
+    (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
     TcpTopRel mem laws config key s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
       RowsInv mem laws config key (s') cs' (l ++ es) ∧
@@ -269,7 +269,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
         rw [hup.deferred_at]
         rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · obtain ⟨h1, h2⟩ := hdefer' hst hbit
-          exact hdtw _ (hq.deferred_tw_live _ row hslot h1 h2) hst hbit
+          exact hdtw (hq.deferred_tw_live _ row hslot h1 h2) hst hbit
         · deferred_tw (hq.deferred_tw_live j r hs0 hst hbit)
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
@@ -494,9 +494,9 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es))
     (hkept : (tcpHostForm config.receive_bytes key).Allowed (l ++ es) →
       Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) next)
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
+    (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
     TcpTopRel mem laws config key s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
       RowsInv mem laws config key (s') cs' (l ++ es) ∧
@@ -567,9 +567,9 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
         (row'.state ≠ .Closed →
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
         (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn))
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
+    (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
     TcpTopRel mem laws config key s' (l ++ es) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
       RowsInv mem laws config key (s') cs' (l ++ es) ∧
@@ -647,9 +647,9 @@ theorem rel_of_slot_reincarnate_fit {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsE
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
         (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn) ∧
         recordsFit cs')
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
+    (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
     TcpTopRel mem laws config key s' (l ++ es) h ∧
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
@@ -720,9 +720,9 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         (row'.state ≠ .Closed →
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
         (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn))
-    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
+    (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
     TcpTopRel mem laws config key s' (l ++ es) h ∧
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧

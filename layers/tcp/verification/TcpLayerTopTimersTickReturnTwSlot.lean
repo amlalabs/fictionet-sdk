@@ -101,7 +101,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
     (hsv : SavedTw laws config key rI inc prev saved)
     (y : Rx) (my : RecvMore) (hlast : prev.log.getLast? = some (.entry (.received y my)))
     (hnoProbe : saved.keep_alive_owed = .No)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rI.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (rI.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hcold : ColdMaskSound (twOf rI saved mask))
     (hnow : rI.now.val ≤ s'.clock.val)
     (hro : ro' = false → (twOf rI saved mask).reports.pending = false)

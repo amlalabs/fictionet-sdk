@@ -1662,7 +1662,8 @@ theorem take_general_go_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     rw [effectiveClock]
     exact Nat.le_max_right _ _
   · intro processed
-    exact arrive_process_step_rel_of_out (s' := s') relation hostReads rows notBefore due slot
+    exact arrive_process_step_rel_of_out (s' := s')
+      (hss := Or.inl (by rw [established]; intro h0; cases h0)) relation hostReads rows notBefore due slot
       (by rw [established]; trivial) record rowMatch read processed effectiveClock
       rfl rfl rfl rfl rfl rfl advice rfl rfl count other selected
 

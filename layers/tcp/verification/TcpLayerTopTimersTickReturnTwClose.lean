@@ -80,8 +80,29 @@ theorem saved_ends_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
     (present : row.reopen.saved = some saved) : saved.ends = row.ends :=
   (saved_restore_of_slot slot hst hftw present).1
 
-/-- **An R2 return to a TIME-WAIT whose 2 MSL already ran out.** -/
-theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+/-- `close_row` reads the cold mask of the restored row only through
+`cold_mask &&& ~~~(COLD_DEFERRED ||| COLD_IW)`. -/
+theorem closedRow_twOf_mask (rI : conn.Conn Bf Rn) (saved : conn.Incarnation)
+    (m1 m2 : U8) (rep : conn.Reports)
+    (h : (m1 &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) =
+      (m2 &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))) :
+    TcpLayerTopCloseSpec.closedRow { twOf rI saved m1 with reports := rep } =
+      TcpLayerTopCloseSpec.closedRow { twOf rI saved m2 with reports := rep } := by
+  simp only [TcpLayerTopCloseSpec.closedRow, TcpLayerTopHandshakeSynRecvEndNextResumed.restoredRow, h]
+
+/-- The restored row with `COLD_DEFERRED` and `COLD_IW` cleared keeps `ColdMaskSound`. -/
+theorem twOf_clear_cold (rI : conn.Conn Bf Rn) (saved : conn.Incarnation) (mask : U8)
+    (h : ColdMaskSound (twOf rI saved mask)) :
+    ColdMaskSound (twOf rI saved (mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))) := by
+  obtain ⟨_, htx, hrx⟩ := TcpLayerTopInv.clear_deferred_iw_bits mask
+  refine ⟨fun ht => ?_, fun hr => ?_⟩
+  · change ((mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) ≠ 0
+    rw [htx]; exact h.1 ht
+  · change ((mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) ≠ 0
+    rw [hrx]; exact h.2 hr
+
+/-- `return_tw_close_step_with_timing` for a restored row whose `COLD_DEFERRED` bit is clear. -/
+theorem return_tw_close_step_with_timing_of {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -102,7 +123,8 @@ theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
     (present : row.reopen.saved = some saved)
     (hnoProbe : saved.keep_alive_owed = .No)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (hclear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold : ColdMaskSound (twOf rowI saved mask))
     (hdue1 : TwDue (twOf rowI saved mask) now)
     (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -130,7 +152,7 @@ theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (Call
       OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
   obtain ⟨⟨hrel1, hat1, hown1, cs1, hR1, hRows1, hnb1, hdueBefore1, other1⟩, timing1⟩ :=
     TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2 hno
-    hk present hnoProbe hmask hcold hrt hsyn_pa
+    hk present hnoProbe hmask hcold (fun hb => absurd hclear hb) hrt hsyn_pa
   obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
   set rI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
       conn.Conn Bf Rn) with
@@ -255,6 +277,69 @@ theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     · intro recoverable
       simpa only [List.append_assoc] using timing2 (timing1 recoverable)
 
+/-- **An R2 return to a TIME-WAIT whose 2 MSL already ran out.** -/
+theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row rowI row1 : conn.Conn Bf Rn} {now : U64}
+    {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hst : row.state = .SynReceived)
+    (hftw : row.reopen.from_tw = true)
+    (hmax : row.send.una.val < row.send.max.val)
+    (retry : SynRetryMatches (cs := cs) at_ row)
+    (hr2 : R2Hit row now)
+    (hno : IdleNoClose row now)
+    (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
+    (present : row.reopen.saved = some saved)
+    (hnoProbe : saved.keep_alive_owed = .No)
+    (hcold : ColdMaskSound (twOf rowI saved mask))
+    (hdue1 : TwDue (twOf rowI saved mask) now)
+    (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { twOf rowI saved mask with
+        reports := { (twOf rowI saved mask).reports with
+          close := conn.CloseReport.Normal, pending := true } } = ok row1)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
+    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
+        (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      es = retEvs at_ row now (r1Fresh rowI) ++
+        (TcpLayerTopTimersTickCloseRel.closeEntries now.val false false false .timeWaitDone .closedNormally).map
+          (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
+      ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+      RowsInv mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧ DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
+  -- The step goes through the restored row with `COLD_DEFERRED` and `COLD_IW` already clear,
+  -- as `close_row` leaves them: the closed row is the same.
+  have hbits := TcpLayerTopInv.clear_deferred_iw_bits mask
+  have hcl' : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { twOf rowI saved (mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) with
+        reports := { (twOf rowI saved mask).reports with
+          close := conn.CloseReport.Normal, pending := true } } = ok row1 := by
+    rw [TcpLayerTopCloseSpec.close_row_spec]
+    rw [TcpLayerTopCloseSpec.close_row_spec] at hcl
+    rw [← hcl, closedRow_twOf_mask rowI saved _ mask _ (TcpLayerTopInv.clear_deferred_iw_idem mask)]
+  exact return_tw_close_step_with_timing_of (mask := mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))
+    hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2 hno hk present hnoProbe
+    (fun h0 => absurd hbits.1 h0) hbits.1 (twOf_clear_cold rowI saved mask hcold) hdue1 hcl' hrt hsyn_pa
+
 theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
@@ -276,7 +361,6 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
     (present : row.reopen.saved = some saved)
     (hnoProbe : saved.keep_alive_owed = .No)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hcold : ColdMaskSound (twOf rowI saved mask))
     (hdue1 : TwDue (twOf rowI saved mask) now)
     (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -303,7 +387,7 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb, postDue,
     sameOther, _⟩ := return_tw_close_step_with_timing hRel hR hRows hnb hdueBefore hnow
-      hslot hmut hst hftw hmax retry hr2 hno hk present hnoProbe hmask hcold hdue1 hcl hrt hsyn_pa
+      hslot hmut hst hftw hmax retry hr2 hno hk present hnoProbe hcold hdue1 hcl hrt hsyn_pa
   exact ⟨es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb, postDue, sameOther⟩
 
 

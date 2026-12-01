@@ -351,7 +351,7 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
   have hq' : HostQueueInv mem laws s' (l ++ [ev]) := by
     obtain ⟨prs, hprs, hnodup_prs, hpend_iff, hprs_iff⟩ := hq_inv.pending_reports_match
     refine ⟨⟨_, howed', by simp [host_len, hs'_len], ?_, host_nd, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_⟩
+      ?_, ?_, ?_⟩
     · intro k hk
       rw [hs'_cap, hs'_start]
       by_cases hlt : k < s.owed_len.val
@@ -382,6 +382,11 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
       rcases slot_after H i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0; exact List.mem_append_left _ (hq_inv.deferred_row_logged at_ row hslot hne0 hdef0)
       · exact List.mem_append_left _ (hq_inv.deferred_row_logged i r0 hsi0 hne0 hdef0)
+    · intro i r0 hsi hne0 hdef0
+      rw [hs'_da]
+      rcases slot_after H i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
+      · subst i; subst r0; exact hq_inv.deferred_tw_live at_ row hslot hne0 hdef0
+      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef0
     · intro _; rw [hs'_len]; omega
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)

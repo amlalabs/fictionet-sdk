@@ -336,7 +336,7 @@ theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     {row : conn.Conn Bf Rn} {prev inc : Inc Msg}
     (sv : conn.Incarnation) (mask : U8)
     (hsv : SavedTw laws config key row inc prev sv)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val)) :
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) :
     let R := restoredRow row sv mask
     R.state ≠ .Closed ∧ R.state ≠ .SynSent ∧ R.state ≠ .Listen ∧ (R.state ≠ .TimeWait → False) ∧
     ((R.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
@@ -369,7 +369,7 @@ theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have hmax : R.send.max = sv.send.max := rfl
   refine ⟨(by rw [hst]; intro h; cases h), (by rw [hst]; intro h; cases h),
     (by rw [hst]; intro h; cases h), fun h => h hst,
-    (fun h => by rw [← hmask]; exact h), ⟨fun h => ?_, fun h => ?_⟩,
+    (fun h => hmask h), ⟨fun h => ?_, fun h => ?_⟩,
     ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩, ?_, by rw [hlen]; exact Nat.lt_irrefl 0⟩
   · rw [hst] at h; rcases h with h | h <;> cases h
   · rw [huna, hiss] at h
@@ -429,10 +429,12 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
       ok (some (restoredRow { row with now := n' } sv mask)))
     (hnoProbe : sv.keep_alive_owed = .No)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hcold : ColdMaskSound (restoredRow { row with now := n' } sv mask))
     (hrx_t : ∀ r ∈ rxs prev.proto.dropLast, r.t ≤ n'.val)
-    (hka_t : ∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val) :
+    (hka_t : ∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val)
+    (hlive : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at (restoredRow { row with now := n' } sv mask)) :
     EndNextStep mem laws config key s s' cs l now at_ row (restoredRow { row with now := n' } sv mask) (pre ++ [prev])
       inc x m (resumedNext prev inc) := by
   set nm := slotRecordId at_ row with hnm_def
@@ -583,6 +585,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         rw [restoredRow_now]
         exact hn',
       deferred_bit := rDef,
+      tw_live := hlive,
       rx_storage := rfl,
       rtt_config := hSavedWf.rtt_config.trans (hNb.rtt_min_floor at_ row hslot).2.symm,
       from_tw := rfl, ends_eq := fun _ => hsavedEnds,

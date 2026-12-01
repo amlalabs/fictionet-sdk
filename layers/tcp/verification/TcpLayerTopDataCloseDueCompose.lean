@@ -838,7 +838,7 @@ theorem peerFinKept_of_inputs
             ceHon q samp).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1 reads1
+    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne hopen1).2.2.2.2) rel1 reads1
       rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
       (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
       rfl rfl rfl ecount' hother' hat'
@@ -2955,7 +2955,7 @@ theorem dataStillDue_of_open_go
             ceHon q samp).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out relP hR
+    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) relP hR
       hRows hNb hDue hslot h4t hcs_eq hmatch hb hout
       (by change effective.val = max effective.val base.clock.val; exact (Nat.max_eq_left hclk_le).symm)
       rfl rfl rfl rfl rfl hrep' hadvice rfl rfl ecount' hother' hat'

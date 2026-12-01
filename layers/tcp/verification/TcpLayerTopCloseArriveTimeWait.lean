@@ -1223,6 +1223,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
           rw [hxt]; exact Nat.le_trans (hClk.deferred_clock hdm) hclk_le
         refine TcpLayerTopInv.DeferredTwLive.of_exact hstay.tw_exact ?_
         have hmsl : 0 < 2 * mslMs := by decide
+        have hda' : s'.deferred_at.val ≤ x.t := hda
         rcases TcpLayerTopCloseArriveRfc.twAnchor_snoc_received_cases inc.agreed inc.proto x with h | h
         · rw [h]; omega
         · rw [h]; omega

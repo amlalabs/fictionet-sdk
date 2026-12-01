@@ -337,6 +337,32 @@ theorem DeferredTwLive.of_ne {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn}
     (h : row.state ≠ .TimeWait) : DeferredTwLive at_ row :=
   fun htw => absurd htw h
 
+/-- `cm` with `COLD_DEFERRED` and `COLD_IW` cleared: `COLD_DEFERRED` clear, `COLD_TX` and
+`COLD_RX` kept. -/
+theorem clear_deferred_iw_bits (cm : U8) :
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) = 0 ∧
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) =
+      (cm.val &&& conn.COLD_TX.val) ∧
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) =
+      (cm.val &&& conn.COLD_RX.val) := by
+  have hn : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val = 243 := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+  have hd : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
+  have ht : conn.COLD_TX.val = 1 := by unfold conn.COLD_TX; decide
+  have hr : conn.COLD_RX.val = 2 := by unfold conn.COLD_RX; decide
+  rw [UScalar.val_and, hn, hd, ht, hr, Nat.and_assoc, Nat.and_assoc, Nat.and_assoc]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [show (243 : Nat) &&& 4 = 0 by decide, Nat.and_zero]
+  · rw [show (243 : Nat) &&& 1 = 1 by decide]
+  · rw [show (243 : Nat) &&& 2 = 2 by decide]
+
+/-- Clearing `COLD_DEFERRED` and `COLD_IW` twice is clearing them once. -/
+theorem clear_deferred_iw_idem (cm : U8) :
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) =
+      (cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) := by
+  apply UScalar.eq_of_val_eq
+  simp only [UScalar.val_and, Nat.and_assoc, Nat.and_self]
+
 /-- `DeferredTwLive` of a TIME-WAIT row whose deadline is `min (A + 2 MSL) FAR`
 (`tw_at_far` exactly when that sum is FAR) and `at_` lies below `A + 2 MSL`. -/
 theorem DeferredTwLive.of_exact {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn} {A : Nat}
@@ -388,6 +414,11 @@ in scope or by `deferred_tw`. -/
 macro "dtw_step" : tactic => `(tactic| first
   | assumption
   | (intro _ h _ _; deferred_tw h))
+
+/-- `dtw_step` for a frame whose premise names the host's `deferred_at`. -/
+macro "dtw_step_at" : tactic => `(tactic| first
+  | assumption
+  | (intro h _ _; deferred_tw h))
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
