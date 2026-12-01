@@ -399,7 +399,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
     have hsro := TcpLayerSackInv.board_to_sliceRunsOk hruns.len_le hruns.apart hruns.within
     by_cases hpos : 0 < row.sacked.len.val
     · obtain ⟨hlo, hlt, hhi⟩ := hsro.bounds 0 hpos
-      exact absurd (Nat.lt_of_le_of_lt hlo (Nat.lt_of_lt_of_le hlt hhi))
+      exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_succ _) hlo) (Nat.lt_of_lt_of_le hlt hhi))
         (by rw [hunaMax]; exact Nat.lt_irrefl _)
     · omega
   have hSack1 : RowSackCong (runsLaw laws) row1 inc' :=
