@@ -303,6 +303,7 @@ theorem call_open_passive_refused_port_in_use_plus
     { owed_match := by rw [howed_eq]; exact H.host_queue.owed_match,
       deferred_rows_sync := H.host_queue.deferred_rows_sync,
       deferred_row_logged := fun j r0 hs hne hcd => List.mem_append_left _ (H.host_queue.deferred_row_logged j r0 hs hne hcd),
+      deferred_tw_live := fun j r0 hs hne hcd => (H.host_queue.deferred_tw_live j r0 hs hne hcd),
       deferred_owed_imp := H.host_queue.deferred_owed_imp,
       deferred_mask_bits := H.host_queue.deferred_mask_bits,
       deferred_at_far := H.host_queue.deferred_at_far,

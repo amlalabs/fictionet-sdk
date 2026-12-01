@@ -1123,6 +1123,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot
                   (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred]))
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
+            deferred_tw_live := fun j rj hsj hne hcd => by
+              rw [hf_da]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · rw [hslot_id_eq]
+                deferred_tw (hRel.host_queue.deferred_tw_live i row hslot
+                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred]))
+              · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by
               rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
             deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits

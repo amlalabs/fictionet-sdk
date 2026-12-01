@@ -2884,6 +2884,11 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact List.mem_append_left _ (hQ.deferred_row_logged at_ row hslot hne hcd)
         · exact List.mem_append_left _ (hQ.deferred_row_logged j rj hsj hne hcd)
+      deferred_tw_live := fun j rj hsj hne hcd => by
+        rw [hf_da]
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · deferred_tw (hQ.deferred_tw_live at_ row hslot hne hcd)
+        · deferred_tw (hQ.deferred_tw_live j rj hsj hne hcd)
       deferred_owed_imp := fun hne => by rw [hf_ol]; exact hQ.deferred_owed_imp (by rwa [← hf_dm])
       deferred_mask_bits := by rw [hf_dm]; exact hQ.deferred_mask_bits
       deferred_at_far := fun hz => by rw [hf_da]; exact hQ.deferred_at_far (by rwa [← hf_dm])

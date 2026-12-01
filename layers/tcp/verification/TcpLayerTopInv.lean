@@ -312,6 +312,83 @@ structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
   row_ecn_hold_clock : ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
 
+/-- A TIME-WAIT row deferred at `at_` (`deferred_chosen`, lib.rs) has its 2 MSL
+deadline past `at_`, or a FAR deadline that never fires (`tw_at_far` clear): the
+row was live when the layer below deferred it, and only a TIME-WAIT restart
+(a later deadline) moves the deadline while the row stays deferred. -/
+def DeferredTwLive {Bf Rn : Type} (at_ : U64) (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .TimeWait →
+    at_.val < row.timers.time_wait.val ∨
+      (row.timers.time_wait = seq.FAR ∧ row.tw_at_far = false)
+
+/-- Frame: `DeferredTwLive` reads the state, the TIME-WAIT deadline and
+`tw_at_far`; a step keeping those (and `deferred_at`) keeps it. -/
+theorem DeferredTwLive.frame {Bf Rn : Type} {at_ : U64} {row row' : conn.Conn Bf Rn}
+    (h : DeferredTwLive at_ row) (est : row'.state = row.state)
+    (etw : row'.timers.time_wait = row.timers.time_wait)
+    (efar : row'.tw_at_far = row.tw_at_far) : DeferredTwLive at_ row' := by
+  intro htw
+  rcases h (est ▸ htw) with h | ⟨h1, h2⟩
+  · exact Or.inl (by rw [etw]; exact h)
+  · exact Or.inr ⟨etw.trans h1, efar.trans h2⟩
+
+/-- A row out of TIME-WAIT satisfies `DeferredTwLive` vacuously. -/
+theorem DeferredTwLive.of_ne {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn}
+    (h : row.state ≠ .TimeWait) : DeferredTwLive at_ row :=
+  fun htw => absurd htw h
+
+/-- `DeferredTwLive` of a TIME-WAIT row whose deadline is `min (A + 2 MSL) FAR`
+(`tw_at_far` exactly when that sum is FAR) and `at_` lies below `A + 2 MSL`. -/
+theorem DeferredTwLive.of_exact {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn} {A : Nat}
+    (hex : row.timers.time_wait.val = min (A + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+      row.tw_at_far = decide (A + 2 * TcpProtoSpec.mslMs = seq.FAR.val))
+    (hlt : at_.val < A + 2 * TcpProtoSpec.mslMs) : DeferredTwLive at_ row := by
+  intro _
+  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hat : at_.val ≤ 18446744073709551615 := by scalar_tac
+  obtain ⟨htw, hflag⟩ := hex
+  by_cases hgt : seq.FAR.val < A + 2 * TcpProtoSpec.mslMs
+  · right
+    rw [Nat.min_eq_right (Nat.le_of_lt hgt)] at htw
+    refine ⟨UScalar.eq_of_val_eq htw, ?_⟩
+    rw [hflag]; exact decide_eq_false (by omega)
+  · left; rw [htw, Nat.min_eq_left (by omega)]; exact hlt
+
+/-- A deferred TIME-WAIT row with deadline `min (A + 2 MSL) FAR` was deferred
+below `A + 2 MSL`. -/
+theorem DeferredTwLive.lt_anchor {Bf Rn : Type} {at_ : U64} {row : conn.Conn Bf Rn} {A : Nat}
+    (h : DeferredTwLive at_ row) (hst : row.state = .TimeWait)
+    (hex : row.timers.time_wait.val = min (A + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+      row.tw_at_far = decide (A + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) :
+    at_.val < A + 2 * TcpProtoSpec.mslMs := by
+  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hat : at_.val ≤ 18446744073709551615 := by scalar_tac
+  obtain ⟨htw, hflag⟩ := hex
+  rcases h hst with hlt | ⟨hf, hff⟩
+  · rw [htw] at hlt; exact Nat.lt_of_lt_of_le hlt (Nat.min_le_left _ _)
+  · rw [hf] at htw
+    rw [hff] at hflag
+    have hne : A + 2 * TcpProtoSpec.mslMs ≠ seq.FAR.val := of_decide_eq_false hflag.symm
+    by_cases hle : A + 2 * TcpProtoSpec.mslMs ≤ seq.FAR.val
+    · rw [Nat.min_eq_left hle] at htw; exact absurd htw.symm hne
+    · omega
+
+/-- Carry `DeferredTwLive` from the old row `h` to the goal's row: by
+definitional equality when the step keeps `deferred_at`, the state, the
+TIME-WAIT deadline and `tw_at_far`, otherwise through `DeferredTwLive.frame`
+with the step's field equations from the context. -/
+macro "deferred_tw " h:term : tactic => `(tactic| first
+  | exact $h
+  | exact TcpLayerTopInv.DeferredTwLive.frame $h (by first | rfl | assumption)
+      (by first | rfl | assumption) (by first | rfl | assumption))
+
+/-- The `hdtw` premise of the one-slot frames (`rel_of_slot_update_log` and the
+others): `DeferredTwLive` carried from the old row to the new one, from a premise
+in scope or by `deferred_tw`. -/
+macro "dtw_step" : tactic => `(tactic| first
+  | assumption
+  | (intro _ h _ _; deferred_tw h))
+
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
 asynchronous upward report synchronization (`reports_owed` + `pendingReports`).
@@ -346,6 +423,9 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
   deferred_row_logged : ∀ i row, SlotSome mem s i row →
     row.state ≠ .Closed → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
     CallsEv.deferred s.deferred_at.val (slotRecordId i row) ∈ l
+  deferred_tw_live : ∀ i row, SlotSome mem s i row →
+    row.state ≠ .Closed → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+    DeferredTwLive s.deferred_at row
   deferred_owed_imp :
     (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → 0 < s.owed_len.val
   deferred_mask_bits :

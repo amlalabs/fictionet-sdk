@@ -439,10 +439,10 @@ theorem rowEmitPlusResidual_of_minimal
     dsimp only
     intro hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
       ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
-      hrel hprepare hselected
+      hrel hprepare hselected htw_live
     obtain ⟨end1, C⟩ := TcpLayerTopRowEmitRecords.emitRecCtx_of res.minimal hR hRowsP hNB hDue
       hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
-      hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
+      hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected htw_live
     exact
       { toRowEmitStepResidual := C.hbase
         recovery_after := fun hrec => TcpLayerTopRowEmitRecords.emit_recovery C hrec
@@ -579,6 +579,7 @@ theorem timer_row_unsent_plus_of_minimal
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot_emit hcnt_emit hother_emit
     hs_emit_clk hs_emit_ro hs_emit_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore_after
     hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin ⟨h, rel'⟩ ⟨s, now, prep⟩ selected
+    (TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
@@ -961,6 +962,13 @@ theorem timer_row_unsent_plus_of_minimal
               (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
           exact List.mem_append_left _ (hq.deferred_row_logged at_ row hslot hlive0 hbit)
         · exact List.mem_append_left _ (hq.deferred_row_logged j r0 hs_old hst0 hbit)
+      deferred_tw_live := fun j r0 hs0 hst0 hbit => by
+        rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
+        · subst j; subst r0
+          rw [show (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+              (row.cold_mask.val &&& conn.COLD_DEFERRED.val) from hcore.deferred_bit_eq] at hbit
+          exact hcore.deferredTwLive (hq.deferred_tw_live at_ row hslot hlive0 hbit)
+        · deferred_tw (hq.deferred_tw_live j r0 hs_old hst0 hbit)
       deferred_owed_imp := hq.deferred_owed_imp
       deferred_mask_bits := hq.deferred_mask_bits
       deferred_at_far := hq.deferred_at_far
