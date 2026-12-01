@@ -521,7 +521,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     refine ⟨fun i ti y hi _ hep => ?_, _root_.TcpProtoSpec.recoveryRoundOk_snoc_nonSend hLossRec.2.1 (entry_not_sent_of_received x m),
       fun i xr mr hi hrep _ => ?_, fun i xr mr hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
       fun i j s n xr mr hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-      fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr => ?_⟩
+      fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr hlen7 => ?_⟩
     · have hilt := lt_of_getElem?_snoc_ne_tw hi (entry_not_loss_of_received x m ti y).symm
       rw [getElem?_snoc_lt_tw hilt] at hi
       rw [take_snoc_le_tw tr e (by omega)] at hep ⊢
@@ -628,7 +628,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
       rw [getElem?_snoc_lt_tw hilt] at hi
       rw [take_snoc_le_tw tr e (by omega)] at hss hep hr
       refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
-        (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr)
+        (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr hlen7)
       intro s0 n0 h0
       exact absurd h0 (entry_not_sent_of_received x m s0 n0)
   · -- LocalAddressOk

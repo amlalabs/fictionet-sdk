@@ -1001,7 +1001,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_append_ne hi (fun w hw => hne_loss w hw ti y)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hep ⊢
@@ -1085,7 +1085,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hss hep hmin
         exact Nat.le_trans (Nat.le_of_eq (minRttWindowCount_append_noSend hilt hne_sent))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
     -- LocalAddressOk
     · intro i j x m hij hj
       have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw x m)

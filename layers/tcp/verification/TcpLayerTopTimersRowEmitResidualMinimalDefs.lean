@@ -240,7 +240,7 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
     ∀ i s n ep r, (tr ++ [Entry.sent x m])[i]? = some (.sent s n) →
       streamSend a (proj ((tr ++ [Entry.sent x m]).take i)) s.seg = true →
       (lossEpisode a ((tr ++ [Entry.sent x m]).take i)).1 = some ep →
-      minRttSample ((tr ++ [Entry.sent x m]).take i) = some r →
+      minRttSample ((tr ++ [Entry.sent x m]).take i) = some r → 0 < s.seg.segLen →
       minRttWindowCount a (tr ++ [Entry.sent x m]) i s.t r ≤ max (ep.segments / 2) 1
 
 /-- **Per-arm `SentEndpointObl` producer**:
