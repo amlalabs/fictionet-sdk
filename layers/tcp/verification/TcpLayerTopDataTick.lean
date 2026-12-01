@@ -587,9 +587,6 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         | Off =>
           refine ⟨conn.KeepAlive.No, c.incarnation.keep_alive_at, c.incarnation.user_timeout_at,
             c.incarnation.timers.idle, c.incarnation.timers.wake, ?_, Or.inl ⟨rfl, rfl, rfl⟩⟩
-          change (if (match backed.incarnation.idle with | .Off => false | .On => true) then _
-            else ok backed) = _
-          rw [show backed.incarnation.idle = .Off from mode]
           rfl
         | On =>
           obtain ⟨after, tail⟩ :=
@@ -600,10 +597,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
             TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM
               { backed with incarnation.keep_alive_owed := ko }
           refine ⟨ko, ka, ut, idle, wake, ?_, Or.inr ⟨rfl, keepAlive, userTimeout, deadline⟩⟩
-          change (if (match backed.incarnation.idle with | .Off => false | .On => true) then _
-            else ok backed) = _
-          rw [show backed.incarnation.idle = .On from mode, if_pos rfl, tail]
-          exact arm.symm.trans arm'
+          exact (if_pos rfl).trans (tail.trans (arm.symm.trans arm'))
       obtain ⟨ko, ka, ut, idle, wake, arm, deadlines⟩ := rearm
       let after : conn.Conn B E :=
         { backed with

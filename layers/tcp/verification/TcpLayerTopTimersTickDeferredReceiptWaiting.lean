@@ -298,7 +298,12 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   retrans : row1.retrans = marked.retrans
   cold_mask : row1.cold_mask = marked.cold_mask
   keep_alive_from : row1.keep_alive_from = rowI.keep_alive_from
-  keep_alive_owed : row1.keep_alive_owed = rowI.keep_alive_owed
+  keep_alive_owed : row1.keep_alive_owed = conn.KeepAlive.No ∨
+    (row1.keep_alive_owed = conn.KeepAlive.Owed ∧ row1.idle = conn.Idle.On ∧
+      keepAliveDeadline ({ row1 with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+        conn.Conn Bf Rn) ≤ now.val ∧
+      keepAliveDeadline ({ row1 with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+        conn.Conn Bf Rn) < seq.FAR.val)
   timers_ack_cases : row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack
   ack_owed_imp : row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR
   ack_owed_mono : row.ack_owed = true → row1.ack_owed = true

@@ -572,7 +572,7 @@ private theorem retransmit_rto_waiting {B E : Type}
       rw [enabled]
     refine ⟨after, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
       rttShort, deadlineValue, Or.inr ⟨enabled, ko, ka, ut, idle, wake, hko, arm, shape⟩⟩,
-      sameEstimate⟩
+      by rw [shape]; exact sameEstimate⟩
     rw [active, bind_ok]
     exact tail
 
@@ -1170,7 +1170,7 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     simpa only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true] using beforeR2)
   rcases waiting with ⟨_, rtt, deadline, _, doubled, _, _, _, timer, shape⟩ | ⟨conflict, _⟩
-  · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+  · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
       by_cases hit : row.retrans.una_since.val < seq.FAR.val ∧
         conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val <;>
       simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
@@ -1213,7 +1213,7 @@ theorem retransmit_timeout_syn_retry_fields {B E : Type}
       ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, hit, ↓reduceIte] at kept
   all_goals
     rcases kept with ⟨_, _, _, _, _, _, _, _, _, shape⟩ | ⟨_, sent⟩
-    · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+    · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
         rw [shape] <;> exact ⟨rfl, rfl, rfl⟩
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, shape, _⟩ := sent
       rw [shape]

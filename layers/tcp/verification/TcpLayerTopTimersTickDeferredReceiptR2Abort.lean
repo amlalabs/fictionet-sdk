@@ -151,7 +151,7 @@ theorem synRecv_deferred_retry_waiting_fields
         exact ⟨fields.state.trans state, fields.now, fields.send, fields.ends⟩
     have rowRtoFields : out.state = .SynReceived ∧ out.now = now ∧
         out.send = row.send ∧ out.ends = row.ends ∧ out.timers.retransmit = deadline := by
-      rcases result with ⟨_, value⟩ | ⟨_, _, _, _, _, _, value⟩ <;> rw [value] <;>
+      rcases result with ⟨_, value⟩ | ⟨_, _, _, _, _, _, _, _, value⟩ <;> rw [value] <;>
         exact ⟨markedFields.1, markedFields.2.1, markedFields.2.2.1, markedFields.2.2.2, rfl⟩
     obtain ⟨state', now', send', ends', rtoAt⟩ := rowRtoFields
     rw [settled]
