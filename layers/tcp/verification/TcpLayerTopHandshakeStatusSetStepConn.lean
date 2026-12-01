@@ -665,7 +665,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
           have hlt0 : row.send.una.val < row.send.max.val := hpres.send ▸ hlt
           have hgap0 : row.send.max.val - row.send.una.val ≤ 1073741826 :=
-            (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0).2.2.2.2.2.1
+            span_of_room (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0).2.2.2.2.2.1
           obtain ⟨hs_iss, hs_una, hs_nxt, _, _, _⟩ := hrm.snd_sync hft0 (by
             have := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0).2.1; omega)
           have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true :=
@@ -1125,6 +1125,12 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot
                   (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred]))
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
+            deferred_tw_live := fun j rj hsj hne hcd => by
+              rw [hf_da]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact TcpLayerTopInv.DeferredTwLive.frame (hRel.host_queue.deferred_tw_live i row hslot
+                  (by rwa [← hpres.state]) (by rwa [← hpres.cold_deferred])) hpres.state hpres.timer_tw hpres.tw_at_far
+              · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
             deferred_owed_imp := fun hne => by
               rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
             deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits

@@ -666,7 +666,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
     have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
     have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
-    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := hwf0.2.2.2.2.2.1
+    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := span_of_room hwf0.2.2.2.2.2.1
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]
@@ -975,7 +975,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
         simp only [List.mem_singleton] at hb; subst hb; subst heq; exact hnot_in_prs ha⟩
     refine ⟨⟨ost, by rw [howed_l']; exact host, by rw [hs'_len]; exact hlen_ost,
         fun k hk => by rw [hs'_owed, hs'_start]; exact hrep_ost k (by rw [← hs'_len]; exact hk),
-        hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro nm0 entry hmem
       obtain ⟨i, r0, ends0, seq0, tos0, hop0, tsp0, tsv0, tse0, hsi, hrid, hrst0, hom⟩ := hab_fwd nm0 entry hmem
       rcases hslot_fwd i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi'⟩
@@ -995,6 +995,11 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0; exact absurd hstate hne0
       · exact List.mem_append_left _ (hq_inv.deferred_row_logged i r0 hsi0 hne0 hdef_ne)
+    · intro i r0 hsi hne0 hdef_ne
+      rw [hs'_da]
+      rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
+      · subst i; subst r0; exact absurd hstate hne0
+      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef_ne
     · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)

@@ -102,7 +102,7 @@ theorem post_slot_after_emit {M Bf Rn Rw Ow : Type}
     (hack_bit : (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 → tx.seg.header.flags.ack = true)
     (hack_val : tx.seg.header.flags.ack = true → tx.seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val)
     (hmax_bound : row.send.max.val < end1.val →
-      end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826)
+      end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val + finRoom row'.send.fin ≤ 1073741826)
     (h_closing_no_queued : row.state = .Closing → row.send.una = row.send.iss →
       row.send.fin ≠ conn.Fin.Queued)
     (h_unacked_rx_le :

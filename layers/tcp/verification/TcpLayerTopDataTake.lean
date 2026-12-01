@@ -2172,7 +2172,7 @@ theorem openRowWf_of_slot {M Bf Rn Rw Ow : Type}
       send_una_nxt := unaNext
       send_nxt_max := nextMax
       send_max_lim := maxLimit
-      send_span := sendSpan
+      send_span := span_of_room sendSpan
       send_win := sendWindow
       send_max_win := maxWindow
       send_shift := sendShift

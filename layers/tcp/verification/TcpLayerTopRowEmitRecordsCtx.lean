@@ -153,7 +153,8 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
     (hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h)
     (hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
-    (hselected : s'.prepared = .Row at_) :
+    (hselected : s'.prepared = .Row at_)
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     ∃ end1, EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg
       { t := s'.clock.val
         seg := seg
@@ -176,7 +177,7 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
   have hbase := rowEmitStep_of_minimal res hR hRows hNB hDue
     hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
     hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
-    (hRowsP.reads hslot (by rw [hcs_nm]; simp))
+    (hRowsP.reads hslot (by rw [hcs_nm]; simp)) htw_live
   have hplan : PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row s'.built.plan := by

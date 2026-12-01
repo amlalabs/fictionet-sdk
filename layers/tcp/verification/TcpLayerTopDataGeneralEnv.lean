@@ -115,7 +115,7 @@ theorem openEnv_of_slot {M Bf Rn Rw Ow : Type}
       iss_le_una := hiss_una
       una_le_max := by omega
       max_lim := hmax_lim
-      flight_le := hflight
+      flight_le := span_of_room hflight
       max_window_le := hmaxw
       send_shift := hsh
       cong := hcong

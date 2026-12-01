@@ -389,6 +389,11 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact False.elim (hne rfl)
               · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
+            deferred_tw_live := fun j rj hsj hne hcd => by
+              rw [hf_da]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact False.elim (hne rfl)
+              · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
             deferred_owed_imp := fun _ => by rw [hf_len]; dsimp only [s_mid, s1]; omega
             deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
             deferred_at_far := fun hz => by rw [hf_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hf_dm])

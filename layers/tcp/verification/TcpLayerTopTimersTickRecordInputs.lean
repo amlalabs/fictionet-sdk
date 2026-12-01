@@ -97,7 +97,7 @@ theorem rowMatchesInc_of_last {M Bf Rn Rw Ow : Type}
     _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft4 four
   rw [last] at last0
   obtain rfl := Option.some.inj last0
-  exact ⟨issUna, unaNext.trans nextMax, flight, rmi0⟩
+  exact ⟨issUna, unaNext.trans nextMax, (span_of_room flight), rmi0⟩
 
 /-- An established protocol log cannot belong to a `SynSent` row. -/
 theorem not_synSent_of_established {Bf Rn : Type}

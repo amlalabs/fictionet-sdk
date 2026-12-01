@@ -296,7 +296,7 @@ theorem path_reduction_queue {M Bf Rn Rw Ow : Type}
   refine
     { owed_match := ?_
       deferred_rows_sync := ?_
-      deferred_row_logged := ?_
+      deferred_row_logged := ?_, deferred_tw_live := ?_
       deferred_owed_imp := by rw [deferredMask, owedLen]; exact oldQueue.deferred_owed_imp
       deferred_mask_bits := by rw [deferredMask]; exact oldQueue.deferred_mask_bits
       deferred_at_far := by rw [deferredMask, deferredAt]; exact oldQueue.deferred_at_far
@@ -347,6 +347,13 @@ theorem path_reduction_queue {M Bf Rn Rw Ow : Type}
       rw [cRead, recordRead]
       exact oldQueue.deferred_row_logged at_ row hslot live deferred
     · exact oldQueue.deferred_row_logged j c ((clockSlot j c).mp old) live deferred
+  · intro j c slot live deferred
+    rw [deferredAt]
+    rcases TcpLayerTopFrameHost.slot_after step j c slot with
+      ⟨_, cRead⟩ | ⟨_, old⟩
+    · rw [cRead, rowShape] at live deferred ⊢
+      exact oldQueue.deferred_tw_live at_ row hslot live deferred
+    · exact oldQueue.deferred_tw_live j c ((clockSlot j c).mp old) live deferred
   · intro off j c slot
     have older := oldQueue.reports_owed_sound (finalReportsOff off)
     rcases TcpLayerTopFrameHost.slot_after step j c slot with

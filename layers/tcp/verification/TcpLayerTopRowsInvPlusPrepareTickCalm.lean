@@ -101,7 +101,7 @@ theorem rowRecords_tick_calm
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { row with now := now } now (fun _ => a2)
     (by change row.send.una.val ≤ row.send.max.val; exact a3.trans a4)
-    a6 a26.1 hsi.rtt_min_floor.2
+    (span_of_room a6) a26.1 hsi.rtt_min_floor.2
     a17 a18 a19 a20 (by simpa [keepAliveDeadline, userTimeoutDeadline] using hidle)
   dsimp only at hspec
   rw [ite_eq_right (Nat.lt_irrefl _)] at hspec

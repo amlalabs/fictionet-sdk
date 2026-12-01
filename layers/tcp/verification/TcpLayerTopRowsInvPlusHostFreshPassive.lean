@@ -703,6 +703,11 @@ theorem step_fresh_open_passive_plus
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact False.elim (hcd hr'_cd)
             · exact List.mem_append_left _ (H.host_queue.deferred_row_logged j rj hsj hne hcd)
+          deferred_tw_live := fun j rj hsj hne hcd => by
+            dsimp only [s']; rw [hi_da]
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · exact False.elim (hcd hr'_cd)
+            · deferred_tw (H.host_queue.deferred_tw_live j rj hsj hne hcd)
           deferred_owed_imp := fun hne => by
             dsimp only [s'] at hne ⊢; rw [hi_ol]; exact H.host_queue.deferred_owed_imp (by rwa [← hi_dm])
           deferred_mask_bits := by dsimp only [s']; rw [hi_dm]; exact H.host_queue.deferred_mask_bits

@@ -216,7 +216,10 @@ theorem rel_of_slot_update_in_cs_plus
     (hnew : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed at_ row')
     (hrec_new : ∀ inc, RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
-    (kept : ReopenKept row row') :
+    (kept : ReopenKept row row')
+    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
     TcpTopInvPlus mem laws config key s' l h := by
   have hall : ∀ j r, SlotSome mem s' j r →
       TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed j r := by
@@ -236,16 +239,19 @@ theorem rel_of_slot_update_in_cs_plus
       ∃ r0, SlotSome mem s j r0 ∧ r.generation = r0.generation ∧ r.state = r0.state ∧
         r.ends = r0.ends ∧ r.bound = r0.bound ∧ r.reset = r0.reset ∧
         r.reports.pending = r0.reports.pending ∧ rowPendingReports r = rowPendingReports r0 ∧
-        (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+        (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (∀ da, TcpLayerTopInv.DeferredTwLive da r0 → r.state ≠ .Closed →
+          (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TcpLayerTopInv.DeferredTwLive da r) := by
     intro j r hs
     by_cases hji : j = at_
     · subst hji
       obtain ⟨_, _, _, hread⟩ := hs
       rw [hup.at_row] at hread; obtain rfl := Option.some.inj (ok_inj hread)
-      exact ⟨row, hslot, hgen, hstate, hends, hbound, hreset, hpend, hpendR, hdef⟩
+      exact ⟨row, hslot, hgen, hstate, hends, hbound, hreset, hpend, hpendR, hdef, hdtw⟩
     · obtain ⟨cnt, hcnt, hlt, hread⟩ := hs
       rw [hup.other j hji] at hread
-      exact ⟨r, ⟨cnt, hup.count.symm.trans hcnt, hlt, hread⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨r, ⟨cnt, hup.count.symm.trans hcnt, hlt, hread⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        fun _ h _ _ => h⟩
   have hfwd : ∀ j r0, SlotSome mem s j r0 →
       ∃ r, SlotSome mem s' j r ∧ slotRecordId j r = slotRecordId j r0 ∧ r.state = r0.state ∧
         r.reset = r0.reset ∧ r.reports.pending = r0.reports.pending ∧
@@ -300,14 +306,18 @@ theorem rel_of_slot_update_in_cs_plus
           rw [hid']
           exact h5 j r0 ends sq tos hop tp tv te hs0 hrs
       deferred_rows_sync := fun ⟨j, r, hs, hst, hbit⟩ => by
-        obtain ⟨r0, hs0, _, hst', _, _, _, _, _, hdef'⟩ := hback j r hs
+        obtain ⟨r0, hs0, _, hst', _, _, _, _, _, hdef', _⟩ := hback j r hs
         rw [hup.deferred_mask]
         exact hq.deferred_rows_sync ⟨j, r0, hs0, by rw [← hst']; exact hst, by rw [← hdef']; exact hbit⟩
       deferred_row_logged := fun j r hs hst hbit => by
-        obtain ⟨r0, hs0, hgen', hst', _, _, _, _, _, hdef'⟩ := hback j r hs
+        obtain ⟨r0, hs0, hgen', hst', _, _, _, _, _, hdef', _⟩ := hback j r hs
         have hid' : slotRecordId j r = slotRecordId j r0 := by simp [slotRecordId, hgen']
         rw [hup.deferred_at, hid']
         exact hq.deferred_row_logged j r0 hs0 (by rw [← hst']; exact hst) (by rw [← hdef']; exact hbit)
+      deferred_tw_live := fun j r hs hst hbit => by
+        obtain ⟨r0, hs0, -, hst', _, _, _, _, _, hdef', hdtw'⟩ := hback j r hs
+        rw [hup.deferred_at]
+        exact hdtw' _ (hq.deferred_tw_live j r0 hs0 (by rw [← hst']; exact hst) (by rw [← hdef']; exact hbit)) hst hbit
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits

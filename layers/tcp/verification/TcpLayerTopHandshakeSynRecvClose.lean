@@ -165,7 +165,8 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       (burst := [.queueReport nm x.t (.abandoned after.reports.abandoned.val)]) rel.kept b nm inc.pair x m
       lower rfl rfl rfl rfl allowed
   have out := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_arrival_clock
-    (xs := tags) (es := es) (next := h ++ [.below b]) (cs' := cs') (ie := endedInc) (cn := nextInc) rel reads rows notBefore due oldSlot update clk latest
+    (xs := tags) (es := es) (next := h ++ [.below b]) (cs' := cs') (ie := endedInc) (cn := nextInc)
+    (hdtw := fun _ _ hb => (hb deferred).elim) rel reads rows notBefore due oldSlot update clk latest
     (fun _ => flag) adviceFlag generation ends bound reset (by rw [state]; trivial)
     (settled.imp_right Or.inr) free (fun _ impossible => (impossible deferred).elim) rfl
     (by

@@ -3072,7 +3072,8 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
     rw [hproto'] at hcsy ⊢
     exact hRows.all_syns_ws nm hrm.in_names inc (List.mem_of_getLast? hlast) hcsy
   obtain ⟨hRel', cs'', hR'', hRows', hnb', hdue', hcs_ne, hsFit⟩ :=
-    TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log hRel hslot hup id id
+    TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (hdtw := fun _ h _ _ => by rw [hframe.eq]; exact h) hRel hslot hup id id
       hframe.generation hframe.ends hframe.bound hframe.reset hlive (Or.inl hframe.state)
       (fun _ hd => ⟨hlive, by simpa only [hframe.cold_mask] using hd⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair [eIdle])

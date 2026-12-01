@@ -806,7 +806,7 @@ theorem call_close_sync
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0
         have hsnd0 := hm.snd_sync hft_r hiss_lt
         have hout0 : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat r.send.una.val) = true :=
-          outstanding_una_of_lt (by rw [hsnd0.1]; rfl) hsnd0.2.1 hsnd0.2.2.1 hlt0 b6_span
+          outstanding_una_of_lt (by rw [hsnd0.1]; rfl) hsnd0.2.1 hsnd0.2.2.1 hlt0 (span_of_room b6_span)
         obtain ⟨r1s, r2s, r3s, r4s⟩ := hm.retrans_sync hft_r hlt0
         have huna1 : r1.send.una = r.send.una := by rw [hr1_eq']
         have hag1 : inc1.agreed = inc.agreed := rfl
@@ -904,7 +904,8 @@ theorem call_close_sync
       by rw [hr1_eq']; exact a13, fun hcl => absurd hcl hst1_ne_cl,
       (fun hlis => by rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hlis; cases hlis)),
       fun _ => ⟨by rw [hr1_eq']; exact b1, by rw [hr1_eq']; exact b2, by rw [hr1_eq']; exact b3,
-        by rw [hr1_eq']; exact b4, by rw [hr1_eq']; exact b5, by rw [hr1_eq']; exact b6,
+        by rw [hr1_eq']; exact b4, by rw [hr1_eq']; exact b5,
+        by rw [hr1_eq']; exact room_span_fin_queued hfin_none b6,
         by rw [hr1_eq']; exact b7, by rw [hr1_eq']; exact b8, by rw [hr1_eq']; exact b9,
         by rw [hr1_eq']; exact b10, by rw [hr1_eq']; exact b11, by rw [hr1_eq']; exact b12,
         by rw [hr1_eq']; exact b13, by rw [hr1_eq']; exact b14, by rw [hr1_eq']; exact b14b,
@@ -1016,6 +1017,11 @@ theorem call_close_sync
         rw [show slotRecordId nm.row r' = slotRecordId nm.row r from by unfold slotRecordId; rw [hgen1]]
         exact List.mem_append_left _ (hq.deferred_row_logged nm.row r hslI hne_cl hcd')
       · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
+    deferred_tw_live := fun j r' hsl hst' hcd' => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · exact TcpLayerTopInv.DeferredTwLive.of_ne (by
+          rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0]; intro h1; cases h1))
+      · deferred_tw (hq.deferred_tw_live j r' hsl0 hst' hcd')
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
     deferred_at_far := hq.deferred_at_far
@@ -1487,25 +1493,29 @@ theorem call_close_sync
     refine old.of_snoc
       (fun st ftw => ⟨hsr1 st, by rw [hr1_eq'] at ftw; exact ftw, by rw [hr1_eq'],
         by rw [hr1_eq']; exact hX.1⟩)
-      (fun rr => rowRecords_snoc_close (openedEq := by rw [hr1_eq']) (persistTimer := by rw [hr1_eq']; exact htm_per)
-        (resend := by rw [hr1_eq']) rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']; exact hX.1) (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) rfl hinc1_ent
-        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_ack) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']; rfl) (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto)
-        (fun hest hui => by
-          rcases (hrows.syn_una_iss_sync nm.row r hslI (by rw [hest]; trivial)).2 hui with
-            e | e | e | e <;> rw [hest] at e <;> cases e)
-        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto) hfin_none (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (hrows.est_recv_fin nm.row r hslI) (by rw [hr1_eq']))
+      (fun rr => by
+        rw [hr1_eq']
+        exact rowRecords_snoc_close (openedEq := rfl) (persistTimer := htm_per)
+          (resend := rfl) rr hsync_st rfl rfl
+          rfl rfl rfl rfl rfl
+          rfl rfl rfl rfl rfl
+          rfl hX.1 rfl rfl
+          rfl rfl rfl rfl rfl hinc1_ent
+          rfl rfl rfl rfl
+          rfl htm_ack rfl
+          rfl rfl rfl rfl
+          rfl htm_rto
+          (fun hest hui => by
+            rcases (hrows.syn_una_iss_sync nm.row r hslI (by rw [hest]; trivial)).2 hui with
+              e | e | e | e <;> rw [hest] at e <;> cases e)
+          rfl htm_rto hfin_none rfl rfl
+          (hrows.est_recv_fin nm.row r hslI) rfl)
   refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl
-  · apply onTime_of_close_abort_step hc hreads hrows hclk' hq' hR1 hrows'
+  · have hid1_eq : slotRecordId nm.row r1 = slotRecordId nm.row r := by
+      unfold slotRecordId; rw [hgen1]
+    exact onTime_of_close_abort_step hc hreads hrows hclk' hq' hR1 hrows'
       (by change s.clock.val ≤ t; rw [ht_eq]; exact hle)
       (by change s'.clock.val ≤ t; rw [ht_eq])
       ⟨hslI, hne_cl, hlast, hm⟩ hcs_eq hcs'_nm hcs'_ne
@@ -1518,16 +1528,14 @@ theorem call_close_sync
       (fun j r' c hact => by
         rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨hji, ha0⟩
         · exact Or.inl ⟨rfl, rfl,
-            ⟨[.closeRequested t], hinc1_proto, fun e he rx h => by rw [List.mem_singleton] at he; subst he; cases h⟩,
-            by show slotRecordId nm.row r' = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1]⟩
+            ⟨[.closeRequested t], hinc1_proto, fun e he rx h => by rcases List.mem_singleton.mp he with rfl; cases h⟩,
+            hid1_eq⟩
         · exact Or.inr ⟨hji, hne_nmId j r' hji, ha0⟩)
       (Or.inl ⟨⟨[.closeRequested t], hinc1_proto,
-          (fun e he rx h => by rw [List.mem_singleton] at he; subst he; cases h),
-          (fun e he => by rw [List.mem_singleton] at he; subst he; rfl)⟩,
-        ⟨nm.row, r1, hslotI', hst1_ne_cl,
-          by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1],
-          by rw [← show slotRecordId nm.row r1 = slotRecordId nm.row r from by unfold slotRecordId; rw [hgen1]]; exact hrmi_r1⟩⟩)
-    simp [es]
+          (fun e he rx h => by rcases List.mem_singleton.mp he with rfl; cases h),
+          (fun e he => by rcases List.mem_singleton.mp he with rfl; rfl)⟩,
+        ⟨nm.row, r1, hslotI', hst1_ne_cl, hid1_eq, hid1_eq ▸ hrmi_r1⟩⟩)
+      (fun e he _ _ heq => by rcases List.mem_singleton.mp he with rfl; cases heq)
 
 end main
 

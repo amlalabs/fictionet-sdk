@@ -202,7 +202,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   have tuple : HasFourTuple row.state := by
     rcases opening with ⟨state, _⟩ | state <;> rw [state] <;> trivial
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
-    (ie := cE) (cn := cE) rel reads rows timers due active.1 update reportFlag adviceFlag
+    (ie := cE) (cn := cE) (hdtw := fun _ live _ => (live closed).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset tuple (Or.inr (Or.inr closed))
     (fun listen => by rw [closed] at listen; cases listen)
     (fun live => (live closed).elim) host noWire noOpen tagTime atTime owed pend pending
