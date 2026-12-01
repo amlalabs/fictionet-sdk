@@ -162,3 +162,64 @@ fn keep_alive_toggle_sends_the_next_within_the_rto() {
     assert!(!second.is_empty(), "a keep-alive follows the SETTING call");
     assert!(second[0] - t0 >= 1000, "first {t0}, second {}", second[0]);
 }
+
+/// A keep-alive owed (`keep_alive_owed = Owed`) when a deferred first
+/// segment's retry backs off the RTO (`backoff_waiting_first`): the owed
+/// keep-alive is re-timed against the backed-off RTO, so it still goes no
+/// sooner than one current RTO after the last keep-alive (the spec's
+/// `lastKeepAliveTime + rto <= now`). The scenario: a keep-alive goes and is
+/// not answered; the user sends data, the layer below defers it (retry one
+/// RTO later); the peer closes its window (persist not yet due); the next
+/// keep-alive falls due and is owed while the host does not pull; the
+/// deferred retry then doubles the RTO, and the planner, with the window
+/// closed, picks the keep-alive.
+#[test]
+fn owed_keep_alive_waits_for_the_backed_off_rto() {
+    let (mut a, mut out) = opened();
+    a.rows[0].set_keep_alive(5);
+    let first = keep_alives(&mut a, 2, 9, &mut out);
+    assert_eq!(first.len(), 1, "{first:?}");
+    let t0 = first[0];
+    // The user's data goes to the layer below, which answers Later.
+    a.tick(10);
+    assert_eq!(a.rows[0].send(&[0x5a; 100]).unwrap(), 100);
+    assert!(a.choose(10).is_some(), "the data segment is chosen");
+    a.deferred_chosen(10);
+    let row = &a.rows[0].incarnation;
+    assert_eq!(row.send.max, row.send.una, "the first segment waits");
+    assert!(row.timers.retransmit < FAR, "its retry is armed");
+    // The peer closes its window; the probe count restarts, the last
+    // keep-alive stays.
+    let iss = a.rows[0].incarnation.send.iss as u32;
+    let zero = from_peer(1001, iss.wrapping_add(1), 0x10, 0);
+    let _ = a.take(&DOWN, &zero, Syns::Taken, 11);
+    assert_eq!(a.rows[0].incarnation.send.window, 0);
+    // No pulls until the deferred retry: the keep-alive falls due meanwhile.
+    let retry = a.rows[0].incarnation.timers.retransmit;
+    let rto_before = a.rows[0].rto_ms();
+    for now in 12..retry {
+        a.tick(now);
+    }
+    a.tick(retry);
+    let rto = a.rows[0].rto_ms();
+    assert!(rto > rto_before, "the retry backed off the RTO");
+    let mut after = Vec::new();
+    for now in retry..=t0 + 3 * rto {
+        a.tick(now);
+        for (t, seq, text) in pulled(&mut a, now, &mut out) {
+            let next = a.rows[0].incarnation.send.next as u32;
+            if text == 0 && seq == next.wrapping_sub(1) {
+                after.push(t);
+            }
+        }
+        if !after.is_empty() {
+            break;
+        }
+    }
+    assert!(!after.is_empty(), "a keep-alive follows");
+    assert!(
+        after[0] - t0 >= rto,
+        "last keep-alive {t0}, next {}, RTO {rto}",
+        after[0]
+    );
+}
