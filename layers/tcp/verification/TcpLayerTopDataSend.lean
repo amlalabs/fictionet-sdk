@@ -1357,6 +1357,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq]]
                 exact hmatch0.alive_sync hft
               ack_allowance_sync := fun _ hne => by
+                dsimp only [OfferOpens]
                 rw [hproto_eq, hr_recv, hr_rbuf, hr_ack, hr_agreed]
                 exact hmatch0.ack_allowance_sync hft (hr_state ▸ hne)
               ack_timer_unacked := fun _ hne hack => by

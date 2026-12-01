@@ -637,6 +637,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             · exact Nat.le_trans (hka_le t0 ht0) hle_t
             · rw [heq_kf]; exact (a2 hon0).2.2 t0 ht0
         ack_allowance_sync := fun hft hns => by
+          dsimp only [OfferOpens]
           rw [hinc'_proto, hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]
           exact hrm.ack_allowance_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         ack_timer_unacked := fun hft hns hne => by

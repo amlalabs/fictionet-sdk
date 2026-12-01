@@ -535,9 +535,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     ∀ syn, peerInitialSyn inc.proto = some syn →
       inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)
   -- 5. Irreducible `ValidTraceUntimed` core:
-  hack_allow : bareAck inc.agreed inc.proto seg = true →
-    windowUpdate inc.agreed inc.proto seg = false →
-    0 < (ackAllowance inc.agreed inc.proto).1
   hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs
   hsend :
     let tx : Tx :=

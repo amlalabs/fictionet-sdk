@@ -519,7 +519,16 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       urgent_sync := fun hft0 => by
         rw [hinc'_proto, hinc'_ent, urgentEndOffset_append2_icmp_cong]; exact hrm.urgent_sync hft0
       alive_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.alive_sync hft0
-      ack_allowance_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.ack_allowance_sync hft0 hns
+      ack_allowance_sync := fun hft0 hns => by
+        rw [hinc'_proto]
+        obtain ⟨h1, h2, h3⟩ := hrm.ack_allowance_sync hft0 hns
+        refine ⟨h1, h2, fun ho => ?_⟩
+        rcases h3 ho with h | h | hopen
+        · exact Or.inl h
+        · exact Or.inr (Or.inl h)
+        · refine Or.inr (Or.inr ?_)
+          unfold OfferOpens at hopen ⊢
+          exact wndOf_scaled_step_mono (min_le_min (le_refl _) hsm) hopen
       retrans_sync := fun hft0 hlt => by
         dsimp only [row'] at hlt
         have hiss_lt : row.send.iss.val < row.send.max.val := by

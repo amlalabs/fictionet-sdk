@@ -921,6 +921,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               ack_allowance_sync := fun hft hne => by
                 obtain ⟨count, forced, credit⟩ := hmatch0.ack_allowance_sync (hr_state ▸ hft) (hr_state ▸ hne)
                 have unack : row1.recv.unacknowledged = row.recv.unacknowledged := by rw [hrow'_eq]
+                dsimp only [OfferOpens] at credit ⊢
                 rw [hproto_eq, unack, hr_redge, hr_rnext, hr_agreed, hst_rbuf']
                 refine ⟨count, forced, ?_⟩
                 intro ack
@@ -933,12 +934,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                         ((bufLaw laws).view row.recv_buffer.storage).length - row1.recv_buffer.len.val := by
                       rw [hlen_rbuf'']
                       omega
-                    have expanded :
-                        (min ((((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val) >>> row.agreed.receive_shift.val) 65535) <<< row.agreed.receive_shift.val ≤
-                        (min ((((bufLaw laws).view row.recv_buffer.storage).length - row1.recv_buffer.len.val) >>> row.agreed.receive_shift.val) 65535) <<< row.agreed.receive_shift.val := by
-                      simp only [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-                      exact Nat.mul_le_mul_right _ (min_le_min (Nat.div_le_div_right room) (Nat.le_refl _))
-                    exact Nat.lt_of_lt_of_le window expanded
+                    exact wndOf_scaled_mono room window
                 · right; right
                   exact hwindow_credit (Bool.eq_false_iff.mpr oldAck) ack
               ack_timer_unacked := fun hft hne hack => by

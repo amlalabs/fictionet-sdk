@@ -432,11 +432,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧
     (row.ack_owed = true →
       0 < (ackAllowance inc.agreed inc.proto).1 ∨
-      owedReplies inc.agreed inc.proto ≠ [] ∨
-      (let room := ((lwB.view row.recv_buffer.storage).length - row.recv_buffer.len.val)
-       let offered := row.recv.edge.val - row.recv.next.val
-       let newWnd := (min (room >>> row.agreed.receive_shift.val) 65535) <<< row.agreed.receive_shift.val
-       offered < newWnd))
+      (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
+      OfferOpens lwB row)
   | .ack_timer_unacked => HasFourTuple row.state → row.state ≠ .SynSent →
     row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val
   | .syn_probe_unanswered => HasFourTuple row.state → row.send.una = row.send.iss →
