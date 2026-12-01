@@ -137,6 +137,8 @@ lean_lib LayerTcp where
     `TcpLayerTopCloseArrivePeerFinInOrderState,
     `TcpLayerTopCloseArrivePeerFinInOrderTimers,
     `TcpLayerTopCloseArrivePeerFinInputs,
+    `TcpLayerTopCloseArrivePeerFinKeptJoin,
+    `TcpLayerTopCloseArrivePeerFinKeptJoinStep,
     `TcpLayerTopCloseArrivePeerFinOtherUnkept,
     `TcpLayerTopCloseArrivePeerFinQueue,
     `TcpLayerTopCloseArrivePeerFinResidualAdvAck,
