@@ -7,7 +7,6 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
-public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
@@ -43,8 +42,9 @@ def output.Conn.window_field
   if i != 0#u8
   then
     let i1 ←
-      conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
+      conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     let i2 ← seq.min64 i1 65535#u64
     ok (UScalar.cast .U16 i2)
   else

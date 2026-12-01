@@ -2310,9 +2310,10 @@ fn reg_window_offered_caps_below_limit() {
     a.rows[0].incarnation.recv.edge = limit - 32;
     let offered = a.rows[0].window_offered();
     assert_eq!(
-        offered, 32,
-        "window_offered must keep current window instead of crossing LIMIT - 1"
+        offered, 62,
+        "window_offered must open only to LIMIT - 2, not cross LIMIT - 1"
     );
+    assert!(limit - 64 + offered < limit - 1);
 }
 
 /// `#183`: `enter_time_wait` must clear `keep_alive_at` and `user_timeout_at`

@@ -170,6 +170,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
+public import FictionetLayerTcp.Groups.arrive_Conn_offered_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreMarkerStructuralPartialEq

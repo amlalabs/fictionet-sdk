@@ -950,6 +950,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.recv.edge = self.incarnation.recv.next + min64(self.room(), 65535);
     }
 
+    /// The window field `field` went on a SYN: the window it offers,
+    /// unscaled (RFC 7323 section 2.2), is offered from now on, never
+    /// shrinking.
+    pub fn offered_syn(&mut self, field: u16) {
+        let edge = self.incarnation.recv.next + u64::from(field);
+        self.incarnation.recv.edge = max64(self.incarnation.recv.edge, edge);
+    }
+
     /// The window field `field` went on a segment other than a SYN: the
     /// window it offers, scaled, is offered from now on, never shrinking.
     pub fn offered(&mut self, field: u16) {

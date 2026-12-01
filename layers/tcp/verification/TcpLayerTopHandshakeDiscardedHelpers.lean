@@ -493,7 +493,7 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
         { hrm with
           ack_allowance_sync := fun hf hns => by
             have h := hrm.ack_allowance_sync hf hns
-            dsimp only [row2] at h
+            dsimp only [row2, OfferOpens] at h ⊢
             rw [hbuf_len, hbuf_rl] at h
             exact h
           recv_buf_bytes := fun hf hns => by
@@ -511,7 +511,7 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
         { hrm with
           ack_allowance_sync := fun hf hns => by
             have h := hrm.ack_allowance_sync hf hns
-            dsimp only [row2]
+            dsimp only [row2, OfferOpens] at h ⊢
             rw [hbuf_len, hbuf_rl]
             exact h
           recv_buf_bytes := fun hf hns => by
