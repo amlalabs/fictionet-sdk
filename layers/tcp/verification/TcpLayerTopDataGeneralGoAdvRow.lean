@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralGoAdvTail
+import TcpLayerTopDataGeneralGoSameAckFieldsTail
 import TcpLayerTopDataGeneralGoAdvRtt
 import TcpLayerTopDataGeneralGoSameAck
 import TcpLayerTopDataGeneralGoUrgent
@@ -916,7 +917,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-      f ≠ .last_send_rto →
+      f ≠ .last_send_rto → f ≠ .unacked_rx_le →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -1781,6 +1782,19 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         exact hurgent_sync
       case last_send_rto =>
         exact hlast_send_rto
+      case unacked_rx_le =>
+        change UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc'.agreed inc'.proto
+        rw [hproto, hagreed]
+        exact TcpLayerTopDataGeneralGoSameAckFields.go_slice_unacked_rx_le (bufLaw laws)
+          (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack
+          hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
+          (fun r h => by obtain ⟨t, ht⟩ := hws _ h; cases ht)
+          (by
+            have h := t_rcv
+            rw [← hx] at h
+            obtain ⟨rs', h1, h2, -⟩ := h
+            exact ⟨rs', by rw [o_rs]; exact h1, h2⟩)
+          ht'.ne_synSent
       all_goals (apply hfields <;> intro hcontra <;> cases hcontra)
     rw [hid, hinc'] at hrest ⊢
     by_cases hmv : TcpLayerTopFrame.FinAckMove c.state c'.state = true

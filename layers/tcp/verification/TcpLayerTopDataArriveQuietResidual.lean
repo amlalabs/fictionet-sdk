@@ -2790,12 +2790,26 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
               have := sync.2.2.2.1
               omega
       exact open_fields hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic (by
-        intro _ hu _ _ _ _
-        exfalso
-        have h1 := congrArg UScalar.val hu
-        have h2 := congrArg UScalar.val sameUna
-        have h3 := congrArg UScalar.val sameIss
-        omega))
+        rcases hiss_or with oldSynAcked | _
+        · intro _ hu _ _ _ _
+          exfalso
+          have h1 := congrArg UScalar.val hu
+          have h2 := congrArg UScalar.val sameUna
+          have h3 := congrArg UScalar.val sameIss
+          omega
+        · -- SND.UNA = ISS: our SYN,ACK is in the log (a synchronized log holds our SYN)
+          have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
+          obtain ⟨_, -, -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
+          have hne := TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized
+            htr.2.2.2.2.1 hmatch0.not_ended env.phase
+          have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj
+            (fun e he => quietEntry_react (hesQ e he))
+          obtain ⟨-, -, -, hours, -⟩ :=
+            TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsyn
+          refine TcpLayerTopInv.syn_ack_ts_offer_of_ourSyns_ne ?_
+          rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
+            TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours]
+          exact hne))
   exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
 /-- The finite retransmission deadline after a same ACK covers the last send. -/
@@ -4614,6 +4628,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         have h1 := congrArg UScalar.val hu
         have h2 : c'.send.iss.val = c.send.iss.val := by rw [view.2.1, iss2]
         have h4 := congrArg UScalar.val hc'una
+        have h5 := env.iss_le_una
         omega) hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
