@@ -188,7 +188,8 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
         sc1 = { sc with
           ep_seg_sent := core.num.U64.saturating_add sc.ep_seg_sent 1#u64,
           ep_last_seq := plan.seq,
-          ep_last_at := now }) ∧
+          ep_last_at := now,
+          ep_last_retransmitted := decide (plan.seq < pm) }) ∧
       (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) → sc1 = sc) := by
     split at hsc1
     · rename_i hg
@@ -302,7 +303,7 @@ private theorem tup_cong (self5 : conn.Conn B E) (plan : output.Plan)
         (tupToConn tup).incarnation.cold_mask = (tupToConn tup2).incarnation.cold_mask := by
           as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, snd2, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, snd2, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [uncurry_apply_pair] at run
