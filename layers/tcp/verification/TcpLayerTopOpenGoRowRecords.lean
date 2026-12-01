@@ -1334,7 +1334,7 @@ theorem ack_handoff (k : TailKeep c2 c')
             c2.retrans.retransmissions = c.retrans.retransmissions)) := by
     rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog
         hes k.cong segment notSyn ackFlag with
-      ⟨-, adv, -⟩ | ⟨-, -, una2, -, zw, nz, -⟩ | ⟨-, adv, -⟩ | ⟨-, -, una2, -, zw, nz⟩
+      ⟨-, adv, -⟩ | ⟨-, -, una2, -, -, zw, nz, -⟩ | ⟨-, adv, -⟩ | ⟨-, -, una2, -, zw, nz⟩
     · exact Or.inl adv
     · exact Or.inr ⟨una2, zw, nz⟩
     · exact Or.inl adv
