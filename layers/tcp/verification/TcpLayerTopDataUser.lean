@@ -620,7 +620,7 @@ theorem user_consume_spec {B E : Type}
   swap
   · simp only [hfz, Bool.false_eq_true, ↓reduceIte]
     refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
-      by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
+      by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1, hlim1,
       fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
       fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
   simp only [hfz, ↓reduceIte]
@@ -800,7 +800,7 @@ theorem user_send_data_spec {B E : Type}
           seq.CYCLE.val := by
         have := hplv; simp only [Bool.true_eq_false, false_iff, not_lt] at this; exact this
       simp only [↓reduceIte]
-      exact ⟨.Err .InsufficientResources, c, rfl, hwf, rfl, rfl,
+      exact ⟨.Err .InsufficientResources, c, rfl, hwf, rfl, rfl, rfl,
         fun e' he' => ⟨rfl, Or.inr ⟨trivial, by cases he'; rfl, Or.inl hpast⟩⟩,
         fun hok => by cases hok⟩
     have hlim : c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 + seq.CYCLE.val <
