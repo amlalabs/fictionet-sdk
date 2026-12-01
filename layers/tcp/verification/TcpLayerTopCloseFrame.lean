@@ -556,8 +556,9 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact ⟨hel, t, Nat.le_trans ht hx, hlt⟩
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hnb.idle_deadlines_exact i r hsl0
+      obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
+      obtain ⟨d1, d2, d3, d4, d5⟩ := hnb.idle_deadlines_exact i r hsl0
+      exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl hx⟩
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
