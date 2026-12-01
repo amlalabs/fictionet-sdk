@@ -616,7 +616,7 @@ theorem deferred_backoff_step_plus
         state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
         opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
         user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
-        reset := m15, congestion := m16, cc := m17, agreed := m18, send_cold := hmarkedSc,
+        reset := m15, congestion := by rw [← m16, ← m2]; rfl, cc := m17, agreed := m18, send_cold := hmarkedSc,
         recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
         sacked := m24, karn := m25, resend := m26, ecn := by simp only [m27, m2], probes_unanswered := m28,
         last_heard := m29, outstanding_since := m30, tw_at_far := m31, ack_delay_ms := m32,

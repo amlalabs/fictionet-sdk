@@ -786,6 +786,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     { row with
       incarnation.rtt := rtt
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
+      incarnation.congestion.recover := row.incarnation.send.una
       incarnation.timers.retransmit := core.num.U64.saturating_add now rto
       incarnation.keep_alive_owed := conn.KeepAlive.No }
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
