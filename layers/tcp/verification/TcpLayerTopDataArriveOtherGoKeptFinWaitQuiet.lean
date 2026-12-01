@@ -291,8 +291,8 @@ theorem fw1_kept_quiet_procRowOk
         hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 hquietc hrecKept hcut
     · exact TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
         (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr ht
-        hkf1 hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 hquietc
-        hrecKept hcut
+        hkf1 hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2
+        (fun h _ => hquietc h) hrecKept hcut
   have hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none u none false) rs := by
     have hb : burstEs c.now.val none u none false =
@@ -429,7 +429,7 @@ theorem fw1_kept_quiet_procRowOk
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
       (by rw [hcs_nm]; simp)
-  have hfa : finAckedBy c ack = false := ((hkf1 hne).2 ack hlift).1 hfw1 hnadv
+  have hfa : finAckedBy c ack = false := (hkf1 hne ack hlift).1 hfw1 hnadv
   have hrt_ge' : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
       (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by
     obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, r_same, -, -, -, -, r_after⟩ :=
