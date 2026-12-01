@@ -15,6 +15,7 @@ import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopDataGeneralGoHostSlot
 import TcpLayerTopDataGeneralGoHostSameAckFields
 import TcpLayerTopDataGeneralGoSameAckFieldsTail
+import TcpLayerTopDataGeneralGoAdvTail
 
 /-! # TcpLayerTopDataGeneralGoHost: the RowMatchesInc fields of the slice -/
 
@@ -334,7 +335,15 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   -- RCV.UP and the urgent signal of the processed row against the log after the arrival
   -- (`go_slice_text_urgent`, with or without URG)
   have finalProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
-    sorry
+    have hwf := hRows.slot_wf at_ c hslot
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
+      -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    obtain ⟨-, -, -, -, -, -, -, -, -, t_retrans, -⟩ :=
+      TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
+        hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
+        hkf1 hrfin hgeometry hfin hverd hbytes
+    rw [t_retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have urgentAfter :
       TcpLayerTopDataGeneralGoTextSpec.RxUrgentAt c' inc.agreed (inc.proto ++ [.received x])
         (receivedStream (entries inc.log)).length ∧
