@@ -724,7 +724,7 @@ theorem agree_full_spec {B E : Type}
           c'.congestion.cwnd.val ≤ c'.congestion.mss.val) ∧
         (¬ (c.incarnation.state = .SynSent ∧ c.incarnation.congestion.recovery = .Timeout) →
           c'.congestion.cwnd.val = TcpProtoSpec.initialWindow c'.congestion.mss.val)) ∧
-      (c'.congestion.repair = .Sack → c'.agreed.sack = .On) ∧
+      (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
       -- `Congestion::new`: ssthresh starts at the largest window
       c'.congestion.ssthresh.val = 65535 * 2 ^ 14 := by
   unfold arrive.Conn.agree
@@ -828,7 +828,7 @@ theorem agree_full_spec {B E : Type}
     (by cases c.incarnation.congestion.recovery <;> rfl)]
   obtain ⟨cg, hcg, hcg_mss, -, hcg_ss, hcg_rec, hcg_ry, hcg_rep, -, hcg_cw⟩ :=
     congestion_opened_spec outgoingMss c.send.iss rep (by omega)
-  have hrepair : cg.repair = .Sack → sk = .On := by
+  have hrepair : cg.repair = .Sack ↔ sk = .On := by
     rw [hcg_rep]
     cases hbs : bs1 <;> simp [rep, sk, hbs]
   rw [hcg, bind_ok]
@@ -883,7 +883,7 @@ theorem agree_repair_sack_sync {B E : Type}
   obtain ⟨row, facts, _, _, sync, _⟩ :=
     agree_full_spec bR bM eR eM c mss ws stamps sackPerm offeredShift shiftBound
   obtain rfl := TcpLayerArrive.ok_inj (run.symm.trans facts.1)
-  exact sync
+  exact sync.1
 
 theorem agree_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1412,7 +1412,9 @@ theorem accept_syn_full_spec {B E : Type}
       c'.recv.edge.val ≤ c'.recv.next.val + 65535 ∧
       c'.send_cold = conn.SendCold.EMPTY ∧
       c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
-      c'.send.wl2 = c'.send.iss ∧ c'.opened = c.opened := by
+      c'.send.wl2 = c'.send.iss ∧ c'.opened = c.opened ∧
+      (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
+      c'.congestion.recovery = .None := by
   unfold user.Conn.accept_syn
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
@@ -1449,7 +1451,8 @@ theorem accept_syn_full_spec {B E : Type}
   rw [hi8, bind_ok]
   obtain ⟨s2, ⟨hs2, -, h2_gen, h2_ends, h2_bnd, h2_op, -, h2_now, h2_owes, h2_txb, h2_txm,
       h2_ack, h2_isn, h2_rst, h2_snd, h2_rcv, h2_sck, h2_tm, h2_rep, -, h2_smss, -,
-      h2_ss, h2_rs, -, -, -, h2_cd, h2_send_buffer, h2_recv_buffer, h2_early⟩, h2_cold, -⟩ :=
+      h2_ss, h2_rs, -, -, h2_ry, h2_cd, h2_send_buffer, h2_recv_buffer, h2_early⟩, h2_cold,
+      ⟨-, h2_sackIff, -⟩⟩ :=
     agree_full_spec bR bM eR eM
       { s1 with
         incarnation.last_ack_sent := i8,
@@ -1527,7 +1530,11 @@ theorem accept_syn_full_spec {B E : Type}
     hi9, rfl, by
       show s2.send.wl2 = s2.send.iss
       rw [h2_snd, h1_iss]; exact start_sending_send_wl2 bR bM eR eM lw _ s1 hs1,
-    h2_op.trans h1_op⟩
+    h2_op.trans h1_op, by
+      show s2.congestion.repair = .Sack ↔ a.sack = .On
+      have hsk : a.sack = s2.agreed.sack := by dsimp only [a]; split <;> rfl
+      rw [hsk]; exact h2_sackIff,
+    h2_ry⟩
 
 theorem accept_syn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1611,7 +1618,7 @@ theorem accept_syn_opened {B E : Type}
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
     c'.opened = c.opened := by
-  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, hop⟩ :=
+  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, hop, -⟩ :=
     accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
   rw [run] at selected
   obtain rfl := Result.ok_injective selected

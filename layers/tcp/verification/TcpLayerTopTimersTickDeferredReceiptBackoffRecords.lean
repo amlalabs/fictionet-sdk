@@ -1,4 +1,5 @@
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopTimersTickRtoOk
 import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowRecovery
@@ -242,7 +243,18 @@ theorem deferred_backoff_rowRecords
         una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
           (Nat.le_of_eq (by rw [hwf.send, huna]))
-        fast_gate := sorry
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast hrec0.fast_gate (fun _ => hft)
+          (by rw [hwf.state]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.congestion])
+          (by rw [hwf.congestion]) (by rw [hwf.agreed])
+          (by
+            rw [hwf.congestion]
+            intro fast
+            by_cases h1 : row.state = .SynSent
+            · exact (hrd0.syn_sent h1).not_fast fast
+            by_cases h2 : row.state = .SynReceived
+            · exact (hrd0.syn_recv_fresh h2).not_fast fast
+            exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
+              (hsynSent h1 h2) (congrArg UScalar.val huna) fast)
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hq, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := hrec0.resent_sync.timer_idle (t := now.val) (fun _ => hft) (congrArg (·.iss) hwf.send)
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (by rw [hwf.send_cold])

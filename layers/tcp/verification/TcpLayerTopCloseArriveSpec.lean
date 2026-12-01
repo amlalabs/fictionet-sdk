@@ -1899,7 +1899,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
       mssU64.val = sendMss ∧
       CongestionWf cg congestion.Cubic.INITIAL ∧
       cg.mss = mssU64 ∧ cg.recover = seq.CYCLE ∧
-      (cg.repair = .Sack → optSack sack_permitted = .On) ∧
+      (cg.repair = .Sack ↔ optSack sack_permitted = .On) ∧
       cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
       cg.ssthresh.val = 1073725440 ∧
       cg.cwnd.val = (if sendMss > 2190 then 2 * sendMss else if sendMss > 1095 then 3 * sendMss else 4 * sendMss) ∧
@@ -2054,7 +2054,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
         Bool.false_eq_true, hflags, ↓reduceIte]
   have hdef_zero : (cm3.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [hdef3, hdef2]; exact hdef1_zero
-  have hrepair : cg.repair = .Sack → optSack sack_permitted = .On := by
+  have hrepair : cg.repair = .Sack ↔ optSack sack_permitted = .On := by
     rw [hcg_repair]
     cases sack_permitted <;> simp [optSack]
   refine ⟨txSum, txMaxLen, shU8, mssU64, cg, cm3, irsU64, nxtU64, edge,
@@ -2177,6 +2177,8 @@ structure ReopenNativeFacts
   agreed_sack : c'.agreed.sack =
     (match decoded.options.sack_permitted with | .Yes => conn.Sack.On | .No => conn.Sack.Off)
   repair_sack_sync : c'.congestion.repair = .Sack → c'.agreed.sack = .On
+  /-- SACK agreed: the row repairs by the scoreboard (`agree`). -/
+  sack_repair : c'.agreed.sack = .On → c'.congestion.repair = .Sack
   agreed_ecn : c'.agreed.ecn = reopenEcn c.settings seg
   karn : c'.karn = conn.KarnRtt.OFF
   keep_alive_from : c'.keep_alive_from = now
@@ -2411,7 +2413,8 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     agreed_sack := by
       change optSack decoded.options.sack_permitted = _
       cases decoded.options.sack_permitted <;> rfl
-    repair_sack_sync := hRepair
+    repair_sack_sync := hRepair.1
+    sack_repair := hRepair.2
     agreed_ecn := rfl
     karn := by simp [d, resumed, accepted, acceptedReopenRow, base, hKarn, conn.KarnRtt.OFF]
     keep_alive_from := rfl

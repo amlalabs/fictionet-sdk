@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
@@ -208,7 +209,12 @@ theorem rowRecords_open_ecn_release
         una_since_far := UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq])
         flight_cover := flightCover_of_same old.1.flight_cover (fun _ => hft) hsend1
           (congrArg (·.largest_flight_segment) hsc1) hagreed ⟨_, hentries⟩
-        fast_gate := sorry
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_idle_row old.1.fast_gate (fun _ => hft)
+          (by rw [hst1]) (by rw [hsend1]) (by rw [hsend1]) (by rw [hcong1]) (by rw [hcong1])
+          (by rw [hcong1]) (by rw [hag1]) hres1 (by rw [hsc1]) (by rw [hsc1]) (by rw [hsc1])
+          (by rw [hsc1])
+          (TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
+            (by rw [huna]))
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
           (congrArg (·.timer_resent_end) hsc1) (congrArg (·.recovery) hcong1)
