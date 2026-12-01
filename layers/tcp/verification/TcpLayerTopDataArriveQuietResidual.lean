@@ -3185,7 +3185,7 @@ private theorem enter_sack_recovery_rk {B E : Type}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
     have k4 := init_recovery_budget_rk hs4
-    replace h := (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max).symm.trans h
+    replace h := (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max x.incarnation.send.una).symm.trans h
     have k5 := refresh_cold_mask_rk h
     exact k1.trans (k2.trans (k3.trans (k4.trans k5)))
   · rw [← ok_inj h]; exact RetKeep.refl _

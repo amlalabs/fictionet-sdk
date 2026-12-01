@@ -2250,7 +2250,7 @@ def sackEntryEcn (negotiated : conn.Ecn) (ecn : conn.EcnState) (next : U64) : co
   | .On => { ecn with cwr_owed := true, reduced_until := next }
 
 /-- Normalize the translated enum read before refreshing the entry's cold mask. -/
-theorem sack_entry_refresh (row : conn.Conn B E) (next : U64) :
+theorem sack_entry_refresh (row : conn.Conn B E) (next una : U64) :
     (do
       let (e, on) ← match row.incarnation.agreed.ecn with
         | conn.Ecn.Off => ok (conn.Ecn.Off, false)
@@ -2261,11 +2261,13 @@ theorem sack_entry_refresh (row : conn.Conn B E) (next : U64) :
         { row with
           incarnation.resend := conn.Resend.First,
           incarnation.agreed := { row.incarnation.agreed with ecn := e },
-          incarnation.ecn := es }) =
+          incarnation.ecn := es,
+          incarnation.send_cold := { row.incarnation.send_cold with rxt := una } }) =
     conn.Conn.refresh_cold_mask iR iM eR eM
       { row with
         incarnation.resend := conn.Resend.First,
-        incarnation.ecn := sackEntryEcn row.incarnation.agreed.ecn row.incarnation.ecn next } := by
+        incarnation.ecn := sackEntryEcn row.incarnation.agreed.ecn row.incarnation.ecn next,
+        incarnation.send_cold := { row.incarnation.send_cold with rxt := una } } := by
   have agree (e : conn.Ecn) (mode : row.incarnation.agreed.ecn = e) :
       { row.incarnation.agreed with ecn := e } = row.incarnation.agreed := by rw [← mode]
   cases mode : row.incarnation.agreed.ecn <;>
@@ -2316,7 +2318,7 @@ private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece ended : Bool)
             split at clearRun <;> rw [← ok_inj clearRun] <;> exact limitStorage
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨budget, budgetRun, h⟩ := bind_ok_inv h
-          replace h := (sack_entry_refresh iR iM eR eM budget x.incarnation.send.max).symm.trans h
+          replace h := (sack_entry_refresh iR iM eR eM budget x.incarnation.send.max x.incarnation.send.una).symm.trans h
           exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ h).trans
             ((init_recovery_budget_ack_storage iR iM eR eM full _ _ _ _ _ budgetRun).trans clearStorage)
   · rw [← ok_inj h]
