@@ -3612,8 +3612,8 @@ theorem dataQuietGoInputs_of_inputsResidual (res : DataQuietGoInputsResidual) :
       hlo hhi htv hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   refine ⟨q, sampOf c sg.stamps ack tv, rttOf c sg.stamps ack tv, optUrg, optCong, emitCwndRed, rs,
     fun ack' tv' hl ht => by
-      obtain rfl : ack' = ack := Result.ok.inj (hl.symm.trans hlift)
-      obtain rfl : tv' = tv := Result.ok.inj (ht.symm.trans htv)
+      obtain rfl : ack' = ack := TcpLayerArrive.ok_inj (hl.symm.trans hlift)
+      obtain rfl : tv' = tv := TcpLayerArrive.ok_inj (ht.symm.trans htv)
       rfl,
     hrq, fun sample hs => hsamp bts (arv.ce && ecnOn c) q sample hs, ?_,
     hurg_ok, hurg_new, hreact, hrs, hstep, hrow_rest⟩
