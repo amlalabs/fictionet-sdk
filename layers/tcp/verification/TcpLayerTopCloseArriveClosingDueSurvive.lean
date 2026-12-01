@@ -1248,7 +1248,7 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
   obtain rfl := TcpLayerScoreboard.ok_inj (run.symm.trans hok2)
   change row2.incarnation.state = rowI.incarnation.state
   rcases hBackoff notR2 with ⟨_, _, _, _, _, _, _, _, _, waitingShape⟩ | ⟨_, sent⟩
-  · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, afterEq⟩ <;>
+  · rcases waitingShape with ⟨_, afterEq⟩ | ⟨_, _, _, _, _, _, _, _, afterEq⟩ <;>
       rw [afterEq] <;> exact ite_incarnation_state rfl rfl
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterEq, _⟩ := sent
     rw [afterEq]

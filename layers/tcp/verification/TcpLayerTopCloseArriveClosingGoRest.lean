@@ -1603,8 +1603,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
       hst hrfin hseg hrst hsyn hack hverd hgo hrun hclk
   -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
-  have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := by
-    intro _
+  have hkao0 : c'.keep_alive_owed = .No := by
     obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst
         hrfin hseg hrst hsyn hack hverd hgo hrun
@@ -1623,6 +1622,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         have := env.iss_le_una
         omega
       · rw [← a_os, ← a_now]; exact t_os
+  have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := fun _ => hkao0
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
     rcases hst with h | h | h
@@ -1738,7 +1738,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       time_wait_only := t_two
       user_timeout_valid := t_ut
       idle_positive_and_eligible := t_idle
-      idle_deadlines_exact := t_ide
+      idle_deadlines_exact := ⟨t_ide.1, t_ide.2.1, t_ide.2.2.1, t_ide.2.2.2, KaOwedDue.of_no hkao0⟩
       rtt_min_floor := r_rmf
       timers_wake_eq := t_wake
       owed_conn_replies := h_ocr

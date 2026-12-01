@@ -784,7 +784,7 @@ theorem waiting_idle_rearm_owed {B E : Type}
       simp
     | No =>
       right
-      rw [kaDeadline_eq_keepAliveDeadline]
+      rw [TcpLayerTopTimersBurstHost.kaDeadline_eq_keepAliveDeadline]
       intro h
       have := hko.mpr h
       cases this
@@ -798,7 +798,7 @@ theorem waiting_idle_rearm_owed {B E : Type}
       have hB : row.incarnation.timers.idle.val < seq.FAR.val ∧
           row.incarnation.timers.idle.val ≤ now.val := by
         rcases kaCases with h | h <;> constructor <;> omega
-      rw [if_pos hB]
+      rw [ite_eq_left hB]
     · exact Nat.zero_le _
 
 theorem arm_idle_spec {B E : Type}
