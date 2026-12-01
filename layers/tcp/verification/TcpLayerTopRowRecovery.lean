@@ -39,7 +39,8 @@ macro "iw_keep" : tactic =>
     | assumption
     | (subst_vars; rfl)
     | (simp only [*, conn.Conn.send, conn.Conn.state, conn.Conn.congestion, conn.Conn.send_cold,
-        conn.Conn.cold_mask]; done))
+        conn.Conn.cold_mask]; done)
+    | (rw [‹(_ : conn.Conn _ _) = _›]; done))
 
 /-- `HasFourTuple row'.state → HasFourTuple row.state` at a step. -/
 macro "iw_four" : tactic =>
@@ -47,7 +48,8 @@ macro "iw_four" : tactic =>
     | exact id
     | assumption
     | (intro f; subst_vars; exact f)
-    | (intro f; simp only [*, conn.Conn.state] at f ⊢; exact f))
+    | (intro f; simp only [*, conn.Conn.state] at f ⊢; exact f)
+    | (intro f; rw [‹(_ : conn.Conn _ _) = _›] at f; exact f))
 
 /-- `∀ i, IwCount row i → IwCount row' i` at a step that keeps every row part `IwCount` reads. -/
 macro "iw_row" : tactic =>
