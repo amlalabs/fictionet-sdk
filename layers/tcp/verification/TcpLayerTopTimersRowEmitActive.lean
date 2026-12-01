@@ -3380,7 +3380,8 @@ theorem alive_sync_after_emit {Bf Rn : Type}
       (row'.state ≠ .TimeWait →
         ((row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes) ↔
           probesAnswered inc2.agreed inc2.proto = true)) ∧
-      (∀ t0, lastKeepAliveTime inc2.agreed inc2.proto = some t0 → row'.last_keep_alive.val = t0) := by
+      (row'.state ≠ .TimeWait →
+        ∀ t0, lastKeepAliveTime inc2.agreed inc2.proto = some t0 → row'.last_keep_alive.val = t0) := by
   intro inc2 _
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl
@@ -3433,7 +3434,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, hwin_eq, (hzwp_step hntw0).2 hp]
       exact hpa0 hntw0
-  · intro t0 ht0
+  · intro hntw' t0 ht0
     rw [lastKeepAliveTime_snoc_sent] at ht0
     cases hka : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
     | true =>
@@ -3442,7 +3443,7 @@ theorem alive_sync_after_emit {Bf Rn : Type}
       exact hlka_step.1 hka
     | false =>
       simp only [hka, Bool.false_eq_true, ↓reduceIte] at ht0
-      rw [hlka_step.2 hka]; exact hlka0 t0 ht0
+      rw [hlka_step.2 hka]; exact hlka0 (fun h => hntw' (htw_iff.mpr h)) t0 ht0
 
 /-- `stalledSince` across `.sent tx`. -/
 theorem stalledSince_snoc_sent (a : Agreed) (tr : List (Entry Msg)) (tx : Tx) (m : SendMore) (y : UInt32) :

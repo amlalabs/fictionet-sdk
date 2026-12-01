@@ -598,7 +598,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrwin hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
       hstate hends hbound hsend hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hagreed hnagle hretrans hut_ms hka_ms htos hhop
-      hopened hreopen hcong hcc hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hout_since
+      hopened hreopen hcong hcc hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hlast_ka hout_since
       hoffer_ts hecn_en hhas_rxw hlast_rxw hnow_ge hecn_cwr hecn_red hecn_hold hts_sync' hece_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n

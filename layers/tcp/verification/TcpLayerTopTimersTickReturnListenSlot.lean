@@ -126,7 +126,8 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       idle_positive_and_eligible := fun h => absurd hti h
       idle_deadlines_exact := ⟨by simp [listener, listenRow, conn.Timers.NONE], fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl⟩,
-        fun _ => ⟨by simp [keepAliveDeadline, listener, listenRow], by simp [userTimeoutDeadline, listener, listenRow]⟩⟩
+        fun _ => ⟨by simp [keepAliveDeadline, listener, listenRow], by simp [userTimeoutDeadline, listener, listenRow]⟩,
+        KaOwedDue.of_no rfl⟩
       rtt_min_floor := by
         show 1000 ≤ X.rtt_config.minimum.val ∧ X.rtt_config = _
         rw [hrtt]; exact h0.rtt_min_floor

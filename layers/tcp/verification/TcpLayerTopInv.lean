@@ -2183,7 +2183,8 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.state ≠ .TimeWait →
       ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
         probesAnswered inc.agreed inc.proto = true)) ∧
-    (∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0)
+    (row.state ≠ .TimeWait →
+      ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0)
   ack_allowance_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     row.recv.unacknowledged.val ≤ (ackAllowance inc.agreed inc.proto).1 ∧
     ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧
