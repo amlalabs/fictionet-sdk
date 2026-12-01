@@ -84,7 +84,8 @@ theorem sent_walk_prefix {B E : Type}
     (_hs1_cold : self1.incarnation.send_cold.largest_flight_segment =
         c.incarnation.send_cold.largest_flight_segment ∧
       self1.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
-      self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit), P) : P := by
+      self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
+      self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd), P) : P := by
   unfold output.Conn.sent at h
   -- Step 1: `resent`
   obtain ⟨⟨r0, b0⟩, hrb0, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h

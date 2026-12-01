@@ -124,6 +124,8 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       · exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent
       exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent hncut
     subst hbts
+    have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established hest
+    have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established hest
     obtain ⟨c5, c6, hout', _⟩ := est_adv_procOut_no_cut (s' := s')
       hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
       hceF hceB hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin
@@ -198,11 +200,11 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inr ⟨hak, hthird⟩)
       have hsent := sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
       subst hbts
-      obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
+      obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
         (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
-        history hverd hnoadv hgo hrun' guard hrecKept hsent hncut hs_le hc_le
+        history hverd hnoadv hgo hrun' (fun h _ => guard h) hrecKept hsent hncut hs_le hc_le
         (fun u _ =>
           same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
             hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
@@ -228,11 +230,11 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   have hncut : ¬ eceCut c sg := fun hcut => hquietCut ⟨hcut, Or.inl hold⟩
   obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inl hold)
   subst hbts
-  obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
+  obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
     hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin geom
-    history hverd hnoadv hgo hrun' guard hrecKept (oldRound hold) hncut hs_le hc_le
+    history hverd hnoadv hgo hrun' (fun h _ => guard h) hrecKept (oldRound hold) hncut hs_le hc_le
     (fun u _ =>
       same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
         hrun' (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
@@ -362,10 +364,10 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
       obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inr ⟨hak, hthird⟩)
       have hsent := sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
       subst hbts
-      obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
+      obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
         hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
-        ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 guard hrecKept hsent
+        ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 (fun h _ => guard h) hrecKept hsent
         hncut hs_le hc_le
         (fun u _ =>
           same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo
@@ -390,10 +392,10 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
   have hncut : ¬ eceCut c sg := fun hcut => hquietCut ⟨hcut, Or.inl hold⟩
   obtain ⟨-, guard⟩ := quiet_slice_noadv_guard env hseg hlift (Or.inl hold)
   subst hbts
-  obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (hkiss := hkiss) (s' := s')
+  obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
     hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
-    ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 guard hrecKept
+    ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0 (fun h _ => guard h) hrecKept
     (oldRound hold) hncut hs_le hc_le
     (fun u _ =>
       same_ack_retrans_sync_any (hkiss := hkiss) hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo

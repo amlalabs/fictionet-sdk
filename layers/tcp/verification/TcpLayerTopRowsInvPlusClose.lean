@@ -1071,6 +1071,11 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        rw [hag, hlog', TcpLayerTopRowRecovery.append_reaction_of_snoc (dupAcks inc.agreed)
+          (TcpLayerTopRowRecovery.dupAcks_snoc_reaction inc.agreed) _ es hreact,
+          TcpProtoSpec.dupAcks_snoc_received, hack_new]
+        simp)
       resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
         (by rw [hresentEnd, hsmax]; exact (old.resent_sync h4t).2.1)
         (by rw [hresentEnd, hsmax, hiss]; exact (old.resent_sync h4t).2.2.1)
@@ -1145,7 +1150,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hiss : c'.send.iss = row.send.iss) (hfin : c'.send.fin = row.send.fin)
     (hsmax : c'.send.max = row.send.max)
     (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c')
-    (hfrl : FastRecoverLtRu c') :
+    (hfrl : FastRecoverLtRu c') (hrecovery : c'.congestion.recovery ≠ .Timeout) :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hcl]; exact conn.State.noConfusion
@@ -1206,6 +1211,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     exact hshift old.shift_off
   case rto_armed =>
     exact rtoArmed_of_una_eq_max huna_max
+  case timer_resend_cursor =>
+    exact timeoutResendCursor_of_not_timeout hrecovery
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside
@@ -1269,7 +1276,7 @@ theorem rowRecords_closing_to_timeWait
       hresentEnd hrecovery,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
-      (huna_max'.trans hsmax.symm) hiss hfin hsmax hfast hcwnd hmss hfrl,
+      (huna_max'.trans hsmax.symm) hiss hfin hsmax hfast hcwnd hmss hfrl hrecovery,
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
       (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩

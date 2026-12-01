@@ -253,6 +253,7 @@ theorem deferred_backoff_rowRecords
         una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
           (Nat.le_of_eq (by rw [hwf.send, huna]))
+        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hq, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := hrec0.resent_sync.timer_idle (t := now.val) (fun _ => hft) (congrArg (·.iss) hwf.send)
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (by rw [hwf.send_cold])
           (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo' hag (by rw [hent]; simp) hq }
@@ -270,6 +271,10 @@ theorem deferred_backoff_rowRecords
           | exact probeSeen
           | exact _isn
           | exact g_ecn_ece
+          | (show row1.incarnation.resend = row.incarnation.resend
+             exact hwf.resend)
+          | (show row1.send_cold.timer_resent_end = row.send_cold.timer_resent_end
+             rw [hwf.send_cold])
           | (show row1.send_cold.active_ts_offer = row.send_cold.active_ts_offer
              rw [hwf.send_cold]))
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)

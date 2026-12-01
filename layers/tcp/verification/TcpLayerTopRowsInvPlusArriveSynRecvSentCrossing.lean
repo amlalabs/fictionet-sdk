@@ -119,7 +119,10 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
       flight_cover := by have o := old.flight_cover; unfold FlightCover at o ⊢; simpa only [hl, hp, e_stream] using o
       resent_sync := by
         have o := old.resent_sync; unfold ResentSync ResentRange at o ⊢
-        simpa only [hl, hp, e_snd, e_trp] using o }
+        simpa only [hl, hp, e_snd, e_trp] using o
+      dup_idle := by
+        have o := old.dup_idle; unfold DupIdle at o ⊢
+        simpa only [hl, hp, e_dup] using o }
   have d := old.deferred_origin four
   refine
     { unheld_deferred := d.unheld_deferred

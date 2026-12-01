@@ -479,7 +479,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     -- (RFC 7323 sections 2.2 and 3.2): `crossing_settlement_options`.
     have hcompat : ∀ y : Rx, CrossingAckCompatible inc.agreed inc.proto y := by
       intro y hcross hunset _
-      exact TcpLayerTopCloseArriveClosingGoStep.crossing_settlement_options hRows hslot hft hnss
+      exact TcpLayerTopDataGeneralGoAdvReact.crossing_settlement_options hRows hslot hft hnss
         hm (hm.crossing_offers hft)
         ((hRowsPlus.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off hft hnss)
         hcross hunset

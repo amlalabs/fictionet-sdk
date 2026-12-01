@@ -144,7 +144,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (sacked : row'.sacked = row.sacked)
     (finAck : TcpLayerTopRowReads.FinAckOwed row')
     (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit)
-    (finTaken : row'.state = .CloseWait → row'.recv.fin = true) :
+    (finTaken : row'.state = .CloseWait → row'.recv.fin = true)
+    (notTimeout : row.congestion.recovery ≠ .Timeout) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -190,6 +191,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     states_rest
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_send rd.fin_past_iss (fun _ => four) send
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by rw [congestion]; exact notTimeout)
     case fast_recover_lt_ru =>
       exact fun _ on fast => by
         rw [agreed] at on
@@ -566,6 +569,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          dup_idle := fx.recovery.dup_idle
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)

@@ -141,6 +141,8 @@ theorem goRowReads : GoRowReads := by
     rw [cg.mss]
     exact oldE.mss_pos hftE
   case fast_recover_lt_ru => exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast cg.not_fast
+  case timer_resend_cursor =>
+    exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by rw [cg.recovery_none]; intro h; cases h)
   case ecn_may_mark =>
     intro _ _ _ on
     have old : TcpProtoSpec.ecnMayMark inc.proto = true :=
