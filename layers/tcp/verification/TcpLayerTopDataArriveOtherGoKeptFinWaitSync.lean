@@ -63,7 +63,10 @@ theorem retained_fin_receive_of_open_row_sync {B E : Type}
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
+    (noSyn : arv.segment.header.flags.syn = false)
+    (finPast : arv.segment.header.flags.fin = false ∨
+      (lifted c.recv.next.val sg.seq.val ≤ c.recv.next.val ∧
+        c.recv_cold.early_fin.val < lifted c.recv.next.val sg.seq.val + sg.text.val))
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (position : textPosition.val = lifted c.recv.next.val sg.seq.val)
@@ -104,7 +107,11 @@ theorem retained_fin_receive_of_open_row_sync {B E : Type}
     simp [x, TcpLayerTopDataGeneralRx.openRx, boardOf, TcpLayerTopDataRunsMem.boardSeqs,
       zero]
   exact TcpLayerTopDataGeneralGoTextOpen.receive_from_completed_retained_fin lwB lwE (x := x)
-    segment data noSyn noFin verdict rfl
+    segment data noSyn (show arv.segment.header.flags.fin = false ∨
+      (lifted c.recv.next.val arv.segment.header.seq.toNat ≤ c.recv.next.val ∧
+        c.recv_cold.early_fin.val <
+          lifted c.recv.next.val arv.segment.header.seq.toNat + arv.segment.data.length) by
+      rw [segment.seq_toNat, ← segment.text]; exact finPast) verdict rfl
     rfl rfl env.peer_syn (TcpLayerTopDataGeneralGoTextOpen.synchronized_after inc.agreed inc.proto x env.peer_syn synced) env.rcv oldNext pending marker fresh kept env.next_lo
     env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_bytes connected notSynSent)
     early runs outputQueue consumed next received ring empty edge irs
@@ -126,7 +133,10 @@ theorem retained_fin_receive_of_open_row {B E : Type}
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
+    (noSyn : arv.segment.header.flags.syn = false)
+    (finPast : arv.segment.header.flags.fin = false ∨
+      (lifted c.recv.next.val sg.seq.val ≤ c.recv.next.val ∧
+        c.recv_cold.early_fin.val < lifted c.recv.next.val sg.seq.val + sg.text.val))
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (position : textPosition.val = lifted c.recv.next.val sg.seq.val)
@@ -146,7 +156,7 @@ theorem retained_fin_receive_of_open_row {B E : Type}
     TcpLayerTopDataGeneralGoTextSpec.RecvEarlyAt lwB lwE final inc.agreed
       (inc.proto ++ [.received x]) :=
   retained_fin_receive_of_open_row_sync lwB lwE env rowMatch connected notSynSent
-    (Bool.or_eq_true_iff.mpr (Or.inl establishedHistory)) segment data noSyn noFin verdict fresh
+    (Bool.or_eq_true_iff.mpr (Or.inl establishedHistory)) segment data noSyn finPast verdict fresh
     kept position runs consumed next received ring empty edge irs ceHonored sample
 
 end receive
@@ -215,7 +225,7 @@ theorem kept_join_recv_fw_open
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -279,7 +289,9 @@ theorem kept_join_recv_fw_open
     exact value0
   have hruns := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.1
   obtain ⟨hq, h1, h2, h3⟩ := retained_fin_receive_of_open_row_sync
-    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss hsync hseg hdata hsyn hfin hverd
+    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss hsync hseg hdata hsyn (by
+      obtain ⟨-, k0, -, p0', t0', l0', tl0', i0', n0', -⟩ := hslice
+      exact TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.spec hfin k0 hseg hB2 noSynBit l0' tl0' i0' n0') hverd
     hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' ceHonored samp
   have hnr : ∀ e ∈ es, ∀ y m', e ≠ .received y m' := by
     intro e he y m' heq
@@ -311,7 +323,7 @@ theorem kept_join_recv_fw
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -358,7 +370,7 @@ theorem kept_join_state_sync_fw_open
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -585,7 +597,7 @@ theorem kept_join_state_sync_fw
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))

@@ -165,6 +165,7 @@ structure PeerFinGoLeafResidual : Prop where
               (sampOf c sg.stamps ack tv))]) ||
             ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true) →
       ¬ TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenCase c c' sg arv →
+      ¬ TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinCase laws c c2 sg arv →
       TcpLayerArrive.KeptFin c →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
