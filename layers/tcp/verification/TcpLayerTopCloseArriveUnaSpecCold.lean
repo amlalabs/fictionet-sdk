@@ -196,7 +196,9 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   have sampleKeeps : ka1 = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off :=
     active_karn_after_sample_iff (c := c0) (ack := ack) (fun h => (on h).1)
       (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
-  let self1 : conn.Conn B E := { c0 with incarnation.rtt := rtt', incarnation.min_rtt_sample := minRtt,
+  let self1 : conn.Conn B E := { c0 with
+    incarnation.rtt := rtt'
+    incarnation.min_rtt_sample := minRtt
     incarnation.karn := { c.incarnation.karn with active := ka1 } }
   have hs1_sk : TcpLayerSackInv.RunsInv lwE self1.sacked self1.incarnation.send.una.val self1.incarnation.send.max.val := by
     simpa [self1, c0, cleared, huna_eq] using hsk_inv

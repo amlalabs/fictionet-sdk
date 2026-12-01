@@ -282,12 +282,17 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       ((((c.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) != 0#u8) || ece_block) = false →
         ∃ (rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (ka : Bool) (cg : congestion.Congestion),
           arrive.Conn.sample_from_ack iR iM eR eM c1 stamps ack =
-            ok { c1 with incarnation.rtt := rtt', incarnation.min_rtt_sample := minRtt,
+            ok { c1 with
+              incarnation.rtt := rtt'
+              incarnation.min_rtt_sample := minRtt
               incarnation.karn := { c1.incarnation.karn with active := ka } } ∧
           c.incarnation.congestion.recovery ≠ congestion.Recovery.Fast ∧
           congestion.open_ack { c.incarnation.congestion with recovery := c.incarnation.congestion.recovery } acked c.incarnation.send.una c.incarnation.send.max = ok cg ∧
-          self1 = { c1 with incarnation.rtt := rtt', incarnation.min_rtt_sample := minRtt,
-            incarnation.karn := { c1.incarnation.karn with active := ka }, incarnation.congestion := cg }) ∧
+          self1 = { c1 with
+            incarnation.rtt := rtt'
+            incarnation.min_rtt_sample := minRtt
+            incarnation.karn := { c1.incarnation.karn with active := ka }
+            incarnation.congestion := cg }) ∧
       self1.incarnation.state = c.incarnation.state ∧ self1.owes = c.owes ∧ self1.incarnation.ack_owed = c.incarnation.ack_owed ∧
       self1.nagle = c.nagle ∧ self1.incarnation.idle = c.incarnation.idle ∧ self1.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
       self1.incarnation.ts_recent = c.incarnation.ts_recent ∧
@@ -382,7 +387,9 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       have keepsActive : ka = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off :=
         active_karn_after_sample_iff (c := c1) (ack := ack) (fun h => (on h).1)
           (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
-      let s2 : conn.Conn B E := { c1 with incarnation.rtt := rtt', incarnation.min_rtt_sample := minRtt,
+      let s2 : conn.Conn B E := { c1 with
+        incarnation.rtt := rtt'
+        incarnation.min_rtt_sample := minRtt
         incarnation.karn := { c.incarnation.karn with active := ka } }
       cases hrec : c.incarnation.congestion.recovery with
       | Fast => simp [hrec] at hnot_fast
