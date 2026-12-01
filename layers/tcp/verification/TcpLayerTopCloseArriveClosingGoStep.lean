@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveClosingGoKeep
+import TcpLayerTopCloseArriveClosingGoTailAny
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -160,6 +161,57 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have k : GoKeep c2 c' := (k25.trans k6).trans k7
   exact ⟨by rw [k.state]; exact hfa'.1, k.gen.trans hgen2, k.ends.trans hends2, k.now.trans hnow2,
     k.reports.trans hfa'.2, k.deferred.trans hdef2', k.advice.trans hadv2⟩
+
+/-- **SND.UNA and the agreement after a CLOSE-WAIT, CLOSING or LAST-ACK arrival** past the ACK
+check: the receive tail keeps the ACK stage's send state and agreement (`close_tail_any`), and
+the ACK stage moves SND.UNA to the lifted SEG.ACK exactly when it acknowledges new data and keeps
+the agreement (`arrive_ack_with_sync_total_detail_spec`). -/
+theorem close_go_una_agreed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true)
+    (hverd : rxVerd c s = .accept ∨
+      (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+         (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true))))
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c')) :
+    ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
+      c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+      c'.agreed = c.agreed := by
+  obtain ⟨-, -, -, -, -, -, -, -, t_send, t_agr, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, -, -, -, -, -, -, a_agreed, -⟩ := hin2 hrange
+  refine ⟨ack, hlift, ?_, t_agr.trans a_agreed⟩
+  rw [show c'.send.una = c2.send.una from congrArg (·.una) t_send]
+  exact a_una
+
+#print axioms close_go_una_agreed
 
 end Row
 
@@ -342,11 +394,9 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         Entry.received (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) m ::
         burstEs c.now.val optRtt none optCong emitCwndRed)
       rs)
-    -- Karn's sample (RFC 6298 section 3): an ACK of new data past the timed segment's end
-    -- leaves the run's sample as the receive's RTT reaction
-    (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
-      ∃ r, optRtt = some r) :
+    -- the receive's RTT reaction is the run's own (`rttOf` at the lifted ACK)
+    (ack : U64) (tv : U32) (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv) :
     let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -427,6 +477,29 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     rcases hst' with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
   have hnl : c'.state ≠ .Listen := by
     rcases hst' with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  -- Karn's sample (RFC 6298 section 3): an ACK of new data past the timed segment's end
+  have hverdL : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))) :=
+    hverd.imp id fun hv => ⟨hv, zeroWindow_of_actionOk config.receive_bytes key
+      (Or.inl env.phase) env.time_wait c.now.val bts
+      arv _ _ _ (hact (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) hv hrst hsyn hack⟩
+  obtain ⟨ack', hlift', s_una, s_agr⟩ :=
+    close_go_una_agreed (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverdL hgo hrun
+  rw [hlift] at hlift'
+  obtain rfl := TcpLayerArrive.ok_inj hlift'
+  have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
+    (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
+    (by rw [s_agr])
+    (fun a => by
+      rw [s_una] at a ⊢
+      by_cases hh : c.send.una.val < ack.val
+      · simp only [hh, ↓reduceIte]
+      · simp only [hh, ↓reduceIte] at a
+        exact absurd a (Nat.lt_irrefl _))
+    hrttEq
   exact procOut_of_adv (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov))
     (x := x) (m := m) (optRtt := optRtt) (optUrg := none) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
@@ -534,11 +607,8 @@ def CloseGoInputs : Prop :=
         advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rr
       let inc' := procInc inc (Entry.received x m :: es)
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-      -- Karn's sample (RFC 6298 section 3): an ACK of new data past the timed segment's end
-      -- leaves the run's sample as the receive's RTT reaction (`arrive.rs` `sample_karn`)
-      (c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-        c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
-        ∃ r, optRtt = some r) ∧
+      -- the receive's RTT reaction is the run's own (`rttOf`, the native sample link)
+      optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv ∧
       -- the reactions after the receive's own (a fast retransmit's `lossSuffix`)
       (∀ e ∈ rr, Reaction e ∧ e.time = c.now.val) ∧
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -608,9 +678,7 @@ theorem close_go_procOut_of_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (rr : List (Entry Msg))
-    (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
-      ∃ r, optRtt = some r)
+    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv)
     (hrs : ∀ e ∈ rr, Reaction e ∧ e.time = c.now.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
@@ -688,7 +756,7 @@ theorem close_go_procOut_of_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (fun h => by simp [hret] at h) hv2 hrst hsyn hack hingress hact
     hgo hrun hverd (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)
     (hrtt.1 bts (arv.ce && rxInWin c arv.segment && ecnOn c) []) hfresh hoff
-    optRtt optCong emitCwndRed hreact rr hrs hstep hsettle
+    optRtt optCong emitCwndRed hreact rr hrs hstep ack tv hlift hrttEq
   exact ⟨_, _, _, _, _, _, hout hok est⟩
 
 #print axioms close_go_procOut_of_parts
@@ -708,7 +776,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  obtain ⟨optRtt, optCong, emitCwndRed, rs, hsettle, hrs, hstep, hreact, hok, est⟩ :=
+  obtain ⟨optRtt, optCong, emitCwndRed, rs, hrttEq, hrs, hstep, hreact, hok, est⟩ :=
     inputs hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
       hnc hce hce_back hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
       hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hsackArg ack tv hlift htv
@@ -716,7 +784,7 @@ theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
     (hRowsP.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off hslot (Or.inr hst)
     (fun h0 => by rcases hst with h1 | h1 <;> rw [h1] at h0 <;> cases h0) hcs_nm hmatch0 env hnow
     hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo
-    hrun hlift htv optRtt optCong emitCwndRed rs hsettle hrs hstep hreact hok est
+    hrun hlift htv optRtt optCong emitCwndRed rs hrttEq hrs hstep hreact hok est
 
 #print axioms closeGoStep_of_inputs
 
