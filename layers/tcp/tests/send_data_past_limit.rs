@@ -1,9 +1,11 @@
 //! `RowEmitMinimalStep.send_ceiling`'s first half: a segment that moves
 //! SND.MAX ends below `seq::LIMIT`, which `RowsInv.slot_wf` keeps as
-//! `SND.MAX < LIMIT`. The host's SEND (`Tcp::call` -> `Conn::send_data`,
-//! lib.rs) refuses text with `InsufficientResources` once
-//! `SND.UNA + capacity + 4 >= LIMIT`, as `Conn::send` does (user.rs), so
-//! nothing queued near the ceiling goes past it.
+//! `SND.MAX < LIMIT`. Every SEND entry point (`Conn::send`,
+//! `Conn::send_data` behind the host's SEND, `Conn::send_written_urgent`
+//! behind `Call::Send`) refuses text with `InsufficientResources` once
+//! `SND.UNA + capacity + 4 + CYCLE >= LIMIT`. The `CYCLE` of headroom covers
+//! the ISS seat: before the first SYN, SND.UNA is the placeholder `CYCLE`, and
+//! the seat moves it up by less than `CYCLE`.
 //!
 //! The near-limit row is constructed (every lifted send position moved up by
 //! the same amount after the handshake; the peer below is hand-written and
@@ -29,6 +31,10 @@ type Host = Tcp<Heap>;
 
 /// `seq::LIMIT` (layers/tcp/src/seq.rs), the lifted sequence ceiling.
 const LIMIT: u64 = 4_611_686_018_427_387_904;
+/// `seq::CYCLE`, one sequence-number cycle.
+const CYCLE: u64 = 4_294_967_296;
+/// The send buffer's capacity in `made` (`Config::send_bytes`).
+const CAP: u64 = 8192;
 
 const A: u32 = 0x0a00_0001;
 const B: u32 = 0x0a00_0002;
@@ -170,4 +176,72 @@ fn send_data_near_limit_is_refused() {
     let (max, taken) = run(true);
     assert!(!taken, "send_data refuses text near the ceiling");
     assert!(max < LIMIT, "SND.MAX {max} stays below LIMIT {LIMIT}");
+}
+
+/// Which SEND entry point a probe uses.
+#[derive(Clone, Copy, Debug)]
+enum Entry {
+    Send,
+    SendData,
+    SendWritten,
+}
+
+/// Calls `entry` with 100 octets on row 0; returns whether it took them.
+fn send_via(a: &mut Host, entry: Entry) -> bool {
+    let row = &mut a.rows[0];
+    match entry {
+        Entry::Send => row.send(&[9u8; 100]).is_ok_and(|n| n > 0),
+        Entry::SendData => row.send_data(&[9u8; 100], false).is_ok(),
+        Entry::SendWritten => row.send_written_urgent(100, false).is_ok(),
+    }
+}
+
+const ENTRIES: [Entry; 3] = [Entry::Send, Entry::SendData, Entry::SendWritten];
+
+/// Established, SND.UNA moved so that `SND.UNA + capacity + 4` is just below
+/// `LIMIT` but less than a `CYCLE` below it: every entry point refuses.
+#[test]
+fn every_entry_refuses_within_a_cycle_of_limit() {
+    for entry in ENTRIES {
+        let mut a = opened();
+        let una = a.rows[0].incarnation.send.una;
+        shift(&mut a, LIMIT - CAP - 5 - una);
+        assert!(a.rows[0].incarnation.send.una + CAP + 4 < LIMIT);
+        assert!(!send_via(&mut a, entry), "{entry:?} takes text within a CYCLE of LIMIT");
+    }
+}
+
+/// Established, far from the ceiling: every entry point takes text.
+#[test]
+fn every_entry_takes_far_below_limit() {
+    for entry in ENTRIES {
+        let mut a = opened();
+        assert!(send_via(&mut a, entry), "{entry:?} refuses far below LIMIT");
+    }
+}
+
+/// The seat case: SYN-SENT before the first SYN (ISS still due, SND.UNA the
+/// placeholder). With SND.UNA moved to `LIMIT - CYCLE - capacity - 4`, the
+/// seat could move it up by almost a `CYCLE` and the queued text would run
+/// past `LIMIT`: every entry point refuses.
+#[test]
+fn every_entry_refuses_before_the_seat_near_limit() {
+    for entry in ENTRIES {
+        let mut a = made();
+        let ends = Ends {
+            network: UP,
+            local_port: 10000,
+            remote_port: 80,
+        };
+        a.connect(0, ends, 1).unwrap();
+        assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+        let s = &mut a.rows[0].incarnation.send;
+        let by = LIMIT - CYCLE - CAP - 4 - s.una;
+        s.iss += by;
+        s.una += by;
+        s.next += by;
+        s.max += by;
+        s.wl2 += by;
+        assert!(!send_via(&mut a, entry), "{entry:?} takes text before the seat near LIMIT");
+    }
 }
