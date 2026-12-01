@@ -613,7 +613,9 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     · right; exact TcpLayerTopStreamClosedRx.ectEver_false_of_off H.match0 hft hecn
     · left; exact hred hecn
   have hscEs := TcpLayerTopStreamClosedClose.esClosed_entry (a := inc.agreed)
-    (tr := entries inc.log) (x := X) (m := m) _ hhd hsend hredE
+    (tr := entries inc.log) (x := X) (m := m) (t := (X).t) (lost := UInt32.ofNat c'.send.una.val)
+    (cv := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
+    (red := pinEntryRed c c2 sg) _ hhd hsend hredE
   rw [← hesEq] at hscEs
   have hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
       (Entry.received X m :: (burstEs (X).t (rttOf c sg.stamps ack tv) none (exitCong c2) false ++

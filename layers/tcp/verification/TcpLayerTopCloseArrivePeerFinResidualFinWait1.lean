@@ -1880,7 +1880,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         · obtain ⟨hoc, hoe⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
             (t := c.now.val)).2.2.2 hadv
           rw [hoc, hoe, show optRtt = none by unfold optRtt rttOf; simp [hadv]]
-          refine TcpLayerTopStreamClosedPeerFin.sc_noCong_kept (c := c)
+          refine TcpLayerTopStreamClosedPeerFin.sc_noCong_kept (c := c) (c' := c')
             (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
               htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnestK)
             (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntwK) hnestK ?_
