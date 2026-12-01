@@ -1582,7 +1582,7 @@ theorem check_retrans_r1_r2_spec {B E : Type}
       row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
     let since : U64 := if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since
     let r2 : U64 := if syn then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
-    let blocked := ¬ zwpAnswered ∧ since ≠ seq.FAR ∧
+    let blocked := ¬ zwpAnswered ∧ ¬ (zwp = true ∧ since = seq.FAR) ∧
       r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
       conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
     ∃ allow row',
@@ -1630,10 +1630,18 @@ theorem check_retrans_r1_r2_spec {B E : Type}
     rw [Bool.and_true, ite_eq_right notExempt]
   all_goals
     rw [hsince_eq, bind_ok]
-    by_cases stopped : since = seq.FAR
-    · exact ⟨true, row, by simp [stopped, ← probe], Bool.noConfusion,
+    by_cases stopped : (!decide (row.incarnation.send.una = row.incarnation.send.iss) &&
+        (row.incarnation.send.window == 0#u64)) = true ∧ since = seq.FAR
+    · have z : row.incarnation.send.una ≠ row.incarnation.send.iss ∧
+          row.incarnation.send.window = 0#u64 := by simpa using stopped.1
+      exact ⟨true, row, by simp [z.1, z.2, stopped.2, ← probe], Bool.noConfusion,
         fun _ => ⟨rfl, fun hit => hit.2.1 stopped⟩⟩
-    rw [ite_eq_right stopped]
+    have go : ¬ (((decide (row.incarnation.send.una ≠ row.incarnation.send.iss) &&
+        decide (row.incarnation.send.window = 0#u64)) && decide (since = seq.FAR)) = true) := by
+      intro g
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at g
+      exact stopped ⟨by simp [g.1.1, g.1.2], g.2⟩
+    rw [ite_eq_right go]
     obtain ⟨elapsed, elapsedRead, elapsedValue⟩ := seq_sub0_spec now since
     rw [elapsedRead, bind_ok, hr2_eq, bind_ok]
     simp only [uncurry_apply_pair]
