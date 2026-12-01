@@ -498,7 +498,7 @@ theorem waiting_rowMatchesInc
     obtain ⟨d1, d2, d3⟩ := c2 hon
     exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩
   case ack_allowance_sync =>
-    simp only [Fld.holds, hwf.state, hwf.agreed, hwf.recv, hwf.recv_cold, hwf.recv_buffer]
+    simp only [Fld.holds, OfferOpens, hwf.state, hwf.agreed, hwf.recv, hwf.recv_cold, hwf.recv_buffer]
     intro four hns
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]

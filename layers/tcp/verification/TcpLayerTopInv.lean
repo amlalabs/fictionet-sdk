@@ -1551,6 +1551,105 @@ def rowCubicSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :
     row.cc.cubic.est_rem.val < 17 * row.congestion.cwnd.val ∧
     row.cc.cubic.cwnd_cnt.val < row.congestion.cwnd.val
 
+/-- conn.rs `window_offered` on naturals: the window kept (RCV.NXT + RCV.WND where it was), the
+free room once it grew by the update step (RFC 9293 section 3.8.6.2.2), and near the lifted
+sequence ceiling the largest window keeping the right edge below `LIMIT - 1`. -/
+def wndOf (room kept next shift step : Nat) : Nat :=
+  if room = kept then kept
+  else if kept + step ≤ room then
+    if 4611686018427387904 - 2 ^ 31 ≤ next then
+      if next + min room (65535 * 2 ^ shift) < 4611686018427387904 - 1 then room
+      else 4611686018427387904 - 2 - next
+    else room
+  else kept
+
+/-- The window a segment announces for an offer `w`, in octets: `w` scaled down by
+Rcv.Wind.Shift, capped at 65535, scaled back up (RFC 7323 section 2.3). -/
+def wndScaled (w shift : Nat) : Nat := (min (w >>> shift) 65535) <<< shift
+
+/-- The window the row would announce now (`window_offered` scaled for the window field)
+lies beyond the one it keeps: an ACK sent now is a window update (RFC 5681 section 4.2). -/
+def OfferOpens {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    (lwB : PoolProofs.Lawful bR bM) (row : conn.Conn Bf Rn) : Prop :=
+  row.recv.edge.val - row.recv.next.val <
+    wndScaled
+      (wndOf ((lwB.view row.recv_buffer.storage).length - row.recv_buffer.len.val)
+        (row.recv.edge.val - row.recv.next.val) row.recv.next.val row.agreed.receive_shift.val
+        (min (((lwB.view row.recv_buffer.storage).length + 1) / 2) row.agreed.send_mss.val))
+      row.agreed.receive_shift.val
+
+theorem wndScaled_le (w sh : Nat) : wndScaled w sh ≤ w := by
+  unfold wndScaled
+  rw [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  exact (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)).trans (Nat.div_mul_le_self _ _)
+
+theorem wndScaled_mono {a b : Nat} (sh : Nat) (h : a ≤ b) : wndScaled a sh ≤ wndScaled b sh := by
+  unfold wndScaled
+  rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
+  exact Nat.mul_le_mul_right _ (min_le_min (Nat.div_le_div_right h) (Nat.le_refl _))
+
+theorem wndScaled_min (w sh : Nat) : wndScaled (min w (65535 * 2 ^ sh)) sh = wndScaled w sh := by
+  unfold wndScaled
+  rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
+  by_cases hw : w ≤ 65535 * 2 ^ sh
+  · rw [Nat.min_eq_left hw]
+  · rw [Nat.min_eq_right (a := w) (b := 65535 * 2 ^ sh) (by omega), Nat.mul_div_cancel _ (Nat.two_pow_pos sh)]
+    have : 65535 ≤ w / 2 ^ sh := (Nat.le_div_iff_mul_le (Nat.two_pow_pos sh)).mpr (by omega)
+    rw [Nat.min_eq_right this]; simp
+
+/-- The offer grows with the room: an offer that announces more than the kept window still
+does after more room is freed. -/
+theorem wndOf_scaled_mono {r1 r2 kept next sh step : Nat} (hr : r1 ≤ r2)
+    (h : kept < wndScaled (wndOf r1 kept next sh step) sh) :
+    kept < wndScaled (wndOf r2 kept next sh step) sh := by
+  have hle := wndScaled_le (wndOf r1 kept next sh step) sh
+  unfold wndOf at h hle ⊢
+  by_cases e1 : r1 = kept
+  · rw [ite_eq_left e1] at h hle; omega
+  rw [ite_eq_right e1] at h hle
+  by_cases s1 : kept + step ≤ r1
+  swap
+  · rw [ite_eq_right s1] at h hle; omega
+  rw [ite_eq_left s1] at h hle
+  rw [ite_eq_right (by omega : ¬ r2 = kept), ite_eq_left (by omega : kept + step ≤ r2)]
+  by_cases n1 : 4611686018427387904 - 2 ^ 31 ≤ next
+  · rw [ite_eq_left n1] at h
+    rw [ite_eq_left n1]
+    by_cases c1 : next + min r1 (65535 * 2 ^ sh) < 4611686018427387904 - 1
+    · rw [ite_eq_left c1] at h
+      by_cases c2 : next + min r2 (65535 * 2 ^ sh) < 4611686018427387904 - 1
+      · rw [ite_eq_left c2]; exact lt_of_lt_of_le h (wndScaled_mono sh hr)
+      · rw [ite_eq_right c2]
+        rw [← wndScaled_min] at h
+        exact lt_of_lt_of_le h (wndScaled_mono sh (by omega))
+    · rw [ite_eq_right c1] at h
+      rw [ite_eq_right (by
+        have : min r1 (65535 * 2 ^ sh) ≤ min r2 (65535 * 2 ^ sh) := min_le_min hr (Nat.le_refl _)
+        omega)]
+      exact h
+  · rw [ite_eq_right n1] at h
+    rw [ite_eq_right n1]
+    exact lt_of_lt_of_le h (wndScaled_mono sh hr)
+
+/-- A smaller update step keeps an offer that opens the window: only the room branch opens it. -/
+theorem wndOf_scaled_step_mono {room kept next sh s1 s2 : Nat} (hs : s2 ≤ s1)
+    (h : kept < wndScaled (wndOf room kept next sh s1) sh) :
+    kept < wndScaled (wndOf room kept next sh s2) sh := by
+  have hle := wndScaled_le (wndOf room kept next sh s1) sh
+  unfold wndOf at h hle ⊢
+  by_cases e1 : room = kept
+  · rw [ite_eq_left e1] at h hle; omega
+  rw [ite_eq_right e1] at h hle ⊢
+  by_cases c1 : kept + s1 ≤ room
+  · rw [ite_eq_left c1] at h; rw [ite_eq_left (by omega : kept + s2 ≤ room)]; exact h
+  · rw [ite_eq_right c1] at h hle; omega
+
+/-- An offer that opens the window is not the kept window: it announces more than `kept`. -/
+theorem wndOf_opens_room {room kept next sh step : Nat}
+    (h : kept < wndScaled (wndOf room kept next sh step) sh) :
+    kept < wndOf room kept next sh step :=
+  lt_of_lt_of_le h (wndScaled_le _ _)
+
 /-- `snd_sync`'s last conjunct: with the peer's SYN `ps` taken and no window
 update yet (`wnd = none`), the row's SND.WL1 is IRS, its SND.WL2 (on the wire)
 the initial WL2 of the spec's update test (`initialWl2`: ISS on a passive open,
@@ -1900,11 +1999,8 @@ structure RowMatchesInc {Bf Rn : Type}
     ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧
     (row.ack_owed = true →
       0 < (ackAllowance inc.agreed inc.proto).1 ∨
-      owedReplies inc.agreed inc.proto ≠ [] ∨
-      (let room := ((lwB.view row.recv_buffer.storage).length - row.recv_buffer.len.val)
-       let offered := row.recv.edge.val - row.recv.next.val
-       let newWnd := (min (room >>> row.agreed.receive_shift.val) 65535) <<< row.agreed.receive_shift.val
-       offered < newWnd))
+      (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
+      OfferOpens lwB row)
   /-- A running delayed-ACK timer means received text is not yet acknowledged: the
   timer is armed only after `recv.unacknowledged` was raised (`text_taken_delayed`),
   and every write of `unacknowledged := 0` also stops it. -/
@@ -2083,6 +2179,9 @@ structure RowMatchesInc {Bf Rn : Type}
     ∀ s, (TcpProtoSpec.ourSyns inc.proto).find? (·.isSynAck) = some s →
       row.state ≠ .SynSent ∧
       (!s.tsValues.isEmpty) = (match row.agreed.stamps with | .On => true | .Off => false)
+  /-- In SYN-SENT RCV.NXT and the right edge are where OPEN put them (`seq.CYCLE`): our SYN
+  carries no ACK, so sending it offers no window that moves the edge (output.rs `sent`). -/
+  syn_sent_edge : row.state = .SynSent → row.recv.next = seq.CYCLE ∧ row.recv.edge = row.recv.next
 
 /-- `syn_ack_ts_stamps` for a row with the old row's state and Timestamps agreement after a
 step that sends no SYN. -/

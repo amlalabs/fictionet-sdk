@@ -29,7 +29,7 @@ def conn.Conn.window_offered_near_limit
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (kept : Std.U64) (room : Std.U64) :
+  assemble.Run)) (self : conn.Conn B E) (room : Std.U64) :
   Result Std.U64
   := do
   let i ← 65535#u64 <<< self.incarnation.agreed.receive_shift
@@ -38,6 +38,7 @@ def conn.Conn.window_offered_near_limit
   let i3 ← seq.LIMIT - 1#u64
   if i2 < i3
   then ok room
-  else ok kept
+  else let i4 ← seq.LIMIT - 2#u64
+       i4 - self.incarnation.recv.next
 
 end fictionet_layer_tcp

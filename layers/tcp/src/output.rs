@@ -987,13 +987,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         options
     }
 
-    /// The window field of a segment with control bits `flags`: the room
-    /// on a SYN, unscaled (RFC 7323 section 2.2); else `window_offered`,
+    /// The window field of a segment with control bits `flags`:
+    /// `window_offered`, unscaled on a SYN (RFC 7323 section 2.2), else
     /// scaled.
     #[inline]
     fn window_field(&self, flags: u8) -> u16 {
         if flags & SYN != 0 {
-            return min64(self.room(), 65535) as u16;
+            return min64(self.window_offered(), 65535) as u16;
         }
         min64(
             self.window_offered() >> self.incarnation.agreed.receive_shift,
@@ -1403,7 +1403,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 timer_changed = true;
             }
             if syn_fin & SYN != 0 {
-                self.offer_window();
+                self.offered_syn(built.window);
             } else {
                 self.offered(built.window);
             }

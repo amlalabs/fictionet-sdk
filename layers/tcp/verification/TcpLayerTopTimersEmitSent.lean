@@ -1443,6 +1443,36 @@ theorem offered_spec {B E : Type}
   rw [hedge', bind_ok]
   exact ⟨edge', rfl, by omega⟩
 
+/-- `arrive.Conn.offered_syn`: the right edge becomes the larger of the old edge and
+RCV.NXT plus the SYN's window field, unscaled (RFC 7323 section 2.2). -/
+theorem offered_syn_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (field : U16)
+    (hnext : row.incarnation.recv.next.val < seq.LIMIT.val - 1) :
+    ∃ edge' : U64,
+      arrive.Conn.offered_syn bR bM eR eM row field =
+        ok { row with incarnation.recv := { row.incarnation.recv with edge := edge' } } ∧
+      edge'.val = max row.incarnation.recv.edge.val (row.incarnation.recv.next.val + field.val) := by
+  unfold arrive.Conn.offered_syn
+  simp only [lift, bind_ok]
+  have hfrom : (core.convert.num.FromU64U16.from field).val = field.val := rfl
+  have hf_le : field.val ≤ 65535 := by have := field.hBounds; simp [U16.max] at this; omega
+  have hadd_ok : row.incarnation.recv.next.val + (core.convert.num.FromU64U16.from field).val ≤
+      UScalar.max UScalarTy.U64 := by
+    rw [hfrom]
+    have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+      simp only [UScalar.max, UScalarTy.numBits]; omega
+    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    rw [hmax]; omega
+  obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec
+    (UScalar.add_spec (x := row.incarnation.recv.next) (y := core.convert.num.FromU64U16.from field) hadd_ok)
+  rw [hedge, bind_ok]
+  obtain ⟨edge', hedge', hedge'v⟩ := seq_max64_spec row.incarnation.recv.edge edge
+  rw [hedge', bind_ok]
+  rw [hfrom] at hedgev
+  exact ⟨edge', rfl, by omega⟩
+
 #print axioms resent_spec
 #print axioms idle_sent_spec
 #print axioms after_fin_sent_spec
