@@ -201,7 +201,13 @@ def arrive.Conn.enter_sack_recovery
                       with
                       resend := conn.Resend.First,
                       agreed := { self4.incarnation.agreed with ecn := e },
-                      ecn := es
+                      ecn := es,
+                      send_cold :=
+                        {
+                          self4.incarnation.send_cold
+                            with
+                            rxt := self.incarnation.send.una
+                        }
                   }
             }
   else ok self

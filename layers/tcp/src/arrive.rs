@@ -881,6 +881,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send_cold.loss_flight = flight;
         self.incarnation.send_cold.sack_resent = 0;
         self.init_recovery_budget(flight, una, next);
+        self.incarnation.send_cold.rxt = una;
         self.incarnation.resend = Resend::First;
         if matches!(self.incarnation.agreed.ecn, Ecn::On) {
             self.incarnation.ecn.cwr_owed = true;
