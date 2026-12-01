@@ -2255,8 +2255,8 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
         output.Conn.plan_new_tx iR iM eR eM c2 u counted = ok output.Planned.Nothing → False := by
       intro c2 counted h
       unfold output.Conn.plan_new_tx at h
-      split at h
-      · rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
+      by_cases hth : c2.incarnation.ecn.timer_hold = true
+      · rw [ite_eq_left hth, TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
         obtain ⟨m, _, h⟩ := bind_ok_inv h
         obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -2283,7 +2283,8 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
             · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
             · obtain ⟨o, _, h⟩ := bind_ok_inv h
               cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-      · obtain ⟨m, _, h⟩ := bind_ok_inv h
+      · rw [ite_eq_right hth] at h
+        obtain ⟨m, _, h⟩ := bind_ok_inv h
         obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
         obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         obtain ⟨hold, _, h⟩ := bind_ok_inv h

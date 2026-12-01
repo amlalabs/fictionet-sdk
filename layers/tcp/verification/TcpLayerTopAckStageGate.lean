@@ -61,16 +61,25 @@ theorem ep_round_check_gate (x d : conn.Conn B E) (covered : Bool)
     ∃ count : U64, d = { x with incarnation.send_cold.ep_seg_sent := count } ∧
       (count = x.send_cold.ep_seg_sent ∨ count = 0#u64) := by
   unfold arrive.Conn.ep_round_check at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  cases hrepair : x.incarnation.congestion.repair <;> rw [hrepair, bind_ok] at h <;>
-    simp only [lift, bind_ok, uncurry_apply_pair] at h <;>
-    (obtain ⟨_, _, h⟩ := bind_ok_inv h) <;> split at h <;> rw [← ok_inj h]
-  · exact ⟨0#u64, by rw [← hrepair], Or.inr rfl⟩
-  · exact ⟨x.incarnation.send_cold.ep_seg_sent, by rw [← hrepair], Or.inl rfl⟩
-  · exact ⟨0#u64, by rw [← hrepair], Or.inr rfl⟩
-  · exact ⟨x.incarnation.send_cold.ep_seg_sent, by rw [← hrepair], Or.inl rfl⟩
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨o, _⟩, ho, h⟩ := bind_ok_inv h
+  have hoeq : o = x.incarnation.min_rtt_sample := by
+    cases hm : x.incarnation.min_rtt_sample <;> rw [hm] at ho
+    · exact (Prod.mk.inj (ok_inj ho)).1.symm
+    · obtain ⟨_, -, ho⟩ := bind_ok_inv ho
+      exact (Prod.mk.inj (ok_inj ho)).1.symm
+  subst hoeq
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h
+  have hreq : r = x.incarnation.congestion.repair := by
+    cases hrp : x.incarnation.congestion.repair <;> rw [hrp] at hr <;>
+      exact (Prod.mk.inj (ok_inj hr)).1.symm
+  subst hreq
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h <;> rw [← ok_inj h]
+  · exact ⟨0#u64, rfl, Or.inr rfl⟩
+  · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl, Or.inl rfl⟩
 
 theorem ep_round_ack_gate (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
@@ -190,16 +199,16 @@ theorem sample_keeps (x d : conn.Conn B E) (echo : U32)
   simp only [lift, bind_ok] at h
   split at h
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sample_karn_keeps (x d : conn.Conn B E)
     (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) : Keeps x d := by
   unfold arrive.Conn.sample_karn at h
   split at h
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Keeps x d := by
