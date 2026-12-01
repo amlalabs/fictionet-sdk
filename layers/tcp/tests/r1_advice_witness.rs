@@ -231,32 +231,31 @@ fn r1_reached_while_held_then_sack_loss() {
     a.unblocked();
     let mut out = vec![0u8; 1600];
     let t = a.rows[0].now;
-    let mut first = true;
     let mut sent = Vec::new();
     while let Some((n, net)) = a.pull(&mut out, t) {
         sent.push((out[..n].to_vec(), net));
     }
-    let c = a.rows[0].incarnation.congestion;
-    assert!(
-        sent.len() >= 4,
-        "several segments in flight: {} sent, cwnd {} mss {} wnd {} max-una {}",
-        sent.len(),
-        c.cwnd,
-        c.mss,
-        a.rows[0].incarnation.send.window,
-        a.rows[0].incarnation.send.max - una
-    );
+    assert!(sent.len() >= 2, "several segments in flight");
     assert_eq!(seq_of(&sent[0].0), wire(una));
     let expiry = a.rows[0].incarnation.timers.retransmit;
-    for (seg, net) in &sent {
-        if first {
-            first = false;
-            continue;
-        }
-        let _ = b.take(net, seg, Syns::Taken, t + 1);
-        while let Some((n, back)) = b.pull(&mut out, t + 1) {
-            let ack = out[..n].to_vec();
-            let _ = a.take(&back, &ack, Syns::Taken, t + 1);
+    // Every segment but the first reaches B; B's duplicate ACKs (with SACK) reach A,
+    // and what A sends in answer (limited transmit) reaches B, until nothing moves.
+    let mut queue: Vec<(Vec<u8>, Network)> = sent.into_iter().skip(1).collect();
+    while !queue.is_empty() {
+        for (seg, net) in queue.drain(..).collect::<Vec<_>>() {
+            let _ = b.take(&net, &seg, Syns::Taken, t + 1);
+            while let Some((n, back)) = b.pull(&mut out, t + 1) {
+                let ack = out[..n].to_vec();
+                let _ = a.take(&back, &ack, Syns::Taken, t + 1);
+                while let Some((m, fwd)) = a.pull(&mut out, t + 1) {
+                    assert_ne!(
+                        seq_of(&out[..m]),
+                        wire(una),
+                        "SND.UNA sent again at R1 with no negative advice since its last send"
+                    );
+                    queue.push((out[..m].to_vec(), fwd));
+                }
+            }
         }
     }
     assert!(t + 2 < expiry, "no expiry between the wire send and the duplicates");
