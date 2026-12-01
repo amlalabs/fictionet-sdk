@@ -192,6 +192,11 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hRel.host_queue.deferred_row_logged at_ row hslot hne hcd
         · exact hRel.host_queue.deferred_row_logged i r0 hs_old hne hcd
+      deferred_tw_live := fun i r0 hs0 hne hcd => by
+        rw [hf_da]
+        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
+        · deferred_tw (hRel.host_queue.deferred_tw_live at_ row hslot hne hcd)
+        · deferred_tw (hRel.host_queue.deferred_tw_live i r0 hs_old hne hcd)
       deferred_owed_imp := by rw [hf_dm, hf_olen]; exact hRel.host_queue.deferred_owed_imp
       deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
       deferred_at_far := by rw [hf_dm, hf_da]; exact hRel.host_queue.deferred_at_far

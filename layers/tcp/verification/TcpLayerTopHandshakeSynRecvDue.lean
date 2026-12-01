@@ -220,7 +220,7 @@ theorem synRecv_controlOnly_of_sent_or_ack {M Bf Rn Rw Ow : Type}
     have unaLtMax : row.send.una.val < row.send.max.val := by rw [unaEqIss]; exact sent
     have eo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val) := by
       have h0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four (by rw [unaEqIss])
-        (Nat.le_of_lt unaLtMax) hdiff
+        (Nat.le_of_lt unaLtMax) (span_of_room hdiff)
       simpa only [unaLtMax, ↓reduceIte] using h0
     refine Or.inl ⟨UInt32.ofNat row.send.una.val, ?_⟩
     unfold earliestRtoPosition
@@ -1803,7 +1803,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
   exact
     { iss := fun _ => a2
       una := Nat.le_trans a3 a4
-      diff := a6
+      diff := (span_of_room a6)
       mss := a26.1
       cfg := hinv.rtt_min_floor.2
       valid := a17

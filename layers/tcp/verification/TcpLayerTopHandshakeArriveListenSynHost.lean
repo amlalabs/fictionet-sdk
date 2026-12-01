@@ -468,6 +468,11 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
         rcases hslot2_cases j rj hsj with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
         · rw [hrjeq] at hcd; exact absurd hr'_cm_def hcd
         · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hs_old hne hcd)
+      deferred_tw_live := fun j rj hsj hne hcd => by
+        rw [hs2_da]
+        rcases hslot2_cases j rj hsj with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
+        · rw [hrjeq] at hcd; exact absurd hr'_cm_def hcd
+        · deferred_tw (hRel.host_queue.deferred_tw_live j rj hs_old hne hcd)
       deferred_owed_imp := by rw [hs2_dm, hs2_ol]; exact hRel.host_queue.deferred_owed_imp
       deferred_mask_bits := by rw [hs2_dm]; exact hRel.host_queue.deferred_mask_bits
       deferred_at_far := by rw [hs2_dm, hs2_da]; exact hRel.host_queue.deferred_at_far

@@ -160,7 +160,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     seqInFlight_of_lift_seq (by rw [hiss_eq]; rfl) huna_eq hnxt_eq hqseq
       (by have := hf_i.1; have := hf_i.2.1; omega)
       (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
-      hf_i.2.2.2.2.2.1 hlift huna_le hpos_lt
+      (span_of_room hf_i.2.2.2.2.2.1) hlift huna_le hpos_lt
   have hphase_ss : phase inc.agreed inc.proto = .synSent := by
     rw [hrm.phase_eq]; simp [rowPhase, hst, hiss_lt_max]
   have hnla : lastAck inc.agreed inc.proto = false := by
@@ -454,6 +454,11 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact absurd rfl hne
         · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
+      deferred_tw_live := fun j rj hsj hne hcd => by
+        rw [hf_da]
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact absurd rfl hne
+        · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
       deferred_owed_imp := fun hne => by rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
       deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
       deferred_at_far := fun hz => by rw [hf_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hf_dm])

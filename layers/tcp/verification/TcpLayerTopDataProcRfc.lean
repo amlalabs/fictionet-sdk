@@ -587,7 +587,9 @@ theorem receiveBytes_unchanged_without_positions (a : Agreed) (p : List Event) (
 once. Its sequence position advances RCV.NXT without adding a stream byte. -/
 theorem receiveState_open_joins_kept_fin (a : Agreed) (p : List Event) (r : Rx)
     (rs : ReceiveState) (nxt finish : Nat)
-    (taken : r.taken = true) (noFin : r.seg.header.flags.fin = false)
+    (taken : r.taken = true)
+    (finPast : r.seg.header.flags.fin = true →
+      lt32 (r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)) (UInt32.ofNat finish) = false)
     (establishedAfter : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (before : receiveState a p = some rs) (next : rs.next = UInt32.ofNat nxt)
     (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat finish))
@@ -641,8 +643,14 @@ theorem receiveState_open_joins_kept_fin (a : Agreed) (p : List Event) (r : Rx)
     have positions : (rs.queued ++ receivePositions a p r).filter
         (fun y => le32 rs.next y && le32 y (UInt32.ofNat finish)) = qs := rfl
     unfold receiveArrival
-    simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-      pending, noFin, Bool.false_and, marker, positions, establishedAfter, Bool.true_or, consumed, Option.any_some, done]
+    cases hf : r.seg.header.flags.fin
+    · simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
+        pending, hf, Bool.false_and, marker, positions, establishedAfter, Bool.true_or, consumed,
+        Option.any_some, done]
+    · simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
+        pending, hf, Bool.true_and, marker, finPast hf, ite_self, positions, establishedAfter,
+        Bool.true_or, consumed, Option.any_some, done, bne_self_eq_false, Bool.and_false,
+        Bool.false_and]
   have after : receiveState a (p ++ [.received r]) =
       some {
         next := UInt32.ofNat (finish + 1), queued := [],
@@ -782,7 +790,8 @@ theorem receiveState_open_joins_backed_fin (a : Agreed) (p : List Event) (r : Rx
         fin := some (UInt32.ofNat finish), finDone := true } ∧
     peerFinSeq a (p ++ [.received r]) = some (UInt32.ofNat finish) ∧
     rcvdData a (p ++ [.received r]) = rcvdData a p + (finish - nxt) := by
-  apply receiveState_open_joins_kept_fin a p r rs nxt finish taken noFin establishedAfter
+  apply receiveState_open_joins_kept_fin a p r rs nxt finish taken
+    (fun h => by rw [noFin] at h; cases h) establishedAfter
     before next pending marker ahead (by omega) _ empty
   obtain ⟨run, member, runEnd, reached⟩ := backed
   have positions := (receivePositions_open_nofin a p r nxt edge peer noSyn (Or.inl noFin) nativeNext window

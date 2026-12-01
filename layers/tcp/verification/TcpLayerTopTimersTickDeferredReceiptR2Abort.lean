@@ -331,6 +331,7 @@ theorem deferred_r2_abort_branch
       (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
       (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+    (hdtw := fun _ _ hne _ => absurd hstClosed hne)
     (recordsFit := fun cs1 =>
       ClockInv mem laws config.receive_bytes key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) →

@@ -890,7 +890,8 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         rw [hA_retrans.1]
       have hv_os : after.outstanding_since.val = row.outstanding_since.val := by rw [hA_os]
       have hv_now : after.now.val = clock.val := by rw [hA_now]
-      exact ⟨by rw [hv_iss]; exact o_cyc, by omega, by omega, by omega, by omega, by omega,
+      exact ⟨by rw [hv_iss]; exact o_cyc, by omega, by omega, by omega, by omega,
+        by rw [hA_fin, hfinR]; simp only [finRoom]; omega,
         by omega, by omega, o_ss, o_rsA, by omega, by omega, by omega, by omega, e_win,
         by omega, by rw [hA_cfg]; exact o_valid, hf.rtt_bounded, hrto.1, hrto.2, hidle.1.1,
         by omega, by omega, hidle.1.2, htx, hcwf,

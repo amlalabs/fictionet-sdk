@@ -205,7 +205,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
     (hmin : RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1)
-    (hreads : RowReads row inc) :
+    (hreads : RowReads row inc)
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   let nm := slotRecordId at_ row
   let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
@@ -476,49 +477,34 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0)
       (fun hss hsc => (rshift_on_off hrsync hss).2 hsc)
       hvu0.2.2.2.2.2.2.2.2.2.2
+  -- RFC 9293 section 3.10.7.4 (TIME-WAIT): the prepared row is live at the prepare's clock
+  -- (`prepare_row_tw_live`), and its deadline is `min (twAnchor + 2 MSL) FAR` (`time_wait_exact`).
+  have hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs := by
+    intro htwS
+    have hst : row.state = .TimeWait := by
+      have hs := (hrm0.state_sync hft).1
+      rw [htwS] at hs
+      cases h : row.state <;> simp [h] at hs
+      rfl
+    have hne_cl : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
+    have hact : ActiveRowInc mem laws s' cs l at_ row inc :=
+      ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hrm0⟩
+    exact (htw_live row hslot).lt_anchor hst (hNB.time_wait_exact at_ row inc hact hst)
   have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
     valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hts_clock
-      hack_allow hag' hmin.hntw hmin.hsend
+      hack_allow hag' hntw hmin.hsend
   have hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]) := by
     change ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log) ++ [.sent tx])
     rw [← TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; exact hvalid_sent
   have hwf0 := hRows.slot_wf at_ row hslot
-  have hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826 := by
-    by_cases hgt : row.send.max.val < end1.val
-    · exact (hmin.send_ceiling hgt).2
-    · have hsp := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
-      change row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 at hsp
-      change ¬ row.incarnation.send.max.val < end1.val at hgt
-      omega
-  -- With the FIN bit planned the whole queue lies below the segment's end
-  -- (`FinOk`), and the end is within `hend_span` of SND.UNA.
-  have hbuf_fin : s'.built.plan.flags.val.testBit 0 = true →
-      row.send_buffer.len.val < 2147483648 := by
-    intro hbit0
-    obtain ⟨-, -, -, hend_ge, -⟩ := hfinOk hbit0
-    have hev := hcur.end_val
-    split_ifs at hev <;> omega
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ft0⟩ := id hwf0
-  obtain ⟨_, f_iss_una, f_una_nxt, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, w_sack, _, _, _, _, _, _, _, _, w_ft0⟩ := id hwf0
+  obtain ⟨_, f_iss_una, f_una_nxt, f_nxt_max, _, f_max_span, f_wnd, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, f_fin_slot, _⟩ := w_ft0 hft
   have hfin_lt_max : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       at'.val < row.incarnation.send.max.val := fun at' h => (hreads.fin_past_iss hft at' h).2
-  -- The queued FIN sits at the end of the queue (`slot_wf`), below SND.MAX (`FinPastIss`),
-  -- and SND.MAX is within 2^30 + 2 of SND.UNA.
-  have hbuf_lt : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →
-      row.send_buffer.len.val < 2147483648 := by
-    intro at' hs hle
-    have hat := (f_fin_slot at' hs).1 hle
-    have hlt := hfin_lt_max at' hs
-    have hsp := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
-    change row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 at hsp
-    unfold textStart at hat
-    change at'.val = max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1) +
-      row.send_buffer.len.val at hat
-    omega
   have hsr_fin_buf : row.state = .SynReceived → row.send.una = row.send.iss →
       s'.built.plan.flags.val.testBit 0 = true → row.send_buffer.len = 0#usize :=
     fun hsr _ hb => hff.synRecv_fin_empty hsr hb
@@ -560,6 +546,151 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       rcases Nat.eq_zero_or_pos s'.built.plan.text.val with ht | ht
       · omega
       · have := hend_le ht; omega
+  -- RFC 9293 section 3.8.6.2.1: a segment ending past SND.MAX is the SYN at ISS (`syn_at_iss`),
+  -- new text within the send window or the persist probe at SND.UNA = SND.MAX (`PlanOk`), or
+  -- ends at SND.MAX with the FIN, which has not gone (`hfin_resent_at`, `FinPastIss`): one octet
+  -- past SND.MAX, the octet `slot_wf` keeps for it (`finRoom`).
+  have hceil : row.send.max.val < end1.val →
+      end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val + finRoom row'.send.fin ≤ 1073741826 := by
+    intro hgt
+    have hev := hcur.end_val
+    have hsq : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
+    have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
+      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span
+    have hwnd : row.incarnation.send.window.val ≤ 1073741824 := f_wnd
+    have hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := f_iss_una
+    have hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := f_una_nxt
+    have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := f_nxt_max
+    have hr1 := finRoom_le_one row.incarnation.send.fin
+    have hroom' : finRoom row'.incarnation.send.fin =
+        if (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+        then 0 else finRoom row.incarnation.send.fin := by
+      rw [hpost.fin_eq]; split <;> rfl
+    change row.incarnation.send.max.val < end1.val at hgt
+    have hfinbit : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+        s'.built.plan.flags.val.testBit 0 = true := by
+      intro hfin_b
+      have hne0 : (s'.built.plan.flags &&& arrive.FIN) ≠ 0#u8 := by
+        intro h0; exact (bne_iff_ne.mp hfin_b) ((syn_fin_fin_eq _).mpr h0)
+      have hv : (s'.built.plan.flags &&& arrive.FIN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
+      rw [UScalar.val_and] at hv
+      have hf1 : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      rw [hf1, Nat.and_two_pow] at hv
+      cases hb : s'.built.plan.flags.val.testBit 0 <;> simp [hb] at hv; rfl
+    have hsynbit : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
+        s'.built.plan.flags.val.testBit 1 = true := by
+      intro hsyn_b
+      have hne0 : (s'.built.plan.flags &&& arrive.SYN) ≠ 0#u8 := by
+        intro h0; exact (bne_iff_ne.mp hsyn_b) ((syn_fin_syn_eq _).mpr h0)
+      have hv : (s'.built.plan.flags &&& arrive.SYN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
+      rw [UScalar.val_and] at hv
+      have hf1 : arrive.SYN.val = 2 ^ 1 := by unfold arrive.SYN; decide
+      rw [hf1, Nat.and_two_pow] at hv
+      cases hb : s'.built.plan.flags.val.testBit 1 <;> simp [hb] at hv; rfl
+    -- The FIN ends at SND.MAX + 1 only when it has not gone.
+    have hfin_end : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+        s'.built.plan.seq.val + s'.built.plan.text.val = row.incarnation.send.max.val →
+        finRoom row.incarnation.send.fin = 1 := by
+      intro hfin_b heq
+      cases hf : row.incarnation.send.fin with
+      | None => rfl
+      | Queued => rfl
+      | Sent at0 =>
+        have h1 := hfin_resent_at at0 hf (hfinbit hfin_b)
+        have h2 := hfin_lt_max at0 hf
+        change at0.val < row.incarnation.send.max.val at h2
+        omega
+    refine ⟨hmin.send_ceiling hgt, ?_⟩
+    change end1.val - row.incarnation.send.una.val + finRoom row'.incarnation.send.fin ≤ 1073741826
+    rw [hroom']
+    by_cases hS : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true
+    · obtain ⟨hseq_iss, htext0, hnofin⟩ := hff.syn_at_iss (hsynbit hS)
+      have hsqv : s'.built.plan.seq.val = row.incarnation.send.iss.val := by rw [hseq_iss]
+      have htv : s'.built.plan.text.val = 0 := by rw [htext0]; rfl
+      have hF : ¬ (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true :=
+        fun h => by rw [hfinbit h] at hnofin; cases hnofin
+      rw [ite_eq_right hF]
+      simp only [hS, hF, ite_true, ite_false, Bool.false_eq_true] at hev
+      omega
+    have hS' : ¬ (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := hS
+    simp only [hS', ite_false, Bool.false_eq_true] at hev
+    -- Text sent before or nothing new: the segment ends by SND.MAX, with the FIN one past it.
+    have hold_end : s'.built.plan.seq.val + s'.built.plan.text.val ≤ row.incarnation.send.max.val →
+        end1.val - row.incarnation.send.una.val +
+          (if (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+            then 0 else finRoom row.incarnation.send.fin) ≤ 1073741826 := by
+      intro hle
+      by_cases hF : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+      · rw [ite_eq_left hF]; rw [ite_eq_left hF] at hev
+        have heq : s'.built.plan.seq.val + s'.built.plan.text.val = row.incarnation.send.max.val := by omega
+        have := hfin_end hF heq
+        omega
+      · rw [ite_eq_right hF]; rw [ite_eq_right hF] at hev
+        omega
+    rcases Nat.eq_zero_or_pos s'.built.plan.text.val with ht0 | htpos
+    · exact hold_end (by omega)
+    obtain ⟨source, hss, hsk, hpl⟩ := ready.plan_origin htpos
+    have hsackS : TcpLayerSackInv.SackBoardInv (runsLaw laws) source := by
+      have hss' : source.incarnation.send = row.incarnation.send := hss
+      unfold TcpLayerSackInv.SackBoardInv; rw [hsk, hss']; exact w_sack
+    have hpo := TcpLayerSegmentOut.plan_ok _ _ _ _ source s'.built.plan hpl
+      (TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) hsackS)
+    have hss' : source.incarnation.send = row.incarnation.send := hss
+    unfold TcpLayerSegmentOut.PlanOk TcpLayerSegmentOut.LimitedTransmitPlan at hpo
+    rw [hss'] at hpo
+    -- New text within the send window from SND.UNA.
+    have hnew : s'.built.plan.seq.val + s'.built.plan.text.val ≤
+        row.incarnation.send.una.val + 1073741824 →
+        end1.val - row.incarnation.send.una.val +
+          (if (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+            then 0 else finRoom row.incarnation.send.fin) ≤ 1073741826 := by
+      intro hle
+      by_cases hF : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+      · rw [ite_eq_left hF]; rw [ite_eq_left hF] at hev; omega
+      · rw [ite_eq_right hF]; rw [ite_eq_right hF] at hev; omega
+    rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
+        ⟨-, hle, -, -⟩ | ⟨-, h0, -⟩
+    · omega
+    · have hmin_le := Nat.min_le_left row.incarnation.send.window.val
+        source.incarnation.congestion.cwnd.val
+      have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]
+      exact hnew (by omega)
+    · have hmuv : row.incarnation.send.max.val = row.incarnation.send.una.val := by rw [hmu]
+      have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]
+      exact hnew (by omega)
+    · have hsqv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [hseqn]
+      exact hnew (by omega)
+    · omega
+    · exact hold_end (by omega)
+    · omega
+  have hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826 := by
+    by_cases hgt : row.send.max.val < end1.val
+    · exact span_of_room (hceil hgt).2
+    · change ¬ row.incarnation.send.max.val < end1.val at hgt
+      have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
+        finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span
+      omega
+  -- With the FIN bit planned the whole queue lies below the segment's end
+  -- (`FinOk`), and the end is within `hend_span` of SND.UNA.
+  have hbuf_fin : s'.built.plan.flags.val.testBit 0 = true →
+      row.send_buffer.len.val < 2147483648 := by
+    intro hbit0
+    obtain ⟨-, -, -, hend_ge, -⟩ := hfinOk hbit0
+    have hev := hcur.end_val
+    split_ifs at hev <;> omega
+  -- The queued FIN sits at the end of the queue (`slot_wf`), below SND.MAX (`FinPastIss`),
+  -- and SND.MAX is within 2^30 + 2 of SND.UNA.
+  have hbuf_lt : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →
+      row.send_buffer.len.val < 2147483648 := by
+    intro at' hs hle
+    have hat := (f_fin_slot at' hs).1 hle
+    have hlt := hfin_lt_max at' hs
+    have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
+      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span
+    unfold textStart at hat
+    change at'.val = max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1) +
+      row.send_buffer.len.val at hat
+    omega
   have hseq_ka := hplanF.2.2.2.1 (runsLaw laws) f_iss_una f_una_nxt ready.next_max
   have hseq_ge : row.incarnation.send.una.val ≤ s'.built.plan.seq.val ∨
       s'.built.plan.seq.val + 1 = row.incarnation.send.una.val := by
@@ -602,8 +733,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
               ∃ up, loc.sndUp = some up ∧
                 lt32 seg.header.seq up = true ∧ 65536 ≤ (up - seg.header.seq).toNat
           else loc.sndUp = none := by
-    have hsp := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
-    change row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 at hsp
+    have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
+      span_of_room (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
     refine emitStep_hurg_active (bufLaw laws) (runsLaw laws) htr0 hrm0 hft f_iss_una ready.una_max hsp
       (hRows.send_max_le_buf at_ row hslot hft) (fun at' hs => f_fin_slot at' hs)
       (hreads.fin_past_iss hft) hseq ready.plan_facts.seq_le_max hseq_ge ?_
@@ -956,7 +1087,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         post_slot_after_emit hRows hNB hDue hslot hslot'' hclk
           (hclkInv.row_ecn_hold_clock at_ row hslot) ready hfinOk hspan hnow hsent
           hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hack_iff.mpr hack
-          hmin.send_ceiling hcnq hmin.unacked_rx_le }
+          hceil hcnq hmin.unacked_rx_le }
 
 /-- **Build `RowEmitStepResidual` from `RowEmitMinimalResidual`** for one prepared row emit
 (producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`), given the row's
@@ -1011,7 +1142,8 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
-    (hreads : RowReads row inc) :
+    (hreads : RowReads row inc)
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot
@@ -1027,7 +1159,7 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     ready hfinOk hspan hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   exact rowEmitStepResidual_of_minimal hR hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan
     hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel hmin
-    hreads
+    hreads htw_live
 
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
 `path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and
