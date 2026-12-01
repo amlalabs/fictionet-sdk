@@ -2198,6 +2198,8 @@ theorem selected_crossing_recovery {B E : Type}
       rto_est_sync := estimate
       last_send_sync := lastSend
       deferred_origin := fun _ => deferred
+      rxt_high := sorry
+      lost_owed := sorry
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [una])
         (by rw [maximum]) (by rw [retrans]) (by rw [retrans]) retransmitKept
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_syn_only

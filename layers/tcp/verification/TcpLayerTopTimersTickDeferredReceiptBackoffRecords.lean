@@ -157,6 +157,7 @@ theorem deferred_backoff_rowRecords
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- `RowRecovery row1 inc'`
     refine
+      TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
       { newreno_sync := fun _ hsyn => by
           rw [hwf.send, hwf.congestion]
           rw [hwf.send] at hsyn
@@ -172,8 +173,6 @@ theorem deferred_backoff_rowRecords
               (TcpLayerTopRowRecovery.limitedSent_snoc_quiet inc.agreed) _ _ hq,
             TcpLayerTopRowRecovery.limitedSent_snoc_timer]
           exact Nat.zero_le _
-        retrans_origin_sync := fun _ hfl => by
-          rw [hwf.send] at hfl; exact (hnot_lt hfl).elim
         rto_sync := fun _ hsyn rp hrp => by
           rw [hwf.send, hwf.congestion]
           rw [hwf.send] at hsyn
@@ -241,8 +240,6 @@ theorem deferred_backoff_rowRecords
               rw [hwf.send, probeSince]
               exact (hrec0.deferred_origin hft).probe hft huna hdef armed o ho }
         una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
-        flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-          (Nat.le_of_eq (by rw [hwf.send, huna]))
         fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast hrec0.fast_gate (fun _ => hft)
           (by rw [hwf.state]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.congestion])
           (by rw [hwf.congestion]) (by rw [hwf.agreed])
@@ -257,9 +254,6 @@ theorem deferred_backoff_rowRecords
             · exact (hrd0.syn_recv_fresh h2).not_fast fast
             exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
               (hsynSent h1 h2) (congrArg UScalar.val huna) fast)
-        go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_send_timer (t := now.val) hrec0.go_back_pending (fun _ => hft) hwf.send hag
-          (by rw [hent]) hq
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hq, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := hrec0.resent_sync.timer_idle (t := now.val) (fun _ => hft) (congrArg (·.iss) hwf.send)
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (by rw [hwf.send_cold])

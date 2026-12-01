@@ -222,7 +222,8 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     change TcpLayerTopAckStageGate.limBit c' ≠ 0
     rw [e]; exact hb
   refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer
-      (fun o => o.of_tailKeep (fun _ => four2) (by rw [hst']) keep (by rw [hshape]) bitLim), st'.1,
+      (fun o => o.of_tailKeep (fun _ => four2) (by rw [hst']) keep (by rw [hshape]) bitLim)
+      (by rw [hshape]), st'.1,
     st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩⟩
   rcases timer with e | ⟨tw, -⟩
   · exact e
@@ -348,7 +349,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (fun o => o.of_tailKeep (fun _ => four2) (by rw [g.state]) g.keep (by rw [shape])
       (fun hb => by
         change TcpLayerTopAckStageGate.limBit c5 ≠ 0
-        rw [bit5.1]; exact hb))
+        rw [bit5.1]; exact hb)) (by rw [shape])
   have ns6 : c6.state ≠ .SynSent ∧ c5.state ≠ .SynSent := by
     have n5 : c5.state ≠ .SynSent := by
       rw [g.state]; rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
@@ -364,7 +365,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         rw [bit6]; exact hb)
   have r6 : RowRecovery c6 inc :=
     TcpLayerTopHandshakeSynRecvGoTail.rowRecovery_of_open_tail lwB lwE env hgo g.state
-      g.keep.send r5 four5 a13 k6 timer6 fg6
+      g.keep.send r5 four5 a13 k6 timer6 fg6 (by have f := a12; unfold TailFrame at f; rw [f])
   have four6 : HasFourTuple c6.state := by
     rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
     · exact four5
@@ -373,6 +374,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (fun o => o.of_tailKeep (fun _ => four6) (by rw [last.2.2.1]) last.1
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact id))
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
 
 #print axioms open_tail_facts
 

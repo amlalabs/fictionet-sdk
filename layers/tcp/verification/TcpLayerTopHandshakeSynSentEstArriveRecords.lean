@@ -201,6 +201,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) (by rw [agreed]) resend
         (by rw [sendCold]) (by rw [sendCold]) (by rw [sendCold]) (by rw [sendCold]) rfl
         (List.append_nil _).symm (fun _ hm => nomatch hm) limBit)
+      (by rw [send]) (by rw [sendCold]) resend
   · -- The row is in ESTABLISHED or CLOSE-WAIT: only the clauses those states leave to prove.
     refine TcpLayerTopRowReads.RowReads.of_states [.Established, .CloseWait] (by
       rcases st' with e | e <;> rw [e] <;> simp) ?_
@@ -570,25 +571,9 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
       ts_bytes_at_le := fx.ts_bytes_at_le.trans oldClock, prev_loss_zero := fx.prev_loss_zero,
       ece_clear := fx.ece_clear, hold_clear := fx.hold_clear, early_far := fx.early_far,
       recovery :=
-        { newreno_sync := fx.recovery.newreno_sync, limited_sync := fx.recovery.limited_sync,
-          retrans_origin_sync := fx.recovery.retrans_origin_sync, rto_sync := fx.recovery.rto_sync,
-          handoff_sync := fx.recovery.handoff_sync,
-          syn_resent_timeout := fx.recovery.syn_resent_timeout,
-          karn_unsampled := fx.recovery.karn_unsampled, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, deferred_origin := fun f =>
-            ⟨(fx.recovery.deferred_origin f).unheld_deferred,
-              (fx.recovery.deferred_origin f).flight_no_handoff,
-              (fx.recovery.deferred_origin f).non_live_no_handoff,
-              (fx.recovery.deferred_origin f).fin_acked_no_handoff,
-              (fx.recovery.deferred_origin f).syn_prefix_sync,
-              (fx.recovery.deferred_origin f).idle_probe_sync⟩,
-          una_since_far := fx.recovery.una_since_far
-          flight_cover := fx.recovery.flight_cover
-          fast_gate := fx.recovery.fast_gate
-          dup_idle := fx.recovery.dup_idle
-          go_back := fx.recovery.go_back
-          go_back_pending := fx.recovery.go_back_pending
-          resent_sync := fx.recovery.resent_sync }
+        TcpLayerTopRowRecovery.rowRecovery_frame fx.recovery [] (by rr_parts_by [])
+          TcpLayerTopRowRecovery.RFld.all
+          (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f) (by rr_fields)
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock

@@ -136,6 +136,13 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
       last_send_sync := old.last_send_sync
       deferred_origin := fun four => ?_
       una_since_far := old.una_since_far
+      rxt_high := fun hf hep z lo hi hz => by
+        change (lossEpisode a' (entries inc.log)).1.isSome = true at hep
+        change episodeRetransmitted a' (entries inc.log) (UInt32.ofNat z) = true at hz
+        rw [e_le] at hep
+        rw [← TcpLayerTopAgreedSameRttFns.episodeRetransmitted_same _ _ hS'] at hz
+        exact old.rxt_high hf hep z lo hi hz
+      lost_owed := old.lost_owed
       flight_cover := by have o := old.flight_cover; unfold FlightCover at o ⊢; simpa only [hl, hp, e_stream] using o
       resent_sync := by
         have o := old.resent_sync; unfold ResentSync ResentRange at o ⊢

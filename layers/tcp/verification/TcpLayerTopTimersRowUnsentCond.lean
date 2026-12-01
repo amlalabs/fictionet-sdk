@@ -1633,44 +1633,45 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     (h : RowRecords lwE after inc)
     (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val) :
     RowRecords lwE (unsentAfterSent after) inc :=
-  ⟨TcpLayerTopRowRecovery.rowRecovery_frame_row h.1 [.sendNext]
-    (fun p hp => by cases p <;> first | rfl | exact ⟨rfl, rfl⟩ | simp at hp)
-    (fun f hf => by
-      cases f <;> simp [TcpLayerTopRowRecovery.RFld.reads] at hf
-      · show TcpLayerTopRowRecovery.FastGate _ _
-        intro hf
-        obtain ⟨n, s, lm, fa⟩ := h.1.fast_gate hf
-        refine ⟨fun hn => ?_, s, lm, fun hfa => ?_⟩
-        · change (match after.incarnation.congestion.recovery with
-            | .Timeout => after.incarnation.send.max
-            | _ => after.incarnation.send.next) ≠ after.incarnation.send.max at hn
-          change after.incarnation.congestion.recover.val + 1 = after.incarnation.send.max.val
-          cases hr : after.incarnation.congestion.recovery <;> rw [hr] at hn
-          all_goals first | exact absurd rfl hn | exact n hn
-        · change after.incarnation.congestion.recovery = .Fast at hfa
-          obtain ⟨f1, f2, f3, f4, f5, f6⟩ := fa hfa
-          refine ⟨?_, f2, f3, f4, f5, f6⟩
-          change (match after.incarnation.congestion.recovery with
-            | .Timeout => after.incarnation.send.max
-            | _ => after.incarnation.send.next) = after.incarnation.send.max
-          rw [hfa]
-          exact f1
-      · show TcpLayerTopRowRecovery.GoBackCover _ _
-        cases hrec : after.incarnation.congestion.recovery with
-        | Timeout =>
-          exact TcpLayerTopRowRecovery.GoBackCover.of_full (by
-            simp only [unsentAfterSent, conn.Conn.send, hrec]; exact Nat.le_refl _)
-        | None | Fast =>
-          exact h.1.go_back.of_same id (by simp only [unsentAfterSent, conn.Conn.send, hrec]) rfl []
-            (by simp) (by simp)
-      · show TcpLayerTopRowRecovery.GoBackPending _ _
-        cases hrec : after.incarnation.congestion.recovery with
-        | Timeout =>
-          exact TcpLayerTopRowRecovery.GoBackPending.of_full (by
-            simp only [unsentAfterSent, conn.Conn.send, hrec]; exact Nat.le_refl _)
-        | None | Fast =>
-          exact h.1.go_back_pending.of_same id (by simp only [unsentAfterSent, conn.Conn.send, hrec])
-            rfl [] (by simp) (by simp) rfl),
+  ⟨TcpLayerTopRowRecovery.rowRecovery_frame h.1 [.sendNext]
+    (by rr_parts_by [unsentAfterSent, conn.Conn.send, conn.Conn.state, conn.Conn.congestion])
+    TcpLayerTopRowRecovery.RFld.all (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f)
+    (by
+    rr_fields
+    case fast_gate =>
+      intro hf
+      obtain ⟨n, s, lm, fa⟩ := h.1.fast_gate hf
+      refine ⟨fun hn => ?_, s, lm, fun hfa => ?_⟩
+      · change (match after.incarnation.congestion.recovery with
+          | .Timeout => after.incarnation.send.max
+          | _ => after.incarnation.send.next) ≠ after.incarnation.send.max at hn
+        change after.incarnation.congestion.recover.val + 1 = after.incarnation.send.max.val
+        cases hr : after.incarnation.congestion.recovery <;> rw [hr] at hn
+        all_goals first | exact absurd rfl hn | exact n hn
+      · change after.incarnation.congestion.recovery = .Fast at hfa
+        obtain ⟨f1, f2, f3, f4, f5, f6⟩ := fa hfa
+        refine ⟨?_, f2, f3, f4, f5, f6⟩
+        change (match after.incarnation.congestion.recovery with
+          | .Timeout => after.incarnation.send.max
+          | _ => after.incarnation.send.next) = after.incarnation.send.max
+        rw [hfa]
+        exact f1
+    case go_back =>
+      cases hrec : after.incarnation.congestion.recovery with
+      | Timeout =>
+        exact TcpLayerTopRowRecovery.GoBackCover.of_full (by
+          simp only [unsentAfterSent, conn.Conn.send, hrec]; exact Nat.le_refl _)
+      | None | Fast =>
+        exact h.1.go_back.of_same id (by simp only [unsentAfterSent, conn.Conn.send, hrec]) rfl []
+          (by simp) (by simp)
+    case go_back_pending =>
+      cases hrec : after.incarnation.congestion.recovery with
+      | Timeout =>
+        exact TcpLayerTopRowRecovery.GoBackPending.of_full (by
+          simp only [unsentAfterSent, conn.Conn.send, hrec]; exact Nat.le_refl _)
+      | None | Fast =>
+        exact h.1.go_back_pending.of_same id (by simp only [unsentAfterSent, conn.Conn.send, hrec])
+          rfl [] (by simp) (by simp) rfl),
    -- `unsentAfterSent` moves only SND.NXT (and the persist timer) of the row.
    TcpLayerTopRowReads.RowReads.frame h.2.1 [.sendNext] (by parts_same) [.persist] (by xparts_same)
      TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
