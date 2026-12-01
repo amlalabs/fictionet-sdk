@@ -366,6 +366,9 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                 exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
                   hsynSent (congrArg UScalar.val huna_max) fast)
               (fun h h0 => h (hlimRow.symm.trans h0))
+            go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [g_send, huna_max]))
+            go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_send_timer (es := []) (t := now.val) hrec0.go_back_pending
+              (fun hf => g_st ▸ hf) g_send hinc'_ag (by rw [hinc'_ent]; simp) (by simp)
             dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
             resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
               (congrArg (·.iss) g_send) (congrArg (·.una) g_send) (congrArg (·.max) g_send) (by rw [g_sc]) (by rw [g_cong])

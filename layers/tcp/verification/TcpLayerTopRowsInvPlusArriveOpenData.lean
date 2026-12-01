@@ -725,6 +725,12 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           exact he) (fun hb => by
           change (cm.val &&& conn.COLD_LIMITED.val) ≠ 0
           rw [hlim]; exact hb)
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _ hlog (by simp)
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_same old.go_back_pending id rfl hag _
+        hlog (by simp) (by
+          change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
+          rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received,
+            TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
       dup_idle := fun hf hu => by
         rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
         simp only [Bool.false_eq_true, ↓reduceIte]

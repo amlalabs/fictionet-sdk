@@ -653,6 +653,8 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
             (by rw [hrow1] at c; exact c)
             (hmaskLim.symm.trans (by rw [hrow1] at h0; exact h0)))
           (by rw [hcong1]; exact hnotFast)
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hdup_eq]; exact savedRec.dup_zero)
       resent_sync :=
         have hend1 : row1.send_cold.timer_resent_end = sv.send_cold.timer_resent_end := by
