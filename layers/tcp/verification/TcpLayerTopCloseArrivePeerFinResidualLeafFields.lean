@@ -87,7 +87,7 @@ and `bare_in_order_fw` with only the narrow unproved leaf fields (`hpr_off` come
 `peerFinGoInputsResidual_of_leaf` (`peerFin_reaction_step_pinned`, `peerFin_est_bare_nonAdv_reaction`,
 `peerFin_finWait2_reaction`), and the bare and duplicate FINs' `AdvReactionOk` by
 `TcpLayerTopAdvReactionPinned.adv_reaction_ok_pinned_any`:
-- `other_fin`: remaining peer-`<FIN>` `.Go` sub-cases: not a FIN taken in order (`c'.recv.fin = true`, text or none, any URG), not a `CloseWait` duplicate. -/
+- `other_fin`: remaining peer-`<FIN>` `.Go` sub-cases, on a row keeping a FIN (`KeptFin c`): not a FIN taken in order on a row keeping none (`c'.recv.fin = true`, text or none, any URG), not a `CloseWait` duplicate. -/
 structure PeerFinGoLeafResidual : Prop where
   /-- Remaining peer-`<FIN>` `.Go` sub-cases (not a FIN taken in order, not a `CloseWait`
   duplicate, not a FIN the run leaves untaken: `PeerFinUntakenCase`). The urgent
@@ -165,6 +165,7 @@ structure PeerFinGoLeafResidual : Prop where
               (sampOf c sg.stamps ack tv))]) ||
             ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true) →
       ¬ TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenCase c c' sg arv →
+      TcpLayerArrive.KeptFin c →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
       s'.key = s.key → s'.turn = s.turn →
