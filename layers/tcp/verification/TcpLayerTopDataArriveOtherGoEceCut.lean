@@ -358,10 +358,11 @@ theorem est_adv_cut_reaction_ok
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         (decide (eceCut c sg)) := by
-  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hk.textIss
+  have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi =>
+    TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hi.2.1) hcut
   intro q optUrg
   have hiu : c.send.iss.val < c.send.una.val :=
-    TcpLayerTopDataArriveQuietResidual.advKept_iss_lt_una hRows hslot env hk
+    TcpLayerTopDataArriveQuietResidual.advKept_iss_lt_una hRows hslot env hk hni
   exact adv_cut_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst
     hsyn hack hnet hdst hsrc hrr hgo htailCong htailSend hiu hlift hadv htv hnf hno_ent hcut
     (lastAck_takesText_receive hmatch0 hk.takesText hrfin)
@@ -578,14 +579,16 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         at_ c c' init inc x m rest inc' optUrg ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
-  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hest.textIss
+  have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi =>
+    TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hi.2.1) hcut
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hest.textIss_of hni
   have hft : HasFourTuple c.state := hest.takesText.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, hun_nx, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
     -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hiu : c.send.iss.val < c.send.una.val :=
-    TcpLayerTopDataArriveQuietResidual.advKept_iss_lt_una hRows hslot env hest
+    TcpLayerTopDataArriveQuietResidual.advKept_iss_lt_una hRows hslot env hest hni
   obtain ⟨hseg, hbytes, hdata, -⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   obtain ⟨ack', hlift', hlo, hhi⟩ := open_go_ack_lift env hgo
@@ -619,9 +622,10 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       (fun q => connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩)
       ⟨hdst, hsrc, hloc⟩ hdispatch hrb.old_deadlines optRtt (some cv) true hreact []
       (hnfr [] c.now.val).1 (fun _ _ => (hnfr _ 0).2.2) hhold hkarn (w_rtt_native_of hadv htv)
-      (hnfr [] 0).2.1 hrb.w_rtt_contained hclk hnow'
+      (hnfr [] 0).2.1 hrb.w_rtt_contained hclk hnow' hrec.2.1.shift_off
   refine ⟨c5, c6, ?_⟩
-  obtain ⟨_, hfinish⟩ := hstep_adv
+  obtain ⟨_, hfinish0⟩ := hstep_adv
+  have hfinish := fun hf => hfinish0 hf (fun hia' => absurd hia' hni)
   let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
         (keptPeerFin c6).toList
   let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
@@ -800,9 +804,11 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     (nm' := slotRecordId at_ c') (x := x) (m := m)
     (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv, Entry.wire (.cwndReduced x.t)])
     (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hun_nx rfl rfl rfl
+    hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hun_nx
+      (hrec.2.1.synack_head hft (by intro h0; rcases hest.1 with h1 | h1 <;> rw [h1] at h0 <;> cases h0))
+      (by have := env.iss_le_una; omega) rfl rfl rfl
     hreact_es
-  have halive := est_proc_alive_sync (hkiss := hkiss)
+  have halive := est_proc_alive_sync
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) true [])
     (x := x) (m := m) (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv, Entry.wire (.cwndReduced x.t)])
@@ -883,8 +889,10 @@ theorem otherGoEstAdvCutStep_holds : OtherGoEstAdvCutStep := by
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨hk, _, hverdCase, hadv, hno_ent, hcut⟩ := hcase
-  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hk.textIss
+  obtain ⟨hk, hfk, hverdCase, hadv, hno_ent, hcut⟩ := hcase
+  have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi =>
+    TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hi.2.1) hcut
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hk.textIss_of hni
   have ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state := hk.takesText
   have hft : HasFourTuple c.state := ht.hasFourTuple
   have hrfin : c.recv.fin = false := TcpLayerTopDataGeneralGoTakesText.takesText_recv_fin hRows hslot
@@ -1442,17 +1450,16 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     TcpLayerTopDataGeneralGoSameAck.same_ack_ack_allowance_sync (x := x) hmatch0 hft
       (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
       (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]) rfl rfl hunack
-  have hest1 : established (procInc inc [Entry.received x m]).agreed
-      (procInc inc [Entry.received x m]).proto = true := by
-    show established inc.agreed _ = true
-    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
-      show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil]
-    exact t_est
   obtain ⟨hstep, hlatch⟩ := est_quiet_cut_step_and_latch (m := m)
     hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr_none hest hkf1 oldSynAcked hrfin hgeometry hverd
     hrst hsyn hack hfin hnoadv hgo hrun hbytes hquietc hrecKept hcut
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := t_est
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (hkiss := hkiss) (s' := s') (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1)
+    (hsettle := fun _ cleared act => by
+      have hka := TcpLayerTopDataGeneralGoReact.same_ack_karn_active_quiet (bufLaw laws)
+        (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv (fun h _ => hquietc h)
+      rw [hka, act] at cleared
+      cases cleared) (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hkf1 hrfin hgeometry
     history hverd hnoadv hgo
@@ -1469,7 +1476,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
         rw [← hesdef]
         exact urgent_quiet_entries x.t u rs (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)))
       have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
-        (procInc inc [Entry.received x m]) rest es hesQ hest1
+        (procInc inc [Entry.received x m]) rest es hesQ
       have hsplit : procInc inc (Entry.received x m :: es) =
           TcpLayerTopFrame.Inc.appendOwn (procInc inc [Entry.received x m]) (es.map Ev.entry) :=
         procInc_cons_split inc _ _
@@ -1505,7 +1512,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
         rw [← hesdef]
         exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := u) (bufLaw laws)
           (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg
-          hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv hquietc ⟨sameUna, sameMax⟩
+          hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv (fun h _ => hquietc h) ⟨sameUna, sameMax⟩
           (by rw [t_agr])
           (fun e he => quietReact_reaction (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
       have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
@@ -1531,7 +1538,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
-        est_proc_alive_sync (hkiss := hkiss) (x := x) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0
+        est_proc_alive_sync (x := x) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0
           hrec.2.1 env hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
           rfl rfl rfl (fun e he => quietEntry_react (hesQ e he))
       have hretrans_full : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws)

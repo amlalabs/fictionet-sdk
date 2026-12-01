@@ -214,7 +214,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         ⟨(fun hdef => by change row'.retrans.first_handoff = .Deferred at hdef; rw [hr'_fh] at hdef; cases hdef),
          (fun _ => by rw [hent]; rfl)⟩
       syn_resent_timeout := fun _ hgt => by rw [hproto] at hgt; simp [ourSyns, txs] at hgt
-      karn_before := TcpLayerTopRowRecovery.karnBefore_of_inactive hr'_karn
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_of_no_sends (by
+        rw [hent]; intro e he z m h; rw [List.mem_singleton] at he; subst he; cases h)
       rto_est_sync := fun _ => by
         rw [hent]
         have hrto_init : (rtoAfter tcpEndpointConfig.rto inc.agreed ([Entry.user (Message := Msg) t (.openActive la b rem)])).estimate = none := rfl
@@ -223,7 +224,6 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         simp [RttProofs.tcp, emptyEst, RttSpec.Precision.ContainsEstimate]
       last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_none (by
         unfold TcpLayerTopRowRecovery.lastTextSendAt; rw [hent]; rfl)
-      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hr'_karn
       deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_clear hr'_fh
         (Or.inl hret')
         (fun pre hpre => by
@@ -234,6 +234,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed hret'
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by
         change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hent]; rfl)
       resent_sync := TcpLayerTopRowRecovery.ResentSync.of_fresh (Nat.le_of_eq (by
           change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
         (by change row'.send_cold.timer_resent_end.val = 0; rw [hr'_tre]; rfl)
@@ -257,6 +258,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       exact TcpLayerTopRowReads.cwndLeLargest_of_le hr'_cwL hr'_ssL
     case mss_pos =>
       exact fun _ => hr'_mpos
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by
+        change row'.congestion.recovery ≠ .Timeout; rw [hr'_recovery]; exact fun e => nomatch e)
     case syn_sent_timeout =>
       -- the opened row starts outside recovery
       exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_not_timeout (by

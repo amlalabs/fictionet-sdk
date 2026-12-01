@@ -238,7 +238,7 @@ theorem go_tail_keep {B E : Type}
         (min c6.timers.ack.val (min c6.timers.time_wait.val
           (min c6.timers.persist.val c6.timers.idle.val))) ∨ c6.timers = c5.timers) := by
     rcases hgeometry with hnoKept | ⟨kept, position, textPosition, lifted, textLifted,
-      inOrder, hasText, cap⟩ | third
+      inOrder, hasText, cap⟩ | third | fourth
     · obtain ⟨actual, run, post⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
         (h5st.takesText hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
         (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
@@ -289,6 +289,26 @@ theorem go_tail_keep {B E : Type}
         rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
         rfl, rfl, Or.inr rfl⟩
+    · -- A retained FIN and text off RCV.NXT: the frame of `arrive_text_open_bytes_marker`.
+      obtain ⟨-, -, off⟩ := fourth
+      obtain ⟨actual, run, post, -, -⟩ := TcpLayerTopDataProcText.arrive_text_open_bytes_marker lwB lwE
+        c5 sg bytes (h5st.takesText hest) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
+        (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
+        (by rw [stageRing, h5recv]; exact hroom)
+        (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge)
+        (by rw [stageRuns, h5recv]; exact hnot) hbytes (Or.inr (by rw [h5recv]; exact off))
+      rw [hc6] at run
+      obtain rfl := TcpLayerArrive.ok_inj run
+      dsimp only [ArriveTextOpenPost] at post
+      obtain ⟨shape, -, -, -, -, -, -, take⟩ := post
+      dsimp only [TakeTextBytesPost] at take
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ := take
+      rw [shape]
+      refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_,
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+      dsimp only [sender, ackView]
+      rw [per, tw]
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq h6st).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh

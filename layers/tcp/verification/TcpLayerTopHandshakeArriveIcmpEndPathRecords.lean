@@ -237,7 +237,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           rw [ha_shape] at hst ⊢
           rw [hos_eq] at hsyns
           exact hrec0.syn_resent_timeout hst hsyns
-        karn_before := TcpLayerTopRowRecovery.karnBefore_snoc hrec0.karn_before
+        karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
         rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same hrec0.rto_est_sync
@@ -260,9 +260,6 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_same hrec0.last_send_sync
           (by rw [ha_shape]; exact id) (by rw [ha_shape])
           (by unfold TcpLayerTopRowRecovery.lastTextSendAt; change ((txs inc'.proto).filter _).getLast?.map _ = _; rw [htxs_eq]; rfl)
-        karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
-          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
         deferred_origin := fun f => by
           have hd2 : deferredRtoOrigin inc.agreed (entries inc.log ++ [e]) =
               deferredRtoOrigin inc.agreed (entries inc.log) := by
@@ -293,6 +290,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨[e], hent'⟩
+        dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same hrec0.dup_idle
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (Or.inl (by
+            rw [hag', hent']; unfold dupAcks
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]))
         resent_sync := hrec0.resent_sync.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
           (fun y => by
@@ -323,6 +324,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     reads_rest
     case ecn_off_quiet =>
       exact TcpLayerTopRowReads.ecnOffQuiet_of_same hrd0.ecn_off_quiet (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_kept hrd0.timer_resend_cursor
+        (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
     case ecn_may_mark =>
       exact TcpLayerTopRowReads.ecnMayMark_of_mono hrd0.ecn_may_mark (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]; exact id) (fun hm => by
         rw [hproto']

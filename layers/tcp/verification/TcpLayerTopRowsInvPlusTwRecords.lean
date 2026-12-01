@@ -407,15 +407,13 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         rw [hfh']
         exact ⟨(fun h => by cases h), fun _ => hdef'⟩
       syn_resent_timeout := fun hss => absurd hss (by rw [stay.state]; exact conn.State.noConfusion)
-      karn_before := karnBefore_snoc old.karn_before (fun _ => h4t) (by rw [stay.agreed]) stay.karn
+      karn_unsampled := karnUnsampled_snoc old.karn_unsampled (fun _ => h4t) (by rw [stay.agreed]) stay.karn
         stay.send_una stay.send_max hag hent (fun _ _ h => by cases h)
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) stay.rtt
         (by rw [hag, hent, rtoAfter_estimate_snoc _ _ _ _ (fun _ _ h => by cases h)
               (fun _ h => by cases h)])
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by rw [hent, lastTextSendAt_snoc_received] at ht0; exact ht0))
-      karn_after := karnAfter_snoc old.karn_after (fun _ => h4t) (by rw [stay.agreed]) stay.karn
-        stay.send_una stay.send_max hag hent (fun _ _ h => by cases h)
       deferred_origin := fun _ =>
         have hfh0 : row.retrans.first_handoff = .None := oldHandoff htw
         DeferredOriginRowInv.of_timeWait
@@ -435,6 +433,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         · rw [stay.retrans, oldHandoff htw] at hd; cases hd
       flight_cover := flightCover_of_idle
         (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        rw [hag, hent, dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu'_p]
+        exact old.dup_idle h4t huna_max)
       resent_sync := old.resent_sync.received_idle (fun _ => h4t) stay.send_iss stay.send_una
         stay.send_max (by rw [stay.send_cold]) (by rw [stay.congestion])
         (Nat.le_of_eq (by rw [huna_max])) hag (by rw [hent]) (fun _ h => by cases h) hno_ack }
@@ -453,7 +454,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), c'.challenge.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
             (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val))
-    (huna_max : row.send.una = row.send.max) :
+    (huna_max : row.send.una = row.send.max)
+    (notTimeout : row.congestion.recovery ≠ .Timeout) :
     RowReads c' (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))
   have hag : inc'.agreed = inc.agreed := rfl
@@ -482,6 +484,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
   case fast_recover_lt_ru =>
     exact fastRecoverLtRu_of_same old.fast_recover_lt_ru hst_eq stay.agreed stay.congestion
       stay.ecn_red
+  case timer_resend_cursor =>
+    exact timeoutResendCursor_of_not_timeout (by rw [stay.congestion]; exact notTimeout)
   case fast_una_le =>
     exact fastUnaLe_of_kept old.fast_una_le hst_eq (by rw [stay.congestion])
       (by rw [stay.congestion]) (by rw [stay.send_una])
@@ -550,7 +554,9 @@ theorem rowRecords_tw_stay
   have historyEmpty : sackedBlocksSinceRto inc.agreed (entries inc.log) = [] :=
     old.2.2.2.hist_nil_of_una_eq_max hfour (by rw [huna_max])
   refine ⟨rowRecovery_tw_stay old.1 old.2.1.tw_no_handoff htw stay hest huna_max hu hnxt hu' hlast_send,
-    rowReads_tw_stay old.2.1 htw stay hnow_le hmay hchal huna_max,
+    rowReads_tw_stay old.2.1 htw stay hnow_le hmay hchal huna_max
+      (old.1.resent_sync.not_timeout (four_of_timeWait htw)
+        (Nat.le_of_eq (congrArg UScalar.val huna_max.symm))),
     RowPathCong.of_idle (fun _ => stay.state),
     old.2.2.2.of_hist_nil (fun _ => hfour) (by rw [stay.sacked]) (fun _ => historyEmpty) ?_⟩
   intro _
@@ -679,10 +685,13 @@ theorem rowRecords_tw_preserved
   exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
     (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
+    (synRecvIsn := fun h => absurd h notSynRecv)
     (unheld := fun _ => synRecvUnheld_of_state notSynRecv)
     (synTimers := fun _ => synTimersQuiet_of_state ⟨by rw [keeps.state]; exact conn.State.noConfusion,
       notSynRecv⟩)
-    (synRecvIsn := fun h => absurd h notSynRecv)
+    (cursor := fun _ => timeoutResendCursor_of_not_timeout (by
+      rw [keeps.congestion]
+      exact old.1.resent_sync.not_timeout h4t (Nat.le_of_eq (congrArg UScalar.val huna_max.symm))))
     old hst keeps.send keeps.congestion
     keeps.retrans (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
     hprobes keeps.ecn_ece (by rw [keeps.now]; exact hle) keeps.challenge
@@ -695,10 +704,6 @@ theorem rowRecords_tw_preserved
         show r1.send = row.send from keeps.send]
       exact before h4t)
     (fun est => rtoEst_of_same est (fun _ => h4t) keeps.rtt rfl)
-    (fun after _ => by
-      rw [show r1.agreed = row.agreed from keeps.agreed, show r1.karn = row.karn from keeps.karn,
-        show r1.send = row.send from keeps.send]
-      exact after h4t)
     keeps.last_send (by rw [keeps.sacked]) rfl (List.append_nil _).symm
     (fun _ he => by simp at he) (fun _ he => by simp at he) id
     (by rw [keeps.recv]) (by rw [keeps.recv]) (by rw [keeps.recv]) (by rw [keeps.reopen])
@@ -957,7 +962,13 @@ theorem savedEst_tw_reopen
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
             show live.incarnation.ecn.reduced_until = row.incarnation.ecn.reduced_until
               from pres.ecn_red]
-          exact saved.fast_recover_lt_ru }
+          exact saved.fast_recover_lt_ru
+        dup_zero := saved.dup_zero,
+        karn_unsampled := by
+          rw [show live.incarnation.agreed = row.incarnation.agreed from pres.agreed,
+            show live.incarnation.karn = row.incarnation.karn from pres.karn,
+            show live.incarnation.send = row.incarnation.send from pres.send]
+          exact saved.karn_unsampled }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1098,10 +1109,16 @@ theorem rowRecovery_tw_reopen
     hhandoff
     hdef
     (by rw [hproto]; exact Nat.zero_le 1)
-    (karnBefore_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
+    (karnUnsampled_of_no_sends (by
+      rw [hent]
+      intro e he z m' h'
+      rcases List.mem_append.mp he with h | h
+      · exact (hquiet0 e h).not_sent z m' h'
+      · simp only [List.mem_singleton] at h
+        subst h
+        cases h'))
     hrtoEst
     hlastSend
-    (karnAfter_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
     (DeferredOriginRowInv.of_clear hhandoff
       (Or.inl (by simp [facts.timers, conn.Timers.NONE]))
       (by
@@ -1124,6 +1141,17 @@ theorem rowRecovery_tw_reopen
       (by simp [facts.send_cold, conn.SendCold.EMPTY])
       (by rw [hent]; exact timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
+    (TcpLayerTopRowRecovery.dupIdle_of_zero (by
+      have hdup0 : dupAcks cNew.agreed tr0 = 0 := by
+        have h := TcpLayerTopRowRecovery.append_reaction_of_snoc (dupAcks cNew.agreed)
+          (TcpLayerTopRowRecovery.dupAcks_snoc_reaction cNew.agreed) [] tr0
+          (fun e he => Or.inl (hquiet0 e he))
+        rw [List.nil_append] at h
+        rw [h]; rfl
+      rw [hent, TcpProtoSpec.dupAcks_snoc_received cNew.agreed tr0 y_syn m,
+        acksNew_false_of_una_eq cNew.agreed _ y_syn huna_rx,
+        isDuplicateAck_false_of_idle cNew.agreed _ y_syn (by rw [hpre_proj]; rfl), hdup0]
+      rfl))
 
 /-- The setting calls a reopen carries record no reduction. -/
 private theorem noRed_entries_settingsCarried :
@@ -1172,6 +1200,8 @@ theorem rowReads_tw_reopen
     exact finPastIss_of_not_sent (fun at' h => by rw [facts.send_fin] at h; cases h)
   case fast_recover_lt_ru =>
     exact fastRecoverLtRu_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
+  case timer_resend_cursor =>
+    exact timeoutResendCursor_of_not_timeout (by rw [facts.cong_recovery]; intro h; cases h)
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
   case iss_guard =>

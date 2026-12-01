@@ -1634,12 +1634,11 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     RowRecords lwE (unsentAfterSent after) inc :=
   ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
     h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-    h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
-    fun f => ⟨(h.1.deferred_origin f).unheld_deferred, (h.1.deferred_origin f).flight_no_handoff,
+    h.1.karn_unsampled, h.1.rto_est_sync, h.1.last_send_sync, fun f => ⟨(h.1.deferred_origin f).unheld_deferred, (h.1.deferred_origin f).flight_no_handoff,
       (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).fin_acked_no_handoff,
       (h.1.deferred_origin f).syn_prefix_sync,
       (h.1.deferred_origin f).idle_probe_sync⟩,
-    h.1.una_since_far, h.1.flight_cover, h.1.resent_sync⟩,
+    h.1.una_since_far, h.1.flight_cover, h.1.resent_sync, h.1.dup_idle⟩,
    -- `unsentAfterSent` moves only SND.NXT (and the persist timer) of the row.
    TcpLayerTopRowReads.RowReads.frame h.2.1 [.sendNext] (by parts_same) [.persist] (by xparts_same)
      TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
@@ -1685,6 +1684,14 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
                change after.incarnation.congestion.recovery = .Timeout at hto
                rw [hrec] at hto
                exact hto }
+       case timer_resend_cursor =>
+         intro four t
+         have o := h.2.1.timer_resend_cursor four t
+         refine ⟨o.1, fun hlt => ?_⟩
+         dsimp only [unsentAfterSent, conn.Conn.send] at hlt
+         have t' : after.incarnation.congestion.recovery = .Timeout := t
+         rw [t'] at hlt
+         exact absurd hlt (Nat.lt_irrefl _)
        case fw1_syn_cong =>
          intro state una
          obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una

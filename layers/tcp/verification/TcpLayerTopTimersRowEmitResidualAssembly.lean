@@ -1036,25 +1036,13 @@ theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow : Type}
     (hpost : SentPost (bufLaw laws) row row' b now end1)
     (hmax : row.send.max.val ≤ row'.send.max.val)
     (hrec_new : RowRecovery row inc →
-      TcpLayerTopRowRecovery.KarnAfter row' (Inc.appendOwn inc [.entry (.sent tx more)]) →
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hstate : row'.state = row.state) (seq : Nat)
-    (hkarn : (seq < row.send.max.val ∧ row'.karn.active = false) ∨
-      (row.send.max.val ≤ seq ∧ (row'.karn = row.karn ∨ row.karn.active = false)))
-    (hmarkEnd : row.karn.active = true → row.karn.seq.val ≤ row.send.max.val)
-    (hnewMark : row.karn.active = false → row'.karn.active = true →
-      row.send.max.val ≤ row'.karn.seq.val - 1 ∧ row'.karn.seq.val - 1 < row'.send.max.val)
-    (hfresh : ∀ k z mz, k < (entries inc.log).length → (entries inc.log)[k]? = some (.sent z mz) →
-      ∀ y : Nat, row.send.max.val ≤ y → y < row'.send.max.val →
-        occupies z.seg (UInt32.ofNat y) = false)
-    (hnewOnly : row.send.max.val ≤ seq → ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
-      occupies tx.seg (UInt32.ofNat y) = true → seq ≤ y)
     (hrd_new : RowReads row inc →
       RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
     RecordsInv laws s'' cs' :=
   recordsInv_after_emit H hold hcore hmax hpost.path_mss_eq
     (congrArg congestion.Congestion.mss hpost.congestion_eq)
-    hrec_new hstate seq hkarn hmarkEnd hnewMark hfresh hnewOnly hrd_new
+    hrec_new hrd_new
     (reopenKept_after_emit hcore hpost)
 
 end ValidSentAndMinimalResidual

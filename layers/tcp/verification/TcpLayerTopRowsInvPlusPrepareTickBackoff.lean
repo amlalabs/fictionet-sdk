@@ -35,7 +35,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
   AwaitedFresh SynRecvMaxLe)
@@ -579,10 +579,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             have hzwp_f : (!(decide (r.send.una = r.send.iss)) && (r.send.window == 0#u64)) = false := by
               simp [huna_iss]
             simpa only [hzwp_f, Bool.false_eq_true, ↓reduceIte] using congestion.2.2.2.1
-          karn_before := by
-            unfold KarnBefore
-            intro _ _ ha
-            rw [karn] at ha; cases ha
+          karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_of_timeout hafter_ent_assoc htail_quiet
           rto_est_sync := fun _ => containsAfter (hrec0.rto_est_sync four)
           last_send_sync := fun _ t0 ht0 => by
             unfold TcpLayerTopRowRecovery.lastTextSendAt at ht0
@@ -590,7 +587,6 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw] at ht0
             rw [hrow_ls]
             exact hrec0.last_send_sync four t0 ht0
-          karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive (by rw [karn])
           deferred_origin := fun _ =>
             have hfh : row.retrans.first_handoff = .None :=
               hrow_fh.trans ((hrec0.deferred_origin four).flight_no_handoff branch.2.2.2.2.1)
@@ -613,6 +609,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
             (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
             (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩
+          dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hafter_ag, hafter_ent_assoc, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ htail_quiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
           resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
             hrec0.resent_sync (fun _ => four) four issUna branch.2.2.2.2.1 hout_eo hisIss.symm hisUna hisMax
             loss.1 congestion.2.2.2.1 hafter_ag hafter_ent htail_quiet }
@@ -623,7 +620,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val heq.symm)
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
-        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist])
+        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd])
         (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
@@ -643,6 +640,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         TcpLayerTopRowReads.allStates
         (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest
+      case timer_resend_cursor =>
+        exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run t
       case iss_guard =>
         -- the RTO clears the hold and puts the marker at SND.MAX
         exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1 (Nat.le_of_eq (by rw [ecn.2.2.2, hisMax]))

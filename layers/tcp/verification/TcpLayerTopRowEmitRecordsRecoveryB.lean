@@ -9,7 +9,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto)
 open TcpLayerTopRowsInvPlus (RowsInvPlus)
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe
   DeferredOriginRowInv UnaSinceFar FlightCover ResentSync)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
@@ -712,7 +712,7 @@ private theorem eo_none_of_rm {bR : core.convert.AsRef Bf (Slice U8)} {bM : core
     simp [earliestOutstanding, TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _ hnil]
 
 /-- A row emit that leaves nothing outstanding sent no text, SYN or FIN, at SND.UNA = SND.MAX. -/
-private theorem emit_quiet (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_quiet (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : row'.send.una = row'.send.max) :
     row.send.una = row.send.max ∧ s'.built.plan.text = 0#u64 ∧
       (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧ end1 = s'.built.plan.seq ∧

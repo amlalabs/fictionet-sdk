@@ -593,11 +593,14 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         rw [hhf1, savedRec.no_handoff, hdef_eq]
         exact And.intro (fun h => nomatch h) (fun _ => savedRec.deferred_none)
       syn_resent_timeout := fun hss => by rw [htw1] at hss; cases hss
-      karn_before := TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn1
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_of_at fun _ => by
+        rw [hag, hent, hsend1, show row1.agreed = sv.agreed by rw [hrow1]; rfl,
+          show row1.karn = sv.karn by rw [hrow1]; rfl]
+        exact savedRec.karn_unsampled.append (fun act => ⟨act, rfl⟩) (Nat.le_refl _)
+          (Nat.le_refl _) (fun e he z m' h' => absurd h' ((hquiet e he).not_sent z m'))
       rto_est_sync := rtoEst_of_saved (sv := sv) hrtt1 (savedEst.estimate hsr hftw hsv hL)
       last_send_sync := fun _ t0 ht0 => by
         rw [hlastText_eq] at ht0; rw [hls1]; exact savedRec.last_send_sync t0 ht0
-      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn1
       deferred_origin := fun _ =>
         { unheld_deferred := fun _ _ htw _ _ _ => absurd htw1 htw
           flight_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
@@ -615,6 +618,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         · rw [hhf1, savedRec.no_handoff] at held; cases held
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
         (Nat.le_of_eq (by rw [hsend1, hunaMax]))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hdup_eq]; exact savedRec.dup_zero)
       resent_sync :=
         have hend1 : row1.send_cold.timer_resent_end = sv.send_cold.timer_resent_end := by
           rw [hrow1]; rfl
@@ -632,6 +636,9 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     states_rest
     case fin_past_iss =>
       exact fun _ at' h => by rw [hsend1] at h ⊢; exact savedRec.fin_past_iss at' h
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by
+        rw [hcong1]; exact savedRec.resent.2.2.2)
     case fast_una_le =>
       intro _ fast
       rw [hcong1] at fast

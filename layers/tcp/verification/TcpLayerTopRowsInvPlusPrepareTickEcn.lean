@@ -35,7 +35,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
   AwaitedFresh SynRecvMaxLe)
@@ -182,6 +182,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
     · rfl
     · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have i_res : rowI.incarnation.resend = row.incarnation.resend := by
+    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    · rfl
+    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have g_res : row1.incarnation.resend = row.incarnation.resend := by rw [hrow1, hr2eq]; exact i_res
   have g_isn : row1.isn = row.isn := by rw [hrow1, hr2eq]; exact i_isn
   have g_st : row1.state = row.state := by rw [hrow1, hr2eq]; exact i_st
   have g_reop : row1.reopen = row.reopen := by rw [hrow1, hr2eq]; exact i_reop
@@ -310,8 +315,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               rw [hinc'_proto] at hsyns
               rw [g_cong]
               exact hrec0.syn_resent_timeout (g_st ▸ hss) hsyns
-            karn_before :=
-              TcpLayerTopRowRecovery.karnBefore_snoc hrec0.karn_before
+            karn_unsampled :=
+              TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
                 (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
                 (congrArg (·.una) g_send) (congrArg (·.max) g_send)
                 hinc'_ag hinc'_ent (fun _ _ h => by cases h)
@@ -324,10 +329,6 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               rw [hinc'_proto] at ht0
               rw [g_ls]
               exact hrec0.last_send_sync hft t0 ht0
-            karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
-              (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
-              (congrArg (·.una) g_send) (congrArg (·.max) g_send)
-              hinc'_ag hinc'_ent (fun _ _ h => by cases h)
             deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
               (by rw [g_ret]; exact noHandoff) g_tret
               (by
@@ -337,6 +338,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret
             flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
               (fun hf => g_st ▸ hf) g_send (by rw [g_sc]) hinc'_ag ⟨_, hinc'_ent⟩
+            dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
             resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
               (congrArg (·.iss) g_send) (congrArg (·.una) g_send) (congrArg (·.max) g_send) (by rw [g_sc]) (by rw [g_cong])
               (Nat.le_of_eq (by rw [huna_max])) heo' hinc'_ag hinc'_ent (fun _ h => by cases h) }
@@ -344,7 +346,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
         refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.ackOwed, .timersAck, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
           (by parts_by [g_st, g_ka, g_pu, g_ag, g_send, g_now, hnow_le, g_recv, g_rc, g_sc, g_ret, g_open, g_cong, g_pa, g_reop, g_offer, g_la, g_buf, g_rtt])
           ([.ecnHold, .reducedUntil, .persist])
-          (by xparts_by [g_ret, g_chal, g_isn, g_sc, g_ecn_ece])
+          (by xparts_by [g_ret, g_chal, g_isn, g_sc, g_ecn_ece, g_res])
           (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
           (fun o ho => by
             rcases List.mem_cons.mp ho with rfl | ho

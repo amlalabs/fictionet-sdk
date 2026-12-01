@@ -144,7 +144,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (sacked : row'.sacked = row.sacked)
     (finAck : TcpLayerTopRowReads.FinAckOwed row')
     (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit)
-    (finTaken : row'.state = .CloseWait → row'.recv.fin = true) :
+    (finTaken : row'.state = .CloseWait → row'.recv.fin = true)
+    (notTimeout : row.congestion.recovery ≠ .Timeout) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -156,10 +157,11 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (by rw [send]) (by rw [congestion]) (by rw [sendCold]) (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) rfl (List.append_nil _).symm (fun _ hm => nomatch hm)
       (fun st => absurd st notSS) (by rw [congestion])
-      (fun kb _ => by rw [agreed, karn, send]; exact kb four)
+      (fun ku => TcpLayerTopRowRecovery.karnUnsampled_frame ku (fun _ => four)
+        (by rw [agreed]) (fun _ => karn) (Nat.le_of_eq (by rw [send]))
+        (Nat.le_of_eq (by rw [send])) rfl (List.append_nil _).symm (fun _ h => nomatch h))
       (fun re _ => by rw [rtt]; exact re four)
       (fun ls _ t0 ht => by rw [lastSend]; exact ls four t0 ht)
-      (fun ka' _ => by rw [agreed, karn, send]; exact ka' four)
       (fun old =>
         have hfh : row'.retrans.first_handoff = row.retrans.first_handoff := by rw [retrans]
         { unheld_deferred := fun _ _ _ h4 h5 h6 => by
@@ -190,6 +192,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     states_rest
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_send rd.fin_past_iss (fun _ => four) send
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by rw [congestion]; exact notTimeout)
     case fast_recover_lt_ru =>
       exact fun _ on fast => by
         rw [agreed] at on
@@ -555,9 +559,8 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
           retrans_origin_sync := fx.recovery.retrans_origin_sync, rto_sync := fx.recovery.rto_sync,
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
-          karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
-          deferred_origin := fun f =>
+          karn_unsampled := fx.recovery.karn_unsampled, rto_est_sync := fx.recovery.rto_est_sync,
+          last_send_sync := fx.recovery.last_send_sync, deferred_origin := fun f =>
             ⟨(fx.recovery.deferred_origin f).unheld_deferred,
               (fx.recovery.deferred_origin f).flight_no_handoff,
               (fx.recovery.deferred_origin f).non_live_no_handoff,
@@ -566,6 +569,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          dup_idle := fx.recovery.dup_idle
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
@@ -741,7 +745,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     fun cap hcap => by simp [tcpLocalConfigOf] at hcap
   -- The reactions.
   obtain ⟨dataRtt, hdata, _⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
-  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
+  obtain ⟨rtt, hobs, hrttSome, hrttNone, hkarnIdle, hcgSmss⟩ :=
     react (m := m) (a' := a') (x := x) (Rbump nativeClock oldClock rowR) matchedC state sent
       maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
@@ -882,7 +886,23 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (hsettle := by
+      intro off _ act
+      cases hr : rtt with
+      | some r => exact ⟨r, rfl⟩
+      | none =>
+        exfalso
+        have key := hkarnIdle hr
+        change after.incarnation.agreed.stamps = .Off at off
+        rw [hf.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps] at off
+        dsimp only at off
+        split at off
+        · cases off
+        · rename_i hsb
+          have k0 : c.incarnation.karn.active = false := key (by simpa using hsb)
+          have k1 : row.incarnation.karn.active = false := k0
+          change row.incarnation.karn.active = true at act
+          rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -916,7 +936,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
         (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
-        maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR
+        maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hkarnIdle hfinR
         rtoEst)
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         have e : after.state = .Established := hf.state

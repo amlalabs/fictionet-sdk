@@ -388,7 +388,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     (procInc inc [Entry.received x m])
     ((TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg)))
-    (fun e he => Or.inl (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he)) hest1
+    (fun e he => Or.inl (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
   have hsplit : inc' = Inc.appendOwn (procInc inc [Entry.received x m])
       ((TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map Ev.entry) := by
     rw [hinc']; exact procInc_cons_split inc _ _
@@ -433,7 +433,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     subst hx
     exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
-      (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv hquietc
+      (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ => hquietc h)
       ⟨sameUna, sameMax⟩ (by rw [t_agr])
       (fun e he => quietReact_reaction (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := by
@@ -473,6 +473,14 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       have h2 := congrArg UScalar.val sameUna
       have h3 := congrArg UScalar.val sameIss
       omega)) contained
+    (fun _ cleared act => by
+      have hka := TcpLayerTopDataGeneralGoReact.same_ack_karn_active_quiet (bufLaw laws)
+        (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+        hseg hrst hsyn hack hgo hrun (Or.inl hest)
+        (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
+        (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ => hquietc h)
+      rw [hka, act] at cleared
+      cases cleared)
 
 #print axioms take_general_go_same_ack_quiet
 
@@ -710,7 +718,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     (procInc inc [Entry.received x m])
     ((TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c)).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c))
-    (fun e he => Or.inl (lossSuffix_quiet c c' c.now.val (ecnOn c) e he)) hest1
+    (fun e he => Or.inl (lossSuffix_quiet c c' c.now.val (ecnOn c) e he))
   have hsplit : inc' = Inc.appendOwn (procInc inc [Entry.received x m])
       ((TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c)).map Ev.entry) := by
     rw [hinc']; exact procInc_cons_split inc _ _
@@ -792,6 +800,8 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       have h2 := congrArg UScalar.val sameUna
       have h3 := congrArg UScalar.val sameIss
       omega)) contained
+    (fun _ _ _ => ⟨Entry.lossDetected c.now.val (UInt32.ofNat c.send.una.val),
+      by simp [TcpLayerTopDataGeneralGoReact.lossSuffix], Or.inr ⟨_, _, rfl⟩⟩)
 
 #print axioms take_general_go_same_ack_third
 

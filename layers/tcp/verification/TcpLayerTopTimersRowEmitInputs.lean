@@ -1711,12 +1711,7 @@ theorem timer_row_emit_of_residual {M Bf Rn Rw Ow : Type}
 
 /-- Full `RecordsInv` preservation across a single-slot `Layer.emit` `SlotStep`, combining
 `rowPathCong_after_emit` and `rowSackCong_after_emit` with the changed row's `RowRecovery`,
-`RowReads`, and `ReopenKept` preservation. Karn's after-clause of the sent row comes from
-`TcpLayerTopRowRecovery.karnAfter_sent` (`output.rs` `sent_karn`): the send `tx` starts at
-stream position `seq`, a send below SND.MAX clears the marker (`hkarn`), an active marker ends
-by SND.MAX (`hmarkEnd`), a new marker's last octet is newly sent (`hnewMark`), no earlier send
-occupies the new positions (`hfresh`), and a send of new data occupies only positions from
-`seq` on (`hnewOnly`). -/
+`RowReads`, and `ReopenKept` preservation. -/
 theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -1731,19 +1726,7 @@ theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
     (hpm : row'.send_cold.path_mss = row.send_cold.path_mss)
     (hcm : row'.congestion.mss = row.congestion.mss)
     (hrec_new : RowRecovery row inc →
-      TcpLayerTopRowRecovery.KarnAfter row' (Inc.appendOwn inc [.entry (.sent tx more)]) →
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hstate : row'.state = row.state) (seq : Nat)
-    (hkarn : (seq < row.send.max.val ∧ row'.karn.active = false) ∨
-      (row.send.max.val ≤ seq ∧ (row'.karn = row.karn ∨ row.karn.active = false)))
-    (hmarkEnd : row.karn.active = true → row.karn.seq.val ≤ row.send.max.val)
-    (hnewMark : row.karn.active = false → row'.karn.active = true →
-      row.send.max.val ≤ row'.karn.seq.val - 1 ∧ row'.karn.seq.val - 1 < row'.send.max.val)
-    (hfresh : ∀ k z mz, k < (entries inc.log).length → (entries inc.log)[k]? = some (.sent z mz) →
-      ∀ y : Nat, row.send.max.val ≤ y → y < row'.send.max.val →
-        occupies z.seg (UInt32.ofNat y) = false)
-    (hnewOnly : row.send.max.val ≤ seq → ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
-      occupies tx.seg (UInt32.ofNat y) = true → seq ≤ y)
     (hrd_new : RowReads row inc →
       RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hkept : ReopenKept row row') :
@@ -1751,12 +1734,8 @@ theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
     rw [H.cs_nm]; simp
   obtain ⟨hrec0, hrd0, hp0, hs0⟩ := (hold at_ row H.slot).last inc hlast
-  have hka : TcpLayerTopRowRecovery.KarnAfter row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
-    TcpLayerTopRowRecovery.karnAfter_sent (tx := tx) (more := more) (seq := seq) hrec0.karn_after
-      (fun four => by rw [← hstate]; exact four) (congrArg conn.Agreed.stamps hcore.agreed_eq)
-      hcore.send_una_eq rfl (by rw [appendOwn_entries]; rfl) hkarn hmarkEnd hnewMark hfresh hnewOnly
   exact recordsInv_after H hold
-    ⟨hrec_new hrec0 hka, hrd_new hrd0,
+    ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax⟩
     hkept

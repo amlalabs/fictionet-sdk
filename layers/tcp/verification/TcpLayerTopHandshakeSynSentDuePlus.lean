@@ -236,7 +236,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
         rfl rfl id id id (fun _ => id) st)
-      rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+      rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
@@ -244,7 +244,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl id id id (fun _ => id) st)
-        rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+        rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
         rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
@@ -481,10 +481,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       rw [hproj]
     exact old.1.backoff (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since hcnt hagreed hlog_cons hquiet houtstanding (fun _ => htimeout)
-      (fun _ => TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn_false)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
-      (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
       (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_flight
         (by rw [huna, hsmax]; exact houtstanding)
         (by rw [hfirst_handoff]; exact o.flight_no_handoff houtstanding)
@@ -576,6 +574,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     case fast_una_le =>
       exact TcpLayerTopRowReads.fastUnaLe_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+    case timer_resend_cursor =>
+      exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff hinv hbr hrun t
     case syn_sent_timeout =>
       -- the SYN RTO sets cwnd := SMSS (no zero-window probe at SND.UNA = ISS)
       exact TcpLayerTopRowReads.synSentTimeoutCwnd_of_le

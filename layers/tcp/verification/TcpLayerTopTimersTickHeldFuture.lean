@@ -570,6 +570,7 @@ theorem rowRecords_of_held_future
       (isnDue := fun o => TcpLayerTopRowReads.isnDuePassive_of_same o hstate (by rw [hsend])
         (by rw [hsend]) hisn hopened hftw)
       (fastRu := fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o hstate hagreed hcong hred)
+      (synRecvIsn := fun _ => hisn)
       (unheld := fun _ => TcpLayerTopRowReads.synRecvUnheld_of_clear hhold_false)
       (synTimers := fun _ st => by
         -- no hold is released in SYN-SENT or SYN-RECEIVED: neither holds
@@ -578,7 +579,8 @@ theorem rowRecords_of_held_future
           rw [hheld] at c; cases c
         · have c := hold.2.1.syn_recv_unheld (hstate ▸ st)
           rw [hheld] at c; cases c)
-      (synRecvIsn := fun _ => hisn)
+      (cursor := fun _ four1 t => absurd (by rw [hcong] at t; exact t)
+        (hold.1.resent_sync.not_timeout (by rw [← hstate]; exact four1) (by omega)))
       hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa (by rw [protoEq]; rfl)
@@ -586,7 +588,7 @@ theorem rowRecords_of_held_future
         (congrArg conn.SendCold.crossing hsendCold) (by rw [protoEq]) (by rw [protoEq]; exact id))
       (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old hstate
         (congrArg conn.SendCold.crossing hsendCold) (by rw [protoEq]) (by rw [protoEq]; exact id))
-      (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old (fun four => hstate ▸ four)
+      (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (fun four => hstate ▸ four)
         (by rw [hagreed]) hkarn (by rw [hsend]) (by rw [hsend]) rfl logEq noSend)
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => hstate ▸ four) hrtt
         (by
@@ -596,8 +598,6 @@ theorem rowRecords_of_held_future
             (fun _ _ e => by dsimp only [release] at e; cases e)
             (fun _ e => by dsimp only [release] at e; cases e)
             (fun _ e => by dsimp only [release] at e; cases e))))
-      (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun four => hstate ▸ four)
-        (by rw [hagreed]) hkarn (by rw [hsend]) (by rw [hsend]) rfl logEq noSend)
       hlastSend (by rw [hsacked]) rfl logEq
       (fun e mem => by obtain rfl := List.mem_singleton.mp mem; exact quiet)
       (fun e mem _ _ => by obtain rfl := List.mem_singleton.mp mem; exact ⟨nofun, nofun⟩)

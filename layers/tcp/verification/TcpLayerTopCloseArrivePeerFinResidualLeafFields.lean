@@ -87,9 +87,10 @@ and `bare_in_order_fw` with only the narrow unproved leaf fields (`hpr_off` come
 `peerFinGoInputsResidual_of_leaf` (`peerFin_reaction_step_pinned`, `peerFin_est_bare_nonAdv_reaction`,
 `peerFin_finWait2_reaction`), and the bare and duplicate FINs' `AdvReactionOk` by
 `TcpLayerTopAdvReactionPinned.adv_reaction_ok_pinned_any`:
-- `other_fin`: remaining non-bare / non-`CloseWait`-dup peer-`<FIN>` `.Go` sub-cases. -/
+- `other_fin`: remaining peer-`<FIN>` `.Go` sub-cases: not a FIN taken in order with URG clear (`c'.recv.fin = true`, text or none), not a `CloseWait` duplicate. -/
 structure PeerFinGoLeafResidual : Prop where
-  /-- Remaining non-bare / non-`CloseWait`-dup peer-`<FIN>` `.Go` sub-cases. The urgent
+  /-- Remaining peer-`<FIN>` `.Go` sub-cases (not a FIN taken in order with URG clear, not a
+  `CloseWait` duplicate). The urgent
   report is the run's (`urgentReport c c' sg`); the reports it leaves (kept, or `UrgentSet`),
   both urgent clauses (`go_urgent_report_log`: the log after the receive is synchronized),
   the reactions at `now` of the pinned reaction list (`pin_facts`), their `ReactionStep`, the
@@ -157,9 +158,9 @@ structure PeerFinGoLeafResidual : Prop where
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
       ¬ (c.state = .CloseWait ∧ c.recv.fin = true) →
       ¬ ((c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) ∧
-          c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ c.recv.next < c.recv.edge ∧
+          c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
           rxVerd c arv.segment = .accept ∧ arv.segment.header.flags.urg = false ∧
-          sg.text = 0#usize ∧ seq.lift_seq c.recv.next sg.seq = ok c.recv.next ∧
+          c'.recv.fin = true ∧
           established inc.agreed
             (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
               (sampOf c sg.stamps ack tv))]) = true) →

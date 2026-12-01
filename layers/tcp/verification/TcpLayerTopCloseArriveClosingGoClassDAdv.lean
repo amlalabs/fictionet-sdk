@@ -133,7 +133,7 @@ receive (`adv_reaction_ece_cut` over `adv_reaction_ok_lower`); `cong_sync` is th
 view (`adv_cong_sync_of_ack_view_ece`) with `cwndReduced` after it
 (`cong_sync_snoc_cwndReduced`); `ecn_sync` is `adv_ecn_cut`. -/
 theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   obtain ⟨hiu, hnf, hnf2, hcut⟩ := hD
   have hRows := H.rows
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [H.cs_nm]; simp
@@ -253,7 +253,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
         TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd]
     rw [heq]
     exact TcpLayerTopCloseArrivePeerFinResidual.cong_sync_snoc_cwndReduced hcong0
-  refine ⟨_, _, _, _, out_of_parts H hiu (close_go_retransmit_armed H) (some (congOf c')) true []
+  refine ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) (some (congOf c')) true []
     (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed

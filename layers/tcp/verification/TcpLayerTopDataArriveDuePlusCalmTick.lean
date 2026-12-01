@@ -102,6 +102,11 @@ theorem rowRecords_open_calm_tick
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · exact isOpenDataState_ne_synReceived openRow
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synReceived openRow
+  have resEq0 : row1.incarnation.resend = row.incarnation.resend := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have rowRec_of : ∀ (stEq : row1.state = row.state) (sendEq : row1.send = row.send)
       (recEq : row1.congestion.recover = row.congestion.recover)
       (limEq : row1.send_cold.limited_sent = row.send_cold.limited_sent)
@@ -135,20 +140,11 @@ theorem rowRecords_open_calm_tick
         limEq (congrArg (·.una_since) retEq) (congrArg (·.retransmissions) retEq)
         (congrArg (·.first_handoff) retEq) rfl (by simp) (fun _ h => by cases h)
         (fun h => absurd h hnotSs) rcEq
-        (fun k => by
-          intro four off act
-          rw [congrArg (·.stamps) agEq] at off
-          rw [karnEq] at act
-          rw [karnEq, hunaEq, hmaxEq]
-          exact k (stEq ▸ four) off act)
+        (fun k => TcpLayerTopRowRecovery.karnUnsampled_frame k (fun four => stEq ▸ four)
+          (congrArg (·.stamps) agEq) (fun _ => karnEq) (Nat.le_of_eq (by rw [hunaEq]))
+          (Nat.le_of_eq (by rw [hmaxEq])) rfl (List.append_nil _).symm (fun _ h => nomatch h))
         (fun e => rtoEst_of_same e (fun four => stEq ▸ four) rttEq rfl)
         (fun l => lastSendLe_of_same l (fun four => stEq ▸ four) lastEq rfl)
-        (fun k => by
-          intro four off act
-          rw [congrArg (·.stamps) agEq] at off
-          rw [karnEq] at act
-          rw [karnEq, hunaEq, hmaxEq]
-          exact k (stEq ▸ four) off act)
         (fun o => o.append_quiet (es := []) stEq sendEq rtEq
           (congrArg (·.timer_hold) ecnEq) (congrArg (·.first_handoff) retEq)
           (congrArg (·.probe_since) retEq) rfl (by simp) (fun _ h => by cases h))
@@ -165,7 +161,7 @@ theorem rowRecords_open_calm_tick
           .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent, .sendBuffer] ++
           TcpLayerTopRowReads.unreadParts)
         (by parts_by [stEq, kaEq, prEq, agEq, sendEq, hnow1, scEq, retEq, cgEq, paEq, rfinEq, rtEq, rttEq])
-        [.isn, .persist] (by xparts_by [retEq, chEq, scEq, ecnEq])
+        [.isn, .persist] (by xparts_by [retEq, chEq, scEq, ecnEq, resEq0])
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest

@@ -130,6 +130,11 @@ theorem rowRecords_open_ecn_release
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · exact isOpenDataState_ne_synSent openRow
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synSent openRow
+  have hres1 : row1.incarnation.resend = row.incarnation.resend := by
+    rw [hrow1, hr2eq]
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hnotSr1 : row1.state ≠ .SynReceived := by
     rw [hrow1, hr2eq]
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
@@ -184,7 +189,7 @@ theorem rowRecords_open_ecn_release
           rw [hagreed, hentries, deferredRtoOrigin_snoc_timer]
           exact (old.1.handoff_sync hft huna).2 noHandoff
         syn_resent_timeout := fun hss => absurd hss hnotSs1
-        karn_before := karnBefore_snoc old.1.karn_before (fun _ => hft)
+        karn_unsampled := karnUnsampled_snoc old.1.karn_unsampled (fun _ => hft)
           (congrArg (·.stamps) hag1) hkarn1 huna1 hmax1 hagreed hentries
           (fun _ _ h => by cases h)
         rto_est_sync := fun _ => by
@@ -194,9 +199,6 @@ theorem rowRecords_open_ecn_release
           unfold lastTextSendAt
           simp only [show proj (entries inc'.log) = inc.proto from hproto]
           rfl)
-        karn_after := karnAfter_snoc old.1.karn_after (fun _ => hft)
-          (congrArg (·.stamps) hag1) hkarn1 huna1 hmax1 hagreed hentries
-          (fun _ _ h => by cases h)
         deferred_origin := fun _ => DeferredOriginRowInv.of_none
           (by rw [congrArg (·.first_handoff) hret1]; exact noHandoff)
           (by rw [hrow1, hr2eq])
@@ -206,6 +208,7 @@ theorem rowRecords_open_ecn_release
         una_since_far := UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq])
         flight_cover := flightCover_of_same old.1.flight_cover (fun _ => hft) hsend1
           (congrArg (·.largest_flight_segment) hsc1) hagreed ⟨_, hentries⟩
+        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
           (congrArg (·.timer_resent_end) hsc1) (congrArg (·.recovery) hcong1)
           (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h) }
@@ -224,7 +227,7 @@ theorem rowRecords_open_ecn_release
           .recvColdUrgent, .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent,
           .sendBuffer] ++ TcpLayerTopRowReads.unreadParts)
         (by parts_by [hnow_le, hst1, hsend1, hcong1, hsc1, hret1, hrtt1, hag1, hka1, hpr1, hpa1, hrfin1])
-        [.isn, .ecnHold, .reducedUntil, .persist] (by xparts_by [hece1, hret1, hchal1, hsc1])
+        [.isn, .ecnHold, .reducedUntil, .persist] (by xparts_by [hece1, hret1, hchal1, hsc1, hres1])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
           rcases List.mem_cons.mp ho with rfl | ho

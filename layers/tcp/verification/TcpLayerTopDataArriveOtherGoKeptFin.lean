@@ -106,7 +106,7 @@ theorem keptJoinText_of_urg
     {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg} {ack : U64}
     (h : TcpLayerTopDataArriveQuietResidual.KeptJoinUrgSlice laws c c2 c' arv sg ack) :
     KeptJoinText laws c arv sg :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2⟩
 
 /-- **The receive tail of a `KeptJoinSlice` step** (`heard`, the Timestamps
 and ECN steps, `arrive_text` taking the retained FIN, the final `owes`):
@@ -474,7 +474,7 @@ theorem kept_join_step
   rw [rows', bfRows]
 
 /-- **Timers and host fields of the row a `KeptJoinSlice` receive leaves** (item 1),
-the kept analog of `TcpLayerTopCloseArrivePeerFinResidual.peerFin_bare_in_order_timers`
+the kept analog of `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers`
 on ESTABLISHED: the ACK stage's timers (`peerFin_ack_stage_timers`), the text stage
 (`text_taken` may arm the delayed-ACK timer, so the ACK deadline is the old one or the
 row has unacknowledged octets) and `arrive_fin`'s ESTABLISHED shapes (idle Off kept,

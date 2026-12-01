@@ -61,7 +61,7 @@ inductive Clause where
   | syn_recv_fresh | rto_armed | syn_recv_lost | fw1_syn_cong | recv_fin_state | fin_past_iss | fast_una_le
   | cwnd_le_largest | iss_guard | isn_due_passive | syn_sent_timeout | mss_pos
   | fast_recover_lt_ru
-  | syn_recv_unheld | syn_timers_quiet
+  | syn_recv_unheld | syn_timers_quiet | timer_resend_cursor
   deriving DecidableEq, Repr
 
 section
@@ -123,6 +123,7 @@ def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .fast_recover_lt_ru => FastRecoverLtRu row
   | .syn_recv_unheld => SynRecvUnheld row
   | .syn_timers_quiet => SynTimersQuiet row
+  | .timer_resend_cursor => TimeoutResendCursor row
 
 /-- `RowReads` holds exactly when every clause holds. -/
 theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
@@ -138,7 +139,7 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h.syn_recv_fresh, h.rto_armed, h.syn_recv_lost, h.fw1_syn_cong, h.recv_fin_state,
       h.fin_past_iss, h.fast_una_le, h.cwnd_le_largest, h.iss_guard, h.isn_due_passive,
       h.syn_sent_timeout, h.mss_pos, h.fast_recover_lt_ru,
-      h.syn_recv_unheld, h.syn_timers_quiet]
+      h.syn_recv_unheld, h.syn_timers_quiet, h.timer_resend_cursor]
   · intro h
     exact ⟨h .ka_off_probes, h .tw_probes_zero, h .ecn_off_quiet, h .ecn_may_mark,
       h .tw_no_handoff, h .challenge_sync, h .syn_sent, h .probe_sync, h .crossing_taken,
@@ -148,7 +149,8 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h .synack_ack, h .seat_reads, h .syn_recv_fresh, h .rto_armed, h .syn_recv_lost,
       h .fw1_syn_cong, h .recv_fin_state, h .fin_past_iss, h .fast_una_le, h .cwnd_le_largest,
       h .iss_guard, h .isn_due_passive, h .syn_sent_timeout, h .mss_pos, h .fast_recover_lt_ru,
-      h .syn_recv_unheld, h .syn_timers_quiet⟩
+      h .syn_recv_unheld, h .syn_timers_quiet,
+      h .timer_resend_cursor⟩
 
 /-- A clause of the row reads. -/
 theorem RowReads.clause {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowReads row inc)
@@ -168,7 +170,7 @@ end
 field of `RowMatchesInc`, or (the ECN flags) grouped there in `Part.ecnState`. -/
 inductive XPart where
   | firstHandoff | challenge | probeSeen | isn | activeTsOffer | eceOwed | ecnHold | reducedUntil
-  | persist
+  | persist | resend | timerResentEnd
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -182,6 +184,8 @@ def XPart.Same {Bf Rn : Type} : XPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .ecnHold, r, r' => r'.ecn.timer_hold = r.ecn.timer_hold
   | .reducedUntil, r, r' => r'.ecn.reduced_until = r.ecn.reduced_until
   | .persist, r, r' => r'.timers.persist = r.timers.persist
+  | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
+  | .timerResentEnd, r, r' => r'.send_cold.timer_resent_end = r.send_cold.timer_resent_end
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def XAgree {Bf Rn : Type} (ps : List XPart) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -236,6 +240,7 @@ def Clause.rowReads : Clause → List Part
   | .fast_recover_lt_ru => [.state, .agreed, .congestion]
   | .syn_recv_unheld => [.state]
   | .syn_timers_quiet => [.state, .timersAck, .probesUnanswered]
+  | .timer_resend_cursor => [.state, .congestion, .sendUna, .sendNext, .sendMax]
 
 /-- The `XPart`s clause `c` reads. -/
 def Clause.xReads : Clause → List XPart
@@ -251,6 +256,7 @@ def Clause.xReads : Clause → List XPart
   | .rto_armed => [.ecnHold]
   | .iss_guard => [.ecnHold, .reducedUntil]
   | .fast_recover_lt_ru => [.reducedUntil]
+  | .timer_resend_cursor => [.resend, .timerResentEnd]
   | _ => []
 
 /-! ## What each clause reads of the log -/
@@ -755,6 +761,11 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
   case syn_timers_quiet =>
     exact synTimersQuiet_of_same h (hs .state (by decide)) (hs .timersAck (by decide))
       (hx .persist (by decide)) (hs .probesUnanswered (by decide))
+  case timer_resend_cursor =>
+    have econg : row'.congestion = row.congestion := hs .congestion (by decide)
+    exact timeoutResendCursor_of_kept h (fun f => (hs .state (by decide)) ▸ f) (by rw [econg])
+      (hs .sendUna (by decide)) (hs .sendNext (by decide)) (hs .sendMax (by decide))
+      (hx .resend (by decide)) (hx .timerResentEnd (by decide))
 
 end
 
@@ -765,7 +776,7 @@ it is guarded by other states). -/
 def Clause.offIn : Clause → conn.State → Bool
   | .ka_off_probes, s | .ecn_off_quiet, s | .challenge_sync, s | .probe_sync, s
   | .rto_armed, s | .fin_past_iss, s | .fast_una_le, s | .cwnd_le_largest, s | .mss_pos, s
-  | .fast_recover_lt_ru, s =>
+  | .fast_recover_lt_ru, s | .timer_resend_cursor, s =>
     match s with | .Closed | .Listen => true | _ => false
   | .ecn_may_mark, s | .shift_off, s => match s with | .Closed | .Listen | .SynSent => true | _ => false
   | .tw_probes_zero, s | .tw_no_handoff, s => match s with | .TimeWait => false | _ => true
@@ -795,7 +806,7 @@ theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {in
       SynUnackedState, SeatReads, SynRecvFresh, RtoArmed, SynRecvLost, Fw1SynCong, RecvFinState,
       FinPastIss,
       FastUnaLe, CwndLeLargest, IssGuard, IsnDuePassive, SynSentTimeoutCwnd, MssPos, FastRecoverLtRu,
-      SynRecvUnheld, SynTimersQuiet,
+      SynRecvUnheld, SynTimersQuiet, TimeoutResendCursor,
       HasFourTuple, hs]
 
 /-! ## The frame theorem -/
