@@ -560,9 +560,17 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowSynUnacked
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
 -- Phase 2 (data): other_go's arm where the text reaches a retained FIN on an advancing ACK (otherGoKeptJoinAdv).
+-- Phase 2 (data): the text stage taking a retained FIN on FIN-WAIT-1 / FIN-WAIT-2 (go_text_stage_joins_retained_fin_fw).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoKeptJoinFw
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
 -- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
+-- Phase 2 (data): the same text on FIN-WAIT-1 / FIN-WAIT-2 (kept_join_step_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWait
+-- Phase 2 (data): the state flags and receive fields of that FIN-WAIT row (kept_join_state_sync_fw, kept_join_recv_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitSync
+-- Phase 2 (data): the timers and host fields of that FIN-WAIT row (kept_join_timers_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTimers
 -- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
@@ -573,6 +581,9 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassD
 -- Phase 3 (close): class S of CloseGoInputs (SND.UNA = ISS on CLOSING).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassS
+
+-- Snd.Wind.Shift in force on a synchronized row (RFC 7323 section 2.2).
+@[default_target] lean_lib TcpLayerTopSndShift
 -- Phase 3 (close): class B on an ACK of nothing new (classB_nonadv_out).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClassBNonadv
 -- Phase 3 (close): the advancing SACK entry of a CLOSE-WAIT / CLOSING / LAST-ACK row (entry_out).
@@ -590,6 +601,8 @@ package layerTcp where
 -- Phase 2 (data): other_go's ESTABLISHED advancing ACK with an ECN-Echo cut (otherGoEstAdvCutStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEceCut
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEntry
+-- Phase 2 (data): other_go's FIN-WAIT-1 ACK covering our FIN with a SACK entry or an ECN-Echo cut (otherGoFw1FinAckedMarkStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoFw1FinAcked
 -- Phase 2/3: AdvReactionOk of every advancing ACK at the peer-FIN pinned witnesses, any open state (adv_reaction_ok_pinned_any).
 @[default_target] lean_lib TcpLayerTopAdvReactionPinned
 
@@ -2164,6 +2177,10 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinQueue
 
+-- A peer FIN taken in order, with or without text: the native step (other_fin case (A)).
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInOrder
+
 @[default_target]
 -- TcpLayerTopCloseArrivePeerFinResidual: the 13 ACK-stage slot_wf clauses, the send window, send_max_le_buf and fin_wf
 lean_lib TcpLayerTopCloseArrivePeerFinResidualSlotRows
@@ -2391,3 +2408,26 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveMatched
+
+-- TcpLayerTopRowEmitRecords: the changed row's RowReads across a row emit
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsCtx
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryB
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryB2
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryC
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryOrigin
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryA
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsReads
+

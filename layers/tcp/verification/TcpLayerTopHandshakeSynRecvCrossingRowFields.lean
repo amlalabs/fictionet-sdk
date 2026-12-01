@@ -112,9 +112,9 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
     k.rsh = row.agreed.receive_shift
   ecn_off : x.seg.isNonEcnSetup = true → k.ecn = .Off ∧ k.ece = false
   ecn_keep : x.seg.isNonEcnSetup = false → k.ecn = row.agreed.ecn ∧ k.ece = row.ecn.ece_owed
-  ws_shift : WsOn row x → ∃ sc ∈ x.seg.wsValues, k.ss.val = effectiveShift sc
   /-- The crossing SYN,ACK leaves the congestion window as it was. -/
   cwnd_keep : k.ccwnd = row.congestion.cwnd
+  ws_shift : WsOn row x → ∃ sc ∈ x.seg.wsValues, k.ss.val = effectiveShift sc
 
 section
 variable {Bf Rn : Type}

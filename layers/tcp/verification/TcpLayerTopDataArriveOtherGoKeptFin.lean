@@ -237,7 +237,7 @@ theorem est_adv_kept_join_reaction_ok
   exact (TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hf hno_ent hcut)
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
-private theorem sat_unack_bounds (x : U8) :
+theorem sat_unack_bounds (x : U8) :
     x.val ≤ (core.num.U8.saturating_add x 1#u8).val ∧
       (core.num.U8.saturating_add x 1#u8).val ≤ x.val + 1 := by
   have cap : UScalar.max UScalarTy.U8 = 255 :=
@@ -380,7 +380,7 @@ theorem kept_join_step
   obtain ⟨closed, consumed, next6, empty6, edge6, irs6, owed6, -, -, -, -, -, beforeFin, received,
     ring6, afterFin, finish, atFin, shapeBefore, _, _, shape6, -, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin (bufLaw laws) (runsLaw laws)
-      h5recv (h5st.trans hest) stageRing stageRuns stageFin
+      h5recv ((h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask (bufLaw laws) (runsLaw laws) env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf.1 hwf.2.2.2.2.2.2.2.1 hedge' hrfin hkept lifted textLifted inOrder newText hfin0
@@ -395,7 +395,7 @@ theorem kept_join_step
     (congrArg (fun x : conn.Conn Bf Rn => x.recv.fin) bfShape).trans
       (by change c5.recv.fin = false; rw [h5recv]; exact hrfin)
   have bfState : beforeFin.state = .Established :=
-    (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact h5st.trans hest)
+    (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact (h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest)
   obtain ⟨af, afRun, -, afSpec⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -699,7 +699,7 @@ theorem kept_join_timers
   obtain ⟨closed, -, -, -, -, -, owed6, -, -, -, -, -, beforeFin, -, -, afterFin, finish, atFin,
     shapeBefore, _, tm, shape6, tmRt, tmTw, tmP, tmI, tmWake⟩ :=
     TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin (bufLaw laws) (runsLaw laws)
-      h5recv (h5st.trans hest) stageRing stageRuns stageFin
+      h5recv ((h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask (bufLaw laws) (runsLaw laws) env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
       hwf.1 hwf.2.2.2.2.2.2.2.1 hedge' hrfin hkept lifted textLifted inOrder newText hfin0
@@ -714,7 +714,7 @@ theorem kept_join_timers
     (congrArg (fun x : conn.Conn Bf Rn => x.recv.fin) bfShape).trans
       (by change c5.recv.fin = false; rw [h5recv]; exact hrfin)
   have bfState : beforeFin.state = .Established :=
-    (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact h5st.trans hest)
+    (congrArg (fun x : conn.Conn Bf Rn => x.state) bfShape).trans (by change c5.state = _; exact (h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest)
   have hidB : beforeFin.idle = c5.idle :=
     (congrArg (fun x : conn.Conn Bf Rn => x.idle) bfShape).trans rfl
   -- `arrive_fin` on ESTABLISHED: CLOSE-WAIT, idle Off kept, idle On rearmed.
@@ -1111,7 +1111,7 @@ theorem kept_join_recv
     exact value0
   have hruns := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.1
   obtain ⟨hq, h1, h2, h3⟩ := TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row
-    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hest hestL hseg hdata hsyn hfin hverd
+    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hest (Bool.or_eq_true_iff.mpr (Or.inl hestL)) hseg hdata hsyn hfin hverd
     hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' (ce && ecnOn c) samp
   have hnr : ∀ e ∈ es, ∀ y m', e ≠ .received y m' := by
     intro e he y m' heq

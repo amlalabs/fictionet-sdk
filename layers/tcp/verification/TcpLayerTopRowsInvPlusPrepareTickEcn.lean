@@ -380,7 +380,12 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             omega
         case iss_guard =>
           -- the release clears the hold and puts the marker at the data end
-          refine TcpLayerTopRowReads.issGuard_of_marker g_ecn_hold ?_
+          refine TcpLayerTopRowReads.issGuard_of_marker g_ecn_hold ?_ (fun st hu _ _ => by
+            rw [g_st] at st
+            rw [g_send] at hu
+            have h0 := (hrd0.iss_guard st hu).1
+            rw [release.2.2.2.2.2] at h0
+            cases h0)
           have hred : row1.ecn.reduced_until = TcpLayerTier1.eceDataEnd rowI.send := by
             rw [hrow1, hr2eq]; rfl
           have hs : rowI.send = row1.send := by rw [hrow1, hr2eq]
@@ -411,7 +416,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               recover_iss := by rw [g_cong, g_send]; exact sf0.recover_iss
               handoff_sent := by rw [g_send, g_ret]; exact sf0.handoff_sent
               not_fast := by rw [g_cong]; exact sf0.not_fast
-              unsent_ts_offer := by rw [g_send, g_sc]; exact sf0.unsent_ts_offer }
+              unsent_ts_offer := by rw [g_send, g_sc]; exact sf0.unsent_ts_offer
+              rewound_timeout := by rw [g_send, g_cong]; exact sf0.rewound_timeout }
         case fin_ack_owed =>
           exact g_fao hrd0.fin_ack_owed
         case synack_ack =>
