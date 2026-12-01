@@ -2,7 +2,8 @@
 //! UDP, ARP, ND, DHCP, DNS, Ethernet) and the shim in `lwip/` into a shared
 //! library, which `src/lwip.rs` loads afresh for every host. `LWIP_SRC` names
 //! the lwIP release's top directory (the one with `src/`). Without the
-//! feature it does nothing.
+//! feature it does nothing. With `lwip-noassert` too, lwIP is built with
+//! `LWIP_NOASSERT` (its `LWIP_ASSERT` checks compiled out).
 //!
 //! With the `freertos` feature: compiles release 11.1.0 of the `FreeRTOS` kernel
 //! (`FREERTOS_KERNEL_SRC`), release 4.4.2 of `FreeRTOS-Plus-TCP` (`FREERTOS_TCP_SRC`, IPv4,
@@ -162,6 +163,9 @@ mod lwip {
             .file("lwip/shim.c")
             .opt_level(2)
             .warnings(false);
+        if cfg!(feature = "lwip-noassert") {
+            build.define("LWIP_NOASSERT", None);
+        }
         for file in FILES {
             build.file(src.join(file));
         }

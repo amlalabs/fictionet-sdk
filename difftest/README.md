@@ -61,6 +61,12 @@ for every connection (`lwip/lwipopts.h`) is not set per socket: the receive
 window, timestamps, delayed ACKs, the congestion controller. lwIP has no
 user timeout.
 
+lwIP is built with its assertions on (`LWIP_ASSERT`): a failed one prints
+`lwIP assertion "..." failed at FILE:LINE` and aborts the process. With
+`--features lwip-noassert` (it implies `lwip`) lwIP is built with
+`LWIP_NOASSERT`, the checks compiled out, as in a release build of a
+product: the run goes on past the point where the check would have failed.
+
 ## FreeRTOS-Plus-TCP (feature `freertos`, off by default)
 
 With `--features freertos`, FreeRTOS-Plus-TCP 4.4.2 runs as another stack on

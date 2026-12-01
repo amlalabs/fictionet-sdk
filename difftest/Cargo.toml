@@ -29,6 +29,10 @@ packetdrill = []
 # lwIP (upstream master a33328d0ee) as a third stack in-process (`LWIP_SRC`
 # names its source tree; see README.md). Off by default.
 lwip = ["dep:cc", "dep:libc"]
+# lwIP as above, built with LWIP_NOASSERT: its LWIP_ASSERT checks compiled
+# out, so a failed internal invariant goes on instead of aborting the process.
+# Without it lwIP keeps its assertions on (an abort ends the run).
+lwip-noassert = ["lwip"]
 # FreeRTOS-Plus-TCP V4.4.2 on the FreeRTOS kernel V11.1.0 as another stack
 # in-process (`FREERTOS_TCP_SRC` and `FREERTOS_KERNEL_SRC` name their release
 # directories; see README.md). Off by default.
