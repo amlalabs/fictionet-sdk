@@ -12,7 +12,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
+    Arenas, Config, Conn, Ends, KeepAlive, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
+    layout,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -221,5 +222,42 @@ fn owed_keep_alive_waits_for_the_backed_off_rto() {
         after[0] - t0 >= rto,
         "last keep-alive {t0}, next {}, RTO {rto}",
         after[0]
+    );
+}
+
+/// The same backoff with no keep-alive sent before (no RTO to wait for): the
+/// owed keep-alive is still due under the backed-off RTO, so it stays owed,
+/// and the tick leaves no timer already reached (`wake > now`).
+#[test]
+fn owed_keep_alive_still_due_after_the_backoff_stays_owed() {
+    let (mut a, mut out) = opened();
+    a.tick(10);
+    assert_eq!(a.rows[0].send(&[0x5a; 100]).unwrap(), 100);
+    assert!(a.choose(10).is_some(), "the data segment is chosen");
+    a.deferred_chosen(10);
+    let iss = a.rows[0].incarnation.send.iss as u32;
+    let zero = from_peer(1001, iss.wrapping_add(1), 0x10, 0);
+    let _ = a.take(&DOWN, &zero, Syns::Taken, 11);
+    a.rows[0].set_keep_alive(5);
+    let retry = a.rows[0].incarnation.timers.retransmit;
+    for now in 12..retry {
+        a.tick(now);
+    }
+    assert_eq!(a.rows[0].incarnation.keep_alive_owed, KeepAlive::Owed);
+    let rto_before = a.rows[0].rto_ms();
+    a.tick(retry);
+    assert!(a.rows[0].rto_ms() > rto_before, "the retry backed off the RTO");
+    assert_eq!(a.rows[0].incarnation.keep_alive_owed, KeepAlive::Owed);
+    assert!(
+        a.rows[0].incarnation.timers.wake > retry,
+        "wake {} at {retry}",
+        a.rows[0].incarnation.timers.wake
+    );
+    let sent = pulled(&mut a, retry, &mut out);
+    let next = a.rows[0].incarnation.send.next as u32;
+    assert!(
+        sent.iter()
+            .any(|&(_, seq, text)| text == 0 && seq == next.wrapping_sub(1)),
+        "{sent:?}"
     );
 }
