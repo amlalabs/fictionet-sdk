@@ -37,7 +37,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
   AwaitedFresh SynRecvMaxLe)
@@ -158,30 +158,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (by rw [hrest_eq]; exact hrv_eq) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) hag hent (fun e he => (hquiet e he).1)
       (by rw [hrest_eq]; exact id) (by rw [hrest_eq]; exact hrec_eq)
-      (fun hk hf hs ha j sk nk hj hget hst hso hocc i0 s0 n0 hij hgi hstr hsoi y hy1 hy2 hoc2 => by
-        rw [hrest_eq] at hf hs ha hy1 hy2
-        have hj_lt : j < (entries inc.log).length := by
-          by_contra hge
-          rw [hent, List.getElem?_append_right (Nat.le_of_not_lt hge)] at hget
-          exact hno_sent _ (List.mem_of_getElem? hget) _ _ rfl
-        have hi_lt : i0 < (entries inc.log).length := Nat.lt_trans hij hj_lt
-        rw [hent, List.getElem?_append_left hj_lt] at hget
-        rw [hent, List.getElem?_append_left hi_lt] at hgi
-        rw [hent, List.take_append_of_le_length (Nat.le_of_lt hi_lt), hag] at hstr
-        have hso_old : sentOnce inc.agreed (entries inc.log) j sk := hso_sub j hj_lt sk hso
-        have hsoi_old : sentOnce inc.agreed (entries inc.log) i0 s0 := hso_sub i0 hi_lt s0 hsoi
-        rcases hk hf hs ha j sk nk hj_lt hget (by rw [hrest_eq] at hst; exact hst) hso_old
-            (by rw [hrest_eq] at hocc; exact hocc) i0 s0 n0 hij hgi hstr hsoi_old y hy1 hy2 hoc2 with
-          ⟨k, t0, r0, hik, hkl, hgk⟩ | ⟨k, e0, hik, hkl, hgk, hkind⟩
-        · exact Or.inl ⟨k, t0, r0, hik, by rw [hent, List.length_append]; omega,
-            by rw [hent, List.getElem?_append_left hkl]; exact hgk⟩
-        · refine Or.inr ⟨k, e0, hik, by rw [hent, List.length_append]; omega,
-            by rw [hent, List.getElem?_append_left hkl]; exact hgk, ?_⟩
-          cases e0 with
-          | sent z m =>
-            obtain ⟨y', hy'⟩ := hkind
-            exact ⟨y', by rw [hent, List.take_append_of_le_length (Nat.le_of_lt hkl), hag]; exact hy'⟩
-          | _ => exact hkind)
+      (fun old => TcpLayerTopRowRecovery.karnUnsampled_frame old (by rw [hrest_eq]; exact id)
+        (by rw [hrest_eq]) (fun _ => by rw [hrest_eq]) (Nat.le_of_eq (by rw [hrest_eq]))
+        (Nat.le_of_eq (by rw [hrest_eq])) hag hent hno_sent)
       (fun hr hf => by
         rw [hrest_eq] at hf
         have hrto_es : ∀ (tr0 es0 : List (Entry Msg)),
@@ -208,20 +187,6 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         rw [hproto_eq] at ht0
         rw [hrest_eq]
         exact hls hf t0 ht0)
-      (fun old => by
-        intro four off active j sk nk _ ht time once marker i seg more hji hs stream onceSend
-          y hy₁ hy₂ occupied
-        rw [hrest_eq] at four off active time marker hy₁ hy₂ ⊢
-        have hi : i < (entries inc.log).length := by
-          by_contra hi
-          rw [hent, List.getElem?_append_right (Nat.le_of_not_lt hi)] at hs
-          exact hno_sent _ (List.mem_of_getElem? hs) _ _ rfl
-        have hj : j < (entries inc.log).length := Nat.lt_trans hji hi
-        rw [hent, List.getElem?_append_left hj] at ht
-        rw [hent, List.getElem?_append_left hi] at hs
-        rw [hent, List.take_append_of_le_length (Nat.le_of_lt hi), hag] at stream
-        exact old four off active j sk nk hj ht time (hso_sub j hj sk once) marker
-          i seg more hji hs stream (hso_sub i hi seg onceSend) y hy₁ hy₂ occupied)
       (fun old => old.append_quiet (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) hag hent
         (fun e he => (hquiet e he).1))

@@ -1001,6 +1001,38 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 #print axioms goStep_adv_react_reads
 
+/-- **An advancing ACK's settle** (RFC 6298 section 3, `sample_karn`): with Timestamps off,
+an active marker the run clears was covered by the ACK (`w_karn_covered`), so the run took
+Karn's sample, the receive's own RTT entry (`w_rtt_native`); the timed send is in the old log
+(`karn_sync`), so it was sent no later than the row's clock. -/
+theorem adv_settle {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
+    {sg : arrive.Seg} {ack : U64} {optRtt : Option Nat}
+    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hstamps : c'.agreed.stamps = c.agreed.stamps)
+    (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
+    (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.karn.seq.val ≤ ack.val)
+    (w_rtt_native : ∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+        fun sample => sample.acknowledged_at.val - sample.sent_at.val) :
+    c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      ∃ r, optRtt = some r := by
+  intro hoff hcl hact_k
+  have hcov := w_karn_covered hoff hcl hact_k
+  have hoffc : c.agreed.stamps = .Off := by rw [← hstamps]; exact hoff
+  obtain ⟨-, -, i, s0, n0, -, hent, hst, -⟩ := (hmatch0.karn_sync hft).1 hact_k
+  have hsent : c.karn.sent_at.val ≤ c.now.val := by
+    rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
+  obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
+  have hsome := w_rtt_native tv htv
+  simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hoffc, hact_k, hcov, hsent, and_self,
+    ↓reduceIte, Option.map_some] at hsome
+  exact ⟨_, hsome⟩
+
 /-- The host-step clauses of `ProcOut` for a processed arrival `x` at the row's
 clock with the receive's own reactions and the reactions `rs` (the record's
 new last log `procInc inc (.received x m :: (burstEs .. ++ rs))`, the host's
@@ -1045,7 +1077,11 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     (adv : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed)
     (hnone : optUrg = none →
       c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c)
-    (hsome : ∀ n, optUrg = some n → UrgentSet c c' n) :
+    (hsome : ∀ n, optUrg = some n → UrgentSet c c' n)
+    (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
+      (∃ r, optRtt = some r) ∨
+        ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
     let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) :=
       advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
@@ -1126,7 +1162,14 @@ theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       agreed := fun _ => rfl
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
         (burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1)
-      rto_est := est }
+      rto_est := est
+      karn_settle := fun off cleared act adv cov => TcpLayerTopDataGeneralGo.karn_settle_of_procInc (by
+        rcases hsettle off cleared act adv cov with ⟨r, hr⟩ | ⟨e, he, hsettled⟩
+        · refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
+          show Entry.rtt x.t r ∈ burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
+          rw [hr]
+          simp [burstEs, optEntry]
+        · exact ⟨e, List.mem_append_right _ he, hsettled⟩) }
   · intro e he
     rcases hrestMem e he with ⟨en, hen, ht, rfl⟩ | ⟨n, -, rfl⟩
     · exact reactCall_internal hen ht
@@ -1251,7 +1294,10 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m ::
           burstEs c.now.val optRtt optUrg optCong emitCwndRed)
-        rs) :
+        rs)
+    (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
+      ∃ r, optRtt = some r) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -1296,7 +1342,8 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends (by rw [state]; rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h)
     (by rw [state]; rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) clk defbit
-    adv (fun hn => (hnone hn).2) hsome hok est
+    adv (fun hn => (hnone hn).2) hsome (hsettle := fun off cl act adv cov => Or.inl (hsettle off cl act adv cov))
+    hok est
 
 #print axioms goStep_adv_react
 
@@ -1511,10 +1558,28 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  have hstamps : c'.agreed.stamps = c.agreed.stamps := by
+    obtain ⟨-, -, t_agr, -⟩ := TcpLayerTopDataGeneralGoHost.go_slice_tail_owes_general
+      (config := config) (key := key) hRows hslot hmatch0 env hrecv hseg
+      hdisc hce hrst hsyn hack hgo hrun (Or.inl hest)
+      (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry history
+      hfin hverd hce_back hbytes hdata samp hsamp
+    rw [t_agr]
+  have htime0 : ∀ y ∈ entries inc.log, y.time ≤ c.now.val := by
+    have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+      intro ev hev te hte
+      have h1 := hrel.clock_inv.host_time_le ev hev te hte
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+        rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+      rw [hnow]; omega
+    exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
+      (by rw [hcs_nm]; simp)
+  have hsettle := adv_settle hmatch0 (by rw [hest]; trivial) hstamps htime0 w_karn_covered
+    w_rtt_native
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_adv_react (s' := s') hrel hR hRows hslot
     hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd
     hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hfresh
-    optRtt optCong emitCwndRed hreact rs hrs hstep
+    optRtt optCong emitCwndRed hreact rs hrs hstep (fun off cl act _ _ => hsettle off cl act)
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hnp, himp⟩ := hread

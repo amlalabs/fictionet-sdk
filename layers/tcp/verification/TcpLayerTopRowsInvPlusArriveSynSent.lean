@@ -1412,9 +1412,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
           retrans_origin_sync := fx.recovery.retrans_origin_sync, rto_sync := fx.recovery.rto_sync,
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
-          karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
-          deferred_origin := fun h4 =>
+          karn_unsampled := fx.recovery.karn_unsampled, rto_est_sync := fx.recovery.rto_est_sync,
+          last_send_sync := fx.recovery.last_send_sync, deferred_origin := fun h4 =>
             let d := fx.recovery.deferred_origin h4
             ⟨d.unheld_deferred, d.flight_no_handoff, d.non_live_no_handoff, d.fin_acked_no_handoff,
               d.syn_prefix_sync,
@@ -1580,7 +1579,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       (by rw [← hsndA]; exact hak) rfl rfl rfl rfl rttm rfl rfl rfl specSynOn specRstOff
       specAckOn received admitted
       (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
-  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
+  obtain ⟨rtt, hobs, hrttSome, hrttNone, hkarnIdle, hcgSmss⟩ :=
     synAckReactOk (m := m) (a' := a') (x := x)
       (rowRecords_of_bump nativeClock oldClock ((baseRecords at_ row slot).last inc last))
       matchedC state sent maxBound una fxc noProc traceOld pairNetwork
@@ -1693,7 +1692,23 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names; rw [list] at hrecs
     exact start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (s' := afterHost)
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (hsettle := by
+      intro off _ act
+      cases hr : rtt with
+      | some r => exact ⟨r, rfl⟩
+      | none =>
+        exfalso
+        have key := hkarnIdle hr
+        change after.incarnation.agreed.stamps = .Off at off
+        rw [hf.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps] at off
+        dsimp only at off
+        split at off
+        · cases off
+        · rename_i hsb
+          have k0 : c.incarnation.karn.active = false := key (by simpa using hsb)
+          have k1 : row.incarnation.karn.active = false := k0
+          change row.incarnation.karn.active = true at act
+          rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch traceAll clock.symm (fun hcr => matched.our_syns_ws hcr)
@@ -1719,7 +1734,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
         (TcpLayerTopHandshakeSynSentEstKept.synAckInc inc a' x m rtt cg none) := fun oldRec =>
     TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
       (rowRecords_of_bump nativeClock oldClock oldRec) matchedC state hs maxEq una noProc hf ackVal
-      hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinR rtoEst
+      hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hkarnIdle hfinR rtoEst
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     arrive_process_step_records_of_out (b := b) (now := effective) baseRel
       reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst)) clockAtMax rfl rfl rfl rfl rfl
