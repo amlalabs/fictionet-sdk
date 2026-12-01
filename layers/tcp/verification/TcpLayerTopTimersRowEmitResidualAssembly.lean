@@ -183,8 +183,8 @@ theorem emit_keepAlive_plan {Bf Rn : Type}
     (hseq : seg.header.seq = UInt32.ofNat pl.seq.val)
     (hle : pl.seq.val ≤ row.incarnation.send.max.val)
     (hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
-    (huna_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
-    (hnxt_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (_huna_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (_hnxt_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
     (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val +
       finRoom row.incarnation.send.fin ≤ 1073741826)
     (hka : keepAliveForm (sndState inc.agreed inc.proto) seg = true) :
@@ -845,7 +845,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       rw [hno] at hown; cases hown
     have hon : row.idle = conn.Idle.On := by
       cases hi : row.incarnation.idle with
-      | On => rfl
+      | On => exact hi
       | Off =>
         have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := (hoff hi).2.2
         rw [hno] at hown; cases hown
@@ -1192,7 +1192,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         hseq hdlen hsyn hfin hencs)
       (fun ho => by
         cases hi : row.incarnation.idle with
-        | On => rfl
+        | On => exact hi
         | Off =>
           have hno := ((hNB.idle_deadlines_exact at_ row hslot).2.2.1 hi).2.2
           rw [hno] at ho; cases ho)

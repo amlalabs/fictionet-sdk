@@ -245,8 +245,10 @@ theorem waiting_idle_bounds
     obtain ⟨h1, hkaLt⟩ := hite_lt hkaLt
     rw [ite_eq_right h1]
     by_cases hp : 0 < after.probes_unanswered.val
-    · rw [ite_eq_left hp] at hkaLt ⊢; omega
-    · rw [ite_eq_right hp] at hkaLt ⊢; omega
+    · rw [ite_eq_left hp] at hkaLt ⊢
+      split_ifs at hkaLt ⊢ <;> omega
+    · rw [ite_eq_right hp] at hkaLt ⊢
+      split_ifs at hkaLt ⊢ <;> omega
   have hutPos : after.user_timeout_at ≠ seq.FAR → after.last_heard.val < after.user_timeout_at.val := by
     intro hutNe
     obtain ⟨hutMsNe, _, _, _, _⟩ := hutValid hutNe
@@ -499,8 +501,8 @@ theorem waiting_rowMatchesInc
     intro four
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
-    obtain ⟨c1, c2, c3, -⟩ := hm.alive_sync four
-    refine ⟨c1, fun hon => ?_, c3⟩
+    obtain ⟨c1, c2, c3, c4⟩ := hm.alive_sync four
+    refine ⟨c1, fun hon => ?_, c3, by rw [hwf.last_keep_alive]; exact c4⟩
     obtain ⟨d1, d2, d3⟩ := c2 hon
     exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩
   case ack_allowance_sync =>

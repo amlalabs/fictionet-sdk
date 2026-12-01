@@ -464,7 +464,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         refine ⟨fun hne => absurd ut' hne, fun hne => absurd hfar_idle hne,
           ⟨by rw [hfar_idle, ka', ut', Nat.min_self], fun _ => kao',
             fun _ => ⟨ka', ut', kao'⟩,
-            fun hon' => by rw [kIdleC, hid0] at hon'; cases hon', KaOwedDue.of_no kao'⟩,
+            (fun hon' => by rw [kIdleC, hid0] at hon'; cases hon'), KaOwedDue.of_no kao'⟩,
           by rw [kKaf5, e_kaf, hkaf2, kNow]; exact old_kaf,
           by rw [kLh5, e_lh, hlh2, kNow]; exact old_lh⟩
       | On =>

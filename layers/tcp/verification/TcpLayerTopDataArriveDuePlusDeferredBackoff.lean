@@ -579,7 +579,8 @@ theorem deferred_backoff_step_plus
       have hr : ready.last_keep_alive = rowI.last_keep_alive := by
         rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rfl
       rw [hm, hr]
-      exact TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hready.idle
+      have hk := TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hready.idle
+      exact hk
     rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hrow1Eq] <;>
       exact {
         state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
