@@ -6,24 +6,14 @@ import TcpLayerTopCloseArriveClosingGoClasses
 
 /-! # An advancing ACK on FIN-WAIT-1 whose text reaches a retained FIN (`TcpLayerTopDataArriveOtherGoKeptFinWaitAdv`)
 
-RFC 9293 section 3.10.7.4. A FIN-WAIT-1 row past our SYN holding the peer's FIN above RCV.NXT
-(`TcpLayerArrive.KeptFin`) takes in-order text that reaches the FIN's backing run, on an ACK
-past SND.UNA (fifth check), with or without the SACK entry (RFC 6675 section 5), fast recovery
-or an ECN-Echo cut (RFC 3168 section 6.1.2), URG set or clear. The ACK check leaves FIN-WAIT-1
-when the ACK does not cover our FIN and moves the row to FIN-WAIT-2 when it does ("if the FIN
-segment is now acknowledged, then enter FIN-WAIT-2"); the text stage then takes the FIN (eighth
-check): FIN-WAIT-1 to CLOSING, FIN-WAIT-2 to TIME-WAIT (`KeptFinWaitMove`, `kept_join_step_fw`).
+RFC 9293 section 3.10.7.4. A FIN-WAIT-1 row past our SYN with a retained FIN (`KeptFin`) takes
+in-order text reaching the FIN's run on an ACK past SND.UNA, any SACK entry, recovery, ECN-Echo
+cut or URG. The ACK check keeps FIN-WAIT-1 or, when the ACK covers our FIN, enters FIN-WAIT-2;
+the text stage then takes the FIN (eighth check): to CLOSING or TIME-WAIT (`KeptFinWaitMove`).
 
-* `fw1_kept_adv_procRowOk`: `ProcRowOk` of the CLOSING or TIME-WAIT row, the receive side from
-  the FIN-WAIT receive lemmas (`kept_join_step_fw`, `kept_join_timers_fw`,
-  `kept_join_state_sync_fw`, `kept_join_recv_fw`, `kept_join_ts_sync_fw`, `kept_join_ring_fw`),
-  the send side as on ESTABLISHED (`peerFin_est_kept_adv_procRowOk`) with the FIN-WAIT-1 arm of
-  `peerFin_est_adv_ack_stage`, the row match from `peerFin_rowMatchesInc_of_ackTimer` (in
-  TIME-WAIT the delayed-ACK timer `text_taken` may arm stays sound: the unacknowledged count is
-  positive).
-* `otherGoKeptJoinFw1AdvPart`: the advancing half of `KeptJoinFw1QuietSlice`, the reaction from
-  `adv_entry_reaction_ok_any`, `adv_fast_reaction_ok_any`, `adv_cut_reaction_ok_any` or
-  `adv_open_reaction_ok_any` and the step from `peerFin_est_bare_adv_reaction_step`.
+* `fw1_kept_adv_procRowOk`: `ProcRowOk` of the moved row: the FIN-WAIT receive lemmas, the send
+  side as in `peerFin_est_kept_adv_procRowOk`, the row match `peerFin_rowMatchesInc_of_ackTimer`.
+* `otherGoKeptJoinFw1AdvPart`: the advancing half of `KeptJoinFw1QuietSlice`.
 -/
 
 open Aeneas Aeneas.Std Result
