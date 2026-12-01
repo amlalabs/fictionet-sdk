@@ -126,7 +126,7 @@ theorem crossing_settlement_options {M Bf Rn Rw Ow : Type}
       cases scale : row.agreed.scaling with
       | Off => rfl
       | On =>
-        have peerScale := (matched.agreed_scaling_sync four notSynSent).mp scale
+        have peerScale := (matched.agreed_scaling_sync four notSynSent).1.mp scale
         simp [windowScaleSeen, ourScale, peerScale] at noScale
     have recvZero := rows.receive_shift_sync i row slot four
     rw [scalingOff] at recvZero
