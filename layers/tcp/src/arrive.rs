@@ -1712,10 +1712,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     // section 3.2 step 3); RFC 3168 section 6.1.2 bounds it
                     // below by one SMSS, and ssthresh does not rise.
                     congestion.recovery = Recovery::None;
-                    let capped = min64(
-                        max64(congestion.cwnd, congestion.mss),
-                        congestion.ssthresh,
-                    );
+                    let capped = min64(max64(congestion.cwnd, congestion.mss), congestion.ssthresh);
                     congestion.cwnd = capped;
                     congestion.ssthresh = capped;
                     congestion.round_end = self.incarnation.send.max;
