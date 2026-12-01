@@ -74,7 +74,8 @@ structure RowEmitPlusStepResidual
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := loc }
+        loc := loc
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := TcpLayerTopTimersRowEmit.rowSendMore row inc.pair
     RowRecovery row inc →
       RowRecovery row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)])
@@ -86,7 +87,8 @@ structure RowEmitPlusStepResidual
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := loc }
+        loc := loc
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := TcpLayerTopTimersRowEmit.rowSendMore row inc.pair
     RowReads row inc →
       RowReads row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)])

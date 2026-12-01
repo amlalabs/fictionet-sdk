@@ -329,7 +329,9 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
             deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
             row_now_le := fun i r0 hs => Nat.le_trans (hRel.clock_inv.row_now_le i r0 hs) hclk_le
             row_ecn_hold_clock := fun i r0 hs =>
-              (hRel.clock_inv.row_ecn_hold_clock i r0 hs).clock_mono hclk_le }
+              (hRel.clock_inv.row_ecn_hold_clock i r0 hs).clock_mono hclk_le
+            row_fresh_isn := fun i r0 hs =>
+              (hRel.clock_inv.row_fresh_isn i r0 hs).clock_mono hclk_le }
         host_queue :=
           { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync

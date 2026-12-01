@@ -318,6 +318,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
       (min row1.timers.persist.val row1.timers.idle.val)))
   isn : row1.isn = row.isn
   first_handoff : row1.retrans.first_handoff = row.retrans.first_handoff
+  isn_chosen_at : row1.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
 
 /-- The row parts a waiting row's deferred RTO receipt changes. -/
 def waitingChangedParts : List Part :=

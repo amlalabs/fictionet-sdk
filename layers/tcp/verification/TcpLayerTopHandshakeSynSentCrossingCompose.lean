@@ -236,7 +236,7 @@ theorem crossing_fastGate {B E : Type}
       positive hshift
   rw [run] at selectedRun
   obtain rfl := (Prod.mk.inj (ok_inj selectedRun)).2
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, recover, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, recover, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock
       mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift state unaIss
       after run

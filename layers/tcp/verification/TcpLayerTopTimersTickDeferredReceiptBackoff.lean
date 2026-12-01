@@ -248,6 +248,9 @@ theorem deferred_backoff_branch
       have mIsn : marked.isn = row.isn := by
         have hri := ready_isn hready
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hri
+      have mChosen : marked.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
+        have hrc := ready_isn_chosen_at hready
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hrc
       have mFh : marked.retrans.first_handoff = row.retrans.first_handoff := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
           exact congrArg (·.first_handoff) rr.retrans
@@ -300,7 +303,7 @@ theorem deferred_backoff_branch
           last_keep_alive := hlkaM, keep_alive_owed := by first | exact Or.inl rfl | (cases ko <;> first | exact Or.inl rfl | exact Or.inr ⟨rfl, hon, hko.mp rfl⟩), timers_ack_cases := hackFacts.1, ack_owed_imp := hackFacts.2.1,
           ack_owed_mono := hackFacts.2.2,
           timers_persist_cases := hpers.imp id (fun h0 => h0.trans hackRowRto.2.2),
-          timers_wake_eq := hw, isn := mIsn, first_handoff := mFh }
+          timers_wake_eq := hw, isn := mIsn, first_handoff := mFh, isn_chosen_at := mChosen }
     have hcold1 : ColdMaskSound row1 := by
       refine ⟨fun ht => ?_, fun hr => ?_⟩
       · rw [hwf.cold_mask]
@@ -627,6 +630,8 @@ theorem deferred_backoff_branch
       refine {
         row_now_le := by rw [hwf.now, hnow]
         row_ecn_hold_clock := fun _ _ hold _ => by rw [hwf.ecn] at hold; cases hold
+        row_fresh_isn := hS.row_fresh_isn.of_frame (fun f => by rw [← hwf.reopen]; exact f)
+          hwf.isn hwf.state hwf.send hwf.ends hwf.isn_chosen_at (Nat.le_refl _)
         reports_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
         advice_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
         cold_mask_sound := hcold1

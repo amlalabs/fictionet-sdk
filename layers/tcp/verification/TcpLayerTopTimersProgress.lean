@@ -995,6 +995,7 @@ theorem slotInv_planned_nothing
   refine
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -1672,6 +1673,7 @@ theorem slotInv_denied_ack_selected
   refine
     { row_now_le := Nat.le_refl _
       row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl clock
+      row_fresh_isn := h.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
