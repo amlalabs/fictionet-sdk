@@ -545,14 +545,9 @@ theorem smoothed_rtt_total (t : fictionet_core.rtt.Tcp) :
 
 theorem ep_round_check_ok (c : conn.Conn B E) (covered : Bool) :
     ∃ d, arrive.Conn.ep_round_check iR iM eR eM c covered = ok d := by
-  obtain ⟨smoothed, hsmoothed⟩ := smoothed_rtt_total c.incarnation.rtt
-  unfold arrive.Conn.ep_round_check seq.max64
-  simp only [lift, bind_ok, hsmoothed, TcpLayerTopCloseSpec.rto_ms_spec]
-  cases c.incarnation.min_rtt_sample <;> cases smoothed <;> cases c.incarnation.congestion.repair <;>
-    cases c.incarnation.send_cold.ep_last_retransmitted <;> simp <;> split_ifs <;> simp
-  all_goals (repeat (first | split | simp only [bind_ok]))
-  all_goals simp
-  all_goals (split <;> simp)
+  unfold arrive.Conn.ep_round_check
+  cases c.incarnation.congestion.repair <;> simp only [bind_ok, uncurry_apply_pair] <;>
+    split <;> exact ⟨_, rfl⟩
 
 theorem ep_round_check_total (c : conn.Conn B E) (covered : Bool) :
     ∃ segments : U64,

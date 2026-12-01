@@ -488,11 +488,18 @@ pub struct SendCold {
     /// that acknowledges it, cumulatively or by a SACK block, is one RTT
     /// after every segment of the round: `ep_seg_sent` resets for the next.
     pub ep_last_seq: u64,
-    /// When the last segment went: with SACK, when the segments sent then are
-    /// lost, the round ends at the first ACK a smoothed RTT after it.
-    pub ep_last_at: u64,
-    /// Whether the last round segment retransmitted sequence space.
-    pub ep_last_retransmitted: bool,
+    /// An ACK that covers the round's last segment ends the round only at or
+    /// after this time: the latest, over every round segment sent so far, of
+    /// its send time plus the minimum RTT observed when it went (an ACK sooner
+    /// than that answers an earlier transmission, not this round). A running
+    /// maximum, never cleared: an earlier round's value is already passed or
+    /// only makes a later round last longer.
+    pub ep_min_until: u64,
+    /// With SACK, the round ends at the first ACK at or after this time: the
+    /// latest, over every round segment sent so far, of its send time plus
+    /// the smoothed RTT as it stood then. A later, smaller sample does not
+    /// shorten the round. A running maximum, never cleared.
+    pub ep_round_until: u64,
     /// End of contiguous timer retransmissions that can still cover SND.UNA.
     /// The value is zero before any retransmission has been emitted.
     pub timer_resent_end: u64,
@@ -537,8 +544,8 @@ impl SendCold {
         limited_credit: 0,
         iw_sent: 0,
         ep_last_seq: 0,
-        ep_last_at: 0,
-        ep_last_retransmitted: false,
+        ep_min_until: 0,
+        ep_round_until: 0,
         timer_resent_end: 0,
         ep_partial: PartialAck::NotYet,
         path_mss: FAR,

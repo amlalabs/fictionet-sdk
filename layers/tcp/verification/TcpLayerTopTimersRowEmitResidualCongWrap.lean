@@ -339,7 +339,6 @@ theorem cong_sync_after_emit_wired {Bf Rn : Type}
     (hseqw : tx.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (hseglen : built.plan.seq.val + tx.seg.segLen = end1.val)
     (hrst : tx.seg.header.flags.rst = false)
-    (hxt : tx.t = now.val)
     (hdlen : tx.seg.data.length = built.plan.text.val)
     (hsyn_bit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (hfin_bit : tx.seg.header.flags.fin = built.plan.flags.val.testBit 0)
@@ -360,7 +359,7 @@ theorem cong_sync_after_emit_wired {Bf Rn : Type}
     dsimp only [conn.Conn.send]
     omega
   refine cong_sync_after_emit_of_gate hft hrm0 hcore hcur hcong_eq hrun hsound hiss_una
-    hunamax hmspan hend_span hseq_le hseq_ge hseqw hseglen hrst hxt ?_
+    hunamax hmspan hend_span hseq_le hseq_ge hseqw hseglen hrst ?_
     (stream_send_of_emit hrm0 hft hiss_una hunamax hmspan hrst hseqw hseq_le hdlen hspan) hgate
     (wrap_free_of_emit hrm0 hft hshape hv hiss_una hunamax hmspan hmax'v)
   intro hest

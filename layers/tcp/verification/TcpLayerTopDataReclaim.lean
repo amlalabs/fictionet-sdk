@@ -848,17 +848,11 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       by_cases hlti : i < tr.length
       · rw [getElem?_snoc_lt hlti] at hi
         rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep hmin
-        rw [List.length_append, List.length_singleton]
-        refine Nat.le_trans (Nat.le_of_eq ?_) (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-        congr 1
-        rw [List.range_succ, List.filter_append]
-        simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
-          Nat.sub_self, List.getElem?_cons_zero, take_snoc_of_le (Nat.le_refl _), List.take_length]
-        rcases he with rfl | rfl | ⟨_, rfl, _⟩ <;>
-          (simp only [abortRstTx_not_streamSend, Bool.and_false, Bool.false_and,
-             Bool.false_eq_true, ↓reduceIte, List.append_nil];
-           apply List.filter_congr; intro k hk; rw [List.mem_range] at hk;
-           rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)])
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hlti ?_))
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+        intro s0 n0 h0
+        subst h0
+        rcases he with h | h | ⟨_, h, _⟩ <;> first | (cases h; done) | (cases h; simp [abortRstTx_not_streamSend])
       · by_cases heqi : i = tr.length
         · subst heqi; simp at hi
           obtain ⟨rfl, _⟩ := rs_sent_rst he hi

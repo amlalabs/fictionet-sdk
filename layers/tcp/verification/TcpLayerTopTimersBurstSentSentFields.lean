@@ -110,7 +110,11 @@ private theorem sent_cold_tail_fields {B E : Type}
     have timedFields : timed.rxt = self2.incarnation.send_cold.rxt ∧ timed.iw_sent = self2.incarnation.send_cold.iw_sent := by
       rw [timedFrame]
       exact ⟨rfl, rfl⟩
-    split at hsc <;> (obtain rfl := ok_inj hsc; exact timedFields)
+    split at hsc
+    · obtain ⟨rr, hround⟩ := TcpLayerTopTimersEmitSent.round_sent_spec timed _ _ _ _
+      rw [hround] at hsc
+      obtain rfl := ok_inj hsc; exact timedFields
+    · obtain rfl := ok_inj hsc; exact timedFields
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h

@@ -1084,23 +1084,8 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       · have hilt := lt_of_getElem?_append_ne hi (fun w hw => hne_sent w hw s n)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hss hep hmin
-        simp only [tr', List.length_append]
-        rw [range_filter_append_none tr.length es.length _ (fun k h1 _ => by
-          have hkge : tr.length ≤ k := h1
-          have hmem : ∀ x' m', (tr ++ es)[k]? ≠ some (.sent x' m') := fun x' m' hk =>
-            hne_sent _ (List.mem_of_getElem? (by rwa [List.getElem?_append_right hkge] at hk)) x' m' rfl
-          cases hg : (tr ++ es)[k]? with
-          | none => simp
-          | some e =>
-            cases e with
-            | sent x' m' => exact absurd hg (hmem x' m')
-            | _ => simp)]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
+        exact Nat.le_trans (Nat.le_of_eq (minRttWindowCount_append_noSend hilt hne_sent))
           (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega)]
     -- LocalAddressOk
     · intro i j x m hij hj
       have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw x m)

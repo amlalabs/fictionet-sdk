@@ -55,10 +55,9 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
                           then
                             if self.ep_last_seq = other.ep_last_seq
                             then
-                              if self.ep_last_at = other.ep_last_at
+                              if self.ep_min_until = other.ep_min_until
                               then
-                                if self.ep_last_retransmitted =
-                                  other.ep_last_retransmitted
+                                if self.ep_round_until = other.ep_round_until
                                 then
                                   if self.timer_resent_end =
                                     other.timer_resent_end

@@ -56,17 +56,17 @@ theorem episodeDataSend_snoc_sent (s : Tx) (n : SendMore) :
 
 /-- **The round conjuncts across one send.** -/
 theorem round_part_after_send {s : Tx} {n : SendMore} {ep : LossEpisode}
-    {una max max' sent sent' budget lastSeq lastAt lastSeq' lastAt' seq now : Nat}
+    {una max max' sent sent' budget lastSeq lastSeq' seq : Nat}
     (hep : (lossEpisode a tr).1 = some ep)
-    (h1 : sent > 0 → lastSeq < max ∧ RoundLast a tr lastSeq lastAt)
+    (h1 : sent > 0 → lastSeq < max ∧ RoundLast a tr lastSeq)
     (h2 : RoundSync a tr ep una max sent budget)
     (hmax : max ≤ max')
-    (hseq : s.seg.header.seq = UInt32.ofNat seq) (ht : s.t = now)
+    (hseq : s.seg.header.seq = UInt32.ofNat seq)
     (hseq_lt : 0 < s.seg.segLen → seq < max')
     (hstream : 0 < s.seg.segLen → streamSend a (proj tr) s.seg = true)
     (hcount : 0 < s.seg.segLen → sent ≤ sent' ∧ (sent < budget → sent' = sent + 1) ∧
-      lastSeq' = seq ∧ lastAt' = now)
-    (hkeep : ¬ 0 < s.seg.segLen → sent' = sent ∧ lastSeq' = lastSeq ∧ lastAt' = lastAt)
+      lastSeq' = seq)
+    (hkeep : ¬ 0 < s.seg.segLen → sent' = sent ∧ lastSeq' = lastSeq)
     (hgate : episodeDataSend a (tr ++ [.sent s n]) tr.length = true →
       partialAckResend a (tr ++ [.sent s n]) tr.length = false → sent < budget)
     (hwrap : ∀ i z m, i < tr.length → tr[i]? = some (.sent z m) →
@@ -75,7 +75,7 @@ theorem round_part_after_send {s : Tx} {n : SendMore} {ep : LossEpisode}
       (∀ k, i ≤ k → k ≤ tr.length → (lossEpisode a (tr.take k)).1.isSome = true) →
       RoundOpen a tr i →
       ∀ y, max ≤ y → y < max' → occupies z.seg (UInt32.ofNat y) = false) :
-    (sent' > 0 → lastSeq' < max' ∧ RoundLast a (tr ++ [.sent s n]) lastSeq' lastAt') ∧
+    (sent' > 0 → lastSeq' < max' ∧ RoundLast a (tr ++ [.sent s n]) lastSeq') ∧
       RoundSync a (tr ++ [.sent s n]) ep una max' sent' budget := by
   have hds : episodeDataSend a (tr ++ [.sent s n]) tr.length =
       (streamSend a (proj tr) s.seg && decide (0 < s.seg.segLen) &&
@@ -83,16 +83,16 @@ theorem round_part_after_send {s : Tx} {n : SendMore} {ep : LossEpisode}
   have hepS : (lossEpisode a tr).1.isSome = true := by rw [hep]; rfl
   refine ⟨fun hpos => ?_, ?_⟩
   · by_cases hlen : 0 < s.seg.segLen
-    · obtain ⟨-, -, hls, hla⟩ := hcount hlen
+    · obtain ⟨-, -, hls⟩ := hcount hlen
       refine ⟨by rw [hls]; exact hseq_lt hlen, tr.length, s, n, by simp, by simp,
         by rw [hds, hstream hlen, hepS]; simp [hlen], fun k hk hk2 => ?_,
-        by rw [hls]; exact hseq, by rw [hla]; exact ht⟩
+        by rw [hls]; exact hseq⟩
       simp only [List.length_append, List.length_singleton] at hk2
       omega
-    · obtain ⟨hs, hls, hla⟩ := hkeep hlen
+    · obtain ⟨hs, hls⟩ := hkeep hlen
       rw [hs] at hpos
       obtain ⟨hlt, hlast⟩ := h1 hpos
-      rw [hls, hla]
+      rw [hls]
       refine ⟨by omega, hlast.append_quiet fun k hk => ?_⟩
       by_cases hk' : k = tr.length
       · subst hk'

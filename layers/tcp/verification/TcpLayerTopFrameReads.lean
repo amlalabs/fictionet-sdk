@@ -91,7 +91,8 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     r'.send_cold.ep_seg_budget = r.send_cold.ep_seg_budget ∧
     r'.send_cold.ep_seg_sent = r.send_cold.ep_seg_sent ∧
     r'.send_cold.ep_last_seq = r.send_cold.ep_last_seq ∧
-    r'.send_cold.ep_last_at = r.send_cold.ep_last_at ∧
+    (r'.send_cold.ep_min_until, r'.send_cold.ep_round_until) =
+    (r.send_cold.ep_min_until, r.send_cold.ep_round_until) ∧
     r'.send_cold.prev_loss_start = r.send_cold.prev_loss_start ∧
     r'.send_cold.prev_loss_end = r.send_cold.prev_loss_end
   | .sendColdUrgent, r, r' =>
