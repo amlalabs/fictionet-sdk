@@ -1857,26 +1857,37 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             (by rw [← htk.reopen]; exact hftw)))
           (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0
             hft hestK hF) _ _ _
-          (fun hadv => by unfold rttOf; simp [hadv])
+          (fun hadv => by unfold optRtt rttOf; simp [hadv])
       · have hnestK : established inc.agreed inc.proto = false := by
           unfold established; rw [hss0K.2.2.2.1, huiK]; simp
         have hmemK : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
-        obtain ⟨-, -, -, htrK⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmemK
+        obtain ⟨_, -, -, htrK⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmemK
         by_cases hadv : c.send.una.val < ack.val
-        · -- NOT PROVED: the ACK of our SYN at SND.UNA = ISS (one record: needs no SACK entry)
-          sorry
+        · -- the ACK of our SYN: no SACK entry (`peerFin_fw1_iss_ack`), no ECN-Echo cut at
+          -- SND.UNA = ISS, so the burst's one record (`sc_burst_noCong`)
+          have hnEn : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack := fun hE =>
+            (peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 huiK hgo hlift hpos hlo0 hhi0
+              hadv).2.2.2.1 hE.1
+          have hnc : ¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg :=
+            TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val huiK)
+          obtain ⟨hcg, hcr, hpr⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack)
+            (sg := sg) (t := c.now.val)).2.1 hadv hnEn
+          rw [hcg, hcr, hpr, decide_eq_false hnc]
+          exact TcpLayerTopStreamClosedRxCut.sc_burst_noCong
+            (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+              htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnestK)
+            (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntwK) hnestK
         · obtain ⟨hoc, hoe⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
             (t := c.now.val)).2.2.2 hadv
-          rw [hoc, hoe, show rttOf c sg.stamps ack tv = none by unfold rttOf; simp [hadv]]
-          refine TcpLayerTopStreamClosedPeerFin.sc_noCong_kept (c := c)
+          rw [hoc, hoe, show optRtt = none by unfold optRtt rttOf; simp [hadv]]
+          refine TcpLayerTopStreamClosedPeerFin.sc_noCong_kept (c := c) (c' := c')
             (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
               htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnestK)
             (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntwK) hnestK ?_
           unfold pinReaction
           split
           · exact Or.inr (Or.inr ⟨_, rfl⟩)
-          · rw [if_neg hadv]
-            exact Or.inr (Or.inl ⟨_, rfl⟩)) (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+          · exact Or.inr (Or.inl ⟨_, rfl⟩)) (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hactOk hgo htk
     arv.ce (fun h0 => h0) (fun h0 _ _ => h0) samp hsamp_ok
     hrq (peerFin_crossingAckCompatible (mem := mem) (laws := laws) hRows hslot hopen hmatch0 env offers

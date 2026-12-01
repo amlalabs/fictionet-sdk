@@ -1106,7 +1106,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         htk.congestion hru
         (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0
           hft hestL hF) _ _ _
-        (fun hadv => by unfold rttOf; simp [hadv])) (r := r_evs) (hrecv_move := ⟨Nat.le_of_eq (by rw [hrecv']), by rw [hrecv']⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+        (fun hadv => by unfold optRtt rttOf; simp [hadv])) (r := r_evs) (hrecv_move := ⟨Nat.le_of_eq (by rw [hrecv']), by rw [hrecv']⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack hverd hactOk hgo htk
     (arv.ce && rxInWin c arv.segment)
     (fun h0 => by simp only [Bool.and_eq_true] at h0; exact h0.1)

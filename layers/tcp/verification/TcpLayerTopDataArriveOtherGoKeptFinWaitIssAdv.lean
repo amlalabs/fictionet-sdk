@@ -763,7 +763,7 @@ theorem fw1_iss_kept_adv_procRowOk
       obtain ⟨hcg, hcr, hpr⟩ := hpins.2.1 hadv hnEn
       rw [hcg, hcr, hpr, decide_eq_false hnc]
       exact TcpLayerTopStreamClosedRxCut.sc_burst_noCong noCong
-        (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntw0)) (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm
+        (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntw0) hnest) (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm
     hmatch0 env hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hact hgo
     htk ce hce (fun h _ hon => hce_back h hon) samp hsamp_ok
     hrq (TcpLayerTopCloseArrivePeerFinInputs.peerFin_crossingAckCompatible (mem := mem) (laws := laws)
