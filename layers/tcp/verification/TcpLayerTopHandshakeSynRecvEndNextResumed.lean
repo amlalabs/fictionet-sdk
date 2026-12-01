@@ -302,7 +302,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       alive_sync := fun _ => by
         rw [hP]
         exact ⟨savedProbes, fun _ => ⟨fun r hr => hrx_t r (List.mem_filter.mp hr).1,
-          fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, fun live => False.elim (live rfl)⟩
+          fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, fun live => False.elim (live rfl),
+          fun live => False.elim (live rfl)⟩
       ack_allowance_sync := fun _ _ => by
         rw [hP]
         refine ⟨savedAllowance, savedAcked, ?_⟩

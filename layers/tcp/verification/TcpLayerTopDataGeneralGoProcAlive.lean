@@ -236,7 +236,7 @@ theorem alive_sync_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   intro _
   rw [hproto, hagreed]
   obtain ⟨-, hold2, -⟩ := hold hft
-  refine ⟨?_, fun hon => ?_, fun htw => ?_, fun t0 h0 => ?_⟩
+  refine ⟨?_, fun hon => ?_, fun htw => ?_, fun _ t0 h0 => ?_⟩
   · rw [keepAlivesUnanswered_proc _ _ _ x hact hws, hprobes]
     simp
   · obtain ⟨hlh, hkf⟩ := hheard hon

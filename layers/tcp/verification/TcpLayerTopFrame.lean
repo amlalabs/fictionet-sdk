@@ -920,8 +920,8 @@ theorem Fld.state_frame_intoTw (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simp only [Fld.holds, hs] at h ⊢
     intro _
-    obtain ⟨a1, a2, _, a4⟩ := h h4
-    exact ⟨a1, a2, fun hne => absurd e2 hne, a4⟩
+    obtain ⟨a1, a2, _, _⟩ := h h4
+    exact ⟨a1, a2, fun hne => absurd e2 hne, fun hne => absurd e2 hne⟩
   case cong_sync =>
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,

@@ -1876,7 +1876,7 @@ theorem synRecv_nonProcess_step_plus
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl hle rfl rfl rfl hts_sync' hece_sync'
+      rfl rfl rfl rfl hle rfl rfl rfl hts_sync' hece_sync'
   have H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := rfl, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,

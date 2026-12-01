@@ -1365,7 +1365,8 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
           fun _ => hka_owed,
           fun _ => ⟨hka_at, hut_at, hka_owed⟩,
           fun _ => ⟨by unfold keepAliveDeadline; rw [hka_at, hstate]; simp,
-                    by unfold userTimeoutDeadline; rw [hut_at, hstate]; simp⟩⟩
+                    by unfold userTimeoutDeadline; rw [hut_at, hstate]; simp⟩,
+          KaOwedDue.of_no hka_owed⟩
       · exact hNB.idle_deadlines_exact i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩

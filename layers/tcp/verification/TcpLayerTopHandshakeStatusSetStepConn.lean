@@ -616,7 +616,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hinc'_proto]
           refine ⟨Nat.le_trans hstep.probes_le a1, fun hon => ?_,
             fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst_eq ▸ live),
-            fun t0 ht0 => (congrArg UScalar.val hpres.last_keep_alive).trans (a4 t0 ht0)⟩
+            fun live t0 ht0 => (congrArg UScalar.val hpres.last_keep_alive).trans
+              (a4 (hst_eq ▸ live) t0 ht0)⟩
           have hrxs_le : ∀ rx ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), rx.t ≤ t := by
             intro rx hrx
             have hmem_ev : Event.received rx ∈ inc.proto := mem_rxs_event (List.mem_filter.mp hrx).1

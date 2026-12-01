@@ -824,8 +824,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       apply UScalar.eq_of_val_eq
       rw [UScalar.val_and]
       simp [arrive.ACK, arrive.FIN]
-    have hown : row.incarnation.keep_alive_owed = conn.KeepAlive.Owed :=
-      (ready.plan_facts.ka_exact (by omega) htext hfin0).1
+    obtain ⟨hown, hntw⟩ := ready.plan_facts.ka_exact (by omega) htext hfin0
     obtain ⟨_, hms_far, hoff, _, hdue⟩ := hNB.idle_deadlines_exact at_ row hslot
     have hms : row.keep_alive_ms ≠ seq.FAR := fun h => by
       have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := hms_far h
@@ -849,7 +848,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       have := hkf_rx r hmem
       omega
     · intro tk htk
-      have hlk := hal4 tk htk
+      have hlk := hal4 hntw tk htk
       have hrto_r : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
           (row.incarnation.rtt.rto.val : Rat) := (hrm0.rto_sync hft).1
       by_cases hfar : row.last_keep_alive = seq.FAR
