@@ -279,7 +279,9 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
-    (hisn : row'.isn = row.isn := by first | rfl | assumption) :
+    (hisn : row'.isn = row.isn := by first | rfl | assumption)
+    (hchosen : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
+      first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -489,7 +491,13 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           exact (hclk.row_ecn_hold_clock i row hslot).of_frame hstate
             (fun h => hecn_hold.symm.trans h) (congrArg conn.Timers.retransmit htimers)
             (by rw [hs'_clk]; omega)
-        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
+        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega)
+      row_fresh_isn := fun i r0 hs' => by
+        rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+        · subst hi_eq; subst hr_eq
+          exact (hclk.row_fresh_isn i row hslot).of_frame (fun f => by rw [← hreopen]; exact f)
+            hisn hstate hsend hends hchosen (by rw [hs'_clk]; omega)
+        · exact (hclk.row_fresh_isn i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
   -- 4. `HostQueueInv`:
   have howed_l' : owedState (l ++ [ev]) = owedState l := by
     unfold owedState; rw [owedFrom_append]

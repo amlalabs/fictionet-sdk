@@ -1027,7 +1027,22 @@ theorem call_close_sync
         have live : r.state ≠ .TimeWait := by
           rcases hsync_st with state | state | state <;> rw [state] <;> exact nofun
         exact Nat.le_trans (hc.row_ecn_hold_clock nm.row r hslI hft_r0 live held far) hle
-      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
+      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
+    row_fresh_isn := fun j r' hsl => by
+      rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+      · subst j; subst r'
+        rw [hr1_eq']
+        refine (hc.row_fresh_isn nm.row r hslI).of_step (fun f seated pending => ⟨f, seated, ?_⟩)
+          rfl rfl rfl hle
+        obtain ⟨hs, hmax⟩ := pending
+        refine ⟨?_, hmax⟩
+        rcases hsync_st with st | st | st
+        · exact Or.inr st
+        all_goals
+          change r.incarnation.state = _ at st
+          simp only [TcpLayerTopCloseSpec.finQueuedState, st] at hs
+          rcases hs with hs | hs <;> cases hs
+      · exact (hc.row_fresh_isn j r' previous).clock_mono hle }
   have hq' : HostQueueInv mem laws s' (l ++ es) := {
     owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
       fun n en hm0 => by

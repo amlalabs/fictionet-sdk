@@ -929,6 +929,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         · exact Or.inl h
         · rw [List.mem_singleton] at h; subst h; exact Or.inr List.mem_cons_self)) a1
     ecn_hold_clock := h_hold_clock
+    fresh_isn := FreshIsnClock.of_takes_text (by rw [h'st]; exact hest)
     unacked_rto_armed := h_unacked_rto_armed
     unacked_retransmit_armed := h_unacked_retransmit_armed
     zwp_armed := fun b hb hlen =>

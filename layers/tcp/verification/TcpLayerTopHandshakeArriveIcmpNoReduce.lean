@@ -2867,7 +2867,13 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         rcases (hslot_cases j rj).mp hsj with ⟨hindex, hrow⟩ | ⟨_, previous⟩
         · subst j; subst rj
           exact (hClk.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl hclk_le
-        · exact (hClk.row_ecn_hold_clock j rj previous).clock_mono hclk_le }
+        · exact (hClk.row_ecn_hold_clock j rj previous).clock_mono hclk_le
+      row_fresh_isn := fun j rj hsj => by
+        rw [hf_clk]
+        rcases (hslot_cases j rj).mp hsj with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+        · subst j; subst rj
+          exact (hClk.row_fresh_isn at_ row hslot).of_frame id rfl rfl rfl rfl rfl hclk_le
+        · exact (hClk.row_fresh_isn j rj previous).clock_mono hclk_le }
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
         rw [howed_eq]

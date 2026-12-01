@@ -76,6 +76,7 @@ def arrive.Conn.close_row
               cold_mask := i2,
               timers := conn.Timers.NONE,
               send := { self.incarnation.send with fin := conn.Fin.None },
+              tw_at_far := false,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
               retrans :=
@@ -83,8 +84,7 @@ def arrive.Conn.close_row
                   self.incarnation.retrans
                     with
                     first_handoff := conn.FirstHandoff.None
-                },
-              tw_at_far := false
+                }
           },
         owes := (¬ b),
         changed := true,

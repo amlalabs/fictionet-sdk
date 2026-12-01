@@ -1087,7 +1087,7 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
       fun hne => by
         rw [hclk, hda, hnow1]
         have := hrel.clock_inv.deferred_clock (hdm ▸ hne); omega,
-      fun i row' hs' => ?_, fun i row' hs' => ?_⟩
+      fun i row' hs' => ?_, fun i row' hs' => ?_, fun i row' hs' => ?_⟩
     · rw [hto_eq] at he
       have := hrel.clock_inv.host_time_le e he ta hta
       rw [hclk, hnow1]; omega
@@ -1101,6 +1101,9 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
     · rcases hslot_rel i row' hs' with hs | ⟨row0, _, closed, rfl⟩
       · exact (hrel.clock_inv.row_ecn_hold_clock i row' hs).clock_mono clockLe
       · exact EcnHoldClock.of_closed closed
+    · rcases hslot_rel i row' hs' with hs | ⟨row0, _, closed, rfl⟩
+      · exact (hrel.clock_inv.row_fresh_isn i row' hs).clock_mono clockLe
+      · exact FreshIsnClock.of_closed closed
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) := by
     obtain ⟨ost, host, hlen_o, hrep_o, hnod_o, hab_l, hab_r⟩ := hrel.host_queue.owed_match
     obtain ⟨prs, hprs, hnod_p, hpend_p, hmem_p⟩ := hrel.host_queue.pending_reports_match
@@ -1504,6 +1507,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     (hr_next : row'.send.next = row.send.next)
     (hr_max : row'.send.max = row.send.max)
     (hr_isn : row'.incarnation.isn = row.incarnation.isn)
+    (hr_chosen : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at)
     (hr_fin : row'.send.fin = row.send.fin)
     (hr_rto : row'.rtt.rto = row.rtt.rto)
     (hr_idle_exact :
@@ -1728,7 +1732,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       by rw [howed, hstart]; exact hclock.owed_start_lt,
       fun n hc hpos => by rw [hturn]; exact hclock.turn_bound n (hcnt ▸ hc) hpos,
       fun hne => by rw [hclk, hda, hnow1]; have := hclock.deferred_clock (hdm ▸ hne); omega,
-      fun i r0 hs' => ?_, fun i r0 hs' => ?_⟩
+      fun i r0 hs' => ?_, fun i r0 hs' => ?_, fun i r0 hs' => ?_⟩
     · intro e0 he0 ta hta
       rw [hto_snoc, List.mem_append, List.mem_singleton] at he0
       rcases he0 with he0 | rfl
@@ -1743,6 +1747,10 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · exact (hclock.row_ecn_hold_clock nm.row row hslot).of_frame hr_state
           (fun hold => hr_hold ▸ hold) (congrArg (·.retransmit) hr_timers) clockLe
       · exact (hclock.row_ecn_hold_clock i r0 hs).clock_mono clockLe
+    · rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact (hclock.row_fresh_isn nm.row row hslot).of_parts
+          (congrArg conn.ReopenState.from_tw hr_reopen) hr_isn hr_state hr_max hr_iss hr_ends hr_chosen clockLe
+      · exact (hclock.row_fresh_isn i r0 hs).clock_mono clockLe
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) := by
     refine ⟨⟨ost, owedState_snoc_host host hnod_hev, by rw [hlen]; exact hlen_o,
         by rw [howed, hlen, hstart]; exact hrep_o, hnod_o, ?_, ?_⟩,

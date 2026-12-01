@@ -951,6 +951,8 @@ pub struct Incarnation {
     /// An acknowledgment arrived since the last zero-window probe went
     /// (section 3.8.6.1, MUST-37).
     pub probe_answered: Answered,
+    /// Whether the 2 MSL deadline equals `FAR` exactly.
+    pub tw_at_far: bool,
     /// When a segment last arrived for the row.
     pub last_heard: u64,
     /// The later of `last_heard` and when the last keep-alive went: the
@@ -984,8 +986,8 @@ pub struct Incarnation {
     pub recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
     pub cc: Cc,
-    /// Whether the 2 MSL deadline equals `FAR` exactly.
-    pub tw_at_far: bool,
+    /// Millisecond clock at which the initial send sequence was selected.
+    pub isn_chosen_at: u64,
 }
 
 /// Congestion values after ACK processing, just before entering SACK recovery.
@@ -1198,6 +1200,7 @@ impl Incarnation {
         isn: Isn::Seated,
         probes_unanswered: 0,
         probe_answered: Answered::No,
+        tw_at_far: false,
         last_heard: 0,
         keep_alive_from: 0,
         last_keep_alive: FAR,
@@ -1212,7 +1215,7 @@ impl Incarnation {
         send_cold: SendCold::EMPTY,
         recv_cold: RecvCold::EMPTY,
         cc: Cc::DEFAULT,
-        tw_at_far: false,
+        isn_chosen_at: 0,
     };
 }
 

@@ -58,9 +58,9 @@ def conn.Conn.enter_time_wait
               with
               state := conn.State.TimeWait,
               timers := t,
+              tw_at_far := (now = i2),
               keep_alive_at := seq.FAR,
-              user_timeout_at := seq.FAR,
-              tw_at_far := (now = i2)
+              user_timeout_at := seq.FAR
           },
         changed := true
     }

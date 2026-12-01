@@ -728,7 +728,12 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         have h1 := (hRows.reopen_saved_sync at_ row inc hact h).1
         rw [hst] at h1
         cases h1
-    ecn_hold_clock := fun _ _ h _ => by rw [hhold] at h; cases h }
+    ecn_hold_clock := fun _ _ h _ => by rw [hhold] at h; cases h
+    fresh_isn := FreshIsnClock.of_sent fun h => by
+      have hv := congrArg UScalar.val h
+      rw [f_max, f_iss] at hv
+      change row.send.max.val = row.send.iss.val at hv
+      omega }
 
 #print axioms crossing_procRowOk
 

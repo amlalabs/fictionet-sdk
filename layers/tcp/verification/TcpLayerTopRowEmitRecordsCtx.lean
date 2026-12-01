@@ -44,7 +44,8 @@ structure EmitRecCtx {M Bf Rn Rw Ow : Type}
       bytes := tcpOcts out'.val
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
       dontFragment := true
-      loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+      loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+      isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   hmore : more = rowSendMore row inc.pair
   hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
   hRowsP : RowsInvPlus mem laws config key s' cs l
@@ -161,7 +162,8 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
       (rowSendMore row inc.pair) end1 := by
   have hRows := hRowsP.1
   have hft : HasFourTuple row.state := ready.live

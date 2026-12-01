@@ -656,7 +656,12 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
               · subst j; subst r'
                 exact EcnHoldClock.of_closed hst1
-              · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
+              · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
+            row_fresh_isn := fun j r' hsl => by
+              rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+              · subst j; subst r'
+                exact FreshIsnClock.of_closed hst1
+              · exact (hc.row_fresh_isn j r' previous).clock_mono hle }
           have hq' : HostQueueInv mem laws s' (l ++ es) := {
             owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
               fun n en hm0 => by
@@ -1231,7 +1236,12 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
               · subst j; subst r'
                 exact EcnHoldClock.of_closed hst1
-              · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
+              · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
+            row_fresh_isn := fun j r' hsl => by
+              rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+              · subst j; subst r'
+                exact FreshIsnClock.of_closed hst1
+              · exact (hc.row_fresh_isn j r' previous).clock_mono hle }
           have hq' : HostQueueInv mem laws s' (l ++ es) := {
             owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
               fun n en hm0 => by

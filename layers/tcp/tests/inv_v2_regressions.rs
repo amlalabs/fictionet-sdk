@@ -779,11 +779,17 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
         !h.rows[0].syn_unsent(),
         "the ISS is seated on the simultaneous open before the SYN,ACK"
     );
+    let selected = &h.rows[0].incarnation;
+    let iss = selected.send.iss;
+    assert_eq!(selected.isn_chosen_at, 15);
+
     let mut buf = [0u8; 256];
-    let (len, net) = h.pull(&mut buf, 15).expect("must emit SYN,ACK");
+    let (len, net) = h.pull(&mut buf, 40).expect("must emit SYN,ACK");
     let dec = segment::decode(&net, &buf[..len]).expect("decodes");
     assert_eq!(dec.fields.flags & (SYN | ACK), SYN | ACK);
+    assert_eq!(dec.fields.sequence, iss as u32);
     assert_eq!(dec.fields.acknowledgment, 5001);
+    assert_eq!(h.rows[0].incarnation.isn_chosen_at, 15);
     let _ = (FIN, Timestamps { value: 0, echo: 0 });
 }
 
@@ -8374,4 +8380,37 @@ fn reg_arrival_restore_of_expired_time_wait_closes_the_row() {
         a.rows[0].incarnation.timers.time_wait,
         t
     );
+}
+
+#[test]
+fn a_deferred_first_syn_retains_its_selection_clock() {
+    let mut host = make_host(1, RESETS, 41);
+    let ends = Ends {
+        network: Network::V4 {
+            source: A_IP,
+            destination: B_IP,
+        },
+        local_port: 10_000,
+        remote_port: 20_000,
+    };
+    host.connect(0, ends, 1).unwrap();
+
+    let selected_at = 100;
+    assert!(host.choose(selected_at).is_some());
+    host.deferred_chosen(137);
+    host.unblocked();
+    assert!(host.choose(240).is_some());
+    host.deferred_chosen(253);
+    host.unblocked();
+
+    let sent_at = 500;
+    let mut out = [0; 60];
+    host.pull(&mut out, sent_at).expect("first SYN is sent");
+    assert_eq!(out[13] & (SYN | ACK), SYN);
+    let sequence = u32::from_be_bytes(out[4..8].try_into().unwrap());
+    let mut key = [0u8; 32];
+    key[..4].copy_from_slice(&41u32.to_le_bytes());
+    assert_eq!(sequence, fictionet_layer_tcp::isn(&key, &ends, selected_at));
+    assert_ne!(sequence, fictionet_layer_tcp::isn(&key, &ends, sent_at));
+    assert_eq!(host.rows[0].incarnation.isn_chosen_at, selected_at);
 }

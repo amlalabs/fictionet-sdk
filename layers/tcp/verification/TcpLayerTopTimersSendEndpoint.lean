@@ -104,7 +104,7 @@ private theorem no_closed_abort_of_not_ended {M : Type} {tr : List (Entry M)}
 
 /-- Exact `.sent`-specific obligations at the new last entry `(tr, Entry.sent x m)`. -/
 structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry M)) (x : Tx) (m : SendMore) : Prop where
+    (tr : List (Entry M)) (x : Tx) (m : SendMore) (reopened : Bool) : Prop where
   retxTim_new :
     let q := proj tr
     fastRetransmit a tr x = false →
@@ -323,7 +323,7 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
     streamSend a p x.seg = true →
     ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
       (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
-  isn_new : IsnFormulaOk net lcfg a (proj tr) x
+  isn_new : reopened = false → IsnFormulaOk net lcfg a (proj tr) x
   finAfter_new :
     x.seg.header.flags.fin = true → x.seg.header.flags.rst = false →
     tr.any Entry.closeCall = true ∧
@@ -345,7 +345,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (hne : ended (proj tr) = false)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [Entry.sent x m])))
-    (hobl : SentEndpointObl net (cfgOf secret) cfg a tr x m)
+    (hobl : SentEndpointObl net (cfgOf secret) cfg a tr x m reopened)
     (timestamp : x.seg.isSynAck = true → !(ourSyns (proj tr)).any (·.isInitialSyn) = true →
       ∀ syn, peerInitialSyn (proj tr) = some syn →
         (!x.seg.tsValues.isEmpty) =
@@ -1155,7 +1155,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         exact hTsOffer.2 i received more entry waiting
     · exact hChallenge.snoc_nonReceive hne_recv
     · intro fresh
-      exact forall_prefixes_snoc (hIsn fresh) hobl.isn_new
+      exact forall_prefixes_snoc (hIsn fresh) (hobl.isn_new fresh)
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r m' hi hact

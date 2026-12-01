@@ -138,7 +138,7 @@ theorem fin_unsent_of_seat {Bf Rn : Type}
 timer hold and has a window above one SMSS (`SeatReads`: the initial window of
 `Congestion::new` at OPEN / `accept_syn`, lowered only by `lowered_before_data`
 or an SMSS-only PMTU drop); seating keeps both, so the guard is vacuous. -/
-theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg} {eff start : U64}
+theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg} {eff start chosenAt : U64}
     (seat : TcpLayerTopRowReads.SeatReads row inc) (hDue : row.isn = .Due)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
@@ -148,6 +148,7 @@ theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Ms
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
+      incarnation.isn_chosen_at := chosenAt,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -163,7 +164,7 @@ theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Ms
 
 /-- `RowRecords` preservation across `seat_syn_iss` (`isn = .Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`). -/
 theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg}
-    {eff start : U64}
+    {eff start chosenAt : U64}
     (hr0 : RowRecords (runsLaw laws) row inc)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
@@ -176,6 +177,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
+      incarnation.isn_chosen_at := chosenAt,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with

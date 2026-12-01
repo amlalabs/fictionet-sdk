@@ -4642,7 +4642,8 @@ theorem synRecv_go_procRowOk
           (l := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (nm := slotRecordId at_ c')
           (row := c') hnpo) h
       from_tw_clear := t_from_tw
-      ecn_hold_clock := hecn_hold_clock }
+      ecn_hold_clock := hecn_hold_clock
+      fresh_isn := by rcases k.live_state with h0 | h0 | h0 | h0 | h0 <;> exact FreshIsnClock.of_state_eq h0 ⟨nofun, nofun⟩ }
 
 #print axioms synRecv_go_procRowOk
 
