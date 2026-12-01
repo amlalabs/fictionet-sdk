@@ -1408,7 +1408,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       split_ifs at hend <;> omega
     exact cong_sync_after_emit_wired hft hrm0 hcore hcur hpost.congestion_eq _hsent
       (hRows.cold_mask_sound at_ row hslot) f_iss_una f_una_nxt f_nxt_max (span_of_room f_max_span)
-      hend_span ready.plan_facts.seq_le_max hseq_ge hseq hseglen hno_rst hxt hdlen hsyn_bit hfin_bit
+      hend_span ready.plan_facts.seq_le_max hseq_ge hseq hseglen hno_rst hdlen hsyn_bit hfin_bit
       hspan htr0.1 htr0.2.2.2.2.1
       (TcpLayerTopTimersRowEmitResidual.hgate_at_emit hRows hslot ready hrm0 hfin_past hgateRow
         hseq hdlen hsyn_bit hfin_bit)

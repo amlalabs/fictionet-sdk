@@ -1335,7 +1335,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 16314731711488843327)
+  (pin := 6005653405609729422)
 
 /-! ## Host API, ingress dispatch, and reset egress (`TcpLayerCalls`) -/
 
@@ -1993,9 +1993,8 @@ theorem conn_recovery_ack_wit :
   unfold arrive.Conn.recovery_ack
   have hep : arrive.Conn.ep_round_ack asRef asMut asRefRuns asMutRuns nrRow 200#u64 = ok nrRow := by
     unfold arrive.Conn.ep_round_ack arrive.Conn.ep_round_check
-      fictionet_core.rtt.Tcp.smoothed_rtt conn.Conn.rto_ms
-      fictionet_core.rtt.Tcp.impl.rto seq.max64
-    simp [nrRow, row, defSendCold, nrFast, testCong, lift]
+    simp only [nrRow, row, defSendCold, nrFast, testCong, bind_ok, uncurry_apply_pair]
+    split <;> rfl
   rw [hep, bind_ok]
   have hcong : nrRow.incarnation.congestion = nrFast := rfl
   rw [hcong, recovery_ack_full_wit, bind_ok]
@@ -2157,7 +2156,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 6779403875198027024)
+  (pin := 2739017867898481681)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2581,7 +2580,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 6377620303904252910)
+  (pin := 15180046721038481347)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2594,7 +2593,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 5478317115716682747)
+  (pin := 6888821698481868248)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
@@ -4762,7 +4761,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 15537447136599294148)
+  (pin := 13859422729008780259)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
