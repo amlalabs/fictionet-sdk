@@ -215,6 +215,7 @@ theorem synSent_rtoRecoveryPoint {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc
   have h4t : HasFourTuple c.state := by rw [hst]; trivial
   obtain ⟨hrp', hle, hle2⟩ := hrec.rto_sync h4t hsent rp hrp
   rw [huna0] at hle
+  have hu0 := congrArg UScalar.val huna0
   have : c.congestion.recover.val = c.send.iss.val := by omega
   rw [hrp', this]
 
@@ -279,7 +280,14 @@ private theorem newRenoRecoveryEnd_noProc_noRto {net : Network} {cfg : LocalConf
           simp only [h, ↓reduceIte] at impossible
           cases point : rtoRecoveryPoint a pre <;> simp [point] at impossible
       rw [clear] at noRto
-      rw [newRenoRecoveryEnd_snoc_timer, clear, proj_append]
+      have hdef : deferredRtoOrigin a pre = none := by
+        cases hd : deferredRtoOrigin a pre with
+        | none => rfl
+        | some o =>
+          simp only [hd, Bool.false_eq_true, ↓reduceIte] at noRto
+          cases rtoRecoveryPoint a pre <;> simp at noRto
+      rw [hdef] at noRto
+      rw [newRenoRecoveryEnd_snoc_timer, clear, hdef, proj_append]
       change newRenoRecoveryEnd a pre = (sndState a (proj pre ++ [])).iss.map (· + 1)
       rw [List.append_nil]
       exact step (by simpa using noRto)
@@ -338,6 +346,7 @@ theorem synSent_recover_iss {Bf Rn : Type}
   | some p =>
     obtain ⟨_, lo, hi⟩ := recovery.rto_sync four sent p point
     rw [una] at lo
+    have hu0 := congrArg UScalar.val una
     omega
   | none =>
     obtain ⟨iss, _, _, _, _⟩ := matched.snd_sync four sent
