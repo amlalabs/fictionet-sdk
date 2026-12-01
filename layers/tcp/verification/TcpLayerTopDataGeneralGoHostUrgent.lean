@@ -179,13 +179,8 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
     advice_owed := s.advice_owed || c.retrans.negative_advice_owed }
   obtain ⟨c5, c6, h6, hk, hearly, hout⟩ := goStep_slice_urgent (s' := s')
     hrel hR hRows hslot hcs_nm hmatch0 env hnow_t hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
-<<<<<<< HEAD
     hest hrfin hnoKept hfin0 hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp
-    hports hfits hdispatch hfresh
-=======
-    hest hrfin hnoKept hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch hfresh hkeep
->>>>>>> b5f584aba2
   have hx6 : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)) samp := by
     rw [hx, hearly]
