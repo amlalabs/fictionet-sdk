@@ -158,7 +158,7 @@ private theorem rowMatches_first_arm_local
     (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm { row with incarnation := { row.incarnation with
       retrans := { row.incarnation.retrans with
-        una_since := now
+        retry_since := now
         probe_since := probe
         r1_advised := false
         retransmissions := 0#u8
@@ -602,7 +602,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
             have unaClock : armed.retrans.una_since.val ≤ r0.now.val := by
               rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩
               · exact a22
-              · exact preparedClock
+              · exact a22
             have probeClock : armed.retrans.probe_since = seq.FAR ∨
                 armed.retrans.probe_since.val ≤ r0.now.val := by
               rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩

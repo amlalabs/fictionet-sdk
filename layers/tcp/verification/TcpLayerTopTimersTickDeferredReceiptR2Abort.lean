@@ -355,16 +355,15 @@ theorem deferred_r2_abort_branch
       have htimes := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hhost_t hnm inc hmem
       obtain ⟨hrec, horig⟩ := hinputs at_ row hslot inc hlast
       have hrnow := hold.row_now_le; rw [hnow] at hrnow
-      have hunaLe : row.retrans.una_since.val ≤ now.val := hus.trans hrnow
       have hprobeLe : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val :=
         hps.imp id (fun h0 => h0.trans hrnow)
       have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
         TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hrmi hft hiss huna
-      obtain ⟨o, ho, _, _, _, _⟩ := horig.origin_shape hft huna hdef
+      obtain ⟨o, ho, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
       obtain ⟨hoseq, hprobeSome, hr2Shape⟩ :=
         deferred_r2_meta_helpers hrmi hft hntw hiss huna hdef horig htr0 ho hr2 armed
       have hcond := deferred_r2_close_cond hrmi hft hntw hiss huna hdef hold.retrans_limits_wf
-        hrec horig htr0 hunaLe hprobeLe hret hr2 armed
+        hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho) hprobeLe hret hr2 armed
       have hsplit : entries inc.log ++ entriesC =
           entries inc.log ++ (Entry.negativeAdvice now.val ::
             (if fresh then [Entry.report now.val .excessiveRetransmission] else [])) ++

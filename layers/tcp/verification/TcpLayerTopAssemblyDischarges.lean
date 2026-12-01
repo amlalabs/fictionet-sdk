@@ -254,7 +254,7 @@ theorem connected_synRecv_crossing_plus_joined
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val))) :
+          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val))) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynReceived := by
   have rel := H.toRel
@@ -282,7 +282,7 @@ theorem connected_synRecv_crossing_plus_joined
             prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses
             network datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, future⟩
       · by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val
+            row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val
         · exact synRecvUnsentDue proto dg src dst net bytes decoded sy slot row addresses network
             datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, held, retryLimit⟩
         · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_deferred_waiting_plus
@@ -404,7 +404,7 @@ theorem arrive_phase_one_plus
             (row.retrans.first_handoff = .Deferred ∧
               ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
           (3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val))) :
+            row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val))) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key s l h →

@@ -332,7 +332,7 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     · obtain ⟨⟨us, ps, os, -, -, -⟩, -, -, -⟩ := r_adv hadv
       refine ⟨?_, ?_, ?_⟩
       · change r.incarnation.retrans.una_since.val ≤ _
-        rcases us with h | h <;> rw [h]
+        rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
         · exact o_us
       · change r.incarnation.outstanding_since.val ≤ _
         rcases os with h | h <;> rw [h]
@@ -343,7 +343,7 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         · exact Or.inl rfl
     · obtain ⟨-, -, -, -, us, ps, os, -, -⟩ := r_same hadv
       refine ⟨?_, ?_, ?_⟩
-      · rcases us with h | h <;> rw [h]
+      · rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
         · exact o_us
       · rcases os with h | h <;> rw [h]
         · exact o_os

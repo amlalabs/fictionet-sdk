@@ -156,13 +156,13 @@ def limitedCleared {B E : Type} (c : conn.Conn B E) : conn.Conn B E :=
 /-- The retransmission count after a timeout of a SYN row (no zero-window
 probe there): one more when the SYN has a start time. -/
 def synCount {B E : Type} (c : conn.Conn B E) : U8 :=
-  if c.incarnation.retrans.una_since < seq.FAR then
+  if c.incarnation.retrans.retry_since < seq.FAR then
     core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8
   else c.incarnation.retrans.retransmissions
 
 /-- R1 is reached: the SYN has a start time and the count is at `R1_RETRANSMISSIONS`. -/
 def synR1Fire {B E : Type} (c : conn.Conn B E) : Bool :=
-  (c.incarnation.retrans.una_since < seq.FAR) && (synCount c >= conn.R1_RETRANSMISSIONS)
+  (c.incarnation.retrans.retry_since < seq.FAR) && (synCount c >= conn.R1_RETRANSMISSIONS)
 
 /-- R1 is reached for the first time for this SYN. -/
 def synR1New {B E : Type} (c : conn.Conn B E) : Bool :=
@@ -191,10 +191,10 @@ def synR1Row {B E : Type} (c : conn.Conn B E) : conn.Conn B E :=
 /-- R2 is due at this timeout of a SYN row: the count is past R1 and the R2
 time since the SYN has elapsed. -/
 def SynR2Due {B E : Type} (c : conn.Conn B E) (now : U64) : Prop :=
-  c.incarnation.retrans.una_since.val < seq.FAR.val ∧
+  c.incarnation.retrans.retry_since.val < seq.FAR.val ∧
   conn.R1_RETRANSMISSIONS.val < (synCount c).val ∧
   c.incarnation.retrans.r2_syn_ms.val < seq.FAR.val ∧
-  c.incarnation.retrans.r2_syn_ms.val ≤ now.val - c.incarnation.retrans.una_since.val
+  c.incarnation.retrans.r2_syn_ms.val ≤ now.val - c.incarnation.retrans.retry_since.val
 
 private theorem clear_limited_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -596,7 +596,7 @@ bookkeeping. Uses `hcl`, `hel`, `huna'`, `pab`, `cm1`, `b1`, `b2`, `rep1`. -/
 local macro "rto_prefix" : tactic => `(tactic| (
   unfold output.Conn.retransmit_timeout
   rw [hcl, bind_ok]
-  apply bind_ok_congr (a := c.incarnation.retrans.una_since)
+  apply bind_ok_congr (a := c.incarnation.retrans.retry_since)
   · simp [huna']
   try simp only [uncurry_apply_pair]
   rw [hel, bind_ok]
@@ -607,7 +607,7 @@ local macro "rto_prefix" : tactic => `(tactic| (
   · simp only [pab]; cases c.incarnation.probe_answered <;> rfl
   try simp only [uncurry_apply_pair]
   apply bind_ok_congr (a := synCount c)
-  · by_cases hus : c.incarnation.retrans.una_since < seq.FAR <;> simp [synCount, hus, huna']
+  · by_cases hus : c.incarnation.retrans.retry_since < seq.FAR <;> simp [synCount, hus, huna']
   try simp only [uncurry_apply_pair]
   apply bind_ok_congr (a := (cm1, b1, b2, c.settings, rep1))
   · split
@@ -763,7 +763,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         incarnation.cold_mask := m0,
         incarnation.send_cold := { c.incarnation.send_cold with limited_sent := ls0, limited_credit := lc0 } } := by
     rw [clear_limited_spec, hL]
-  obtain ⟨el, hel, helv⟩ := sub0_spec now c.incarnation.retrans.una_since
+  obtain ⟨el, hel, helv⟩ := sub0_spec now c.incarnation.retrans.retry_since
   let pab : Bool := match c.incarnation.probe_answered with | .No => false | .Yes => true
   let cm1 : U8 := if synR1New c then m0 ||| conn.COLD_RX else m0
   let b1 : Bool := if synR1Fire c then true else c.incarnation.retrans.r1_advised
@@ -788,7 +788,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
   by_cases hR2 : SynR2Due c now
   · -- R2: the connection gives up on the SYN.
     have hR2c : ∀ pab : Bool,
-        ((((decide (c.incarnation.retrans.una_since < seq.FAR) &&
+        ((((decide (c.incarnation.retrans.retry_since < seq.FAR) &&
           decide (synCount c > conn.R1_RETRANSMISSIONS)) &&
           decide (c.incarnation.retrans.r2_syn_ms < seq.FAR)) &&
           decide (el ≥ c.incarnation.retrans.r2_syn_ms)) &&
@@ -952,7 +952,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             fun _ => ⟨_, hrs_ft, hrs_act, hc'⟩⟩, fun h => absurd hR2 h, fun h => absurd hR2 h⟩
   · -- No R2: the timer backs off.
     have hR2c : ∀ pab : Bool,
-        ((((decide (c.incarnation.retrans.una_since < seq.FAR) &&
+        ((((decide (c.incarnation.retrans.retry_since < seq.FAR) &&
           decide (synCount c > conn.R1_RETRANSMISSIONS)) &&
           decide (c.incarnation.retrans.r2_syn_ms < seq.FAR)) &&
           decide (el ≥ c.incarnation.retrans.r2_syn_ms)) &&
@@ -1549,7 +1549,7 @@ theorem tick_syn_spec {B E : Type}
            ∃ ready r2 : conn.Conn B E,
              ready.state = c.state ∧ ready.send = c.send ∧ ready.retrans = c.retrans ∧
              ready.rtt = c.rtt ∧ ready.ecn.timer_hold = false ∧
-             ready.timers.retransmit.val = min (c.retrans.una_since.val + c.rtt.rto.val) seq.FAR.val ∧
+             ready.timers.retransmit.val = min (c.retrans.retry_since.val + c.rtt.rto.val) seq.FAR.val ∧
              (if ready.timers.retransmit.val ≤ now.val ∧ ready.timers.retransmit.val < seq.FAR.val
               then output.Conn.retransmit_timeout bR bM eR eM ready now = ok r2 else r2 = ready) ∧
              c'.state = r2.state ∧ c'.generation = r2.generation ∧ c'.retrans = r2.retrans ∧
@@ -2056,7 +2056,7 @@ theorem tick_syn_spec {B E : Type}
             refine syn_bind_cont2 (P := fun r2 => ∃ ready : conn.Conn B E,
                 ready.state = c.state ∧ ready.send = c.send ∧ ready.retrans = c.retrans ∧
                 ready.rtt = c.rtt ∧ ready.ecn.timer_hold = false ∧
-                ready.timers.retransmit.val = min (c.retrans.una_since.val + c.rtt.rto.val) seq.FAR.val ∧
+                ready.timers.retransmit.val = min (c.retrans.retry_since.val + c.rtt.rto.val) seq.FAR.val ∧
                 (if ready.timers.retransmit.val ≤ now.val ∧ ready.timers.retransmit.val < seq.FAR.val
                  then output.Conn.retransmit_timeout bR bM eR eM ready now = ok r2 else r2 = ready)) ?_ ?_
             · simp only [hmark, bind_ok, uncurry_apply_pair, ↓reduceIte]
@@ -2065,10 +2065,10 @@ theorem tick_syn_spec {B E : Type}
                   incarnation.retrans.first_handoff := conn.FirstHandoff.Deferred,
                   incarnation.ecn.timer_hold := false } : conn.Conn B E)
               refine syn_bind_cont
-                (P := fun d => d = core.num.U64.saturating_add s1.incarnation.retrans.una_since rto)
+                (P := fun d => d = core.num.U64.saturating_add s1.incarnation.retrans.retry_since rto)
                 ⟨_, by rw [hrto, bind_ok], rfl⟩ ?_
               rintro d rfl
-              let deadline := core.num.U64.saturating_add s1.incarnation.retrans.una_since rto
+              let deadline := core.num.U64.saturating_add s1.incarnation.retrans.retry_since rto
               refine syn_bind_cont
                 (P := fun due => due = ((deadline != seq.FAR) && (deadline <= now)))
                 ⟨_, reached_spec _ _, rfl⟩ ?_
@@ -2081,7 +2081,7 @@ theorem tick_syn_spec {B E : Type}
               rw [marker, bind_ok]
               obtain ⟨m3, hm3, _⟩ := refresh_cold_mask_spec bR bM eR eM
                 ({ s1 with
-                  incarnation.timers.retransmit := core.num.U64.saturating_add s1.incarnation.retrans.una_since rto,
+                  incarnation.timers.retransmit := core.num.U64.saturating_add s1.incarnation.retrans.retry_since rto,
                   incarnation.retrans.first_handoff := conn.FirstHandoff.Deferred,
                   incarnation.ecn := { s1.ecn with
                     timer_hold := false, reduced_until := reduced } } : conn.Conn B E)
@@ -2101,13 +2101,13 @@ theorem tick_syn_spec {B E : Type}
               have rRtt : ready.rtt = c.rtt := by rw [hready]; exact hs1_rtt
               have rHold : ready.ecn.timer_hold = false := by rw [hready]
               have rDeadline : ready.timers.retransmit.val =
-                  min (c.retrans.una_since.val + c.rtt.rto.val) seq.FAR.val := by
+                  min (c.retrans.retry_since.val + c.rtt.rto.val) seq.FAR.val := by
                 rw [hready]
-                show (core.num.U64.saturating_add s1.incarnation.retrans.una_since rto).val = _
+                show (core.num.U64.saturating_add s1.incarnation.retrans.retry_since rto).val = _
                 rw [TcpLayerTopTimersTickRow.u64_sat_add_val, hrto_v]
-                show min (s1.incarnation.retrans.una_since.val + min s1.incarnation.rtt.rto.val seq.FAR.val)
-                  seq.FAR.val = min (c.incarnation.retrans.una_since.val + c.incarnation.rtt.rto.val) seq.FAR.val
-                rw [congrArg conn.RetransLimits.una_since hs1_rtr, hs1_rtt]
+                show min (s1.incarnation.retrans.retry_since.val + min s1.incarnation.rtt.rto.val seq.FAR.val)
+                  seq.FAR.val = min (c.incarnation.retrans.retry_since.val + c.incarnation.rtt.rto.val) seq.FAR.val
+                rw [congrArg conn.RetransLimits.retry_since hs1_rtr, hs1_rtt]
                 omega
               by_cases hdueP : ready.timers.retransmit.val ≤ now.val ∧
                   ready.timers.retransmit.val < seq.FAR.val

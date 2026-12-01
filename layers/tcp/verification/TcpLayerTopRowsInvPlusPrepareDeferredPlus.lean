@@ -389,7 +389,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         unaMax
         (congrArg (·.recover) m_cong)
         (congrArg (·.limited_sent) m_sc)
-        (by change armed.incarnation.retrans.una_since.val = tick.val; rw [hSince])
+        (by change armed.incarnation.retrans.retry_since.val = tick.val; rw [hSince])
         (by change armed.incarnation.retrans.retransmissions.val = 0; rw [hCnt0]; rfl)
         m_fh
         freshHo rfl htr'
@@ -436,8 +436,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
                 hm0 four notTw issUna unaMax hsyn))
         (fun _ => by
           intro _ _ hs
-          have hsv : marked.retrans.una_since.val = tick.val := by
-            change armed.incarnation.retrans.una_since.val = tick.val; rw [hSince]
+          have hsv : marked.retrans.retry_since.val = tick.val := by
+            change armed.incarnation.retrans.retry_since.val = tick.val; rw [hSince]
           rcases armCases with hsame | ⟨_, disarmed, dl, _, hshape, hdl, _⟩
           · exfalso
             have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by

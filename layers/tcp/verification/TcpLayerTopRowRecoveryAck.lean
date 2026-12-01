@@ -283,7 +283,7 @@ theorem adv_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
     (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
     (iss : row'.send.iss = row.send.iss) (smax : row'.send.max = row.send.max)
     (recover : row'.congestion.recover = row.congestion.recover)
-    (since : row'.send.una.val < row'.send.max.val → row'.retrans.una_since.val = x.t)
+    (since : row'.send.una.val < row'.send.max.val → row'.retrans.retry_since.val = x.t)
     (count : row'.send.una.val < row'.send.max.val → row'.retrans.retransmissions.val = 0)
     (loss : (∃ t y, Entry.lossDetected t y ∈ es) →
       newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some (UInt32.ofNat row.send.max.val) →
@@ -305,7 +305,7 @@ theorem adv_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
     (HasFourTuple row'.state → row'.send.una.val < row'.send.max.val →
       earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
       ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-        some row'.retrans.una_since.val ∧
+        some row'.retrans.retry_since.val ∧
       row'.retrans.retransmissions.val =
         min (retransmissionTimeouts inc'.agreed (entries inc'.log)
           (UInt32.ofNat row'.send.una.val)) U8.max) ∧
@@ -393,11 +393,11 @@ theorem dup_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
     (zw : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
-      row'.retrans.una_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
+      row'.retrans.retry_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
     (same : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false →
-      row'.retrans.una_since = row.retrans.una_since ∧
+      row'.retrans.retry_since = row.retrans.retry_since ∧
         row'.retrans.retransmissions = row.retrans.retransmissions)
     (est : established inc'.agreed inc'.proto = true →
       established inc.agreed inc.proto = true ∨ limitedSent inc.agreed (entries inc.log) = 0)
@@ -424,7 +424,7 @@ theorem dup_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Ms
     (HasFourTuple row'.state → row'.send.una.val < row'.send.max.val →
       earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
       ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-        some row'.retrans.una_since.val ∧
+        some row'.retrans.retry_since.val ∧
       row'.retrans.retransmissions.val =
         min (retransmissionTimeouts inc'.agreed (entries inc'.log)
           (UInt32.ofNat row'.send.una.val)) U8.max) ∧
@@ -495,11 +495,11 @@ theorem enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc 
     (zw : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
-      row'.retrans.una_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
+      row'.retrans.retry_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
     (same : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false →
-      row'.retrans.una_since = row.retrans.una_since ∧
+      row'.retrans.retry_since = row.retrans.retry_since ∧
         row'.retrans.retransmissions = row.retrans.retransmissions)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
@@ -518,7 +518,7 @@ theorem enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc 
     (HasFourTuple row'.state → row'.send.una.val < row'.send.max.val →
       earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
       ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-        some row'.retrans.una_since.val ∧
+        some row'.retrans.retry_since.val ∧
       row'.retrans.retransmissions.val =
         min (retransmissionTimeouts inc'.agreed (entries inc'.log)
           (UInt32.ofNat row'.send.una.val)) U8.max) ∧
@@ -628,7 +628,7 @@ theorem adv_enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
     (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
     (iss : row'.send.iss = row.send.iss) (smax : row'.send.max = row.send.max)
     (recover : row'.congestion.recover.val + 1 = row.send.max.val)
-    (since : row'.send.una.val < row'.send.max.val → row'.retrans.una_since.val = x.t)
+    (since : row'.send.una.val < row'.send.max.val → row'.retrans.retry_since.val = x.t)
     (count : row'.send.una.val < row'.send.max.val → row'.retrans.retransmissions.val = 0)
     (entry : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none ∧
       (∃ t y, Entry.lossDetected t y ∈ es) ∧ row.congestion.recover.val < row'.send.una.val)
@@ -649,7 +649,7 @@ theorem adv_enter_syncs {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
     (HasFourTuple row'.state → row'.send.una.val < row'.send.max.val →
       earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
       ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-        some row'.retrans.una_since.val ∧
+        some row'.retrans.retry_since.val ∧
       row'.retrans.retransmissions.val =
         min (retransmissionTimeouts inc'.agreed (entries inc'.log)
           (UInt32.ofNat row'.send.una.val)) U8.max) ∧

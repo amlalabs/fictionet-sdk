@@ -107,7 +107,7 @@ theorem synRecv_r2_hit_iff {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l)
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived) :
     RtoR2Hit row eff ↔
-      3 ≤ row.retrans.retransmissions.val ∧ row.retrans.una_since.val + 180000 ≤ eff.val := by
+      3 ≤ row.retrans.retransmissions.val ∧ row.retrans.retry_since.val + 180000 ≤ eff.val := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   have unaIss := (rows.syn_una_iss_sync slot row selected four).1 (.inr state)
   have limit := rows.retrans_limits_wf slot row selected
@@ -117,7 +117,7 @@ theorem synRecv_r2_hit_iff {M Bf Rn Rw Ow : Type}
     omega
   have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
   have nowBound := TcpLayerTopTimersTickRow.u64_val_le_far eff
-  have count (finite : row.retrans.una_since.val < seq.FAR.val) :
+  have count (finite : row.retrans.retry_since.val < seq.FAR.val) :
       (TcpLayerTopTimersTickRto.rtoExpiryCount row).val =
         min 255 (row.retrans.retransmissions.val + 1) := by
     rw [TcpLayerTopTimersTickRto.rtoExpiryCount_of_eligible row
@@ -130,15 +130,15 @@ theorem synRecv_r2_hit_iff {M Bf Rn Rw Ow : Type}
   simp only [unaIss, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
     ↓reduceIte, limit, threshold, finiteLimit, true_and, ne_self_iff_false, false_and,
     not_false_eq_true, and_true]
-  change (row.retrans.una_since.val < seq.FAR.val ∧
+  change (row.retrans.retry_since.val < seq.FAR.val ∧
       3 < (TcpLayerTopTimersTickRto.rtoExpiryCount row).val ∧
-      180000 ≤ eff.val - row.retrans.una_since.val) ↔ _
+      180000 ≤ eff.val - row.retrans.retry_since.val) ↔ _
   constructor
   · rintro ⟨finite, retry, elapsed⟩
     rw [count finite] at retry
     omega
   · rintro ⟨retry, elapsed⟩
-    have finite : row.retrans.una_since.val < seq.FAR.val := by omega
+    have finite : row.retrans.retry_since.val < seq.FAR.val := by omega
     exact ⟨finite, by rw [count finite]; omega, by omega⟩
 
 theorem synRecv_deferred_expiry_of_reached {Bf Rn : Type}
@@ -194,7 +194,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus {M Bf Rn Rw Ow : Type}
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) := by
+          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)) := by
   have clock : (effNow s now).val = max now.val s.clock.val :=
     TcpLayerTopTimersChosen.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
@@ -264,7 +264,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val) := by
+          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val) := by
   have effVal : (effNow s now).val = max now.val s.clock.val :=
     TcpLayerTopTimersChosen.effNow_val s now
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
@@ -279,7 +279,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
       ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
         (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
       3 ≤ row.retrans.retransmissions.val ∧
-        row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)
+        row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)
   refine fun proto dg src dst net bytes decoded sy slot row addresses network datagram decode
     unicast syns ignore find selected state ⟨unsent, wake, reached, notPacingOnly, threshold⟩ =>
     driver ?_ proto dg src dst net bytes decoded sy slot row addresses network datagram decode

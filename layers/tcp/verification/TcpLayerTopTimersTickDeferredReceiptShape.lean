@@ -95,7 +95,7 @@ structure DeferredReady (row rowI ready : conn.Conn Bf Rn) (now : U64) : Prop wh
       incarnation.cold_mask := mask } ∧
     (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     ColdMaskSound ready ∧
-    deadline.val = row.retrans.una_since.val + row.rtt.rto.val
+    deadline.val = row.retrans.retry_since.val + row.rtt.rto.val
   timer_hold_false : ready.ecn.timer_hold = false
   cold_sound : ColdMaskSound ready
   deferred_bit : (ready.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -459,7 +459,7 @@ theorem tick_deferred_heldExpiry_shape_exact
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       rowI now hdefI
-  have hdead : deadline.val = row.retrans.una_since.val + row.rtt.rto.val := by
+  have hdead : deadline.val = row.retrans.retry_since.val + row.rtt.rto.val := by
     rw [hdeadVal, (idleKept_fields hk).2.2.2.2.2.2.1,
       (idleKept_fields hk).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       Nat.min_eq_left (Nat.le_of_lt hdue.2)]

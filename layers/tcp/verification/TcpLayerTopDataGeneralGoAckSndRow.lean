@@ -454,12 +454,12 @@ theorem ackStall_matches_log
         zeroWindowRegime inc.agreed (inc.proto ++ [.received x]))
     (acksNew inc.agreed inc.proto x = true →
       c.send.una.val < c2.send.una.val ∧ c2.send.una.val ≤ c.send.max.val ∧
-      (c2.send.una.val < c2.send.max.val → c2.retrans.una_since.val = x.t) ∧
+      (c2.send.una.val < c2.send.max.val → c2.retrans.retry_since.val = x.t) ∧
       (c2.send.una.val < c2.send.max.val → c2.retrans.retransmissions.val = 0)) ∧
     (acksNew inc.agreed inc.proto x = false →
       c2.send.una = c.send.una ∧
-      (probe = true → c2.retrans.una_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
-      (probe = false → c2.retrans.una_since = c.retrans.una_since ∧
+      (probe = true → c2.retrans.retry_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
+      (probe = false → c2.retrans.retry_since = c.retrans.retry_since ∧
         c2.retrans.retransmissions = c.retrans.retransmissions)) := by
   dsimp only
   constructor

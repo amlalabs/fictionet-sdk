@@ -242,7 +242,7 @@ theorem rowRecords_open_rto_backoff
               some (UInt32.ofNat row.send.una.val) := by
             rw [earliestRtoPosition_snoc_timer, hpos]
           obtain ⟨p1, p2, p3⟩ := rto_append_quiet inc.agreed _ esRest hquiet _ hpos1
-          rw [hagreed, hlog_app, huna, huna_since, p1, p2, p3,
+          rw [hagreed, hlog_app, huna, huna_since.2, p1, p2, p3,
             ordinaryRtoStallSince_snoc_timer inc.agreed _ clk.val _ hpos]
           exact ⟨rfl, hsince, hcnt⟩
         rto_sync := fun _ _ rp hrp => by
@@ -294,7 +294,7 @@ theorem rowRecords_open_rto_backoff
               (syn_prefix_sync_snoc_timer inc.agreed _ clk.val (old.1.deferred_origin hft).syn_prefix_sync))
         una_since_far := old.1.una_since_far.of_armed hft (Or.inl houtstanding)
           (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
-          huna_since
+          huna_since.2
         flight_cover := flightCover_of old.1.flight_cover (fun _ => hft) hiss
           (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by
             rw [show row1.send.fin = row.send.fin from keptParts .sendFin (by decide)]; exact hp)

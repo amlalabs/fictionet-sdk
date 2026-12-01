@@ -1479,7 +1479,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
           incarnation.soft_error := none,
           incarnation.idle := reopenIdle c.settings,
           incarnation.retrans := { c.incarnation.retrans with
-            una_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
+            una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
             r1_advised := false, negative_advice_owed := false },
           incarnation.karn := { c.incarnation.karn with active := false },
           incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
@@ -1549,7 +1549,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
     incarnation.soft_error := none,
     incarnation.idle := reopenIdle c.settings,
     incarnation.retrans := { c.incarnation.retrans with
-      una_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
+      una_since := c.now, retry_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, negative_advice_owed := false },
     incarnation.karn := { c.incarnation.karn with active := false },
     incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
@@ -1863,7 +1863,7 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
     incarnation.keep_alive_at := seq.FAR,
     incarnation.user_timeout_at := seq.FAR,
     incarnation.retrans := { c.incarnation.retrans with
-      una_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
+      una_since := now, retry_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, negative_advice_owed := false, first_handoff := .None },
     incarnation.challenge := conn.ChallengeLimit.DEFAULT,
     incarnation.karn := { c.incarnation.karn with active := false },
@@ -1970,7 +1970,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.outstanding_since := now,
     incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
     incarnation.retrans := { c.incarnation.retrans with
-      una_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
+      una_since := now, retry_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, negative_advice_owed := false, first_handoff := .None },
     incarnation.challenge := conn.ChallengeLimit.DEFAULT,
     incarnation.karn := { c.incarnation.karn with active := false }, incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
