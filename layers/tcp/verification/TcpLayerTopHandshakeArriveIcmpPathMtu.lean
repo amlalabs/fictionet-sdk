@@ -535,7 +535,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         have hiss_lt : row.send.iss.val < row.send.max.val := by
           have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega
         obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft hiss_lt
-        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt hf_i.2.2.2.2.2.1
+        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.2.2.2.2.2.1)
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_append2_icmp_cong _ _ _ _ _ _ hout]; exact r1,
           r2,

@@ -1319,7 +1319,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
     have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
     have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
-    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := hwf0.2.2.2.2.2.1
+    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]

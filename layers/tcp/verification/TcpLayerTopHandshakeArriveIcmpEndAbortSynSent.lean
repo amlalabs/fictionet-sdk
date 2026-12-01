@@ -160,7 +160,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     seqInFlight_of_lift_seq (by rw [hiss_eq]; rfl) huna_eq hnxt_eq hqseq
       (by have := hf_i.1; have := hf_i.2.1; omega)
       (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
-      hf_i.2.2.2.2.2.1 hlift huna_le hpos_lt
+      (span_of_room hf_i.2.2.2.2.2.1) hlift huna_le hpos_lt
   have hphase_ss : phase inc.agreed inc.proto = .synSent := by
     rw [hrm.phase_eq]; simp [rowPhase, hst, hiss_lt_max]
   have hnla : lastAck inc.agreed inc.proto = false := by

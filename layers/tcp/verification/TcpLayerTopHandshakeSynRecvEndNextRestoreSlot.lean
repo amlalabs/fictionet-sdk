@@ -143,7 +143,8 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
     a9, hchallenge, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
     fun _ => ⟨s17, by rw [huna]; exact Nat.le_of_lt s18, by rw [huna, hnext],
       by rw [hnext]; exact Nat.le_refl _, s19,
-      by rw [huna]; show sv.send.max.val - sv.send.max.val ≤ 1073741826; omega, s21, s20,
+      by rw [huna]; show sv.send.max.val - sv.send.max.val + finRoom (restoredRow row sv mask).send.fin ≤ 1073741826
+         have := finRoom_le_one (restoredRow row sv mask).send.fin; omega, s21, s20,
       hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, by rw [hcfg]; exact b17, s68, s69, s70,
       Nat.le_refl _, s106.una_since, s106.outstanding_since, Nat.le_refl _, s106.tx_checksum_mtu,
       s50, ?_, ?_, s106.probe_since, resumedNext prev inc, rfl, hm', hgen⟩⟩

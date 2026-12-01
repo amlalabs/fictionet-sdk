@@ -414,7 +414,7 @@ theorem tick_rto_shape_with_estimate
     obtain ⟨e1, _, e3, e4⟩ := h.idle_deadlines_exact
     exact ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
   have hspec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => a2)
-    (by omega) a6 a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
+    (by omega) (span_of_room a6) a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
   dsimp only at hspec
   rw [hnow'] at hspec
   obtain ⟨row', htick, _, _, hwake⟩ := hspec
@@ -456,7 +456,7 @@ theorem tick_rto_shape_with_estimate
   have noR2AfterIdle : ¬ RtoR2Hit rowI now := fun reached =>
     noR2 ((rtoR2Hit_idleKept hk).mp reached)
   have timeoutEstimate := TcpLayerTopTimersTickRto.retransmit_timeout_backoff_estimate
-    bR bM eR eM rowI row2 now (Nat.le_of_lt hltI) (by rw [f10]; exact a6)
+    bR bM eR eM rowI row2 now (Nat.le_of_lt hltI) (by rw [f10]; exact span_of_room a6)
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20) noR2AfterIdle hstep'
@@ -464,7 +464,7 @@ theorem tick_rto_shape_with_estimate
       (RttProofs.tcp row.rtt).estimate := by
     simpa only [hrow1, f20] using timeoutEstimate
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
-    bR bM eR eM rowI now (Nat.le_of_lt hltI) (by rw [f10]; exact a6)
+    bR bM eR eM rowI now (Nat.le_of_lt hltI) (by rw [f10]; exact span_of_room a6)
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
@@ -836,7 +836,7 @@ theorem tick_unheld_retransmit_shape
     obtain ⟨exactAt, _, off, on⟩ := inv.idle_deadlines_exact
     exact ⟨exactAt, fun w => ⟨(off w).1, (off w).2.1⟩, on⟩
   have spec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => iss)
-    (by omega) flight cwnd.1 inv.rtt_min_floor.2 cfg bounded floor cap idleWf
+    (by omega) (span_of_room flight) cwnd.1 inv.rtt_min_floor.2 cfg bounded floor cap idleWf
   dsimp only at spec
   rw [rowClock] at spec
   obtain ⟨out, observed, _, _, wakeRun⟩ := spec
