@@ -26,6 +26,8 @@ import TcpLayerTopTimersRowEmitResidualAgreed
 import TcpLayerTopTimersRowEmitResidualHackAllow
 import TcpLayerTopTimersRowEmitResidualKarn
 import TcpLayerTopStreamFirstSyn
+import TcpLayerTopStreamEceHold
+import TcpLayerTopTimersRowEmitStreamSendData
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -961,6 +963,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
           rw [← hnow_v]; exact_mod_cast h3
         rw [← hlk]
         linarith
+  have hrecS := hR.1 nm hrm0.in_names
+  rw [hcs_nm] at hrecS
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
@@ -968,6 +972,16 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       hfin_cursor hka_ok hwu_emit hurg_active
       (TcpLayerTopStreamFirstSyn.emit_first_syn_isn tx hRows hclkInv hslot ready.live ready.syn_seated hff
         hcs_nm hrm0 hreads hsrcRow hdstRow hseq hsyn rfl rfl rfl)
+      (TcpLayerTopStreamEceHold.emit_eceTim_new hRows hslot ready hspan hff hrm0 hcur hend_span
+        hseq hdlen hsyn hno_rst htr0 hmin.hsend)
+      (fun hinit => TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrecS
+        (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent hinit)
+      (TcpLayerTopTimersRowEmitStreamPush.emit_push_new _ _ _ _ row s'.built hd.len out out' hff ready
+        hspan hbuf hwr tcpEndpointConfig inc.agreed (entries inc.log) tx more hencs hdlen)
+      (TcpLayerTopTimersRowEmitStreamSendData.emit_sendData_new s'.built hd.len out out' tx hrm0 hft
+        hwf0.2.1 hff ready hspan hwr hencs hseq hdlen hsyn ready.plan_facts.seq_le_max
+        (span_of_room f_max_span) f_iss_una (hRows.syn_una_iss_sync at_ row hslot hft).2
+        (fun h1 h2 => hrm0.syn_unacked_no_text hft h2 h1) hreads.closing_no_text)
       hmin.hstream_obl
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →

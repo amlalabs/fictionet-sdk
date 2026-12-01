@@ -16,6 +16,7 @@ import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualSentPostSpec
 import TcpLayerTopTimersRowEmitResidualTouchedDefs
+import TcpLayerTopStreamOpenRefused
 
 /-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures -/
 
@@ -226,14 +227,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
         (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
         (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
           (y - st.una).toNat < rwnd)
-  eceTim_new :
-    ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
-      r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
-      reducedThisWindow a (tr.take i) = false →
-      ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
-      0 < newOctets a (proj tr) x.seg →
-      ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
-        (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)
   ecnResp_new :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
@@ -268,16 +261,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
       isProbe a (proj tr) x.seg = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
-  open_refused :
-    ∀ i t l b r e, i < tr.length → tr[i]? = some (.refused t (.openActive l b r) e) →
-      (b = true ∨ net.remoteInvalid = true) →
-      x.seg.isInitialSyn = true →
-      ∃ k t' l' b' r', k < tr.length ∧ tr[k]? = some (.user t' (.openActive l' b' r'))
-  push_new :
-    cfg.pushFlags = false →
-    0 < newOctets a (proj tr) x.seg →
-    queued a (tr ++ [Entry.sent x m]) = 0 →
-    x.seg.header.flags.psh = true
   recovery_round_ok : RecoveryRoundOk a (tr ++ [Entry.sent x m]) cfg.rto
   lossRec7_ok :
     ∀ i s n ep r, (tr ++ [Entry.sent x m])[i]? = some (.sent s n) →
@@ -293,10 +276,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
               decide (0 < w.seg.segLen) &&
               (lossEpisode a ((tr ++ [Entry.sent x m]).take k)).1.isSome
         | _ => false).length ≤ max (ep.segments / 2) 1)
-  sendData_new :
-    let p := proj tr
-    ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
-      (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
 
 /-- **Per-arm `SentEndpointObl` producer**:
 * on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
@@ -369,6 +348,23 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     (hisn : inc.start.isReopened = false →
       IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         inc.agreed (proj (entries inc.log)) tx)
+    (hece_tim : let tr := entries inc.log
+      ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
+        r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+        reducedThisWindow inc.agreed (tr.take i) = false →
+        ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
+        0 < newOctets inc.agreed (proj tr) tx.seg →
+        ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
+          (r.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤ (t : Rat))
+    (hopened : tx.seg.isInitialSyn = true → openedActively (entries inc.log) = true)
+    (hpush : tcpEndpointConfig.pushFlags = false →
+      0 < newOctets inc.agreed (proj (entries inc.log)) tx.seg →
+      queued inc.agreed (entries inc.log ++ [Entry.sent tx (rowSendMore row inc.pair)]) = 0 →
+      tx.seg.header.flags.psh = true)
+    (hsend_data : let p := proj (entries inc.log)
+      ∀ i < tx.seg.data.length, sentBefore inc.agreed p (tx.seg.firstDataSeq + UInt32.ofNat i) = false →
+        (sendStream (entries inc.log))[sentNew inc.agreed (entries inc.log) +
+          newIndex inc.agreed p tx.seg i]? = some (tx.seg.data.getD i 0))
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened) :
@@ -406,7 +402,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ hd => hso.congRec_new_ack i r m' hi hr ha hir hln pc hpc hd
         congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ hd => hso.congRec_new_pmtu i t lim hi hp pc hpc hlt hd
         cwndBnd_new := fun _ hd he => hso.cwndBnd_new hd he
-        eceTim_new := hso.eceTim_new
+        eceTim_new := hece_tim
         ecnResp_new := fun i r m' pc hi hr hp hece he hm hpc hnr _ hd =>
           hso.ecnResp_new i r m' pc hi hr hp hece he hm hpc hnr hd
         cwndRed_new_cong := hso.cwndRed_new_cong
@@ -417,13 +413,14 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         open_local_addr := hopen_loc
         open_source_sel := emit_open_source_sel_of_no_wildcard (rowNet row.ends.network)
           (entries inc.log) tx (rowSendMore row inc.pair) hno_wild
-        open_refused := hso.open_refused
-        push_new := hso.push_new
+        open_refused := TcpLayerTopStreamOpenRefused.open_refused_of_opened
+          (rowNet row.ends.network) (entries inc.log) tx hopened
+        push_new := hpush
         ipFields_new := hipf
         recovery_round_ok := hso.recovery_round_ok
         lossRec7_ok := hso.lossRec7_ok
         locAddr_new := hlocAddr
-        sendData_new := fun _ => hso.sendData_new
+        sendData_new := fun _ => hsend_data
         isn_new := hisn
         finAfter_new := fun hfin hrst =>
           emit_finAfter_obl hft hrm0 hfinOk hseq_le_max (hbuf_lt (hfin_bit.symm.trans hfin))
