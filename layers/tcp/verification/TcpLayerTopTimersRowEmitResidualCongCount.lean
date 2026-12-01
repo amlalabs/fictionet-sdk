@@ -141,6 +141,41 @@ theorem round_part_after_send {s : Tx} {n : SendMore} {ep : LossEpisode}
         omega
       · omega
 
+/-- A segment with sequence space that starts at or past SND.UNA (when it carries text) and
+at or below SND.MAX is not a keep-alive form: it is a stream send. -/
+theorem streamSend_of_span {a : Agreed} {p : List Event} {seg : Segment} {una max seqN : Nat}
+    (hu : (sndState a p).una = UInt32.ofNat una) (hn : (sndState a p).nxt = UInt32.ofNat max)
+    (hum : una ≤ max) (hspan : max - una < 4294967296)
+    (hrst : seg.header.flags.rst = false)
+    (hseq : seg.header.seq = UInt32.ofNat seqN) (hle : seqN ≤ max)
+    (hge : 0 < seg.data.length → una ≤ seqN)
+    (hlen : 0 < seg.segLen) : streamSend a p seg = true := by
+  unfold streamSend
+  rw [hrst]
+  cases hk : keepAliveForm (sndState a p) seg
+  · rfl
+  · exfalso
+    unfold keepAliveForm at hk
+    simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_true_eq] at hk
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, heq⟩, -⟩, hsyn⟩, hfin⟩, -⟩, -⟩, hs⟩, -⟩ := hk
+    have hdl : 0 < seg.data.length := by
+      unfold Segment.segLen at hlen; rw [hsyn, hfin] at hlen; simpa using hlen
+    have h1 := hge hdl
+    rw [hu, hn] at heq
+    have heqv := congrArg UInt32.toNat heq
+    simp only [UInt32.toNat_ofNat'] at heqv
+    have hum' : una = max := by omega
+    subst hum'
+    have hsn : seqN = una := by omega
+    subst hsn
+    rw [hseq, hn] at hs
+    generalize UInt32.ofNat seqN = x at hs
+    have h2 := congrArg UInt32.toNat hs
+    rw [UInt32.toNat_sub] at h2
+    have := x.toNat_lt
+    simp only [UInt32.toNat_one] at h2
+    omega
+
 end CongCount
 
 end TcpLayerTopTimersRowEmitResidual

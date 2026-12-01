@@ -466,7 +466,7 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
     have c4 := init_recovery_budget_congestion hs4
     have s4st := (TcpLayerArrive.init_recovery_budget_frame iR iM eR eM _ _ _ _ _ hs4).2.1
     replace h :=
-      (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max).symm.trans h
+      (TcpLayerArrive.sack_entry_refresh iR iM eR eM s4 x.incarnation.send.max x.incarnation.send.una).symm.trans h
     have k5 := refresh_cold_mask_ecn (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
     have c5 := refresh_cold_mask_congestion (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
     have s5st := (TcpLayerArrive.refresh_cold_mask_frame iR iM eR eM _ _ h).2.1

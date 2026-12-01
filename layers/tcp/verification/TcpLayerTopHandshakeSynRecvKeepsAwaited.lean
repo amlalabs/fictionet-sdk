@@ -520,7 +520,7 @@ theorem enter_sack_kc (x d : conn.Conn B E) (ece : Bool)
             (clear_limited_kc iR iM eR eM _ _ clearRun).trans limitStorage
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨budget, budgetRun, h⟩ := bind_ok_inv h
-          replace h := (TcpLayerArrive.sack_entry_refresh iR iM eR eM budget x.incarnation.send.max).symm.trans h
+          replace h := (TcpLayerArrive.sack_entry_refresh iR iM eR eM budget x.incarnation.send.max x.incarnation.send.una).symm.trans h
           exact (refresh_cold_mask_kc iR iM eR eM _ _ h).trans
             ((init_recovery_budget_kc iR iM eR eM _ _ _ _ _ budgetRun).trans clearStorage)
   · rw [← ok_inj h]

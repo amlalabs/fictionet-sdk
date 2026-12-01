@@ -119,7 +119,8 @@ theorem cong_sync_after_emit_of_gate {Bf Rn : Type}
         row'.incarnation.send_cold.ep_last_at.val = now.val
       rw [h1, h2, h3, hv]
       have hb := row.incarnation.send_cold.ep_seg_budget.hBounds
-      simp only [UScalarTy.numBits] at hb
+      have hs := row.incarnation.send_cold.ep_seg_sent.hBounds
+      simp only [UScalarTy.numBits] at hb hs
       refine ⟨by omega, fun hlt => by omega, rfl, rfl⟩)
     (fun hlen => by
       obtain ⟨h1, h2, h3⟩ := hkp (fun h => hlen (by omega))
