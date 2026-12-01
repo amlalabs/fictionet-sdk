@@ -977,11 +977,13 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
-        obtain ⟨h1, h1b, h2, h3, -⟩ := hNB.idle_deadlines_exact at_ row hslot
+        obtain ⟨h1, h1b, h2, h3, h4⟩ := hNB.idle_deadlines_exact at_ row hslot
         refine ⟨by rw [htimers, hka_at, hut_at]; exact h1,
           fun hka => by rw [hka_owed]; exact h1b (hka_ms ▸ hka),
           fun hoff => by rw [hka_at, hut_at, hka_owed]; exact h2 (hidle ▸ hoff),
-          fun hon => ?_⟩
+          fun hon => ?_,
+          KaOwedDue.frame h4 hka_owed (by rw [hsend]) (by rw [hsend]) hka_from hka_ms hlast_ka
+            (by rw [hrtt]) hnow_ge⟩
         obtain ⟨hka_eq, hut_eq⟩ := h3 (hidle ▸ hon)
         refine ⟨?_, ?_⟩
         · unfold keepAliveDeadline at hka_eq ⊢
