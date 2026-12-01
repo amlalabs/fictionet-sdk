@@ -604,7 +604,13 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           cases e <;> first
             | exact (show False from hok).elim
             | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩
-        · rw [List.mem_singleton] at h; subst h; simp)
+        · rw [List.mem_singleton] at h; subst h; simp) (by
+        rw [hlog']
+        intro e he t heq
+        subst heq
+        rcases List.mem_append.1 he with h | h
+        · exact (show False from hent_ok _ h).elim
+        · simp at h)
       unacked_rx_le := by
         rw [hproto']
         intro _
@@ -811,6 +817,11 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           (by simp [Entry.setting])
         rw [hlog', e1, e2, e3, keepSettings]
         exact hrm.settings_reads
+      probe_at_sync := TcpLayerTopFrame.probeAt_far (by
+        rw [accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'
+          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+          sg ends eff hlis hacc]
+        exact TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)
       retrans_sync := fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
       rto_sync := fun _ => by
         dsimp only [inc']

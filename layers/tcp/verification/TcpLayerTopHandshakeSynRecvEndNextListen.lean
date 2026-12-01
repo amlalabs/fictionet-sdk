@@ -269,7 +269,11 @@ theorem listenRow_match_of {Bf Rn : Type}
         have hok := hall e he
         cases e <;> first
           | exact (show False from hok).elim
-          | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩)
+          | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩) (by
+        rw [hlog]
+        intro e he t heq
+        subst heq
+        exact (show False from hall _ he).elim)
       unacked_rx_le := fun h => absurd h hnft
       syn_unacked_no_text := fun h => absurd h hnft
       syn_ack_peer_sync := fun h => absurd h hnft
@@ -297,6 +301,9 @@ theorem listenRow_match_of {Bf Rn : Type}
         exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
           limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
           interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
+      probe_at_sync := (by
+        have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr hst)
+        exact TcpLayerTopFrame.probeAt_far hfar)
       retrans_sync := fun h => absurd h hnft
       rto_sync := fun h => absurd h hnft
       retrans_timer_ge_lastSend := fun h => absurd h hnft

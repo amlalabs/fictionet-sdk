@@ -1416,7 +1416,15 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         intro e he
         rcases List.mem_append.1 he with h | h
         · exact TcpLayerTopStreamClosed.noCong_of_setting (List.mem_filter.1 h).2
-        · rw [List.mem_singleton] at h; subst h; simp)
+        · rw [List.mem_singleton] at h; subst h; simp) (by
+        rw [hent_eq, reopenCarried, TcpLayerTopDataRfc.entries_snoc_entry,
+          TcpLayerTopCloseArriveReopenRfc.entries_settingsCarried]
+        intro e he t heq
+        subst heq
+        rcases List.mem_append.1 he with h | h
+        · have := (List.mem_filter.1 h).2
+          simp [Entry.setting] at this
+        · simp at h)
       unacked_rx_le := by
         rw [hproto_eq]
         exact unackedRxLe_first_syn (p := []) (fun _ h => by cases h) rfl hrcv_new
@@ -1799,6 +1807,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       ack_allowance_sync := fun _ _ =>
         ⟨by rw [hrf.recv_unack]; exact Nat.zero_le _, fun _ => hrf.recv_unack,
           fun h => by rw [hrf.ack_owed] at h; cases h⟩
+      probe_at_sync := TcpLayerTopFrame.probeAt_far (by rw [hrf.probe_at])
       retrans_sync := fun _ less => by rw [hrf.send_una, hrf.send_max] at less; omega
       rto_sync := fun _ => by
         rw [hent_eq, htransport.2.2.1, hrf.rtt]

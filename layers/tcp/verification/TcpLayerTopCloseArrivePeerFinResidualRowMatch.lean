@@ -565,12 +565,15 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       f.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) := fun f h => f.off_holds h
   have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
+  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
+    rw [htk.retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sackLen hgo
   have hrow : ∀ p, p ∉ peerFinChanged → p.Same c c' := by
     intro p hp
     cases p
     all_goals first
       | exact (hp (by decide)).elim
-      | simp only [TcpLayerTopFrame.Part.Same, hnow', hfin', hiss', hmax', hagr', hends', hnag',
+      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hnow', hfin', hiss', hmax', hagr', hends', hnag',
           hop', htos', hhop', hkam', hutm', hset', Nat.le_refl, and_self]
   have hlog : ∀ o ∈ peerFinKept, o.Kept (slotRecordId at_ c) l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
@@ -589,6 +592,26 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     frame_rest
     case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
     case stream_closed => sorry
+    case probe_at_sync =>
+      have hntw : c.state ≠ .TimeWait := by
+        intro h0; rw [h0] at hst; exact hst
+      show ProbeAtSync c' inc.agreed (procInc inc (Entry.received x m :: es)).proto
+      rw [hproto]
+      refine TcpLayerTopCloseArriveClosingGoRest.probeAt_after_rx hmatch0.probe_at_sync hft hntw
+        hProbeAt huna_ge (by rw [hmax']) ?_ ?_ hws ?_
+      · rcases hst'3 with h | h | h <;> rw [h] <;> exact nofun
+      · intro hs
+        rcases hs with hs | hs
+        · exact absurd hs hnss'
+        · exact absurd hs hnsr'
+      · intro he
+        have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
+          (open_data_state6 hst) (by rw [hcs_nm]; simp) hmatch0
+        have hs1 := (hsnd hft' (by rw [hiss', hmax']; exact hiss_max)).2.1
+        change (sndState inc.agreed (procInc inc (Entry.received x m :: es)).proto).una = _ at hs1
+        rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
+          hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc, he] at hs1
+        rw [hs1, env.snd_una]
     case not_ended =>
       change ended (procInc inc (Entry.received x m :: es)).proto = false
       rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ hws]; exact hended
