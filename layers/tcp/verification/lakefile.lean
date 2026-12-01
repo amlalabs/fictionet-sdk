@@ -548,6 +548,12 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoKeep
 
 @[default_target]
+lean_lib TcpLayerTopDataGeneralGoSendAgreed
+
+@[default_target]
+lean_lib TcpLayerTopOpenGoSettle
+
+@[default_target]
 lean_lib TcpLayerTopCloseArriveClosingGoStep
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTail
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRow
