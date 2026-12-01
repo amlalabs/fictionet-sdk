@@ -312,7 +312,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         sendCold.largest agreed ⟨es, log⟩)
       sendCold.resent
       (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (fun f => state ▸ f)
-        (by rw [state]) (by rw [send]) (by rw [send]) congestion (by rw [agreedRow]) resendEq creditEq
+        (by rw [state]) (by rw [send]) (by rw [send]) (by rw [congestion]) (by rw [congestion])
+        (by rw [congestion]) (by rw [agreedRow]) resendEq creditEq
         budgetEq sentEq partialEq agreed log quiet)
   · refine TcpLayerTopRowReads.RowReads.frame reads ([.timersAck, .recvUnack, .recvColdUrgent, .opened, .ackOwed, .sendBuffer, .timersRetransmit, .rtt, .sendColdLoss] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [state, send, congestion, retrans, sendCold.crossing, agreedRow, ka, probes, answered, recvNext, recvEdge, recvIrs, fromTw, lastAck, offer, tsBytes, tsBytesAt, earlyFin, recvFin])
