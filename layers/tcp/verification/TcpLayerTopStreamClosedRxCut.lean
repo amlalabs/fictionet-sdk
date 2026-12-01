@@ -25,7 +25,7 @@ before it, so the arrival's congestion record stays within the cut's bound
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -941,7 +941,8 @@ establishes the connection): the arrival meets no congestion state, nor does the
 first congestion record (`StreamClosed.noCong_rx`). -/
 theorem sc_burst_noCong {net? : Option Network} {a : Agreed} {tr : List (Entry Msg)} {x : Rx}
     {m : RecvMore} {t : Nat} {rtt urg : Option Nat} {cv : CongestionVars}
-    (hnone : ∀ j, congestionNow (tr.take j) = none) (htw : twLive a (proj tr) = false) :
+    (hnone : ∀ j, congestionNow (tr.take j) = none) (htw : twLive a (proj tr) = false)
+    (hnest : established a (proj tr) = false) :
     StreamClosed net? a (tr ++ Entry.received x m ::
       (TcpLayerTopDataGeneralGoAdvReact.burstEs t rtt urg (some cv) false ++ [])) := by
   have heq : TcpLayerTopDataGeneralGoAdvReact.burstEs t rtt urg (some cv) false ++ [] =
@@ -950,7 +951,7 @@ theorem sc_burst_noCong {net? : Option Network} {a : Agreed} {tr : List (Entry M
       TcpLayerTopDataProcBurst.optEntry]
   rw [heq]
   have hhd := TcpLayerTopStreamClosedRx.headEs_noCong t rtt urg
-  refine StreamClosed.noCong_rx hnone htw ?_ ?_
+  refine StreamClosed.noCong_rx hnone htw hnest ?_ ?_
   · intro e he
     rcases List.mem_append.mp he with he | he
     · right
