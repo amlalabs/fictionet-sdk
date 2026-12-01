@@ -242,6 +242,10 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       TcpLayerTopRowReads.allStates
       (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case timer_resend_cursor =>
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_kept hrd0.timer_resend_cursor
+        (by rw [hrest_eq]; exact id) (by rw [hrest_eq]; exact hrec_eq) (by rw [hrest_eq])
+        (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
     case iss_guard =>
       exact TcpLayerTopRowReads.issGuard_of_restart hrd0.iss_guard hrd0.mss_pos (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]; exact hmss_eq)

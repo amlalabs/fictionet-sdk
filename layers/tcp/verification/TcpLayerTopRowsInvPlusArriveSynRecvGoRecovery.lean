@@ -302,7 +302,7 @@ theorem goRowRecovery : GoRowRecovery := by
           syn_prefix_sync := ?_
           idle_probe_sync := fun _ _ hd => by rw [hnone'] at hd; cases hd },
       una_since_far := fun _ hc _ => ?_,
-      flight_cover := ?_, resent_sync := ?_ }
+      flight_cover := ?_, resent_sync := ?_, dup_idle := ?_ }
   · rcases k.live_state with e | e | e | e | e <;> rw [e] at st <;> cases st
   · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
     exfalso
@@ -333,6 +333,8 @@ theorem goRowRecovery : GoRowRecovery := by
       rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
       simp [hackE]
 
+  · exact TcpLayerTopRowRecovery.DupIdle.received oldRec.dup_idle (fun _ => hft) huS hnxtS
+      (fun hno => by rw [hackE] at hno; cases hno) hag hlog react
 #print axioms goRowRecovery
 
 end TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery

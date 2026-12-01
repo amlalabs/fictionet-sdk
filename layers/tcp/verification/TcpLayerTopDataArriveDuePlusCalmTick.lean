@@ -102,6 +102,11 @@ theorem rowRecords_open_calm_tick
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · exact isOpenDataState_ne_synReceived openRow
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synReceived openRow
+  have resEq0 : row1.incarnation.resend = row.incarnation.resend := by
+    subst hrow1
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have rowRec_of : ∀ (stEq : row1.state = row.state) (sendEq : row1.send = row.send)
       (recEq : row1.congestion.recover = row.congestion.recover)
       (limEq : row1.send_cold.limited_sent = row.send_cold.limited_sent)
@@ -165,7 +170,7 @@ theorem rowRecords_open_calm_tick
           .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent, .sendBuffer] ++
           TcpLayerTopRowReads.unreadParts)
         (by parts_by [stEq, kaEq, prEq, agEq, sendEq, hnow1, scEq, retEq, cgEq, paEq, rfinEq, rtEq, rttEq])
-        [.isn, .persist] (by xparts_by [retEq, chEq, scEq, ecnEq])
+        [.isn, .persist] (by xparts_by [retEq, chEq, scEq, ecnEq, resEq0])
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
       reads_rest

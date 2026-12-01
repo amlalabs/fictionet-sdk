@@ -309,11 +309,12 @@ theorem probesAnswered_snoc_cwndReduced (a : Agreed) (p : List Event) (t : Nat) 
   TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx a p (.cwndReduced t)
     (fun _ eq => by cases eq) (fun _ eq => by cases eq)
 
-/-- A received segment without SYN whose ACK field is SND.UNA leaves
-`established` as it was: the peer's SYN is unchanged and the ACK advances
-nothing, so the acknowledgment of our SYN is unchanged. -/
-theorem established_snoc_rx_at_una (a : Agreed) (p : List Event) (x : Rx)
-    (hsyn : x.seg.header.flags.syn = false) (hak : x.seg.header.ack = (sndState a p).una) :
+/-- A received segment without SYN whose ACK does not pass SND.UNA leaves `established` as it
+was: the peer's SYN is unchanged and the ACK advances nothing, so the acknowledgment of our SYN
+is unchanged (RFC 9293 section 3.10.7.4: only SND.UNA < SEG.ACK acknowledges new data). -/
+theorem established_snoc_rx_noadv (a : Agreed) (p : List Event) (x : Rx)
+    (hsyn : x.seg.header.flags.syn = false)
+    (hnoadv : lt32 (sndState a p).una x.seg.header.ack = false) :
     established a (p ++ [.received x]) = established a p := by
   have hps : peerSyn (p ++ [.received x]) = peerSyn p := by
     unfold peerSyn rxs
@@ -324,10 +325,17 @@ theorem established_snoc_rx_at_una (a : Agreed) (p : List Event) (x : Rx)
     unfold sndStep
     simp only
     split
-    · simp [hak, TcpProtoSpec.SendStream.lt32_self]
+    · simp [hnoadv]
     · split <;> rfl
   unfold established
   rw [hps, hsa]
+
+/-- A received segment without SYN whose ACK field is SND.UNA leaves
+`established` as it was (`established_snoc_rx_noadv`). -/
+theorem established_snoc_rx_at_una (a : Agreed) (p : List Event) (x : Rx)
+    (hsyn : x.seg.header.flags.syn = false) (hak : x.seg.header.ack = (sndState a p).una) :
+    established a (p ++ [.received x]) = established a p :=
+  established_snoc_rx_noadv a p x hsyn (by rw [hak]; exact TcpProtoSpec.SendStream.lt32_self _)
 
 /-- RFC 6298 5.7's re-initialisation does not happen at a received segment
 without SYN whose ACK field is SND.UNA. -/

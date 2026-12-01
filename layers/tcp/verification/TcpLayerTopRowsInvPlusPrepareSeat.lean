@@ -249,6 +249,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           · rw [hSeatNowEq] at hd; dsimp only at hd; rw [hNoHandoff] at hd; cases hd
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
           (Nat.le_of_eq (by rw [hSeatNowEq]))
+        dup_idle := fun _ _ => hrec0.dup_idle four0 huna_max0
         resent_sync := hrec0.resent_sync.seat four0 hMaxIss huna_max0 (by rw [hSeatNowEq])
           (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]) }
   · -- `RowReads seatedNow inc`
@@ -375,6 +376,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       exact TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
         (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
         hsc_pl (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (fun _ _ _ => by rw [hSeatNowEq])
+    case timer_resend_cursor =>
+      have nt := hrec0.resent_sync.not_timeout four0 (Nat.le_of_eq (by rw [huna_max0]))
+      exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by rw [hSeatNowEq]; exact nt)
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hSeatNowEq])
       -- a row whose SYN has not gone (SND.MAX = ISS) has sent no SYN,ACK
