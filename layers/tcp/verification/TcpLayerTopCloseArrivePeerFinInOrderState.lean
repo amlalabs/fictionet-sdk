@@ -92,7 +92,7 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -151,8 +151,6 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
   rw [env.rcv] at hrs
   obtain rfl := Option.some.inj hrs
   have hrfd' : rs0.finDone = false := hrfd.trans hfresh
-  have hrfin' : rs0.fin = none := (hrfin hfresh).trans
-    ((keptPeerFin_none_iff c).2 (fun ⟨_, lo, hi⟩ => hnoKept ⟨lo, hi⟩))
   have hearly := hmatch0.recv_early_bytes hft hnss
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
@@ -165,11 +163,9 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
   rw [hmin] at hruns
   set b0 := TcpLayerSackInv.boardOf ((runsLaw laws).view c.early.rows) c.early.len with hb0
   have hb0_win : ∀ seg ∈ b0, c.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns.within
-  have hq0 : ∀ y, y ∈ rs0.queued ↔ y ∈ TcpLayerTopDataRunsMem.boardSeqs b0 := by
-    intro y
-    simpa only [hb0, hrfin', reduceCtorEq, or_false] using
-      TcpLayerTopDataGeneralGoTextSpec.queued_iff_board_or_fin (bufLaw laws) (runsLaw laws) c
-        inc.agreed inc.proto rs0 (env.rcv) hrfd' hqu hearly y
+  have hq0 : ∀ y, y ∈ rs0.queued ↔ y ∈ TcpLayerTopDataRunsMem.boardSeqs b0 ∨ rs0.fin = some y :=
+    TcpLayerTopDataGeneralGoTextSpec.queued_iff_board_or_fin (bufLaw laws) (runsLaw laws) c
+      inc.agreed inc.proto rs0 (env.rcv) hrfd' hqu hearly
   -- The text taken, in the log's terms.
   have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
   have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
@@ -192,6 +188,22 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
     rw [hpos_eq, hlen_eq]
     intro q h1 h2
     exact (hcovF q h1 (by rw [hynext]; exact h2)).imp id (fun h => h.1)
+  -- A FIN the row keeps is at or after the segment's (`KeptDirect`).
+  have hrfin' : ∀ f, rs0.fin = some f → ∃ k, f = UInt32.ofNat k ∧
+      TcpLayerAcceptable.lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length ≤ k ∧
+      k < c.recv.edge.val := by
+    intro f hf
+    rw [hrfin hfresh] at hf
+    unfold keptPeerFin at hf
+    split at hf
+    · rename_i hk
+      obtain ⟨-, hk1, hk2⟩ := hk
+      refine ⟨c.recv_cold.early_fin.val, (Option.some.inj hf).symm, ?_, hk2⟩
+      rw [hpos_eq, hlen_eq]
+      rcases hnoKept with h | ⟨-, h⟩
+      · exact (h ⟨hk1, hk2⟩).elim
+      · exact h
+    · cases hf
   have hin := TcpLayerTopDataProcRfcFin.fin_in_order_open inc.agreed inc.proto x rs0 b0
     c.recv.next.val c.recv.edge.val hverd rfl hsyn hfin env.peer_syn hready env.rcv hrn hrfd'
     hrfin' hb0_win hq0 rfl rfl env.next_lo hle env.wnd_le hdlen hsa1 hfin_lo hfin_hi hcov
@@ -229,7 +241,7 @@ theorem peerFin_est_in_order_state_sync {M Bf Rn Rw Ow : Type}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hest : c.state = .Established)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -302,7 +314,7 @@ theorem peerFin_finWait2_in_order_state_sync {M Bf Rn Rw Ow : Type}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hfw2 : c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -478,7 +490,7 @@ theorem peerFin_finWait1_in_order_state_sync {M Bf Rn Rw Ow : Type}
     (hfw1 : c.state = .FinWait1) (hiss_max : c.send.iss.val < c.send.max.val)
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = true)

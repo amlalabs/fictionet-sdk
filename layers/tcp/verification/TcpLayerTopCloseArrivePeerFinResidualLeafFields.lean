@@ -158,7 +158,7 @@ structure PeerFinGoLeafResidual : Prop where
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
       ¬ (c.state = .CloseWait ∧ c.recv.fin = true) →
       ¬ ((c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) ∧
-          c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
+          c.recv.fin = false ∧ TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg ∧
           rxVerd c arv.segment = .accept ∧ c'.recv.fin = true ∧
           (established inc.agreed
             (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
