@@ -309,7 +309,8 @@ theorem deferred_backoff_rowRecords
             recover_iss := by rw [hwf.congestion, hwf.send]; exact sf0.recover_iss
             handoff_sent := by rw [hwf.send, handoff]; exact sf0.handoff_sent
             not_fast := by rw [hwf.congestion]; exact sf0.not_fast
-            unsent_ts_offer := by rw [hwf.send, hwf.send_cold]; exact sf0.unsent_ts_offer }
+            unsent_ts_offer := by rw [hwf.send, hwf.send_cold]; exact sf0.unsent_ts_offer
+            rewound_timeout := by rw [hwf.send, hwf.congestion]; exact sf0.rewound_timeout }
     case fin_ack_owed =>
       rcases hwf.timers_ack_cases with hfar | hsame
       · intro _ _ _ hne; exact absurd hfar hne
@@ -359,9 +360,8 @@ theorem deferred_backoff_rowRecords
       | some e => have := (hnr.1 e he).2.2; omega
     case iss_guard =>
       -- the receipt clears the hold and puts the marker at SND.MAX or ISS + 1
-      refine TcpLayerTopRowReads.issGuard_of_max g_hold ?_
-      rw [hwf.ecn, hwf.send]
-      exact TcpLayerTopRowReads.max_le_waitingFirst _ _
+      exact TcpLayerTopRowReads.issGuard_of_waitingFirst g_hold
+        (by rw [hwf.ecn, hwf.send])
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]

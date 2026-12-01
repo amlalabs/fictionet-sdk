@@ -123,7 +123,7 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
     fun hW => ?_, fun hW => ?_, fun hn => eoff (hiff.mpr hn),
     fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp)),
-    fun hW => ?_, rfl⟩
+    rfl, fun hW => ?_⟩
   · obtain ⟨sh, -, h1, h2, h3, h4⟩ := won ((hwsT _ rfl).mp hW)
     refine ⟨h1, ?_, h3, h4⟩
     show c'.incarnation.agreed.send_shift.val ≤ 14

@@ -95,13 +95,14 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           arv.segment.header.srcPort c.now.val - v.2)
     (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+  have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hest.textIss
   obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
       hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
   obtain ⟨shape, _, _, backed, -⟩ := frame
-  have stateText : text.state = c.state := by
+  have stateText : TcpLayerTopDataGeneralGoTakesText.AckMove c.state text.state := by
     rw [shape]
     exact stage.2.2.2.1
   have rowEq := TcpLayerTopDataGeneralGo.tail_any_frame tailIn tailOut
@@ -163,12 +164,10 @@ theorem adv_early_fin_below_edge {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
   obtain ⟨shape, _, _, _, mark6⟩ := frame
-  have stateText : text.state = c.state := by
+  have stateText : TcpLayerTopDataGeneralGoTakesText.AckMove c.state text.state := by
     rw [shape]
     exact stage.2.2.2.1
   have rowEq := TcpLayerTopDataGeneralGo.tail_any_frame tailIn tailOut
-  have hnss : c.state ≠ .SynSent := by
-    rcases hest.1 with e | e <;> rw [e] <;> intro impossible <;> cases impossible
   have hft : HasFourTuple c.state := by rcases hest.1 with e | e <;> rw [e] <;> trivial
   intro _ hrf
   obtain ⟨s_recv, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, s_fin, -⟩ := stage
@@ -185,7 +184,7 @@ theorem adv_early_fin_below_edge {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   · rw [m, s_fin]
     rcases hmatch0.early_fin_below_edge hft hrf with h | ⟨_, h⟩
     · exact Or.inl h
-    · exact Or.inr ⟨(by rw [stateText]; exact hnss), (by rw [e6]; exact h)⟩
+    · exact Or.inr ⟨(stateText.takesText hest.takesText).ne_synSent, (by rw [e6]; exact h)⟩
   · exact Or.inl m
 
 #print axioms adv_early_fin_below_edge

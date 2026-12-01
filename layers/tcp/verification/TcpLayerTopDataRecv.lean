@@ -1245,7 +1245,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             have fresh : (row.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row last) →
                 row1.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row1 last' := by
               intro oldFresh st
-              obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut⟩ := oldFresh (hr_state ▸ st)
+              obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf, ut, rt⟩ := oldFresh (hr_state ▸ st)
               refine ⟨by rw [hr_timers]; exact a, by rw [show row1.recv = row.recv from by rw [hrow'_eq]]; exact u,
                 hurg0 g, by rw [hr_rnext, hr_redge, marker]; exact f, by rw [hproto']; exact o,
                 by rw [hsc]; exact tb, by rw [hsc, hr_now]; exact Nat.le_trans ta hnow_mono,
@@ -1258,7 +1258,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact ri,
                 by rw [show row1.retrans = row.retrans from by rw [hrow'_eq], hr_send]; exact hs,
                 by rw [show row1.congestion = row.congestion from by rw [hrow'_eq]]; exact nf,
-                by rw [hsc, hr_send]; exact ut⟩
+                by rw [hsc, hr_send]; exact ut,
+                by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], hr_send]; exact rt⟩
             have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row1 L := by
               intro L hL
               subst hL
