@@ -713,6 +713,7 @@ theorem crossingRowOk_of
     rw [hfin0] at h
     cases h
   have hrs := TcpLayerTopHandshakeSynSentEstPreLog.receivedStream_nil_of_noProc traceOld noProcE
+  have hnoCong := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_take_none_of_noProc traceOld noProcE
   have hsa0 := TcpLayerTopHandshakeSynSentEstNoProc.sentAcks_nil_of_noProc _ _ _ _ eventsOld noProc
     inc.agreed
   have hs : TcpLayerTopHandshakeSynSentEstFields.SynSentSnd row inc :=
@@ -978,7 +979,7 @@ theorem crossingRowOk_of
     { row with now := clock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
     positive shiftBound after harr).2.2.2.2.1
-  have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (l' := l ++ es) (a' := a')
+  have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong) (l' := l ++ es) (a' := a')
     (m := m) matched state una maxEq hnotSent stateAfter noProc hact hackf hsyn hinit hq hrcv
     fx.no_owed hsa0 hrs hpass hstart hup0 hv hnoNew issAfter unaAfter maxAfter finAfter hbuf
     (nextAfter.trans issAfter.symm) hwin hmw hwl1 hwl2 hirs hrnext urgentAfter

@@ -349,6 +349,17 @@ theorem _root_.TcpLayerTopInv.StreamClosed.of_noCongEntries {net? : Option Netwo
       (fun e he => h e (List.mem_of_mem_take he))
     simpa using this
 
+/-- One entry after a log with no congestion state in any prefix, under any Agreed. -/
+theorem _root_.TcpLayerTopInv.StreamClosed.noCong_snoc {net? : Option Network} {a : Agreed}
+    {tr : List (Entry Msg)} {e : Entry Msg} (hnone : ∀ j, congestionNow (tr.take j) = none) :
+    StreamClosed net? a (tr ++ [e]) := by
+  refine (StreamClosed.of_noCong hnone).append_ok ?_
+  intro j e' hj
+  rcases j with _ | j
+  · left; rw [take_len_add, List.take_zero, List.append_nil]
+    have := hnone tr.length; rwa [List.take_length] at this
+  · simp at hj
+
 /-- A setting call is neither a congestion record nor an idle restart. -/
 theorem noCong_of_setting {e : Entry Msg} (h : e.setting = true) :
     (∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c) := by
