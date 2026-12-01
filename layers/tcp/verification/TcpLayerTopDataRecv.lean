@@ -75,7 +75,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
       RingWf (bufLaw laws) row.recv_buffer ∧
       (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
       (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
-        row.agreed.receive_shift.val ≤ 14) := by
+        row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2) := by
     intro row hr
     rw [hs1_rows] at hr
     have hslot := slotSome_of_row_some laws hcnt_ex hr
@@ -90,9 +90,9 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
     · intro synchronized
       have hft : HasFourTuple row.state := by
         rcases synchronized with state | state | state <;> simp [HasFourTuple, state]
-      obtain ⟨_, _, _, _, _, _, _, _, _, shift, _⟩ :=
+      obtain ⟨_, _, _, _, _, _, _, _, _, shift, _, _, next, _, _, edge, _⟩ :=
         (hrows.slot_wf nm.row row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-      exact shift
+      exact ⟨shift, by omega⟩
   obtain ⟨ans, s2, out', hrecv, h2_clk, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
     h2_adv, h2_dm, h2_da, h2_cnt, hout'_len, h2_other, h2_none, h2_some⟩ :=
     tcp_host_receive_spec mem laws s1 now1 nm out hwf_recv
@@ -522,7 +522,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst
               (bufLaw laws) row0 n hwf0.1 hwin_rx
-              (hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.2
+              (fun state => ((hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.2 state).1)
+              (fun state => ((hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.2 state).2)
           rw [hcons1] at hcons
           obtain rfl := TcpLayerArrive.ok_inj hcons
           obtain ⟨hcold', hstart_early, hurg0, hurg1, htsra', marker⟩ :=
