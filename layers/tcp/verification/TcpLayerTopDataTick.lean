@@ -441,9 +441,11 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
            (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
          (c.reports.pending = true → c'.reports.pending = true) ∧
          c'.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
-         (c'.incarnation.congestion.recover = c.incarnation.congestion.recover ∨
+         ((c'.incarnation.congestion.recover = c.incarnation.congestion.recover ∨
            (c.incarnation.send.max ≠ c.incarnation.send.una ∧
-             c'.incarnation.congestion.recover.val = c.incarnation.send.max.val - 1)) ∧
+             c'.incarnation.congestion.recover.val = c.incarnation.send.max.val - 1)) ∨
+           (c.incarnation.send.max = c.incarnation.send.una ∧
+             c'.incarnation.congestion.recover = c.incarnation.send.una)) ∧
          (c'.incarnation.congestion.cwnd = c.incarnation.congestion.mss ∨
            c'.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd) ∧
          (0 < c.incarnation.congestion.mss.val → 0 < c.incarnation.congestion.cwnd.val →
@@ -630,7 +632,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       refine ⟨after, arm, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h,
         Or.inr rfl, hrtt_cfg, ht_rtt_b, rfl, rfl, rfl, Or.inr ⟨rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd hmu h, rfl, Or.inr hmu,
-        kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inl rfl,
+        kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inr ⟨hmu, rfl⟩,
         Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl, rfl, idleFrame,
         fun h => absurd hmu h, fun _ => rfl⟩⟩
     · -- Data outstanding: back off congestion, rewind the send cursor, rearm.
@@ -822,7 +824,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
     h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33⟩
   · exact Or.inl ⟨hcl, hpend⟩
   · exact Or.inr ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16 hflight,
-      h17, h18.resolve_right hflight, h19, h20, h21, h22, h23, h24, h25, h26, h27.imp_right (fun h => h.2), h28, h29, h30, h31, h32, h33.1 hflight⟩
+      h17, h18.resolve_right hflight, h19, h20, h21, h22, h23, h24, h25, h26, (h27.resolve_right (fun h => hflight h.1)).imp_right (fun h => h.2), h28, h29, h30, h31, h32, h33.1 hflight⟩
 
 private theorem conn_time_wait_due_ok {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
