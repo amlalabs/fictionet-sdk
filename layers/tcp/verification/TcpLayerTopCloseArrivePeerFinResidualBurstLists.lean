@@ -192,6 +192,38 @@ theorem burstEs_exit_eq (t : Nat) (optRtt optUrg : Option Nat) (pre : Option Con
         TcpLayerTopDataProcBurst.optEntry pre (Entry.congestion t)) ++ rs := by
   cases pre <;> simp [burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry]
 
+/-- The burst of an ACK of nothing new (no RTT sample, congestion record or window reduction of
+its own): the urgent report, if any. -/
+theorem burstEs_urg_eq (t : Nat) (u : Option Nat) (rs : List (Entry Msg)) :
+    burstEs t none u none false ++ rs =
+      TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report t (.urgent n)) ++ rs := by
+  cases u <;> rfl
+
+/-- An optional urgent report is no entry or one report. -/
+theorem optEntry_urgent (t : Nat) (u : Option Nat) :
+    TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report (Message := Msg) t (.urgent n)) = [] ∨
+      ∃ tu n, TcpLayerTopDataProcBurst.optEntry u
+        (fun n => Entry.report (Message := Msg) t (.urgent n)) = [Entry.report tu (.urgent n)] := by
+  cases u with
+  | none => exact Or.inl rfl
+  | some n => exact Or.inr ⟨t, n, rfl⟩
+
+/-- An entry of an optional urgent report is that report. -/
+theorem mem_optEntry_urgent {t : Nat} {u : Option Nat} {e : Entry Msg}
+    (h : e ∈ TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report t (.urgent n))) :
+    ∃ n, e = Entry.report t (.urgent n) := by
+  cases u with
+  | none => simp [TcpLayerTopDataProcBurst.optEntry] at h
+  | some n =>
+    rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at h
+    exact ⟨n, h⟩
+
+/-- An optional urgent report carries no protocol event. -/
+theorem proj_optEntry_urgent (t : Nat) (u : Option Nat) :
+    proj (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report (Message := Msg) t (.urgent n))) =
+      [] := by
+  cases u <;> rfl
+
 end PerSlice
 
 end TcpLayerTopCloseArrivePeerFinResidual
