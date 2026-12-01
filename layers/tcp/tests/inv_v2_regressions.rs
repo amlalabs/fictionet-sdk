@@ -8343,3 +8343,36 @@ fn reg_arrival_restore_of_expired_time_wait_closes_the_row() {
         t
     );
 }
+
+#[test]
+fn a_deferred_first_syn_retains_its_selection_clock() {
+    let mut host = make_host(1, RESETS, 41);
+    let ends = Ends {
+        network: Network::V4 {
+            source: A_IP,
+            destination: B_IP,
+        },
+        local_port: 10_000,
+        remote_port: 20_000,
+    };
+    host.connect(0, ends, 1).unwrap();
+
+    let selected_at = 100;
+    assert!(host.choose(selected_at).is_some());
+    host.deferred_chosen(137);
+    host.unblocked();
+    assert!(host.choose(240).is_some());
+    host.deferred_chosen(253);
+    host.unblocked();
+
+    let sent_at = 500;
+    let mut out = [0; 60];
+    host.pull(&mut out, sent_at).expect("first SYN is sent");
+    assert_eq!(out[13] & (SYN | ACK), SYN);
+    let sequence = u32::from_be_bytes(out[4..8].try_into().unwrap());
+    let mut key = [0u8; 32];
+    key[..4].copy_from_slice(&41u32.to_le_bytes());
+    assert_eq!(sequence, fictionet_layer_tcp::isn(&key, &ends, selected_at));
+    assert_ne!(sequence, fictionet_layer_tcp::isn(&key, &ends, sent_at));
+    assert_eq!(host.rows[0].incarnation.send_cold.ts_bytes_at, selected_at);
+}
