@@ -2797,14 +2797,17 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           have h3 := congrArg UScalar.val sameIss
           omega
         · have hproto_eq : (procInc inc (Entry.received x m :: es)).proto = inc.proto ++ [.received x] := by
-            rw [← hesdef, hnilIss hui, TcpLayerTopDataGeneralGoAckObs.proto_procInc]
-            cases u <;> simp [optEntry, proj]
+            rw [← hesdef, hnilIss hui, List.append_nil, TcpLayerTopDataGeneralGoAckObs.proto_procInc]
+            cases u <;> simp [optEntry, proj, Entry.event?]
+          have hsynx : x.seg.header.flags.syn = false := hsyn
+          have hsyn' : x.seg.isSyn = false := by simpa [Segment.isSyn] using hsynx
           exact TcpLayerTopInv.syn_ack_ts_offer_of_append' hmatch0 (fun _ => hft)
             (fun _ => TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest)
-            (by rw [tagr]) sameUna sameIss
+            (by rw [t_agr]) sameUna sameIss
             (by rw [hproto_eq, TcpLayerTopDataRfcRx.ourSyns_snoc_received])
             (TcpLayerTopInv.peerInitialSyn_of_peerSyns_eq (by
-              rw [hproto_eq, TcpLayerTopCloseArriveTwRfc.peerSyns_snoc_tw (Or.inl hsyn)]))
+              rw [hproto_eq, TcpLayerTopCloseArriveTwRfc.peerSyns_snoc_tw (Or.inl hsyn')
+                (TcpLayerTopCloseArriveClosingGo.crossingSynAck_false_of_no_syn _ _ hsynx)]))
             ⟨Entry.received x m :: es, TcpLayerTopDataGeneralGoLog.procInc_entries inc _⟩))
   exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
@@ -4628,6 +4631,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         have h1 := congrArg UScalar.val hu
         have h2 : c'.send.iss.val = c.send.iss.val := by rw [view.2.1, iss2]
         have h4 := congrArg UScalar.val hc'una
+        have h5 := env.iss_le_una
         omega) hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
@@ -4969,6 +4973,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         have h1 := congrArg UScalar.val hu
         have h2 : c'.send.iss.val = c.send.iss.val := by rw [view.2.1, iss2]
         have h4 := congrArg UScalar.val hc'una
+        have h5 := env.iss_le_una
         omega) hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
