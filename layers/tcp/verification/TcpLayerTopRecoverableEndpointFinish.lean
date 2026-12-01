@@ -586,17 +586,10 @@ theorem endpointTraceUntimed_snoc_closed_normal
     · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)] at hss hep hmin
-      simp only [tr', List.length_append, List.length_singleton]
-      rw [List.range_succ, List.filter_append]
-      simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
-        Nat.sub_self, List.getElem?_cons_zero, e, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-        List.append_nil]
-      refine le_trans (le_of_eq (congrArg List.length ?_))
+      refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
         (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-      apply List.filter_congr
-      intro k hk
-      have hklt : k < tr.length := List.mem_range.mp hk
-      rw [getElem?_snoc_lt hklt, take_snoc_le tr e (by omega)]
+      intro s0 n0 h0
+      cases h0
   · intro i j x m hij hj
     have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
     rw [getElem?_snoc_lt hjlt] at hj
@@ -1252,17 +1245,10 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_sent s n).symm
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr1 rpt (by omega)] at hss hep hmin
-        simp only [tr2, List.length_append, List.length_singleton]
-        rw [List.range_succ, List.filter_append]
-        simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
-          Nat.sub_self, List.getElem?_cons_zero, rpt, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-          List.append_nil]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
           (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr1.length := List.mem_range.mp hk
-        rw [getElem?_snoc_lt hklt, take_snoc_le tr1 rpt (by omega)]
+        intro s0 n0 h0
+        exact absurd h0 (hne_sent s0 n0)
     · intro i j x m hij hj
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent x m).symm
       rw [getElem?_snoc_lt hjlt] at hj
@@ -2218,38 +2204,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       · by_cases hilt : i < tr.length
         · rw [getElem?_snoc_lt hilt] at hi
           rw [take_snoc_le tr e (by omega)] at hss hep hmin
-          simp only [tr', List.length_append, List.length_singleton]
-          rw [List.range_succ, List.filter_append]
-          have hfilt_last : List.filter (fun k => decide (i ≤ k) &&
-              match (tr ++ [e])[k]? with
-              | some (.sent z _) => decide (z.t < s.t + r) &&
-                  streamSend a (proj ((tr ++ [e]).take k)) z.seg && decide (0 < z.seg.segLen) &&
-                  (lossEpisode a ((tr ++ [e]).take k)).1.isSome
-              | _ => false) [tr.length] = [] := by
-            simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
-              Nat.sub_self, List.getElem?_cons_zero, List.take_left, e]
-            rw [hss_false]
-            simp
-          change (List.filter (fun k => decide (i ≤ k) &&
-              match (tr ++ [e])[k]? with
-              | some (.sent z _) => decide (z.t < s.t + r) &&
-                  streamSend a (proj ((tr ++ [e]).take k)) z.seg && decide (0 < z.seg.segLen) &&
-                  (lossEpisode a ((tr ++ [e]).take k)).1.isSome
-              | _ => false) (List.range tr.length) ++
-            List.filter (fun k => decide (i ≤ k) &&
-              match (tr ++ [e])[k]? with
-              | some (.sent z _) => decide (z.t < s.t + r) &&
-                  streamSend a (proj ((tr ++ [e]).take k)) z.seg && decide (0 < z.seg.segLen) &&
-                  (lossEpisode a ((tr ++ [e]).take k)).1.isSome
-              | _ => false) [tr.length]).length ≤ _
-          rw [hfilt_last, List.append_nil]
-          refine le_trans (le_of_eq (congrArg List.length ?_))
-            (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-          apply List.filter_congr
-          intro k hk
-          have hklt : k < tr.length := List.mem_range.mp hk
-          simp only [getElem?_snoc_lt hklt, take_snoc_le tr e (k := k) (Nat.le_of_lt hklt)]
-          rfl
+          show minRttWindowCount a (tr ++ [e]) i s.t r ≤ _
+          rw [minRttWindowCount_snoc_noStreamSend hilt (fun s' n' h => by
+            simp only [e, Entry.sent.injEq] at h
+            obtain ⟨rfl, rfl⟩ := h
+            exact hss_false _)]
+          exact hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin
         · have hieq : i = tr.length := by
             have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
           subst hieq

@@ -627,13 +627,10 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     · have hilt := lt_of_getElem?_snoc_ne_tw hi (entry_not_sent_of_received x m s n).symm
       rw [getElem?_snoc_lt_tw hilt] at hi
       rw [take_snoc_le_tw tr e (by omega)] at hss hep hr
-      simp only [tr', List.length_append, List.length_singleton]
-      rw [range_filter_snoc_tw (by simp [e])]
-      refine le_trans (le_of_eq (congrArg List.length ?_))
+      refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
         (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr)
-      apply List.filter_congr; intro k hk
-      have hklt : k < tr.length := List.mem_range.mp hk
-      rw [getElem?_snoc_lt_tw hklt, take_snoc_le_tw tr e (by omega)]
+      intro s0 n0 h0
+      exact absurd h0 (entry_not_sent_of_received x m s0 n0)
   · -- LocalAddressOk
     intro i j s ms hij hj
     have hjlt := lt_of_getElem?_snoc_ne_tw hj (entry_not_sent_of_received x m s ms).symm

@@ -282,15 +282,7 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       streamSend a (proj ((tr ++ [Entry.sent x m]).take i)) s.seg = true →
       (lossEpisode a ((tr ++ [Entry.sent x m]).take i)).1 = some ep →
       minRttSample ((tr ++ [Entry.sent x m]).take i) = some r →
-      (((List.range (tr ++ [Entry.sent x m]).length).filter fun k =>
-        decide (i ≤ k) &&
-        match (tr ++ [Entry.sent x m])[k]? with
-        | some (Entry.sent w _) =>
-            decide (w.t < s.t + r) &&
-            streamSend a (proj ((tr ++ [Entry.sent x m]).take k)) w.seg &&
-              decide (0 < w.seg.segLen) &&
-              (lossEpisode a ((tr ++ [Entry.sent x m]).take k)).1.isSome
-        | _ => false).length ≤ max (ep.segments / 2) 1)
+      minRttWindowCount a (tr ++ [Entry.sent x m]) i s.t r ≤ max (ep.segments / 2) 1
   sendData_new :
     let p := proj tr
     ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →

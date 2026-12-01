@@ -468,14 +468,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hss hep hr
-        simp only [tr', List.length_append, List.length_singleton]
-        rw [icmpRangeFilterSnoc (by simp [e])]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
           (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [getElem?_snoc_lt hklt, take_snoc_le tr (Entry.icmp t err) (by omega)]
+        intro s0 n0 h0
+        simp [e] at h0
     -- LocalAddressOk
     · intro i j x m hij hj
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
