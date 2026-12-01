@@ -51,11 +51,11 @@ open TcpLayerTopDataGeneralGoTakesText (TakesText TextAckKept finAckedBy ackedSt
   takesText_recv_fin textAckKept_of_not_advancing close_fin_flight)
 open TcpLayerTopDataGeneralGoKeptJoinFw (KeptFinWaitMove OurFinAcked)
 open TcpLayerTopDataArriveOtherGoKeptFinWait (KeptJoinTextFw kept_join_step_fw)
-open TcpLayerTopDataArriveOtherGoKeptFinWaitSync (ack_go_fin_una kept_join_recv_fw
-  kept_join_state_sync_fw)
+open TcpLayerTopDataArriveOtherGoKeptFinWaitSync (ack_go_fin_una kept_join_recv_fw_open
+  kept_join_state_sync_fw_open)
 open TcpLayerTopDataArriveOtherGoKeptFinWaitTimers (kept_join_timers_fw kept_join_ring_fw)
 open TcpLayerTopDataArriveOtherGoKeptFinWaitTs (kept_join_ts_sync_fw)
-open TcpLayerTopDataArriveOtherGoKeptQuiet (kept_quiet_adv_reaction_ok noadv_of_le)
+open TcpLayerTopDataArriveOtherGoKeptQuiet (kept_quiet_adv_reaction_ok)
 
 set_option autoImplicit false
 
@@ -182,7 +182,7 @@ theorem fw1_kept_quiet_procRowOk
   have htext' := htext
   obtain ⟨-, hkept, hverd, position, textPosition, -, -, -, newText, -⟩ := htext'
   have hle : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hnadv
-  have hnoadv := noadv_of_le env hseg hlift hle
+  have hnoadv := TcpLayerTopCloseArrivePeerFinResidual.peerFin_noadv_of_le env hseg hlift hle
   have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
   have htext0 : sg.text ≠ 0#usize := by
     intro h0
@@ -195,7 +195,7 @@ theorem fw1_kept_quiet_procRowOk
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hkf1 : TextAckKept c sg :=
-    textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 hiu (fun a ha => by
+    textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 (fun a ha => by
       rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact hnadv)
@@ -230,13 +230,13 @@ theorem fw1_kept_quiet_procRowOk
   have hesE : ∀ e ∈ es, ReactEntry e :=
     TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry x.t none u none false (fun e he =>
       (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction_facts c c2 c' ack sg c.now.val e he).1.1)
-  obtain ⟨hrq, hrecv'⟩ := kept_join_recv_fw (l := l) (bts := tcpOcts bytes.val) (m := m)
+  obtain ⟨hrq, hrecv'⟩ := kept_join_recv_fw_open (l := l) (bts := tcpOcts bytes.val) (m := m)
     (rest := rest) (es := es) (ceHonored := ce && ecnOn c) (samp := none)
     (hRows := hRows) (hslot := hslot) (hmatch0 := hmatch0) (env := env) (hseg := hseg)
     (hbytes := hbytes) (hdata := hdata) (hrst := hrst) (hsyn := hsyn) (hack := hack) (hfin := hfin)
     (hgo := hgo) (hrun := hrun) (hkf1 := hkf1) (hrfin := hrfin) (hes := hesE) (hslice := htext)
   have hpeer : (peerFinSeq inc.agreed (inc.proto ++ [.received x])).isSome = true := by
-    obtain ⟨-, r1, -⟩ := kept_join_recv_fw (l := l) (bts := tcpOcts bytes.val) (m := m)
+    obtain ⟨-, r1, -⟩ := kept_join_recv_fw_open (l := l) (bts := tcpOcts bytes.val) (m := m)
       (rest := rest) (es := []) (ceHonored := ce && ecnOn c) (samp := none)
       (hRows := hRows) (hslot := hslot) (hmatch0 := hmatch0) (env := env) (hseg := hseg)
       (hbytes := hbytes) (hdata := hdata) (hrst := hrst) (hsyn := hsyn) (hack := hack) (hfin := hfin)
@@ -247,7 +247,7 @@ theorem fw1_kept_quiet_procRowOk
       rw [proto_procInc inc x m []]; exact List.append_nil _
     rw [hp1, hrfin'] at hpf
     exact hpf
-  obtain ⟨-, hst_sync, finC'⟩ := kept_join_state_sync_fw (bts := tcpOcts bytes.val) (ack := ack)
+  obtain ⟨-, hst_sync, finC'⟩ := kept_join_state_sync_fw_open (bts := tcpOcts bytes.val) (ack := ack)
     (hR := hR) (hRows := hRows) (hslot := hslot) (hcs_nm := hcs_nm) (hmatch0 := hmatch0) (env := env)
     (hseg := hseg) (hbytes := hbytes) (hrst := hrst) (hsyn := hsyn) (hack := hack) (hfin := hfin)
     (hgo := hgo) (hrun := hrun) (hlift := hlift) (hkf1 := hkf1) (hrfin := hrfin) (hslice := htext)
@@ -337,7 +337,7 @@ theorem fw1_kept_quiet_procRowOk
           hrecKept hcut).1 [] u
       · exact (TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
           (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr ht
-          hkf1 hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 hquietc
+          hkf1 hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 (fun h _ => hquietc h)
           hrecKept hcut).1 [] u
   refine ⟨hcl_st, hstep, ?_⟩
   -- the reactions
@@ -464,7 +464,7 @@ theorem fw1_kept_quiet_procRowOk
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
       (by rw [hcs_nm]; simp)
-  have hfa : finAckedBy c ack = false := ((hkf1 hne).2 ack hlift).1 hfw1 hnadv
+  have hfa : finAckedBy c ack = false := (hkf1 hne ack hlift).1 hfw1 hnadv
   have hrt_ge' : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
       (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by
     obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, r_same, -, -, -, -, r_after⟩ :=
@@ -610,7 +610,7 @@ theorem fw1_kept_quiet_procRowOk
         · exact (TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
             (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr
             ht hkf1 hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2
-            hquietc hrecKept hcut).2
+            (fun h _ => hquietc h) hrecKept hcut).2
       refine ⟨?_, ?_⟩
       · rw [hes_u, hrsq]
         exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_tail (u := u) (x := x)
@@ -724,7 +724,7 @@ theorem otherGoKeptJoinFw1NonAdv : OtherGoKeptStepOf
   have hrfin : c.recv.fin = false :=
     takesText_recv_fin hRows hslot hmatch0 hrec.2.1.recv_fin_state ht
   have hkf1 : TextAckKept c sg :=
-    textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 hiu (fun a ha => by
+    textAckKept_of_not_advancing hR hRows hslot hcs_nm hmatch0 (fun a ha => by
       rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact hnadv)

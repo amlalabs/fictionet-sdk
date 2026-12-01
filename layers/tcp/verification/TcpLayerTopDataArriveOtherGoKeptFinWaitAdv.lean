@@ -48,8 +48,8 @@ open TcpLayerTopDataGeneralGoTakesText (TakesText TextAckKept finAckedBy ackedSt
   takesText_recv_fin close_fin_flight)
 open TcpLayerTopDataGeneralGoKeptJoinFw (KeptFinWaitMove OurFinAcked)
 open TcpLayerTopDataArriveOtherGoKeptFinWait (KeptJoinTextFw kept_join_step_fw)
-open TcpLayerTopDataArriveOtherGoKeptFinWaitSync (ack_go_fin_una kept_join_recv_fw
-  kept_join_state_sync_fw)
+open TcpLayerTopDataArriveOtherGoKeptFinWaitSync (ack_go_fin_una kept_join_recv_fw_open
+  kept_join_state_sync_fw_open)
 open TcpLayerTopDataArriveOtherGoKeptFinWaitTimers (kept_join_timers_fw kept_join_ring_fw)
 open TcpLayerTopDataArriveOtherGoKeptFinWaitTs (kept_join_ts_sync_fw)
 
@@ -63,10 +63,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **A FIN-WAIT-1 row past our SYN keeps our FIN's state on an advancing ACK** (`TextAckKept`):
 its clauses read only ACKs that do not advance SND.UNA. -/
 theorem fw1_adv_textAckKept {c : conn.Conn Bf Rn} {sg : arrive.Seg} {ack : U64}
-    (hfw1 : c.state = .FinWait1) (hiu : c.send.iss.val < c.send.una.val)
+    (hfw1 : c.state = .FinWait1) (_hiu : c.send.iss.val < c.send.una.val)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val) :
     TextAckKept c sg := by
-  refine fun _ => ⟨hiu, fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩⟩
+  refine fun _ a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩
   · rw [hlift] at ha
     obtain rfl := TcpLayerArrive.ok_inj ha
     exact absurd hadv hna
@@ -261,13 +261,13 @@ theorem fw1_kept_adv_procRowOk
     TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry x.t optRtt u (pinCong c c2 c' ack)
       (pinCwndRed c c2 ack sg) (rs := pinReaction c c2 c' ack sg c.now.val)
       (fun e he => (hpins.1 e he).1.1)
-  obtain ⟨hrq, hrecv'⟩ := kept_join_recv_fw (l := l) (bts := tcpOcts bytes.val) (m := m)
+  obtain ⟨hrq, hrecv'⟩ := kept_join_recv_fw_open (l := l) (bts := tcpOcts bytes.val) (m := m)
     (rest := rest) (es := es) (ceHonored := ce && ecnOn c) (samp := samp)
     (hRows := hRows) (hslot := hslot) (hmatch0 := hmatch0) (env := env) (hseg := hseg)
     (hbytes := hbytes) (hdata := hdata) (hrst := hrst) (hsyn := hsyn) (hack := hack) (hfin := hfin)
     (hgo := hgo) (hrun := hrun) (hkf1 := hkf1) (hrfin := hrfin) (hes := hesE) (hslice := htext)
   have hpeer : (peerFinSeq inc.agreed (inc.proto ++ [.received x])).isSome = true := by
-    obtain ⟨-, r1, -⟩ := kept_join_recv_fw (l := l) (bts := tcpOcts bytes.val) (m := m)
+    obtain ⟨-, r1, -⟩ := kept_join_recv_fw_open (l := l) (bts := tcpOcts bytes.val) (m := m)
       (rest := rest) (es := []) (ceHonored := ce && ecnOn c) (samp := samp)
       (hRows := hRows) (hslot := hslot) (hmatch0 := hmatch0) (env := env) (hseg := hseg)
       (hbytes := hbytes) (hdata := hdata) (hrst := hrst) (hsyn := hsyn) (hack := hack) (hfin := hfin)
@@ -280,7 +280,7 @@ theorem fw1_kept_adv_procRowOk
       rw [proto_procInc inc x m []]; exact List.append_nil _
     rw [hp1, hrfin'] at hpf
     exact hpf
-  obtain ⟨-, hst_sync, finC'⟩ := kept_join_state_sync_fw (bts := tcpOcts bytes.val) (ack := ack)
+  obtain ⟨-, hst_sync, finC'⟩ := kept_join_state_sync_fw_open (bts := tcpOcts bytes.val) (ack := ack)
     (hR := hR) (hRows := hRows) (hslot := hslot) (hcs_nm := hcs_nm) (hmatch0 := hmatch0) (env := env)
     (hseg := hseg) (hbytes := hbytes) (hrst := hrst) (hsyn := hsyn) (hack := hack) (hfin := hfin)
     (hgo := hgo) (hrun := hrun) (hlift := hlift) (hkf1 := hkf1) (hrfin := hrfin) (hslice := htext)
@@ -867,7 +867,7 @@ theorem otherGoKeptJoinFw1AdvPart : OtherGoKeptStepOf
   -- the log after the receive is CLOSING or TIME-WAIT, never LAST-ACK
   have hlast : lastAck inc.agreed (inc.proto ++ [.received x]) = false := by
     have hpeer : (peerFinSeq inc.agreed (inc.proto ++ [.received x])).isSome = true := by
-      obtain ⟨-, r1, -⟩ := kept_join_recv_fw (l := l) (bts := bts) (m := m)
+      obtain ⟨-, r1, -⟩ := kept_join_recv_fw_open (l := l) (bts := bts) (m := m)
         (rest := []) (es := []) (ceHonored := ce && ecnOn c) (samp := sampOf c sg.stamps ack tv)
         (hRows := hRows) (hslot := hslot) (hmatch0 := hmatch0) (env := env) (hseg := hseg)
         (hbytes := hbytes) (hdata := hdata) (hrst := hrst) (hsyn := hsyn) (hack := hack)
@@ -882,7 +882,7 @@ theorem otherGoKeptJoinFw1AdvPart : OtherGoKeptStepOf
         exact hrf
       rw [hp1, hrfin'] at hpf
       exact hpf
-    obtain ⟨-, hss, -⟩ := kept_join_state_sync_fw (bts := bts) (ack := ack)
+    obtain ⟨-, hss, -⟩ := kept_join_state_sync_fw_open (bts := bts) (ack := ack)
       (hR := hR) (hRows := hRows) (hslot := hslot) (hcs_nm := hcs_nm) (hmatch0 := hmatch0)
       (env := env) (hseg := hseg) (hbytes := hbytes) (hrst := hrst) (hsyn := hsyn) (hack := hack)
       (hfin := hfin) (hgo := hgo) (hrun := hrun) (hlift := hlift) (hkf1 := hkf1) (hrfin := hrfin)
@@ -904,7 +904,7 @@ theorem otherGoKeptJoinFw1AdvPart : OtherGoKeptStepOf
     rw [hcg, hcr]
     by_cases hf : c.congestion.recovery = .Fast
     · rw [decide_eq_false (TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf)]
-      exact TcpLayerTopCloseArriveClosingGoClasses.adv_fast_reaction_ok_any hrel hR hRows hslot
+      exact TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot
         hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htk.congestion
         htk.send hiu hlift hadv htv hf hent
     by_cases hcut : eceCut c sg
@@ -912,7 +912,7 @@ theorem otherGoKeptJoinFw1AdvPart : OtherGoKeptStepOf
         hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htk.congestion
         htk.send hiu hlift hadv htv hf hent hcut hlast
     rw [decide_eq_false hcut]
-    exact TcpLayerTopCloseArriveClosingGoClasses.adv_open_reaction_ok_any u hrel hR hRows hslot
+    exact TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any u hrel hR hRows hslot
       hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htk.congestion
       htk.send hiu hlift hadv htv hf hent hcut
   have hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
