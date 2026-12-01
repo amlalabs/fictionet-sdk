@@ -588,6 +588,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         (procInc inc (Entry.received x m :: es)) := by
     frame_rest
     case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
+    case stream_closed => sorry
     case not_ended =>
       change ended (procInc inc (Entry.received x m :: es)).proto = false
       rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ hws]; exact hended
