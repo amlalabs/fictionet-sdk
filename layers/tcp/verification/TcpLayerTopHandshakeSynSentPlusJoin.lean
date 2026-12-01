@@ -3146,6 +3146,10 @@ private theorem crossing_recovery_unsent {B E : Type}
         (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
       go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle
         (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
+      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle
+        (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
+      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle
+        (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         change dupAcks a (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = 0
         rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,

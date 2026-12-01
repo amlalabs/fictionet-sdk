@@ -258,6 +258,8 @@ theorem deferred_backoff_rowRecords
             exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
               (hsynSent h1 h2) (congrArg UScalar.val huna) fast)
         go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
+        rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
+        lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
         go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_send_timer (t := now.val) hrec0.go_back_pending (fun _ => hft) hwf.send hag
           (by rw [hent]) hq
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hq, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])

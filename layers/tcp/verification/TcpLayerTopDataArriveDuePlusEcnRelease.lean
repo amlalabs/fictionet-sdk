@@ -223,6 +223,8 @@ theorem rowRecords_open_ecn_release
           (TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
             (by rw [huna])) (fun h h0 => h (hlimRow.symm.trans h0))
         go_back := GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
+        rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
+        lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [hsend1, huna]))
         go_back_pending := GoBackPending.of_same old.1.go_back_pending (fun _ => hft) hsend1 hagreed _
           hentries (by simp) (by rw [show inc'.proto = inc.proto from hproto])
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])

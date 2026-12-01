@@ -3553,6 +3553,20 @@ theorem ack_goBackPending (segment : SegRel sg arv.segment)
       TcpLayerTopRowRecovery.proj_snoc_received, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
     exact hs
 
+omit hrel hNB hDue hrun in
+/-- `RowRecovery.rxt_high` of `c2` against `inc'`. -/
+theorem ack_rxtHigh (segment : SegRel sg arv.segment)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopRowRecovery.RxtHigh c2 inc' := by
+  sorry
+
+omit hrel hNB hDue hrun in
+/-- `RowRecovery.lost_owed` of `c2`. -/
+theorem ack_lostFast (segment : SegRel sg arv.segment)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopRowRecovery.LostFast c2 := by
+  sorry
+
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
 theorem ack_recovery (k : TailKeep c2 c')
@@ -3572,7 +3586,9 @@ theorem ack_recovery (k : TailKeep c2 c')
       ackFlag, ack_fastGate hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment
       ackFlag,
     ack_goBack hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
-    ack_goBackPending hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag⟩
+    ack_goBackPending hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
+    ack_rxtHigh hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
+    ack_lostFast hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag⟩
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/

@@ -1,4 +1,5 @@
 import TcpLayerTopRowRecovery
+import TcpLayerTopRowRecoveryFrame
 import TcpLayerTopRowReads
 import TcpLayerTopRowPath
 import TcpLayerTopRowSack
@@ -368,13 +369,7 @@ theorem arriveOblRecords_of_done {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
 log: every clause is about a connected row. -/
 theorem rowRecovery_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : RowRecovery row inc :=
-  ⟨fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h, fun four => absurd four h,
-    fun st => absurd (by rw [st]; trivial) h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h,
-    fun four => absurd four h, fun four => absurd four h⟩
+  TcpLayerTopRowRecovery.RowRecovery.ofFields fun f => f.of_not_four h
 
 section
 variable
