@@ -643,9 +643,10 @@ theorem rmi_snoc_status_or_setting
         rw [hlastSend y] at hls; rw [hent, hrto]; rw [hproto] at he hout
         exact hrm.last_send_rto (hst ▸ hft) he y t0 r0 hout hls
       karn_sync := fun hft => by
-        obtain ⟨k1, k2⟩ := hrm.karn_sync (hst ▸ hft)
+        obtain ⟨k1, k2, k3⟩ := hrm.karn_sync (hst ▸ hft)
         rw [hent]
-        refine ⟨fun hact => ?_, fun hoff hinact idx s0 n0 hidx hget hss honce y hy1 hy2 hocc => ?_⟩
+        refine ⟨fun hact => ?_, fun hoff hinact idx s0 n0 hidx hget hss honce y hy1 hy2 hocc => ?_,
+          fun hk3a => by rw [hpres.agreed]; exact k3 (hstep.karn_eq ▸ hk3a)⟩
         · obtain ⟨a1, a2, idx, s0, n0, hidx, hget, hst0, hss, honce, hocc⟩ := k1 (hstep.karn_eq ▸ hact)
           refine ⟨by rw [hpres.send, hstep.karn_eq]; exact a1, by rw [hpres.send, hstep.karn_eq]; exact a2,
             idx, s0, n0, by simp; omega, by rw [List.getElem?_append_left hidx]; exact hget,

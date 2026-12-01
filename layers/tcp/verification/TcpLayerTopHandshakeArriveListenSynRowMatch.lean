@@ -771,7 +771,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       last_send_rto := fun _ hest => by
         dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
       karn_sync := fun _ => by
-        constructor
+        refine ⟨?_, ?_, fun active => by rw [h2_karn] at active; cases active⟩
         · intro active
           rw [h2_karn] at active
           cases active

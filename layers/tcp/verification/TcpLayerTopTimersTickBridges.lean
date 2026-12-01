@@ -1991,7 +1991,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       karn_sync := fun hft => by
         obtain ⟨k1, _⟩ := hrm.karn_sync hft
         refine ⟨fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna_eq] at a1; omega,
-          fun _ _ i s n _ hget _ _ _ _ _ _ => ?_⟩
+          fun _ _ i s n _ hget _ _ _ _ _ _ => ?_,
+          fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna_eq] at a1; omega⟩
         have hilt : i < (entries inc.log).length := by
           by_contra hge
           rw [htr', List.getElem?_append_right (Nat.not_lt.mp hge)] at hget

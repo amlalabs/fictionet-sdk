@@ -438,8 +438,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       last_send_rto := fun _ he => by
         rw [hproto, established_snoc_np hne, hest] at he; exact absurd he (by decide)
       karn_sync := fun h => by
-        obtain ⟨hk1, hk2⟩ := hm.karn_sync h
-        refine ⟨fun hact' => ?_, fun hoff hna => ?_⟩
+        obtain ⟨hk1, hk2, hk3⟩ := hm.karn_sync h
+        refine ⟨fun hact' => ?_, fun hoff hna => ?_, fun hact' => hk3 hact'⟩
         · dsimp only
           rw [hent]
           obtain ⟨h1, h2, i, s, n, hi, hget, ht, hss', hso, hocc⟩ := hk1 hact'

@@ -69,7 +69,6 @@ structure EmitTouchedResidual {Bf Rn : Type}
     (l' : List (CallsEv Msg)) (nm : Nat) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   cong_sync : Fld.holds lwB lwE l' nm row' inc2 .cong_sync
   retrans_sync : Fld.holds lwB lwE l' nm row' inc2 .retrans_sync
-  karn_sync : Fld.holds lwB lwE l' nm row' inc2 .karn_sync
 
 end TouchedFields
 
