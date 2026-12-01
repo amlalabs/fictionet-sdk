@@ -4429,7 +4429,7 @@ theorem burstEs_one_cong (t : Nat) (r u : Option Nat) (oc : Option CongestionVar
   cases r <;> cases u <;> cases oc <;> cases red <;>
     simp only [TcpLayerTopDataGeneralGoAdvReact.burstEs, TcpLayerTopDataProcBurst.optEntry,
       TcpLayerTopDataProcBurst.optCwnd, List.append_nil, List.nil_append, List.cons_append,
-      ite_true, ite_false, Bool.false_eq_true, ↓reduceIte] at hi he <;>
+      Bool.false_eq_true, ↓reduceIte] at hi he <;>
     (rcases i with _ | _ | _ | _ | i) <;> simp at hi he
 
 /-- **`ProcRowOk` of the processed SYN-RECEIVED row** against the call log
