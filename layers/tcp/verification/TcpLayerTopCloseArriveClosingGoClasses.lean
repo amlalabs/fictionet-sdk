@@ -2678,29 +2678,10 @@ theorem procOut_of_out (H : CTX) {optCong : Option CongestionVars}
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
   obtain ⟨hrs, hstep, hreact, hok, est⟩ := hout
-  obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
-    (by rw [← H.bts_eq]; exact H.recv) H.rep
-  have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := H.st
-  have hft : HasFourTuple c.state := by rcases hst3 with h0 | h0 | h0 <;> rw [h0] <;> trivial
-  obtain ⟨ack1, _r, hl1, -, s_una, -, -, -, -, -, s_agr, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTiming.close_go_stage (bufLaw laws) (runsLaw laws) H.env
-      hst3 (ctx_recv_fin H) (ctx_cw_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
-  rw [H.lift] at hl1
-  obtain rfl := TcpLayerArrive.ok_inj hl1
-  have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf (c' := c') H.match0 hft
-    (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now H.rel H.reads H.match0 H.cs_nm H.now_eq)
-    (by rw [s_agr])
-    (fun a => by
-      rw [s_una] at a ⊢
-      by_cases hh : c.send.una.val < ack.val
-      · simp only [hh, ↓reduceIte]
-      · simp only [hh, ↓reduceIte] at a
-        exact absurd a (Nat.lt_irrefl _))
-    (rfl : rttOf c sg.stamps ack tv = rttOf c sg.stamps ack tv)
   exact TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts H.rel H.reads H.rows
     H.recs.2.1.shift_off H.slot H.st (fun _ => ctx_recv_fin H) H.cs_nm H.match0 H.env H.now_eq
     H.recv H.dec H.seg_of H.bts_eq H.rep H.disc H.net_eq H.loc H.dst H.src H.ret H.v1 H.v2 H.rst
-    H.syn H.ackf H.ingress H.act H.go H.run H.lift H.tsval _ optCong emit rr hsettle hrs hstep hreact
+    H.syn H.ackf H.ingress H.act H.go H.run H.lift H.tsval _ optCong emit rr rfl hrs hstep hreact
     hok est
 
 end Classes
