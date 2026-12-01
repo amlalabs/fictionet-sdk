@@ -4,6 +4,7 @@ import TcpLayerTopTimersTickRtoRmiQuiet
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeSynRecvRstObsEnd
 import TcpLayerTopRowRecoveryFastGateFrames
+import TcpLayerTopRowIwCount
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -401,6 +402,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   resent_sync : ResentSync row inc
   dup_idle : DupIdle row inc
   fast_gate : FastGate row inc
+  iw_count : TcpLayerTopRowIwCount.IwCount row inc
 
 /-! ## `flight_cover` producers -/
 
@@ -1478,14 +1480,15 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
-    (fastGate : FastGate row inc → FastGate row' inc') :
+    (fastGate : FastGate row inc → FastGate row' inc')
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc') :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far, flightCover h.flight_cover,
     h.resent_sync.append_quiet four iss una smax resentEnd recovery agreed log quiet,
     DupIdle.of_same h.dup_idle four una smax (Or.inl (by
-      rw [agreed, log, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet])), fastGate h.fast_gate⟩
+      rw [agreed, log, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet])), fastGate h.fast_gate, iwCount h.iw_count⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -1559,7 +1562,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (flightCover : FlightCover row inc → FlightCover row' inc')
     (resent : ResentSync row inc → ResentSync row' inc')
-    (fastGate : FastGate row inc → FastGate row' inc') :
+    (fastGate : FastGate row inc → FastGate row' inc')
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc') :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
@@ -1568,7 +1572,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     sinceFar h.una_since_far, flightCover h.flight_cover, resent h.resent_sync,
     dupIdle_of_zero (by
       rw [agreed, hlog, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet,
-        dupAcks_snoc_timer_zero]), fastGate h.fast_gate⟩
+        dupAcks_snoc_timer_zero]), fastGate h.fast_gate, iwCount h.iw_count⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -1642,10 +1646,10 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (karnUnsampled : KarnUnsampled row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (origin : DeferredOriginRowInv row inc)
     (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc)
-    (fast : FastGate row inc) :
+    (fast : FastGate row inc) (iw : TcpLayerTopRowIwCount.IwCount row inc) :
     RowRecovery row inc := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled, rtoEst, lastSend, fun _ => origin, sinceFar,
-    flightCover_of_idle idle, resent, dup, fast⟩
+    flightCover_of_idle idle, resent, dup, fast, iw⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -2543,7 +2547,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc')
     (sinceFar : UnaSinceFar row → UnaSinceFar row')
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
-    (fastGate : FastGate row inc → FastGate row' inc') :
+    (fastGate : FastGate row inc → FastGate row' inc')
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc') :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -2559,7 +2564,7 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     sinceFar h.una_since_far, flightCover_of_idle (by rw [una, smax, idle]),
     h.resent_sync.of_same four iss una smax resentEnd recovery hpositions (fun _ => by rw [hp, agreed]),
     DupIdle.of_same h.dup_idle four una smax (Or.inl (by
-      rw [agreed, log, dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h)])), fastGate h.fast_gate⟩
+      rw [agreed, log, dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h)])), fastGate h.fast_gate, iwCount h.iw_count⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -3158,7 +3163,8 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         dupAcks inc'.agreed (entries inc'.log) < 3 →
         limitedSent inc'.agreed (entries inc'.log) ≤ row'.send_cold.limited_sent.val) ∧
       ResentSync row' inc')
-    (fastGate : FastGate row inc → FastGate row' inc') :
+    (fastGate : FastGate row inc → FastGate row' inc')
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc') :
     RowRecovery row' inc' := by
   by_cases hl : ∃ t y, Entry.lossDetected t y ∈ es
   · obtain ⟨hnew, hlim, hres⟩ := loss hl
@@ -3167,7 +3173,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       fun f => origin (h.deferred_origin (four f)), sinceFar h.una_since_far,
       flightCover h.flight_cover, hres,
       DupIdle.of_same h.dup_idle four una smax (Or.inl (by
-        rw [agreed, log, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react])), fastGate h.fast_gate⟩
+        rw [agreed, log, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react])), fastGate h.fast_gate, iwCount h.iw_count⟩
     · intro hf hflight
       rw [una, smax] at hflight
       obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
@@ -3203,7 +3209,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       exact h.syn_resent_timeout (synSent hst) hsyns
   · exact h.append_quiet four iss una smax recover limited since count handoff agreed log
       (quiet_of_reaction react hl) synSent recovery karnUnsampled rtoEst lastSend origin
-      sinceFar flightCover resentEnd fastGate
+      sinceFar flightCover resentEnd fastGate iwCount
 
 /-- The row parts the recovery record reads that the receive tail of a
 processed arrival keeps (`heard`, `note_timestamp`, the ECN echo, `arrive_text`,
@@ -3259,10 +3265,11 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     (k : TailKeep row row')
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR))
-    (fastGate : FastGate row inc → FastGate row' inc) :
+    (fastGate : FastGate row inc → FastGate row' inc)
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc) :
     RowRecovery row' inc := by
   obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold⟩ := k
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fastGate h.fast_gate⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fastGate h.fast_gate, iwCount h.iw_count⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)
@@ -3324,13 +3331,14 @@ theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (state : row'.state = row.state) (k : TailKeep row row')
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR))
-    (fastGate : FastGate row inc → FastGate row' inc) :
+    (fastGate : FastGate row inc → FastGate row' inc)
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc) :
     RowRecovery row' inc :=
   h.of_tail (fun _ => four) (fun hs => by rw [← state]; exact hs)
     (fun c l t => by rw [state] at c l t; exact ⟨c, l, t⟩)
     (fun nl => by rw [state] at nl; exact (h.deferred_origin four).non_live_no_handoff nl)
     (fun fw => by rw [state] at fw; exact (h.deferred_origin four).fin_acked_no_handoff fw)
-    k timer fastGate
+    k timer fastGate iwCount
 
 #print axioms lastSendLe_of
 #print axioms RowRecovery.of_tail

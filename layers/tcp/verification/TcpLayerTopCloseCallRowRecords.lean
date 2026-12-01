@@ -176,7 +176,8 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (finNone : row.send.fin = conn.Fin.None)
     (largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment)
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
-    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc') :
+    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc') :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
   obtain ⟨four0, _, _, ss', _, _⟩ := finQueued_facts sync state
   have four : HasFourTuple row'.state → HasFourTuple row.state := fun _ => four0
@@ -193,7 +194,7 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
         (fun _ _ h => by cases h)])
       (fun _ => by rw [hproto, agreed, sndState_snoc_closeRequested]),
     TcpLayerTopRowRecovery.DupIdle.of_same h.dup_idle four una smax (Or.inl (by
-      rw [agreed, log, dupAcks_snoc_close])), fastGate h.fast_gate⟩
+      rw [agreed, log, dupAcks_snoc_close])), fastGate h.fast_gate, iwCount h.iw_count⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
