@@ -46,7 +46,6 @@ open TcpLayerTopHandshakeSynSentEstFields (synAckSpecAgreed SynSentSnd)
 open TcpLayerTopHandshakeSynSentCrossingArrive (crossingRx)
 open TcpLayerTopDataGeneralGoReact (reactCall toHostLog_reactCalls)
 
-set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -968,7 +967,23 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => synAck_urgProcOut (hsettle := sorry) (s' := afterHost)
+  have out := fun est => synAck_urgProcOut (hsettle := by
+      intro off _ act
+      cases hr : rtt with
+      | some r => exact ⟨r, rfl⟩
+      | none =>
+        exfalso
+        have key := hkarnIdle hr
+        change after.incarnation.agreed.stamps = .Off at off
+        rw [hf.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps] at off
+        dsimp only at off
+        split at off
+        · cases off
+        · rename_i hsb
+          have k0 : c.incarnation.karn.active = false := key (by simpa using hsb)
+          have k1 : row.incarnation.karn.active = false := k0
+          change row.incarnation.karn.active = true at act
+          rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
@@ -1628,7 +1643,23 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => synAck_urgProcOut (hsettle := sorry) (s' := afterHost)
+  have out := fun est => synAck_urgProcOut (hsettle := by
+      intro off _ act
+      cases hr : rtt with
+      | some r => exact ⟨r, rfl⟩
+      | none =>
+        exfalso
+        have key := hkarnIdle hr
+        change after.incarnation.agreed.stamps = .Off at off
+        rw [hf.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps] at off
+        dsimp only at off
+        split at off
+        · cases off
+        · rename_i hsb
+          have k0 : c.incarnation.karn.active = false := key (by simpa using hsb)
+          have k1 : row.incarnation.karn.active = false := k0
+          change row.incarnation.karn.active = true at act
+          rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
