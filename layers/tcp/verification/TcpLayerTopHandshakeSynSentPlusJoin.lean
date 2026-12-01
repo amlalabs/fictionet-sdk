@@ -3049,6 +3049,16 @@ private theorem crossing_recovery_unsent {B E : Type}
         (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
         (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        change dupAcks a (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = 0
+        rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,
+          TcpProtoSpec.dupAcks_snoc_received]
+        have hdup : isDuplicateAck a (proj (entries inc.log)) x = false := by
+          unfold isDuplicateAck; simp [ackOff]
+        have h0 : dupAcks a (entries inc.log) = 0 :=
+          (TcpLayerTopHandshakeSynSentAgreedRttFns.dupAcks_noProc (a := a) (a' := inc.agreed)
+            (q := entries inc.log) noProc).trans (old.dup_idle four (unaIss.trans maxIss.symm))
+        simp [hdup, h0])
       resent_sync := by
         have idle0 : row.send.max.val ≤ row.send.una.val := Nat.le_of_eq (by rw [maxIss, unaIss])
         have resentEnd := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resent_end bR bM eR eM
@@ -3129,7 +3139,7 @@ private theorem crossing_row_reads_unsent {B E : Type}
   have fresh := old.syn_sent state
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨after', nativeRun, st, -, -, -, nowRead, -, ackOwed, -, -, iss, una, maxRead,
-    -, -, -, -, -, -, -, -, edge, -⟩ :=
+    -, nextRead, -, -, -, -, -, -, edge, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive
       shiftBound
@@ -3183,6 +3193,20 @@ private theorem crossing_row_reads_unsent {B E : Type}
     exact TcpLayerTopHandshakeSynSentCrossingCompose.crossing_issGuard bR bM eR eM row clock
       oldClock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound state after
       run old
+  case timer_resend_cursor =>
+    intro _ t
+    have resendKept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resend bR bM eR eM row
+      clock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound after run
+    have oldT : row.congestion.recovery = .Timeout := by
+      rw [opened.2.1] at t
+      cases hr : row.incarnation.congestion.recovery <;> simp [hr] at t ⊢
+    refine ⟨by rw [resendKept]; exact (old.timer_resend_cursor four oldT).1, fun lt => ?_⟩
+    exfalso
+    change after.incarnation.send.next.val < after.incarnation.send.max.val at lt
+    rw [nextRead, maxRead] at lt
+    have e : row.incarnation.send.max.val = row.incarnation.send.iss.val := by rw [maxIss]
+    change row.incarnation.send.iss.val < row.incarnation.send.max.val at lt
+    omega
   case fast_recover_lt_ru =>
     exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
       (by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide)
