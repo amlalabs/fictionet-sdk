@@ -126,10 +126,9 @@ fn establish_pair(a: &mut Host, b: &mut Host, row: usize, a_port: u16, b_port: u
     assert_eq!(b.rows[row].incarnation.state, State::Established);
 }
 
-
+/// The sequence number of a pulled TCP segment (no IP header).
 fn seq_of(out: &[u8]) -> u32 {
-    let ihl = usize::from(out[0] & 0x0f) * 4;
-    u32::from_be_bytes([out[ihl + 4], out[ihl + 5], out[ihl + 6], out[ihl + 7]])
+    u32::from_be_bytes([out[4], out[5], out[6], out[7]])
 }
 
 /// Three timeouts while the link holds the first segment reach R1 (the count
