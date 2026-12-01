@@ -373,7 +373,7 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     have e2 : row'.send.una = row.send.una := hs .sendUna (by decide)
     have e3 : row'.send.max = row.send.max := hs .sendMax (by decide)
     have e4 : row'.retrans.probe_at = row.retrans.probe_at := hs .probeAt (by decide)
-    dsimp only [Fld.holds] at h ⊢
+    dsimp only [Fld.holds, ProbeAtSync] at h ⊢
     rw [e1, e2, e3, e4]
     exact h
   case cubic_sync =>
