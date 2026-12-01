@@ -612,10 +612,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               send_cold_fields hpres, hpres.send]
           exact hrm.urgent_sync (hst_eq ▸ hft)
         alive_sync := fun hft => by
-          obtain ⟨a1, a2, a3⟩ := hrm.alive_sync (hst_eq ▸ hft)
+          obtain ⟨a1, a2, a3, a4⟩ := hrm.alive_sync (hst_eq ▸ hft)
           rw [hinc'_proto]
           refine ⟨Nat.le_trans hstep.probes_le a1, fun hon => ?_,
-            fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst_eq ▸ live)⟩
+            fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst_eq ▸ live),
+            fun t0 ht0 => (congrArg UScalar.val hpres.last_keep_alive).trans (a4 t0 ht0)⟩
           have hrxs_le : ∀ rx ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), rx.t ≤ t := by
             intro rx hrx
             have hmem_ev : Event.received rx ∈ inc.proto := mem_rxs_event (List.mem_filter.mp hrx).1

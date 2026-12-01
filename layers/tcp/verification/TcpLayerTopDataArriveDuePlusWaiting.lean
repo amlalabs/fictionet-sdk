@@ -493,7 +493,7 @@ theorem waiting_rowMatchesInc
     intro four
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
-    obtain ⟨c1, c2, c3⟩ := hm.alive_sync four
+    obtain ⟨c1, c2, c3, -⟩ := hm.alive_sync four
     refine ⟨c1, fun hon => ?_, c3⟩
     obtain ⟨d1, d2, d3⟩ := c2 hon
     exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩

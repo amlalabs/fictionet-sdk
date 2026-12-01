@@ -105,7 +105,7 @@ theorem synRecv_unsent_idle_far {M Bf Rn Rw Ow : Type}
     · rw [empty] at sends
       exact (Nat.lt_irrefl _) sends
     · omega
-  obtain ⟨idle, _, off, on⟩ := nb.idle_deadlines_exact slot row atRow
+  obtain ⟨idle, _, off, on, -⟩ := nb.idle_deadlines_exact slot row atRow
   have hka : row.keep_alive_at.val = seq.FAR.val := by
     cases status : row.idle
     · rw [(off status).1]

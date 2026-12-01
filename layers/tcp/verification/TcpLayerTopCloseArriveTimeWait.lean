@@ -2974,7 +2974,7 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
     cases idle : row.idle
     · exact (witness.2.2.1 idle).2.1
     · apply UScalar.eq_of_val_eq
-      refine (witness.2.2.2 idle).2.trans ?_
+      refine (witness.2.2.2.1 idle).2.trans ?_
       unfold userTimeoutDeadline
       simp [htw]
   obtain ⟨issued, una, next, _, window, _⟩ := hrmi.snd_sync h4t hiss_lt

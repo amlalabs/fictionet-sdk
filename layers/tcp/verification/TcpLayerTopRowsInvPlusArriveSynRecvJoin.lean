@@ -219,12 +219,12 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have kaFar : row.keep_alive_at.val = seq.FAR.val := by
     cases hI : row.idle
     · rw [(d.2.2.1 hI).1]
-    · rw [(d.2.2.2 hI).1]; unfold keepAliveDeadline; simp [state]
+    · rw [(d.2.2.2.1 hI).1]; unfold keepAliveDeadline; simp [state]
   rw [ack, per, tw, d.1, kaFar] at wk
   refine ⟨by omega, fun unsent => ?_⟩
   cases hI : row.idle
   · rw [(d.2.2.1 hI).2.1]
-  · rw [(d.2.2.2 hI).2]
+  · rw [(d.2.2.2.1 hI).2]
     have h1 := hwf.2.1; have h2 := hwf.2.2.1; have h3 := hwf.2.2.2.1
     have hu : ¬ row.send.una.val < row.send.max.val := by omega
     unfold userTimeoutDeadline

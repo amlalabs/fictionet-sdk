@@ -1102,7 +1102,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
               (by rw [hr_send]) hr_rto
               (by
-                obtain ⟨e1, e2, e3, e4⟩ := hnb.idle_deadlines_exact nm.row row hslot
+                obtain ⟨e1, e2, e3, e4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
                 refine ⟨by rw [hr_timers, show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
                     show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq]]; exact e1,
                   (fun far => by

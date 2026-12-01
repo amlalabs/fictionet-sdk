@@ -765,7 +765,7 @@ theorem call_close_sync
       alive_sync := fun _ => by
         rw [hinc1_proto, keepAlivesUnanswered_snoc_closeRequested, rxs_snoc_closeRequested,
           lastKeepAliveTime_snoc_closeRequested, probesAnswered_snoc_closeRequested, hr1_eq']
-        obtain ⟨count, clocks, answered⟩ := hm.alive_sync hft_r
+        obtain ⟨count, clocks, answered, -⟩ := hm.alive_sync hft_r
         have live : r.state ≠ .TimeWait := by rcases hsync_st with h | h | h <;> simp [h]
         exact ⟨count, clocks, fun _ => answered live⟩
       ack_allowance_sync := fun _ _ => by
@@ -1309,7 +1309,7 @@ theorem call_close_sync
           · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
         idle_deadlines_exact := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-          · obtain ⟨hmin0, hka_far0, hoff0, hon0⟩ := hnb.idle_deadlines_exact nm.row r hslI
+          · obtain ⟨hmin0, hka_far0, hoff0, hon0, -⟩ := hnb.idle_deadlines_exact nm.row r hslI
             rcases hsync_st with hst | hst | hst
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inl hst)).2
               rw [hr1_s]

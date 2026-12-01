@@ -64,7 +64,8 @@ theorem apply_setting_wf {B E : Type}
       (c.idle = conn.Idle.Off →
         c.keep_alive_at = seq.FAR ∧ c.user_timeout_at = seq.FAR ∧ c.keep_alive_owed = conn.KeepAlive.No) ∧
       (c.idle = conn.Idle.On →
-        c.keep_alive_at.val = keepAliveDeadline c ∧ c.user_timeout_at.val = userTimeoutDeadline c))
+        c.keep_alive_at.val = keepAliveDeadline c ∧ c.user_timeout_at.val = userTimeoutDeadline c) ∧
+      KaOwedDue c)
     (hut_val : c.user_timeout_at ≠ seq.FAR →
       c.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c.state ∧
       (c.send.una.val < c.send.max.val ∨ (c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val)))
@@ -105,7 +106,8 @@ theorem apply_setting_wf {B E : Type}
        (c0.idle = conn.Idle.Off →
          c0.keep_alive_at = seq.FAR ∧ c0.user_timeout_at = seq.FAR ∧ c0.keep_alive_owed = conn.KeepAlive.No) ∧
        (c0.idle = conn.Idle.On →
-         c0.keep_alive_at.val = keepAliveDeadline c0 ∧ c0.user_timeout_at.val = userTimeoutDeadline c0)) ∧
+         c0.keep_alive_at.val = keepAliveDeadline c0 ∧ c0.user_timeout_at.val = userTimeoutDeadline c0) ∧
+       KaOwedDue c0) ∧
       (c0.user_timeout_at ≠ seq.FAR →
         c0.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c0.state ∧
         (c0.send.una.val < c0.send.max.val ∨ (c0.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c0.probes_unanswered.val))) ∧
@@ -121,7 +123,9 @@ theorem apply_setting_wf {B E : Type}
     refine ⟨⟨by rw [h15, h9, h10]; exact hidle_dl.1,
              by rw [h5, h7]; exact hidle_dl.2.1,
              by rw [h4, h9, h10, h7]; exact hidle_dl.2.2.1,
-             fun hon => by rw [h9, h10, hka_d, hut_d]; exact hidle_dl.2.2.2 (h4 ▸ hon)⟩,
+             fun hon => by rw [h9, h10, hka_d, hut_d]; exact hidle_dl.2.2.2.1 (h4 ▸ hon),
+             KaOwedDue.frame hidle_dl.2.2.2.2 h7 (by rw [h2]) (by rw [h2]) h8 h5 h17 (by rw [h3])
+               (le_of_eq (by rw [h16]))⟩,
             fun hne => by rw [h6, h1, h2, h5, h13]; exact hut_val (h10 ▸ hne),
             fun hne => by
               obtain ⟨he, ta, hta, hlt⟩ := hidle_pos (h15 ▸ hne)
@@ -187,7 +191,7 @@ theorem apply_setting_wf {B E : Type}
     unfold alive.Conn.set_user_timeout at hset
     obtain ⟨c1, hc1, h1_st, h1_now, h1_snd, h1_ret, h1_ka, _, h1_ad, h1_ch, h1_nag, h1_cc, h1_rep,
         h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, h1_kow, h1_ple, h1_clear,
-        h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc⟩ :=
+        h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc, h1_due⟩ :=
       start_keeping_wf bR bM eR eM c hcms hidle_dl.2.1 huna_le htimes hout_sync
     rw [hc1, bind_ok] at hset
     let p : U64 × U64 :=
@@ -295,7 +299,8 @@ theorem apply_setting_wf {B E : Type}
         (fun _ h => by simpa [c2, h1_cfg] using h),
         h1_cms, by simpa [c2, h1_ad] using hack_le, by simpa [c2, h1_ch, h1_cfg] using hchal_le,
         by simpa [c2, h1_ka] using hka_ms, hi2_wf, hidl_iff, ?_, hc2_tm,
-        ⟨hmin, hkow', hoff', fun _ => ⟨hka_dl, hut_dl⟩⟩, hut_v, hpos,
+        ⟨hmin, hkow', hoff', fun _ => ⟨hka_dl, hut_dl⟩,
+          KaOwedDue.frame (h1_due hidle_dl.2.2.2.2) rfl rfl rfl rfl rfl rfl rfl (le_refl _)⟩, hut_v, hpos,
         by simpa [c2] using h1_nag, by simpa [c2] using congrArg conn.Settings.algorithm h1_cfg,
         by simpa [c2] using congrArg conn.Settings.r2_ms h1_cfg,
         (fun ms' h => by cases h; dsimp only [c2]; exact ⟨hi2_far_iff, hi2_fin'⟩),
@@ -321,7 +326,7 @@ theorem apply_setting_wf {B E : Type}
     unfold alive.Conn.set_keep_alive at hset
     obtain ⟨c1, hc1, h1_st, h1_now, h1_snd, h1_ret, _, h1_ut, h1_ad, h1_ch, h1_nag, h1_cc, h1_rep,
         h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, _, h1_ple, _,
-        h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc⟩ :=
+        h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc, h1_due⟩ :=
       start_keeping_wf bR bM eR eM c hcms hidle_dl.2.1 huna_le htimes hout_sync
     rw [hc1, bind_ok] at hset
     let p : U8 × U64 :=
@@ -401,7 +406,7 @@ theorem apply_setting_wf {B E : Type}
         (fun _ h => by simpa [c2, h1_cfg] using h),
         h1_cms, by simpa [c2, h1_ad] using hack_le, by simpa [c2, h1_ch, h1_cfg] using hchal_le,
         hi1_wf, by simpa [c2, h1_ut] using hut_ms, hidl_iff, ?_, hc2_tm,
-        ⟨hmin, hkow', hoff', fun _ => ⟨hka_dl, hut_dl⟩⟩, hut_v, hpos,
+        ⟨hmin, hkow', hoff', fun _ => ⟨hka_dl, hut_dl⟩, KaOwedDue.of_no rfl⟩, hut_v, hpos,
         by simpa [c2] using h1_nag, by simpa [c2] using congrArg conn.Settings.algorithm h1_cfg,
         by simpa [c2] using congrArg conn.Settings.r2_ms h1_cfg,
         (fun _ h => by cases h), (fun _ => h1_ut),

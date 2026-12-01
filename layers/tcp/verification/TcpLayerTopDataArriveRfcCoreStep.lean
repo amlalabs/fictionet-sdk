@@ -977,7 +977,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
-        obtain ⟨h1, h1b, h2, h3⟩ := hNB.idle_deadlines_exact at_ row hslot
+        obtain ⟨h1, h1b, h2, h3, -⟩ := hNB.idle_deadlines_exact at_ row hslot
         refine ⟨by rw [htimers, hka_at, hut_at]; exact h1,
           fun hka => by rw [hka_owed]; exact h1b (hka_ms ▸ hka),
           fun hoff => by rw [hka_at, hut_at, hka_owed]; exact h2 (hidle ▸ hoff),

@@ -936,7 +936,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       · rcases hut.2.2.2.2 with hlt | hka
         · omega
         · exact Or.inr hka
-  · obtain ⟨i1, i2, i3, i4⟩ := h.idle_deadlines_exact
+  · obtain ⟨i1, i2, i3, i4, -⟩ := h.idle_deadlines_exact
     refine ⟨i1, i2, i3, fun hon => ?_⟩
     obtain ⟨ika, iut⟩ := i4 hon
     refine ⟨?_, ?_⟩
@@ -4309,7 +4309,7 @@ private theorem synSent_unsent_idle_far {M Bf Rn Rw Ow : Type}
     rcases (nb.user_timeout_valid slot row atRow timeout).2.2 with sends | unanswered
     · rw [empty] at sends; exact (Nat.lt_irrefl _) sends
     · omega
-  obtain ⟨idle, _, off, on⟩ := nb.idle_deadlines_exact slot row atRow
+  obtain ⟨idle, _, off, on, -⟩ := nb.idle_deadlines_exact slot row atRow
   have hka : row.keep_alive_at.val = seq.FAR.val := by
     cases status : row.idle
     · rw [(off status).1]

@@ -1027,8 +1027,8 @@ theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
   refine ⟨burstRowWf_of_rel hRel hslot, hRows.live_no_reset i row hslot,
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
-    ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2 hi).1, kaDeadline_eq_keepAliveDeadline],
-      by rw [(hde.2.2.2 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
+    ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
+      by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
     fun hft hns => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
   · have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,

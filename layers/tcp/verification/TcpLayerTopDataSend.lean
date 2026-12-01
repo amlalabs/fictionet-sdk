@@ -1544,7 +1544,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact hel)
               hr_iss hr_una hr_next hr_max hr_fin hr_rto
               (by
-                obtain ⟨e1, e1b, e2, e3⟩ := hnb.idle_deadlines_exact nm.row row hslot
+                obtain ⟨e1, e1b, e2, e3, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
                 refine ⟨by rw [hr_timers, show row0'.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
                     show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq]]; exact e1,
                   fun hka => by rw [show row0'.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq]]; exact e1b (by rw [← show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq]]; exact hka),
