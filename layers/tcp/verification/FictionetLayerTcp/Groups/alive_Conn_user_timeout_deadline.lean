@@ -118,17 +118,31 @@ def alive.Conn.arm_idle
       let by_idle ←
         lift (core.num.U64.saturating_add self.incarnation.keep_alive_from
           self.settings.keep_alive_ms)
-      if self.incarnation.probes_unanswered > 0#u8
-      then
+      let keep_alive1 ←
+        if self.incarnation.probes_unanswered > 0#u8
+        then
+          do
+          let i ←
+            conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with incarnation := { self.incarnation with state := s } }
+          let i1 ←
+            lift (core.num.U64.saturating_add self.incarnation.keep_alive_from
+              i)
+          seq.max64 by_idle i1
+        else ok by_idle
+      if self.incarnation.last_keep_alive = seq.FAR
+      then ok keep_alive1
+      else
         let i ←
           conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self with incarnation := { self.incarnation with state := s } }
         let i1 ←
-          lift (core.num.U64.saturating_add self.incarnation.keep_alive_from i)
-        seq.max64 by_idle i1
-      else ok by_idle
+          lift (core.num.U64.saturating_add self.incarnation.last_keep_alive i)
+        seq.max64 keep_alive1 i1
   let b ←
     match self.incarnation.keep_alive_owed with
     | conn.KeepAlive.No => ok false
