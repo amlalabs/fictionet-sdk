@@ -180,11 +180,11 @@ theorem call_set_plus
         (fun hne => let ⟨he0, ta, hta, hlt'⟩ := hNB.idle_positive_and_eligible nm.row row hslot hne
           ⟨he0, ta, Nat.le_trans hta hnow_ge, hlt'⟩)
       have hkept1 : SettingRecordsKept row row1 := by
-        obtain ⟨f1, f2, f3, f4, f5⟩ := apply_setting_records_fields
+        obtain ⟨f1, f2, f3, f4, f5, f6⟩ := apply_setting_records_fields
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           row_now row1 setting hiss_row happly
-        exact ⟨f1, f2, f3, f4, f5⟩
+        exact ⟨f1, f2, f3, f4, f5, f6⟩
       have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row1) }) := by
         unfold Tcp.host_set
         have hne_gen : (row.generation != nm.generation) = false := by simp [hgen]

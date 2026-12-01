@@ -2481,13 +2481,14 @@ theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
         incarnation.cold_mask := mask, changed := true })) ∧
       ColdMaskSound { TcpLayerTopTimersTickRto.timeWaitRestoreRow d c.incarnation with
         incarnation.cold_mask := mask } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (d.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      (mask.val &&& conn.COLD_DEFERRED.val) = (d.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (mask.val &&& conn.COLD_LIMITED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) := by
   obtain ⟨_, saved, reopened, _⟩ :=
     reopen_from_time_wait_settings_saved iR iM eR eM c d decoded seg ends now run
   obtain ⟨mask, restored, deferred, refreshed⟩ :=
     TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec iR iM eR eM d c.incarnation saved
   refine ⟨mask, ?_, (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ refreshed).2,
-    deferred⟩
+    deferred, TcpLayerTopTimersTickRto.timeWaitRestoreRow_lim iR iM eR eM d c.incarnation mask refreshed⟩
   rw [arrive_open_with_reopen_spec iR iM eR eM c decoded seg bytes ends ce now can,
     run, bind_ok, ite_eq_left empty]
   have reset : arrive.Conn.reset iR iM eR eM d =

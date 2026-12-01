@@ -140,7 +140,7 @@ theorem pull_of_same_hostLog
         intro j r' hsl
         rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨_, hsl0⟩
         · subst hji; subst hr'
-          exact lastRecords_with_owes_cold_reports r0.owes r0.cold_mask rs (hRec j r0 hslotI)
+          exact lastRecords_with_owes_cold_reports r0.owes r0.cold_mask rs (hRec j r0 hslotI) id
         · exact hRec j r' hsl0
       have hRel'' : TcpTopRel mem laws config key s1' (l ++ es) h' := hRel'
       refine ⟨hRel''.kept, hRel''.clock_inv, hRel''.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,

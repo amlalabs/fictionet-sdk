@@ -879,6 +879,7 @@ structure RestoreRow {Bf Rn : Type} (row c : conn.Conn Bf Rn) : Prop where
   ack_owed0 : row.ack_owed = false
   ack0 : row.timers.ack = seq.FAR
   deferred0 : (c.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  cold_lim : (c.cold_mask.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)
   advice : c.retrans.negative_advice_owed = true → row.retrans.negative_advice_owed = true
 
 
@@ -895,6 +896,7 @@ theorem restoreRow_of {B E : Type}
       incarnation.cold_mask := mask })
     (deferred : (mask.val &&& conn.COLD_DEFERRED.val) =
       (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (limited : (mask.val &&& conn.COLD_LIMITED.val) = (live.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val))
     (can : canReopenTw row seg = true)
     (idle : row.idle = conn.Idle.Off ↔ (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR))
     (now : row.now.val ≤ now1.val)
@@ -955,6 +957,7 @@ theorem restoreRow_of {B E : Type}
       ack_owed0 := owed0
       ack0 := ack0
       deferred0 := deferred.trans facts.cold_def0
+      cold_lim := limited.trans pres.cold_limited
       advice := fun h => by
         change tentative.retrans.negative_advice_owed = true at h
         rw [facts.neg_adv] at h; cases h }
@@ -1809,6 +1812,7 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
       fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.fast_gate (fun _ => h4t)
         (by rw [R.state, htw]) (by rw [R.send]) (by rw [R.send]) (by rw [R.congestion])
         (by rw [R.congestion]) (by rw [R.agreed])
+        (fun hl => hl.of_bit (by rw [R.send_cold]) R.cold_lim)
         (by
           rw [R.congestion]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
@@ -2373,7 +2377,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
       now1 hsame hdec hseg hign_seg hfind hrow_get htw nativeTime hnot_tw1 hnot_ut1 hka_far
       hidle_eq farRto hrep_sound_i hadv_sound_i hends_ok (.ResetAck reply)
       (.inr ⟨fresh, resetRun, zero, room⟩)
-  obtain ⟨live, tentative, mask, pres, nfacts, finalEq, sound, deferred⟩ := freshPart fresh
+  obtain ⟨live, tentative, mask, pres, nfacts, finalEq, sound, deferred, limited⟩ := freshPart fresh
   subst finalEq
   -- The reset queued on the host.
   have lenLt : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
@@ -2420,7 +2424,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
   have kao0 : row.keep_alive_owed = conn.KeepAlive.No := hrmi.tw_probe_clear htw
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, idleIff, -, -, -⟩ := hwf0
   have R : RestoreRow row (restoredRow tentative live.incarnation mask) :=
-    restoreRow_of pres nfacts sound deferred fresh idleIff nativeTime kao0
+    restoreRow_of pres nfacts sound deferred limited fresh idleIff nativeTime kao0
   obtain ⟨owed0, -, recv0, send0, early0, -⟩ := canReopen_facts fresh
   have fromTw0 : row.reopen.from_tw = false := by
     cases hf : row.reopen.from_tw

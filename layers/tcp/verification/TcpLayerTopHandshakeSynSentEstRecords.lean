@@ -432,6 +432,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
             rw [hsk] at ho
             cases sack <;> simp_all [TcpLayerTopHandshakeSynSentEstFacts.sackOf,
               TcpLayerTopHandshakeSynSentEstFacts.repairOf])
+          (fun _ => (oldRec.fast_gate.limitedOk fourC).of_bit
+            (congrArg conn.SendCold.limited_credit h.send_cold) h.cold_limited)
           (by rw [hrecA]; exact fun h0 => nomatch h0), dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
           rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
             TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet a')

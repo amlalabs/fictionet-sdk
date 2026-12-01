@@ -39,6 +39,12 @@ theorem LimitedOk.of_kept {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : Limit
     (mask : row'.cold_mask = row.cold_mask) : LimitedOk row' := fun c => by
   rw [mask]; exact h (by rw [← credit]; exact c)
 
+theorem LimitedOk.of_bit {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : LimitedOk row)
+    (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
+    (bit : (row'.cold_mask.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
+    LimitedOk row' := fun c => by
+  rw [bit]; exact h (by rw [← credit]; exact c)
+
 /-- The clause of a row with its four-tuple from `FastGate`. -/
 theorem FastGate.limitedOk {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : FastGate row inc) (four : HasFourTuple row.state) : LimitedOk row :=

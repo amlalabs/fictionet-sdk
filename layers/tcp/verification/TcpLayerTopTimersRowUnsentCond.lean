@@ -1640,8 +1640,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
       (h.1.deferred_origin f).idle_probe_sync⟩,
     h.1.una_since_far, h.1.flight_cover, h.1.resent_sync, h.1.dup_idle, by
       intro hf
-      obtain ⟨n, s, fa⟩ := h.1.fast_gate hf
-      refine ⟨fun hn => ?_, s, fun hfa => ?_⟩
+      obtain ⟨n, s, lm, fa⟩ := h.1.fast_gate hf
+      refine ⟨fun hn => ?_, s, lm, fun hfa => ?_⟩
       · change (match after.incarnation.congestion.recovery with
           | .Timeout => after.incarnation.send.max
           | _ => after.incarnation.send.next) ≠ after.incarnation.send.max at hn

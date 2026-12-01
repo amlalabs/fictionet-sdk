@@ -127,7 +127,7 @@ private theorem tick_live_time_wait_before_arrival {B E : Type}
     exact ⟨{ row1 with now := now1 }, rfl,
       ⟨htw1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl⟩, hntw1⟩
+       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl⟩, hntw1⟩
 
 private theorem arrive_row_with_reopen_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -195,7 +195,8 @@ private theorem arrive_open_with_reopen_no_room {B E : Type}
         ColdMaskSound { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative row.incarnation with
           incarnation.cold_mask := mask } ∧
         (mask.val &&& conn.COLD_DEFERRED.val) =
-          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (mask.val &&& conn.COLD_LIMITED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) := by
   obtain ⟨tentative, selected, facts⟩ :=
     reopen_from_time_wait_spec iR iM eR eM lwB row decoded seg row.ends now
   have empty : tentative.incarnation.agreed.send_mss = 0#u64 := by
@@ -208,12 +209,12 @@ private theorem arrive_open_with_reopen_no_room {B E : Type}
     have due := (isTimeWaitDue_eq_true_iff row now).mpr ⟨state, expired.imp And.symm id⟩
     rw [live] at due
     cases due
-  obtain ⟨mask, reopened, sound, deferred⟩ :=
+  obtain ⟨mask, reopened, sound, deferred, lim⟩ :=
     arrive_open_with_reopen_zero_mss iR iM eR eM row tentative decoded seg bytes row.ends ce now
       admitted selected facts.state savedLive empty
   let final := { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative row.incarnation with
     incarnation.cold_mask := mask, changed := true }
-  refine ⟨final, ?_, rfl, rfl, facts.settings, tentative, mask, facts, rfl, sound, deferred⟩
+  refine ⟨final, ?_, rfl, rfl, facts.settings, tentative, mask, facts, rfl, sound, deferred, lim⟩
   · rw [reopened, reset, bind_ok]
 
 private theorem arrive_row_with_reopen_retained {B E : Type}
@@ -249,7 +250,8 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
         ColdMaskSound { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative live.incarnation with
           incarnation.cold_mask := mask } ∧
         (mask.val &&& conn.COLD_DEFERRED.val) =
-          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val)) := by
+          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (mask.val &&& conn.COLD_LIMITED.val) = (live.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val)) := by
   obtain ⟨stepped, tick, kept, notDue⟩ :=
     tick_live_time_wait_before_arrival iR iM eR eM row now tw keepAlive live notIdle idle unarmed
   rw [arrive_row_with_time_wait_reduce iR iM eR eM row stepped key decoded seg bytes net
@@ -268,13 +270,13 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
       (if stepped.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0 := by
       simpa only [kept.settings, kept.ends] using zero
     obtain ⟨final, arrived, state, restoredEnds, settings, tentative, mask, reads, restored, sound,
-      deferred⟩ :=
+      deferred, lim⟩ :=
       arrive_open_with_reopen_no_room iR iM eR eM lwB stepped decoded seg bytes ce now admitted kept.state notDue zero'
         reply reset
     rw [kept.ends] at arrived
     exact ⟨final, arrived, state, restoredEnds.trans kept.ends, settings.trans kept.settings,
       (fun stale => by rw [fresh] at stale; cases stale),
-      fun _ => ⟨stepped, tentative, mask, kept, reads, restored, sound, deferred⟩⟩
+      fun _ => ⟨stepped, tentative, mask, kept, reads, restored, sound, deferred, lim⟩⟩
 
 private theorem tx_tos_rst_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -639,7 +641,8 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
         ColdMaskSound { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative live.incarnation with
           incarnation.cold_mask := mask } ∧
         (mask.val &&& conn.COLD_DEFERRED.val) =
-          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
+          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (mask.val &&& conn.COLD_LIMITED.val) = (live.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val)) ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count finalRows =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row finalRows slot = ok (some final) ∧
@@ -715,9 +718,9 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
   · intro stale
     exact kept.trans (stillQuiet (kept.cannot_reopen tw seg stale))
   · intro fresh
-    obtain ⟨live, tentative, mask, liveFrame, readback, restored, sound, deferred⟩ :=
+    obtain ⟨live, tentative, mask, liveFrame, readback, restored, sound, deferred, lim⟩ :=
       rollback (kept.can_reopen tw seg fresh)
-    exact ⟨live, tentative, mask, kept.trans liveFrame, readback, restored, sound, deferred⟩
+    exact ⟨live, tentative, mask, kept.trans liveFrame, readback, restored, sound, deferred, lim⟩
   · intro j different
     rw [atFinal j, ite_eq_right different]
     exact (getOther j different).trans (same.2 j)

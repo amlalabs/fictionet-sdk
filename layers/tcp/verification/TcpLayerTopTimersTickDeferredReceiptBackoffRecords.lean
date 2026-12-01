@@ -246,6 +246,8 @@ theorem deferred_backoff_rowRecords
         fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast hrec0.fast_gate (fun _ => hft)
           (by rw [hwf.state]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.congestion])
           (by rw [hwf.congestion]) (by rw [hwf.agreed])
+          (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
+            rw [hwf.send_cold]; exact hwf.marked_credit_zero hl))
           (by
             rw [hwf.congestion]
             intro fast

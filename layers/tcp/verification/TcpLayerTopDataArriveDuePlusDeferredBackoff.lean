@@ -209,6 +209,8 @@ private theorem rowRecords_open_deferred_backoff
       fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.1.fast_gate (fun _ => hft)
         (by rw [hst1]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.congestion])
         (by rw [hwf.congestion]) (by rw [hwf.agreed])
+        (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
+          rw [hwf.send_cold]; exact hwf.marked_credit_zero hl))
         (by
           rw [hwf.congestion]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
@@ -580,8 +582,18 @@ theorem deferred_backoff_step_plus
       · obtain ⟨rfl, rfl⟩ := hack
         exact ⟨Or.inr hackRowRto.1, fun h0 => Or.inl (hackRowRto.2.1 ▸ h0),
           fun h0 => hackRowRto.2.1.trans h0⟩
+    have hmz : (row.send_cold.limited_credit ≠ 0#u8 →
+        (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
+        marked.send_cold.limited_credit = 0#u8 := by
+      intro hl
+      have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_credit_zero ready (fun c => by
+        rw [hready.limited_bit, hrI]
+        exact hl (by rw [rb47] at c; exact c))
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+        simp only [marked, h1, ↓reduceIte] <;> exact hz
     rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;> rw [hrow1Eq] <;>
       exact {
+        marked_credit_zero := hmz,
         state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
         opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
         user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,

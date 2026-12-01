@@ -304,6 +304,7 @@ theorem rowRecords_open_rto_backoff
           (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
           (keptParts .repair (by decide))
           (by rw [hsmax]; exact hrec_max)
+          (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
           (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hquiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched

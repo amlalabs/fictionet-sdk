@@ -512,7 +512,8 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     (hL : L = pre ++ [prev, inc])
     (hle_now : row.now.val ≤ rowR1.now.val)
     (hrow1 : row1 = { TcpLayerTopTimersTickRto.timeWaitRestoreRow rowR1 sv with
-      incarnation.cold_mask := mask, changed := true }) :
+      incarnation.cold_mask := mask, changed := true })
+    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (sv.cold_mask.val &&& conn.COLD_LIMITED.val)) :
     RowRecords (runsLaw laws) row1 (resumedNext prev inc) := by
   obtain ⟨hunaMax, hkarnFalse⟩ := saved_una_karn savedTw
   let d := resumedNext prev inc
@@ -647,7 +648,10 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
             exact savedRec.fast_gate.1 (by rw [← hsend1]; exact hne))
           (fun _ _ ho => by
             rw [hcong1]
-            exact savedRec.fast_gate.2 (by rw [← hag1]; exact ho))
+            exact savedRec.fast_gate.2.1 (by rw [← hag1]; exact ho))
+          (fun _ c h0 => savedRec.fast_gate.2.2
+            (by rw [hrow1] at c; exact c)
+            (hmaskLim.symm.trans (by rw [hrow1] at h0; exact h0)))
           (by rw [hcong1]; exact hnotFast)
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hdup_eq]; exact savedRec.dup_zero)
       resent_sync :=
@@ -754,7 +758,8 @@ theorem rowRecords_restored_of_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (savedEst : SavedEst row (cs (slotRecordId i row)))
     (hle_now : row.now.val ≤ rowR1.now.val)
     (hrow1 : row1 = { TcpLayerTopTimersTickRto.timeWaitRestoreRow rowR1 sv with
-      incarnation.cold_mask := mask, changed := true }) :
+      incarnation.cold_mask := mask, changed := true })
+    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (sv.cold_mask.val &&& conn.COLD_LIMITED.val)) :
     RowRecords (runsLaw laws) row1 (resumedNext prev inc) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hlastInc : (cs (slotRecordId i row)).getLast? = some inc := by rw [hL]; simp
@@ -770,7 +775,7 @@ theorem rowRecords_restored_of_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   obtain ⟨_, hcons⟩ := List.append_inj' (hL.symm.trans hcs0) rfl
   obtain rfl := (List.cons.inj hcons).1
   exact rowRecords_restore_time_wait hbody0 savedEst
-    (savedEst hsr hftw sv pre prev inc hsv hL).2 hsr hftw hsv hL hle_now hrow1
+    (savedEst hsr hftw sv pre prev inc hsv hL).2 hsr hftw hsv hL hle_now hrow1 hmaskLim
 
 
 /-- The run facts `tick_return_tw_run` needs, from the slot invariant of a
@@ -870,6 +875,10 @@ theorem rowRecords_return_tw_of_run {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       rowR1 sv hpresR1
+  have hmaskLim := TcpLayerTopTimersTickRto.restore_time_wait_lim
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    rowR1 sv hpresR1 mask hactual
   have hselfEq : self1 = { TcpLayerTopTimersTickRto.timeWaitRestoreRow rowR1 sv with
       incarnation.cold_mask := mask, changed := true } :=
     TcpLayerArrive.ok_inj (hres.symm.trans hactual)
@@ -882,7 +891,7 @@ theorem rowRecords_return_tw_of_run {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     · rw [hmark.1 h1]
     · rw [hmark.2 h1]
   exact rowRecords_restored_of_rows hRows hslot hsr hdue.2.1 hsv hL savedEst
-    (by rw [hnowR1, hnowI]; exact hle) ((hkeepIfNotDue hnotTwSelf).trans hselfEq)
+    (by rw [hnowR1, hnowI]; exact hle) ((hkeepIfNotDue hnotTwSelf).trans hselfEq) hmaskLim
 
 end
 
