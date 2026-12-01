@@ -51,6 +51,17 @@ abbrev KeptJoinTextFw (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (arv : A
             (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
+/-- On a `KeptJoinTextFw` step, a segment whose FIN the run leaves untaken carries no FIN: its text
+is in order at RCV.NXT (`FinUntaken.false_of_join`). -/
+theorem KeptJoinTextFw.fin_false {c c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
+    (htext : KeptJoinTextFw laws c arv sg)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
+    (hseg : SegRel sg arv.segment) (hB2 : c.recv.next.val < 2 ^ 62)
+    (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) :
+    arv.segment.header.flags.fin = false := by
+  obtain ⟨-, k0, -, p0', t0', l0', tl0', i0', n0', -⟩ := htext
+  exact hfin.false_of_join k0 hseg hB2 hsyn0 l0' tl0' i0' n0'
+
 /-- **The row a FIN-WAIT-1 / FIN-WAIT-2 receive leaves when its in-order text reaches a retained
 FIN** (`KeptJoinTextFw`): the send side and the congestion state the ACK check left
 (`FinTailKeep`), the state moved from the ACK check's (`KeptFinWaitMove`: CLOSING, or TIME-WAIT
