@@ -473,9 +473,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
       (by
         rcases fields.resend_none with hno | ⟨-, hnone⟩
-        · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; decide)
-        · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; decide) (Nat.le_of_eq ?_)
-          rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui])
+        · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
+        · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
+          rw [hnext_rto, huna]; simp_all)
   exact ⟨⟨hRec1, hReads1, hPath1, hSack1⟩, ReopenKept.of_same hstate hreopen (now := hnow_le)⟩
 
 #print axioms rowRecords_synRecv_rto_backoff

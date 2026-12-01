@@ -458,6 +458,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       hsack0.of_hist_nil (fun _ => four0) (by subst hSeatNowEq; rfl)
         (fun four => hsack0.hist_nil_of_una_eq_max four (by rw [huna_max0]))
         (fun _ => hsack0.hist_nil_of_una_eq_max four0 (by rw [huna_max0]))
+        (TcpLayerTopRowSack.FirstOwed.of_none_out (by subst hSeatNowEq; exact Nat.le_refl _))
 
 end RowTickOfferAndPreparePlus
 

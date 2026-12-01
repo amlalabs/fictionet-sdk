@@ -728,9 +728,10 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             TcpLayerTopRowSack.sackedBlocks_timeout])
         (by
           rcases fields.resend_none with hno | ⟨-, hnone⟩
-          · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; decide)
-          · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; decide) (Nat.le_of_eq ?_)
-            rw [hnext_rto, kept .sendUna (by decide)]; split_ifs with hui <;> simp [hui])
+          · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
+          · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
+            rw [hnext_rto, kept .sendUna (by decide)]
+            by_cases hui : r.send.una = r.send.iss <;> simp [hui])
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
     containsAfter, ?_, ?_, atClock, own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step

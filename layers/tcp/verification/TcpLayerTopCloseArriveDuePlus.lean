@@ -479,7 +479,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
             hsynSent (congrArg UScalar.val huna))⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
-      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hdro]
       rw [hsend, hcong]
       rw [hsend] at hsyn
       exact old.1.newreno_sync (hstate ▸ hf) hsyn
@@ -988,9 +988,10 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
       (by
         rcases fields.resend_none with hno | ⟨-, hnone⟩
-        · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; decide)
-        · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; decide) (Nat.le_of_eq ?_)
-          rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui])
+        · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
+        · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
+          rw [hnext_rto, huna]
+          split <;> (rename_i hc; first | rfl | rw [hc]))
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.** -/

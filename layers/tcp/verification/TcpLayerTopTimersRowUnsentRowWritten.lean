@@ -35,7 +35,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
-open TcpLayerTopTimersBurst (unsentAfterSent refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
+open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
 open TcpLayerTopTimersBurstSent (SentCursor unsent_chosen_row_initial_count)
 open TcpLayerTopTimersReset (calls_time_le_clock effNow_eq_clock nonDecreasing_append_singleton)
 open TcpLayerTopDataRelOnTime (recoverable_of_tcpTopInv_step)
@@ -104,7 +104,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       TcpLayerTopTimersRowEmit.SentCorePreserved row after ∧
       SlotSome mem s'' at_ row' ∧
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq ∧
-      row' = unsentAfterSent after ∧
+      row' = unsentAfterSent (planOccupies s'.built.plan) after ∧
       s''.clock = TcpLayerTopTimersChosen.effNow s' now ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
@@ -181,7 +181,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s1.rows at_
   rw [hrows_s1, ht_row, hn_row] at hread_mut
   obtain rfl := ok_inj hread_mut
-  let row' := unsentAfterSent after
+  let row' := unsentAfterSent (planOccupies s'.built.plan) after
   let t_back := back (some row')
   obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 s1.rows at_ row back hmut row'
   have hcnt_ok : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n_slot := hn_cnt
@@ -207,7 +207,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     have heff_ref : TcpLayerTopTimersChosen.effNow s_ref now = TcpLayerTopTimersChosen.effNow s' now := rfl
     simp only [hmut, bind_ok, uncurry_apply_pair, hbuilt_s1, hclk_s1, heff_ref,
       rowAtClock_result_same sentClock, hsent, hnext_ok]
-    have hrow'_eta : unsentAfterSent after = row' := rfl
+    have hrow'_eta : unsentAfterSent (planOccupies s'.built.plan) after = row' := rfl
     have hcnt_back_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) =
         ok n_slot := hcnt_t
     simp only [refused_after_sent_eq, hrow'_eta, hcnt_back_eq, bind_ok]

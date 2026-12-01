@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeSynSentEstRecords
 import TcpLayerTopDataPhaseSelectPlus
 import TcpLayerTopRowsInvPlusProc
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopRowSackFirst
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the bare arrival, with its records
 
@@ -270,8 +271,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm
       (fun _ hm => nomatch hm)
-  · exact sack.of_same_hist (fun _ => four) (by rw [sacked]) (fun _ => rfl)
-      (by rw [send]) (by rw [send]) (by rw [sacked])
+  · exact sack.of_quiet (es := []) (inc' := inc) (fun _ => four) rfl (List.append_nil _).symm
+      (fun _ hm => nomatch hm) send sacked resend (by rw [congestion]) (by rw [sendCold])
+      (by rw [congestion])
 
 #print axioms rowRecords_of_text_taken
 
