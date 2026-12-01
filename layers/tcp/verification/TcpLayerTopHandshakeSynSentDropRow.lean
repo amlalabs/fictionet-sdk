@@ -412,6 +412,9 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
           inc.start.isReopened inc.start.isReopened (entries inc.log) [.received x m]
           (by simp [Entry.setting])
         rw [hent, e1, e2, e3]; exact hm.settings_reads
+      probe_at_sync := (by
+        have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inl hss)
+        exact TcpLayerTopFrame.probeAt_far hfar)
       retrans_sync := fun h hlt => by
         have ho := hout hlt
         have hsl := stalledSince_snoc_drop hact inc.agreed (entries inc.log) m _ ho

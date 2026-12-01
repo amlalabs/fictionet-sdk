@@ -606,6 +606,10 @@ theorem rmi_snoc_status_or_setting
       tw_una_max := fun htw => by rw [hpres.send]; exact hrm.tw_una_max (hst ▸ htw)
       tw_probe_clear := fun htw => hstep.probe_clear (hrm.tw_probe_clear (hst ▸ htw))
       tw_retransmit_clear := fun htw => by rw [hpres.timer_retx]; exact hrm.tw_retransmit_clear (hst ▸ htw)
+      probe_at_sync := by
+        rw [hproto]
+        exact TcpLayerTopFrame.probeAt_keep hrm.probe_at_sync hst hpres.retrans_probe_at
+          (by rw [hpres.send]) (le_of_eq (by rw [hpres.send])) id
       retrans_sync := fun hft hlt => by
         have hft0 : HasFourTuple row.state := hst ▸ hft
         have hlt0 : row.send.una.val < row.send.max.val := hpres.send ▸ hlt

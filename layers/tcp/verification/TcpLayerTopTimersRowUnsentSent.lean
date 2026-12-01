@@ -1051,6 +1051,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
               probe_since := self5a.incarnation.retrans.probe_since, retransmissions := i51,
               first_handoff := fh1, r1_advised := b15,
               probe_seen := self5a.incarnation.retrans.probe_seen,
+              probe_at := self5a.incarnation.retrans.probe_at,
               negative_advice_owed := self5a.incarnation.retrans.negative_advice_owed },
             karn := self5a.incarnation.karn, challenge := self5a.incarnation.challenge,
             ecn := es4, send_cold := self5a.incarnation.send_cold,

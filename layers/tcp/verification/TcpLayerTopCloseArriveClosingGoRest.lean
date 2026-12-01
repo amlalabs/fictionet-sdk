@@ -9,6 +9,7 @@ import TcpLayerTopRowPeerFinSynAcked
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopSndShift
 import TcpLayerTopDataGeneralGoAckBounds
+import TcpLayerTopStreamClosedRx
 
 /-! # The rest of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRest`)
 
@@ -154,6 +155,31 @@ theorem crossingOptionsSettled_cwnd (p ws : List Event) (hws : CwndOnly ws) :
       rw [TcpProtoSpec.Progress.crossingAckSeen_quiet (quiet_cwnd t) q,
         TcpProtoSpec.Progress.ourSyns_quiet (quiet_cwnd t) q,
         TcpProtoSpec.Progress.peerSyns_quiet (quiet_cwnd t) q]) p ws hws
+
+/-- `probe_at_sync` after an arrival and its `cwndReduced` reactions, for a row whose recorded
+probe the arrival kept (`arrive_ack_with_go_probe_at`) and whose SND.UNA did not fall: SND.UNA
+moved past the probe (`probeAt_advance`), or it stayed and so did the specification's SND.UNA
+(`hsame`), which keeps the latch over the arrival and the reactions (`probeAt_same`). -/
+theorem probeAt_after_rx {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {a : Agreed}
+    {p ws : List Event} {x : Rx}
+    (h : ProbeAtSync row a p) (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
+    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
+    (huna : row.send.una.val ≤ row'.send.una.val) (hmax : row.send.max.val ≤ row'.send.max.val)
+    (hst : row'.state ≠ .Listen)
+    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
+      row.state = .SynSent ∨ row.state = .SynReceived)
+    (hws : CwndOnly ws)
+    (hsame : row'.send.una = row.send.una →
+      (sndState a (p ++ [.received x])).una = (sndState a p).una) :
+    ProbeAtSync row' a (p ++ [.received x] ++ ws) := by
+  by_cases hadv : row.send.una.val < row'.send.una.val
+  · exact TcpLayerTopFrame.probeAt_advance h hft hntw hpa hadv hst hpre
+  · have he : row'.send.una = row.send.una := UScalar.eq_of_val_eq (by omega)
+    refine TcpLayerTopFrame.probeAt_same h hft hntw hpa he hmax hst hpre (fun hl => ?_)
+    rw [TcpLayerTopDataGeneralGoAdvRow.cwnd_list (probeLatched a)
+      (fun q t => probeLatched_snoc_of a q _ (fun _ h0 => by cases h0) (fun _ h0 => by cases h0)
+        (fun _ _ h0 => by cases h0)) _ ws hws]
+    exact probeLatched_snoc_received a p x hl (hsame he)
 
 /-- A received segment without SYN settles the crossing options at most. -/
 theorem crossingOptionsSettled_mono_rx (a : Agreed) (p : List Event) (x : Rx)
@@ -1061,7 +1087,12 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (named : CloseGoOpenFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
-    (cubic : Fld.cubic_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es))) :
+    (cubic : Fld.cubic_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
+    (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
+      (Entry.received x m :: es) 0 (Entry.received x m))
+    (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
+      TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
+        (j + 1) e) :
     RowMatchesInc lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
@@ -1108,12 +1139,18 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have e_cu : c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
       c'.recv_cold.consumed = c.recv_cold.consumed := by rw [k.recv_cold]; exact ⟨rfl, rfl⟩
   have e_cf : c'.recv_cold.early_fin = c.recv_cold.early_fin := by rw [k.recv_cold]
+  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
+    obtain ⟨-, -, -, -, -, t_retrans, -⟩ :=
+      TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
+        hack hverd hgo hrun
+    rw [t_retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have hrow : ∀ p, p ∉ closeGoChanged → p.Same c c' := by
     intro p hp
     cases p
     all_goals first
       | exact (hp (by decide)).elim
-      | simp only [TcpLayerTopFrame.Part.Same, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
+      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
           k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, k.nagle, k.settings,
           k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle,
           Nat.le_refl, and_self]
@@ -1138,6 +1175,22 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           rfl
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
   frame_rest
+  case probe_at_sync =>
+    have hft' : HasFourTuple c'.state := by
+      rcases k.state with h | h | h | h <;> rw [h] <;> trivial
+    have hntw : c.state ≠ .TimeWait := by rcases hst with h | h | h <;> rw [h] <;> exact nofun
+    show ProbeAtSync c' inc.agreed (procInc inc (Entry.received x m :: es)).proto
+    rw [hproto]
+    refine probeAt_after_rx hm.probe_at_sync hft hntw hProbeAt k.una_ge (by rw [k.max]) ?_ ?_ hws ?_
+    · rcases k.state with h | h | h | h <;> rw [h] <;> exact nofun
+    · intro hs
+      rcases k.state with h | h | h | h <;> rw [h] at hs <;> rcases hs with hs | hs <;> cases hs
+    · intro he
+      have hs1 := (hsnd hft' (by rw [k.iss, k.max]; exact hiss_max)).2.1
+      change (sndState inc.agreed (procInc inc (Entry.received x m :: es)).proto).una = _ at hs1
+      rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
+        hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc, he] at hs1
+      rw [hs1, env.snd_una]
   case not_ended => exact lf.not_ended
   case not_awaiting_rst => exact lf.not_awaiting_rst
   case not_pending_abort => exact lf.not_pending_abort
@@ -1233,7 +1286,14 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl)
-  case stream_closed => sorry
+  case stream_closed =>
+    show StreamClosed (network inc.pair) inc.agreed
+      (entries (procInc inc (Entry.received x m :: es)).log)
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    have hntw : c.state ≠ .TimeWait := by
+      rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    exact hm.stream_closed.rx_append (TcpLayerTopStreamClosedRx.twLive_false_of_row hm hft hntw)
+      hscRx hscEs
 
 #print axioms close_go_rowMatchesInc
 
@@ -1601,7 +1661,12 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
     (cubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
-      (procInc inc (Entry.received x m :: es))) :
+      (procInc inc (Entry.received x m :: es)))
+    (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
+      (Entry.received x m :: es) 0 (Entry.received x m))
+    (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
+      TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
+        (j + 1) e) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any (bufLaw laws) (runsLaw laws) env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn hack hverd
     hgo hrun
@@ -1667,7 +1732,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (List.mem_of_getLast? hlast)
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
     hrfin ((hRows.syn_una_iss_sync at_ c hslot hft).2) hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hes hnxt hq
-    hle hiss_max hsmb hfinpos hfin_flight hkao hshift named cubic
+    hle hiss_max hsmb hfinpos hfin_flight hkao hshift named cubic hscRx hscEs
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
   have hncl' : c'.state ≠ .Closed := by
     rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'

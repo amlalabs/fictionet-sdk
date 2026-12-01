@@ -257,7 +257,8 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
     (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
-      inc.start.isReopened _) (no_third H hiu hnf2 _ _) hreact0 hcong ?_⟩
+      inc.start.isReopened _) (no_third H hiu hnf2 _ _) hreact0 hcong ?_ sorry
+    (adv_es_closed H _ true (Or.inl rfl))⟩
   intro hrto
   have h0 := adv_ecn_cut H hiu hadv hno_ent (fun _ => hmay)
     (by rw [decide_eq_true hcut]; exact hrto)
