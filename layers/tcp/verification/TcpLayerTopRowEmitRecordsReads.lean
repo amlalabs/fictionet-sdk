@@ -1,4 +1,5 @@
 import TcpLayerTopRowEmitRecordsRecoveryB
+import TcpLayerTopStreamProbeRto
 import TcpLayerTopHandshakeSynRecvDuePlusObservers
 import TcpLayerTopHandshakeSynSentCrossingArrive
 import TcpLayerTopHandshakeSynRecvUnsentRfc
@@ -185,40 +186,6 @@ theorem peerSyns_unsent_synRecv {net : Network} {cfg : LocalConfig} {a : Agreed}
     intro hs
     simp at hs
     simp [Segment.isNonEcnSetup, Segment.isEcnSetup, hs]
-
-/-- Past the SYN, outside TIME-WAIT, the log's adopted window is zero exactly when the row's
-SND.WND is (`snd_sync`: the effective width is SND.WND). -/
-theorem adoptedZero_iff_window {Bf Rn : Type}
-    {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
-    (hntw : row.state ≠ .TimeWait) (hiu : row.send.iss.val < row.send.una.val)
-    (hum : row.send.una.val ≤ row.send.max.val) :
-    adoptedZero inc.agreed inc.proto = true ↔ row.send.window = 0#u64 := by
-  have hss := hm.snd_sync hft (Nat.lt_of_lt_of_le hiu hum)
-  have hsa_t : (sndState inc.agreed inc.proto).synAcked = true := by
-    rw [hss.2.2.2.1]; exact decide_eq_true hiu
-  have hwnd_some :=
-    TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked inc.agreed inc.proto hsa_t
-  cases hw : (sndState inc.agreed inc.proto).wnd with
-  | none => rw [hw] at hwnd_some; cases hwnd_some
-  | some w =>
-    obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2.1 hntw w.1 w.2.1 w.2.2 hw
-    have hadz : adoptedZero inc.agreed inc.proto = (row.send.window.val == 0) := by
-      unfold adoptedZero effectiveWindow
-      dsimp only
-      rw [hw]
-      simp only [Option.map_some, Option.any_some]
-      rw [hw_eq]
-    rw [hadz]
-    constructor
-    · intro hz
-      have hzv : row.send.window.val = 0 := by simpa using hz
-      exact UScalar.eq_of_val_eq hzv
-    · intro hz
-      rw [hz]; rfl
 
 /-- No keep-alive is counted on a log whose SYN is unacknowledged (`keepAliveForm` needs our SYN
 acknowledged). -/

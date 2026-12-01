@@ -1,6 +1,7 @@
 import TcpLayerTopDataArriveQuietResidual
 import TcpLayerTopEceCutReaction
 import TcpLayerTopCloseArrivePeerFinResidualCongSync
+import TcpLayerTopStreamClosedRxCut
 
 /-! # The ESTABLISHED advancing ACK with an ECN-Echo cut (`TcpLayerTopDataArriveOtherGoEceCut`)
 
@@ -194,6 +195,59 @@ theorem est_adv_cut_congestion
   exact ⟨h1, h2⟩
 
 #print axioms est_adv_cut_congestion
+
+/-- **The advancing ECN-Echo cut's record within the cut** (RFC 3168 section 6.1.2): outside fast
+recovery and with no SACK entry, the row the ACK check leaves carries `handle_ece`'s cut values
+(`adv_ack_congestion_cases_ece`'s last clause, `handle_ece_cut_cong`): SMSS kept, cwnd within
+`cutCwnd` of the flight, ssthresh at most its loss threshold. -/
+theorem est_adv_cut_bound
+    {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
+    (hnf : c.congestion.recovery ≠ .Fast) (hno_ent : ¬ advEntered c c2 ack)
+    (hcut : eceCut c sg) :
+    c2.congestion.mss = c.congestion.mss ∧
+      c2.congestion.cwnd.val ≤ TcpLayerTopStreamClosedRxCutBase.cutCwnd c.settings.algorithm
+        c.congestion.cwnd.val (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
+      c2.congestion.ssthresh.val ≤ lossThresholdFor
+        (TcpLayerTopCloseArriveUnaSpec.isCubic c.settings.algorithm)
+        (c.send.max.val - c.send.una.val) c.congestion.mss.val := by
+  obtain ⟨ack', hlift', _, hle⟩ := open_go_ack_lift env hgo
+  rw [hlift] at hlift'
+  obtain rfl := TcpLayerArrive.ok_inj hlift'
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have notTimeWait : c.state ≠ .TimeWait := by
+    rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hquiet : c2.congestion.recovery ≠ .Fast :=
+    not_fast2_of_not_fast_and_not_advEntered hnf hno_ent
+  have hon := TcpLayerTopEceCutReaction.eceCut_ecn_on hcut
+  have hece : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true := by
+    have hb := hcut.1
+    unfold eceBlock at hb
+    rw [← ece_bit]
+    exact ((Bool.and_eq_true _ _).mp hb).2
+  obtain ⟨ce, bE, aE, -, -, -, beforeCong, -, -, -, -, -, tail, branch, -, -, cut⟩ :=
+    TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) env.sacked hlim
+      env.cong notSynReceived notTimeWait env.next_lim env.send_shift hgo hlift hadv hle hnf hon
+      hece
+  rcases branch with same | ⟨_, entered⟩
+  · subst same
+    have hg := hcut.2
+    unfold eceGuard at hg
+    simp only [not_or] at hg
+    obtain ⟨hne, hg1, hg2⟩ := hg
+    obtain ⟨cm, cw, css⟩ := cut (fun h => h.elim hg1 hg2) hne
+    rw [tail.1.trans beforeCong]
+    exact ⟨cm, cw, css⟩
+  · exact (hquiet ((congrArg congestion.Congestion.recovery tail.1).trans entered.2.2.2.2.1)).elim
+
+#print axioms est_adv_cut_bound
 
 /-- **`AdvReactionOk` of an advancing ACK with an ECN-Echo cut on any open-data, CLOSING or
 LAST-ACK row past our SYN**, outside fast recovery and with no SACK entry, for the decision of
@@ -861,7 +915,35 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       view.2.2.2.2.1 view.2.2.2.2.2.1 hAlgorithm (by rw [view.2.1, iss2]) hc'una huna'
   have hres := hfinish (fun f => by
     rw [hes_eq]
-    exact adv_open_fields (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
+    have hc'c2 : c'.congestion = c2.congestion := view.2.2.2.2.1
+    obtain ⟨bm, bcw, bss⟩ := est_adv_cut_bound env hgo hlift hadv hnf hno_ent hcut
+    rw [← hc'c2] at bm bcw bss
+    have hne : c.state ≠ .TimeWait := fun h0 => by
+      rcases hest.1 with e | e <;> rw [e] at h0 <;> cases h0
+    have hiss : c.send.iss.val < c.send.una.val :=
+      Nat.lt_of_le_of_ne env.iss_le_una
+        (fun e => TcpLayerTopDataGeneralGoSameAckFields.eceCut_una_ne_iss hcut e.symm)
+    have hburst : burstEs x.t optRtt optUrg (some cv) true =
+        headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv, Entry.wire (.cwndReduced x.t)] := by
+      rw [← hes_eq, List.append_nil]
+    have hsc0 := TcpLayerTopStreamClosedRx.sc_rx_burst (emit := true) (x := x) (m := m) (t := x.t)
+      (optRtt := optRtt) (optUrg := optUrg) (cv := cv) hmatch0 hft hne
+      (TcpLayerTopStreamClosedRxCut.rxClosed_cut_of_cong hmatch0 hft hestL hiss env.una_le_max
+        env.flight_le (burstEs x.t optRtt optUrg (some cv) true)
+        (k := (headEs x.t optRtt optUrg).length) (t := x.t) (cv := cv)
+        (by rw [hburst, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl)
+        (by show c'.congestion.mss.val = _; rw [bm]) bcw bss
+        ⟨(headEs x.t optRtt optUrg).length + 1, x.t, by
+          rw [hburst, List.getElem?_append_right (Nat.le_succ _),
+            show (headEs x.t optRtt optUrg).length + 1 - (headEs x.t optRtt optUrg).length = 1 by omega]
+          rfl⟩)
+      (Or.inl rfl)
+    rw [hburst] at hsc0
+    exact adv_open_fields (hsc := by
+        show StreamClosed (network inc.pair) inc.agreed (entries (procInc inc _).log)
+        rw [procInc_entries]
+        exact hsc0)
+      (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
@@ -1576,7 +1658,52 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_quiet (u := u)
             env hmatch0 (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) oldSynAcked hseg hnoadv hgo epochView.2.2.2.2.1
             epochView.2.2.2.2.2.1 sameSettings sameIss sameUna t_est
-      exact open_fields haor hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic (by
+      have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws)
+          (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+          (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
+        have hestL : established inc.agreed inc.proto = true := by
+          unfold established
+          rw [env.peer_syn, (hmatch0.snd_sync hft
+            (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1, decide_eq_true oldSynAcked]
+          rfl
+        have hne : c.state ≠ .TimeWait := fun h0 => by
+          rcases hest with e | e | e <;> rw [e] at h0 <;> cases h0
+        obtain ⟨cutView, _, _, _, _, _, _⟩ :=
+          go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+            timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+            hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+        simp only [ackView, Prod.mk.injEq] at cutView
+        have hc'c2 : c'.congestion = c2.congestion := cutView.2.2.2.2.1
+        obtain ⟨pos, lifted, unadv, -⟩ :=
+          TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
+        obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.same_ack_cut_cong (runsLaw laws)
+          env.sacked (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong env.state hgo lifted
+          unadv hcut
+        rw [← hc'c2] at bm bcw bss
+        -- the cut moves `reduced_until` past the old marker
+        have hru : c'.ecn.reduced_until ≠ c.ecn.reduced_until := by
+          obtain ⟨-, -, -, -, -, -, hcutE, -⟩ := same_ack_ecn_row (x := x) (bufLaw laws)
+            (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+            hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv
+          have h1 := (hcutE hcut).2.1
+          have hg := hcut.2
+          unfold eceGuard at hg
+          simp only [not_or, Nat.not_lt, Nat.not_le] at hg
+          intro he
+          rw [he] at h1
+          omega
+        have hrs : rs = [Entry.congestion c.now.val
+            ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩,
+            Entry.wire (.cwndReduced c.now.val)] := by
+          show quietReaction c c' c.now.val (decide (eceCut c sg)) = _
+          rw [decide_eq_true hcut, TcpLayerTopEceCutReaction.quietReaction_of_ru_ne hru]
+          rfl
+        show StreamClosed (network inc.pair) inc.agreed
+          (entries (procInc inc (Entry.received x m :: es)).log)
+        rw [procInc_entries, ← hesdef, hrs]
+        exact TcpLayerTopStreamClosedRxCut.sc_rx_pair_cut hmatch0 hft hne hestL oldSynAcked
+          env.una_le_max env.flight_le u bm bcw bss
+      exact open_fields (hsc := hsc) haor hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic (by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu

@@ -198,6 +198,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hseg : SegRel sg seg)
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply)
@@ -256,7 +257,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hss.2.1, hss.2.2.1, UInt32.toNat_sub]
         simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
         omega }
-  have hmatch' := finalRow_rowMatchesInc (l := l) (nm := slotRecordId at_ row) (m := segIn.ip) L hm RF
+  have hmatch' := finalRow_rowMatchesInc (hnoCong := hnoCong) (l := l) (nm := slotRecordId at_ row) (m := segIn.ip) L hm RF
     ha_mss ha_r ha_s ha_ts ha_paws hest hpass rfl env.ts_now env.ts_some env.ts_sync rfl
     env.recv_win env.send_span rfl hmay hquiet
   exact TcpLayerTopHandshakeSynRecvCrossingRow.finalRow_procRowOk hRows hNB hDue

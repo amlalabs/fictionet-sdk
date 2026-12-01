@@ -834,7 +834,7 @@ theorem arrive_icmp_too_big_records
   by_cases cut : min reduced.send_cold.path_mss.val pathCap <
       min row.send_cold.path_mss.val pathCap
   · obtain ⟨reported, current, init, selected, written, nextReads, atCalls, nextOk,
-        nextPath, nextRoom, nextPending, _, establishedTail, nativeRecord⟩ :=
+        nextPath, nextRoom, nextPending, observedNow, establishedTail, nativeRecord⟩ :=
       reducedRecordTail cut
     let sClock := if now > s.clock then { s with clock := now } else s
     let next := incAfterReductionTail reported current
@@ -1641,14 +1641,14 @@ theorem arrive_icmp_too_big_records
         .agreed_sack_sync, .repair_sack_sync,
         .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
         .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync,
-        .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le]
+        .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed]
     have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
         field.holds (bufLaw laws) (runsLaw laws)
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
           (slotRecordId at_ row) row1 next := by
       simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact agreement
       · intro state
         have four := hft
@@ -1729,6 +1729,94 @@ theorem arrive_icmp_too_big_records
           (fun h => by rw [rowShape] at h; exact h) (fun h => by rw [rowShape] at h; exact h)
           (fun _ => ⟨agreementRead, Nat.le_of_eq (by rw [rowShape]), Nat.le_of_eq (by rw [rowShape])⟩)
           [pathEvent] protocolRead (fun r hr => by simp [pathEvent] at hr)
+      · -- `stream_closed`: the ICMP report is quiet; the reduction closes its own `pmtu`
+        -- trigger with the congestion record after it, logged whenever a congestion state is
+        -- in force (`establishedTail`); with none in force it is no trigger.
+        show StreamClosed (network next.pair) next.agreed (entries next.log)
+        have noRx : ∀ entry ∈ suffix, ∀ r, entry.event? = some (.received r) →
+            r.d.action ≠ .process := by
+          intro entry member r hr
+          rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;>
+            simp [Entry.event?, pathEvent] at hr
+        rw [entriesRead]
+        refine matchedPath.stream_closed.append_ok ?_
+          (TcpLayerTopStreamClosed.twLive_append _ _ _ noRx)
+        intro j entry hj
+        rw [TcpLayerTopStreamClosed.take_len_add]
+        cases hcur : current with
+        | none =>
+          simp only [suffix, congestionTail, hcur, Option.toList_none, List.map_nil,
+            List.append_nil] at hj
+          rcases j with _ | _ | j <;> simp at hj
+          · subst hj; right; left; trivial
+          · subst hj; left
+            refine ⟨?_, fun _ h => by cases h⟩
+            have hnow := observedNow
+            rw [entriesSnoc, hcur] at hnow
+            simp only [congestionTail, Option.toList_none, List.map_nil, List.append_nil] at hnow
+            rw [TcpLayerTopStreamClosed.congestionNow_snoc_quiet' _ _ (by intro _ _ h; cases h)
+              (by intro _ _ h; cases h)] at hnow
+            simpa [suffix] using hnow
+        | some record =>
+          simp only [suffix, congestionTail, hcur, Option.toList_some, List.map_cons,
+            List.map_nil] at hj
+          rcases j with _ | _ | _ | j <;> simp at hj
+          · subst hj; right; left; trivial
+          · subst hj; right; right; right; right; left
+            refine ⟨t, _, rfl, fun _ _ _ _ _ _ _ => ⟨2, t, record, by omega, ?_⟩⟩
+            simp [suffix, congestionTail, hcur]
+          · -- the record keeps cwnd in segments: the initial-window rescale (icmp.rs) scales it
+            -- with the SMSS, and otherwise an established row keeps cwnd (`PathMtuWindow`)
+            subst hj; right; right; left
+            refine ⟨t, record, rfl, fun pc hpc hcut _ _ => ?_⟩
+            exfalso
+            have establishedOld : established incPath.agreed incPath.proto = true :=
+              establishedTail.mpr (by rw [hcur]; rfl)
+            obtain ⟨⟨previous, seen, oldWindow, _, oldMss⟩, _⟩ :=
+              matchedPath.cong_sync hft establishedOld
+            rw [TcpLayerTopStreamClosed.take_len_add,
+              show (0 + 1 + 1 : Nat) = 2 from rfl] at hpc
+            have h2 : suffix.take 2 = [.icmp t (tcpErroredOf e), .wire pathEvent] := by
+              simp [suffix]
+            rw [h2, show entries incPath.log ++ [Entry.icmp t (tcpErroredOf e), .wire pathEvent] =
+                (entries incPath.log ++ [.icmp t (tcpErroredOf e)]) ++ [.wire pathEvent] by simp,
+              TcpLayerTopStreamClosed.congestionNow_snoc_quiet' _ _ (by intro _ _ h; cases h)
+                (by intro _ _ h; cases h),
+              TcpLayerTopStreamClosed.congestionNow_snoc_quiet' _ _ (by intro _ _ h; cases h)
+                (by intro _ _ h; cases h), seen] at hpc
+            obtain rfl := Option.some.inj hpc
+            obtain ⟨rc, _, rm⟩ := nativeRecord record hcur
+            have hseg := hcut.2
+            rw [rc, rm, oldWindow, oldMss] at hseg
+            obtain ⟨_, _, cmss, _, _, _, _, _, hcle, _, _, _, hwin, hshape⟩ := written
+            have hredMss : reduced.congestion.mss = cmss := by rw [hshape]
+            have hunaIss : row.send.iss.val < row.send.una.val := by
+              have acked := (matchedPath.snd_sync hft sent).2.2.2.1
+              have h := establishedOld
+              unfold established at h
+              rw [acked] at h
+              simp at h
+              exact h.2
+            have notLower : ¬ ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
+                cmss < row.congestion.mss) := by
+              rintro ⟨h | h, _⟩
+              · exact notSynRecv establishedOld h
+              · have := congrArg UScalar.val h; omega
+            have hcw : reduced.congestion.cwnd = row.congestion.cwnd := hwin.2 notLower
+            split at capped
+            · obtain ⟨cw, hcwv, hrow1⟩ := capped
+              have e1 : row1.congestion.cwnd = cw := by rw [hrow1]
+              have e2 : row1.congestion.mss = reduced.congestion.mss := by rw [hrow1]
+              rw [e1, e2, hredMss] at hseg
+              rw [hcwv, hredMss, hcw] at hseg
+              exact Nat.lt_irrefl _ hseg
+            · rw [capped, hcw, hredMss] at hseg
+              have hle : row.congestion.cwnd.val * cmss.val / row.congestion.mss.val ≤
+                  row.congestion.cwnd.val :=
+                Nat.div_le_of_le_mul (by
+                  rw [Nat.mul_comm row.congestion.mss.val]
+                  exact Nat.mul_le_mul_left _ hcle)
+              omega
     have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by

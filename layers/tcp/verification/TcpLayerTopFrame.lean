@@ -106,6 +106,10 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     have k := hk .obl (by decide)
     simp only [Obs.KeptTo, keptOf] at k
     exact k h
+  case stream_closed =>
+    have k := hk .closures (by decide)
+    simp only [Obs.KeptTo, keptOf] at k
+    exact k h
   case probe_at_sync =>
     have k := hk .probeLatch (by decide)
     simp only [Obs.KeptTo, keptOf] at k
@@ -322,6 +326,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     obtain ⟨b1, b2, b3⟩ := h2.2 y (by rw [h1.1]; exact hy)
     exact ⟨b1.trans a1, b2.trans a2, fun k hk => b3 k (a3 k hk)⟩
   case cubicCa => exact h1.trans h2
+  case closures => exact fun x => h2 (h1 x)
   case probeLatch => exact fun x => h2 (h1 x)
   all_goals first
     | exact h2.trans h1
@@ -431,6 +436,21 @@ theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.La
     have hrow' : RowAgree f.rowReads row row' :=
       fun p hp => hrow p (Fld.untouched_row ht p hp)
     exact f.row_frame hrow' (f.log_frame hm hb hlog' (rowMatchesInc_field hm f))
+
+/-- The frame theorem for a log extended in place by one event of its own:
+`{ inc with own := inc.own ++ [e] }` (`TcpLayerTopRecoverable.extendLast inc e`), the log
+`Inc.appendOwn inc [e]`. The step proves the touched fields against `Inc.appendOwn inc [e]`. -/
+theorem rowMatchesInc_frame_extendLast {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {e : Ev Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' [e])
+    (hrest : ∀ f : Fld, f.Touched changed kept = true →
+      f.holds lwB lwE l' nm row' (Inc.appendOwn inc [e])) :
+    RowMatchesInc lwB lwE l' nm row' { inc with own := inc.own ++ [e] } :=
+  rowMatchesInc_frame hm hb changed hrow kept hlog hrest
 
 /-- `ack_owed_read` on a log whose last protocol event is an arrival: the arrival leaves ACK
 credit (RFC 5681 section 4.2). -/
@@ -552,7 +572,7 @@ def Fld.all : List Fld :=
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
-    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le]
+    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]

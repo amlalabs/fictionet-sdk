@@ -148,6 +148,7 @@ theorem rmi_reports {Bf Rn : Type}
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_syn_acks := h.syn_unacked_syn_acks
   syn_ack_ts_offer := h.syn_ack_ts_offer
+  stream_closed := h.stream_closed
   unacked_rx_le := h.unacked_rx_le
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
