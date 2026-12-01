@@ -104,7 +104,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (_hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
     (hv : ackView c' = ackView c2) (rowRtt : c'.rtt = c2.rtt) :
     SlotSenderGeometry laws config c' ∧ c'.send.iss = c.send.iss ∧ c'.send.fin = c.send.fin := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
@@ -138,15 +138,8 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterFin⟩ := hin2 hrange
   have finKept : c2.send.fin = c.send.fin := by
-    obtain ⟨ordinary, acknowledged⟩ := afterFin
-    have notClosing : c.state ≠ .Closing := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
-    have notLast : c.state ≠ .LastAck := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
-    by_cases finAcked : (match c.send.fin with
-        | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-        | _ => false) = true
-    · exact ((acknowledged finAcked).2.2.2 (hkf1.not_finWait1 hlift finAcked) notClosing
-        notLast).2.2.2.2.2.1
-    · exact (ordinary (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.2.1
+    exact (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest
+      afterFin).2.2.2.2.2.1
   have finGeometry : ∀ at' : U64, c2.send.fin = conn.Fin.Sent at' →
       (c2.send.una.val ≤ at'.val → at'.val = textStart c2 + c2.send_buffer.len.val) ∧
       (at'.val < c2.send.una.val → c2.send_buffer.len.val = 0) := by
@@ -358,7 +351,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
-    c'.state = c.state ∧ c'.agreed = c.agreed ∧
+    TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state ∧ c'.agreed = c.agreed ∧
     c'.reset = c.reset ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
     c'.ends = c.ends ∧
@@ -374,12 +367,13 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     receiveSettings c' = receiveSettings c ∧
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-        (keptPeerFin c).toList) samp
+        (keptPeerFin c').toList) samp
     RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
     RecvBufAt (bufLaw laws) c' inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
     RecvEarlyAt (bufLaw laws) (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
-    established inc.agreed (inc.proto ++ [.received x]) = true := by
+    (TcpLayerTopDataGeneralGoTakesText.TextIss c →
+      established inc.agreed (inc.proto ++ [.received x]) = true) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   obtain ⟨c5, c6, -, hk, ⟨hhas5, hwindow5, hsettings5⟩, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
@@ -390,7 +384,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     h5r2s, h5tso, h5buffer, _, _⟩ := hk'
   obtain ⟨-, hrcv, hbuf, hearly, hestL, -, hurgent, htext, hdef6, h6geo, -⟩ := hx
   have h6len := h6geo.receive_capacity
-  have h6st : c6.state = c.state := by rw [htext]; exact h5st
+  have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [htext]; exact h5st
   have h6owes : c6.owes = c5.owes := by rw [htext]
   have h6agr : c6.agreed = c5.agreed := by rw [htext]
   have h6reset : c6.reset = c5.reset := by rw [htext]
@@ -408,7 +402,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       rw [TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) hurg']
       rfl)
   have hcl6 : c6.state ≠ .Closed := by
-    rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+    rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
   -- The final row: the text stage's row with the ACK owed and `owes` the tail sets; outside the
   -- window both are raised.
   obtain ⟨ao, ow, hc', howesAll⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } ∧
@@ -432,7 +426,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, unaNext, nextMax, -⟩ :=
     go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
       hfin hverd hbytes
-  refine ⟨fun hr => ?_, by rw [hc']; exact h6st, by rw [hc']; exact h6agr.trans h5agr,
+  refine ⟨fun hr => ?_, h6st.trans_eq (by rw [hc']), by rw [hc']; exact h6agr.trans h5agr,
     by rw [hc']; exact h6reset.trans h5reset,
     by rw [hc']; show c6.settings.r2_ms = _; rw [h6settings]; exact h5r2,
     by rw [hc']; show c6.retrans.r2_syn_ms = _; rw [h6retrans]; exact h5r2s,
@@ -475,6 +469,43 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     exact ⟨hrcv, hbuf, hearly, hestL⟩
 
 #print axioms go_slice_tail_owes_general
+
+/-- A row that keeps no FIN keeps none after the receive tail (`go_slice_keeps_no_fin` on the
+slot's row): `keptPeerFin` of the processed row is `none`, so the decision's queue holds no FIN. -/
+theorem slot_keeps_no_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
+    {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
+    (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false)
+    (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c) :
+    keptPeerFin c' = none := by
+  have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
+  have hwf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
+    -, -, -, -, -, room, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  exact TcpLayerTopDataGeneralGo.go_slice_keeps_no_fin (bufLaw laws) (runsLaw laws) env hmatch0
+    hwf.1 hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
+    hkf1 hrfin hfin hverd hbytes hnoKept
 
 open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoTextSpec (RcvSyncAt RecvBufAt RecvEarlyAt) in
@@ -547,13 +578,14 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-        (keptPeerFin c).toList) samp
+        (keptPeerFin c').toList) samp
     RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
     RecvBufAt (bufLaw laws) c' inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
     RecvEarlyAt (bufLaw laws) (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
-    established inc.agreed (inc.proto ++ [.received x]) = true := by
-  obtain ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
+    (TcpLayerTopDataGeneralGoTakesText.TextIss c →
+      established inc.agreed (inc.proto ++ [.received x]) = true) := by
+  obtain ⟨ready, -, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
     capacity, finOwes, textOwes, unaNext, nextMax, hasWindow, window, settings, received⟩ :=
     go_slice_tail_owes_general hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun
       hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
@@ -561,7 +593,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
     outstanding, -, -, -, -, room, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨-, -, una, -, now, -, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
+  obtain ⟨-, -, una, -, now, state, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
       hfin hverd hnoadv hbytes hwf.2.2.2.2.2.2.2.2.2.2.1
@@ -702,15 +734,15 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   simp only [stageRing] at b_slen
   simp only [stageRuns] at b_elen
   simp only [h5recv] at b_nge b_edge b_irs
-  have h6st : c6.state = c.state := b_st.trans h5st
+  have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := h5st.trans_eq b_st
   obtain ⟨ao, ow, hc'⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by
-      rw [h6st]; rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+      rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
     · exact ⟨true, true, htOut hin⟩
     · obtain ⟨u, -, h⟩ := (htIn hin).2 hcl6
       exact ⟨_, _, h⟩
-  have finalState : c'.state = c.state := by rw [hc']; exact h6st
+  have finalState : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state := h6st.trans_eq (by rw [hc'])
   have e_recv : c'.recv = c6.recv := by rw [hc']
   have e_buffer : c'.recv_buffer = c6.recv_buffer := by rw [hc']
   have e_early : c'.early = c6.early := by rw [hc']
@@ -725,8 +757,8 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   refine ⟨by rw [e_buffer]; exact b_wf, ring,
     by rw [e_buffer, b_slen]; exact w_rb, capacity,
     by rw [e_early, b_elen]; exact w_er, r_sk, r_sb, by rw [e_recv, e_early, e_buffer]; exact b_runs, r_ad, r_ch,
-    (fun hh => absurd (finalState.symm.trans hh) (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed hest)),
-    (fun hh => absurd (finalState.symm.trans hh) (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_listen hest)),
+    (fun hh => absurd hh (finalState.takesText hest).ne_closed),
+    (fun hh => absurd hh (finalState.takesText hest).ne_listen),
     fun _ => ?_⟩
   refine ⟨issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, r_wn, r_mw,
     by rw [e_agr]; exact w_ss, by rw [e_agr]; exact w_rs,

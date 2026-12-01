@@ -1615,8 +1615,9 @@ theorem issGuard_of_pmtu_no_reduce {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     TcpLayerTopRowReads.IssGuard row' := by
   subst hshape
   intro st hu
-  obtain ⟨hold, guard⟩ := old st hu
-  exact ⟨hold, fun hle => guard (hwin.small_of_small hcmle (Or.inr hu) hcpos hle)⟩
+  obtain ⟨hold, guard, wait⟩ := old st hu
+  exact ⟨hold, fun hle => guard (hwin.small_of_small hcmle (Or.inr hu) hcpos hle),
+    fun hm hle => wait hm (hwin.small_of_small hcmle (Or.inr hu) hcpos hle)⟩
 
 
 /-- `RowRecords` across a PMTU no-reduction update that appends `[.icmp t ie]`
@@ -1690,7 +1691,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case syn_sent =>
       have old := reads.syn_sent
       intro st
-      exact TcpLayerTopRowReads.synSent_of_same old (by rw [hshape]) (by rw [hshape])
+      exact TcpLayerTopRowReads.synSent_of_same old (fun h0 => by rw [hshape]; exact h0) (by rw [hshape]) (by rw [hshape])
           (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
           (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
           (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
@@ -1721,7 +1722,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       have h0 := old st0
       have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
       subst hshape
-      exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩
+      exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far,
+        h0.recover_unsent⟩
     case syn_recv_lost =>
       have old := reads.syn_recv_lost
       intro st

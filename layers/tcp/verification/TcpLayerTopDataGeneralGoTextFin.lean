@@ -978,7 +978,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         (and_zero_of_flag (TcpLayerArrive.has_syn _)
           (by rw [TcpLayerTopCloseArriveFinTake.finFree_syn, ← hfl]; exact hnosyn))
         (and_zero_of_flag (TcpLayerArrive.has_fin _) (TcpLayerTopCloseArriveFinTake.finFree_fin sg))
-        hbytes hdata hnosyn hno hverd hact hnxt hwnd hq1 hpeer hest hwf hruns hroom hnext_lo hle
+        hbytes hdata hnosyn hno hverd hact hnxt hwnd hq1 hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hwf hruns hroom hnext_lo hle
         hspan hedge hnot_at_next hrcv hbuf hearly hnoKept hrun0
     rw [hc1]
     exact ⟨hrcv0, hbuf0, hearly0⟩

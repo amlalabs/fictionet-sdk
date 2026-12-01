@@ -150,11 +150,14 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       intro st hu
       rw [hstate] at st
       rw [hsend] at hu
-      obtain ⟨h1, h2⟩ := hrd0.iss_guard st hu
-      refine ⟨hhold h1, fun hc => ?_⟩
-      rw [hcong] at hc
-      rw [hred, hsend]
-      exact h2 hc
+      obtain ⟨h1, h2, h2w⟩ := hrd0.iss_guard st hu
+      refine ⟨hhold h1, fun hc => ?_, fun hm hc => ?_⟩
+      · rw [hcong] at hc
+        rw [hred, hsend]
+        exact h2 hc
+      · rw [hcong] at hc
+        rw [hred, hsend]
+        exact h2w (by rw [← hsend]; exact hm) hc
     case syn_sent =>
       intro hss
       have hss0 : r0.state = .SynSent := hstate ▸ hss
@@ -180,7 +183,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           recover_iss := by rw [hcong, hsend]; exact sf0.recover_iss
           handoff_sent := by rw [hsend, hret]; exact sf0.handoff_sent
           not_fast := by rw [hcong]; exact sf0.not_fast
-          unsent_ts_offer := by rw [hsend, hscold]; exact sf0.unsent_ts_offer }
+          unsent_ts_offer := by rw [hsend, hscold]; exact sf0.unsent_ts_offer
+          rewound_timeout := by rw [hsend, hcong]; exact sf0.rewound_timeout }
     case fin_ack_owed => exact hfao hrd0.fin_ack_owed
     case synack_ack =>
       exact TcpLayerTopRowReads.synAckAck_of_step hrd0.synack_ack hstate id

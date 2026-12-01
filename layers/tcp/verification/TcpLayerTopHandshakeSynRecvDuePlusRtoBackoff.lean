@@ -318,7 +318,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
     case iss_guard =>
       -- the RTO clears the hold and puts the reduction marker at SND.MAX
       exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
-        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax])) (by rw [huna, hsmax]; exact houtstanding)
     case fast_recover_lt_ru =>
       exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
@@ -439,7 +439,8 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           Nat.le_trans (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
             (TcpLayerTopRowReads.le_initialWindow _),
           (show row1.recv_cold.early_fin = row.recv_cold.early_fin from
-            keptParts .recvColdFin (by decide)).trans h0.early_far⟩
+            keptParts .recvColdFin (by decide)).trans h0.early_far,
+          fun he _ => by rw [he] at hsent1; exact absurd hsent1 (Nat.lt_irrefl _)⟩
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline)
       -- RFC 6298 section 5.7, RFC 5681 section 3.1: the RTO of the SYN,ACK sets the

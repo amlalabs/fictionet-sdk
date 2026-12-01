@@ -939,7 +939,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       hrepo hadvo hdm hda hcnt hother hat
     have hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := fun h => by
       rw [hrr] at h; cases h
-    have hok :=
+    obtain ⟨ce, hce, hce_back, hok⟩ :=
       leaf.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
         hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin
         hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
@@ -986,7 +986,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     -- The decision's queue (`peerFin_other_queue`): no FIN kept, let through at a zero window,
     -- or a FIN kept beyond RCV.NXT, with the log's queue history (`queue_history_of_reads`).
     have hrq : ReceiveQueueOk inc.agreed inc.proto (openRx c c.now.val bts arv .process
-        (arv.ce && ecnOn c)
+        (ce && ecnOn c)
         (TcpLayerTopDataRunsMem.boardSeqs
           (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
           (keptPeerFin c').toList) (sampOf c sg.stamps ack tv)) :=
@@ -1030,7 +1030,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
       exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hack))
     have hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
-        (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c)
+        (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c)
           (TcpLayerTopDataRunsMem.boardSeqs
             (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
             (keptPeerFin c').toList) (sampOf c sg.stamps ack tv)) m ::
@@ -1084,12 +1084,12 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
         have hsmssCap : ∀ samp : Option UInt32, c.congestion.mss.val ≤
             smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
               (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process
-                (arv.ce && ecnOn c)
+                (ce && ecnOn c)
                 (TcpLayerTopDataRunsMem.boardSeqs
                   (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
                   (keptPeerFin c').toList) samp) m]) := fun samp => by
           simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
-            hrb.smss_cap hestL hrr (arv.ce && ecnOn c) samp none none
+            hrb.smss_cap hestL hrr (ce && ecnOn c) samp none none
               (TcpLayerTopDataRunsMem.boardSeqs
                 (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
                 (keptPeerFin c').toList)
@@ -1126,7 +1126,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     -- only) the ACK of our SYN, which establishes the log: `peerFin_fw1_iss_adv_reaction`.
     have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
         (entries inc.log)
-        (openRx c c.now.val bts arv .process (arv.ce && ecnOn c)
+        (openRx c c.now.val bts arv .process (ce && ecnOn c)
           (TcpLayerTopDataRunsMem.boardSeqs
             (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
             (keptPeerFin c').toList) (sampOf c sg.stamps ack tv)) m
@@ -1140,14 +1140,14 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
             rw [hui] at h0; exact absurd h0 (Nat.lt_irrefl _)
           have hsyn' : arv.segment.isSyn = false := by simpa [Segment.isSyn] using hsyn
           have hsA := (TcpLayerTopDataGeneralGoRttInputs.advancing_post_una
-            (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c)
+            (x := openRx c c.now.val bts arv .process (ce && ecnOn c)
               (TcpLayerTopDataRunsMem.boardSeqs
                 (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
                 (keptPeerFin c').toList) (sampOf c sg.stamps ack tv))
             hmatch0 hft env.iss_lo env.iss_le_una env.una_le_max env.max_lim env.flight_le hseg.ack
             rfl hack hlift hadv hhi).2.2 hui
           have hest' : established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv
-              .process (arv.ce && ecnOn c)
+              .process (ce && ecnOn c)
               (TcpLayerTopDataRunsMem.boardSeqs
                 (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
                 (keptPeerFin c').toList) (sampOf c sg.stamps ack tv))]) = true := by
@@ -1209,7 +1209,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       rw [hsync0]; intro h0; cases h0
     -- The log after the receive is synchronized (ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 before
     -- the receive; RFC 9293 3.10.7.4 processes URG in each, also before our SYN is acked).
-    let xq : Rx := openRx c c.now.val bts arv .process (arv.ce && ecnOn c)
+    let xq : Rx := openRx c c.now.val bts arv .process (ce && ecnOn c)
       (TcpLayerTopDataRunsMem.boardSeqs
         (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
         (keptPeerFin c').toList) (sampOf c sg.stamps ack tv)
@@ -1218,7 +1218,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     have hurgL := TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws)
       (c6 := c') (x := xq) hmatch0 (open_data_has_four_tuple hst) hnss hph hpre.1 hseg hsyncA rfl
       hrem
-    exact ⟨_, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg, _, _, _, hrq,
+    exact ⟨ce, _, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg, _, _, _, hce, hce_back, hrq,
       hurgL.1,
       hurgL.2,
       hreact,
@@ -1228,7 +1228,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       fun h0 => ⟨congrArg conn.Reports.pending (hnone h0),
         by unfold rowPendingReports; rw [hnone h0]⟩,
       hsome, hfour', hok,
-      peerFin_other_rtoEst (bts := bts) (m := m) (ceHon := arv.ce && ecnOn c)
+      peerFin_other_rtoEst (bts := bts) (m := m) (ceHon := ce && ecnOn c)
         (optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
         (optCong := pinCong c c2 c' ack) (emitCwndRed := pinCwndRed c c2 ack sg)
         hR hRows hNB hslot hcs_nm hmatch0 hrec env hpre.2 hseg hsyn hack hfin hgo hlift hlo hhi htv

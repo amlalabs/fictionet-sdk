@@ -2008,8 +2008,10 @@ structure RowMatchesInc {Bf Rn : Type}
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n
   syn_unacked_no_text : HasFourTuple row.state → row.send.una = row.send.iss →
     row.state = .FinWait1 → row.send_buffer.len = 0#usize
+  -- SYN-RECEIVED only: the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left takes text at
+  -- SND.UNA = ISS (RFC 9293 section 3.10.7.4), moving RCV.NXT past IRS + 1.
   syn_ack_peer_sync : HasFourTuple row.state →
-    (row.state = .SynReceived ∨ row.state = .FinWait1) →
+    row.state = .SynReceived →
     row.send.una = row.send.iss →
     ∃ ps, TcpProtoSpec.peerSyn inc.proto = some ps ∧
       UInt32.ofNat row.recv.next.val = ps.seg.header.seq + 1

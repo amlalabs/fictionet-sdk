@@ -79,7 +79,7 @@ private theorem sent_cold_syn_fields {B E : Type}
     obtain ⟨⟨r, b1⟩, _, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
-      self2.incarnation.send_cold self2.incarnation.send.una pl.seq pm endSeq
+      self2.incarnation.send_cold self2.incarnation.send.una self2.incarnation.send.iss pl.seq pm endSeq
       self2.incarnation.send.window (pl.flags &&& arrive.SYN) b1
     rw [timedRun, bind_ok] at run
     have t1 : timed.ts_bytes = self2.incarnation.send_cold.ts_bytes :=
@@ -147,8 +147,8 @@ private theorem sent_tup_noText_fields {B E : Type}
   · rename_i armRun
     obtain ⟨_, _, run⟩ := bind_ok_inv run
     simp only [bind_ok, uncurry_apply_pair, armRun, ↓reduceIte, decide_false,
-      Bool.false_or, Bool.false_eq_true, lift] at run
-    obtain ⟨⟨deadline, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
+      Bool.false_or, Bool.false_and, Bool.false_eq_true, lift] at run
+    obtain ⟨⟨deadline, sendT, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
     cases marker : row.retrans.first_handoff
@@ -157,8 +157,8 @@ private theorem sent_tup_noText_fields {B E : Type}
         Bool.false_or, Bool.false_eq_true, ↓reduceIte, lift] at selected
       repeat' (split at selected <;> (try simp only [bind_ok, uncurry_apply_pair, lift] at selected))
       all_goals
-        have eqR := (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1
-        have eqE := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1
+        have eqR := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1
+        have eqE := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).2).1
         rw [← eqR, ← eqE]
         exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · obtain rfl := ok_inj run
@@ -303,7 +303,7 @@ theorem sent_synOnly_fields {B E : Type}
   apply sent_walk_prefix iR iM eR eM now c c1 built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields
-    _newState _reopen _established _finState _end _occupied _next _max _acked unacked tupleRun remainder
+    _newState _reopen _established _finState _end _occupied _next _max _acked unacked tupleRun remainder _hs1cold
   obtain ⟨_, ack5, recv5⟩ := unacked noAck
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
     rw [shape5, shape4, shape3, shape2]

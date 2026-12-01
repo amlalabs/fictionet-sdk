@@ -203,9 +203,10 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2)
     (hx : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
-          (keptPeerFin c).toList) samp)
+          (keptPeerFin c').toList) samp)
     (hinc' : inc' = procInc inc [Entry.received x m])
-    (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m]) :
+    (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m])
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
@@ -216,10 +217,11 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   obtain ⟨-, t_st, t_agr, -, -, -, -, t_ends, -, t_gen, -,
     -, -, t_un, t_nm, t_now, t_fin_eq, t_has, t_window, t_iss, t_una, t_max, t_send_buf,
-    t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est⟩ :=
+    t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hnoadv
     hce_back hbytes hdata samp hsamp
+  have t_est := t_est' hkiss
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
   have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] := by
@@ -264,7 +266,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     by_cases hE : c.state = .Established
     · rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 he with hs | hs | hs | hs <;>
         rw [hE] at hs <;> cases hs
-    · have hlt := hkf1.iss_lt_una hE
+    · have hlt := hkiss hE
       rw [he] at hlt
       exact Nat.lt_irrefl _ hlt
   have hmax_ne_iss : c'.send.max.val ≠ c'.send.iss.val := by
@@ -294,7 +296,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
       hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, urgentPost, frame⟩ := textFacts
   obtain ⟨shape, _, _, backed, mark6⟩ := frame
-  have stateText : text.state = c.state := by
+  have stateText : TcpLayerTopDataGeneralGoTakesText.AckMove c.state text.state := by
     rw [shape]
     exact stage.2.2.2.1
   have rowEq := tail_any_frame tailIn tailOut
@@ -320,7 +322,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
       go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest hrfin
         stage urgentPost (by rw [hx]; exact hseg) (by rw [hx]; exact hurgp) hact
-        (by rw [hx]; exact phase_synchronized_of_established t_est) (by rw [hx]; rfl)
+        (by rw [hx]; exact TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn _) (by rw [hx]; rfl)
         (fun _ => tail_any_frame tailIn tailOut)
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
@@ -593,7 +595,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     · rw [m, s_fin]
       rcases hmatch0.early_fin_below_edge hft hrf with h | ⟨_, h⟩
       · exact Or.inl h
-      · exact Or.inr ⟨(by rw [stateText]; exact hnss), (by rw [e6]; exact h)⟩
+      · exact Or.inr ⟨(stateText.takesText hest).ne_synSent, (by rw [e6]; exact h)⟩
     · exact Or.inl m
   by_cases hsyn_fin : f = .syn_unacked_fin_sent
   · subst f
@@ -675,7 +677,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     exact hmatch0.urgent_sync hft
   by_cases hlast_rto : f = .last_send_rto
   · subst f
-    exact same_ack_last_send_rto_slice hRows hslot hest hkf1.iss_lt_una hmatch0 env hentries hagreed hproto
+    exact same_ack_last_send_rto_slice hRows hslot hest hkiss hmatch0 env hentries hagreed hproto
       (by rw [hx]; exact hnoadv)
   by_cases hkept : f = .kept_fin_backed
   · subst f

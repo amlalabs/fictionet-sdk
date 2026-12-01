@@ -500,7 +500,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
               rw [← hUnaIss, unaMax] at flight
               exact (Nat.lt_irrefl _ flight).elim
             not_fast := by rw [m_cong]; exact sf0.not_fast
-            unsent_ts_offer := by rw [hmarked_send, m_sc]; exact sf0.unsent_ts_offer }
+            unsent_ts_offer := by rw [hmarked_send, m_sc]; exact sf0.unsent_ts_offer
+            rewound_timeout := by rw [hmarked_send, m_cong]; exact sf0.rewound_timeout }
       case seat_reads =>
         exact TcpLayerTopRowReads.seatReads_of_armed hmarked_state
           (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send) m_isn hseated

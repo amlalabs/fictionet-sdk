@@ -201,7 +201,7 @@ def Clause.rowReads : Clause → List Part
   | .syn_sent =>
     [.state, .timersAck, .recvUnack, .recvColdUrgent, .recvNext, .recvEdge, .recvColdFin,
       .sendColdTs, .now, .sendColdLoss, .agreed, .retransState, .sendIss, .sendMax,
-      .opened, .congestion]
+      .opened, .congestion, .sendNext]
   | .probe_sync => [.state, .probeAnswered]
   | .crossing_taken | .crossing_awaited => [.state, .crossing]
   | .unsent_wnd => [.state, .sendMax, .sendIss, .recvEdge, .recvNext]
@@ -220,7 +220,8 @@ def Clause.rowReads : Clause → List Part
   | .closing_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .synack_ack => [.state, .sendUna, .sendIss, .sendMax, .ackOwed]
   | .seat_reads => [.state, .sendMax, .sendIss, .congestion]
-  | .syn_recv_fresh => [.state, .congestion, .agreed, .sendColdLoss, .recvColdFin]
+  | .syn_recv_fresh => [.state, .congestion, .agreed, .sendColdLoss, .recvColdFin, .sendIss,
+      .sendMax]
   | .rto_armed => [.state, .sendUna, .sendMax, .timersRetransmit, .rtt, .now]
   | .syn_recv_lost => [.state, .congestion, .sendNext, .sendIss, .sendMax]
   | .fw1_syn_cong => [.state, .sendUna, .sendIss, .congestion, .agreed, .sendColdLoss, .sendNext]
@@ -244,7 +245,7 @@ def Clause.xReads : Clause → List XPart
   | .syn_sent => [.firstHandoff, .activeTsOffer, .eceOwed, .ecnHold]
   | .probe_sync | .syn_unseen => [.probeSeen]
   | .seat_reads => [.isn, .firstHandoff, .reducedUntil, .ecnHold]
-  | .isn_due_passive => [.isn]
+  | .isn_due_passive | .syn_recv_fresh => [.isn]
   | .syn_recv_unheld => [.ecnHold]
   | .syn_timers_quiet => [.persist]
   | .rto_armed => [.ecnHold]
@@ -554,7 +555,9 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have kbytes : ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t := hk .bytes (by decide)
     have kour : ∀ (B E : Type) (r : conn.Conn B E), OurSynIss r inc.proto → OurSynIss r inc'.proto :=
       hk .ourSyn (by decide)
-    exact synSent_of_same h (hs .state (by decide)) (hs .timersAck (by decide))
+    have enext : row'.send.next = row.send.next := hs .sendNext (by decide)
+    exact synSent_of_same h (fun h0 => by rw [eiss, emax, enext, econg]; exact h0)
+      (hs .state (by decide)) (hs .timersAck (by decide))
       (hs .recvUnack (by decide)) (hs .recvColdUrgent (by decide)).1 (hs .recvNext (by decide))
       (hs .recvEdge (by decide)) (hs .recvColdFin (by decide))
       (fun h0 => by rw [kowed]; exact h0)
@@ -692,9 +695,13 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
   case syn_recv_fresh =>
     have eag : row'.agreed = row.agreed := hs .agreed (by decide)
     have econg : row'.congestion = row.congestion := hs .congestion (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+    have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
+    have eisn : row'.isn = row.isn := hx .isn (by decide)
     exact synRecvFresh_of_same h (hs .state (by decide)) (by rw [econg]) (by rw [eag])
       (by rw [econg]) (hs .sendColdLoss (by decide)).2.2.2.2.2.2 (by rw [econg])
-      (hs .recvColdFin (by decide))
+      (hs .recvColdFin (by decide)) (fun old hm hd => by
+        rw [eiss, emax] at hm; rw [eisn] at hd; rw [econg, eiss]; exact old hm hd)
   case rto_armed =>
     have ertt : row'.rtt = row.rtt := hs .rtt (by decide)
     exact rtoArmed_of_same h (hs .state (by decide)) (hx .ecnHold (by decide))

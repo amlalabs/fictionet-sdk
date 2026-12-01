@@ -681,7 +681,9 @@ theorem rowRecords_tw_preserved
     (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
     (unheld := fun _ => synRecvUnheld_of_state notSynRecv)
     (synTimers := fun _ => synTimersQuiet_of_state ⟨by rw [keeps.state]; exact conn.State.noConfusion,
-      notSynRecv⟩) old hst keeps.send keeps.congestion
+      notSynRecv⟩)
+    (synRecvIsn := fun h => absurd h notSynRecv)
+    old hst keeps.send keeps.congestion
     keeps.retrans (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
     hprobes keeps.ecn_ece (by rw [keeps.now]; exact hle) keeps.challenge
     (fun hss => absurd hss (by rw [keeps.state]; exact conn.State.noConfusion))
@@ -1277,7 +1279,8 @@ theorem rowReads_tw_reopen
           rw [facts.cong_cwnd, facts.cong_mss]
           unfold initialWindow initialWindowSegments
           split_ifs <;> omega
-        early_far := by rw [facts.recv_cold]; simp [conn.RecvCold.EMPTY] }
+        early_far := by rw [facts.recv_cold]; simp [conn.RecvCold.EMPTY]
+        recover_unsent := fun _ _ => facts.cong_recover }
   case rto_armed =>
     exact rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])
   case syn_recv_lost =>

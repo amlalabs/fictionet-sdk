@@ -80,7 +80,11 @@ theorem sent_walk_prefix {B E : Type}
     (_tupleRun : sentTupStep iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 = ok tup)
     (_remainder : sentAfterTuple iR iM eR eM (tupToConn tup) built.plan
       (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) c.incarnation.send.max end1 now idle
-      (sentTupChanged tup) = ok c1), P) : P := by
+      (sentTupChanged tup) = ok c1)
+    (_hs1_cold : self1.incarnation.send_cold.largest_flight_segment =
+        c.incarnation.send_cold.largest_flight_segment ∧
+      self1.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
+      self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit), P) : P := by
   unfold output.Conn.sent at h
   -- Step 1: `resent`
   obtain ⟨⟨r0, b0⟩, hrb0, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -89,6 +93,7 @@ theorem sent_walk_prefix {B E : Type}
   have hb0_iff : b0 = true ↔ c.incarnation.resend = conn.Resend.No := by
     cases hr : c.incarnation.resend <;> rw [hr] at hrb0 <;> have := (Prod.mk.inj (ok_inj hrb0)).2 <;> simp [← this]
   obtain ⟨⟨self1, plan⟩, hs1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hs1_cold := sent_resent_cold iR iM eR eM c self1 built plan r0 b0 hr0_eq hs1
   obtain ⟨rfl, hs1_eq, hs1_no, hs1_resend, hs1_cur⟩ :=
     sent_resent_facts iR iM eR eM c self1 built plan r0 b0 hr0_eq hb0_iff hs1
   -- Step 2: `idle_on` + `idle_sent`
@@ -210,6 +215,7 @@ theorem sent_walk_prefix {B E : Type}
   exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle
     hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
+    hs1_cold
 
 private theorem sent_tuple_last_send {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -304,7 +310,7 @@ theorem sent_last_send {B E : Type}
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
-    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun remainder
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun remainder _hs1cold
   rw [sent_after_tuple_last_send iR iM eR eM (tupToConn tuple) sent built.plan
     _ _ _ _ _ _ remainder]
   rw [sent_tuple_last_send iR iM eR eM self5 built.plan end1 old.incarnation.send.max
@@ -382,7 +388,7 @@ theorem sent_keeps_armed_retry {B E : Type}
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
-    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun remainder
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun remainder _hs1cold
   have armed5 : self5.incarnation.timers.retransmit ≠ seq.FAR := by
     rw [shape5, shape4, shape3, shape2, shape1]
     exact armed
@@ -406,6 +412,7 @@ theorem sent_starts_wire_retry {B E : Type}
     (noText : built.plan.text = 0#u64)
     (control : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     (unarmed : old.incarnation.timers.retransmit = seq.FAR)
+    (stopped : old.incarnation.send.max = old.incarnation.send.una)
     (fresh : old.retrans.first_handoff = .None)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
     sent.incarnation.retrans.una_since = now ∧
@@ -413,15 +420,19 @@ theorem sent_starts_wire_retry {B E : Type}
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
-    _newState _reopen _established _finState _end occupied _next _max _acked _unacked tupleRun remainder
+    _newState _reopen _established _finState _end occupied _next _max _acked _unacked tupleRun remainder _hs1cold
   have unarmed5 : self5.incarnation.timers.retransmit = seq.FAR := by
     rw [shape5, shape4, shape3, shape2, shape1]
     exact unarmed
   have fresh5 : self5.retrans.first_handoff = .None := by
     rw [shape5, shape4, shape3, shape2, shape1]
     exact fresh
+  have stopped5 : old.incarnation.send.max = self5.incarnation.send.una := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+    exact stopped
   obtain ⟨origin, retries⟩ := sent_tup_starts_wire_retry iR iM eR eM self5 built.plan end1
-    old.incarnation.send.max now tc1 tuple noText (occupied.mpr (Or.inr control)) unarmed5 fresh5 tupleRun
+    old.incarnation.send.max now tc1 tuple noText (occupied.mpr (Or.inr control)) unarmed5 stopped5
+    fresh5 tupleRun
   obtain ⟨clock, count⟩ := sent_after_tuple_retry_fields iR iM eR eM (tupToConn tuple)
     sent built.plan _ _ _ _ _ _ noText remainder
   exact ⟨clock.trans origin, count.trans retries⟩
