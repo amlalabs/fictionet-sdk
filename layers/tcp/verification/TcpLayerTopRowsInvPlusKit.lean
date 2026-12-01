@@ -112,7 +112,8 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       cwnd_le_largest := old.2.1.cwnd_le_largest four
       mss_pos := old.2.1.mss_pos four
       fast_recover_lt_ru := old.2.1.fast_recover_lt_ru four
-      dup_zero := by rw [hag, hdrop]; exact old.1.dup_idle four hunaMax }
+      dup_zero := by rw [hag, hdrop]; exact old.1.dup_idle four hunaMax,
+      karn_unsampled := by rw [hag, hdrop]; exact old.1.karn_unsampled four }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
@@ -237,11 +238,9 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (crossing : TcpLayerTopRowReads.CrossingTaken row inc → TcpLayerTopRowReads.CrossingTaken row' inc')
     (awaited : TcpLayerTopRowReads.CrossingAwaited row inc →
       TcpLayerTopRowReads.CrossingAwaited row' inc')
-    (karnBefore : TcpLayerTopRowRecovery.KarnBefore row inc →
-      TcpLayerTopRowRecovery.KarnBefore row' inc')
+    (karnUnsampled : TcpLayerTopRowRecovery.KarnUnsampled row inc →
+      TcpLayerTopRowRecovery.KarnUnsampled row' inc')
     (rtoEst : TcpLayerTopRowRecovery.RtoEst row inc → TcpLayerTopRowRecovery.RtoEst row' inc')
-    (karnAfter : TcpLayerTopRowRecovery.KarnAfter row inc →
-      TcpLayerTopRowRecovery.KarnAfter row' inc')
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
     (board : TcpLayerSackInv.boardOf (lwE.view row'.sacked.rows) row'.sacked.len =
       TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
@@ -300,10 +299,10 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       (by rw [send]) (by rw [congestion]) sendCold.limited
       (by rw [retrans]) (by rw [retrans])
       (by rw [retrans]) agreed log quiet (fun st => state ▸ st) (by rw [congestion])
-      karnBefore rtoEst
+      karnUnsampled rtoEst
       (fun old => TcpLayerTopRowRecovery.lastSendLe_of_same old (fun four => state ▸ four) lastSend
         (by rw [log]; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ quiet))
-      karnAfter origin sinceFar
+      origin sinceFar
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun four => state ▸ four) send
         sendCold.largest agreed ⟨es, log⟩)
       sendCold.resent
@@ -422,11 +421,9 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (crossing : TcpLayerTopRowReads.CrossingTaken row inc → TcpLayerTopRowReads.CrossingTaken row' inc')
     (awaited : TcpLayerTopRowReads.CrossingAwaited row inc →
       TcpLayerTopRowReads.CrossingAwaited row' inc')
-    (karnBefore : TcpLayerTopRowRecovery.KarnBefore row inc →
-      TcpLayerTopRowRecovery.KarnBefore row' inc')
+    (karnUnsampled : TcpLayerTopRowRecovery.KarnUnsampled row inc →
+      TcpLayerTopRowRecovery.KarnUnsampled row' inc')
     (rtoEst : TcpLayerTopRowRecovery.RtoEst row inc → TcpLayerTopRowRecovery.RtoEst row' inc')
-    (karnAfter : TcpLayerTopRowRecovery.KarnAfter row inc →
-      TcpLayerTopRowRecovery.KarnAfter row' inc')
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
     (board : TcpLayerSackInv.boardOf (lwE.view row'.sacked.rows) row'.sacked.len =
       TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
@@ -462,8 +459,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
   rowRecords_of_append_finAckOwed
     (unheld := fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o state hold)
     (synTimers := fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o state ackTimer persist probes) h state send congestion retrans sendCold agreedRow ends ka
-    probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnBefore
-    rtoEst karnAfter lastSend board agreed log quiet noPath mono recvNext recvEdge recvIrs fromTw
+    probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnUnsampled
+    rtoEst lastSend board agreed log quiet noPath mono recvNext recvEdge recvIrs fromTw
     (fun old => TcpLayerTopRowReads.finAckOwed_of_same old state recvFin ackTimer ackOwed)
     lastAck offer tsBytes tsBytesAt closingNoText
     (fun old => old.append_quiet state send retransmit hold (by rw [retrans]) (by rw [retrans])
@@ -562,14 +559,12 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old state
       sendCold.crossing
       (by rw [hproto]) (by rw [hproto]; exact id))
-    (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old (fun four => state ▸ four)
+    (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (fun four => state ▸ four)
       (by rw [agreedRow]) karn (by rw [send]) (by rw [send]) agreed log (not_sent_of_dataUser he))
     (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => state ▸ four) rtt
       (by rw [agreed, log,
         (TcpLayerTopDataUserHelpers.retrans_rto_snoc_dataUser tcpEndpointConfig.rto inc.agreed
           (entries inc.log) he).2.2.2.1]))
-    (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun four => state ▸ four)
-      (by rw [agreedRow]) karn (by rw [send]) (by rw [send]) agreed log (not_sent_of_dataUser he))
     lastSend (by rw [sacked]) agreed log quiet
     (fun x hx => by
       rw [List.mem_singleton] at hx
@@ -594,7 +589,7 @@ theorem rowRecords_of_bump {Bf Rn : Type}
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
-    rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
     rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 theorem lastRecords_of_bump {Bf Rn : Type}

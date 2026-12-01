@@ -124,7 +124,8 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
     (hx : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
     (hb : tcpReading.below (downs h) (.record b) =
-      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m))) :
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true) :
     ∃ rows' c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -178,8 +179,13 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
     advice_owed := s.advice_owed || c.retrans.negative_advice_owed }
   obtain ⟨c5, c6, h6, hk, hearly, hout⟩ := goStep_slice_urgent (s' := s')
     hrel hR hRows hslot hcs_nm hmatch0 env hnow_t hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
+<<<<<<< HEAD
     hest hrfin hnoKept hfin0 hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch hfresh
+=======
+    hest hrfin hnoKept hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp
+    hports hfits hdispatch hfresh hkeep
+>>>>>>> b5f584aba2
   have hx6 : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)) samp := by
     rw [hx, hearly]

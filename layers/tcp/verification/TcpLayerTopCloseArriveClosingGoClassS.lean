@@ -727,7 +727,7 @@ most the old window (`classS_stage`), within the initial window of its SMSS and 
 a lost SYN or SYN,ACK (`RowReads.fw1_syn_cong`, RFC 5681 section 3.1); no `cwndReduced`: at
 SND.UNA = ISS there is no ECN-Echo cut (`not_eceCut_of_una_iss`, RFC 3168 section 6.1.1). -/
 theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.val < ack.val) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hcl := classS_closing H hS
   have hft : HasFourTuple c.state := by rw [hcl]; trivial
   have hntw : c.state ≠ .TimeWait := by rw [hcl]; intro h0; cases h0
@@ -852,7 +852,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
       (by rw [hkeepC]; exact n_mss) (by rw [hkeepC]; exact n_dup) (by rw [hkeepC]; exact n_nf)
       (by rw [hc'cold, n_prev])
       (fun _ => by rw [hkeepC]; exact n_rec) hc'has hlastw
-  exact ⟨_, _, _, _, out_of_parts_iss H hS hcong0.not_fast (classS_epoch H hS)
+  exact ⟨_, _, _, out_of_parts_iss H hS hcong0.not_fast (classS_epoch H hS)
     (close_go_retransmit_armed H) (some (congOf c')) (decide (eceCut c sg)) []
     (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
@@ -865,7 +865,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
 vacuously; no ECN-Echo cut at SND.UNA = ISS (`not_eceCut_of_una_iss`, RFC 3168 section 6.1.1), so
 no `cwndReduced` (`same_ack_ecn_sync_open`). -/
 theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send.una.val < ack.val) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hcl := classS_closing H hS
   have hft : HasFourTuple c.state := by rw [hcl]; trivial
   have hntw : c.state ≠ .TimeWait := by rw [hcl]; intro h0; cases h0
@@ -1021,7 +1021,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     · intro _ _
       rw [decide_eq_false hnc]
       exact ⟨(fun _ _ h0 => nomatch h0), (fun i _ _ _ h0 => by simp at h0)⟩
-  exact ⟨_, _, _, _, out_of_parts_iss H hS hcong0.not_fast (classS_epoch H hS)
+  exact ⟨_, _, _, out_of_parts_iss H hS hcong0.not_fast (classS_epoch H hS)
     (close_go_retransmit_armed H) none (decide (eceCut c sg)) []
     (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
@@ -1031,7 +1031,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
 
 /-- **Class S**: SND.UNA = ISS, with or without an ECN-Echo cut. -/
 theorem classS_any_out (H : CTX) (hS : ClassS c c2 sg ack) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · exact classS_adv_out H hS hadv
   · exact classS_nonadv_out H hS hadv

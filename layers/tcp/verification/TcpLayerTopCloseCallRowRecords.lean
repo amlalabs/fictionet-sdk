@@ -182,7 +182,7 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     TcpLayerTopRowRecovery.flightCover_of h.flight_cover four iss (Nat.le_of_eq (by rw [una]))
       (Nat.le_of_eq (by rw [smax])) (fun p hp => by rw [finNone] at hp; cases hp)
       (Nat.le_of_eq (by rw [largest])) agreed ⟨_, log⟩,
@@ -224,14 +224,12 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     exact ⟨o, ho, hseq, htime, hpos, hcount⟩
   · intro hst
     exact absurd hst ss'
-  · exact TcpLayerTopRowRecovery.karnBefore_snoc h.karn_before four (by rw [agreedRow]) karn
+  · exact TcpLayerTopRowRecovery.karnUnsampled_snoc h.karn_unsampled four (by rw [agreedRow]) karn
       una smax agreed log (fun _ _ hs => by cases hs)
   · exact TcpLayerTopRowRecovery.rtoEst_of_same h.rto_est_sync four rtt
       (by rw [agreed, log, rtoAfter_snoc_close])
   · exact TcpLayerTopRowRecovery.lastSendLe_of_same h.last_send_sync four lastSend
       (by rw [log, lastTextSendAt_snoc_close])
-  · exact TcpLayerTopRowRecovery.karnAfter_snoc h.karn_after four (by rw [agreedRow]) karn
-      una smax agreed log (fun _ _ hs => by cases hs)
   · exact fun _ => deferredOrigin_snoc_close (h.deferred_origin four0) sync state iss una smax
       window retrans retransmit hold agreed log
   · exact h.una_since_far.of_same four una smax (by rw [retrans]) (by rw [retrans]) retransmit

@@ -1,3 +1,4 @@
+import TcpLayerTopOpenGoSettle
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextStay
@@ -2593,9 +2594,20 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     obtain ⟨-, -, -, hnf, -, -⟩ := issAck hui
     have huiv := congrArg UScalar.val hui
     exact same_ack_no_eceCut_not_fast_quietReaction_nil_tail (x := x) (bufLaw laws)
+<<<<<<< HEAD
       (runsLaw laws) c.now.val env hseg hgo hest hkf1 hnoadv vsend vcong tagr tecn sameTimer
       est2' hncut (fun _ h => by have := h.2.2.2.1; omega) hrecKept hnf
   obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1) (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
+=======
+      (runsLaw laws) c.now.val env hseg hgo hest hkf1 hfin hnoadv vsend vcong tagr tecn sameTimer
+      est2' hncut (fun _ h => by have := h.2.2.2; omega) hrecKept hnf
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1)
+    (hsettle := fun _ cleared act => by
+      have hka := TcpLayerTopDataGeneralGoReact.same_ack_karn_active_quiet (bufLaw laws)
+        (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv hquietc
+      rw [hka, act] at cleared
+      cases cleared) (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
+>>>>>>> b5f584aba2
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hkf1 hrfin hgeometry
     history hverd hnoadv hgo
@@ -4124,7 +4136,10 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
     rw [outstandingSegments_snoc_received_at_una inc.agreed (entries inc.log) x m
       (hak.trans env.snd_una.symm)]
     exact Nat.le_trans hb (TcpProtoSpec.recovery_budget_le_of_segment_coverage hpos hcov)
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1) (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
+  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1)
+    (hsettle := fun _ _ _ => ⟨Entry.lossDetected c.now.val (UInt32.ofNat c.send.una.val),
+      by show Entry.lossDetected _ _ ∈ TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c)
+         simp [TcpLayerTopDataGeneralGoReact.lossSuffix], Or.inr ⟨_, _, rfl⟩⟩) (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hkf1 hrfin hgeometry
     history hverd (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo
@@ -4936,182 +4951,6 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
 
 /-! ### Universal `other_go` Discharges (`.outsideWindow`, `CloseWait`, `CrossingAckCompatible`, Host Fields) -/
 
-/-- Any segment passing `rxVerd ≠ .rejectSendAck` and `rxVerd ≠ .dropMissingTs` has
-`rxVerd = .accept ∨ rxVerd = .outsideWindow`. -/
-theorem rxVerd_accept_or_outsideWindow {B E : Type} (c : conn.Conn B E) (seg : Segment)
-    (hv1 : rxVerd c seg ≠ .rejectSendAck) (hv2 : rxVerd c seg ≠ .dropMissingTs) :
-    rxVerd c seg = .accept ∨ rxVerd c seg = .outsideWindow := by
-  cases h : rxVerd c seg with
-  | accept => exact Or.inl rfl
-  | outsideWindow => exact Or.inr rfl
-  | rejectSendAck => exact (hv1 h).elim
-  | dropMissingTs => exact (hv2 h).elim
-
-/-- On the `.outsideWindow` (zero-window allowance) case of `other_go`, `ActionOk` forces
-zero receive window (`rxRcvWnd c = 0`) and `SEG.SEQ ∈ {RCV.NXT, RCV.NXT + 1}`
-(`TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk`). -/
-theorem outsideWindow_zeroWindow_of_actionOk {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
-    (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
-    (hact : ActionOk (tcpLocalConfigOf config.receive_bytes key) a p
-      (openRx c t bts arv .process ceHon q samp))
-    (hout : rxVerd c arv.segment = .outsideWindow)
-    (hrst : arv.segment.header.flags.rst = false)
-    (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) :
-    rxRcvWnd c = 0 ∧
-      ((arv.segment.header.seq = rxRcvNxt c ∧
-          (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
-       (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true)) :=
-  TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk config.receive_bytes key
-    (Or.inl env.phase) env.time_wait t bts arv ceHon q samp hact hout hrst hsyn hack
-
-/-- The run of an arrival outside the receive window is the run with `ce = false`
-(`aogw_ce_untaken`): the receive test does not accept it. -/
-theorem run_ce_false {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
-    {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    {ce : Bool} {reply : arrive.Reply} {c' : conn.Conn B E}
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true)
-    (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c seg false) (hout : TcpLayerTopDataGeneralRx.rxInWin c seg = false)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c')) :
-    arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len false =
-      ok (reply, c') := by
-  obtain ⟨hm', hpass, hAcc⟩ := TcpLayerTopDataGeneralGo.go_checks_any lwB lwE env hseg hrst hsyn hverd
-  have hfl : seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
-  have hr' : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
-  have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
-  have hack' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  obtain ⟨L, W, isAcc, -, -, -, -, hL, hW, hacc, -⟩ :=
-    TcpLayerTopDataGeneralGo.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce
-      reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
-  have hA : isAcc = false := (hAcc L W isAcc hL hW hacc).trans hout
-  subst hA
-  rw [← TcpLayerTopDataGeneralGo.aogw_ce_untaken iR iM eR eM c sg bytes sack sack_len ce hL
-    hW hacc]
-  exact hrun
-
-#print axioms run_ce_false
-
-/-- **The run and verdict of an accepted arrival with `TailGeometry`, or of one outside the window
-under the zero-window allowance**: accepted, the run itself; outside the window, `ActionOk` forces
-RCV.WND = 0 (`outsideWindow_zeroWindow_of_actionOk`), so no FIN is retained and the run is the one
-with `ce = false` (`run_ce_false`, RFC 3168 section 6.1.5: the CE mark of an unacceptable segment
-is not taken). -/
-theorem run_of_verdict_case
-    {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
-    {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hseg : SegRel sg arv.segment)
-    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true)
-    (hce : ce = true → arv.ce = true)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-      (openRx c c.now.val bts arv .process ceHon q samp))
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c'))
-    (hverdCase : (rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
-      rxVerd c arv.segment = .outsideWindow) :
-    ∃ ce0 : Bool,
-      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce0 =
-          ok (arrive.Reply.None, c') ∧
-      (ce0 = true → arv.ce = true) ∧
-      (arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce0 = true) ∧
-      TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce0 ∧
-      TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg := by
-  rcases hverdCase with ⟨hacc, geom⟩ | hout
-  · exact ⟨ce, hrun, hce, fun h0 _ => hce_back h0, Or.inl hacc, geom⟩
-  · obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := config) (key := key)
-      env c.now.val bts arv false [] none (hact false [] none) hout hrst hsyn hack
-    have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment false :=
-      Or.inr ⟨hout, rfl, hw0, hseqz⟩
-    have hnoKept : ¬ TcpLayerArrive.KeptFin c := by
-      have hw := hw0
-      unfold TcpLayerTopDataGeneralRx.rxRcvWnd at hw
-      change ¬ (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧
-        c.recv_cold.early_fin.val < c.recv.edge.val)
-      omega
-    exact ⟨false, run_ce_false env hseg hrst hsyn hack hverd
-        (TcpLayerTopDataGeneralRx.rxInWin_of_outside hout) hgo hrun,
-      (fun h0 => by cases h0), (fun _ hv => by rw [hout] at hv; cases hv), hverd, Or.inl hnoKept⟩
-
-#print axioms run_of_verdict_case
-
-open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass) in
-/-- On any open-row `.Go` arrival passing `rxVerd ≠ .rejectSendAck`, `rxVerd ≠ .dropMissingTs`,
-and `ActionOk` for `.process` with `RST = false`, `SYN = false`, `ACK = true`, both
-`missingStamp c sg = false` and `ChecksPass iR iM eR eM c sg` hold automatically. -/
-theorem open_go_missingStamp_and_checksPass {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
-    (env : OpenEnv lwB lwE c a p rs) (t : Nat)
-    (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
-    (hseg : SegRel sg arv.segment)
-    (hv1 : rxVerd c arv.segment ≠ .rejectSendAck)
-    (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
-    (hrst : arv.segment.header.flags.rst = false)
-    (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true)
-    (hact : ActionOk (tcpLocalConfigOf config.receive_bytes key) a p
-      (openRx c t bts arv .process ceHon q samp)) :
-    TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
-      TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
-  have hB2 : c.recv.next.val < 2 ^ 62 := by
-    have := env.next_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
-    exact this
-  have hv := rxVerd_accept_or_outsideWindow c arv.segment hv1 hv2
-  have hmiss : rxMissing c arv.segment = false := by
-    cases h0 : rxMissing c arv.segment
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
-  have hrej : rxPawsRej c arv.segment = false := by
-    cases h0 : rxPawsRej c arv.segment
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
-  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  refine ⟨hm', hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
-  obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-  rw [hW] at hW'
-  obtain rfl := TcpLayerArrive.ok_inj hW'
-  rcases hv with h0 | hout
-  · have hin : rxInWin c arv.segment = true := by
-      cases h1 : rxInWin c arv.segment
-      · simp [rxVerd, hmiss, hrej, h1] at h0
-      · rfl
-    left
-    rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
-    exact hin
-  · obtain ⟨hw0, hseq⟩ := outsideWindow_zeroWindow_of_actionOk (config := config) (key := key)
-      env t bts arv ceHon q samp hact hout hrst hsyn hack
-    right
-    exact (zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
-
 /-- `ReceiveQueueOk` holds whenever `x.d.queued = []` (`receiveQueueOk_nil`) or the segment is
 untaken (`x.taken = false ∧ x.d.queued = rs.queued`, `receiveQueueOk_untaken`). -/
 theorem receiveQueueOk_of_untaken_or_nil
@@ -5349,7 +5188,13 @@ theorem other_go_procOut_of_procRowOk
   obtain ⟨gen, ends, hnc', hnl', clk, defbit, adv⟩ :=
     TcpLayerTopCloseArrivePeerFinInputs.peerFin_go_host_fields_of_procRowOk
       env hst hsg_rst hm_false hpass hsg_syn hsg_ack hgo hrun hok hfour'
-  exact procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
+  obtain ⟨s_agr, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
+    env hst hsg_rst hm_false hpass hsg_syn hsg_ack hgo hrun hnc'
+  have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
+    (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
+    (by rw [s_agr]) (s_una ack hlift)
+    (rfl : rttOf c sg.stamps ack tv = rttOf c sg.stamps ack tv)
+  exact procOut_of_adv (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est
 
@@ -6548,5 +6393,101 @@ end Producers
 #print axioms dataQuietEst_plus_of_leaf
 #print axioms dataQuietOther_plus_of_leaf
 #print axioms dataArrive_plus_of_due_and_leaf
+
+section RunVerdict
+
+variable {M Bf Rn Rw Ow : Type}
+  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- The run of an arrival outside the receive window is the run with `ce = false`
+(`aogw_ce_untaken`): the receive test does not accept it. -/
+theorem run_ce_false {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
+    {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ce : Bool} {reply : arrive.Reply} {c' : conn.Conn B E}
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true)
+    (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c seg false) (hout : TcpLayerTopDataGeneralRx.rxInWin c seg = false)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c')) :
+    arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len false =
+      ok (reply, c') := by
+  obtain ⟨hm', hpass, hAcc⟩ := TcpLayerTopDataGeneralGo.go_checks_any lwB lwE env hseg hrst hsyn hverd
+  have hfl : seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
+  have hr' : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
+  have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
+  have hack' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
+  obtain ⟨L, W, isAcc, -, -, -, -, hL, hW, hacc, -⟩ :=
+    TcpLayerTopDataGeneralGo.aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce
+      reply c' c2 hrun hr' hm' hpass hsyn' hack' hgo
+  have hA : isAcc = false := (hAcc L W isAcc hL hW hacc).trans hout
+  subst hA
+  rw [← TcpLayerTopDataGeneralGo.aogw_ce_untaken iR iM eR eM c sg bytes sack sack_len ce hL
+    hW hacc]
+  exact hrun
+
+#print axioms run_ce_false
+
+/-- **The run and verdict of an accepted arrival with `TailGeometry`, or of one outside the window
+under the zero-window allowance**: accepted, the run itself; outside the window, `ActionOk` forces
+RCV.WND = 0 (`outsideWindow_zeroWindow_of_actionOk`), so no FIN is retained and the run is the one
+with `ce = false` (`run_ce_false`, RFC 3168 section 6.1.5: the CE mark of an unacceptable segment
+is not taken). -/
+theorem run_of_verdict_case
+    {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hce : ce = true → arv.ce = true)
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (openRx c c.now.val bts arv .process ceHon q samp))
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hverdCase : (rxVerd c arv.segment = .accept ∧
+        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+      rxVerd c arv.segment = .outsideWindow) :
+    ∃ ce0 : Bool,
+      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce0 =
+          ok (arrive.Reply.None, c') ∧
+      (ce0 = true → arv.ce = true) ∧
+      (arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce0 = true) ∧
+      TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce0 ∧
+      TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg := by
+  rcases hverdCase with ⟨hacc, geom⟩ | hout
+  · exact ⟨ce, hrun, hce, fun h0 _ => hce_back h0, Or.inl hacc, geom⟩
+  · obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := config) (key := key)
+      env c.now.val bts arv false [] none (hact false [] none) hout hrst hsyn hack
+    have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment false :=
+      Or.inr ⟨hout, rfl, hw0, hseqz⟩
+    have hnoKept : ¬ TcpLayerArrive.KeptFin c := by
+      have hw := hw0
+      unfold TcpLayerTopDataGeneralRx.rxRcvWnd at hw
+      change ¬ (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧
+        c.recv_cold.early_fin.val < c.recv.edge.val)
+      omega
+    exact ⟨false, run_ce_false env hseg hrst hsyn hack hverd
+        (TcpLayerTopDataGeneralRx.rxInWin_of_outside hout) hgo hrun,
+      (fun h0 => by cases h0), (fun _ hv => by rw [hout] at hv; cases hv), hverd, Or.inl hnoKept⟩
+
+#print axioms run_of_verdict_case
+
+end RunVerdict
 
 end TcpLayerTopDataArriveQuietResidual

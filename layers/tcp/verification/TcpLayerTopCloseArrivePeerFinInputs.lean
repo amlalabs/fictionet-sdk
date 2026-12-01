@@ -1,3 +1,4 @@
+import TcpLayerTopOpenGoSettle
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopCloseArrivePeerFin
 import TcpLayerTopCloseArrivePeerFinDue
@@ -1794,7 +1795,8 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
   have finish (ce : Bool) (hce : ce = true → arv.ce = true)
       (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
       (q : List UInt32) (samp : Option UInt32) (optRtt optUrg : Option Nat)
-      (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)) :
+      (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg))
+      (hrtt : optRtt = rttOf c sg.stamps ack tv) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
     let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) :=
@@ -1883,8 +1885,14 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
       (connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩) htimeH
       (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩
       hdispatch hreact hrs hstep
+    obtain ⟨s_agr, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
+      env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun hnc'
+    have hsettle := TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf hmatch0 hft
+      (TcpLayerTopDataGeneralGoRttInputs.entries_time_le_now hrel hR hmatch0 hcs_nm hnow)
+      (by rw [s_agr]) (s_una ack hlift) hrtt
     exact ⟨ce && ecnOn c, q, samp, _, _, optUrg,
-      TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
+      TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv
+        (hsettle := fun off cl act a cov => Or.inl (hsettle off cl act a cov)) (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
         (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
         hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok hest⟩
   by_cases hcw : c.state = .CloseWait ∧ c.recv.fin = true
@@ -1909,7 +1917,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
     exact finish (arv.ce && rxInWin c arv.segment)
       (fun h0 => by simp only [Bool.and_eq_true] at h0; exact h0.1)
       (fun h0 hacc _ => by simp [h0, rxInWin_of_accept hacc])
-      [] (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs
+      [] (sampOf c sg.stamps ack tv) (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs rfl
       hrq (fun sample hs => hsamp bts (arv.ce && rxInWin c arv.segment && ecnOn c) [] sample hs)
       hcompat
       hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
@@ -1938,7 +1946,11 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
           peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
             hok hfour'
         exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
+<<<<<<< HEAD
           (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs
+=======
+          (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs rfl
+>>>>>>> b5f584aba2
           hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) [] sample hs) hcompat
           hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
           hrep_none hurg_set hok hest
@@ -1957,8 +1969,14 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
           obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
             peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
               hok hfour'
+<<<<<<< HEAD
           exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] none none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong
             emitCwndRed rs hrq
+=======
+          have hrep_none := peerFin_reports_clause_of_eq hrep'
+          exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] none none none optCong
+            emitCwndRed rs hrtt_none.symm hrq
+>>>>>>> b5f584aba2
             (fun sample hs => by cases hs) hcompat hurg_ok hurg_new hreact hrs hstep
             hgen hends hncl' hnl' hnow' hdef' hadv' hrep_none hurg_set hok hest
         · have hold_est : c.state = .Established → ack.val < c.send.una.val := by
@@ -1978,7 +1996,11 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
             peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
               hok hfour'
           exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
+<<<<<<< HEAD
             (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs
+=======
+            (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs rfl
+>>>>>>> b5f584aba2
             hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) [] sample hs) hcompat
             hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
             hrep_none hurg_set hok hest
@@ -1997,7 +2019,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
         peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
           hok hfour'
       exact finish ce hce hce_back q (sampOf c sg.stamps ack tv)
-        (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed rs
+        (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed rs rfl
         hrq (fun sample hs => hsamp bts (ce && ecnOn c) q sample hs) hcompat
         hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
         hrep_none hurg_set hok hest

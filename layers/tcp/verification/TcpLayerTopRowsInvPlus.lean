@@ -110,6 +110,9 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   /-- No duplicate ACK counted by the TIME-WAIT log (`RowRecovery.dup_idle`, nothing
   outstanding). -/
   dup_zero : dupAcks prev.agreed (entries prev.log.dropLast) = 0
+  /-- Karn's clause of the TIME-WAIT row (`RowRecovery.karn_unsampled`) against its log. -/
+  karn_unsampled : TcpLayerTopRowRecovery.KarnUnsampledAt prev.agreed (entries prev.log.dropLast)
+    sv.agreed.stamps sv.karn.active sv.karn.seq.val sv.send.una.val sv.send.max.val
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=
@@ -363,8 +366,7 @@ theorem rowRecovery_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     fun four => absurd four h, fun four => absurd four h,
     fun st => absurd (by rw [st]; trivial) h, fun four => absurd four h, fun four => absurd four h,
     fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h⟩
+    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h⟩
 
 section
 variable

@@ -1434,17 +1434,128 @@ theorem ack_synResent : c2.state = .SynSent →
   TcpLayerTopOpenGoFacts.ack_synResent henv hack
 
 omit hrel hNB hDue hrun in
-/-- Karn's clause after the ACK stage (`karnBefore_frame`, `ack_karn`): the marker
+/-- Karn's clause after the ACK stage (`karnUnsampled_frame`, `ack_karn`): the marker
 is the old one while active, SND.UNA does not go down, SND.MAX and the agreement are
 kept, and the arrival and its reactions are no sends. -/
-theorem ack_karnBefore
-    (segment : SegRel sg arv.segment) (ackFlag : arv.segment.header.flags.ack = true) :
-    KarnBefore c2 inc' := by
-  obtain ⟨karn, una⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
-  obtain ⟨-, -, -, agreed, -, -, -, smax, -⟩ :=
+theorem ack_karnUnsampled (k : TailKeep c2 c')
+    (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    KarnUnsampled c2 inc' := by
+  have hagreed := go_agreed henv hout
+  have nosend : ∀ e ∈ Entry.received x m :: es, ∀ z n, e ≠ .sent z n := by
+    intro e he z n
+    rcases List.mem_cons.mp he with rfl | he
+    · intro h; cases h
+    · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+        intro h <;> cases h
+  obtain ⟨-, -, -, hag2, -, -, -, smax, -⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
-  exact karnBefore_frame hrec.1.karn_before (fun _ => hst.four) (by rw [agreed]) karn una
-    (Nat.le_of_eq (by rw [smax])) (go_agreed henv hout) hlog (burst_entries_no_sent hes)
+  have stamps : c2.agreed.stamps = c.agreed.stamps := by rw [hag2]
+  obtain ⟨karnKeep, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  have old := hrec.1.karn_unsampled
+  by_cases act : c.karn.active = true
+  · by_cases act2 : c2.karn.active = true
+    · exact karnUnsampled_frame old (fun _ => hst.four) stamps (fun _ => karnKeep act2) unaLe
+        (Nat.le_of_eq (by rw [smax])) hagreed hlog nosend
+    · intro f off
+      have off' : c'.agreed.stamps = .Off := by rw [k.agreed]; exact off
+      have cleared : c'.karn.active = false := by rw [k.karn]; simpa using act2
+      have cleared2 : c2.karn.active = false := by simpa using act2
+      have offc : c.agreed.stamps = .Off := stamps.symm.trans off
+      obtain ⟨_, _, _, _, _, synSent⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
+      obtain ⟨_, _, _, _, _, _, ack, lifted, una, lo, hi, -⟩ :=
+        TcpLayerTopDataGeneralGoAckSndRow.go_ack_sender_log (x := x) (bufLaw laws) (runsLaw laws)
+          henv hm synSent (by rw [hx]; exact segment) (by rw [hx]; rfl)
+          (by rw [hx]; exact ackFlag) hack
+      have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+        rw [UScalarTy.Usize_numBits_eq]
+        have := henv.flight_le
+        rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> omega
+      have unaLimit : c.send.una.val < seq.LIMIT.val :=
+        Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
+      have issLimit : c.send.iss.val < seq.LIMIT.val :=
+        Nat.lt_of_le_of_lt henv.iss_le_una unaLimit
+      by_cases adv : c.send.una.val < ack.val
+      · -- an ACK of new data clears the marker only past the timed segment's end
+        have kept : TcpLayerTopCloseArriveAckSyncSpec.AckKarnKept c c2 ack := by
+          by_cases acked : c.send.iss.val < c.send.una.val
+          · exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept _ _ _ _
+              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack henv.cold henv.send_buf
+              henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+              (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
+              henv.rtt_valid henv.rtt_bounded width c2 henv.state acked adv hi lifted hack
+          · have edge : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by
+              have := henv.iss_le_una
+              omega)
+            have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+            obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq
+              (by have := henv.next_lim; rw [limit] at this; omega))
+            exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
+              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos henv.send_buf
+              henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+              (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
+              henv.rtt_valid henv.rtt_bounded width c2 henv.state edge adv hi lifted hpos hack
+        have cov : c.karn.seq.val ≤ ack.val := by
+          by_contra hlt
+          have still := kept offc act (by omega)
+          rw [cleared2] at still
+          cases still
+        have una2 : c2.send.una = ack := by simpa only [adv, ↓reduceIte] using una
+        have una' : c'.send.una = ack := by rw [k.send]; exact una2
+        obtain ⟨e, he, hsettled⟩ := hout.karn_settle off' cleared act
+          (by rw [una']; exact adv) (by rw [una']; exact cov) es (by rw [← hx]; exact hlog)
+        refine karnUnsampled_of_settle (row' := c2) (inc := inc) (es := .received x m :: es) hlog
+          nosend ⟨e, List.mem_cons_of_mem _ he, ?_⟩ f off
+        rcases hsettled with ⟨t, r, rfl⟩ | ⟨t, y, rfl⟩
+        · exact Or.inl ⟨t, r, rfl⟩
+        · exact Or.inr (Or.inl ⟨t, y, rfl⟩)
+      · -- an ACK of nothing new clears the marker only entering fast recovery
+        obtain ⟨step, final, run, clr⟩ :=
+          TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_karn_cleared _ _ _ _
+            (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted ⟨lo, hi⟩ henv.state
+            henv.cold henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una
+            henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
+            henv.cong henv.rtt_valid henv.rtt_bounded width adv
+        rw [hack] at run
+        obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
+        obtain ⟨fast2, notFast, synAcked⟩ := clr cleared2 act
+        have estOld : established inc.agreed inc.proto = true := by
+          have hs := (hm.snd_sync hst.four (Nat.lt_of_lt_of_le synAcked henv.una_le_max)).2.2.2.1
+          unfold established
+          rw [henv.peer_syn, hs, decide_eq_true synAcked]
+          rfl
+        obtain ⟨_, _, _, _, _, fastSync, -, _⟩ := hm.cong_sync hst.four estOld
+        have noEp0 : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+          cases h : (lossEpisode inc.agreed (entries inc.log)).1 with
+          | none => rfl
+          | some v => exact absurd (fastSync.mpr (Or.inr (by rw [h]; rfl))) notFast
+        have noEp : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none :=
+          lossEpisode_none_append _ _ _ noEp0 (by
+            intro e he t y h
+            rw [List.mem_singleton] at he
+            subst he
+            cases h)
+        have estNew : established inc'.agreed inc'.proto = true := by
+          change established inc'.agreed (proj (entries inc'.log)) = true
+          rw [hagreed, hlog, show entries inc.log ++ Entry.received x m :: es =
+            (entries inc.log ++ [Entry.received x m]) ++ es by simp]
+          apply TcpLayerTopDataGeneralGoAdvRtt.established_append_react _ _ _ hes
+          rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received]
+          change established inc.agreed (inc.proto ++ [Event.received x]) = true
+          have est0 := estOld
+          have hps := (TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x
+            (by rw [hx]; exact notSyn)).1
+          unfold established at est0 ⊢
+          rw [hps]
+          simp only [Bool.and_eq_true] at est0 ⊢
+          exact ⟨est0.1, TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ est0.2⟩
+        obtain ⟨l', nm', hm'⟩ := go_matched hout
+        obtain ⟨t, y, hmem⟩ := TcpLayerTopRowRecoveryAck.lossDetected_of_fast_after_receive hm'
+          (go_four hout) estNew (by rw [k.cong]; exact fast2) hagreed hlog noEp
+        exact karnUnsampled_of_settle (row' := c2) (inc := inc) (es := .received x m :: es) hlog
+          nosend ⟨_, List.mem_cons_of_mem _ hmem, Or.inr (Or.inl ⟨t, y, rfl⟩)⟩ f off
+  · exact karnUnsampled_of_old_idle old (fun _ => hst.four) stamps
+      (fun _ _ => by simpa using act) hagreed hlog nosend
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun x hx es hlog hes in
 /-- The RTO estimate after the ACK stage: the processed row's (`ProcOut.rto_est`, the run's
@@ -1458,17 +1569,6 @@ omit hrel hR hRows hNB hDue hslot hcs hm hrun hout hx in
 /-- `TcpLayerTopOpenGoFacts.ack_lastSend`. -/
 theorem ack_lastSend : LastSendLe c2 inc' :=
   TcpLayerTopOpenGoFacts.ack_lastSend hst hrec henv hack hlog hes
-
-omit hrel hNB hDue hrun in
-/-- Karn's after-clause after the ACK stage (`karnAfter_frame`, as `ack_karnBefore`). -/
-theorem ack_karnAfter
-    (segment : SegRel sg arv.segment) (ackFlag : arv.segment.header.flags.ack = true) :
-    KarnAfter c2 inc' := by
-  obtain ⟨karn, una⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
-  obtain ⟨-, -, -, agreed, -, -, -, smax, -⟩ :=
-    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
-  exact karnAfter_frame hrec.1.karn_after (fun _ => hst.four) (by rw [agreed]) karn una
-    (Nat.le_of_eq (by rw [smax])) (go_agreed henv hout) hlog (burst_entries_no_sent hes)
 
 omit hNB hDue hrun in
 /-- The deferred first-handoff record after the ACK stage. The hand-off is kept
@@ -3242,8 +3342,8 @@ theorem ack_recovery (k : TailKeep c2 c')
   obtain ⟨n, lim, orig, rto⟩ :=
     ack_syncs hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       k.cong segment notSyn ackFlag
-  exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnBefore hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
-    ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_karnAfter hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hRows hslot hst henv hack hfar,
+  exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnUnsampled hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
+    ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hRows hslot hst henv hack hfar,
     ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
     ack_dupIdle hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
       ackFlag⟩
