@@ -604,10 +604,13 @@ theorem rowRecords_snoc_close
       (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       una (by rw [smax]) (by rw [sacked])
-      (TcpLayerTopRowSack.FirstOwed.frame sack.first_owed (fun _ => four0) (by rw [resend]; exact id)
+      (TcpLayerTopRowSack.FirstOwed.frame (es := [.user t .close]) sack.first_owed (fun _ => four0)
+        (fun h => resend.symm.trans h)
         (by rw [congestion]) una iss (fun h => by rw [smax] at h; exact h)
         (fun _ => by rw [sendNext]) (by rw [sendCold]) sacked (by rw [congestion]) agreed log
-        (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun, nofun, nofun⟩)
+        (fun e he => by rw [List.mem_singleton] at he; subst he; exact
+          ⟨fun _ _ h => by cases h, fun _ _ h => by cases h, fun _ h => by cases h,
+            fun _ _ h => by cases h⟩)
         (by rw [TcpLayerTopCloseUserRfc.proj_snoc_close_user,
           TcpLayerTopCloseUserRfc.sndState_snoc_closeRequested]))
 

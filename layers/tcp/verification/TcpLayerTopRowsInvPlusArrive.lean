@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusKit
+import TcpLayerTopRowSackFirst
 import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopRowsInvPlusSteps
@@ -4194,7 +4195,9 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
          (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
          (fun e he x' m' heq => by
            rw [List.mem_singleton] at he; subst he; cases heq; rw [hact]; exact nofun))
-     rfl le_rfl rfl⟩
+     rfl le_rfl rfl
+     (TcpLayerTopRowSack.FirstOwed.frame_drop h.2.2.2.first_owed id id rfl rfl rfl id
+       (fun _ => le_rfl) rfl rfl rfl hag hlog (by rw [hact]; exact nofun))⟩
 
 /-- `LastRecords` preserved across a `SYN-SENT` `dropSilent` arrival. -/
 theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}

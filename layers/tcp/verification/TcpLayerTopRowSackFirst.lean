@@ -236,4 +236,78 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_cut {Bf Rn : Type}
 
 #print axioms TcpLayerTopRowSack.FirstOwed.frame_cut
 
+/-- A receipt not processed as an ACK (`x.d.action ≠ .process`): SND.UNA stays, so it
+acknowledges nothing new and is no duplicate ACK. -/
+theorem drop_facts (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    (hact : x.d.action ≠ .process) :
+    proj (tr ++ [.received x m]) = proj tr ++ [.received x] ∧
+    (sndState a (proj tr ++ [.received x])).una = (sndState a (proj tr)).una ∧
+    acksNew a (proj tr) x = false ∧ isDuplicateAck a (proj tr) x = false := by
+  have hp : proj (tr ++ [.received x m]) = proj tr ++ [.received x] := by
+    unfold proj; simp [List.filterMap_append, Entry.event?]
+  have hne : (x.d.action == .process) = false := beq_false_of_ne hact
+  have hu := TcpLayerTopRowSackMerge.sndState_una_snoc_rx_of_not a (proj tr) x
+    (by simp [hne])
+  refine ⟨hp, hu, ?_, ?_⟩
+  · unfold acksNew; rw [hu, TcpLayerArrive.lt32_nat]; simp
+  · unfold isDuplicateAck; simp [hne]
+
+/-- **Frame across a receipt not processed as an ACK.** As `FirstOwed.frame`, appending one
+receipt with `x.d.action ≠ .process`. -/
+theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
+    (h : FirstOwed lwE row inc)
+    (st : HasFourTuple row'.state → HasFourTuple row.state)
+    (hres : row'.resend = .First → row.resend = .First)
+    (hrec : row'.congestion.recovery = row.congestion.recovery)
+    (hU : row'.send.una = row.send.una) (hI : row'.send.iss = row.send.iss)
+    (hM : row.send.una.val < row'.send.max.val → row.send.una.val < row.send.max.val)
+    (hN : row.congestion.recovery ≠ .Fast → row'.send.next.val ≤ row.send.next.val)
+    (hR : row'.send_cold.rxt = row.send_cold.rxt)
+    (hS : row'.sacked = row.sacked) (hmss : row'.congestion.mss = row.congestion.mss)
+    (hag : inc'.agreed = inc.agreed) (hent : entries inc'.log = entries inc.log ++ [.received x m])
+    (hact : x.d.action ≠ .process) : FirstOwed lwE row' inc' := by
+  obtain ⟨hp, hu, hacks, hdup⟩ := drop_facts inc.agreed (entries inc.log) x m hact
+  intro four hf hiss hmax
+  rw [hU, hI] at hiss
+  rw [hU] at hmax
+  rcases h (st four) (hres hf) hiss (hM hmax) with
+    ⟨fast, hep, hfresh, hrxt, hev⟩ | ⟨nfast, hnxt⟩
+  · have hep' : lossEpisode inc.agreed (entries inc.log ++ [.received x m]) =
+        lossEpisode inc.agreed (entries inc.log) := by
+      unfold lossEpisode
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      generalize (prefixes (entries inc.log)).foldl _ _ = acc
+      dsimp only
+      rw [hacks]
+      rcases acc with ⟨_ | e, _ | w⟩ <;> simp
+    refine Or.inl ⟨by rw [hrec]; exact fast, by rw [hag, hent, hep']; exact hep, ?_,
+      by rw [hR, hU]; exact hrxt, ?_⟩
+    · rw [hag, hent, hU]
+      unfold episodeRetransmitted
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hnone : (lossEpisode inc.agreed (entries inc.log)).1.isNone = false := by
+        cases h' : (lossEpisode inc.agreed (entries inc.log)).1 with
+        | none => rw [h'] at hep; cases hep
+        | some _ => rfl
+      simp only [hnone, Bool.false_eq_true, ↓reduceIte]
+      exact hfresh
+    · rw [hag, hent, hS, hmss, hU]
+      rcases hev with hd | hpa | he
+      · refine Or.inl ?_
+        unfold dupAcks
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        dsimp only
+        rw [hacks, hdup]
+        simpa using hd
+      · exact Or.inr (Or.inl (partial_append (by rw [hp, hu]) hpa))
+      · exact Or.inr (Or.inr he)
+  · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
+    rw [hU]
+    exact Nat.le_trans (hN nfast) hnxt
+
+#print axioms TcpLayerTopRowSack.FirstOwed.frame_drop
+
 end TcpLayerTopRowSackFirst
