@@ -74,9 +74,9 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
      arms (`DataQuietGoInputs` and its leaf deleted: `other_go_unreachable`).
 4. **Phase 3 (`TcpLayerTopCloseArriveDuePlus` + `TcpLayerTopCloseArrivePeerFinResidual`):**
    - Wires `closing_due_arrive_plus`, `lastAck_due_arrive_plus`, and
-     `peerFin_arrival_plus_of_residuals` with `peerFinGoInputsResidual_of_leaf`, eliminating
+     `peerFin_arrival_plus_of_residuals` with `peerFinGoInputsResidual_holds`, eliminating
      `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `deferredControl`, and
-     `lastAckFinAckedLog`, and reducing `PeerFinGoInputs` to `PeerFinGoLeafResidual`.
+     `lastAckFinAckedLog`, and discharging `PeerFinGoInputs`.
 5. **Phase 4 (`TcpLayerTopRowsInvPlusPrepare` + `RowEmitResidual` + `RowUnsentCond`):**
    - Wires `Phase4TimersPlusHz` with `meetsRfc_pair_hostLinkMtuZero` and
      `timer_row_unsent_plus_of_minimal`, eliminating `r2Guarded`, `timerRowUnsent`,
@@ -137,7 +137,7 @@ open TcpLayerTopAssembly
 open TcpLayerTopPhases
 open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_arrival_plus_of_residuals)
 open TcpLayerTopRowsInvPlusArriveClosing (closing_due_arrive_plus lastAck_due_arrive_plus)
-open TcpLayerTopCloseArrivePeerFinResidual (PeerFinGoLeafResidual peerFinGoInputsResidual_of_leaf)
+open TcpLayerTopCloseArrivePeerFinResidual (peerFinGoInputsResidual_holds)
 open TcpLayerTopDataArriveQuietResidual
   (dataArrive_plus_of_due_and_arms dataQuietGoPlusStep_of_arms)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
@@ -1242,15 +1242,14 @@ theorem tickDeferredPlusReceipt_of_prepare
 
 /-- Phase-3 `CloseArrivalInputs` composer over `TcpTopInvPlus` wiring
 `TcpLayerTopCloseArriveDuePlus.{closing_due_arrive_plus, lastAck_due_arrive_plus,
-peerFin_arrival_plus_of_residuals}` and `TcpLayerTopCloseArrivePeerFinResidual.peerFinGoInputsResidual_of_leaf`,
+peerFin_arrival_plus_of_residuals}` and `TcpLayerTopCloseArrivePeerFinResidual.peerFinGoInputsResidual_holds`,
 eliminating `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `deferredControl`,
 `lastAckFinAckedLog`, `timerTickRecordInputs`, and `timerTickDeferredReceipt`, and shrinking
-`PeerFinGoInputs` to `PeerFinGoLeafResidual`. -/
+`PeerFinGoInputs` to nothing. -/
 theorem closeInputs_plus_of_duePlus
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (peerFinLeaf : PeerFinGoLeafResidual)
     (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
@@ -1297,7 +1296,7 @@ theorem closeInputs_plus_of_duePlus
         exact lastAck_due_arrive_plus hprep
           TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel hla
       peer_fin := fun i row sel hopen => by
-        exact peerFin_arrival_plus_of_residuals hprep (peerFinGoInputsResidual_of_leaf peerFinLeaf)
+        exact peerFin_arrival_plus_of_residuals hprep peerFinGoInputsResidual_holds
           TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
           TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds
           (by
@@ -1664,8 +1663,8 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers:
 - **Phase 2:** `dataArrive_plus_of_due_and_arms` (`dataQuietGoInputs` and `dataQuietLeaf`
   deleted);
 - **Phase 3:** `closeInputs_plus_of_duePlus` (`prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`,
-  `LAST-ACK` `deferredControl`, and `lastAckFinAckedLog` deleted; `peerFinGoInputs` reduced to
-  `PeerFinGoLeafResidual`);
+  `LAST-ACK` `deferredControl`, and `lastAckFinAckedLog` deleted; `peerFinGoInputs` deleted,
+  `peerFinGoInputsResidual_holds`);
 - **Phase 4:** `phaseFourTimersPlusHz_of_minimal` (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`,
   `timerRowUnsentCond`, `timerHeldFuture`, `timerIdleRestart` and `timerOfferRowResidual`
   deleted; `timerTickRecordInputs`, `timerTickDeferredReceipt`, and
@@ -1699,9 +1698,8 @@ theorem tcp_meets_rfc_discharged
     -- Phase 2 (due arrivals composed from the timer and quiet-step inputs; `dataQuietLeaf`
     -- deleted: `TcpLayerTopDataArriveQuietResidual.other_go_unreachable`):
     -- Phase 3 (`twRowFacts`, `peerFinDue`, & `LAST-ACK` `deferredControl` deleted;
-    -- `peerFinGoInputs` reduced to `PeerFinGoLeafResidual`; `closeGoInputs` deleted:
+    -- `peerFinGoInputs` deleted: `peerFinGoInputsResidual_holds`; `closeGoInputs` deleted:
     -- `TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds`):
-    (peerFinLeaf : PeerFinGoLeafResidual)
     -- Phase 4 (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`, `timerRowUnsentCond`,
     -- `timerHeldFuture` & `deferredOrigin` deleted):
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
@@ -1770,7 +1768,7 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds
         TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds
         TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds)
-      (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf
+      (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_steps
         TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
           TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
       heldExpiry hTickDefPlus)
