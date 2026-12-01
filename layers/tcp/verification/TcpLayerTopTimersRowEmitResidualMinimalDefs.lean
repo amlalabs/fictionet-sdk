@@ -17,6 +17,7 @@ import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualSentPostSpec
 import TcpLayerTopTimersRowEmitResidualTouchedDefs
 import TcpLayerTopStreamClosed
+import TcpLayerTopStreamClosedTim
 
 /-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures -/
 
@@ -178,17 +179,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
          | .count n => (effectiveTransmissions a tr y).1 < n
          | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ => reached a tr y x.t r2 = false) ∨
         probesAnswered a (proj tr) = true
-  congRec_new_tim :
-    ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
-      established a (proj (tr.take i)) = true →
-      (congestionNow (tr.take i)).isSome = true →
-      earliestOutstanding a (proj (tr.take i)) ≠ none →
-      onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
-      x.seg.data ≠ [] →
-      ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c) ∧
-        c.cwnd ≤ c.smss ∧
-        (resentByTimer a (tr.take i) = false →
-          c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss)
   cwndBnd_new :
     let p := proj tr
     let st := sndState a p
@@ -218,14 +208,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       0 < newOctets a (proj tr) x.seg →
       ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)
-  cwndRed_new_tim :
-    ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
-      established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
-      earliestOutstanding a (proj (tr.take i)) ≠ none →
-      onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
-      x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
-      isProbe a (proj tr) x.seg = false →
-      ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
   open_refused :
     ∀ i t l b r e, i < tr.length → tr[i]? = some (.refused t (.openActive l b r) e) →
       (b = true ∨ net.remoteInvalid = true) →
@@ -334,7 +316,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     (htw_data : row.state = .TimeWait → tx.seg.data = []) :
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) := by
-  -- the five closures the log holds (`RowMatchesInc.stream_closed`), read at the send; the two
+  -- the seven closures the log holds (`RowMatchesInc.stream_closed`), read at the send; the two
   -- ECN-Echo ones outside TIME-WAIT, where the send carries no text
   have hsc : StreamClosed (some (rowNet row.ends.network)) inc.agreed (entries inc.log) := by
     rw [← hnet]; exact hrm0.stream_closed
@@ -374,7 +356,8 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         r1_ok := hso.r1_ok
         r2_new := fun _ => hso.r2_new
         keepAlive_new := hka
-        congRec_new_tim := fun i t hi ht he hc ho hp _ hd => hso.congRec_new_tim i t hi ht he hc ho hp hd
+        congRec_new_tim := fun i t hi ht he hc ho hp _ _ =>
+          TcpLayerTopStreamClosedTim.StreamClosed.congRec_new_tim hsc i t hi ht he hc ho hp
         congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ _ =>
           TcpLayerTopStreamClosed.StreamClosed.congRec_new_ack hsc i r m' hi hr ha hir hln pc hpc
         congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ _ =>
@@ -387,7 +370,8 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
             i r m' pc hi hr hp hece he hm hpc hnr
         cwndRed_new_cong := fun i t c pc hi he hpc hlt hdef hect _ _ _ =>
           TcpLayerTopStreamClosed.StreamClosed.cwndRed_new_cong hsc i t c pc hi he hpc hlt hdef hect
-        cwndRed_new_tim := hso.cwndRed_new_tim
+        cwndRed_new_tim := fun i t hi ht he hect ho hp _ _ _ =>
+          TcpLayerTopStreamClosedTim.StreamClosed.cwndRed_new_tim hsc i t hi ht he hect ho hp
         cwndRed_new_ece := fun i r m' pc hi hr hp hece he hm hect hpc hcw hred _ hnew _ =>
           TcpLayerTopStreamClosed.StreamClosed.cwndRed_new_ece hsc
             (htw_of (fun h => by rw [newData_of_data_nil (htw_data h)] at hnew; cases hnew))

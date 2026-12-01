@@ -70,7 +70,7 @@ def emitRealChangedParts : List Part :=
   [.state, .reopenFromTw, .ecnState, .sendNext, .sendMax, .sendFin, .recvEdge, .recvUnack,
    .sendColdTs, .sendColdLoss, .lastAckSent, .ackOwed, .timersAck, .retransState,
    .timersRetransmit, .probesUnanswered, .keepAliveFrom, .keepAliveOwed,
-   .probeAnswered, .outstandingSince, .karn]
+   .probeAnswered, .outstandingSince, .karn, .probeAt]
 
 /-- Every row part outside `emitRealChangedParts` is unconditionally preserved by `output.Conn.sent`. -/
 theorem emitRealChangedParts_same {B E : Type}

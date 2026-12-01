@@ -917,7 +917,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-      f ≠ .last_send_rto → f ≠ .unacked_rx_le →
+      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -1440,6 +1440,9 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     exact advancing_ack_urgent_sync (l' := l') (nm' := slotRecordId at_ c') htr hmatch0 hft
       hfinNQ env.iss_le_una env.una_le_max env.flight_le (hRows.send_max_le_buf at_ c hslot hft)
       hsa hadv hrange.2 hnew hes k_iss (by rw [t_cold]; exact a_urg) (by rw [t_cold]; exact a_uact)
+  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
+    rw [t_retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
     have hrow' : ∀ p, p ∉ advRowChanged → p ≠ .state → p.Same c c' := by
@@ -1450,7 +1453,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         | exact (hps rfl).elim
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
             k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
-            hReports, hTos, hHop, hOpened, Nat.le_refl]
+            hReports, hTos, hHop, hOpened, hProbeAt, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
@@ -1468,6 +1471,13 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       frame_rest
       case snd_sync =>
         exact hsnd
+      case probe_at_sync =>
+        have hntw : c.state ≠ .TimeWait := by
+          intro h0; have h1 := hest.takesText; rw [h0] at h1; rcases h1 with e | e | e <;> cases e
+        exact TcpLayerTopFrame.probeAt_advance hmatch0.probe_at_sync hft hntw hProbeAt
+          (by rw [k_una]; exact hadv)
+          (by intro h0; rw [h0] at ht'; rcases ht' with e | e | e <;> cases e)
+          (fun e => by rcases ht' with e' | e' | e' <;> rw [e'] at e <;> rcases e with e | e <;> cases e)
       case written_eq =>
         rw [hinc']; exact hsend_fields.1
       case send_buf_bytes =>

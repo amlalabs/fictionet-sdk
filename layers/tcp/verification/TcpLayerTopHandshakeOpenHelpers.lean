@@ -281,7 +281,8 @@ theorem open_active_extra_spec {B E : Type}
     c'.karn.active = false ∧
     c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
     c'.agreed.ecn = conn.Ecn.Off ∧
-    c'.settings = conn.Settings.DEFAULT := by
+    c'.settings = conn.Settings.DEFAULT ∧
+    c'.retrans.probe_at = seq.FAR := by
   unfold user.Conn.open_active at h
   rw [href, bind_ok] at h
   obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
@@ -311,7 +312,8 @@ theorem open_active_extra_spec {B E : Type}
       s1.probes_unanswered = 0#u8 ∧
       s1.probe_answered = conn.Answered.No ∧
       s1.karn.active = false ∧
-      s1.agreed.ecn = conn.Ecn.Off ∧ s1.settings = conn.Settings.DEFAULT := by
+      s1.agreed.ecn = conn.Ecn.Off ∧ s1.settings = conn.Settings.DEFAULT ∧
+      s1.retrans.probe_at = seq.FAR := by
     unfold user.Conn.start_sending at hs1
     obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     have hstart_eq : start = seq.CYCLE :=
@@ -355,7 +357,7 @@ theorem open_active_extra_spec {B E : Type}
       rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
     obtain rfl := ok_inj hs1
     exact ⟨rfl, htc_val, htc_eq, hrbnd, hrto_val, hrt_sst, rfl, rfl, rfl, hidle_far, hstart_eq,
-      rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY], rfl, rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY], rfl, rfl, rfl, rfl, rfl, (by unfold conn.RetransLimits.DEFAULT; rfl)⟩
   have hmss : ∃ r_mss s_mss : U64,
       user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
       s_mss.val ≤ 65535 ∧ r_mss.val + 20 ≤ 1480 := by
@@ -373,9 +375,9 @@ theorem open_active_extra_spec {B E : Type}
   rw [hm, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   dsimp only
-  obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22⟩ := hs1_facts
+  obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23⟩ := hs1_facts
   refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE], rfl, f2, f3, f4, f5, f6,
-    f7, f8, f9, f10, ?_, f12, f13, f14, hrs_ftw, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22⟩
+    f7, f8, f9, f10, ?_, f12, f13, f14, hrs_ftw, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22, f23⟩
   refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
   · rw [hcg_rec, f11]
   · rw [hcg_rec, f11]; simp [seq.CYCLE, seq.LIMIT]

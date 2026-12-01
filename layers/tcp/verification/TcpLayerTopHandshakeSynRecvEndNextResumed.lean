@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeSynRecvResumed
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopHandshakeStatusSetObservers
 import TcpLayerTopHandshakeStatusSetRowStep
+import TcpLayerTopStreamClosed
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the TIME-WAIT row
 
@@ -155,13 +156,13 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hsvMarker := restoredRow_match_markerCovers sv hsv
   unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv
   dsimp only at hsv
-  obtain ⟨_, s2, s3, s4, s5, s6, s7, _, s9, _, s11, s12, s13, s14, s15, _,
+  obtain ⟨hpairPrev, s2, s3, s4, s5, s6, s7, _, s9, _, s11, s12, s13, s14, s15, _,
     _, s18, _, _, _, s22, s23, s24, s25, _, _, _, _, _, _, _,
     s33, s34, s35, s36, s37, s38, _, _, s41, s42, s43, s44, s45, s46, s47, s48,
     s49, _, s51, s52, s53, s54, s55, s56, s57, s58, s59, s60, s61, s62, s63, s64,
     s65, s66, s67, _, _, _, s70, s71, nagle, cubic, r2, user, keep, keepMs, reports, tos,
     ttl, passive, _, _, hphase, hsynAcked, hackedAll, hsent, hmss, _, _, _, _, hsyns2, _, _,
-    savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, savedNative, savedSynAckTs⟩ := hsv
+    savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, savedNative, savedSynAckTs, savedClosed⟩ := hsv
   have howed : owedReplies prev.agreed prev.proto.dropLast = [] := s7
   have hsyns := fun h => (hsyns2 h).1
   have hP : (resumedNext prev inc).proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
@@ -298,7 +299,14 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       syn_unacked_syn_acks := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       syn_ack_ts_offer := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
-      stream_closed := sorry
+      stream_closed := by
+        -- the TIME-WAIT log's closures (saved at the reopen), then only setting calls
+        refine StreamClosed.append_eq savedClosed (by rw [hpairPrev]; rfl) (resumedNext_entries prev inc) ?_
+        intro e he
+        have hs : e.setting = true := (List.mem_filter.mp he).2
+        cases e with
+        | user t c => trivial
+        | _ => simp [Entry.setting] at hs
       unacked_rx_le := by
         intro _
         refine ⟨fun hss => ?_, fun idx rx q hlt hidx hneeds _ hno => ?_⟩
@@ -337,6 +345,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         exact ⟨offer.trans (congrArg Settings.timestamps (hSettings {})).symm,
           limit.trans (congrArg Settings.challengeLimit hCurrent).symm,
           interval.trans (congrArg Settings.challengeIntervalMs hCurrent).symm⟩
+      probe_at_sync := fun _ hne => absurd hRst hne
       retrans_sync := fun _ h => absurd h (by change ¬ sv.send.una.val < sv.send.max.val; rw [savedUna]; omega)
       rto_sync := fun _ => by rw [hA, hRto]; exact ⟨s70, s71⟩
       retrans_timer_ge_lastSend := fun _ h => by

@@ -356,7 +356,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
   refine ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) none false
     (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val true) ?_ ?_ ?_ ?_
     (fun _ hl0 _ h3 => absurd (close_go_third_fast H hiu hl0 h3) hnf2)
-    (nonadv_reaction H hiu hle) ?_ ?_⟩
+    (nonadv_reaction H hiu hle) ?_ ?_ sorry (quietCut_es_closed _ _ _)⟩
   · -- the reactions
     rw [hqr]
     intro e he

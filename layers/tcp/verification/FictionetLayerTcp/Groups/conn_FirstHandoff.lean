@@ -37,6 +37,7 @@ structure conn.RetransLimits where
   first_handoff : conn.FirstHandoff
   r1_advised : Bool
   probe_seen : Bool
+  probe_at : Std.U64
   negative_advice_owed : Bool
 
 end fictionet_layer_tcp
