@@ -1,6 +1,5 @@
 import TcpLayerTopCloseArriveClosingGoTailAny
 import TcpLayerTopHandshakeSynRecvProcGo
-import TcpLayerTopCloseArrivePeerFinGoRow
 import TcpLayerTopCloseArriveFinTake
 
 /-! # The receive tail of a SYN-RECEIVED arrival past the ACK check (`TcpLayerTopHandshakeSynRecvGoTail`)
