@@ -737,7 +737,8 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
       e = UInt32.ofNat (row.congestion.recover.val + 1) ∧
       row.send.una.val ≤ row.congestion.recover.val + 1 ∧
-      row.congestion.recover.val + 1 ≤ row.send.max.val) ∧
+      (row.congestion.recover.val + 1 ≤ row.send.max.val ∨
+        (row.send.una = row.send.max ∧ row.congestion.recover = row.send.una))) ∧
     (newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
       row.congestion.recover.val + 1 < row.send.una.val)
   limited_sync : HasFourTuple row.state → established inc.agreed inc.proto = true →
@@ -755,7 +756,8 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
     ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
       rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
       row.send.una.val ≤ row.congestion.recover.val ∧
-      row.congestion.recover.val + 1 ≤ row.send.max.val
+      (row.congestion.recover.val + 1 ≤ row.send.max.val ∨
+        (row.send.una = row.send.max ∧ row.congestion.recover = row.send.una))
   handoff_sync : HasFourTuple row.state → row.send.una = row.send.max →
     (row.retrans.first_handoff = .Deferred →
       ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
@@ -1164,7 +1166,9 @@ theorem retransmissionTimeouts_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (
 theorem newRenoRecoveryEnd_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
     newRenoRecoveryEnd a (tr ++ [.timerExpired t]) =
       if (earliestOutstanding a (proj tr)).isSome then some (sndState a (proj tr)).nxt
-      else newRenoRecoveryEnd a tr := by
+      else match deferredRtoOrigin a tr with
+        | some o => some (o.seq + 1)
+        | none => newRenoRecoveryEnd a tr := by
   unfold newRenoRecoveryEnd
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
@@ -1220,10 +1224,27 @@ theorem rtoRecoveryPoint_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Na
         match rtoRecoveryPoint a tr with
         | none => some (sndState a (proj tr)).nxt
         | some rp => some (if lt32 rp (sndState a (proj tr)).nxt then (sndState a (proj tr)).nxt else rp)
-      else rtoRecoveryPoint a tr := by
+      else match deferredRtoOrigin a tr with
+        | some o =>
+          match rtoRecoveryPoint a tr with
+          | none => some (o.seq + 1)
+          | some rp => some (if lt32 rp (o.seq + 1) then o.seq + 1 else rp)
+        | none => rtoRecoveryPoint a tr := by
   unfold rtoRecoveryPoint
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   rfl
+
+/-- A timeout with nothing outstanding and no held first segment keeps the NewReno end. -/
+theorem newRenoRecoveryEnd_snoc_timer_idle (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (hout : earliestOutstanding a (proj tr) = none) (hdef : deferredRtoOrigin a tr = none) :
+    newRenoRecoveryEnd a (tr ++ [.timerExpired t]) = newRenoRecoveryEnd a tr := by
+  rw [newRenoRecoveryEnd_snoc_timer, hout, hdef]; rfl
+
+/-- A timeout with nothing outstanding and no held first segment keeps the RecoveryPoint. -/
+theorem rtoRecoveryPoint_snoc_timer_idle (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (hout : earliestOutstanding a (proj tr) = none) (hdef : deferredRtoOrigin a tr = none) :
+    rtoRecoveryPoint a (tr ++ [.timerExpired t]) = rtoRecoveryPoint a tr := by
+  rw [rtoRecoveryPoint_snoc_timer, hout, hdef]; rfl
 
 /-! ## Appending quiet entries -/
 
