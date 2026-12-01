@@ -861,7 +861,13 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         (fun _ he => nomatch he))
       hwire (TcpLayerTopDataGeneralGoAdvReact.toHostLog_advRest _ _ _ _ _ _ _) hclk2 hnpo fields hecn
     -- `ProcOut` on the row after its clock step, which is the row's.
-    have hout := procOut_of_adv (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
+    have hout := procOut_of_adv (hsettle := by
+        intro off cleared act adv cov
+        exact Or.inl (TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf (c := ({ row with now := eff } : conn.Conn Bf Rn))
+          (c' := c') (optRtt := optRtt) hm1 hft
+          (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
+          (by rw [kk.agreed]) (fun _ => UScalar.eq_of_val_eq hack_eq) rfl off cleared act adv cov))
+      (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
       (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed }))
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
@@ -872,7 +878,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
         hout.carried, hout.agreed, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
         hout.not_listen, hout.now_le, hout.deferred, hout.reports_none, hout.reports_some,
-        hout.advice, hout.ok, hout.burst, hout.rto_est⟩⟩
+        hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle⟩⟩
 
 #print axioms synRecvGoStep_of
 

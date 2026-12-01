@@ -292,8 +292,7 @@ theorem goRowRecovery : GoRowRecovery := by
     { newreno_sync := hnr, limited_sync := hlim, retrans_origin_sync := horg, rto_sync := hrto,
       handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,
       syn_resent_timeout := fun st => ?_,
-      karn_before := ?_, rto_est_sync := hout.rto_est, last_send_sync := ?_,
-      karn_after := ?_,
+      karn_unsampled := ?_, rto_est_sync := hout.rto_est, last_send_sync := ?_,
       deferred_origin := fun _ =>
         { unheld_deferred := fun _ _ _ _ armed free => absurd (farN free) armed
           flight_no_handoff := fun h => absurd h (by omega)
@@ -304,16 +303,34 @@ theorem goRowRecovery : GoRowRecovery := by
       una_since_far := fun _ hc _ => ?_,
       flight_cover := ?_, resent_sync := ?_, dup_idle := ?_ }
   · rcases k.live_state with e | e | e | e | e <;> rw [e] at st <;> cases st
-  · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
-    exfalso
-    omega
+  · -- Karn: nothing is outstanding after the ACK; a marker it clears logged its sample
+    have nosend : ∀ e ∈ Entry.received x segIn.ip :: es, ∀ z n, e ≠ .sent z n := by
+      intro e he z n
+      rcases List.mem_cons.mp he with rfl | he
+      · intro h; cases h
+      · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+          intro h <;> cases h
+    by_cases act2 : c'.karn.active = true
+    · intro _ _ _ _ _ _ _ _ _ _
+      exact ⟨act2, fun y h1 h2 => absurd (Nat.lt_of_le_of_lt h1 h2) (by omega)⟩
+    · have cleared : c'.karn.active = false := by simpa using act2
+      have stampsEq : c'.agreed.stamps = row.agreed.stamps := by rw [k.agreed]
+      by_cases act : row.karn.active = true
+      · intro f off
+        obtain ⟨_, seqMax, _⟩ := (hm.karn_sync hft).1 act
+        obtain ⟨e, he, hsettled⟩ := hout.karn_settle off cleared act (by omega) (by omega) es hlog
+        refine TcpLayerTopRowRecovery.karnUnsampled_of_settle (inc := inc)
+          (es := .received x segIn.ip :: es) (by rw [hlog]) nosend
+          ⟨e, List.mem_cons_of_mem _ he, ?_⟩ f off
+        rcases hsettled with ⟨t, r, rfl⟩ | ⟨t, y, rfl⟩
+        · exact Or.inl ⟨t, r, rfl⟩
+        · exact Or.inr (Or.inl ⟨t, y, rfl⟩)
+      · exact TcpLayerTopRowRecovery.karnUnsampled_of_old_idle oldRec.karn_unsampled
+          (fun _ => hft) stampsEq (fun _ _ => by simpa using act) hag (by rw [hlog]) nosend
   · refine TcpLayerTopRowRecovery.lastSendLe_of_same oldRec.last_send_sync (fun _ => hft) lastN ?_
     rw [hlog', TcpLayerTopRowRecovery.lastTextSendAt_append_reaction _ _ react]
     unfold TcpLayerTopRowRecovery.lastTextSendAt
     rw [TcpLayerTopRowRecovery.proj_snoc_received, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
-  · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
-    exfalso
-    omega
   · rw [hag, hlog']
     exact TcpLayerTopOpenGoRowRecords.syn_prefix_sync_append_reaction _ _ _ react
       (TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received _ _ x segIn.ip

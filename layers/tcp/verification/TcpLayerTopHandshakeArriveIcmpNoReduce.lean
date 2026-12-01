@@ -1656,16 +1656,13 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) hag hlog quiet (by rw [hshape]; exact id) (by rw [hshape])
-      (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old (by rw [hshape]; exact id)
+      (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog
         (fun _ _ => nofun))
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hag, hlog, rtoAfter_snoc_icmp]))
       (fun old => TcpLayerTopRowRecovery.lastSendLe_of_same old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hlog]; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ quiet))
-      (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (by rw [hshape]; exact id)
-        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog
-        (fun _ _ => nofun))
       (fun old => old.append_quiet (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog quiet)
       (fun old => old.of_same (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
