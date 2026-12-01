@@ -973,6 +973,7 @@ lean_lib LayerTcp where
     `TcpLayerTopRowRecoveryFastGate,
     `TcpLayerTopRowRecoveryFastGateFrames,
     `TcpLayerTopRowRecoveryFastGateIdle,
+    `TcpLayerTopRowRecoveryRtoIdle,
     `TcpLayerTopAckStageGate,
     `TcpLayerTopAckStageFastGate,
     `TcpLayerTopRowRecoveryAckGate,
