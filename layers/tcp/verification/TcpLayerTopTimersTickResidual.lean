@@ -173,6 +173,7 @@ private def sampleConn
         send_cold := conn.SendCold.EMPTY
         recv_cold := conn.RecvCold.EMPTY
         cc := conn.Cc.DEFAULT
+        isn_chosen_at := 0#u64
         tw_at_far := false }
     recovery_exit := none
     settings := { conn.Settings.DEFAULT with r2_ms := r2Ms }

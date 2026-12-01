@@ -570,7 +570,12 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hf_clk]
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact (hRel.clock_inv.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl hclk_le
-        · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+        · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+      row_fresh_isn := fun j rj hsj => by
+        rw [hf_clk]
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact (hRel.clock_inv.row_fresh_isn at_ row hslot).of_frame id rfl rfl rfl rfl rfl hclk_le
+        · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
         rw [howed_eq]

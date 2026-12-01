@@ -944,7 +944,11 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       row_ecn_hold_clock := fun i r0 hs' => by
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; exact EcnHoldClock.of_closed hstate
-        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
+        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega)
+      row_fresh_isn := fun i r0 hs' => by
+        rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+        · subst i; subst r0; exact FreshIsnClock.of_closed hstate
+        · exact (hclk.row_fresh_isn i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
   -- 4. `HostQueueInv`:
   have hlive_cl : row.reports.close = .None := hRows.live_no_close_report at_ row hslot hne_cl
   have hlive_rst : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl

@@ -1800,7 +1800,8 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       pending_reset_tracked := r_prt
       pending_report_pullable := fun h => absurd named.no_pending_obl h
       from_tw_clear := t_ftw
-      ecn_hold_clock := hecn_hold_clock }
+      ecn_hold_clock := hecn_hold_clock
+      fresh_isn := by rcases k.state with h0 | h0 | h0 | h0 <;> exact FreshIsnClock.of_state_eq h0 ⟨nofun, nofun⟩ }
   · rw [k.generation]
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at hg
     rcases hg with hg | hg

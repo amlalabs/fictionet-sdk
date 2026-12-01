@@ -863,7 +863,7 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
             rfl
         obtain ⟨tos, hrt, hrh, htx_tos⟩ := htos_hop
         subst reqTos; subst reqHop
-        exact ⟨row, hslot, ready, hfinOk, hspan, hno_ss_synack, heff_eq, hrow_now_eq,
+        refine ⟨row, hslot, ready, hfinOk, hspan, hno_ss_synack, heff_eq, hrow_now_eq,
           tos, htx_tos, hsend, tx_tos_div4 _ _ _ _ _ _ _ _ _ htx_tos, r0, built0, ?_⟩
         rw [← rel'.clock_inv.key_eq, ← hflags_ne]
         exact runs
@@ -1389,11 +1389,14 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
     c1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing
   repair_eq : c1.congestion.repair = c.congestion.repair
   cubic_eq : c1.cc.cubic = c.cc.cubic
+  isn_chosen_at_eq : c1.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at
+  fresh_back : (c1.incarnation.state = .SynSent ∨ c1.incarnation.state = .SynReceived) →
+    c1.reopen.from_tw = c.reopen.from_tw
 
 theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩
+   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
 
 /-- `output.Conn.sent` keeps `DeferredTwLive`: a row in TIME-WAIT after the send was
 in TIME-WAIT before it, and the send keeps the TIME-WAIT deadline and `tw_at_far`. -/
@@ -1408,10 +1411,33 @@ theorem SentCorePreserved.deferredTwLive {B E : Type} {c c1 : conn.Conn B E} {da
     all_goals (rw [e] at htw'; cases htw')
   exact TcpLayerTopInv.DeferredTwLive.frame hd hst h.time_wait_eq h.tw_at_far_eq htw
 
+/-- `output.Conn.sent` keeps the fresh ISS selection of a row whose first SYN
+is still to go: a send never lowers SND.MAX, leaves a handshake state only
+forward, and keeps the ISS, its selection clock and the TIME-WAIT reopen mark. -/
+theorem SentCorePreserved.freshIsnClock {B E : Type} {c c1 : conn.Conn B E}
+    {key : Std.Array U8 32#usize} {clk clk' : U64}
+    (h : SentCorePreserved c c1)
+    (maxLe : c.incarnation.send.max.val ≤ c1.incarnation.send.max.val)
+    (issLe : c.incarnation.send.iss.val ≤ c.incarnation.send.max.val)
+    (prior : TcpLayerTopInv.FreshIsnClock key c clk) (le : clk.val ≤ clk'.val) :
+    TcpLayerTopInv.FreshIsnClock key c1 clk' := by
+  refine prior.of_step (fun f seated pending => ?_) h.ends_eq h.send_iss_eq h.isn_chosen_at_eq le
+  obtain ⟨hs, hmax⟩ := pending
+  have hst : c1.incarnation.state = c.incarnation.state := by
+    rcases h.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+    · exact e
+    all_goals (rw [e] at hs; rcases hs with hs | hs <;> cases hs)
+  refine ⟨(h.fresh_back hs).symm.trans f, h.isn_eq ▸ seated, hst ▸ hs, ?_⟩
+  apply UScalar.eq_of_val_eq
+  have := congrArg UScalar.val hmax
+  rw [h.send_iss_eq] at this
+  omega
+
 local macro "sent_core_rfl" : tactic =>
   `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩)
+     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
+     fun _ => rfl⟩)
 
 theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
@@ -1464,6 +1490,13 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   send_cold_crossing_eq := h2.send_cold_crossing_eq.trans h1.send_cold_crossing_eq
   repair_eq := h2.repair_eq.trans h1.repair_eq
   cubic_eq := h2.cubic_eq.trans h1.cubic_eq
+  isn_chosen_at_eq := h2.isn_chosen_at_eq.trans h1.isn_chosen_at_eq
+  fresh_back := fun hs => by
+    have hb : b.incarnation.state = .SynSent ∨ b.incarnation.state = .SynReceived := by
+      rcases h2.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+      · rw [← e]; exact hs
+      all_goals (rw [e] at hs; rcases hs with hs | hs <;> cases hs)
+    exact (h2.fresh_back hs).trans (h1.fresh_back hb)
   state_step := by
     rcases h1.state_step with e1 | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩
     · rcases h2.state_step with e2 | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩
@@ -2264,8 +2297,11 @@ theorem sent_total_and_core {B E : Type}
       split
       · rw [hi3, bind_ok, TcpLayerTopTimersEmitSent.after_fin_sent_spec, bind_ok, bind_ok, hi4, bind_ok, hend1, bind_ok]
         refine ⟨_, end1, rfl, ?_, ?_, hmss2, hrecv2⟩
-        · refine hp2.trans { SentCorePreserved.refl self2 with state_step := ?_ }
-          cases self2.incarnation.state <;> simp
+        · refine hp2.trans { SentCorePreserved.refl self2 with state_step := ?_, fresh_back := ?_ }
+          · cases self2.incarnation.state <;> simp
+          · intro hs
+            revert hs
+            cases self2.incarnation.state <;> simp
         · constructor
           · intro hct; apply hcms2.1
             unfold coldTx conn.Conn.state at hct ⊢
@@ -3671,7 +3707,24 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
             rw [far] at allocated
             apply rto_clock_near_max cap
             omega
-        · exact hci.row_ecn_hold_clock j r0 previous }
+        · exact hci.row_ecn_hold_clock j r0 previous
+      row_fresh_isn := fun j r0 hs0 => by
+        rw [hs''_clk]
+        rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
+        · subst j; subst r0
+          obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s'.clock row row'
+            s'.built hsent
+          have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
+            obtain ⟨_, a, b, c, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+            change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
+            change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
+            change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c
+            omega
+          exact TcpLayerTopTimersRowEmit.SentCorePreserved.freshIsnClock hcore
+            (by rw [cursor.max_val]; exact Nat.le_max_right _ _) issMax
+            (hci.row_fresh_isn at_ row hslot) (Nat.le_refl _)
+        · exact hci.row_fresh_isn j r0 previous }
   -- Prove `RowsInv`, `NotBeforeInv`, `DueInv` via `rowsInv_after`, `notBefore_after`, `due_after`.
   have hPairs : ChangedPairs mem s'' at_ row' :=
     changedPairs_of_fourTuple hStep hRows hcore ready0.live

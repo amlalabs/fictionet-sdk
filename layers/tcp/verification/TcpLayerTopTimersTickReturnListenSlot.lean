@@ -92,6 +92,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
   refine
     { row_now_le := hnow
       row_ecn_hold_clock := fun four => (hnft four).elim
+      row_fresh_isn := FreshIsnClock.of_state_eq hstL ⟨nofun, nofun⟩
       reports_owed_sound := hro
       advice_owed_sound := hao
       cold_mask_sound := hcold

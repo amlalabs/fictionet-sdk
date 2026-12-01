@@ -876,7 +876,12 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                   dsimp only [row_ts] at hold
                   rw [hr'_ecn] at hold
                   simp [conn.EcnState.OFF] at hold
-              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+            row_fresh_isn := fun j rj hsj => by
+              dsimp only [s']; rw [hi_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact FreshIsnClock.of_due hr'_isn
+              · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match

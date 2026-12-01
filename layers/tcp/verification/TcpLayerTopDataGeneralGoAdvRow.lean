@@ -2047,7 +2047,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       (go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
         hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes)
       hHoldClock hft (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) o_rhi rtoRange.2 hclk hnow'
-      (by rw [k_now]; exact hnow') }, ?_⟩
+      (by rw [k_now]; exact hnow')
+    fresh_isn := FreshIsnClock.of_takes_text ht' }, ?_⟩
   exact hrto_pair.2
 
 #print axioms goStep_adv_procRowOk

@@ -557,6 +557,14 @@ theorem deferred_backoff_step_plus
     obtain ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18,
       m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36,
       m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48, m49⟩ := hmarkedEq
+    have mIsn : marked.isn = row.isn := by
+      have hri := TcpLayerTopTimersTickDeferredReceipt.ready_isn hready
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+        simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;> exact hri
+    have mChosen : marked.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
+      have hrc := TcpLayerTopTimersTickDeferredReceipt.ready_isn_chosen_at hready
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+        simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;> exact hrc
     have hackRowRto : rowRto.timers.ack = row.timers.ack ∧ rowRto.ack_owed = row.ack_owed ∧
         rowRto.timers.persist = row.timers.persist := by
       rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;> exact ⟨m43, m46, m45⟩
@@ -588,7 +596,7 @@ theorem deferred_backoff_step_plus
         keep_alive_owed := m49, timers_ack_cases := hack_cases.1, ack_owed_imp := hack_cases.2.1,
         ack_owed_mono := hack_cases.2.2,
         timers_persist_cases := hpers.imp id (fun h0 => h0.trans hackRowRto.2.2),
-        timers_wake_eq := hwake }
+        timers_wake_eq := hwake, isn := mIsn, isn_chosen_at := mChosen }
   have hcold1 : ColdMaskSound row1 := by
     refine ⟨fun ht => ?_, fun hr => ?_⟩
     · rw [hwf.cold_mask]
@@ -994,6 +1002,8 @@ theorem deferred_backoff_step_plus
     refine {
       row_now_le := by rw [hwf.now]
       row_ecn_hold_clock := fun _ _ hh _ => by rw [hwf.ecn] at hh; cases hh
+      row_fresh_isn := hS.row_fresh_isn.of_frame (fun f => by rw [← hwf.reopen]; exact f)
+        hwf.isn hwf.state hwf.send hwf.ends hwf.isn_chosen_at (Nat.le_refl _)
       reports_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
       advice_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
       cold_mask_sound := hcold1

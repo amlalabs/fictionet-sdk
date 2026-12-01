@@ -31,6 +31,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersEmitRow
 
+export TcpLayerTopInv (FirstSynPending FreshIssSelected)
+
 /-! ## 1. Totality of `fictionet_core.endpoints.isn_hash` and `ts_offset_hash` for all IPv4 and IPv6 addresses -/
 
 /-- `fictionet_core.endpoints.isn_hash` (SipHash-2-4) is total for every IPv4 or IPv6
@@ -379,25 +381,6 @@ theorem seat_syn_iss_spec {B E : Type}
     rw [hu32_start]
     exact hiss1_t hftw
   · rw [hrow1_eq]
-
-/-- The recorded clock and the selected ISS of a fresh connection. -/
-def FreshIssSelected {B E : Type} (key : Array U8 32#usize) (row : conn.Conn B E) : Prop :=
-  let ends := row.incarnation.ends
-  let net : Network := match ends.network with
-    | .V4 s d => .ipv4 s.bv d.bv
-    | .V6 s d => .ipv6 s.bv d.bv
-  UInt32.ofNat row.incarnation.send.iss.val =
-    UInt32.ofNat (250 * row.incarnation.isn_chosen_at.val +
-      tcpIsnOffset key net (UInt16.ofNat ends.local_port.val) (UInt16.ofNat ends.remote_port.val))
-
-theorem FreshIssSelected.frame {B E : Type} {key : Array U8 32#usize} {row next : conn.Conn B E}
-    (selected : FreshIssSelected key row)
-    (ends : next.incarnation.ends = row.incarnation.ends)
-    (iss : next.incarnation.send.iss = row.incarnation.send.iss)
-    (clock : next.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at) :
-    FreshIssSelected key next := by
-  unfold FreshIssSelected at *
-  rwa [ends, iss, clock]
 
 theorem freshIssSelected_of_seat {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -855,11 +838,6 @@ theorem plan_row_denied_shape {B E : Type}
     rw [operational, seq_reached_eq, bind_ok]
     simp [hit]
 
-/-- A row at either side of the handshake whose first SYN has yet to go. -/
-def FirstSynPending {B E : Type} (row : conn.Conn B E) : Prop :=
-  (row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) ∧
-  row.incarnation.send.max = row.incarnation.send.iss
-
 /-- Holding output retains the flight timer and the initial sequence selection. -/
 private theorem hold_keeps_selection {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1096,6 +1074,21 @@ theorem plan_row_result_with_iss {B E : Type}
           exact builtFacts restarted clock restartedTimer restartedIss (chooseClock restarted clock time) plan finished
       · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
         exact builtFacts restarted clock restartedTimer restartedIss (chooseClock restarted clock time) plan finished
+
+/-- Planning keeps the host's fresh-ISS invariant: a row it seats is selected
+from `key` at the planner clock, and a row already seated keeps its selection. -/
+theorem freshIsnClock_of_plan_row {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row after : conn.Conn B E} {key : Array U8 32#usize}
+    {built built' : output.Built} {now : U64} {flags : U8} {c c' : U64}
+    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
+    (prior : TcpLayerTopInv.FreshIsnClock key row c) (hc : c.val ≤ c'.val) (hn : now.val ≤ c'.val) :
+    TcpLayerTopInv.FreshIsnClock key after c' := by
+  obtain ⟨_, _, reopen, _, choice⟩ := plan_row_result_with_iss bR bM eR eM row after key built built' now flags run
+  intro f seated pending
+  have fr : row.reopen.from_tw = false := by rw [← reopen]; exact f
+  exact choice c'.val hn fr (fun s p => let ⟨a, b⟩ := prior fr s p; ⟨a, Nat.le_trans b hc⟩) seated pending
 
 /-- The native planner runs that produced a prepared row. -/
 def PreparedPlanRuns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)

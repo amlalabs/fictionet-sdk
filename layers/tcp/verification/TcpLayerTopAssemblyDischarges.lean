@@ -893,7 +893,24 @@ theorem timer_row_unsent_plus_of_minimal
               simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
             apply TcpLayerTopInv.rto_clock_near_max cap
             omega
-        · exact hci.row_ecn_hold_clock j r0 previous }
+        · exact hci.row_ecn_hold_clock j r0 previous
+      row_fresh_isn := fun j r0 hs0 => by
+        rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
+        · subst j; subst r0
+          obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s'.clock row after
+            s'.built hsent
+          have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
+            obtain ⟨_, a, b, c, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+            change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
+            change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
+            change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c
+            omega
+          have maxLe : row.incarnation.send.max.val ≤ after.incarnation.send.max.val := by
+            rw [cursor.max_val]; exact Nat.le_max_right _ _
+          exact TcpLayerTopTimersRowEmit.SentCorePreserved.freshIsnClock hcore maxLe issMax
+            (hci.row_fresh_isn at_ row hslot) (Nat.le_refl _)
+        · exact hci.row_fresh_isn j r0 previous }
   have hPairs : ChangedPairs mem s'' at_ row' :=
     changedPairs_of_fourTuple hStep hRows hcore ready0.live
   have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ [ev]) :=

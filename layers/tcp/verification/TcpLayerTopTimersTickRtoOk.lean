@@ -2521,6 +2521,8 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     row_now_le := by rw [fields.clock_eq]
     row_ecn_hold_clock := fun _ _ _ far =>
       rto_clock_near_max fields.rto_upper (retransmitArmed.resolve_left (fun ne => ne far))
+    row_fresh_isn := slot.row_fresh_isn.of_parts (congrArg conn.ReopenState.from_tw fields.reopen_eq)
+      fields.isn_eq state maxSent iss (kept .ends (by decide)) fields.isn_chosen_at_eq (Nat.le_refl _)
     reports_owed_sound := ?_
     advice_owed_sound := ?_
     cold_mask_sound := fields.cold_sound

@@ -330,7 +330,8 @@ private theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
         send_cold := c.incarnation.send_cold,
         recv_cold := c.incarnation.recv_cold,
         cc := c.incarnation.cc,
-        tw_at_far := c.incarnation.tw_at_far
+        tw_at_far := c.incarnation.tw_at_far,
+        isn_chosen_at := c.incarnation.isn_chosen_at
       },
       recovery_exit := c.recovery_exit,
       settings := c.settings,
@@ -616,8 +617,8 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
     (b.plan.text = 0#u64 → self5a = self5) →
     ∃ (after : conn.Conn Bf Rn), (do
       let (s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a, i12, i13,
-        i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1, i20, i21, i22, i23,
-        i24, o1, rl, kr, cl, es, sc, rc, c1, b4, rexA, s3, b5, b6, i25, b7, r3, i26, r4,
+        i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1, b4, i20, i21, i22, i23,
+        i24, o1, rl, kr, cl, es, sc, rc, c1, ica, rexA, s3, b5, b6, i25, b7, r3, i26, r4,
         rs, r5, r6, r7, r8, timer_changed1) ← do
         let (i49, s7, rl2, es2, b14) ←
           if (end1 != b.plan.seq) &&
@@ -717,7 +718,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                     outstanding_since := i22, keep_alive_at := i23,
                     user_timeout_at := i24, soft_error := o1, retrans := rl,
                     karn := kr, challenge := cl, ecn := es, send_cold := sc,
-                    recv_cold := rc, cc := c1, tw_at_far := b4
+                    recv_cold := rc, cc := c1, tw_at_far := b4, isn_chosen_at := ica
                   },
                   recovery_exit := rexA,
                   settings := s3, owes := b5, changed := b6, now := i25,
@@ -745,7 +746,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                     outstanding_since := i22, keep_alive_at := i23,
                     user_timeout_at := i24, soft_error := o1, retrans := rl,
                     karn := kr, challenge := cl, ecn := es, send_cold := sc,
-                    recv_cold := rc, cc := c1, tw_at_far := b4
+                    recv_cold := rc, cc := c1, tw_at_far := b4, isn_chosen_at := ica
                   },
                   recovery_exit := rexA,
                   settings := s3, owes := b5, changed := b6, now := i25,
@@ -772,7 +773,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                   outstanding_since := i22, keep_alive_at := i23,
                   user_timeout_at := i24, soft_error := o1, retrans := rl,
                   karn := kr, challenge := cl, ecn := es, send_cold := sc,
-                  recv_cold := rc, cc := c1, tw_at_far := b4
+                  recv_cold := rc, cc := c1, tw_at_far := b4, isn_chosen_at := ica
                 },
                 recovery_exit := rexA,
                 settings := s3, owes := b5, changed := b6, now := i25,
@@ -799,7 +800,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                 outstanding_since := i22, keep_alive_at := i23,
                 user_timeout_at := i24, soft_error := o1, retrans := rl,
                 karn := kr, challenge := cl, ecn := es, send_cold := sc,
-                recv_cold := rc, cc := c1, tw_at_far := b4
+                recv_cold := rc, cc := c1, tw_at_far := b4, isn_chosen_at := ica
               },
               recovery_exit := rexA,
               settings := s3, owes := b5, changed := b6, now := i25,
@@ -1055,7 +1056,8 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             karn := self5a.incarnation.karn, challenge := self5a.incarnation.challenge,
             ecn := es4, send_cold := self5a.incarnation.send_cold,
             recv_cold := self5a.incarnation.recv_cold, cc := self5a.incarnation.cc,
-            tw_at_far := self5a.incarnation.tw_at_far },
+            tw_at_far := self5a.incarnation.tw_at_far,
+            isn_chosen_at := self5a.incarnation.isn_chosen_at },
           recovery_exit := self5a.recovery_exit,
           settings := self5a.settings, owes := self5a.owes, changed := self5a.changed,
           now := self5a.now, bound := self5a.bound, reset := self5a.reset,
@@ -1063,8 +1065,8 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           sacked := self5a.sacked, send_buffer := self5a.send_buffer,
           recv_buffer := self5a.recv_buffer, early := self5a.early } : conn.Conn Bf Rn) = self5b :=
       (congrArg (fun (s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a,
-          i12, i13, i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1,
-          i20, i21, i22, i23, i24, o1, rl, kr, cl, es, sc, rc, c1, b4, rexA,
+          i12, i13, i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1, b4,
+          i20, i21, i22, i23, i24, o1, rl, kr, cl, es, sc, rc, c1, ica, rexA,
           s3, b5, b6, i25, b7, r3, i26, r4, rs, r5, r6, r7, r8, _b) =>
         ({
           incarnation := {
@@ -1077,7 +1079,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             isn := i18, probes_unanswered := i19, probe_answered := a1, last_heard := i20,
             keep_alive_from := i21, outstanding_since := i22, keep_alive_at := i23,
             user_timeout_at := i24, soft_error := o1, retrans := rl, karn := kr, challenge := cl,
-            ecn := es, send_cold := sc, recv_cold := rc, cc := c1, tw_at_far := b4 },
+            ecn := es, send_cold := sc, recv_cold := rc, cc := c1, tw_at_far := b4, isn_chosen_at := ica },
           recovery_exit := rexA,
           settings := s3, owes := b5, changed := b6, now := i25, bound := b7, reset := r3,
           generation := i26, reports := r4, reopen := rs, sacked := r5, send_buffer := r6,
