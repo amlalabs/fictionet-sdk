@@ -1056,6 +1056,58 @@ theorem waiting_idle_rearm_deadline {B E : Type}
     ← utDeadline_eq_userTimeoutDeadline backed sender]
   exact le_trans cached (min_le_min kaLater utLater)
 
+/-- The rearm of `backoff_waiting_first` with the keep-alive owed exactly when its deadline, with
+nothing owed, is reached: the idle timer stays past a clock it was past. -/
+theorem waiting_idle_rearm_owed {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (rtt : fictionet_core.rtt.Tcp) (retransmit now : U64)
+    (ko : conn.KeepAlive)
+    (sender : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (grows : row.rtt.rto.val ≤ rtt.rto.val)
+    (hko : ko = conn.KeepAlive.Owed ↔
+      (keepAliveDeadline ({ row with
+          incarnation.rtt := rtt,
+          incarnation.timers.retransmit := retransmit,
+          incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) ≤ now.val ∧
+        keepAliveDeadline ({ row with
+          incarnation.rtt := rtt,
+          incarnation.timers.retransmit := retransmit,
+          incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) < seq.FAR.val))
+    (run : alive.Conn.arm_idle iR iM eR eM
+      { row with
+        incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit,
+        incarnation.keep_alive_owed := ko } = ok after) :
+    now.val < seq.FAR.val → now.val < row.timers.idle.val → now.val < after.timers.idle.val := by
+  intro nonFar before
+  let backed : conn.Conn B E := { row with
+    incarnation.rtt := rtt,
+    incarnation.timers.retransmit := retransmit, incarnation.keep_alive_owed := ko }
+  obtain ⟨ka, ut, idle, _, actual, kaRead, utRead, idleRead, _⟩ :=
+    TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM backed sender
+  have same := ok_inj (run.symm.trans actual)
+  have utLater := (idleDeadlines_mono_rto row rtt retransmit grows).2
+  change utDeadline row ≤ utDeadline backed at utLater
+  rw [← utDeadline_eq_userTimeoutDeadline backed sender] at utRead
+  have kaCases : keepAliveDeadline backed = seq.FAR.val ∨
+      ¬ (keepAliveDeadline backed ≤ now.val ∧ keepAliveDeadline backed < seq.FAR.val) := by
+    cases ko with
+    | Owed =>
+      left
+      unfold keepAliveDeadline
+      simp [backed]
+    | No =>
+      right
+      intro h
+      have := hko.mpr h
+      cases this
+  have rowUt : row.timers.idle.val ≤ utDeadline row := le_trans cached (min_le_right _ _)
+  rw [same]
+  change now.val < idle.val
+  rw [idleRead, kaRead, utRead]
+  rcases kaCases with h | h <;> omega
+
 /-- The nonclosing idle handler leaves a cached deadline no later than its current clocks. -/
 theorem idle_due_cached_deadline {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
