@@ -1574,7 +1574,8 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   obtain ⟨g_sr, g_sc, g_kc, g_ad, g_ch, g_iss, g_max, g_uge, g_un, g_nm, g_win, g_mw, g_rv, g_rb,
       g_tx, g_cw, g_sb, g_agr, g_ends, -, -, -⟩ :=
     peerFin_slot_rows hRows hslot hst env hgo htk had_eq hch_eq hsum_eq hlen_eq
-  obtain ⟨-, f_smb, f_fp⟩ := peerFin_send_max_le_buf_and_fin_wf hRows hslot hst env hgo htk hfin_flight
+  obtain ⟨f_fin, f_smb, f_fp⟩ := peerFin_send_max_le_buf_and_fin_wf hRows hslot hst env hgo htk hfin_flight
+  have hfrf : finRoom c'.send.fin = finRoom c.send.fin := by rw [f_fin]
   have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega

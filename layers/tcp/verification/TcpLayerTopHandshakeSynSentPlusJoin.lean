@@ -918,7 +918,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     have hfinNotSent := fin_not_sent_of_unsent_synSent matched
       trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
-      by dsimp only [conn.Conn.send]; omega, by dsimp only [conn.Conn.send]; omega,
+      by dsimp only [conn.Conn.send]; omega, room_span_le _ (by dsimp only [conn.Conn.send]; omega),
       a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
       a21, a22, a23, a24, a25,
       (by
@@ -2637,6 +2637,8 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
         fun _ => ?_⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
+      have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
+      have hfr1 := finRoom_le_one row.send.fin
       exact ⟨by omega, by omega, by omega, by omega, by omega, by omega,
         by omega, by omega, hA_ss, hA_rs, by omega, by omega, by omega, by omega,
         by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,

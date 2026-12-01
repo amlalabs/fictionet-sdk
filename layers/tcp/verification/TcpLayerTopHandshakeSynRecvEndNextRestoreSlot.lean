@@ -142,19 +142,9 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
     TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
     a9, hchallenge, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
     fun _ => ⟨s17, by rw [huna]; exact Nat.le_of_lt s18, by rw [huna, hnext],
-      by rw [hnext]; exact Nat.le_refl _, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide : 0 < 3)) s19,
-      ⟨by rw [huna]; show sv.send.max.val - sv.send.max.val + finRoom (restoredRow row sv mask).send.fin ≤ 1073741826
-          have := finRoom_le_one (restoredRow row sv mask).send.fin; omega,
-        by
-          show max sv.send.una.val (sv.send.iss.val + 1) + (0#usize : Usize).val +
-            (match sv.send.fin with
-             | .Sent at' => if sv.send.una.val ≤ at'.val then 1 else 0
-             | _ => 1) + 3 ≤ seq.LIMIT.val
-          have hu : sv.send.una.val = sv.send.max.val := congrArg UScalar.val huna
-          have h0 : (0#usize : Usize).val = 0 := rfl
-          rw [hfin]
-          dsimp only
-          split_ifs <;> omega⟩, s21, s20,
+      by rw [hnext]; exact Nat.le_refl _, s19,
+      by rw [huna]; show sv.send.max.val - sv.send.max.val + finRoom (restoredRow row sv mask).send.fin ≤ 1073741826
+         have := finRoom_le_one (restoredRow row sv mask).send.fin; omega, s21, s20,
       hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, by rw [hcfg]; exact b17, s68, s69, s70,
       Nat.le_refl _, s106.una_since, s106.outstanding_since, Nat.le_refl _, s106.tx_checksum_mtu,
       s50, ?_, ?_, s106.probe_since, resumedNext prev inc, rfl, hm', hgen⟩⟩

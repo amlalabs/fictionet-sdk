@@ -668,6 +668,7 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         fun _ => ?_⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
+      have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
       exact ⟨by omega, by omega, by omega, by omega, by omega, by omega,
         by omega, by omega, hA_ss, hA_rs, by omega, by omega, by omega, by omega,
         by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,

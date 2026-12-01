@@ -219,7 +219,7 @@ def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
       row.send.una.val ≤ row.send.next.val ∧
       row.send.next.val ≤ row.send.max.val ∧
       row.send.max.val < seq.LIMIT.val ∧
-      (row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧ sendEnd row + 3 ≤ seq.LIMIT.val) ∧
+      row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
       row.send.window.val ≤ 1073741824 ∧
       row.send.max_window.val ≤ 1073725440 ∧
       row.agreed.send_shift.val ≤ 14 ∧

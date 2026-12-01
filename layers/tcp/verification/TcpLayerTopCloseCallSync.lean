@@ -902,7 +902,7 @@ theorem call_close_sync
       (fun hlis => by rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hlis; cases hlis)),
       fun _ => ⟨by rw [hr1_eq']; exact b1, by rw [hr1_eq']; exact b2, by rw [hr1_eq']; exact b3,
         by rw [hr1_eq']; exact b4, by rw [hr1_eq']; exact b5,
-        by rw [hr1_eq']; have hb := b6; unfold sendEnd at hb ⊢; rw [hfin_none] at hb; exact hb,
+        by rw [hr1_eq']; have hb := b6; rw [hfin_none] at hb; exact hb,
         by rw [hr1_eq']; exact b7, by rw [hr1_eq']; exact b8, by rw [hr1_eq']; exact b9,
         by rw [hr1_eq']; exact b10, by rw [hr1_eq']; exact b11, by rw [hr1_eq']; exact b12,
         by rw [hr1_eq']; exact b13, by rw [hr1_eq']; exact b14, by rw [hr1_eq']; exact b14b,

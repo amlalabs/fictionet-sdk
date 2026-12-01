@@ -169,25 +169,19 @@ def finRoom : conn.Fin → Nat
 theorem finRoom_le_one (f : conn.Fin) : finRoom f ≤ 1 := by
   cases f <;> simp [finRoom]
 
-/-- Where our send sequence space ends: the end of the queued text, plus our FIN's octet until
-the FIN is acknowledged (`Fin::None` and `Fin::Queued` count it: a CLOSE may still queue it).
-`Conn::send` refuses text once SND.UNA + capacity + 4 reaches `LIMIT` (user.rs), so this end
-stays 3 below `LIMIT` (`RowsInv.slot_wf`): no position a segment takes reaches `LIMIT`. -/
-def sendEnd {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  textStart row + row.send_buffer.len.val +
-    (match row.send.fin with
-     | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0
-     | _ => 1)
-
-/-- `sendEnd` reads only the send variables and the send queue. -/
-theorem sendEnd_congr {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (hs : row'.send = row.send)
-    (hb : row'.send_buffer = row.send_buffer) : sendEnd row' = sendEnd row := by
-  unfold sendEnd textStart; rw [hs, hb]
-
 /-- The flight bound of `RowsInv.slot_wf` without the FIN's octet. -/
-theorem span_of_room {m u f : Nat} {P : Prop} (h : m - u + f ≤ 1073741826 ∧ P) :
-    m - u ≤ 1073741826 := by
-  have := h.1; omega
+theorem span_of_room {m u f : Nat} (h : m - u + f ≤ 1073741826) : m - u ≤ 1073741826 := by
+  omega
+
+/-- The flight bound survives SND.UNA rising. -/
+theorem room_span_mono {m u u' r : Nat} (hu : u ≤ u') (h : m - u + r ≤ 1073741826) :
+    m - u' + r ≤ 1073741826 := by
+  omega
+
+/-- A flight one octet below the bound leaves room for the FIN's octet. -/
+theorem room_span_le {m u : Nat} (f : conn.Fin) (h : m - u ≤ 1073741825) :
+    m - u + finRoom f ≤ 1073741826 := by
+  have := finRoom_le_one f; omega
 
 /-- Whether `row`'s `State` has a full 4-tuple (`Ends`). -/
 def HasFourTuple : conn.State → Prop
@@ -2796,7 +2790,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   prevMax = sv.send.max ∧
   seq.CYCLE.val ≤ sv.send.iss.val ∧
   sv.send.iss.val < sv.send.max.val ∧
-  sv.send.max.val + 3 ≤ seq.LIMIT.val ∧
+  sv.send.max.val < seq.LIMIT.val ∧
   sv.send.max_window.val ≤ 1073725440 ∧
   sv.send.window.val ≤ 1073741824 ∧
   (TcpProtoSpec.sndState prev.agreed pProto).iss = some (UInt32.ofNat sv.send.iss.val) ∧
@@ -3151,8 +3145,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row.send.una.val ≤ row.send.next.val ∧
       row.send.next.val ≤ row.send.max.val ∧
       row.send.max.val < seq.LIMIT.val ∧
-      (row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
-        sendEnd row + 3 ≤ seq.LIMIT.val) ∧
+      row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
       row.send.window.val ≤ 1073741824 ∧
       row.send.max_window.val ≤ 1073725440 ∧
       row.agreed.send_shift.val ≤ 14 ∧

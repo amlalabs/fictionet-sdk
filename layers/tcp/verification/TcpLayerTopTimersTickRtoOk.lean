@@ -1582,11 +1582,11 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   obtain ⟨_, issUna, unaNext, nextMax, maxBelow, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, unaTime, _, _, _, _, _, _, probeTime, _⟩ := live four
   have bounds : HasFourTuple r.state → RowBounds r := fun _ =>
-    ⟨issUna, unaNext.trans nextMax, flight⟩
+    ⟨issUna, unaNext.trans nextMax, (span_of_room flight)⟩
   have outstandingInLog : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true := by
     change (earliestOutstanding inc.agreed inc.proto).isSome = true
     rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna
-      (unaNext.trans nextMax) flight, ite_eq_left outstanding]
+      (unaNext.trans nextMax) (span_of_room flight), ite_eq_left outstanding]
     rfl
   have hasSent : r.send.iss.val < r.send.max.val := by omega
   have started : phase inc.agreed inc.proto ≠ .start := by
@@ -1608,7 +1608,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     by_cases answered : probesAnswered inc.agreed inc.proto = true
     · exact TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_probes_answered _ _ _ answered
     refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached clk hrm four
-      noTimeWait issUna (unaNext.trans nextMax) flight idleOff
+      noTimeWait issUna (unaNext.trans nextMax) (span_of_room flight) idleOff
       (fun on => (slot.idle_deadlines_exact.2.2.2 on).2)
       (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
     intro atFar configured pending sumAtFar
@@ -1641,7 +1641,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     rw [never] at due
     exact (Nat.lt_irrefl _ due.2)
   obtain ⟨validAfter, obligations⟩ := rto_backoff_ok row.congestion hrm four noTimeWait issUna
-    outstanding flight r2Syn retry.1 retry.2.1 retry.2.2.2.2 due.1 timerFinite
+    outstanding (span_of_room flight) r2Syn retry.1 retry.2.1 retry.2.2.2.2 due.1 timerFinite
     timeoutNotExpired noSynProbe resent noR2 values valid loggedByNow
   have kept : ∀ o ∈ backoffKept, o.Kept nm l inc
       (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) :=
@@ -1714,7 +1714,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     have episodes := lossEpisode_backoff inc.agreed (entries inc.log) clk.val
       (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
     have episode := congrArg Prod.fst episodes
-    have savedLoss := previous_loss_backoff (clk := clk) hrm four establishedBefore hasSent maxBelow flight
+    have savedLoss := previous_loss_backoff (clk := clk) hrm four establishedBefore hasSent maxBelow (span_of_room flight)
       una loss (episodeSpan establishedBefore)
       (fun fast => saved_flight_from_log hrm valid four establishedBefore fast)
     have receives : rxs (Inc.appendOwn inc (es.map Ev.entry)).proto = rxs inc.proto := by
@@ -1816,7 +1816,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     have recovery := congestionAfter.2.2.2.1
     change row.congestion.recovery = (if rtoZwp r then .None else .Timeout) at recovery
     rw [probe] at recovery
-    have phase := timer_resent_active_backoff hrm four noTimeWait issUna outstanding flight
+    have phase := timer_resent_active_backoff hrm four noTimeWait issUna outstanding (span_of_room flight)
       congestionAfter clk 0
     unfold rtoEntries at phase
     rw [timerResentActive_backoff] at phase
@@ -2194,7 +2194,7 @@ theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
   have flight : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact outstanding
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
-    _ _ _ _ rowI clk (Nat.le_of_lt flight) (by rw [f10]; exact a6) (by rw [f19]; exact a26.1)
+    _ _ _ _ rowI clk (Nat.le_of_lt flight) (by rw [f10]; exact span_of_room a6) (by rw [f19]; exact a26.1)
     (by rw [f21]; exact slot.rtt_min_floor.2) (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
   have same : r2 = rtoRow := TcpLayerScoreboard.ok_inj (timeout.symm.trans rtoRun)
@@ -2657,7 +2657,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have matched := TcpLayerTopTimersTickNow.rmi_last_of_slot (inc := inc) slot live latest
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wf⟩ := slot.slot_wf
   obtain ⟨_, issUna, _, _, _, flight, _⟩ := wf four
-  have resent := resent_by_timer_of_range matched four issUna branch.2.2.2.2.1 flight range
+  have resent := resent_by_timer_of_range matched four issUna branch.2.2.2.2.1 (span_of_room flight) range
   have afterRange : TimerResentRange row after :=
     timer_resent_range_backoff range (kept .sendUna (by decide)) (kept .sendMax (by decide))
       loss.1 s.clock.val (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto)
@@ -2676,7 +2676,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have episodeSpan : established inc.agreed inc.proto = true → r.congestion.recovery = .Fast →
       r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648 := by
     intro opened fast
-    exact TcpLayerTopDataCong.episode_span_of_saved_flight matched four opened flight
+    exact TcpLayerTopDataCong.episode_span_of_saved_flight matched four opened (span_of_room flight)
       (saved_flight_from_log matched valid four opened fast) fast
   have historyAfter : established inc.agreed inc.proto = true → rowAvoidanceHistory row after := by
     intro opened

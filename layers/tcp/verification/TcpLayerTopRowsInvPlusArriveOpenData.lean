@@ -945,7 +945,7 @@ theorem arrive_nonProcess_step_records
   have hft_wf0 := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 :=
-    ⟨hft_wf0.2.1, Nat.le_trans hft_wf0.2.2.1 hft_wf0.2.2.2.1, hft_wf0.2.2.2.2.2.1⟩
+    ⟨hft_wf0.2.1, Nat.le_trans hft_wf0.2.2.1 hft_wf0.2.2.2.1, (span_of_room hft_wf0.2.2.2.2.2.1)⟩
   have hflt_at : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648 := by
     intro hiss_some

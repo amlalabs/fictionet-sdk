@@ -116,7 +116,7 @@ private theorem open_rto_backoff_extra_fields
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    rowI clk (Nat.le_of_lt hltI) (by rw [f10]; exact a6)
+    rowI clk (Nat.le_of_lt hltI) (by rw [f10]; exact (span_of_room a6))
     (by rw [f19]; exact a26.1) (by rw [f21]; exact hinv.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
@@ -201,7 +201,7 @@ theorem rowRecords_open_rto_backoff
   have hRec1 : RowRecovery row1 afterInc := by
     have heo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val) := by
       rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched hft issUna
-        (unaNext.trans nextMax) flightLe, ite_eq_left houtstanding]
+        (unaNext.trans nextMax) (span_of_room flightLe), ite_eq_left houtstanding]
     have hsent : row.send.iss.val < row.send.max.val := by omega
     have hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val :=
       (matched.snd_sync hft hsent).2.2.1
@@ -272,7 +272,7 @@ theorem rowRecords_open_rto_backoff
                     lt32_of_nat_diff (row.congestion.recover.val + 1) row.send.max.val
                       (Nat.lt_of_le_of_ne hr0_max heq)
                       (Nat.lt_of_le_of_lt (Nat.sub_le_sub_left (Nat.le_trans hr0_una (Nat.le_succ _)) row.send.max.val)
-                        (Nat.lt_of_le_of_lt flightLe (by decide)))
+                        (Nat.lt_of_le_of_lt (span_of_room flightLe) (by decide)))
                   exact absurd (hr0e ▸ hlt') hlt
           rw [hpt] at hrp
           obtain rfl := Option.some.inj hrp
@@ -379,7 +379,7 @@ theorem rowRecords_open_rto_backoff
       exact fastUnaLe_of_not_fast (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
     case cwnd_le_largest =>
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
-        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 congWf.1 flightLe
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 congWf.1 (span_of_room flightLe)
       -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)

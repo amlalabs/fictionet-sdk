@@ -335,7 +335,7 @@ theorem synRecv_go_ecn_native
     obtain ⟨echo, cut, quiet, holds, small, timer, -⟩ :=
       TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
         (fun hs => (hs state).elim) sendRing board issCycle maxLimit congestion
-        rttConfig rtt span recvLimit shift
+        rttConfig rtt (span_of_room span) recvLimit shift
         (by change c.incarnation.state ≠ .TimeWait; rw [state]; intro no; cases no) issUna hgo lifted advancing hin2
     -- Where a saturated held deadline of `c2` was allocated (`accept_ack` on `synAckedRow`).
     obtain ⟨w, mw, wl1, cm, -, -, -, -, mask, hacc⟩ := hadv0 hin1 hin2 advancing
@@ -345,7 +345,7 @@ theorem synRecv_go_ecn_native
     have openedState := TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_state c w mw wl1 ack0 cm
     have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
       change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
-      apply span.trans_lt
+      apply (span_of_room span).trans_lt
       simp only [UScalarTy.numBits]
       rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
     have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack0.val ∧
