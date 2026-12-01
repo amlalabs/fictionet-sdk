@@ -146,75 +146,16 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       TcpLayerTopCloseArriveClosingGoMatch.go_snd_sync_syn (bufLaw laws) (runsLaw laws)
         (l' := l') (nm' := nm') (x := x) (m := m) (es := es) env hmatch0 hft hui hiss_max hshift
         hseg hsyn hack hxa hxact hgo t_send hes (by rw [k_una]; exact hadv)
-  -- `alive_sync` of the processed row (`est_proc_alive_sync`'s argument with the ISS
-  -- `snd_sync` above: probes answered, idle timers re-armed on hearing the peer)
+  -- `alive_sync` of the processed row (`est_proc_alive_sync`, ISS-free)
   have haliveX : ∀ (x : Rx) (es : List (Entry Msg)) (l' : List (CallsEv Msg)),
       x.arrival = arv → x.d.action = .process → x.t = c.now.val →
       (∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e) →
       Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m :: es)) := by
     intro x es l' harr_x hact_x hxt hes
-    have hreads := hrec.2.1
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -,
-      -, o_lh, -, -, -, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-    have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
-    obtain ⟨-, -, -, -, -, -, -, -, -, a_iss, a_una, a_max, -, -, -, a_now, -, -, -, -, -, a_idle,
-      -, -, -, -, -, -, a_pu, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -⟩ := hi0 ⟨hlo, hhi⟩
-    obtain ⟨hans2, hzero2, -⟩ :=
-      TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
-        env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-        env.cong env.rtt_valid env.rtt_bounded hfl hgo
-    obtain ⟨t_st', t_idle, t_send', t_pa, t_off, t_on⟩ :=
-      est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-        hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun0 hk.takesText hk.kept
-        hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes
-    have hmove := TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
-      hk.takesText hgo
-    have k_idle : c'.idle = c.idle := t_idle.trans a_idle
-    have hprobes : c'.probes_unanswered = 0#u8 := by
-      cases hid : c.idle with
-      | On =>
-        exact (t_on (a_idle.trans hid)).1
-      | Off =>
-        have hfar_ka : c.keep_alive_ms = seq.FAR := (o_iff.mp hid).1
-        have h0 : c.probes_unanswered = 0#u8 := hreads.ka_off_probes hft hfar_ka
-        exact (t_off (a_idle.trans hid)).trans (a_pu.trans h0)
-    have hheard : c'.idle = .On → c'.last_heard = c.now ∧ c'.keep_alive_from = c.now := by
-      intro hon'
-      have hon2 : c2.idle = .On := t_idle.symm.trans hon'
-      obtain ⟨_, hlh, hkaf⟩ := t_on hon2
-      exact ⟨hlh.trans a_now, hkaf.trans a_now⟩
-    have hsnd1 := hsndX x [] l' (slotRecordId at_ c') harr_x hact_x (fun _ h0 => nomatch h0)
-    have hiu' : c'.send.iss.val < c'.send.una.val := by
-      rw [k_iss, k_una]; omega
-    have hum' : c'.send.una.val ≤ c'.send.max.val := by rw [k_una, k_max]; exact hhi
-    have hwnd : adoptedZero inc.agreed (inc.proto ++ [.received x]) = true ↔
-        c'.send.window = 0#u64 :=
-      adoptedZero_of_snd_sync hsnd1 hft' (by
-          rcases ht' with e | e | e <;> rw [e] <;> intro h <;> cases h)
-        hiu' hum'
-    have hans' : c'.probe_answered = c.probe_answered ∨
-        (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true) := by
-      rw [t_pa]; exact hans2
-    have hzero' : c'.send.window = 0#u64 → c.retrans.probe_seen = true →
-        c'.probe_answered = .Yes := by
-      intro hw0 hps0
-      rw [t_pa]
-      exact hzero2 rfl (by rw [← t_send']; exact hiu') (by rw [← t_send']; exact hw0) hps0
-    have hzwp := TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft
-      hans' hzero' hwnd
-    have hack_x : x.seg.header.flags.ack = true := by
-      show x.arrival.segment.header.flags.ack = true
-      rw [harr_x]; exact hack
-    exact TcpLayerTopDataGeneralGoProcAlive.alive_sync_proc
-      (l := l) (l' := l') (nm := slotRecordId at_ c) (nm' := slotRecordId at_ c')
-      hmatch0.alive_sync hft
-      (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes) hact_x hack_x hxt o_lh o_kaf k_idle
-      hprobes hheard hzwp
+    exact est_proc_alive_sync (l' := l') (x := x) (m := m) (es := es)
+      hR hRows hslot hcs_nm hmatch0 hrec.2.1 env hseg hrst hsyn hack hgo hrun0 hk.takesText
+      hk.kept hrfin geom hfin hverd hbytes harr_x hact_x hxt hes
   -- SND.UNA after the receive, and the log it establishes
   have hafter : ∀ q,
       (sndState inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process

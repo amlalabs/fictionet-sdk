@@ -205,7 +205,10 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
           (keptPeerFin c').toList) samp)
     (hinc' : inc' = procInc inc [Entry.received x m])
     (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m])
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
+    -- our SYN is acknowledged outside ESTABLISHED, or SND.UNA = ISS (the FIN-WAIT-1 row a CLOSE in
+    -- SYN-RECEIVED left) with the processed row's probe unanswered (`syn_probe_unanswered`)
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c ∨ (c.send.una = c.send.iss ∧
+      c.send.iss.val < c.send.max.val ∧ (HasFourTuple c'.state → c'.send.una = c'.send.iss → c'.probe_answered = conn.Answered.No))) :
     ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
@@ -220,7 +223,6 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hnoadv
     hce_back hbytes hdata samp hsamp
-  have t_est := t_est' hkiss
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
   have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] := by
@@ -259,35 +261,50 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
       · exact hmatch0.no_owed_rst o ho
       · simp at ho
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
-  have hsyn_acked : c'.send.una ≠ c'.send.iss := by
-    intro he
-    rw [t_una, t_iss] at he
-    by_cases hE : c.state = .Established
-    · rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 he with hs | hs | hs | hs <;>
-        rw [hE] at hs <;> cases hs
-    · have hlt := hkiss hE
-      rw [he] at hlt
-      exact Nat.lt_irrefl _ hlt
-  have hmax_ne_iss : c'.send.max.val ≠ c'.send.iss.val := by
-    have hle : c'.send.iss.val ≤ c'.send.una.val := by rw [t_iss, t_una]; exact env.iss_le_una
-    intro h
-    exact hsyn_acked (UScalar.eq_of_val_eq (by omega))
-  have hest_old : established inc.agreed inc.proto = true := by
-    have hne : c.send.iss.val ≠ c.send.una.val := by
-      intro h
-      apply hsyn_acked
-      rw [t_una, t_iss]
-      exact UScalar.eq_of_val_eq h.symm
-    have hlt := Nat.lt_of_le_of_ne env.iss_le_una hne
-    have hs := (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hlt env.una_le_max)).2.2.2.1
-    unfold established
-    rw [env.peer_syn, hs, decide_eq_true hlt]
-    rfl
-  have hphase_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
-    rw [hx]
-    unfold phase tcpOcts
-    rw [t_est]
-    rfl
+  have hnoadvP : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false := by
+    rw [hx, env.snd_una]; exact hnoadv
+  -- Our SYN acknowledged (both logs established), or SND.UNA = ISS (neither is).
+  have hiss_or : (c'.send.una ≠ c'.send.iss ∧ c'.send.max.val ≠ c'.send.iss.val ∧
+        established inc.agreed inc.proto = true ∧
+        established inc.agreed (inc.proto ++ [.received x]) = true) ∨
+      (c'.send.una = c'.send.iss ∧
+        (HasFourTuple c'.state → c'.send.una = c'.send.iss → c'.probe_answered = conn.Answered.No) ∧
+        established inc.agreed inc.proto = false ∧
+        established inc.agreed (inc.proto ++ [.received x]) = false) := by
+    rcases hkiss with k | ⟨hui, -, hpa⟩
+    · refine Or.inl ?_
+      have hsyn_acked : c'.send.una ≠ c'.send.iss := by
+        intro he
+        rw [t_una, t_iss] at he
+        by_cases hE : c.state = .Established
+        · rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 he with hs | hs | hs | hs <;>
+            rw [hE] at hs <;> cases hs
+        · have hlt := k hE
+          rw [he] at hlt
+          exact Nat.lt_irrefl _ hlt
+      have hmax_ne_iss : c'.send.max.val ≠ c'.send.iss.val := by
+        have hle : c'.send.iss.val ≤ c'.send.una.val := by rw [t_iss, t_una]; exact env.iss_le_una
+        intro h
+        exact hsyn_acked (UScalar.eq_of_val_eq (by omega))
+      have hest_old : established inc.agreed inc.proto = true := by
+        have hne : c.send.iss.val ≠ c.send.una.val := by
+          intro h
+          apply hsyn_acked
+          rw [t_una, t_iss]
+          exact UScalar.eq_of_val_eq h.symm
+        have hlt := Nat.lt_of_le_of_ne env.iss_le_una hne
+        have hs := (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hlt env.una_le_max)).2.2.2.1
+        unfold established
+        rw [env.peer_syn, hs, decide_eq_true hlt]
+        rfl
+      exact ⟨hsyn_acked, hmax_ne_iss, hest_old, by rw [hx]; exact t_est' k⟩
+    · have hold : established inc.agreed inc.proto = false := una_iss_not_established hmatch0 env hft hui
+      refine Or.inr ⟨by rw [t_una, t_iss]; exact hui, hpa, hold, ?_⟩
+      rw [TcpLayerTopDataProcRetransObs.established_snoc_rx_noadv inc.agreed inc.proto x hno_syn
+        hnoadvP]
+      exact hold
+  have hphase_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized :=
+    TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn x
   have hnss : c.state ≠ .SynSent := by rcases hest with e | e | e <;> rw [e] <;> intro impossible <;> cases impossible
   -- the receive run (`goStep_slice_recv_tail`): its text stage, the urgent part and the frame
   obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
@@ -346,7 +363,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     (x := x) (m := m) hmatch0 hft (by rw [hx, env.snd_una]; exact hnoadv)
     t_iss t_una t_max t_send_buf t_fin_eq
   have hagreed_rto := same_ack_agreed_rto_fields (l' := l') (nm' := slotRecordId at_ c')
-    (m := m) hmatch0 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h) hest_old hno_syn t_agr t_ends t_rtt
+    (m := m) hmatch0 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+    (hiss_or.imp (fun h => h.2.2.1) (fun h => h.2.2.2)) hno_syn t_agr t_ends t_rtt
   intro f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f hretrans_f hkarn_f hrtimer_f hcubic
   -- the frame (`rowMatchesInc_frame`'s per-field step): a field that reads only the parts the
   -- run keeps and the record names or bytes sent is carried from the old match
@@ -570,16 +588,25 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rcases hest with e | e | e <;> rw [e] at state <;> cases state
   by_cases hsyn_text : f = .syn_unacked_no_text
   · subst f
-    intro _ h _
-    exact (hsyn_acked h).elim
+    intro _ h hfw
+    rcases hiss_or with ⟨hsa, -⟩ | ⟨hui', -⟩
+    · exact (hsa h).elim
+    · rw [t_send_buf]
+      exact hmatch0.syn_unacked_no_text hft (by rw [← t_una, ← t_iss]; exact hui')
+        (by rw [← t_st]; exact hfw)
   by_cases hsyn_fin : f = .syn_unacked_fin_sent
   · subst f
-    intro _ h _
-    exact (hsyn_acked h).elim
+    intro _ h hfw
+    rcases hiss_or with ⟨hsa, -⟩ | ⟨hui', -⟩
+    · exact (hsa h).elim
+    · rw [t_fin_eq]
+      exact hmatch0.syn_unacked_fin_sent hft (by rw [← t_una, ← t_iss]; exact hui')
+        (by rw [← t_st]; exact hfw)
   by_cases hsyn_peer : f = .syn_ack_peer_sync
   · subst f
-    intro _ _ h
-    exact (hsyn_acked h).elim
+    intro _ hsr _
+    rw [t_st] at hsr
+    rcases hest with e | e | e <;> rw [e] at hsr <;> cases hsr
   by_cases htw : f = .tw_una_max
   · subst f
     intro state
@@ -587,13 +614,34 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rcases hest with e | e | e <;> rw [e] at state <;> cases state
   by_cases hno_syns : f = .unsent_syn_no_syns
   · subst f
-    exact fun _ h => (hmax_ne_iss h).elim
+    intro _ h
+    rcases hkiss with k | ⟨-, hmax, -⟩
+    · rcases hiss_or with ⟨-, hmx, -⟩ | ⟨hui', -⟩
+      · exact (hmx h).elim
+      · exfalso
+        rw [t_una, t_iss] at hui'
+        have := (TcpLayerTopDataGeneralGoTakesText.TextIss.not_una_iss k (fun hE => by
+          rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 hui' with hs | hs | hs | hs <;>
+            rw [hE] at hs <;> cases hs) hui')
+        exact this
+    · -- SND.UNA = ISS on a row that takes text: our SYN was sent (SND.MAX past ISS).
+      exfalso
+      rw [t_max, t_iss] at h
+      omega
   by_cases hecn_syn : f = .ecn_setup_syn_ack
   · subst f
-    exact fun _ _ h => (hsyn_acked h).elim
+    intro _ hecn h
+    rcases hiss_or with ⟨hsa, -⟩ | -
+    · exact (hsa h).elim
+    · rw [hproto, hpeer_syns]
+      exact hmatch0.ecn_setup_syn_ack hft (by rw [← t_agr]; exact hecn)
+        (by rw [← t_una, ← t_iss]; exact h)
   by_cases hsyn_probe : f = .syn_probe_unanswered
   · subst f
-    exact fun _ h => (hsyn_acked h).elim
+    intro hft' h
+    rcases hiss_or with ⟨hsa, -⟩ | ⟨-, hpa, -⟩
+    · exact (hsa h).elim
+    · exact hpa hft' h
   by_cases hroom : f = .path_room
   · subst f
     dsimp only [Fld.holds]
@@ -639,8 +687,8 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     exact hmatch0.urgent_sync hft
   by_cases hlast_rto : f = .last_send_rto
   · subst f
-    exact same_ack_last_send_rto_slice hRows hslot hest hkiss hmatch0 env hentries hagreed hproto
-      (by rw [hx]; exact hnoadv)
+    exact same_ack_last_send_rto_slice hest hmatch0 env hentries hagreed hproto
+      (by rw [hx]; exact hnoadv) hno_syn
   by_cases hkept : f = .kept_fin_backed
   · subst f
     intro _ present
@@ -663,10 +711,27 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   by_cases hcross : f = .crossing_offers
   · subst f
     intro _ e
-    rw [hagreed, hproto, hx] at e
-    try unfold tcpOcts at e
-    rw [t_est] at e
-    cases e
+    rcases hiss_or with ⟨-, -, -, hnew⟩ | ⟨-, -, hold, -⟩
+    · rw [hagreed, hproto] at e
+      rw [hnew] at e
+      cases e
+    · intro hcr hset
+      rw [hproto] at hcr hset
+      rw [hproto, hours, hpeer_syns, t_agr]
+      rw [hcrossing] at hcr
+      have hset0 : crossingOptionsSettled inc.proto = false := by
+        cases h0 : crossingOptionsSettled inc.proto
+        · rfl
+        · exfalso
+          unfold crossingOptionsSettled at h0 hset
+          rw [hours, hpeer_syns] at hset
+          simp only [Bool.or_eq_true] at h0
+          rcases h0 with h1 | h1
+          · rw [TcpProtoSpec.Progress.crossingAckSeen_mono_snoc _ _ h1] at hset
+            simp at hset
+          · rw [h1, Bool.or_true] at hset
+            cases hset
+      exact hmatch0.crossing_offers hft hold hcr hset0
   by_cases hsrco : f = .syn_recv_crossing_offer
   · subst f
     intro state

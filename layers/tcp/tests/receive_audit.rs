@@ -794,6 +794,49 @@ fn text_off_rcv_nxt_keeps_a_kept_fin() {
     assert_eq!(b.rows[0].incarnation.state, State::Established);
 }
 
+/// RFC 9293 sections 3.10.7.4 and 3.8.6.3: text that reaches a kept FIN on
+/// FIN-WAIT-2, or on FIN-WAIT-1 with an ACK that covers our FIN, takes the
+/// FIN and enters TIME-WAIT; with an ACK delay the text taken then arms the
+/// delayed-ACK timer in TIME-WAIT, and the unacknowledged count is above 0.
+#[test]
+fn text_joining_a_kept_fin_in_fin_wait_arms_the_ack_timer_in_time_wait() {
+    for acked_first in [true, false] {
+        let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+        let segs = small_segments(&mut a, &mut b, 2);
+        let mut out = vec![0u8; 1600];
+        let first = word(&segs[0], 4);
+        a.rows[0].close().unwrap();
+        let (n, _) = a.pull(&mut out, 2).unwrap();
+        let a_fin = out[..n].to_vec();
+        b.rows[0].close().unwrap();
+        let (n, _) = b.pull(&mut out, 2).unwrap();
+        let b_fin = out[..n].to_vec();
+        let _ = a.take(&down(), &b_fin, Syns::Taken, 2);
+        let (n, _) = a.pull(&mut out, 2).unwrap();
+        let a_ack = out[..n].to_vec();
+        if acked_first {
+            let _ = b.take(&up(), &a_ack, Syns::Taken, 3);
+            assert_eq!(b.rows[0].incarnation.state, State::FinWait2);
+        }
+        let _ = b.take(&up(), &segs[1], Syns::Taken, 3);
+        let _ = b.take(&up(), &a_fin, Syns::Taken, 3);
+        let next = b.rows[0].incarnation.recv.next;
+        assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, next + 40, "the FIN at 40 is kept");
+        while b.pull(&mut out, 3).is_some() {}
+        if !acked_first {
+            assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+        }
+        assert_eq!(b.rows[0].incarnation.timers.ack, fictionet_layer_tcp::FAR);
+        b.rows[0].settings.ack_delay_ms = 40;
+        // [0, 20) joins the held [20, 40) and the FIN; on FIN-WAIT-1 its ACK covers our FIN.
+        let _ = b.take(&up(), &text_at(&a_ack, first, 20), Syns::Taken, 4);
+        assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+        assert_eq!(b.rows[0].incarnation.recv.next, next + 41);
+        assert_ne!(b.rows[0].incarnation.timers.ack, fictionet_layer_tcp::FAR);
+        assert!(b.rows[0].incarnation.recv.unacknowledged > 0);
+    }
+}
+
 /// RFC 9293 section 3.10.7.4: a FIN exactly at the right window edge is
 /// outside the window, so it is not acceptable and not kept with the held
 /// text that ends there; once the window opens, text past that point is
