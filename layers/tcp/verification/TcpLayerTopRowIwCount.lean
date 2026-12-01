@@ -152,14 +152,15 @@ theorem LtCredit.of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send_cold.limited_credit = 0#u8) : LtCredit row inc :=
   fun _ _ c => absurd h c
 
-/-- The log side of the frame: the verdict kept while established. -/
+/-- The log side of the frame: a Limited Transmit send the old log allowed is still allowed,
+while established. -/
 def LtLogKept (inc inc' : Inc Msg) : Prop :=
   established inc'.agreed inc'.proto = true →
     established inc.agreed inc.proto = true ∧
-    limitedTransmitAllowed inc'.agreed (entries inc'.log) =
-      limitedTransmitAllowed inc.agreed (entries inc.log)
+    (limitedTransmitAllowed inc.agreed (entries inc.log) = true →
+      limitedTransmitAllowed inc'.agreed (entries inc'.log) = true)
 
-theorem LtLogKept.rfl (inc : Inc Msg) : LtLogKept inc inc := fun e => ⟨e, Eq.refl _⟩
+theorem LtLogKept.rfl (inc : Inc Msg) : LtLogKept inc inc := fun e => ⟨e, id⟩
 
 /-- The frame: the credit kept, the log's verdict kept. -/
 theorem LtCredit.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -170,7 +171,7 @@ theorem LtCredit.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     LtCredit row' inc' := by
   intro f e c
   obtain ⟨e0, l0⟩ := log e
-  rw [l0]; exact h (four f) e0 (by rw [← credit]; exact c)
+  exact l0 (h (four f) e0 (by rw [← credit]; exact c))
 
 theorem LtCredit.of_log {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : LtCredit row inc) (log : LtLogKept inc inc') : LtCredit row inc' :=

@@ -400,9 +400,23 @@ theorem rowRecovery_frame {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       decide_eq_false_iff_not, Decidable.not_not] at ht
     exact f.row_frame (fun p hp => hrow p (ht.1 p hp)) (hlog f ht.2 row (RFld.of_rec h f))
 
+/-- **The frame theorem for a step that keeps the log.** -/
+theorem rowRecovery_frame_row {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowRecovery row inc)
+    (changed : List RPart) (hrow : ∀ p, p ∉ changed → p.Same row row')
+    (hrest : ∀ f : RFld, f.reads.any (fun p => decide (p ∈ changed)) = true → f.holds row' inc) :
+    RowRecovery row' inc := by
+  refine RowRecovery.ofFields fun f => ?_
+  cases ht : f.reads.any (fun p => decide (p ∈ changed)) with
+  | true => exact hrest f ht
+  | false =>
+    simp only [List.any_eq_false, decide_eq_true_eq] at ht
+    exact f.row_frame (fun p hp => hrow p (ht p hp)) (RFld.of_rec h f)
+
 end
 
 #print axioms RFld.row_frame
+#print axioms rowRecovery_frame_row
 #print axioms rowRecovery_frame
 
 end TcpLayerTopRowRecovery

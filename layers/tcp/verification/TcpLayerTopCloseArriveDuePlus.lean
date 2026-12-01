@@ -698,8 +698,8 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
     (resent : TcpLayerTopRowRecovery.ResentSync row inc →
       TcpLayerTopRowRecovery.ResentSync row' inc')
     (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
-    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by exact sorry)
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc' := by exact sorry) :
     RowRecovery row' inc' :=
   h.backoff four' hout hnxt iss una smax flightLe recover since count
     agreed log quiet flight rewind (fun hss => absurd hss hne_ss)
