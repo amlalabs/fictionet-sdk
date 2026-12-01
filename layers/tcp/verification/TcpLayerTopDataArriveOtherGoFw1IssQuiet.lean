@@ -48,8 +48,9 @@ theorem otherGoFw1IssQuietStep_holds : OtherGoFw1IssQuietStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
-    hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
+    hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+  have hfin : arv.segment.header.flags.fin = false := hfinOk.false_of_iss hcase.1 hcase.2.1
   obtain ⟨hfw1, hui, hna, hverdCase⟩ := hcase
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
   have ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state := Or.inr (Or.inl hfw1)
@@ -98,8 +99,7 @@ theorem otherGoFw1IssQuietStep_holds : OtherGoFw1IssQuietStep := by
   subst hbts
   obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-    hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack
-    (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
     ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0
     (fun _ past => absurd past (by omega)) hrecKept hsent hncut hs_le hc_le
     (fun u _ =>

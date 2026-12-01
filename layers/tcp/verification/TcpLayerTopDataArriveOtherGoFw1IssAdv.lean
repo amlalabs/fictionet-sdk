@@ -49,8 +49,9 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
-    hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
+    hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+  have hfin : arv.segment.header.flags.fin = false := hfinOk.false_of_iss hcase.1 hcase.2.1
   obtain ⟨hfw1, hui, hadv, hverdCase⟩ := hcase
   have ht : TakesText c.state := Or.inr (Or.inl hfw1)
   have hrfin : c.recv.fin = false :=
@@ -123,9 +124,9 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
     t_view, t_karn, -, -, -, -, t_has, t_last⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun0 hk.takesText hk.kept
-      hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes
+      hrfin geom ((TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)) hverd hbytes
   obtain ⟨tailCong, -, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
-    hseg hrst hsyn hack hgo hrun0 hk hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes
+    hseg hrst hsyn hack hgo hrun0 hk hrfin geom ((TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)) hverd hbytes
   have k_una : c'.send.una = ack := by rw [t_send]; exact una2
   have k_iss : c'.send.iss = c.send.iss := by rw [t_send]; exact iss2
   have k_max : c'.send.max = c.send.max := by rw [t_send]; exact max2
@@ -338,7 +339,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       (fun r hr => hrtt bts (ce0 && ecnOn c) q r hr) honce
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_gen (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts hrep hdisc
-    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hk hrfin
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack ((TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)) hk hrfin
     geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun0 hlift hadv htv hs_le hc_le
     (some cv) false [] hreact (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
     (fun _ _ => TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net
@@ -374,7 +375,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       · -- `ecn_sync` (`peerFin_adv_ecn_sync`): the old log holds no congestion record
         obtain ⟨-, tecn, -, -, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail
           (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
-          hseg hrst hsyn hack hgo hrun0 hk.takesText hk.kept hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes
+          hseg hrst hsyn hack hgo hrun0 hk.takesText hk.kept hrfin geom ((TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)) hverd hbytes
         have hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val :=
           fun at' hs => by have := (hfin_flight at' hs).2; omega
         have hrto1 := hrto
