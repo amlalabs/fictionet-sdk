@@ -127,7 +127,8 @@ theorem rowRecovery_synRecv_nonProc
     (old : RowRecovery row inc)
     (hne : x.d.action ≠ .process)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
     RowRecovery (owing { row with now := eff } ak ow ch ece cm) inc' := by
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
@@ -249,7 +250,15 @@ theorem rowRecovery_synRecv_nonProc
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
-      fast_gate := sorry
+      fast_gate := old.fast_gate.snoc_fst id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hag
+        hlog (TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack)
+        (fun _ _ h => by cases h) (fun he => by
+          change established inc'.agreed (proj (entries inc'.log)) = true at he
+          rw [hag, hlog, TcpLayerTopRowRecovery.proj_snoc_received,
+            TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne] at he
+          exact he) (fun hb => by
+          change (cm.val &&& conn.COLD_LIMITED.val) ≠ 0
+          rw [hlim]; exact hb)
       dup_idle := fun hf hu => by
         rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
         simp only [Bool.false_eq_true, ↓reduceIte]
@@ -377,9 +386,10 @@ theorem rowRecords_synRecv_nonProc
       (ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), ch.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
-            (entries inc.log ++ [.received x m]) ch.window_ms.val)) :
+            (entries inc.log ++ [.received x m]) ch.window_ms.val))
+    (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
     RowRecords (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm) inc' :=
-  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm old.1 hne hag hlog,
+  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm old.1 hne hag hlog hlim,
    rowReads_synRecv_nonProc eff ak ow ch ece cm old.2.1 hsr hle hne hnc hag hlog hece hpeer hak_mono hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
@@ -465,7 +475,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         owing { row with now := eff } row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask := rfl
     rw [heq_row]
     exact rowRecords_synRecv_nonProc eff row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
-      old hsr hle hne hnc rfl hent1 rfl hpeer id (Or.inl rfl)
+      old hsr hle hne hnc rfl hent1 rfl hpeer id (Or.inl rfl) rfl
   let inc2 := rstInc inc x m tx more
   have htx_eq : tx = rstTx netR x.seg t stamp hold (tsval := tsval) :=
     (TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack netR x.seg t stamp hold hack tsval).symm
@@ -581,7 +591,8 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       una_since_far := hrec1.1.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec1.1.flight_cover id rfl rfl
         hag2 ⟨_, hent2⟩
-      fast_gate := sorry
+      fast_gate := hrec1.1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        (fun _ _ he => by rw [hest2] at he; cases he)
       dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same hrec1.1.dup_idle id rfl rfl (Or.inl (by
         rw [hag2, hent2, TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
           (fun _ h => by cases h)]))
@@ -1743,7 +1754,8 @@ theorem synRecv_nonProcess_step_plus
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ ece = true)
     (hextra : NonProcExtra { row with now := eff }
-      (owing { row with now := eff } ak ow ch ece cm) inc.agreed (entries inc.log) x m) :
+      (owing { row with now := eff } ak ow ch ece cm) inc.agreed (entries inc.log) x m)
+    (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -2046,7 +2058,7 @@ theorem synRecv_nonProcess_step_plus
         rw [hcs_nm] at old
         exact old.of_snoc (ReopenKept.of_same rfl rfl hle) (fun hold =>
           rowRecords_synRecv_nonProc eff ak ow ch ece cm hold hsr hle hne hnc
-            rfl hent_inc' hextra.1 hpeer hack_mono hextra.2))
+            rfl hent_inc' hextra.1 hpeer hack_mono hextra.2 hlim'))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
     ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.open_first⟩, hAt, hOT⟩
 
