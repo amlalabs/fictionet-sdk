@@ -156,8 +156,8 @@ theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} 
     · unfold arrive.Conn.sample_karn at h
       split at h
       · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+        exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   · simp only [↓reduceIte] at h
     cases hs : stamps with
@@ -170,8 +170,8 @@ theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} 
       simp only [lift, bind_ok] at h
       split at h
       · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+        exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 theorem congestion_eta_recovery (c : congestion.Congestion) :
     ({ c with recovery := c.recovery } : congestion.Congestion) = c := rfl
@@ -442,8 +442,8 @@ theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32
     · unfold arrive.Conn.sample_karn at h
       split at h
       · rw [← ok_inj h]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]
+      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+        rfl
     · rw [← ok_inj h]
   · simp only [↓reduceIte] at h
     cases hs : stamps with
@@ -456,8 +456,8 @@ theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32
       simp only [lift, bind_ok] at h
       split at h
       · rw [← ok_inj h]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]
+      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+        rfl
 
 theorem update_window_scaled_cubic {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : d.cc = x.cc := by
