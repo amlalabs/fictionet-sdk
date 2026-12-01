@@ -545,7 +545,7 @@ theorem fw1_iss_kept_quiet_procRowOk
       cases u with
       | none => simp [TcpLayerTopDataProcBurst.optEntry] at h0
       | some n => cases i <;> simp [TcpLayerTopDataProcBurst.optEntry] at h0
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (r := r_evs) hrel hR hRows hslot hopen hcs_nm
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm
     hmatch0 env hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hact hgo
     htk ce hce (fun h _ hon => hce_back h hon) none (fun _ h => by cases h)
     hrq (TcpLayerTopCloseArrivePeerFinInputs.peerFin_crossingAckCompatible (mem := mem) (laws := laws) hRows hslot hopen hmatch0 env
