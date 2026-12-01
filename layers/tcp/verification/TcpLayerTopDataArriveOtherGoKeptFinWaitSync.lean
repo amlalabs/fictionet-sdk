@@ -45,9 +45,9 @@ namespace TcpLayerTopDataArriveOtherGoKeptFinWaitSync
 section receive
 
 /-- `TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row` for any row with a 4-tuple out of
-SYN-SENT (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2): the proof reads the row's state only through these
-two facts. -/
-theorem retained_fin_receive_of_open_row {B E : Type}
+SYN-SENT (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2) whose log is synchronized: established, or the peer's
+SYN taken and our FIN sent (FIN-WAIT-1 at SND.UNA = ISS, RFC 9293 section 3.10.4). -/
+theorem retained_fin_receive_of_open_row_sync {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -58,7 +58,8 @@ theorem retained_fin_receive_of_open_row {B E : Type}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc lwB lwE l nm c inc)
     (connected : HasFourTuple c.state) (notSynSent : c.state ≠ .SynSent)
-    (establishedHistory : established inc.agreed inc.proto = true)
+    (synced : (established inc.agreed inc.proto ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
@@ -97,13 +98,6 @@ theorem retained_fin_receive_of_open_row {B E : Type}
       inc.proto rs env.rcv pending queued early y
     rw [h, marker, Option.some.injEq]
     exact or_congr Iff.rfl eq_comm
-  have establishedAfter : established inc.agreed (inc.proto ++ [.received x]) = true := by
-    have acked := ((Bool.and_eq_true _ _).mp establishedHistory).2
-    obtain ⟨peer, peerSynBefore⟩ := Option.isSome_iff_exists.mp env.peer_syn
-    unfold established
-    rw [TcpProtoSpec.Handshake.peerSyn_append peerSynBefore,
-      TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ acked]
-    rfl
   have outputQueue : x.d.queued =
       TcpLayerTopDataRunsMem.boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) := by
     have zero : final.early.len.val = 0 := by rw [empty]; rfl
@@ -111,9 +105,49 @@ theorem retained_fin_receive_of_open_row {B E : Type}
       zero]
   exact TcpLayerTopDataGeneralGoTextOpen.receive_from_completed_retained_fin lwB lwE (x := x)
     segment data noSyn noFin verdict rfl
-    rfl rfl env.peer_syn (Bool.or_eq_true_iff.mpr (Or.inl establishedAfter)) env.rcv oldNext pending marker fresh kept env.next_lo
+    rfl rfl env.peer_syn (TcpLayerTopDataGeneralGoTextOpen.synchronized_after inc.agreed inc.proto x env.peer_syn synced) env.rcv oldNext pending marker fresh kept env.next_lo
     env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_bytes connected notSynSent)
     early runs outputQueue consumed next received ring empty edge irs
+
+
+/-- `retained_fin_receive_of_open_row_sync` on an established log. -/
+theorem retained_fin_receive_of_open_row {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {nm : Nat}
+    {inc : TcpProtoSpec.HostForm.Inc Msg}
+    {c final beforeFin : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {textPosition : U64}
+    {rs : ReceiveState} {bts : Bytes} {arv : Arrival}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (rowMatch : RowMatchesInc lwB lwE l nm c inc)
+    (connected : HasFourTuple c.state) (notSynSent : c.state ≠ .SynSent)
+    (establishedHistory : established inc.agreed inc.proto = true)
+    (segment : SegRel sg arv.segment)
+    (data : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
+    (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
+    (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
+    (position : textPosition.val = lifted c.recv.next.val sg.seq.val)
+    (runs : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (consumed : final.recv.fin = true) (next : final.recv.next.val = c.recv_cold.early_fin.val + 1)
+    (received : TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition)
+    (ring : final.recv_buffer = beforeFin.recv_buffer) (empty : final.early.len = 0#usize)
+    (edge : final.recv.edge = c.recv.edge) (irs : final.recv.irs = c.recv.irs)
+    (ceHonored : Bool) (sample : Option UInt32) :
+    let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHonored [] sample
+    ReceiveQueueOk inc.agreed inc.proto x ∧
+    TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
+    TcpLayerTopDataGeneralGoTextSpec.RecvBufAt lwB final inc.agreed (inc.proto ++ [.received x])
+      (receivedStream (entries inc.log)).length ∧
+    TcpLayerTopDataGeneralGoTextSpec.RecvEarlyAt lwB lwE final inc.agreed
+      (inc.proto ++ [.received x]) :=
+  retained_fin_receive_of_open_row_sync lwB lwE env rowMatch connected notSynSent
+    (Bool.or_eq_true_iff.mpr (Or.inl establishedHistory)) segment data noSyn noFin verdict fresh
+    kept position runs consumed next received ring empty edge irs ceHonored sample
 
 end receive
 
@@ -162,10 +196,10 @@ theorem ack_go_fin_una
   exact ⟨fin, una, st⟩
 
 /-- **The receive fields of the CLOSING or TIME-WAIT row** a FIN-WAIT-1 / FIN-WAIT-2 receive leaves
-when its in-order text reaches a retained FIN (`KeptJoinTextFw`): the processed decision's queue
+when its in-order text reaches a retained FIN (`KeptJoinTextFw`), on an established log or at SND.UNA = ISS (`sync_of_takesText`): the processed decision's queue
 (none left), `rcv_sync`, the ring and early-run bytes, `early_above_next` and `kept_fin_backed` (no
 early runs, the FIN taken). -/
-theorem kept_join_recv_fw
+theorem kept_join_recv_fw_open
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState}
@@ -181,7 +215,7 @@ theorem kept_join_recv_fw
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -189,7 +223,7 @@ theorem kept_join_recv_fw
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hkf1 : TextAckKept c sg) (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c)
+    (hkf1 : TextAckKept c sg)
     (hrfin : c.recv.fin = false)
     (ceHonored : Bool) (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
     (hes : ∀ e ∈ es, ReactEntry e)
@@ -213,9 +247,11 @@ theorem kept_join_recv_fw
   obtain ⟨-, -, -, hrfin', hnext', hearly0, hedge', hirs', -, -, -, -, position, textPosition,
     beforeFin, lifted, textLifted, hb, hring, -⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin hslice
-  have hiu : c.send.iss.val < c.send.una.val := hkiss hne
-  have hestL : established inc.agreed inc.proto = true :=
-    TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked env hmatch0 hft hiu
+  have htt : TakesText c.state := by
+    rcases hfw with h | h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
+  have hsync := TcpLayerTopDataGeneralGoTextOpen.sync_of_takesText hmatch0 htt
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
@@ -242,8 +278,8 @@ theorem kept_join_recv_fw
     rw [value, zero, Nat.add_zero]
     exact value0
   have hruns := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.1
-  obtain ⟨hq, h1, h2, h3⟩ := retained_fin_receive_of_open_row
-    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss hestL hseg hdata hsyn (hfin.false_of_kept hslice.2.1) hverd
+  obtain ⟨hq, h1, h2, h3⟩ := retained_fin_receive_of_open_row_sync
+    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss hsync hseg hdata hsyn hfin hverd
     hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' ceHonored samp
   have hnr : ∀ e ∈ es, ∀ y m', e ≠ .received y m' := by
     intro e he y m' heq
@@ -258,13 +294,55 @@ theorem kept_join_recv_fw
   · intro _ h
     unfold keptPeerFin at h; rw [hrfin'] at h; simp at h
 
+/-- `kept_join_recv_fw_open` (which does not read `TextIss`). -/
+theorem kept_join_recv_fw
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs0 : ReceiveState}
+    {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
+    {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce : Bool}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hseg : SegRel sg arv.segment)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hkf1 : TextAckKept c sg) (_hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c)
+    (hrfin : c.recv.fin = false)
+    (ceHonored : Bool) (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hslice : KeptJoinTextFw laws c arv sg) :
+    let x := openRx c c.now.val bts arv .process ceHonored [] samp
+    let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+    let inc' := procInc inc (Entry.received x m :: es)
+    ReceiveQueueOk inc.agreed inc.proto x ∧
+    Fld.rcv_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+    Fld.recv_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+    Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+    Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+    Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' :=
+  kept_join_recv_fw_open hRows hslot hmatch0 env hseg hbytes hdata hrst hsyn hack hfin hgo hrun hkf1
+    hrfin ceHonored samp es rest hes hslice
+
 /-- **The state flags of the moved row** (RFC 9293 section 3.10.7.4, eighth check): after the
 receive of a FIN-WAIT-1 / FIN-WAIT-2 segment whose in-order text reaches a retained FIN
 (`KeptJoinTextFw`), the log is CLOSING when the row is (FIN-WAIT-1, our FIN not acknowledged after
 the ACK check) and TIME-WAIT with our FIN acknowledged when the row is; never LAST-ACK
 (`StateSyncAt`). Our FIN is still queued or sent on the moved row (`fin_in_closing`). The peer's FIN
 in the log after the receive (`hpeer`) is `kept_join_recv_fw`'s `rcv_sync`. -/
-theorem kept_join_state_sync_fw
+theorem kept_join_state_sync_fw_open
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -280,7 +358,7 @@ theorem kept_join_state_sync_fw
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -289,7 +367,7 @@ theorem kept_join_state_sync_fw
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hkf1 : TextAckKept c sg) (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c)
+    (hkf1 : TextAckKept c sg)
     (hrfin : c.recv.fin = false)
     (hslice : KeptJoinTextFw laws c arv sg)
     (ceHonored : Bool) (samp : Option UInt32)
@@ -313,7 +391,6 @@ theorem kept_join_state_sync_fw
   obtain ⟨keep, move, -⟩ :=
     kept_join_step_fw hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hkf1 hrfin hslice
   obtain ⟨fin2, una2, st2⟩ := ack_go_fin_una (laws := laws) env htt hgo hlift
-  have hiu := hkiss hne
   have hkfa := hkf1 hne
   have hkfa' := hkfa ack hlift
   -- our FIN as `close` left it: queued or sent (`fin_in_closing`)
@@ -346,7 +423,9 @@ theorem kept_join_state_sync_fw
   have hac' : activeClose inc.agreed (inc.proto ++ [.received x]) = true := by
     rw [TcpLayerTopCloseArriveRfc.activeClose_snoc_received]; exact hac
   -- SND.UNA of the log after the receive is the ACK check's
-  have hiss_max : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hiu env.una_le_max
+  have hiss_max : c.send.iss.val < c.send.max.val :=
+    TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
+      (by rcases hfw with h | h <;> simp [h]) (by rw [hcs_nm]; simp) hmatch0
   have hss0 := hmatch0.snd_sync hft hiss_max
   have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl
   have huna_rx : (sndState inc.agreed (inc.proto ++ [.received x])).una =
@@ -488,5 +567,45 @@ theorem kept_join_state_sync_fw
     rcases move with ⟨e, -⟩ | ⟨-, e, -⟩
     · rw [s2] at e; cases e
     · exact e
+
+/-- `kept_join_state_sync_fw_open` (which does not read `TextIss`). -/
+theorem kept_join_state_sync_fw
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
+    {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
+    {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce : Bool} {ack : U64}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hseg : SegRel sg arv.segment)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hkf1 : TextAckKept c sg) (_hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c)
+    (hrfin : c.recv.fin = false)
+    (hslice : KeptJoinTextFw laws c arv sg)
+    (ceHonored : Bool) (samp : Option UInt32)
+    (hpeer : (peerFinSeq inc.agreed
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHonored [] samp)])).isSome =
+        true) :
+    let x := openRx c c.now.val bts arv .process ceHonored [] samp
+    (c'.state = .Closing ∨ c'.state = .TimeWait) ∧
+    StateSyncAt inc.agreed (inc.proto ++ [.received x]) c'.state ∧
+    c'.send.fin ≠ conn.Fin.None :=
+  kept_join_state_sync_fw_open hR hRows hslot hcs_nm hmatch0 env hseg hbytes hrst hsyn hack hfin hgo
+    hrun hlift hkf1 hrfin hslice ceHonored samp hpeer
 
 end TcpLayerTopDataArriveOtherGoKeptFinWaitSync

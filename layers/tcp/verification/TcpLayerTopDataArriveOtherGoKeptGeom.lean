@@ -141,4 +141,57 @@ theorem keptJoinCase_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {in
     · exact Or.inr (Or.inr ⟨hest, kept, hacc, hurg, Or.inl hadv, geom⟩)
     · exact Or.inr (Or.inr ⟨hest, kept, hacc, hurg, Or.inr hle, geom⟩)
 
+/-- `keptJoinCase_of_not_tailGeometry` as the dispatcher's premise
+(`TcpLayerTopDataArriveQuietResidual.EstJoinGeomCase`). -/
+theorem estJoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.EstJoinGeomCase :=
+  fun hm env hseg hsyn hest hacc hrfin htg =>
+    keptJoinCase_of_not_tailGeometry hm env hseg hsyn hest hacc hrfin htg
+
+#print axioms estJoinGeomCase_holds
+
+/-- `keptJoinTextFw_of_not_tailGeometry` on FIN-WAIT-1 past our SYN as the dispatcher's premise
+(`TcpLayerTopDataArriveQuietResidual.Fw1JoinGeomCase`). -/
+theorem fw1JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1JoinGeomCase :=
+  by
+    intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw1 hiu hacc hrfin htg
+    have hB2 : _ := env.next_lim
+    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hB2
+    have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+    have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
+      TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+        (by rw [← hfl]; exact hsyn)
+    exact ⟨hfw1, hiu, keptJoinTextFw_of_not_tailGeometry hm (Or.inl hfw1) hacc hrfin hsyn0 hB2 htg⟩
+
+#print axioms fw1JoinGeomCase_holds
+
+/-- `keptJoinTextFw_of_not_tailGeometry` on FIN-WAIT-2 as the dispatcher's premise
+(`TcpLayerTopDataArriveQuietResidual.Fw2JoinGeomCase`). -/
+theorem fw2JoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw2JoinGeomCase :=
+  by
+    intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw2 hacc htg
+    have hB2 : _ := env.next_lim
+    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hB2
+    have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+    have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
+      TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+        (by rw [← hfl]; exact hsyn)
+    exact ⟨hfw2, keptJoinTextFw_of_not_tailGeometry hm (Or.inr hfw2) hacc
+      (TcpLayerTopDataGeneralGoTakesText.finWait2_recv_fin hm hfw2) hsyn0 hB2 htg⟩
+
+#print axioms fw2JoinGeomCase_holds
+
+/-- `keptJoinTextFw_of_not_tailGeometry` on FIN-WAIT-1 at SND.UNA = ISS as the dispatcher's premise
+(`TcpLayerTopDataArriveQuietResidual.Fw1IssJoinGeomCase`). -/
+theorem fw1IssJoinGeomCase_holds : TcpLayerTopDataArriveQuietResidual.Fw1IssJoinGeomCase := by
+  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ arv sg _ hm env hseg hsyn hfw1 hui hacc hrfin htg
+  have hB2 : _ := env.next_lim
+  rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hB2
+  have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+      (by rw [← hfl]; exact hsyn)
+  exact ⟨hfw1, hui, keptJoinTextFw_of_not_tailGeometry hm (Or.inl hfw1) hacc hrfin hsyn0 hB2 htg⟩
+
+#print axioms fw1IssJoinGeomCase_holds
+
 end TcpLayerTopDataArriveOtherGoKeptGeom
