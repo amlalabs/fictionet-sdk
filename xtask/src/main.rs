@@ -76,38 +76,26 @@ fn run() -> io::Result<()> {
 fn aeneas_command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
     let mut check = false;
     let mut force = false;
-    let mut remote = false;
-    let mut forwarded = vec![OsString::from("aeneas")];
     let mut chosen = Vec::new();
     for argument in arguments {
         match argument.to_str() {
-            Some("--remote") if !remote => remote = true,
             Some("--check") if !check => check = true,
             Some("--force") if !force => force = true,
             Some("--help" | "-h") => return help(),
-            _ => chosen.push(argument.clone()),
-        }
-        if argument != "--remote" {
-            forwarded.push(argument);
+            _ => chosen.push(argument),
         }
     }
     let crates = chosen_translations(root, chosen)?;
-    if remote {
-        run_remotely(root, &target()?, &forwarded)
-    } else {
-        translate(root, &target()?, check, force, &crates)
-    }
+    translate(root, &target()?, check, force, &crates)
 }
 
 /// `cargo xtask verify`, with the arguments after the subcommand.
 fn verify_command(root: &Path, mut arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
     let mut force = false;
-    let mut remote = false;
     let mut chosen = Vec::new();
     let mut since = None;
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
-            Some("--remote") if !remote => remote = true,
             Some("--force") if !force => force = true,
             Some("--help" | "-h") => return help(),
             Some("--since") if since.is_none() => {
@@ -122,27 +110,13 @@ fn verify_command(root: &Path, mut arguments: impl Iterator<Item = OsString>) ->
     let tooling = chosen.iter().any(|argument| argument == "xtask")
         || tooling_changed(root, since.as_deref())?;
     let (crates, folders) = verification_targets(root, chosen, since.as_deref())?;
-    if remote {
-        // Remote snapshots have no history; send the already resolved roots.
-        let mut forwarded = vec![OsString::from("verify")];
-        if force {
-            forwarded.push(OsString::from("--force"));
-        }
-        if tooling {
-            forwarded.push(OsString::from("xtask"));
-        }
-        forwarded.extend(crates.iter().map(|known| OsString::from(&known.name)));
-        forwarded.extend(folders.iter().map(|folder| folder.as_os_str().to_owned()));
-        run_remotely(root, &target()?, &forwarded)
+    if tooling {
+        verify_xtask(root)?;
+    }
+    if folders.is_empty() {
+        Ok(())
     } else {
-        if tooling {
-            verify_xtask(root)?;
-        }
-        if folders.is_empty() {
-            Ok(())
-        } else {
-            verify(root, &target()?, force, since.as_deref(), &crates, &folders)
-        }
+        verify(root, &target()?, force, since.as_deref(), &crates, &folders)
     }
 }
 
@@ -441,19 +415,6 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         LAKE defaults to $HOME/.elan/bin/lake. Every build runs in fictionet-build.slice\n\
         under 16 GB, its log tail in $CARGO_TARGET_DIR/lake-logs/.\n\
         \n\
-        --remote (aeneas or verify)  Run the same command in a fresh E2B sandbox instead,\n\
-        on this checkout as it is: every file git does not ignore, committed or not.\n\
-        That tree is committed without history and uploaded directly as a Git bundle.\n\
-        No Git push or deploy key is needed, and a tree holding a .env file is refused.\n\
-        The sandbox imports the bundle and runs xtask there with\n\
-        the output streamed here, and fails when it fails. What it changed in the tree\n\
-        (translations aeneas wrote) is applied here as a patch. Every run starts cold\n\
-        and shares nothing with other runs, so any number can run at once. The sandbox\n\
-        holds the toolchain above at the same paths (xtask/remote/image.mjs), and the\n\
-        run is refused when the translators or the Aeneas Lean library here differ\n\
-        from the image's. Needs node; the E2B API key is read from E2B_API_KEY or\n\
-        $HOME/.config/fictionet/e2b-api-key.\n\
-        \n\
         cargo xtask mutants [--base <revision>] [--work <folder>] [--trees <n>] [--keep] [<mutant>...]\n\
         Apply each seeded mutant in xtask/mutants/ (or those named) to a fresh worktree\n\
         of the base (HEAD), compile it, translate it, and build the Lean packages it\n\
@@ -465,142 +426,6 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         --keep   Leave the worktrees in place.\n\
         XTASK_MUTANTS_CARGO and XTASK_MUTANTS_LAKE name commands that run cargo and\n\
         the Lean builds (given the worktree first); unset, both run here.";
-
-/// A branch whose code must never leave this machine.
-const PRIVATE_BRANCH: &str = "private/modal-sidecar";
-
-/// Runs git in the workspace and returns its output without the final
-/// newline, or an error naming the command, with what git printed to stderr,
-/// if it fails.
-fn git(root: &Path, arguments: &[&str], index: Option<&Path>) -> io::Result<String> {
-    let mut command = Command::new("git");
-    command.current_dir(root).args(arguments);
-    if let Some(index) = index {
-        command.env("GIT_INDEX_FILE", index);
-    }
-    let output = command.output()?;
-    if !output.status.success() {
-        return Err(Error::other(format!(
-            "git {} failed: {}\n{}",
-            arguments.join(" "),
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim_end()
-        )));
-    }
-    let mut text = String::from_utf8(output.stdout).map_err(Error::other)?;
-    text.truncate(text.trim_end_matches('\n').len());
-    Ok(text)
-}
-
-/// The checkout as `--remote` sends it: a commit without parents whose tree
-/// is every file git does not ignore, as it is on disk, with the branch it
-/// was taken from. The checkout's own index is left alone.
-fn shipped(root: &Path, target: &Path) -> io::Result<(String, String)> {
-    let branch = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"], None)
-        .map_err(|_| Error::other("--remote sends the checked-out branch; HEAD is detached"))?;
-    if branch == PRIVATE_BRANCH {
-        return Err(Error::other(format!("{PRIVATE_BRANCH} is never sent")));
-    }
-    let index = target.join(format!("remote-index-{}", std::process::id()));
-    let tree = git(root, &["read-tree", "HEAD"], Some(&index))
-        .and_then(|_| git(root, &["add", "--all"], Some(&index)))
-        .and_then(|_| git(root, &["write-tree"], Some(&index)));
-    match fs::remove_file(&index) {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    let tree = tree?;
-    let files = git(root, &["ls-tree", "-r", "-z", "--name-only", &tree], None)?;
-    if let Some(secret) = files.split('\0').find(|path| {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        name == ".env" || name.starts_with(".env.")
-    }) {
-        return Err(Error::other(format!("{secret} is never sent")));
-    }
-    let head = git(root, &["rev-parse", "HEAD"], None)?;
-    let message = format!("{branch} at {head}, with the checkout's changes");
-    let commit = git(root, &["commit-tree", &tree, "-m", &message], None)?;
-    Ok((branch, commit))
-}
-
-fn snapshot_bundle(root: &Path, bundle: &Path, commit: &str) -> io::Result<String> {
-    let bundle_path = bundle
-        .to_str()
-        .ok_or_else(|| Error::other("bundle path is not UTF-8"))?;
-    let reference = format!("refs/ci/snapshots/{}", std::process::id());
-    git(root, &["update-ref", &reference, commit], None)?;
-    let created = git(root, &["bundle", "create", bundle_path, &reference], None);
-    let deleted = git(root, &["update-ref", "-d", &reference], None);
-    created?;
-    deleted?;
-    Ok(reference)
-}
-
-/// `aeneas` or `verify` with `arguments` (the subcommand first, without
-/// `--remote`), run in an E2B sandbox by `xtask/remote/run.mjs` on the
-/// checkout as `shipped` takes it. What the run changed in the tree comes
-/// back as a patch and is applied here, whether it passed or not, as a local
-/// run would have left it.
-fn run_remotely(root: &Path, target: &Path, arguments: &[OsString]) -> io::Result<()> {
-    let (_, commit) = shipped(root, target)?;
-    let client = root.join("xtask/remote");
-    if !client.join("node_modules").is_dir() {
-        let status = Command::new("npm")
-            .args(["ci", "--no-audit", "--no-fund", "--prefix"])
-            .arg(&client)
-            .status()?;
-        if !status.success() {
-            return Err(Error::other(format!(
-                "npm ci in xtask/remote failed: {status}"
-            )));
-        }
-    }
-    let patch = target.join(format!("remote-{}.patch", std::process::id()));
-    let bundle = target.join(format!("remote-{}.bundle", std::process::id()));
-    let reference = snapshot_bundle(root, &bundle, &commit)?;
-    let status = Command::new("node")
-        .arg(client.join("run.mjs"))
-        .arg(&bundle)
-        .arg(&reference)
-        .arg(&commit)
-        .arg(&patch)
-        .args(arguments)
-        .stdin(Stdio::null())
-        .status();
-    let deleted = fs::remove_file(bundle);
-    let status = status?;
-    deleted?;
-    let changed = match fs::metadata(&patch) {
-        Ok(metadata) => metadata.len() > 0,
-        Err(error) if error.kind() == ErrorKind::NotFound => false,
-        Err(error) => return Err(error),
-    };
-    let applied = if changed {
-        let patch_path = patch
-            .to_str()
-            .ok_or_else(|| Error::other("CARGO_TARGET_DIR is not UTF-8"))?;
-        git(
-            root,
-            &["apply", "--binary", "--stat", "--apply", patch_path],
-            None,
-        )
-        .map(|stat| {
-            let _ = writeln!(io::stdout().lock(), "remote: applied here\n{stat}");
-        })
-    } else {
-        Ok(())
-    };
-    match fs::remove_file(&patch) {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    applied?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(Error::other(format!("the remote run failed: {status}")))
-    }
-}
 
 /// Runs an executable in its own process group, with a memory cap on Linux.
 fn scoped(executable: &Path, memory: &str) -> Command {
@@ -1049,7 +874,7 @@ fn translate(
     force: bool,
     crates: &[Translation],
 ) -> io::Result<()> {
-    if run_translators(root, target, check, force, crates, translators())?.passed {
+    if run_translators(root, target, check, force, crates, translators(root))?.passed {
         Ok(())
     } else {
         Err(Error::other("one or more crate translations failed"))
@@ -1077,16 +902,12 @@ fn run_translators(
 }
 
 /// The Charon and Aeneas executables: `$CHARON` and `$AENEAS` (the
-/// executable or its installation folder), or the default installation.
-fn translators() -> (PathBuf, PathBuf) {
-    let charon = env::var_os("CHARON").map_or_else(
-        || PathBuf::from("/home/souvik/tools/aeneas-xcrate/bin/charon"),
-        PathBuf::from,
-    );
-    let aeneas = env::var_os("AENEAS").map_or_else(
-        || PathBuf::from("/home/souvik/tools/aeneas-xcrate"),
-        PathBuf::from,
-    );
+/// executable or its installation folder), or those `cargo xtask setup` built
+/// in the workspace's Aeneas checkout.
+fn translators(root: &Path) -> (PathBuf, PathBuf) {
+    let checkout = aeneas_checkout(root);
+    let charon = env::var_os("CHARON").map_or_else(|| checkout.join("bin/charon"), PathBuf::from);
+    let aeneas = env::var_os("AENEAS").map_or_else(|| checkout.clone(), PathBuf::from);
     let aeneas = if aeneas.is_dir() {
         aeneas.join("bin/aeneas")
     } else {
@@ -1675,9 +1496,6 @@ fn requires(
         };
         let path = match source.strip_prefix('"') {
             Some(quoted) => quoted.split_once('"').map(|(path, _)| Path::new(path)),
-            None if name == "aeneas" && source.contains("IO.getEnv \"AENEAS_LEAN\"") => {
-                aeneas.or_else(|| source.rsplit('"').nth(1).map(Path::new))
-            }
             None => None,
         };
         let Some(path) = path else {
@@ -2016,8 +1834,6 @@ fn lake() -> PathBuf {
     )
 }
 
-const AENEAS_COMMIT: &str = "6a57732d7c974a91de600b952cc8747c474fccc0";
-const CHARON_COMMIT: &str = "454586e9b770231e66d2062993e632dfc06463e2";
 
 fn clean_revision(path: &Path, expected: &str) -> io::Result<Checkout> {
     let checkout = Checkout::new(path);
@@ -2053,26 +1869,55 @@ fn git_root(path: &Path) -> io::Result<PathBuf> {
     })
 }
 
-fn aeneas_library() -> PathBuf {
-    env::var_os("AENEAS_LEAN").map_or_else(
-        || PathBuf::from("/home/souvik/tools/aeneas-xcrate/backends/lean"),
-        PathBuf::from,
-    )
+/// The Aeneas checkout Lake cloned for the root workspace: the repository
+/// and commit the root `lakefile.lean` requires.
+fn aeneas_checkout(root: &Path) -> PathBuf {
+    root.join(".lake/packages/aeneas")
+}
+
+fn aeneas_library(root: &Path) -> PathBuf {
+    aeneas_checkout(root).join("backends/lean")
+}
+
+/// The Aeneas commit the root `lakefile.lean` pins
+/// (`require aeneas from git "<url>" @ "<commit>"`).
+fn aeneas_commit(root: &Path) -> io::Result<String> {
+    let lakefile = fs::read_to_string(root.join("lakefile.lean"))?;
+    lakefile
+        .lines()
+        .find_map(|line| {
+            let rest = line.trim_start().strip_prefix("require aeneas from git ")?;
+            let (_, commit) = rest.split_once(" @ \"")?;
+            Some(commit.split_once('"')?.0.to_owned())
+        })
+        .ok_or_else(|| Error::other("lakefile.lean: no `require aeneas from git` with a commit"))
+}
+
+/// The Charon commit the pinned Aeneas names in its `charon-pin` file.
+fn charon_commit(root: &Path) -> io::Result<String> {
+    let pin = fs::read_to_string(aeneas_checkout(root).join("charon-pin"))?;
+    pin.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_owned)
+        .ok_or_else(|| Error::other("charon-pin names no commit"))
 }
 
 /// Use the exact source checkouts and require each executable's embedded
 /// revision to agree, including when its location is overridden.
 fn pinned_translators(root: &Path) -> io::Result<(Tool, Tool, Checkout, Checkout)> {
-    let library = aeneas_library().canonicalize()?;
+    let aeneas_commit = aeneas_commit(root)?;
+    let charon_commit = charon_commit(root)?;
+    let library = aeneas_library(root).canonicalize()?;
     let aeneas_root = git_root(&library)?;
-    let aeneas_lean = clean_revision(&library, AENEAS_COMMIT)?;
+    let aeneas_lean = clean_revision(&library, &aeneas_commit)?;
     if library != aeneas_root.join("backends/lean") {
         return Err(Error::other(format!(
             "{}: expected the pinned checkout's backends/lean",
             library.display()
         )));
     }
-    let (charon, aeneas) = translators();
+    let (charon, aeneas) = translators(root);
     let aeneas = aeneas.canonicalize()?;
     if !aeneas.starts_with(&aeneas_root) {
         return Err(Error::other(format!(
@@ -2092,7 +1937,7 @@ fn pinned_translators(root: &Path) -> io::Result<(Tool, Tool, Checkout, Checkout
     } else {
         charon_root
     };
-    let charon_checkout = clean_revision(&charon_source, CHARON_COMMIT)?;
+    let charon_checkout = clean_revision(&charon_source, &charon_commit)?;
     let driver = charon.with_file_name("charon-driver").canonicalize()?;
     if driver.parent() != charon.parent() {
         return Err(Error::other(
@@ -2101,16 +1946,16 @@ fn pinned_translators(root: &Path) -> io::Result<(Tool, Tool, Checkout, Checkout
     }
     let charon = Tool::new(&charon, &["version"], root);
     let aeneas = Tool::new(&aeneas, &["-version"], root);
-    if !charon.version.ends_with(&format!(" ({CHARON_COMMIT})")) {
+    if !charon.version.ends_with(&format!(" ({charon_commit})")) {
         return Err(Error::other(format!(
-            "{}: rebuild Charon at {CHARON_COMMIT}; found {}",
+            "{}: rebuild Charon at {charon_commit} (cargo xtask setup); found {}",
             charon.path.display(),
             charon.version
         )));
     }
-    if aeneas.version != format!("aeneas {AENEAS_COMMIT}") {
+    if aeneas.version != format!("aeneas {aeneas_commit}") {
         return Err(Error::other(format!(
-            "{}: rebuild Aeneas with AENEAS_VERSION={AENEAS_COMMIT}; found {}",
+            "{}: rebuild Aeneas at {aeneas_commit} (cargo xtask setup); found {}",
             aeneas.path.display(),
             aeneas.version
         )));
@@ -3450,70 +3295,6 @@ mod tests {
             &format!("import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"),
         )?;
         fs::write(root.join(folder).join("lean-toolchain"), toolchain)
-    }
-
-    #[test]
-    fn remote_bundles_deliver_dirty_snapshots_without_history_or_a_remote() -> io::Result<()> {
-        let root = scratch("snapshot-bundle")?;
-        let source = root.join("source");
-        let destination = root.join("destination");
-        fs::create_dir_all(&source)?;
-        fs::create_dir_all(&destination)?;
-        git(&source, &["init", "-q", "-b", "main"], None)?;
-        git(&source, &["config", "user.name", "Fictionet"], None)?;
-        git(
-            &source,
-            &["config", "user.email", "tests@example.invalid"],
-            None,
-        )?;
-        write(&source.join("content"), "original\n")?;
-        write(&root.join("message"), "Create snapshot fixture\n")?;
-        git(&source, &["add", "--all"], None)?;
-        git(
-            &source,
-            &["commit", "-q", "-F", root.join("message").to_str().unwrap()],
-            None,
-        )?;
-        let original = git(&source, &["rev-parse", "HEAD"], None)?;
-        let index = fs::read(source.join(".git/index"))?;
-        write(&source.join("content"), "edited\n")?;
-        write(&source.join("added"), "new file\n")?;
-        let (_, commit) = shipped(&source, &root)?;
-        let bundle = root.join("snapshot.bundle");
-        let reference = snapshot_bundle(&source, &bundle, &commit)?;
-        assert_eq!(fs::read(source.join(".git/index"))?, index);
-        assert_eq!(git(&source, &["rev-parse", "HEAD"], None)?, original);
-        assert_eq!(git(&source, &["remote"], None)?, "");
-        assert_eq!(
-            git(&source, &["for-each-ref", "refs/ci/snapshots"], None)?,
-            ""
-        );
-        git(&destination, &["init", "-q"], None)?;
-        git(
-            &destination,
-            &[
-                "fetch",
-                "--quiet",
-                bundle.to_str().unwrap(),
-                &format!("{reference}:refs/remote"),
-            ],
-            None,
-        )?;
-        assert_eq!(
-            git(&destination, &["rev-parse", "refs/remote"], None)?,
-            commit
-        );
-        assert_eq!(
-            git(&destination, &["rev-list", "--count", &commit], None)?,
-            "1"
-        );
-        assert!(git(&destination, &["cat-file", "-e", &original], None).is_err());
-        git(&destination, &["checkout", "-q", "--detach", &commit], None)?;
-        assert_eq!(fs::read_to_string(destination.join("content"))?, "edited\n");
-        assert_eq!(fs::read_to_string(destination.join("added"))?, "new file\n");
-        git(&source, &["checkout", "-q", "-b", PRIVATE_BRANCH], None)?;
-        assert!(shipped(&source, &root).is_err());
-        fs::remove_dir_all(root)
     }
 
     #[test]
