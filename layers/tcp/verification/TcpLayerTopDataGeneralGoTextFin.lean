@@ -913,7 +913,6 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       (keptPeerFin c').toList)
     (hpeer : (peerSyn p).isSome = true)
     (hest : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
-    (hA : c'.recv.fin = true → established a (p ++ [.received x]) = true)
     (hcms : ColdMaskSound c)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
@@ -1039,13 +1038,13 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       exact hcovF q h1 (by rw [hXn]; exact h2)
     -- The log after the arrival.
     obtain ⟨-, hrs', hpf', hrcvd'⟩ := TcpLayerTopDataProcRfcFin.receiveArrival_open_fin_taken
-      a p x rs b0 c.recv.next.val c.recv.edge.val hverd hact hnosyn hfin hpeer (hA hc1f) hrs hrn
+      a p x rs b0 c.recv.next.val c.recv.edge.val hverd hact hnosyn hfin hpeer hest hrs hrn
       hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hfin_lo hfin_hi
       (fun q h1 h2 => (hcovX q h1 h2).imp id (fun h => h.1)) hq1
     have hoct := TcpLayerTopDataProcRfcFin.recvOctets_and_acceptedBytes_snoc_process_fin_taken
       a p x rs b0 c.recv.irs.val c.recv.next.val c.recv.edge.val
       (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
-      hverd hact hnosyn hfin hpeer (hA hc1f) hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
+      hverd hact hnosyn hfin hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
       hspan hdlen hsa1 hfin_lo hfin_hi hcovX hq1 hnxt_rcvd'
       (fun q hin => by
         obtain ⟨r, hr, h1, h2⟩ := hin

@@ -261,7 +261,7 @@ theorem peerFin_nonAdv_c2_kept {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
 non-advancing open-data peer-`<FIN>` arrival (`ack.val ≤ c.send.una.val`, `c'.rtt = c.rtt`,
 `c'.karn = c.karn`, `c'.send_cold.urgent/urgent_active` kept, `optRtt = none`, and `es`
 contains no `.rtt`/`.rttCleared`/`.timerExpired` entries). -/
-theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -278,9 +278,10 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (htk : FinTailKeep c2 c')
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val)
     (hiss_max : c.send.iss.val < c.send.max.val)
-    (hestL : established inc.agreed inc.proto = true)
-    (hestAfter : established inc.agreed
-      (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon [] none)]) = true)
+    (hestC : (established inc.agreed inc.proto = true ∧ established inc.agreed
+        (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon [] none)]) = true) ∨
+      (sndState inc.agreed
+        (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon [] none)])).synAcked = false)
     (hes : ∀ e ∈ es, ReactEntry e) (hnortt : ∀ e ∈ es, e.isRtt = false)
     (old : TcpLayerTopRowRecovery.RtoEst c inc) :
     let x := openRx c c.now.val bts arv .process ceHon [] none
@@ -321,10 +322,29 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     rw [procInc_entries]; simp
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es
   have hws := cwndOnly_proj hes
+  have hsynI : (sndState inc.agreed inc'.proto).synAcked =
+      (sndState inc.agreed (inc.proto ++ [.received x])).synAcked := by
+    rw [hproto, TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ hws]
   have hrto_eq : rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log) =
       rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) := by
     change rtoAfter tcpEndpointConfig.rto inc.agreed _ = _
     rw [hlog]
+    rcases hestC with ⟨hestL, hestAfter⟩ | hsynF
+    swap
+    · -- our SYN unacknowledged after the receive: the unestablished log keeps the RTO state
+      -- (`rtoAfter_append_unest`; RFC 6298 section 5.7 fires only on establishment)
+      have e1 : (entries inc.log ++ [Entry.received x m]) ++ es =
+          entries inc.log ++ (Entry.received x m :: es) := by simp
+      rw [e1]
+      refine TcpLayerTopCloseArriveClosingGoTiming.rtoAfter_append_unest _ _ _ _ (fun e he => ?_) ?_
+      · rcases List.mem_cons.mp he with h | h
+        · rw [h]; trivial
+        · rcases hes e h with ⟨t', r', rfl⟩ | ⟨t', n, rfl⟩ | ⟨t', cv, rfl⟩ | ⟨t', rfl⟩ | ⟨t', y, rfl⟩
+          · cases hnortt _ h
+          all_goals trivial
+      · have e2 : proj (entries inc.log ++ (Entry.received x m :: es)) = inc'.proto := by
+          rw [← e1, ← hlog]; rfl
+        rw [e2, hsynI]; exact hsynF
     have hrec_rto : rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log ++ [Entry.received x m]) =
         rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) :=
       TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est tcpEndpointConfig.rto inc.agreed
@@ -366,7 +386,17 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · -- `rto_sync`
     intro _; rw [hrto_eq, hrtt']; exact hmatch0.rto_sync hft
-  · -- `last_send_rto`
+  · -- `last_send_rto`: vacuous while our SYN is unacknowledged (the log is not established)
+    rcases hestC with ⟨hestL, hestAfter⟩ | hsynF
+    swap
+    · intro _ hestI
+      exfalso
+      unfold established at hestI
+      rw [Bool.and_eq_true] at hestI
+      have h1 := hestI.2
+      change (sndState inc.agreed inc'.proto).synAcked = true at h1
+      rw [hsynI, hsynF] at h1
+      cases h1
     have h0 := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_last_send_rto
       (lwB := bufLaw laws) (lwE := runsLaw laws) (l' := l') (nm' := nm')
       (optRtt := none) (es2 := es) (x := x) (m := m) (t := x.t) (row := c') hestL hestAfter hes
@@ -461,6 +491,40 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       exact hold
   · -- the RTO estimate: no sample, the old row's estimate (`RowRecovery.rto_est_sync`)
     intro _; rw [hrto_eq, hrtt']; exact old hft
+
+/-- `peerFin_nonAdv_rto_last_karn_urgent_gen` on a log established before and after the receive. -/
+theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ack : U64} {es : List (Entry Msg)} {ceHon : Bool}
+    (_hRows : RowsInv mem laws config key s cs l) (_hslot : SlotSome mem s at_ c)
+    (hst : IsOpenDataState c.state)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
+    (hfin : arv.segment.header.flags.fin = true ∨ sg.text ≠ 0#usize)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
+    (htk : FinTailKeep c2 c')
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val)
+    (hiss_max : c.send.iss.val < c.send.max.val)
+    (hestL : established inc.agreed inc.proto = true)
+    (hestAfter : established inc.agreed
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process ceHon [] none)]) = true)
+    (hes : ∀ e ∈ es, ReactEntry e) (hnortt : ∀ e ∈ es, e.isRtt = false)
+    (old : TcpLayerTopRowRecovery.RtoEst c inc) :
+    let x := openRx c c.now.val bts arv .process ceHon [] none
+    let inc' := procInc inc (Entry.received x m :: es)
+    Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    TcpLayerTopRowRecovery.RtoEst c' inc' := by
+  intro x inc'
+  exact peerFin_nonAdv_rto_last_karn_urgent_gen _hRows _hslot hst hmatch0 env hseg hack hfin hgo htk hlift
+    hnadv hiss_max (Or.inl ⟨hestL, hestAfter⟩) hes hnortt old
 
 /-- SND.UNA of the spec after a non-advancing peer arrival (SEG.ACK ≤ SND.UNA) is the one before
 (`peerFin_go_acks_new`: the ACK acknowledges nothing new; `una_snoc_process`). -/
