@@ -16,12 +16,9 @@ import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualSentPostSpec
 import TcpLayerTopTimersRowEmitResidualTouchedDefs
-<<<<<<< HEAD
 import TcpLayerTopStreamOpenRefused
-=======
 import TcpLayerTopStreamClosed
 import TcpLayerTopStreamClosedTim
->>>>>>> b7bd580b89
 
 /-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures -/
 
