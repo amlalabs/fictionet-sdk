@@ -66,12 +66,13 @@ theorem sample_spec {B E : Type}
     (c : conn.Conn B E) (echo : U32)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ rtt' : fictionet_core.rtt.Tcp,
-      arrive.Conn.sample bR bM eR eM c echo = ok { c with incarnation.rtt := rtt' } ∧
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64),
+      arrive.Conn.sample bR bM eR eM c echo =
+        ok { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m } ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, run, bounded, _⟩ :=
+  obtain ⟨rtt, m, run, bounded, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_total_spec bR bM eR eM c echo hvalid hbnd
-  exact ⟨rtt, run, bounded⟩
+  exact ⟨rtt, m, run, bounded⟩
 
 theorem sample_karn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -79,13 +80,13 @@ theorem sample_karn_spec {B E : Type}
     (c : conn.Conn B E)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ rtt' : fictionet_core.rtt.Tcp,
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64),
       arrive.Conn.sample_karn bR bM eR eM c =
-        ok { c with incarnation.rtt := rtt', incarnation.karn := { c.incarnation.karn with active := false } } ∧
+        ok { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn := { c.incarnation.karn with active := false } } ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, run, bounded, _⟩ :=
+  obtain ⟨rtt, m, run, bounded, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_karn_total_spec bR bM eR eM c hvalid hbnd
-  exact ⟨rtt, run, bounded⟩
+  exact ⟨rtt, m, run, bounded⟩
 
 theorem sample_from_ack_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -93,13 +94,13 @@ theorem sample_from_ack_spec {B E : Type}
     (c : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ (rtt' : fictionet_core.rtt.Tcp) (karn' : conn.KarnRtt),
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (karn' : conn.KarnRtt),
       arrive.Conn.sample_from_ack bR bM eR eM c stamps ack =
-        ok { c with incarnation.rtt := rtt', incarnation.karn := karn' } ∧
+        ok { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn := karn' } ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, active, run, bounded, _⟩ :=
+  obtain ⟨rtt, m, active, run, bounded, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec bR bM eR eM c stamps ack hvalid hbnd
-  exact ⟨rtt, { c.incarnation.karn with active := active }, run, bounded⟩
+  exact ⟨rtt, m, { c.incarnation.karn with active := active }, run, bounded⟩
 
 /-! ## `rto_ms`, `set_retransmit`, and `syn_acked` -/
 

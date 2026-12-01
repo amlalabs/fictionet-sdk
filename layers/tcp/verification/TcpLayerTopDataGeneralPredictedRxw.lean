@@ -99,6 +99,12 @@ theorem sample_rxw (x d : conn.Conn B E) (echo : U32) (a : Bool) (b : U16)
     simp only [hc, ↓reduceIte]
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     refine bind_ok_step hi1 ?_
+    try unfold arrive.Conn.observe_rtt at h
+    try unfold arrive.Conn.observe_rtt
+    obtain ⟨_, he, h⟩ := bind_ok_inv h
+    refine bind_ok_step he ?_
+    obtain ⟨_, hm, h⟩ := bind_ok_inv h
+    refine bind_ok_step hm ?_
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
     refine bind_ok_step ht ?_
     obtain rfl := ok_inj h
@@ -116,6 +122,12 @@ theorem sample_karn_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     rfl
   · rename_i hc
     simp only [hc, ↓reduceIte]
+    try unfold arrive.Conn.observe_rtt at h
+    try unfold arrive.Conn.observe_rtt
+    obtain ⟨_, he, h⟩ := bind_ok_inv h
+    refine bind_ok_step he ?_
+    obtain ⟨_, hm, h⟩ := bind_ok_inv h
+    refine bind_ok_step hm ?_
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
     refine bind_ok_step ht ?_
     obtain rfl := ok_inj h
@@ -318,12 +330,14 @@ private theorem ep_round_check_rxw (x d : conn.Conn B E) (covered a : Bool) (b :
   dsimp only [rxw]
   obtain ⟨_, found, h⟩ := bind_ok_inv h
   refine bind_ok_step found ?_
+  obtain ⟨⟨_, _⟩, mr, h⟩ := bind_ok_inv h
+  refine bind_ok_step mr ?_
   obtain ⟨_, rtt, h⟩ := bind_ok_inv h
   refine bind_ok_step rtt ?_
-  simp only [lift, bind_ok] at h ⊢
+  obtain ⟨_, srtt, h⟩ := bind_ok_inv h
+  refine bind_ok_step srtt ?_
   obtain ⟨⟨_, _⟩, repair, h⟩ := bind_ok_inv h
   refine bind_ok_step repair ?_
-  simp only [uncurry_apply_pair] at h ⊢
   obtain ⟨_, bound, h⟩ := bind_ok_inv h
   refine bind_ok_step bound ?_
   split at h <;> rename_i ht <;> simp only [ht, ↓reduceIte] <;>
