@@ -334,7 +334,6 @@ theorem iface_reach_joined_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
     (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
@@ -421,7 +420,7 @@ theorem iface_reach_joined_open_api
     medium linkAddr linkSeed
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey
-    dataQuietLeaf peerFinLeaf rowEmitMinimal
+    peerFinLeaf rowEmitMinimal
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSeed
       s₀.lower.lower startLink)
@@ -474,7 +473,6 @@ theorem stack_reach_joined_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
     (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
@@ -544,7 +542,7 @@ theorem stack_reach_joined_open_api
     medium linkAddr linkSeed
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey
-    dataQuietLeaf peerFinLeaf rowEmitMinimal
+    peerFinLeaf rowEmitMinimal
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSeed
       s₀.lower startLink)

@@ -400,11 +400,11 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         simp only [Bool.and_eq_true, beq_iff_eq] at test
         have hak := test.1.2.trans H.env.snd_una
         have iff := TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws)
-          H.env H.match0 hft hseg hiu rfl H.ackf H.syn hfinb hak
+          H.env H.match0 hft hseg hiu rfl H.ackf H.syn hak
         exact ⟨hwire.mp hak, iff.mp dup⟩
       · rintro ⟨positionEq, tests⟩
         exact (TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws)
-          H.env H.match0 hft hseg hiu rfl H.ackf H.syn hfinb (hwire.mpr positionEq)).mpr tests
+          H.env H.match0 hft hseg hiu rfl H.ackf H.syn (hwire.mpr positionEq)).mpr tests
     · have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
         have h1 := TcpLayerArrive.has_fin sg.flags
         rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1

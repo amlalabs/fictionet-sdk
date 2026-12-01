@@ -1323,11 +1323,11 @@ theorem nonadv_cong_rq (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         simp only [Bool.and_eq_true, beq_iff_eq] at test
         have hak := test.1.2.trans H.env.snd_una
         have iff := TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws)
-          H.env H.match0 hft hseg hiu rfl H.ackf H.syn hfinb hak
+          H.env H.match0 hft hseg hiu rfl H.ackf H.syn hak
         exact ⟨hwire.mp hak, iff.mp dup⟩
       · rintro ⟨positionEq, tests⟩
         exact (TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws)
-          H.env H.match0 hft hseg hiu rfl H.ackf H.syn hfinb (hwire.mpr positionEq)).mpr tests
+          H.env H.match0 hft hseg hiu rfl H.ackf H.syn (hwire.mpr positionEq)).mpr tests
     · have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
         have h1 := TcpLayerArrive.has_fin sg.flags
         rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
@@ -1879,7 +1879,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
   have hisdup : isDuplicateAck inc.agreed inc.proto X = true :=
     (TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws) H.env H.match0
-      hft hseg hiu rfl H.ackf H.syn hfinS hak).mpr ⟨ht, hfinB, hfl, gh, gl⟩
+      hft hseg hiu rfl H.ackf H.syn hak).mpr ⟨ht, hfinB, hfl, gh, gl⟩
   have h43 : self4 = self3 := by
     rcases hentry4 with h | ⟨enone, -⟩
     · exact h
@@ -2158,7 +2158,7 @@ theorem classE3_third_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
       hfin_flight
   have hfirst : ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
       TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg :=
-    ⟨hak0, hfinB, ht, hfl, hgd, hiu⟩
+    ⟨hak0, hfinB, ht, hfl, hgd, hiu, hfinB⟩
   exact classE3_loss_ecn H hiu hak0 (ron hfirst) (roff hfirst)
 
 #print axioms classE3_third_ecn
@@ -2343,7 +2343,7 @@ theorem classE3_sack_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
     cases hfx : arv.segment.header.flags.fin with
     | false =>
       exact TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws) H.env
-        H.match0 hft hseg hiu rfl H.ackf H.syn hfx hak
+        H.match0 hft hseg hiu rfl H.ackf H.syn hak
     | true =>
       have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
         have h1 := TcpLayerArrive.has_fin sg.flags
