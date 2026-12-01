@@ -195,7 +195,7 @@ def defSendCold : conn.SendCold :=
     prev_loss_start := 0#u64, prev_loss_end := 0#u64, loss_flight := 0#u64,
     sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64, iw_sent := 0#u64,
     limited_sent := 0#u64, limited_credit := 0#u8, ep_last_seq := 0#u64,
-    ep_last_at := 0#u64, largest_flight_segment := 0#u64, timer_resent_end := 0#u64,
+    ep_last_at := 0#u64, ep_last_retransmitted := false, largest_flight_segment := 0#u64, timer_resent_end := 0#u64,
     ep_partial := .NotYet, path_mss := 536#u64, ts_bytes_at := 0#u64,
     ts_bytes := 0#u32, ts_offset := 0#u32, active_ts_offer := .Current,
     crossing := .Settled }
