@@ -68,7 +68,7 @@ theorem go_kept_join_send_cong {B E : Type}
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (kept : TcpLayerArrive.KeptFin c)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
     (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
@@ -184,7 +184,8 @@ theorem go_kept_join_send_cong {B E : Type}
       exact (congrArg view (hc5b hoff)).trans rfl
   -- The text stage.
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact (hfin.false_of_kept kept))
+    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact (hfin.false_of_join kept hseg hB2
+      (and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn') lifted textLifted inOrder newText))
   obtain ⟨closed, -, -, -, -, -, -, -, -, -, sent, congested, -⟩ :=
     TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin lwB lwE h5recv ((h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest) stageRing
       stageRuns stageFin

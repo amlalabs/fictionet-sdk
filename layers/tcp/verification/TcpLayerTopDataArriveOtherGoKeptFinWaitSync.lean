@@ -181,7 +181,7 @@ theorem kept_join_recv_fw
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -243,7 +243,7 @@ theorem kept_join_recv_fw
     exact value0
   have hruns := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.1
   obtain ⟨hq, h1, h2, h3⟩ := retained_fin_receive_of_open_row
-    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss hestL hseg hdata hsyn (hfin.false_of_kept hslice.2.1) hverd
+    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss hestL hseg hdata hsyn (by obtain ⟨-, k0, -, p0', t0', l0', tl0', i0', n0', -⟩ := hslice; exact hfin.false_of_join k0 hseg hB2 noSynBit l0' tl0' i0' n0') hverd
     hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' ceHonored samp
   have hnr : ∀ e ∈ es, ∀ y m', e ≠ .received y m' := by
     intro e he y m' heq
@@ -280,7 +280,7 @@ theorem kept_join_state_sync_fw
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))

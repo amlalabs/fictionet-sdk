@@ -1152,11 +1152,14 @@ end ConcreteFin
 
 /-! ## Section 3: Minimal factored `PeerFinGoInputsResidual` & the `PeerFinGoPlusStep` producer -/
 
-/-- A peer `<FIN>` the run leaves untaken (cases (B), (C) and the zero-window FIN): the row keeps
-no FIN before the arrival and has not taken one after it. -/
-def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (_arv : Arrival) :
+/-- A peer `<FIN>` the run leaves untaken (cases (B), (C) and the zero-window FIN on a row keeping
+no FIN; on a row keeping one, a FIN with no text at RCV.NXT, ignored at or past the kept FIN or
+cutting the held runs below it): the processed row has not taken a FIN, and the row keeps none
+before the arrival or the segment has no text at RCV.NXT. -/
+def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (arv : Arrival) :
     Prop :=
-  c'.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c
+  c'.recv.fin = false ∧
+    (¬ TcpLayerArrive.KeptFin c ∨ TcpLayerTopDataGeneralGoTakesText.NoTextAtNext c arv.segment)
 
 /-- **Factored residual for `PeerFinGoInputs` over `TcpTopRel`**:
 universally discharges across all four open-data states:
@@ -1609,9 +1612,10 @@ structure PeerFinGoInputsResidual : Prop where
           ((TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = none → c'.reports.pending = c.reports.pending ∧
             rowPendingReports c' = rowPendingReports c) ∧
           (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c c' n)) ∧ HasFourTuple c'.state
-  /-- Remaining peer-`<FIN>` `.Go` sub-cases (a FIN on a row keeping one (`KeptFin c`),
-  simultaneous-open `FinWait1` where `established` stays false, or `CloseWait` with
-  `c.recv.fin = false`; a FIN the run leaves untaken, `PeerFinUntakenCase`, goes through
+  /-- Remaining peer-`<FIN>` `.Go` sub-cases (a FIN on a row keeping one (`KeptFin c`) whose
+  in-order text reaches RCV.NXT, or that the run takes, or `CloseWait` with `c.recv.fin = false`;
+  a FIN the run leaves untaken, `PeerFinUntakenCase` (on a kept row: no text at RCV.NXT, the FIN
+  ignored at or past the kept one or cutting the held runs below it), goes through
   `PeerFinUntakenStep`), with `ack`, `tv`,
   `sampOf`, `rttOf`, `CrossingAckCompatible`, and all 7 host fields already discharged. -/
   other_fin :

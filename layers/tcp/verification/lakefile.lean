@@ -751,6 +751,7 @@ lean_lib LayerTcp where
     `TcpLayerTopDataGeneralGoTextSpec,
     `TcpLayerTopDataGeneralGoTextOpen,
     `TcpLayerTopDataGeneralGoTextOffNext,
+    `TcpLayerTopDataGeneralGoTextKeptFinOff,
     `TcpLayerTopDataGeneralGoTextStay,
     `TcpLayerTopDataGeneralGoTextUrg,
     `TcpLayerTopDataGeneralGoTextRecv,
