@@ -822,6 +822,15 @@ theorem crossing_syn_unacked_syn_acks {Secret : Type} {cfgOf : Secret → LocalC
     refine ⟨⟨s, hs, hini⟩, Or.inr ⟨x, by simp, by simp [hinit, hact]⟩⟩
   rw [hcr] at hnc; cases hnc
 
+/-- A row that has sent its SYN has a SYN of ours in the log (`snd_sync`). -/
+theorem ourSyns_ne_of_sent {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hlt : row.send.iss.val < row.send.max.val) : TcpProtoSpec.ourSyns inc.proto ≠ [] := by
+  intro hnil
+  obtain ⟨h1, -⟩ := hm.snd_sync hft hlt
+  rw [TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil _ hnil] at h1
+  cases h1
+
 /-- The fields `crossingNeeds` lists, for the SYN-RECEIVED row of a bare
 crossing `<SYN>`, from the SYN-SENT row, its match, the log facts and the
 native row facts below; `ts_sync`, `ecn_sync`, `alive_sync`, `karn_sync` and
@@ -917,7 +926,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl
+    rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -980,6 +989,9 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact fun _ _ => Or.inl hefar
   · exact crossing_syn_unacked_syn_acks hnp hact hinit hv
   · exact TcpLayerTopInv.syn_ack_ts_stamps_of_synSent hm hst (by rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+  · refine TcpLayerTopInv.syn_ack_ts_offer_of_ourSyns_ne ?_
+    rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
+    exact ourSyns_ne_of_sent hm (by rw [hst]; trivial) (by omega)
 
 end
 
