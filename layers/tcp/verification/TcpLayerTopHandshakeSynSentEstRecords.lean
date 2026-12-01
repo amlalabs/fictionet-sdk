@@ -423,7 +423,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
               show after.incarnation.agreed.sack = _
               rw [h.agreed]
               unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
-              split <;> rfl
+              split_ifs <;> rfl
             have hrp : after.congestion.repair = TcpLayerTopHandshakeSynSentEstFacts.repairOf sack := by
               show after.incarnation.congestion.repair = _
               rw [h.congestion]

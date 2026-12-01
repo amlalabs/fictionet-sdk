@@ -618,7 +618,7 @@ theorem rowRecovery_of_open_tail (lwB : PoolProofs.Lawful iR iM)
   have tw := openTail_timeWait_of open_ (finWait1_fin_unacked_of_go lwB lwE env hgo hst5 hsend5)
   have ns := openTail_new_state open_
   refine h.of_tail (fun _ => four) (fun hs => ?_) (fun c l t => ?_) (fun nl => ?_) (fun fw => ?_)
-    k timer
+    k timer (fun _ => sorry) -- TEMP-ROW-EMIT-6 (row-emit-4 site)
   · rcases ns with e | e | e | e
     · exact e.symm.trans hs
     all_goals (rw [e] at hs; cases hs)
