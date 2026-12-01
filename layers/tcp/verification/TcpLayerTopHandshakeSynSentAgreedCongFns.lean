@@ -134,6 +134,23 @@ theorem isDuplicateAck_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : 
     isDuplicateAck a p x = isDuplicateAck a' p x := by
   simp only [isDuplicateAck, sndState_agreed_noProc a a' p h]
 
+theorem newSackInfo_eqA (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    newSackInfo a tr = newSackInfo a' tr := by
+  have hf : ∀ b : Agreed, (prefixes tr).filter (dupAckEntry b) = [] := by
+    intro b
+    rw [List.filter_eq_nil_iff]
+    intro q hq
+    obtain ⟨q1, e⟩ := q
+    cases e with
+    | received x m =>
+      obtain ⟨r, hr⟩ := prefixes_mem hq
+      have he : Entry.received x m ∈ tr := by rw [← hr]; simp
+      have hp : (x.d.action == .process) = false := beq_false_of_ne (notProc_of_mem h he)
+      simp [dupAckEntry, isDuplicateAck, hp]
+    | _ => simp [dupAckEntry]
+  unfold newSackInfo
+  rw [hf a, hf a']; rfl
+
 theorem acksNew_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
   simp only [acksNew, sndState_agreed_noProc a a' p h, sndState_snoc_eqA a a' h]
@@ -251,7 +268,7 @@ theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   have hq := np_prefixes h hpe
   rcases pe with ⟨pre, event⟩
   cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
-    flightSize_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
+    newSackInfo_eqA a a' hq, flightSize_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
     acksNew_eqA a a' hq, newOctets_eqA a a' hq]
   split_ifs with allowed
   · exact (ite_eq_left_of_eq_true _ _ (eq_true allowed)).symm

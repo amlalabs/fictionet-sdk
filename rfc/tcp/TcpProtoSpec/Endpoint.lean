@@ -4387,23 +4387,42 @@ def synLost (p : List Event) : Bool :=
       included in this calculation.
 -/
 
+/-- A log position whose entry is a duplicate ACK (`isDuplicateAck`). -/
+def dupAckEntry (a : Agreed) (q : List (Entry Message) × Entry Message) : Bool :=
+  match q.2 with
+  | .received x _ => isDuplicateAck a (proj q.1) x
+  | _ => false
+
 /-- The last duplicate ACK received carried SACK information not reported
-before (RFC 5681 §3.2 step 1). -/
-def newSackInfo (p : List Event) : Bool :=
-  match (rxs p).getLast? with
-  | none => false
-  | some r =>
-    let earlier := (rxs p).dropLast.flatMap fun z => z.seg.sackValues.flatten
+before (RFC 5681 §3.2 step 1; RFC 6675 §2: under SACK a duplicate ACK
+without new SACK information does not count): a block not within one of the
+valid blocks held since the last retransmission timeout and not yet covered
+by the cumulative ACK (`sackedBlocksSinceRto` before it; RFC 2018 §5.1 and
+RFC 6675 §5.1: after a timeout the sender ignores prior SACK information).
+Arrivals that are not duplicate ACKs leave the verdict as it was. -/
+def newSackInfo (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  match ((prefixes tr).filter (dupAckEntry a)).getLast? with
+  | some (q, .received r _) =>
+    let held := sackedBlocksSinceRto a q
     r.seg.sackValues.flatten.any fun b =>
-      !earlier.any fun e => SackBlock.within b e
+      !held.any fun e => SackBlock.within b e
+  | _ => false
 
 /-- The duplicate ACKs authorize a Limited Transmit send only before
-recovery, and only with new information when the peer uses SACK. -/
+recovery, and only with new information on a connection using SACK
+(agreed, RFC 2018; RFC 3042 §2). -/
 def limitedTransmitAllowed (a : Agreed) (tr : List (Entry Message)) : Bool :=
   let p := proj tr
-  let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty) || sackAgreed p
   decide (1 ≤ dupAcks a tr ∧ dupAcks a tr ≤ 2) && !inRecovery a tr &&
-    (!sackUsed || newSackInfo p)
+    (!sackAgreed p || newSackInfo a tr)
+
+/-- A Limited Transmit send (RFC 3042 §2): new data at SND.NXT while the
+duplicate ACKs allow it and the flight has reached cwnd. -/
+def limitedTransmitSend (a : Agreed) (tr : List (Entry Message)) (s : Segment) : Bool :=
+  let p := proj tr
+  limitedTransmitAllowed a tr &&
+    (congestionNow tr).any (fun c => decide (c.cwnd ≤ flightSize a p)) &&
+    (s.header.seq == (sndState a p).nxt)
 
 /-- Limited Transmit octets excluded from the loss threshold. A new send
 at SND.NXT uses the duplicate ACK allowance once the flight reaches cwnd.
@@ -5435,6 +5454,35 @@ theorem recoveryEntered_of_lossEpisode (a : Agreed) (tr : List (Entry Message))
 #print axioms recoveryEntered_append
 #print axioms recoveryEntered_of_lossEpisode
 
+/-- The window bound of `CwndBoundOk` for payload octet `i` of segment `s`
+sent after log `q` under congestion state `c`: within SND.UNA + min(cwnd, rwnd)
+(RFC 5681 §2); the zero-window probe octet at SND.UNA (MUST-36); a
+retransmission of an originally-in-window octet within cwnd (RFC 7323 §2.4
+rule 4, RFC 9293 §3.8.6 MAY-7); a Limited Transmit octet within cwnd plus
+2*SMSS and rwnd (RFC 3042 §2, RFC 5681 §3.2 step 1); or the retransmission of
+the first unacknowledged segment in a loss episode (RFC 6582 §3.2 step 3). -/
+def CwndOctetOk (a : Agreed) (q : List (Entry Message)) (s : Segment) (c : CongestionVars)
+    (i : Nat) : Prop :=
+  let p := proj q
+  let st := sndState a p
+  let limited := limitedTransmitAllowed a q
+  let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
+  let y := s.firstDataSeq + UInt32.ofNat i
+  (y - st.una).toNat < min c.cwnd rwnd ∨
+  (rwnd = 0 ∧ (y - st.una).toNat = 0) ∨
+  (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
+  (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
+    (y - st.una).toNat < rwnd) ∨
+  ((lossEpisode a q).1.isSome = true ∧ s.firstDataSeq = st.una ∧ sentBefore a p y = true ∧
+    (y - st.una).toNat < c.smss)
+
+/-- `CwndOctetOk` decided disjunct by disjunct: named, so that deciding
+`CwndBoundOk` on a concrete log stays within the default instance search. -/
+instance decCwndOctetOk (a : Agreed) (q : List (Entry Message)) (s : Segment) (c : CongestionVars)
+    (i : Nat) : Decidable (CwndOctetOk a q s c i) := by
+  unfold CwndOctetOk OrigInWindow
+  infer_instance
+
 /-- RFC 5681 §2: "At any given time, a TCP MUST NOT send data with a sequence
 number higher than the sum of the highest acknowledged sequence number and
 the minimum of cwnd and rwnd." §3.1: the initial window MUST NOT be more than
@@ -5446,28 +5494,26 @@ while "the total FlightSize would remain less than or equal to cwnd plus
 incoming duplicate acknowledgment contains new SACK information." (RFC 5681 §3.2 step 1) Zero-window
 probes (MUST-36) and retransmissions of originally-in-window bytes past a
 retracted rwnd (RFC 7323 §2.4 rule 4 / RFC 9293 §3.8.6 MAY-7, still bounded
-by cwnd) are exempted from the rwnd cap. -/
+by cwnd) are exempted from the rwnd cap. RFC 6582 §3.2 step 3: on a partial
+ACK in fast recovery, "retransmit the first unacknowledged segment"; the
+deflation may leave cwnd below one SMSS, and that retransmission is not
+gated by cwnd. RFC 3042 §2: Limited Transmit segments are sent outside cwnd
+("cwnd MUST NOT be changed"), so the initial window's segment count does
+not count them. -/
 def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let p := proj pe.1
-      let st := sndState a p
       streamSend a p x.seg = true → x.seg.data ≠ [] → established a p = true →
       ∃ c, congestionNow pe.1 = some c ∧ x.seg.data.length ≤ c.smss ∧
         (firstDataAcked a p = false → recoveryEntered a pe.1 = false → 0 < newOctets a p x.seg →
+          limitedTransmitSend a pe.1 x.seg = false →
           let iwSegs := if synLost p then 1 else initialWindowSegments c.smss
-          (((withPrefix p).filter fun q => match q.2 with
-            | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg
+          (((prefixes pe.1).filter fun q => match q.2 with
+            | .sent t _ => established a (proj q.1) && streamSend a (proj q.1) t.seg &&
+                0 < newOctets a (proj q.1) t.seg && !limitedTransmitSend a q.1 t.seg
             | _ => false).length) < iwSegs) ∧
-        let limited := limitedTransmitAllowed a pe.1
-        let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
-        ∀ i < x.seg.data.length,
-          let y := x.seg.firstDataSeq + UInt32.ofNat i
-          (y - st.una).toNat < min c.cwnd rwnd ∨
-          (rwnd = 0 ∧ (y - st.una).toNat = 0) ∨
-          (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
-          (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
-            (y - st.una).toNat < rwnd)
+        ∀ i < x.seg.data.length, CwndOctetOk a pe.1 x.seg c i
     | _ => True
 
 /- Clause 2 uses the Souvik-approved floor `max (e.segments / 2) 1`: when
@@ -5671,6 +5717,114 @@ theorem recoveryRoundOk_snoc_nonSend {a : Agreed} {tr : List (Entry Message)}
     (he : ∀ s n, e ≠ .sent s n) : RecoveryRoundOk a (tr ++ [e]) rto :=
   recoveryRoundOk_snoc_noStreamSend h (fun s n sent => (he s n sent).elim)
 
+/-- The end of the minimum-RTT window from `i` by acknowledgment: the first
+received entry after `i` that acknowledges, cumulatively or by SACK, the start
+of a segment sent from `i` on (`recoveryRoundAck`, as `recoveryRoundBound`
+reads it), or the log's end. -/
+def recoveryAckEndAt (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : Bool :=
+  decide (i < j) &&
+    match tr[j]? with
+    | some (.received y _) => recoveryRoundAck a tr i j y
+    | _ => false
+
+/-- The first entry at which `recoveryAckEndAt` holds, or the log's end. -/
+def recoveryAckEnd (a : Agreed) (tr : List (Entry Message)) (i : Nat) : Nat :=
+  ((List.range tr.length).find? (recoveryAckEndAt a tr i)).getD tr.length
+
+/-- The stream sends with octets of the loss episode running at `i`, from `i`
+on, sent before `t + r` and before an acknowledgment of a segment sent from
+`i` on (`recoveryAckEnd`): the sends of one round trip when `r` is the least
+RTT sample (RFC 5681 §4.3). -/
+def minRttWindowCount (a : Agreed) (tr : List (Entry Message)) (i t r : Nat) : Nat :=
+  ((List.range (recoveryAckEnd a tr i)).filter fun k => decide (i ≤ k) &&
+    match tr[k]? with
+    | some (.sent z _) => decide (z.t < t + r) &&
+        streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
+        (lossEpisodeStart a (tr.take k) == lossEpisodeStart a (tr.take i))
+    | _ => false).length
+
+private theorem recoveryAckEnd_snoc_le {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} {i : Nat} :
+    recoveryAckEnd a (tr ++ [e]) i = recoveryAckEnd a tr i ∨
+      (recoveryAckEnd a tr i = tr.length ∧ recoveryAckEnd a (tr ++ [e]) i = tr.length + 1) := by
+  unfold recoveryAckEnd
+  rw [List.length_append, List.length_singleton, List.range_succ, List.find?_append]
+  have hc : (List.range tr.length).find? (recoveryAckEndAt a (tr ++ [e]) i) =
+      (List.range tr.length).find? (recoveryAckEndAt a tr i) := by
+    apply List.find?_congr
+    intro j hj
+    have hjlt := List.mem_range.mp hj
+    simp only [recoveryAckEndAt, List.getElem?_append_left hjlt,
+      recoveryRoundAck_snoc (Nat.le_of_lt hjlt)]
+  rw [hc]
+  cases hf : (List.range tr.length).find? (recoveryAckEndAt a tr i) with
+  | some j => left; rfl
+  | none =>
+    cases hl : recoveryAckEndAt a (tr ++ [e]) i tr.length with
+    | true => left; simp [hl]
+    | false => right; simp [hl]
+
+/-- Appending an entry that is no stream send keeps every minimum-RTT window's
+count. -/
+theorem minRttWindowCount_snoc_noStreamSend {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} {i t r : Nat} (hi : i < tr.length)
+    (he : ∀ s n, e = .sent s n → streamSend a (proj tr) s.seg = false) :
+    minRttWindowCount a (tr ++ [e]) i t r = minRttWindowCount a tr i t r := by
+  unfold minRttWindowCount
+  have hle : recoveryAckEnd a tr i ≤ tr.length := by
+    unfold recoveryAckEnd
+    cases hf : (List.range tr.length).find? (recoveryAckEndAt a tr i) with
+    | none => simp
+    | some j =>
+      have := List.mem_range.mp (List.mem_of_find?_eq_some hf)
+      simp only [Option.getD_some]; omega
+  have hcongr : ∀ stop, stop ≤ tr.length →
+      ((List.range stop).filter fun k => decide (i ≤ k) &&
+        match (tr ++ [e])[k]? with
+        | some (.sent z _) => decide (z.t < t + r) &&
+            streamSend a (proj ((tr ++ [e]).take k)) z.seg && decide (0 < z.seg.segLen) &&
+            (lossEpisodeStart a ((tr ++ [e]).take k) == lossEpisodeStart a ((tr ++ [e]).take i))
+        | _ => false) =
+      ((List.range stop).filter fun k => decide (i ≤ k) &&
+        match tr[k]? with
+        | some (.sent z _) => decide (z.t < t + r) &&
+            streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
+            (lossEpisodeStart a (tr.take k) == lossEpisodeStart a (tr.take i))
+        | _ => false) := by
+    intro stop hstop
+    apply List.filter_congr
+    intro k hk
+    have hk' := Nat.lt_of_lt_of_le (List.mem_range.mp hk) hstop
+    simp only [List.getElem?_append_left hk', List.take_append_of_le_length (Nat.le_of_lt hk'),
+      List.take_append_of_le_length (Nat.le_of_lt hi)]
+  rcases recoveryAckEnd_snoc_le (a := a) (tr := tr) (e := e) (i := i) with h | ⟨h1, h2⟩
+  · rw [h, hcongr _ hle]
+  · rw [h2, h1, List.range_succ, List.filter_append, hcongr _ (Nat.le_refl _)]
+    have hlast : ((tr.length :: []).filter fun k => decide (i ≤ k) &&
+        match (tr ++ [e])[k]? with
+        | some (.sent z _) => decide (z.t < t + r) &&
+            streamSend a (proj ((tr ++ [e]).take k)) z.seg && decide (0 < z.seg.segLen) &&
+            (lossEpisodeStart a ((tr ++ [e]).take k) == lossEpisodeStart a ((tr ++ [e]).take i))
+        | _ => false) = [] := by
+      simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
+        Nat.sub_self, List.getElem?_cons_zero, List.take_left' rfl]
+      cases e with
+      | sent z n => simp [he z n rfl]
+      | _ => simp
+    rw [hlast, List.append_nil]
+
+/-- Appending entries that send nothing keeps every minimum-RTT window's count. -/
+theorem minRttWindowCount_append_noSend {a : Agreed} {tr es : List (Entry Message)}
+    {i t r : Nat} (hi : i < tr.length) (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) :
+    minRttWindowCount a (tr ++ es) i t r = minRttWindowCount a tr i t r := by
+  induction es using List.reverseRecOn with
+  | nil => simp
+  | append_singleton l e ih =>
+    rw [← List.append_assoc, minRttWindowCount_snoc_noStreamSend
+      (by simp only [List.length_append]; omega)
+      (fun s n h => absurd h (hes e (by simp) s n))]
+    exact ih (fun e' he' => hes e' (by simp [he']))
+
 /-- RFC 5681 §4.3, the general principles of loss recovery algorithms.
 
 * "when the first loss in a window of data is detected, ssthresh MUST be set
@@ -5764,13 +5918,8 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
   (∀ i s n e r, tr[i]? = some (.sent s n) →
     streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
-    minRttSample (tr.take i) = some r →
-    (((List.range tr.length).filter fun k => decide (i ≤ k) &&
-      (match tr[k]? with
-       | some (.sent z _) => decide (z.t < s.t + r) &&
-           streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-           (lossEpisode a (tr.take k)).1.isSome
-       | _ => false)).length) ≤ max (e.segments / 2) 1)
+    minRttSample (tr.take i) = some r → 0 < s.seg.segLen →
+    minRttWindowCount a tr i s.t r ≤ max (e.segments / 2) 1)
 
 
 /- RFC 3168 §5, verbatim:

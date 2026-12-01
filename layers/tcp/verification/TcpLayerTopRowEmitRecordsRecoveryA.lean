@@ -91,7 +91,7 @@ private theorem coldTail_largest (row row' : conn.Conn B E) (plan : output.Plan)
   obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
   have k4 : sc1.largest_flight_segment = sc.largest_flight_segment := by
     split at hsc1
-    · obtain rfl := ok_inj hsc1; rfl
+    · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; rfl
     · obtain rfl := ok_inj hsc1; rfl
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -313,7 +313,7 @@ private theorem coldTail_limited (row row' : conn.Conn B E) (plan : output.Plan)
   obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
   have k4 : sc1.limited_sent = sc.limited_sent := by
     split at hsc1
-    · obtain rfl := ok_inj hsc1; rfl
+    · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; rfl
     · obtain rfl := ok_inj hsc1; rfl
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

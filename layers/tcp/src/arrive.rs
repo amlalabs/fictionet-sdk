@@ -705,8 +705,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & (left < right)
                 & (right <= self.incarnation.send.max)
             {
+                // New SACK information needs a hole at or past `dropped`:
+                // below it the scoreboard may have had no place for a block
+                // the peer already reported (RFC 5681 section 3.2 step 1).
                 let is_new = if inspect_new && !learned {
-                    let hole = self.sacked.first_hole(left, right);
+                    let hole = self
+                        .sacked
+                        .first_hole(max64(left, self.sacked.dropped), right);
                     hole.0 < hole.1
                 } else {
                     false
@@ -731,29 +736,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// acknowledges, cumulatively or by a SACK block (`covered`), that
     /// segment, whatever holes remain below it. An ACK of an earlier segment
     /// of the round, even one sent in the same millisecond, can come sooner
-    /// than one RTT after the later ones. The minimum observed RTT also
-    /// prevents an ACK of the original transmission from ending the round
-    /// too soon after its retransmission. With SACK, when those segments were
-    /// lost, the ACKs of earlier ones still arrive, and the round ends at the
-    /// first a smoothed RTT after the last segment went. Without SACK the
+    /// than one RTT after the later ones. The minimum RTT observed at each
+    /// send (`ep_min_until`) also keeps an ACK that comes sooner, such as one
+    /// of a resend's original transmission, from ending the round. With SACK,
+    /// when those segments were lost, the ACKs of earlier ones still arrive,
+    /// and the round ends at the first at or after `ep_round_until`: each
+    /// segment's send time plus the smoothed RTT as it stood when it went.
+    /// Without SACK the
     /// repairs follow partial ACKs, each of which acknowledges the repair
     /// before it, the round's last segment.
     #[cold]
     #[inline(never)]
     const fn ep_round_check(&mut self, covered: bool) {
         let cold = &self.incarnation.send_cold;
-        let elapsed = self.now.saturating_sub(cold.ep_last_at);
-        let min_rtt = match self.incarnation.min_rtt_sample {
-            Some(rtt) if cold.ep_last_retransmitted => rtt,
-            _ => 0,
-        };
-        let srtt = match self.incarnation.rtt.smoothed_rtt() {
-            Some(r) => r,
-            None => max64(self.rto_ms(), min_rtt),
-        };
+        let acked = covered & (self.now >= cold.ep_min_until);
         let timed = matches!(self.incarnation.congestion.repair, Repair::Sack)
-            & (elapsed >= max64(srtt, 1));
-        if (covered & (elapsed >= min_rtt)) | timed {
+            & (self.now >= cold.ep_round_until);
+        if acked | timed {
             self.incarnation.send_cold.ep_seg_sent = 0;
         }
     }
@@ -1938,7 +1937,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.incarnation.retrans.retry_since
         };
-        if since == FAR {
+        // The probe clock at `FAR` means no clock. The retransmission clock
+        // is only ever set to a time, so `FAR` there is a stall that began at
+        // clock `u64::MAX`.
+        if zwp & (since == FAR) {
             return true;
         }
         let elapsed = sub0(now, since);
@@ -2084,6 +2086,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.incarnation.send_cold.limited_credit += 1;
             self.incarnation.cold_mask |= COLD_LIMITED;
+        } else if !(matches!(self.incarnation.agreed.sack, Sack::Off) | new_sack) {
+            // Under SACK a duplicate ACK without new SACK information neither
+            // gives nor keeps Limited Transmit credit (RFC 6675 section 2,
+            // RFC 5681 section 3.2 step 1).
+            self.incarnation.send_cold.limited_credit = 0;
         }
         if matches!(resend, Resend::First) {
             self.clear_limited_transmit();
@@ -2542,5 +2549,47 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod r2_clock_tests {
+    use crate::assemble::Run;
+    use crate::conn::{Answered, Conn, R1_RETRANSMISSIONS, Resend};
+    use crate::seq::FAR;
+
+    /// A data row past R1 whose stall clock reads `since`, with R2 at 0 ms
+    /// and the peer's window `window`.
+    fn past_r1(since: u64, window: u64) -> Conn<[u8; 0], [Run; 0]> {
+        let mut row = Conn::closed([], [], [], []);
+        row.incarnation.send.iss = 0;
+        row.incarnation.send.una = 1;
+        row.incarnation.send.window = window;
+        row.incarnation.retrans.retransmissions = R1_RETRANSMISSIONS + 1;
+        row.incarnation.retrans.retry_since = since;
+        row.incarnation.retrans.probe_since = since;
+        row.incarnation.probe_answered = Answered::No;
+        row.incarnation.resend = Resend::First;
+        row.settings.r2_ms = 0;
+        row
+    }
+
+    /// The retransmission stall clock is a time even at `FAR` (a stall that
+    /// began at clock `u64::MAX`): R2 of 0 ms is reached at once (RFC 9293
+    /// section 3.8.3 (c)).
+    #[test]
+    fn retry_clock_at_far_is_a_time() {
+        let mut row = past_r1(FAR, 1000);
+        assert!(!row.check_retrans_r1_r2(FAR));
+        assert!(matches!(row.incarnation.resend, Resend::No));
+    }
+
+    /// The zero-window probe clock at `FAR` means no clock: nothing is
+    /// suppressed.
+    #[test]
+    fn probe_clock_at_far_is_no_clock() {
+        let mut row = past_r1(FAR, 0);
+        assert!(row.check_retrans_r1_r2(FAR));
+        assert!(matches!(row.incarnation.resend, Resend::First));
     }
 }

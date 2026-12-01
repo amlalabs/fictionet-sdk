@@ -18,6 +18,7 @@ import TcpLayerTopTimersRowEmitResidualRowFlags
 import TcpLayerTopTimersRowEmitResidualPostSlot
 import TcpLayerTopTimersRowEmitResidualRowEcn
 import TcpLayerTopTimersRowEmitResidualTouched
+import TcpLayerTopStreamR2
 import TcpLayerTopTimersRowEmitResidualSynAckTs
 import TcpLayerTopTimersRowEmitResidualReopens
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
@@ -793,7 +794,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       by_cases hF : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
       · rw [ite_eq_left hF]; rw [ite_eq_left hF] at hev; omega
       · rw [ite_eq_right hF]; rw [ite_eq_right hF] at hev; omega
-    rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
+    rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu, -⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
         ⟨-, hle, -, -⟩ | ⟨-, h0, -⟩
     · omega
     · have hmin_le := Nat.min_le_left row.incarnation.send.window.val
@@ -1007,6 +1008,11 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         hwf0.2.1 hff ready hspan hwr hencs hseq hdlen hsyn ready.plan_facts.seq_le_max
         (span_of_room f_max_span) f_iss_una (hRows.syn_una_iss_sync at_ row hslot hft).2
         (fun h1 h2 => hrm0.syn_unacked_no_text hft h2 h1) hreads.closing_no_text)
+      (by
+        obtain ⟨s0, now0, hp0⟩ := hprep
+        exact TcpLayerTopStreamR2.row_r2_new (x := tx) hRows hslot hft hrecRow ready hplanF.2 hcur
+          hend_span (TcpLayerTopStreamResendGate.prepare_resend_gate laws now0 hd at_ row hp0 hsel hslot)
+          hrm0 hseq hdlen hsyn hfin rfl)
       hmin.hstream_obl
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →

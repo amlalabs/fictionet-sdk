@@ -1599,7 +1599,7 @@ theorem adv_open_fields {P : Fld → Prop} (haor : P .ack_owed_read)
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
       f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-      f ≠ .last_send_rto → f ≠ .unacked_rx_le →
+      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       P f := by
   intro f
   cases f <;> intros <;> first | assumption | contradiction
@@ -2065,7 +2065,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
-      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le →
+      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       f.holds (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
           ((match u with

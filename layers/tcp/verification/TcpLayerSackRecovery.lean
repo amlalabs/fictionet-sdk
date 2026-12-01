@@ -1013,6 +1013,8 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
     have := min64_val hi1; omega
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h
   · cases ok_inj h
   · have hpl_eq : p = pl := Option.some.inj (ok_inj h)

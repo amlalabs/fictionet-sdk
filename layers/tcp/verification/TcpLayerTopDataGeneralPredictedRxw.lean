@@ -328,20 +328,10 @@ private theorem ep_round_check_rxw (x d : conn.Conn B E) (covered a : Bool) (b :
     arrive.Conn.ep_round_check iR iM eR eM (rxw a b x) covered = ok (rxw a b d) := by
   unfold arrive.Conn.ep_round_check at h ⊢
   dsimp only [rxw]
-  obtain ⟨_, found, h⟩ := bind_ok_inv h
-  refine bind_ok_step found ?_
-  obtain ⟨⟨_, _⟩, mr, h⟩ := bind_ok_inv h
-  refine bind_ok_step mr ?_
-  obtain ⟨_, rtt, h⟩ := bind_ok_inv h
-  refine bind_ok_step rtt ?_
-  obtain ⟨_, srtt, h⟩ := bind_ok_inv h
-  refine bind_ok_step srtt ?_
-  obtain ⟨⟨_, _⟩, repair, h⟩ := bind_ok_inv h
-  refine bind_ok_step repair ?_
-  obtain ⟨_, bound, h⟩ := bind_ok_inv h
-  refine bind_ok_step bound ?_
-  split at h <;> rename_i ht <;> simp only [ht, ↓reduceIte] <;>
-    rw [← ok_inj h]; rfl
+  cases hrp : x.incarnation.congestion.repair <;>
+    simp only [hrp, bind_ok, uncurry_apply_pair] at h ⊢ <;>
+    split at h <;> rename_i ht <;> simp only [ht, ↓reduceIte] <;>
+    rw [← ok_inj h] <;> rfl
 
 private theorem ep_round_ack_rxw (x d : conn.Conn B E) (ack : U64) (a : Bool) (b : U16)
     (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :

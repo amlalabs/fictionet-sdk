@@ -934,19 +934,13 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       obtain ⟨k, t', c, pc, hik, hkre, hk, hpc, hcw, hss, hcw2, hss2⟩ := hLossRec.2.2.2.2.2.1 i t y hi' hre_lt hcond
       exact ⟨k, t', c, pc, hik, by rw [hre_eq]; exact hkre, by rw [getElem?_snoc_lt (by omega)]; exact hk,
         hpc, hcw, hss, hcw2, hss2⟩
-    · intro i s n ep r hi hss hep hmin
+    · intro i s n ep r hi hss hep hmin hlen7
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_sent he s n)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep hmin
-      rw [List.length_append, List.length_singleton]
-      refine Nat.le_trans (Nat.le_of_eq ?_) (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hmin)
-      congr 1
-      rw [List.range_succ, List.filter_append]
-      simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
-        Nat.sub_self, List.getElem?_cons_zero]
-      rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
-        (simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, List.append_nil];
-         apply List.filter_congr; intro k hk; rw [List.mem_range] at hk;
-         rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)])
+      refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hlti ?_))
+        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hmin hlen7)
+      intro s0 n0 h0
+      exact absurd h0 (nwr_ne_sent he s0 n0)
   -- 31. LocalAddressOk
   · intro i j x m hij hj
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he x m)

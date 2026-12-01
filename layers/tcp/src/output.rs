@@ -16,7 +16,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, FirstHandoff,
-    Nagle, PartialAck, Sack, Scaling, Stamps, State,
+    Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
@@ -796,7 +796,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         let room = sub0(s.una.saturating_add(s.window), start);
         let p = self.plan_again(start, min64(min64(avail, self.data_mss()), room));
-        if (p.text == 0) & ((p.flags & FIN) == 0) {
+        // A start the scoreboard moved past SND.UNA stays within cwnd, as in
+        // `plan_lost` (RFC 5681 section 2).
+        if ((p.text == 0) & ((p.flags & FIN) == 0))
+            | ((start > s.una)
+                & (start.saturating_add(p.text)
+                    > s.una.saturating_add(self.incarnation.congestion.cwnd)))
+        {
             return None;
         }
         Some(p)
@@ -1263,10 +1269,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if matches!(row.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
-            row.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent.saturating_add(1);
-            row.send_cold.ep_last_seq = plan.seq;
-            row.send_cold.ep_last_at = now;
-            row.send_cold.ep_last_retransmitted = plan.seq < prev_max;
+            row.send_cold = round_sent(row.send_cold, &row.rtt, row.min_rtt_sample, plan.seq, now);
         }
         if (row.send_cold.prev_loss_end != 0)
             & !matches!(row.congestion.recovery, congestion::Recovery::Fast)
@@ -1905,4 +1908,37 @@ const fn find_run_covering(rows: &[Run], len: usize, pos: u64) -> usize {
         j += 1;
     }
     len
+}
+
+/// A fast-recovery round send starting at `start` at `now` (RFC 5681
+/// section 4.3): counted against the round's budget, and the round ends no
+/// sooner than the minimum RTT (`ep_min_until`, 0 before any sample) and,
+/// with SACK and no ACK of its last segment, the smoothed RTT
+/// (`ep_round_until`; before any sample the RTO, or the minimum RTT when
+/// larger; at least 1 ms) as they stand now, after it.
+#[cold]
+#[inline(never)]
+const fn round_sent(
+    cold: SendCold,
+    rtt: &Estimator,
+    min_rtt_sample: Option<u64>,
+    start: u64,
+    now: u64,
+) -> SendCold {
+    let min_rtt = match min_rtt_sample {
+        Some(r) => r,
+        None => 0,
+    };
+    let round_rtt = if let Some(r) = rtt.smoothed_rtt() {
+        r
+    } else {
+        let rto = rtt.rto();
+        max64(if rto > FAR as u128 { FAR } else { rto as u64 }, min_rtt)
+    };
+    let mut out = cold;
+    out.ep_seg_sent = out.ep_seg_sent.saturating_add(1);
+    out.ep_last_seq = start;
+    out.ep_min_until = max64(out.ep_min_until, now.saturating_add(min_rtt));
+    out.ep_round_until = max64(out.ep_round_until, now.saturating_add(max64(round_rtt, 1)));
+    out
 }
