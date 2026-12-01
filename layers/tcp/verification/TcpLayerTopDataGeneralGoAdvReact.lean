@@ -1561,8 +1561,8 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hstamps : c'.agreed.stamps = c.agreed.stamps := by
     obtain ⟨-, -, t_agr, -⟩ := TcpLayerTopDataGeneralGoHost.go_slice_tail_owes_general
       (config := config) (key := key) hRows hslot hmatch0 env hrecv hseg
-      hdisc hce hrst hsyn hack hgo hrun (Or.inl hest)
-      (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hgeometry history
+      hdisc hce hrst hsyn hack hgo hrun hest.takesText
+      hest.kept hrfin hgeometry history
       hfin hverd hce_back hbytes hdata samp hsamp
     rw [t_agr]
   have htime0 : ∀ y ∈ entries inc.log, y.time ≤ c.now.val := by
@@ -1574,7 +1574,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
       (by rw [hcs_nm]; simp)
-  have hsettle := adv_settle hmatch0 (by rw [hest]; trivial) hstamps htime0 w_karn_covered
+  have hsettle := adv_settle hmatch0 hest.hasFourTuple hstamps htime0 w_karn_covered
     w_rtt_native
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_adv_react (s' := s') hrel hR hRows hslot
     hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd

@@ -469,7 +469,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
         (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
         hseg hrst hsyn hack hgo hrun (Or.inl hest)
         (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
-        (Or.inl hnoKept) hfin hverd hbytes hnoadv hquietc
+        (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv hquietc
       rw [hka, act] at cleared
       cases cleared)
 

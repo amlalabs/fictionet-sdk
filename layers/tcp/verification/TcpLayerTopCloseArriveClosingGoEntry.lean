@@ -497,7 +497,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hsack : SackArg c decoded sack sack_len) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hRows := H.rows
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [H.cs_nm]; simp
   have hmem : inc ∈ cs (slotRecordId at_ c) := List.mem_of_getLast? hlast
@@ -574,7 +574,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (ack := ack) (t := c.now.val) (red := pinEntryRed c c2 sg)
     (rs := TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val (pinEntryRed c c2 sg))
     (fun hn => absurd hent hn) (fun _ => rfl)
-  exact ⟨_, _, _, _, out_of_parts H hiu (close_go_retransmit_armed H) (exitCong c2) false
+  exact ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) (exitCong c2) false
     (TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val (pinEntryRed c c2 sg))
     (fun e he => (hrr e he).1) (fun e he => (hrr e he).2)
     (fun hon => by rw [hepoch] at hon; cases hon)
