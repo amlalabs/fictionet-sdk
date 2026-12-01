@@ -448,6 +448,10 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
       go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle
         (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent, dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu'_p]
         exact old.dup_idle h4t huna_max)
@@ -702,7 +706,7 @@ theorem rowRecords_tw_preserved
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
   exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
-    (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
+    (rxtEq := by rw [keeps.send_cold]) (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
     (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)

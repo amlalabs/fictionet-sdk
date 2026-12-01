@@ -282,6 +282,8 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (fun _ _ hest => by rw [hag, hproto, hest_false] at hest; cases hest)
         (fun h h0 => h (hlimRow.symm.trans h0))
       go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
+      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
+      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
       go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_send_timer (es := []) (t := clk.val) old.1.go_back_pending (fun _ => hft)
         hsend hag (by rw [hent]; simp) (by simp)
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])

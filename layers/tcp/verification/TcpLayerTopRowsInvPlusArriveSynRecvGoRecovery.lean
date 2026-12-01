@@ -400,6 +400,8 @@ theorem goRowRecovery : GoRowRecovery := by
       una_since_far := fun _ hc _ => ?_,
       flight_cover := ?_, resent_sync := ?_, fast_gate := fastGateC, go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq hidleV.symm),
       go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle (Nat.le_of_eq hidleV.symm),
+      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq hidleV.symm),
+      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq hidleV.symm),
       dup_idle := ?_ }
   · rcases k.live_state with e | e | e | e | e <;> rw [e] at st <;> cases st
   · -- Karn: nothing is outstanding after the ACK; a marker it clears logged its sample

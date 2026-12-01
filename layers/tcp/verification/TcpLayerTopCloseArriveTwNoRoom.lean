@@ -1832,6 +1832,8 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
             (congrArg UScalar.val huna_max))
       go_back := GoBackCover.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
       go_back_pending := old.go_back_pending.of_step_rst
         (fun _ _ => ⟨h4t, Nat.le_of_eq (by rw [R.send]), Nat.le_of_eq (by rw [R.send]),
           by rw [R.send], Nat.le_of_eq (by rw [R.send])⟩) hag [Entry.received x m, Entry.sent tx more] (by rw [hent12]; simp)

@@ -313,6 +313,12 @@ theorem rowRecords_open_rto_backoff
           old.1.resent_sync (fun _ => hft) hft issUna houtstanding heo hiss huna hsmax hloss.1
           hcong.2.2.2.1 hagreed hlog_cons hquiet
         go_back := GoBackCover.of_caught (Nat.le_of_eq hrewind)
+        rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_noEp (by
+          rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _
+            (TcpLayerTopRowRecovery.lossEpisode_snoc_quiet inc.agreed) _ _ hquiet]
+          exact TcpLayerTopRowRecovery.lossEpisode_fst_snoc_timer _ _ _)
+        lost_owed := TcpLayerTopRowRecovery.LostFast.of_not_lost (by
+          rcases fields.resend_none with h0 | ⟨h0, -⟩ <;> rw [h0] <;> nofun)
         go_back_pending := GoBackPending.of_rewind hlog_app hquiet hagreed heo hnxt huna hsmax
           hrewind (span_of_room flightLe) }
   have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

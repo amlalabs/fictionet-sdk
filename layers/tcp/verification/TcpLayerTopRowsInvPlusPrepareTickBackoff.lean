@@ -623,6 +623,12 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
           go_back := TcpLayerTopRowRecovery.GoBackCover.of_caught (Nat.le_of_eq (by
             rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui]))
+          rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_noEp (by
+            rw [hafter_ag, hafter_ent_assoc, TcpLayerTopRowRecovery.append_quiet_of_snoc _
+              (TcpLayerTopRowRecovery.lossEpisode_snoc_quiet inc.agreed) _ _ htail_quiet]
+            exact TcpLayerTopRowRecovery.lossEpisode_fst_snoc_timer _ _ _)
+          lost_owed := TcpLayerTopRowRecovery.LostFast.of_not_lost (by
+            rcases fields.resend_none with h0 | ⟨h0, -⟩ <;> rw [h0] <;> nofun)
           go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_rewind hafter_ent_assoc
             htail_quiet hafter_ag hout_eo hnxt_eq hisUna hisMax
             (by rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui]) (span_of_room flight)

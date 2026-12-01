@@ -28,6 +28,17 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
+/-- `RowRecovery.rxt_high` across the emit. -/
+theorem emit_rxt_high (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (h : RowRecovery row inc) :
+    TcpLayerTopRowRecovery.RxtHigh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+  sorry
+
+/-- `RowRecovery.lost_owed` across the emit. -/
+theorem emit_lost_owed (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (h : RowRecovery row inc) : TcpLayerTopRowRecovery.LostFast row' := by
+  sorry
+
 /-- **`RowRecovery` across the emit.** -/
 theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
@@ -49,6 +60,8 @@ theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
   go_back := TcpLayerTopStreamGoBack.emit_go_back C h
   go_back_pending := TcpLayerTopStreamGoBack.emit_go_back_pending C h
   dup_idle := emit_dup_idle C h
+  rxt_high := emit_rxt_high C h
+  lost_owed := emit_lost_owed C h
 
 #print axioms emit_recovery
 
