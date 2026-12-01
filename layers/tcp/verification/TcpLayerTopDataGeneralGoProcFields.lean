@@ -143,7 +143,7 @@ theorem adv_early_fin_below_edge {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →

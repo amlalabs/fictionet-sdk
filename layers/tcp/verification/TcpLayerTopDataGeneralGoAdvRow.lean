@@ -1498,11 +1498,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         exact (hsyn_acked h).elim
       case syn_unacked_syn_acks =>
         intro _ hui _ _
-        exfalso
-        have hv := congrArg UScalar.val hui
-        have hiu : c'.send.iss.val < c'.send.una.val := by
-          rw [k_iss, k_una]; exact Nat.lt_trans hsa hadv
-        exact absurd hv (Nat.ne_of_gt hiu)
+        exact (hsyn_acked hui).elim
       case syn_ack_peer_sync =>
         intro _ _ h
         exact (hsyn_acked h).elim
