@@ -167,6 +167,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hres1 : row1.incarnation.resend = row.incarnation.resend := by
+    rw [hrow1, hr2]
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hpans : row1.probe_answered = row.probe_answered := by
     rw [hrow1, hr2]
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
@@ -267,6 +272,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
         (Nat.le_of_eq (by rw [hsend, hunaMax]))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hag, hent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
       resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) (congrArg (·.iss) hsend)
         (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsendCold]) (by rw [hcong])
         (Nat.le_of_eq (by rw [hunaMax]))
@@ -280,7 +286,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 ([.timersAck, .timersRetransmit, .ackOwed, .opened, .sendBuffer, .recvColdUrgent, .recvColdFin, .offerTs] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [hstate, hsend, hretrans, hcong, hrtt, hsendCold, hagRow, hka_ms, hprobes, hpans, hrecv, hreopen, hlas])
       ([.isn, .ecnHold, .reducedUntil, .persist])
-      (by xparts_by [hretrans, hchal, hsendCold, hece])
+      (by xparts_by [hretrans, hchal, hsendCold, hece, hres1])
       ([.owed, .bytes, .syns, .ts, .ecnMark, .challenge, .probes, .ourSyn, .peerIrs, .crossingAck, .awaitedLog, .ect, .synHead, .lost])
       (fun o ho => by
         cases o

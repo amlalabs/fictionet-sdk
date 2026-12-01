@@ -1482,8 +1482,8 @@ theorem call_close_sync
     refine old.of_snoc
       (fun st ftw => ⟨hsr1 st, by rw [hr1_eq'] at ftw; exact ftw, by rw [hr1_eq'],
         by rw [hr1_eq']; exact hX.1⟩)
-      (fun rr => rowRecords_snoc_close (openedEq := by rw [hr1_eq'])
-        (persistTimer := by rw [hr1_eq']; exact htm_per) rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
+      (fun rr => rowRecords_snoc_close (openedEq := by rw [hr1_eq']) (persistTimer := by rw [hr1_eq']; exact htm_per)
+        (resend := by rw [hr1_eq']) rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact hX.1) (by rw [hr1_eq']) (by rw [hr1_eq'])
