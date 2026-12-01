@@ -1955,7 +1955,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       syn_sent_edge := hrm.syn_sent_edge
       syn_ack_ts_stamps := by rw [hproto']; exact hrm.syn_ack_ts_stamps
       syn_recv_crossing_offer := by rw [hproto']; exact hrm.syn_recv_crossing_offer
-      probe_at_sync := sorry
+      probe_at_sync := by rw [hproto']; exact hrm.probe_at_sync
       retrans_sync := fun _ hlt => by
         change row.send.una.val < row.send.max.val at hlt
         rw [huna_eq] at hlt

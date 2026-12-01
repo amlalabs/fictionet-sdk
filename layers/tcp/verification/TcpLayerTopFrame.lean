@@ -635,96 +635,12 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
-/-- `probe_at_sync` read off a live row outside TIME-WAIT. -/
-theorem probeAt_of_live {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
-    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
-    (hntw : row.state ≠ .TimeWait) :
-    row.retrans.probe_at = seq.FAR ∨
-    (row.retrans.probe_at.val ≤ row.send.una.val ∧
-      (row.retrans.probe_at = row.send.una →
-        row.send.una.val < row.send.max.val ∧ probeLatched a q = true)) := by
-  unfold ProbeAtSync at *
-  rcases h (Or.inl hft) hntw with h0 | ⟨-, h1, h2⟩
-  · exact Or.inl h0
-  · exact Or.inr ⟨h1, h2⟩
-
-/-- `probe_at_sync` for a live row outside TIME-WAIT from the probe position's facts. -/
-theorem probeAt_holds {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
-    (h : HasFourTuple row.state → row.state ≠ .TimeWait →
-      row.retrans.probe_at = seq.FAR ∨
-      (row.retrans.probe_at.val ≤ row.send.una.val ∧
-        (row.retrans.probe_at = row.send.una →
-          row.send.una.val < row.send.max.val ∧ probeLatched a q = true)))
-    (hfar : row.state = .Listen → row.retrans.probe_at = seq.FAR) :
-    ProbeAtSync row a q := by
-  unfold ProbeAtSync at *
-  intro hft hntw
-  rcases hft with hft | hl
-  · rcases h hft hntw with h0 | ⟨h1, h2⟩
-    · exact Or.inl h0
-    · exact Or.inr ⟨hft, h1, h2⟩
-  · exact Or.inl (hfar hl)
-
-/-- After SND.UNA moved up, a recorded probe no longer names it. -/
-theorem probeAt_advance {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
-    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
-    (hntw : row.state ≠ .TimeWait)
-    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
-    (hadv : row.send.una.val < row'.send.una.val)
-    (hst : row'.state ≠ .Listen) :
-    ProbeAtSync row' a' q' := by
-  unfold ProbeAtSync at *
-  refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
-  rw [hpa]
-  rcases probeAt_of_live h hft hntw with h0 | ⟨h1, -⟩
-  · exact Or.inl h0
-  · refine Or.inr ⟨by omega, fun he => ?_⟩
-    have := congrArg UScalar.val he
-    omega
-
-/-- A row whose SND.UNA and SND.MAX are kept and whose recorded probe is kept, against a log
-that keeps the latch. -/
-theorem probeAt_same {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
-    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
-    (hntw : row.state ≠ .TimeWait)
-    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
-    (huna : row'.send.una = row.send.una) (hmax : row.send.max.val ≤ row'.send.max.val)
-    (hst : row'.state ≠ .Listen)
-    (hlatch : probeLatched a q = true → probeLatched a' q' = true) :
-    ProbeAtSync row' a' q' := by
-  unfold ProbeAtSync at *
-  refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
-  rw [hpa, huna]
-  rcases probeAt_of_live h hft hntw with h0 | ⟨h1, h2⟩
-  · exact Or.inl h0
-  · exact Or.inr ⟨h1, fun he => ⟨by have := (h2 he).1; omega, hlatch (h2 he).2⟩⟩
-
-/-- Nothing is recorded: `probe_at = FAR`. -/
-theorem probeAt_far {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
-    (h : row.retrans.probe_at = seq.FAR) : ProbeAtSync row a q :=
-  fun _ _ => Or.inl h
-
-/-- A row in the same state whose SND.UNA and recorded probe are kept and whose SND.MAX does
-not fall, against a log that keeps the latch. -/
-theorem probeAt_keep {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
-    (h : ProbeAtSync row a q)
-    (hst : row'.state = row.state)
-    (hpa : row'.retrans.probe_at = row.retrans.probe_at)
-    (huna : row'.send.una = row.send.una) (hmax : row.send.max.val ≤ row'.send.max.val)
-    (hlatch : probeLatched a q = true → probeLatched a' q' = true) :
-    ProbeAtSync row' a' q' := by
-  unfold ProbeAtSync at *
-  intro hft hntw
-  rw [hst] at hft hntw
-  rw [hpa, huna, hst]
-  rcases h hft hntw with h0 | ⟨h1, h2, h3⟩
-  · exact Or.inl h0
-  · exact Or.inr ⟨h1, h2, fun he => ⟨by have := (h3 he).1; omega, hlatch (h3 he).2⟩⟩
-
 /-- A move between states with a four-tuple and the same TIME-WAIT test keeps the field. -/
 theorem probeAt_stateMove {row row' : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
     (hft : HasFourTuple row'.state = HasFourTuple row.state)
     (htw : (row'.state = .TimeWait) = (row.state = .TimeWait)) (hl : row'.state ≠ .Listen)
+    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
+      row.state = .SynSent ∨ row.state = .SynReceived)
     (hs : ∀ p ∈ Fld.probe_at_sync.rowReads, p ≠ .state → p.Same row row')
     (h : ProbeAtSync row a q) :
     ProbeAtSync row' a q := by
@@ -736,9 +652,15 @@ theorem probeAt_stateMove {row row' : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed}
   have hf : HasFourTuple row.state := by rw [← hft]; exact hft'.resolve_right hl
   have hn : row.state ≠ .TimeWait := fun h0 => hntw' (htw ▸ h0)
   rw [e2, e3, e4]
-  rcases h (Or.inl hf) hn with h0 | ⟨-, h1, h2⟩
+  rcases h (Or.inl hf) hn with h0 | ⟨⟨-, s1, s2⟩, h1, h2⟩
   · exact Or.inl h0
-  · exact Or.inr ⟨hft'.resolve_right hl, h1, h2⟩
+  · refine Or.inr ⟨⟨hft'.resolve_right hl, fun e => ?_, fun e => ?_⟩, h1, h2⟩
+    · rcases hpre (Or.inl e) with e' | e'
+      · exact s1 e'
+      · exact s2 e'
+    · rcases hpre (Or.inr e) with e' | e'
+      · exact s1 e'
+      · exact s2 e'
 
 end ProbeAt
 
@@ -755,7 +677,11 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   have htw := timeWait_eq_of_neutral hn hn'
   cases f
   all_goals try exact absurd hb Bool.false_ne_true
-  case probe_at_sync => exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hn'; simp [StateNeutral] at hn') hs h
+  case probe_at_sync =>
+    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hn'; simp [StateNeutral] at hn')
+      (fun e => by
+        revert hns hn hn' e
+        cases row.state <;> cases row'.state <;> simp [NotIntoSynSent, StateNeutral]) hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h]
@@ -806,7 +732,9 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   have htw := timeWait_eq_of_crossing hc
   cases f
   all_goals try exact absurd hb Bool.false_ne_true
-  case probe_at_sync => exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hc; simp [CrossingStates] at hc) hs h
+  case probe_at_sync =>
+    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hc; simp [CrossingStates] at hc)
+      (fun _ => by revert hc; cases row.state <;> cases row'.state <;> simp [CrossingStates]) hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h]
@@ -879,7 +807,9 @@ theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   obtain ⟨e1, e2⟩ := states_of_finAckMove hc
   cases f
   all_goals try exact absurd hb (by decide)
-  case probe_at_sync => exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hc; simp [FinAckMove] at hc) hs h
+  case probe_at_sync =>
+    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hc; simp [FinAckMove] at hc)
+      (fun e => by revert hc e; cases row.state <;> cases row'.state <;> simp [FinAckMove]) hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h, e1, e2]
@@ -980,7 +910,9 @@ theorem Fld.state_frame_closing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   cases f
   all_goals try exact absurd hb (by decide)
   all_goals try exact absurd rfl hfs
-  case probe_at_sync => exact probeAt_stateMove hft htw (by rw [e2]; intro h0; cases h0) hs h
+  case probe_at_sync =>
+    exact probeAt_stateMove hft htw (by rw [e2]; intro h0; cases h0)
+      (fun e => by rw [e2] at e; rcases e with e | e <;> cases e) hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h, e1, e2]

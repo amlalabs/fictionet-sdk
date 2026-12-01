@@ -293,7 +293,7 @@ theorem cw_list {β : Type} (f : List Event → β)
 /-- The groups of log observers that quiet reaction entries keep. -/
 def reactKept : List Obs :=
   [.names, .live, .owed, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams,
-    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead]
+    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .probeLatch]
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj sndState_cwnd txs_cwnd rxs_cwnd) in
 open TcpLayerTopDataGeneralGoAdvRow in
@@ -378,6 +378,12 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     rw [cw_list (tsState inc.agreed) (fun t p => tsState_cw true t p inc.agreed) _ _ hws]
     exact ⟨id, fun state stateEq => ⟨state, stateEq, rfl, rfl, rfl, rfl⟩⟩
   case rxProc => simp only [rxs_cwnd _ _ hws, and_self]
+  case probeLatch =>
+    rw [cw_list (probeLatched inc.agreed) (fun t p => by
+      show probeLatched inc.agreed (p ++ [.cwndReduced t]) = probeLatched inc.agreed p
+      exact probeLatched_snoc_of _ _ _ (fun _ h => by cases h) (fun _ h => by cases h)
+        (fun _ _ h => by cases h)) _ _ hws]
+    exact id
   case alive =>
     exact ⟨cw_list (keepAlivesUnanswered inc.agreed)
         (fun t p => keepAlivesUnanswered_cw true t p inc.agreed) _ _ hws,

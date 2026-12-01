@@ -1348,7 +1348,7 @@ def emitChangedParts : List Part :=
   [.state, .reopenFromTw, .ecnState, .sendNext, .sendMax, .sendFin, .recvEdge, .recvUnack,
    .sendColdTs, .sendColdLoss, .lastAckSent, .ackOwed, .timersAck, .retransState,
    .timersRetransmit, .congestion, .probesUnanswered, .keepAliveFrom, .keepAliveOwed,
-   .probeAnswered, .outstandingSince, .karn]
+   .probeAnswered, .outstandingSince, .karn, .probeAt]
 
 /-- All structural invariants preserved unconditionally by `output.Conn.sent` from `c` to `c1`. -/
 structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
@@ -1532,7 +1532,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | state | reopenFromTw | ecnState | sendNext | sendMax | sendFin | recvEdge | recvUnack
   | sendColdTs | sendColdLoss | lastAckSent | ackOwed | timersAck | retransState
   | timersRetransmit | congestion | probesUnanswered | keepAliveFrom | keepAliveOwed
-  | probeAnswered | outstandingSince | karn =>
+  | probeAnswered | outstandingSince | karn | probeAt =>
     exact absurd (by decide) hp
   | ends => exact h.ends_eq
   | bound => exact h.bound_eq
