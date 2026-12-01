@@ -402,7 +402,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
         rw [hnest] at h0
         cases h0)
     (fun _ _ => TcpLayerTopStreamClosedRxCut.sc_burst_noCong noCong
-      (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntw))
+      (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntw) hnest)
     (fun _ => ⟨hwhold, hwkarn, fun q optUrg => by
       -- the reaction entries after the run's sample
       have hsplitB : burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg (some cv) false ++ [] =
