@@ -865,6 +865,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun o => TcpLayerTopRowRecovery.FastGate.of_timeout o (fun _ => hft) (by rw [hstate])
         (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
         (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
+        (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by

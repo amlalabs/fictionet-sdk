@@ -619,6 +619,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             (by rw [show row.agreed = r.agreed from kept .agreed (by decide)])
             (kept .repair (by decide))
             (by rw [hisMax]; exact hrecov_p1)
+            (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
             (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
           dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hafter_ag, hafter_ent_assoc, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ htail_quiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
           resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched

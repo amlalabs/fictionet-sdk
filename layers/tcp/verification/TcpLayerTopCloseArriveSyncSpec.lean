@@ -1368,7 +1368,8 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                    if ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) then
                      ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                        (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-                       ColdMaskSound c5
+                       ColdMaskSound c5 ∧
+                       (cm5.val &&& conn.COLD_LIMITED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val)
                    else c5 = { c4 with incarnation.ecn := es }) ∧
                   arrive.Conn.arrive_text iR iM eR eM c5 seg bytes = ok c6 ∧
                   c5.incarnation.state = c2.incarnation.state ∧ c5.incarnation.recv = c2.incarnation.recv ∧ c5.incarnation.send = c2.incarnation.send ∧
@@ -1659,7 +1660,8 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                       { c4 with incarnation.ecn := { es with ece_owed := true } } = ok c5 ∧
                     ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                       (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-                      ColdMaskSound c5
+                      ColdMaskSound c5 ∧
+                      (cm5.val &&& conn.COLD_LIMITED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val)
                    else c5 = { c4 with incarnation.ecn := es }) ∧
                   c5.incarnation.state = c2.incarnation.state ∧ c5.incarnation.recv = c2.incarnation.recv ∧ c5.incarnation.send = c2.incarnation.send ∧
                   c5.incarnation.agreed = c2.incarnation.agreed ∧ c5.now = c2.now ∧ c5.incarnation.idle = c2.incarnation.idle ∧
@@ -1668,8 +1670,10 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                 by_cases hce_on : (ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false)) = true
                 · obtain ⟨cm5, hcm5, hdef5, hsound5⟩ :=
                     refresh_cold_mask_spec iR iM eR eM { c4 with incarnation.ecn := { es with ece_owed := true } }
+                  have hlim5 := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of iR iM eR eM
+                    { c4 with incarnation.ecn := { es with ece_owed := true } } cm5 hcm5
                   refine ⟨{ c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } },
-                    by simp only [hce_on, ↓reduceIte]; exact ⟨hcm5, cm5, rfl, hdef5, hsound5⟩,
+                    by simp only [hce_on, ↓reduceIte]; exact ⟨hcm5, cm5, rfl, hdef5, hsound5, hlim5⟩,
                     h4s, h4r, h4sd, h4a, h4n, h4i, h4p, fun _ => hsound5⟩
                 · refine ⟨{ c4 with incarnation.ecn := es }, by simp [hce_on],
                     h4s, h4r, h4sd, h4a, h4n, h4i, h4p, ?_⟩
@@ -1731,7 +1735,8 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   (if ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) then
                     ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                       (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-                      ColdMaskSound c5
+                      ColdMaskSound c5 ∧
+                      (cm5.val &&& conn.COLD_LIMITED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val)
                    else c5 = { c4 with incarnation.ecn := es }) := by
                 by_cases h : (ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false)) = true
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec.2

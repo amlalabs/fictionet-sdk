@@ -65,6 +65,22 @@ theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
     decide
   · rfl
 
+/-- A credit owed only with `COLD_LIMITED` set is cleared. -/
+theorem clearLimitedTransmit_credit_zero {B E : Type} (row : conn.Conn B E)
+    (h : row.send_cold.limited_credit ≠ 0#u8 → (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) :
+    (clearLimitedTransmit row).send_cold.limited_credit = 0#u8 := by
+  unfold clearLimitedTransmit
+  dsimp only
+  split
+  · rfl
+  · rename_i nb
+    by_contra c
+    apply h c
+    simp only [bne_iff_ne, ne_eq, Decidable.not_not] at nb
+    have := congrArg UScalar.val nb
+    rw [UScalar.val_and] at this
+    exact this
+
 /-- The count immediately after this RTO, before either retry threshold is checked. -/
 def rtoExpiryCount {B E : Type} (row : conn.Conn B E) : U8 :=
   let zwp := decide (row.send.una ≠ row.send.iss) && decide (row.send.window = 0#u64)

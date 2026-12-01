@@ -117,7 +117,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   (`RowRecovery.fast_gate`): SND.NXT below SND.MAX only with `recover` one below SND.MAX, and
   SACK agreed means repair by the scoreboard. -/
   fast_gate : (sv.send.next ≠ sv.send.max → sv.congestion.recover.val + 1 = sv.send.max.val) ∧
-    (sv.agreed.sack = .On → sv.congestion.repair = .Sack)
+    (sv.agreed.sack = .On → sv.congestion.repair = .Sack) ∧
+    (sv.send_cold.limited_credit ≠ 0#u8 → (sv.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0)
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

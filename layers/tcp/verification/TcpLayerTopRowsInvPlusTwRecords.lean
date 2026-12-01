@@ -439,6 +439,7 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.fast_gate (fun _ => h4t)
         (by rw [stay.state, htw]) stay.send_next stay.send_max (by rw [stay.congestion])
         (by rw [stay.congestion]) (by rw [stay.agreed])
+        (fun hl => hl.of_bit (by rw [stay.send_cold]) stay.cold_lim_eq)
         (by
           rw [stay.congestion]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
@@ -697,7 +698,7 @@ theorem rowRecords_tw_preserved
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
   exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
-    (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (budgetEq := by rw [keeps.send_cold])
+    (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
     (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
@@ -989,7 +990,10 @@ theorem savedEst_tw_reopen
           rw [show live.incarnation.send = row.incarnation.send from pres.send,
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
             show live.incarnation.agreed = row.incarnation.agreed from pres.agreed]
-          exact saved.fast_gate }
+          refine ⟨saved.fast_gate.1, saved.fast_gate.2.1, fun c h0 => saved.fast_gate.2.2
+            (by rw [← show live.incarnation.send_cold = row.incarnation.send_cold from pres.send_cold]
+                exact c)
+            (pres.cold_limited.symm.trans h0)⟩ }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1176,6 +1180,7 @@ theorem rowRecovery_tw_reopen
     (TcpLayerTopRowRecovery.FastGate.of_not_fast
       (fun _ hne => (hne (by rw [facts.send_next, facts.send_max])).elim)
       (fun _ _ ho => facts.sack_repair ho)
+      (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by simp [facts.send_cold, conn.SendCold.EMPTY]))
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
 
 /-- The setting calls a reopen carries record no reduction. -/

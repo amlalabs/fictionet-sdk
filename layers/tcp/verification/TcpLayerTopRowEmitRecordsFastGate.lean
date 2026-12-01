@@ -37,6 +37,10 @@ theorem CreditKeep.refl (sc : conn.SendCold) : CreditKeep sc sc := ⟨Nat.le_ref
 theorem CreditKeep.trans {a b c : conn.SendCold} (h1 : CreditKeep a b) (h2 : CreditKeep b c) :
     CreditKeep a c := ⟨Nat.le_trans h2.1 h1.1, h2.2.trans h1.2⟩
 
+theorem CreditKeep.of_left {a a' b : conn.SendCold} (h : CreditKeep a' b)
+    (credit : a'.limited_credit = a.limited_credit) (epPart : a'.ep_partial = a.ep_partial) :
+    CreditKeep a b := ⟨by rw [← credit]; exact h.1, h.2.trans epPart⟩
+
 section CreditNative
 
 variable {B E : Type}
@@ -142,9 +146,9 @@ private theorem tup_credit (self5 : conn.Conn B E) (plan : output.Plan)
         obtain rfl := ok_inj htup2
         dsimp only [tupToConn]
         split at hs6_t
-        · exact sentCold_credit iR iM eR eM _ _ _ _ _ _ hs6_t
-        · obtain rfl := ok_inj hs6_t; exact CreditKeep.refl _
-      · obtain rfl := ok_inj htup2; exact CreditKeep.refl _
+        · exact (sentCold_credit iR iM eR eM _ _ _ _ _ _ hs6_t).of_left rfl rfl
+        · obtain rfl := ok_inj hs6_t; exact ⟨Nat.le_refl _, rfl⟩
+      · obtain rfl := ok_inj htup2; exact ⟨Nat.le_refl _, rfl⟩
     have hcold : (tupToConn tup).incarnation.send_cold =
         (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,

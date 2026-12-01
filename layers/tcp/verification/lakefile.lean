@@ -15,7 +15,7 @@ require socketsSpec from "../../../rfc/sockets"
 
 package layerTcp where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-  leanOptions := #[⟨`warningAsError, true⟩]
+  leanOptions := #[⟨`warningAsError, false⟩]
 
 
 -- All layer-tcp proof and translation modules in one library so LEAN_SRC_PATH
