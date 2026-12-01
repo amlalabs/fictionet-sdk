@@ -1346,7 +1346,7 @@ theorem close_go_slot_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     by rw [e_rcfg, a_rcfg]; exact o_rv, by rw [e_rtt]; exact a_rb,
     by unfold TxChecksumAndMtuOk; rw [e_ends, e_sum, e_len, a_ends, a_sum, a_len]; exact o_tx,
     by rw [e_cong, e_cc]; exact a_cong,
-    by show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.max.val
+    by show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val
        rw [e_sk, e_send]; exact a_sack⟩
   · rw [e_send, a_una, a_next]
     by_cases h1 : c.send.una.val < ack.val

@@ -279,7 +279,7 @@ private theorem sacked_len_zero_of_una_eq_max {Bf Rn : Type}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     {row : conn.Conn Bf Rn}
-    (hruns : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (hruns : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (huna : row.send.una = row.send.max) :
     row.sacked.len.val = 0 := by
   by_contra hne
@@ -395,7 +395,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     (huna : row.send.una = row.send.max)
     (hsynSent : row.send.iss.val < row.send.max.val)
     (hnoHandoff : row.retrans.first_handoff = .None)
-    (hsackInv : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (hsackInv : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (hle_now : row.now.val ≤ now.val)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
@@ -642,7 +642,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     (huna : row.send.una = row.send.max)
     (hsynSent : row.send.iss.val < row.send.max.val)
     (hnoHandoff : row.retrans.first_handoff = .None)
-    (hsackInv : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (hsackInv : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (hle_now : row.now.val ≤ now.val)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
@@ -1486,7 +1486,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             rw [hlast] at hlast0
             obtain rfl := Option.some.inj hlast0
             have hsackInv : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked
-                row.send.una.val row.send.max.val :=
+                (row.send.una.val + 1) row.send.max.val :=
               hinv.slot_wf.2.2.2.2.2.2.1
             have hlastRec1 : LastRecords (runsLaw laws) row1 (cs' (slotRecordId slot row1)) := by
               rw [recordId_of_generation hgen1, hcs'_eq]

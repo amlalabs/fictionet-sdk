@@ -372,7 +372,7 @@ theorem ack_stage_spec
     (RttProofs.tcp self3.rtt).Bounded ∧ self3.rtt_config = c.rtt_config ∧
     RingWf lwB self3.send_buffer ∧
     (lwB.view self3.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
-    TcpLayerSackInv.RunsInv lwE self3.sacked self3.send.una.val self3.send.max.val ∧
+    TcpLayerSackInv.RunsInv lwE self3.sacked (self3.send.una.val + 1) self3.send.max.val ∧
     (lwE.view self3.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
     self3.state = c.state ∧ self3.owes = c.owes ∧ self3.ack_owed = c.ack_owed ∧
     self3.nagle = c.nagle ∧ self3.idle = c.idle ∧ self3.keep_alive_owed = c.keep_alive_owed ∧
@@ -573,7 +573,7 @@ theorem advancing_ack_stage_spec
       arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
       else fallback) = ok next)
     (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
-    (sack : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (sack : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (issLo : seq.CYCLE.val ≤ row.send.iss.val) (issHi : row.send.iss.val < seq.LIMIT.val)
     (una : row.send.iss.val ≤ row.send.una.val) (ackMax : ack.val ≤ row.send.max.val)
     (maxLim : row.send.max.val ≤ seq.LIMIT.val)
@@ -622,7 +622,7 @@ theorem advancing_ack_stage_kept
       arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
       else fallback) = ok next)
     (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
-    (sack : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (sack : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (issLo : seq.CYCLE.val ≤ row.send.iss.val) (issHi : row.send.iss.val < seq.LIMIT.val)
     (una : row.send.iss.val ≤ row.send.una.val) (ackMax : ack.val ≤ row.send.max.val)
     (maxLim : row.send.max.val ≤ seq.LIMIT.val)
@@ -656,7 +656,7 @@ theorem advancing_ack_stage_syn
       arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
       else fallback) = ok next)
     (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
-    (sack : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (sack : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (issLo : seq.CYCLE.val ≤ row.send.iss.val) (issHi : row.send.iss.val < seq.LIMIT.val)
     (una : row.send.iss.val ≤ row.send.una.val) (ackMax : ack.val ≤ row.send.max.val)
     (maxLim : row.send.max.val ≤ seq.LIMIT.val)
@@ -709,7 +709,7 @@ theorem advancing_ack_stage_timers
       arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
       else fallback) = ok next)
     (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
-    (sack : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (sack : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (issLo : seq.CYCLE.val ≤ row.send.iss.val) (issHi : row.send.iss.val < seq.LIMIT.val)
     (una : row.send.iss.val ≤ row.send.una.val) (ackMax : ack.val ≤ row.send.max.val)
     (maxLim : row.send.max.val ≤ seq.LIMIT.val)

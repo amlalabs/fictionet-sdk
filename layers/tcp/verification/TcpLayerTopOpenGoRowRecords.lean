@@ -2218,7 +2218,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       exact ⟨henv.sacked, hok, fun p hp => Or.inl hp⟩
     · have on : c.agreed.sack = conn.Sack.On := by
         cases hs : c.agreed.sack <;> first | rfl | (rw [hs] at rd; simp at rd)
-      have hinvRow : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked row.send.una.val
+      have hinvRow : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked (row.send.una.val + 1)
           row.send.max.val := by
         rw [rowSacked, rowUna, rowMax]; exact henv.sacked
       have hokRow : TcpLayerTopRowSackNative.HistOk row.send.una.val row.send.max.val

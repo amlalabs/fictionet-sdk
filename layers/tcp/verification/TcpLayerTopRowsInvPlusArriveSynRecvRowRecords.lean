@@ -466,7 +466,7 @@ theorem synRecvGo_rowSackCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     change c'.send.max.val = row.send.max.val at h3
     omega
   have hruns' : RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.una.val := by
-    change RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.max.val at hsack
+    change RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val at hsack
     rwa [← heq] at hsack
   refine TcpLayerTopRowSack.RowSackCong.of_empty
     (TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns') (fun _ => ?_)

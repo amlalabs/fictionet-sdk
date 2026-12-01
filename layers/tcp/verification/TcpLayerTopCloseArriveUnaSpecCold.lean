@@ -177,7 +177,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   have huact : (if c.incarnation.send_cold.urgent_active && (ack >= c.incarnation.send_cold.urgent) then ok false else ok c.incarnation.send_cold.urgent_active) =
       ok uact := by dsimp only [uact]; split <;> rfl
   obtain ⟨sk, hsk_ok, hsk_inv, hsk_cap⟩ :=
-    runs_prune_below_total lwE c.sacked ack una.val c.incarnation.send.max.val hsacked huna_le_ack hack_le_max
+    runs_prune_below_total lwE c.sacked ack (una.val + 1) c.incarnation.send.max.val hsacked (by omega) hack_le_max
   have hreop : ∃ (tws : Option conn.Incarnation) (ftw : Bool),
       (if c.reopen.from_tw then ok (none, false)
        else ok (c.reopen.saved, c.reopen.from_tw)) = ok (tws, ftw) ∧
@@ -200,7 +200,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     incarnation.rtt := rtt'
     incarnation.min_rtt_sample := minRtt
     incarnation.karn := { c.incarnation.karn with active := ka1 } }
-  have hs1_sk : TcpLayerSackInv.RunsInv lwE self1.sacked self1.incarnation.send.una.val self1.incarnation.send.max.val := by
+  have hs1_sk : TcpLayerSackInv.RunsInv lwE self1.sacked (self1.incarnation.send.una.val + 1) self1.incarnation.send.max.val := by
     simpa [self1, c0, cleared, huna_eq] using hsk_inv
   have hs1_um : self1.incarnation.send.una.val ≤ self1.incarnation.send.max.val := by simpa [self1, c0, cleared, huna_eq] using hack_le_max
   have hs1_ml : self1.incarnation.send.max.val ≤ seq.LIMIT.val := hmax_lim
