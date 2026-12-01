@@ -3172,7 +3172,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       exact h.syn_resent_timeout (synSent hst) hsyns
   · exact h.append_quiet four iss una smax recover limited since count handoff agreed log
       (quiet_of_reaction react hl) synSent recovery karnUnsampled rtoEst lastSend origin
-      sinceFar flightCover resentEnd
+      sinceFar flightCover resentEnd fastGate
 
 /-- The row parts the recovery record reads that the receive tail of a
 processed arrival keeps (`heard`, `note_timestamp`, the ECN echo, `arrive_text`,
@@ -3280,13 +3280,14 @@ theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (h : RowRecovery row inc) (four : HasFourTuple row.state)
     (state : row'.state = row.state) (k : TailKeep row row')
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
-      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR)) :
+      (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR))
+    (fastGate : FastGate row inc → FastGate row' inc) :
     RowRecovery row' inc :=
   h.of_tail (fun _ => four) (fun hs => by rw [← state]; exact hs)
     (fun c l t => by rw [state] at c l t; exact ⟨c, l, t⟩)
     (fun nl => by rw [state] at nl; exact (h.deferred_origin four).non_live_no_handoff nl)
     (fun fw => by rw [state] at fw; exact (h.deferred_origin four).fin_acked_no_handoff fw)
-    k timer
+    k timer fastGate
 
 #print axioms lastSendLe_of
 #print axioms RowRecovery.of_tail
