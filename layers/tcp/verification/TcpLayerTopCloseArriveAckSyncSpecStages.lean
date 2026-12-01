@@ -507,7 +507,7 @@ theorem ack_stage_spec
         simp only [Bool.and_eq_true, decide_eq_true_eq] at guard
         exact guard.1.2
       obtain ⟨cm3, rs3, cg3, ka3, ecn3, sc3, cb3, hdup_run, hwf3, hdef3, hcms3,
-        he3_1, he3_2, he3_hold, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap, repair, recovery, mssDup⟩ :=
+        he3_1, he3_2, he3_hold, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap, repair, recovery, mssDup, -⟩ :=
         duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window ece_on newSack hcms2 hsk1_inv
           (by change seq.CYCLE.val ≤ c.send.una.val; omega) hlt_m hmax_lim hwf2
       refine ⟨{ self2 with

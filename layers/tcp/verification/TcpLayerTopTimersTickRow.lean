@@ -1237,7 +1237,7 @@ theorem idle_due_spec {B E : Type}
 
 /-! ## 7. RFC helpers for `earliestOutstanding` and `idle_due` -/
 
-private theorem mem_withPrefixAux_snd {acc l : List Event} {pe : List Event × Event}
+theorem mem_withPrefixAux_snd {acc l : List Event} {pe : List Event × Event}
     (h : pe ∈ withPrefixAux acc l) : pe.2 ∈ l := by
   induction l generalizing acc with
   | nil => simp [withPrefixAux] at h
@@ -1247,7 +1247,7 @@ private theorem mem_withPrefixAux_snd {acc l : List Event} {pe : List Event × E
     · exact List.mem_cons_self
     · exact List.mem_cons_of_mem x (ih h')
 
-private theorem sndStep_iss_none (a : Agreed) (st : SndState) (pe : List Event × Event)
+theorem sndStep_iss_none (a : Agreed) (st : SndState) (pe : List Event × Event)
     (hiss : st.iss = none)
     (hnsyn : ∀ x, pe.2 = .sent x → x.seg.isSyn = false) :
     (sndStep a st pe).iss = none := by

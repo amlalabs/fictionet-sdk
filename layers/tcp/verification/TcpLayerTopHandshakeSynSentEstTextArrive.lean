@@ -501,6 +501,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          dup_idle := fx.recovery.dup_idle
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
@@ -895,6 +896,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
+        (notTimeout := by rw [TcpLayerTopHandshakeSynSentEstRecords.synAck_recovery_none hf hsmss]; intro e; cases e)
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
           maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe
@@ -1195,6 +1197,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
               (fx.recovery.deferred_origin f).idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          dup_idle := fx.recovery.dup_idle
           resent_sync := fx.recovery.resent_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
@@ -1544,6 +1547,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
+        (notTimeout := by rw [TcpLayerTopHandshakeSynSentEstRecords.synAck_recovery_none hf hsmss]; intro e; cases e)
         (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
           (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
           maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO

@@ -873,19 +873,20 @@ private theorem resent_cold_counts {B E : Type}
     (h : output.Conn.resent iR iM eR eM c start text prevMax = ok c') :
     c'.incarnation.send_cold.largest_flight_segment = c.incarnation.send_cold.largest_flight_segment ∧
     c'.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
-    c'.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit := by
+    c'.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
+    c'.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd := by
   unfold output.Conn.resent at h
   split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
+  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
-    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
+    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩)
+      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩)
 
 /-- The first send step keeps the largest flight segment and the Limited Transmit count and
 credit. -/
@@ -909,12 +910,13 @@ theorem sent_resent_cold {B E : Type}
         ok (self2, built.plan)) = ok (self1, plan)) :
     self1.incarnation.send_cold.largest_flight_segment = c.incarnation.send_cold.largest_flight_segment ∧
     self1.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
-    self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit := by
+    self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
+    self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd := by
   cases b0 with
   | true =>
     simp only [↓reduceIte] at hs1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hs1
     obtain ⟨self2, selected, hs1⟩ := bind_ok_inv hs1
@@ -927,7 +929,7 @@ theorem sent_resent_cold {B E : Type}
       cases kept
       · exact resent_cold_counts iR iM eR eM _ _ _ _ _ result
       · obtain rfl := ok_inj result
-        exact ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The first send step either holds a resend for an owed ACK or updates the resend cursor. -/
 theorem sent_resent_facts {B E : Type}

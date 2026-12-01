@@ -1221,6 +1221,39 @@ theorem tail_reduced
     rw [e', e6, e5]
 
 omit hrel hR hNB hDue hcs hout x hx es hlog hes in
+/-- The receive tail keeps the resend owed: both tails leave `resend` as the ACK stage set it
+(`close_tail_any`, `pre_text_shape_any`, `TailFrame`, the final row). -/
+theorem tail_resend
+    (hseg : SegRel sg arv.segment)
+    (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
+      arv.segment.header.flags.ack = true)
+    (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
+    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+      inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
+    c'.incarnation.resend = c2.incarnation.resend := by
+  have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
+    hflags.2.1 hflags.2.2 hverd hact
+  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with
+    ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
+  · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+      TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv hcl
+        hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
+    rw [hshape]
+  · obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
+    obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, -, -, -, -, a15⟩ := out
+    have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact henv.next_lim
+    have e5 := (TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
+      (isAcc := rxInWin c arv.segment) hlim2 a1 a2 a3 a4 a5).1
+    have f6 := a12
+    unfold TcpLayerTopCloseArriveTextSpec.TailFrame at f6
+    have r6 : c6.incarnation.resend = c5.incarnation.resend := by rw [f6]
+    have r5 : c5.incarnation.resend = c2.incarnation.resend := by rw [e5]
+    have r' : c'.incarnation.resend = c6.incarnation.resend := by
+      rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e]
+    rw [r', r6, r5]
+
+omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- **What the step keeps for the row reads** (`TcpLayerTopOpenGoReads.GoKeeps`):
 the ACK stage (`ack_keeps`), then the tail (`close_tail_keeps`,
 `open_tail_keeps`) by `tail_out`. -/
@@ -2951,6 +2984,80 @@ theorem go_issGuard (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c 
     rw [hmaxc, gk.iss] at h1
     exact absurd h1 hmax_ne
 
+omit hrel hNB hDue hrun hout x hx es hlog hes in
+/-- **Timeout recovery after the ACK stage** (`ack_adv_recovery`,
+`arrive_ack_with_nonadvancing_resend_spec`): an ACK of new data ends it, so the ACK did not
+advance; then SND.UNA, SND.NXT, SND.MAX, the resend owed and `timer_resent_end` are kept and the
+row was in timeout recovery before (`duplicate` and the SACK entry move them only into or in
+fast recovery). -/
+theorem ack_timeout_cursor (hto : c2.congestion.recovery = .Timeout) :
+    c.congestion.recovery = .Timeout ∧ c2.incarnation.resend = c.incarnation.resend ∧
+      c2.send.una = c.send.una ∧ c2.send.next = c.send.next ∧ c2.send.max = c.send.max ∧
+      c2.send_cold.timer_resent_end = c.send_cold.timer_resent_end := by
+  have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := henv.flight_le
+    rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> omega
+  have unaLimit : c.send.una.val < seq.LIMIT.val :=
+    Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
+  have issLimit : c.send.iss.val < seq.LIMIT.val :=
+    Nat.lt_of_le_of_lt henv.iss_le_una unaLimit
+  have notAdv2 : ¬ c.send.una.val < c2.send.una.val := fun adv =>
+    (ack_adv_recovery (hR := hR) (hRows := hRows) (hslot := hslot) (hst := hst) (hcs := hcs)
+      (hm := hm) (hrec := hrec) (henv := henv) (hack := hack) adv).1 hto
+  obtain ⟨ack, lifted, lo, hi, -, -, -, una, smax, -⟩ := ack_stage henv hack
+  have notAdv : ¬ c.send.una.val < ack.val := by
+    intro a
+    apply notAdv2
+    rw [una, ite_eq_left a]
+    exact a
+  have una2 : c2.send.una = c.send.una := by rw [una, ite_eq_right notAdv]
+  obtain ⟨ack', step', c2', hstep', lifted', -, hin⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf
+      henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+      (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
+      henv.rtt_valid henv.rtt_bounded width
+  have e1 : ack' = ack := TcpLayerArrive.ok_inj (lifted'.symm.trans lifted)
+  subst e1
+  rw [hack] at hstep'
+  obtain ⟨-, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst e2
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hnext, -⟩ := hin ⟨lo, hi⟩
+  rw [ite_eq_right notAdv] at hnext
+  obtain ⟨step, c3, run, frame⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_resend_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack' lifted ⟨lo, hi⟩ henv.state henv.cold
+      henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+      (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
+      henv.rtt_valid henv.rtt_bounded width notAdv
+  rw [hack] at run
+  obtain ⟨-, e3⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
+  subst e3
+  obtain ⟨r1, r2, r3⟩ := frame (by rw [hto]; intro h; cases h)
+  exact ⟨r3.symm.trans hto, r1, una2, hnext, smax, r2⟩
+
+omit hrel hNB hDue hrun hout x hx es hlog hes in
+/-- `RowReads.timer_resend_cursor` of the final row: timeout recovery after the tail is
+timeout recovery after the ACK stage (`TailKeep`), which kept the old row's cursor fields
+(`ack_timeout_cursor`), and the tail keeps them and the resend owed (`tail_resend`). -/
+theorem go_resendCursor (k : TailKeep c2 c')
+    (hres : c'.incarnation.resend = c2.incarnation.resend) : TcpLayerTopRowReads.TimeoutResendCursor c' := by
+  intro _ t
+  have t2 : c2.congestion.recovery = .Timeout := by rw [← k.cong]; exact t
+  obtain ⟨tc, rs, una, nxt, smax, tre⟩ := ack_timeout_cursor hR hRows hslot hst hcs hm hrec
+    henv hack t2
+  obtain ⟨noRes, cur⟩ := hrec.2.1.timer_resend_cursor hst.four tc
+  refine ⟨by rw [hres, rs]; exact noRes, fun lt => ?_⟩
+  have s' : c'.send = c2.send := k.send
+  have cold' : c'.send_cold = c2.send_cold := k.cold
+  change c'.send.next.val < c'.send.max.val at lt
+  change c'.send.next.val ≤ max c'.send.una.val c'.send_cold.timer_resent_end.val
+  rw [s'] at lt
+  rw [nxt, smax] at lt
+  rw [s', cold', nxt, una, tre]
+  exact cur lt
+
 omit hrel hNB hDue hrun in
 /-- **`RowReads` of the final row** against the new log, field by field. -/
 theorem go_rowReads
@@ -2959,8 +3066,10 @@ theorem go_rowReads
     (gk : TcpLayerTopOpenGoReads.GoKeeps c c') (hrc : RowRecovery c' inc')
     (hrfs : RecvFinState c') (hfa : FinAckOwed c') (hra : RtoArmed c') (hcnt : ClosingNoText c')
     (hsa : SynAckAckOwed c' inc') (hfc : Fw1SynCong c' inc')
-    (hred : c'.ecn.reduced_until = c2.ecn.reduced_until) :
+    (hred : c'.ecn.reduced_until = c2.ecn.reduced_until)
+    (hres : c'.incarnation.resend = c2.incarnation.resend) :
     RowReads c' inc' where
+  timer_resend_cursor := go_resendCursor hR hRows hslot hst hcs hm hrec henv hack k hres
   ka_off_probes := go_kaOffProbes hRows hslot hst hrec gk
   tw_probes_zero := go_twProbesZero hRows hslot hst hrec gk
   ecn_off_quiet := go_ecnOffQuiet hst hrec gk
@@ -3098,6 +3207,29 @@ theorem ack_syncs (hcong : c'.congestion = c2.congestion)
     exact enter_syncs hrec.1 four' hiss hu hu' hnxt hiss' hnxt' hack0 entry una una_le0 hflight
       iss smax recover zw same hagreed hlog react
 
+omit hrel hNB hDue hrun in
+/-- `RowRecovery.dup_idle` of `c2` against `inc'`: an ACK of new data restarts the spec's count;
+any other ACK keeps SND.UNA and SND.MAX (`DupIdle.received`). -/
+theorem ack_dupIdle (hcong : c'.congestion = c2.congestion)
+    (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopRowRecovery.DupIdle c2 inc' := by
+  have react : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
+  have four' : HasFourTuple c2.state → HasFourTuple c.state := fun _ => hst.four
+  have hagreed := go_agreed henv hout
+  obtain ⟨_, hu, hnxt, _, _, _⟩ := ack_snd_before hR hRows hslot hst hcs hm henv
+  obtain ⟨_, _, _, _, smax⟩ :=
+    ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  refine TcpLayerTopRowRecovery.DupIdle.received hrec.1.dup_idle four' hu hnxt (fun hno => ?_)
+    hagreed hlog react
+  rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
+      hcong segment notSyn ackFlag with
+    ⟨hack1, _⟩ | ⟨_, _, una, _⟩ | ⟨hack1, _⟩ | ⟨_, _, una, _⟩
+  · rw [hack1] at hno; cases hno
+  · exact ⟨una, smax⟩
+  · rw [hack1] at hno; cases hno
+  · exact ⟨una, smax⟩
+
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
 theorem ack_recovery (k : TailKeep c2 c')
@@ -3112,7 +3244,9 @@ theorem ack_recovery (k : TailKeep c2 c')
       k.cong segment notSyn ackFlag
   exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnBefore hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
     ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_karnAfter hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hRows hslot hst henv hack hfar,
-    ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag⟩
+    ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
+    ack_dupIdle hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
+      ackFlag⟩
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/
@@ -3144,7 +3278,8 @@ theorem go_records
   have hsa := go_synackAck hRows hslot hst hm hrec henv hack hrun hout x es hlog hseg hflags hverd hact hbytes k
   have hfc := go_fw1SynCong hRows hslot hst hm hrec henv hack hrun x hx es hlog hes hseg hflags hverd hact hbytes k
   have hred := tail_reduced hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
-  refine ⟨hrc, go_rowReads hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes st' k hflags.2.1 gk hrc hrfs hfa hra hcnt hsa hfc hred, ?_, ?_⟩
+  have hres := tail_resend hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
+  refine ⟨hrc, go_rowReads hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes st' k hflags.2.1 gk hrc hrfs hfa hra hcnt hsa hfc hred hres, ?_, ?_⟩
   · obtain ⟨pm, cm, ag⟩ := go_path_keep henv hack k
     exact hrec.2.2.1.of_append
       (fun _ _ => ⟨hst.four, fun e => by
