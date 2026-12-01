@@ -452,6 +452,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.changed = true;
     }
 
+    /// Whether text queued now could take a position at or past
+    /// `seq::LIMIT`: `SND.UNA + capacity + 4 + CYCLE >= LIMIT`. The `CYCLE` of
+    /// headroom covers the ISS seat, which moves SND.UNA up from the
+    /// placeholder `CYCLE` by less than a cycle. Every SEND entry point
+    /// refuses with `InsufficientResources` when it holds.
+    #[must_use]
+    pub fn send_past_limit(&self) -> bool {
+        let cap = self.send_buffer.capacity() as u64;
+        self.incarnation
+            .send
+            .una
+            .saturating_add(cap)
+            .saturating_add(4)
+            .saturating_add(CYCLE)
+            >= crate::seq::LIMIT
+    }
+
     /// SEND (section 3.10.2): as much of `data` as the send buffer has
     /// room for; in SYN-SENT and SYN-RECEIVED it is queued for after the
     /// handshake. Answers the octets taken.
@@ -466,15 +483,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
-        let cap = self.send_buffer.capacity() as u64;
-        if self
-            .incarnation
-            .send
-            .una
-            .saturating_add(cap)
-            .saturating_add(4)
-            >= crate::seq::LIMIT
-        {
+        if self.send_past_limit() {
             return Err(CallError::InsufficientResources);
         }
         self.owes = true;
@@ -686,7 +695,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ///
     /// As `send_refusal`; `InsufficientResources` when the room holds fewer
     /// than `count` ("If there is insufficient space to remember this
-    /// buffer, simply return "error: insufficient resources"").
+    /// buffer, simply return "error: insufficient resources""), or when
+    /// `send_past_limit` holds.
     #[cfg_attr(feature = "trace", traced(conn::send_written))]
     pub fn send_written(&mut self, count: usize) -> Result<(), CallError> {
         self.send_written_urgent(count, false)
@@ -702,6 +712,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub fn send_written_urgent(&mut self, count: usize, urgent: bool) -> Result<(), CallError> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
+        }
+        if self.send_past_limit() {
+            return Err(CallError::InsufficientResources);
         }
         if count > self.send_buffer.room() {
             return Err(CallError::InsufficientResources);
@@ -749,9 +762,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// # Errors
     ///
     /// As `send_refusal`; `InsufficientResources` when the send buffer has
-    /// fewer than `data.len()` free octets, or, as in `send`, when
-    /// `SND.UNA + capacity + 4` reaches `seq::LIMIT` (no queued octet may
-    /// take a position at or past the lifted sequence ceiling).
+    /// fewer than `data.len()` free octets, or when `send_past_limit` holds.
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(conn::send_data))]
@@ -759,15 +770,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
-        let cap = self.send_buffer.capacity() as u64;
-        if self
-            .incarnation
-            .send
-            .una
-            .saturating_add(cap)
-            .saturating_add(4)
-            >= crate::seq::LIMIT
-        {
+        if self.send_past_limit() {
             return Err(CallError::InsufficientResources);
         }
         if data.len() > self.send_buffer.room() {
