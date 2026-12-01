@@ -738,7 +738,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
       e = UInt32.ofNat (row.congestion.recover.val + 1) ∧
       row.send.una.val ≤ row.congestion.recover.val + 1 ∧
       (row.congestion.recover.val + 1 ≤ row.send.max.val ∨
-        (row.send.una = row.send.max ∧ row.congestion.recover = row.send.una))) ∧
+        (row.send.una.val = row.send.max.val ∧ row.congestion.recover.val = row.send.una.val))) ∧
     (newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
       row.congestion.recover.val + 1 < row.send.una.val)
   limited_sync : HasFourTuple row.state → established inc.agreed inc.proto = true →
@@ -757,7 +757,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
       rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
       row.send.una.val ≤ row.congestion.recover.val ∧
       (row.congestion.recover.val + 1 ≤ row.send.max.val ∨
-        (row.send.una = row.send.max ∧ row.congestion.recover = row.send.una))
+        (row.send.una.val = row.send.max.val ∧ row.congestion.recover.val = row.send.una.val))
   handoff_sync : HasFourTuple row.state → row.send.una = row.send.max →
     (row.retrans.first_handoff = .Deferred →
       ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
@@ -1171,6 +1171,7 @@ theorem newRenoRecoveryEnd_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : 
         | none => newRenoRecoveryEnd a tr := by
   unfold newRenoRecoveryEnd
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rfl
 
 theorem limitedSent_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
     limitedSent a (tr ++ [.timerExpired t]) = 0 := by
@@ -2036,7 +2037,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     rw [hend, una, smax, recover]
     refine ⟨fun e he => ?_, fun he => by cases he⟩
     cases he
-    exact ⟨rfl, Nat.le_of_lt flight, Nat.le_refl _⟩
+    exact ⟨rfl, Nat.le_of_lt flight, Or.inl (Nat.le_refl _)⟩
   · intro _ _ _ _
     rw [agreed, hlog, append_quiet_of_snoc _ (limitedSent_snoc_quiet inc.agreed) _ _ quiet,
       limitedSent_snoc_timer]
@@ -2284,7 +2285,8 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val) := by
   intro hf hsyn
@@ -2304,14 +2306,15 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-        row'.congestion.recover.val + 1 ≤ row.send.max.val) ∧
+        (row'.congestion.recover.val + 1 ≤ row.send.max.val ∨
+          (row'.send.una.val = row.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val) := by
     intro hend hr
     rw [hend, hr]
     refine ⟨fun e he => ?_, fun he => by cases he⟩
     cases he
-    exact ⟨rfl, una_le, Nat.le_refl _⟩
+    exact ⟨rfl, una_le, Or.inl (Nat.le_refl _)⟩
   rcases hfinal with hsame | ⟨hl, hmoved⟩
   swap
   · exact atMax hmoved (loss hl hmoved)
@@ -2337,7 +2340,7 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
         refine ⟨fun e he => ?_, fun he => by cases he⟩
         cases he
-        refine ⟨hE, ?_, h2⟩
+        refine ⟨hE, ?_, by omega⟩
         by_contra hgt
         apply hlt
         rw [hE, hu']
@@ -2364,7 +2367,7 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
       refine ⟨fun e he => ?_, fun he => ?_⟩
       · obtain ⟨hE, h1, h2⟩ := hold e he
-        exact ⟨hE, by omega, h2⟩
+        exact ⟨hE, by omega, by omega⟩
       · have := holdNone he
         omega
 
@@ -2655,7 +2658,8 @@ theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
       (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val) := by
   intro hf _
@@ -2669,7 +2673,7 @@ theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
     obtain ⟨h1, h2, h3⟩ := firstSyn hcond.1 hcond.2
     refine ⟨fun e he => ?_, fun he => by cases he⟩
     cases he
-    exact ⟨h1, h2, h3⟩
+    exact ⟨h1, h2, Or.inl h3⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
     have hsyn : row.send.iss.val < row.send.max.val := by
       rcases pre with hp | ⟨hp1, hp2⟩
@@ -2896,7 +2900,8 @@ theorem rto_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
       ∀ rp, rtoRecoveryPoint inc'.agreed (entries inc'.log) = some rp →
         rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val := by
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val)) := by
   intro hf hsyn rp hrp
   rw [iss, smax] at hsyn
   have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
@@ -2916,7 +2921,7 @@ theorem rto_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at hrp
       cases hrp
       rw [hrec, smax]
-      refine ⟨hE, ?_, h2⟩
+      refine ⟨hE, ?_, by omega⟩
       by_contra hgt
       apply hc
       have hack : acksNew inc.agreed (proj (entries inc.log)) x = true := by
@@ -2946,7 +2951,8 @@ theorem rto_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : In
       ∀ rp, rtoRecoveryPoint inc'.agreed (entries inc'.log) = some rp →
         rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val ∧
-        row'.congestion.recover.val + 1 ≤ row'.send.max.val := by
+        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val)) := by
   intro hf _ rp hrp
   have hlog : entries inc'.log = (entries inc.log ++ [.sent x m]) ++ es := by
     rw [log]; simp
@@ -3612,7 +3618,8 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         (∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
           e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
           row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
-          row'.congestion.recover.val + 1 ≤ row'.send.max.val) ∧
+          (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
+            (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val))) ∧
         (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
           row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
       (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
