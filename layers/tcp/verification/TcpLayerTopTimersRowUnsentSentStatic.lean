@@ -513,11 +513,8 @@ theorem sent_static_frame {B E : Type}
       obtain ⟨c5, hc5, hs5⟩ := bind_ok_inv hs5
       obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs5)
       split at hc5
-      · unfold arrive.Conn.offer_window at hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
-        obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
+      · unfold arrive.Conn.offered_syn at hc5
+        simp only [lift, bind_ok] at hc5
         obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
         obtain ⟨_, _, hc5⟩ := bind_ok_inv hc5
         obtain rfl := ok_inj hc5; exact h4_s

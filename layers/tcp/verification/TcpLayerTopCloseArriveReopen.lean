@@ -1703,6 +1703,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         obtain rfl := List.mem_singleton.mp member
         rcases kind with impossible | impossible <;> cases impossible
       early_fin_below_edge := fun _ _ => Or.inl (by simp [hrf.recv_cold, conn.RecvCold.EMPTY])
+      syn_sent_edge := fun h => by rw [hrf.state] at h; cases h
       syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto_eq, hos_new])
       syn_unacked_fin_sent := fun _ _ h => by rw [hrf.state] at h; rcases h with h | h <;> cases h
       syn_unacked_syn_acks := fun _ _ _ _ s hs => by rw [hproto_eq, hos_new] at hs; cases hs

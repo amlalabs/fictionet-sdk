@@ -504,7 +504,8 @@ theorem window_offered_spec {B E : Type}
     (c : conn.Conn B E)
     (hbuf_le : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length)
     (hsh : c.agreed.receive_shift.val ≤ 14)
-    (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max) :
+    (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max)
+    (hnxt_lim : c.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w := by
   unfold conn.Conn.window_offered conn.Conn.receive_window conn.Conn.room ring.Ring.room
     conn.Conn.update_step ring.Ring.capacity seq.sub0
@@ -559,7 +560,15 @@ theorem window_offered_spec {B E : Type}
         have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
         obtain ⟨j3, hj3, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
         rw [hj0, bind_ok, hj1, bind_ok, lift, bind_ok, hj3, bind_ok]
-        split <;> exact ⟨_, rfl⟩
+        split
+        · exact ⟨_, rfl⟩
+        · have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+          obtain ⟨j4, hj4, hj4v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) hlim2)
+          rw [hj4, bind_ok]
+          obtain ⟨j5, hj5, -⟩ := ok_of_spec (UScalar.sub_spec (x := j4) (y := c.recv.next) (by
+            have h2 : (2#u64 : U64).val = 2 := rfl
+            omega))
+          exact ⟨j5, hj5⟩
       · simp only [hnl, ↓reduceIte]
         exact ⟨_, rfl⟩
     · simp only [hge, ↓reduceIte]
@@ -620,14 +629,15 @@ theorem offer_window_spec {B E : Type}
     (hbuf_le : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length)
     (hsh : c.agreed.receive_shift.val ≤ 14)
     (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max)
-    (hnxt_add : c.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max) :
+    (hnxt_add : c.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max)
+    (hnxt_lim : c.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ edge' : U64,
       arrive.Conn.offer_window bR bM eR eM c = ok { c with incarnation.recv := { c.recv with edge := edge' } } ∧
       c.recv.edge.val ≤ edge'.val ∧
       c.recv.next.val ≤ edge'.val ∧
       edge'.val ≤ max c.recv.edge.val (c.recv.next.val + 65535 * 2 ^ c.agreed.receive_shift.val) := by
   unfold arrive.Conn.offer_window
-  obtain ⟨w, hw⟩ := window_offered_spec bR bM eR eM lw c hbuf_le hsh hkept_add
+  obtain ⟨w, hw⟩ := window_offered_spec bR bM eR eM lw c hbuf_le hsh hkept_add hnxt_lim
   rw [hw, bind_ok]
   have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
     simp [UScalarTy.numBits]; omega

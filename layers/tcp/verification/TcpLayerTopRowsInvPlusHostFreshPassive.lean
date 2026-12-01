@@ -272,6 +272,7 @@ theorem step_fresh_open_passive_plus
       receive_mss_ok := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       path_room := fun _ he0 => by rw [hinc_proto] at he0; cases he0
       early_fin_below_edge := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+      syn_sent_edge := fun h0 => by rw [hr'_st] at h0; cases h0
       syn_ack_ts_stamps := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       syn_unacked_fin_sent := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       syn_unacked_no_text := fun hft => by rw [hr'_st] at hft; exact False.elim hft

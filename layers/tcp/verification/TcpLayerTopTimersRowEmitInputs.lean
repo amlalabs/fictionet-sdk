@@ -737,26 +737,106 @@ theorem build_window {B E : Type}
       | none => cases ok_inj hb
       | some hl => obtain rfl := Option.some.inj (ok_inj hb); rfl
 
-/-- output.rs `window_field` on a SYN: the room of the receive buffer, at most
-65535 (RFC 7323 section 2.2: the window of a SYN is never scaled). With the
-buffer empty, the room is its capacity. -/
+/-- `window_offered` with the right edge at RCV.NXT, far below the lifted ceiling, and an
+empty receive buffer: the free room, the whole buffer (conn.rs `window_offered`: the room
+grows by at least `update_step`, at most half the buffer, over the empty window). -/
+theorem window_offered_closed_edge {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
+    (hring : RingWf lw c.recv_buffer) (hempty : c.recv_buffer.len.val = 0)
+    (hnext : c.incarnation.recv.next = seq.CYCLE)
+    (hedge : c.incarnation.recv.edge = c.incarnation.recv.next) :
+    ∃ wo : U64, conn.Conn.window_offered iR iM eR eM c = ok wo ∧
+      wo.val = (lw.view c.recv_buffer.storage).length := by
+  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have hnv : c.incarnation.recv.next.val = 4294967296 := by rw [hnext]; exact hcyc
+  have hkept0 : (core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next).val = 0 := by
+    rw [TcpLayerScoreboard.sat_val, hedge]; simp
+  obtain ⟨rm, hrm, hrmv⟩ := TcpLayerTopDataUser.conn_room_spec eR eM lw c hring
+  rw [hempty, Nat.sub_zero] at hrmv
+  unfold conn.Conn.window_offered conn.Conn.receive_window seq.sub0
+  simp only [lift, bind_ok]
+  rw [hrm, bind_ok]
+  by_cases heq : rm = core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next
+  · simp only [heq, ↓reduceIte]
+    refine ⟨_, rfl, ?_⟩
+    have h1 := congrArg UScalar.val heq
+    rw [hkept0] at h1 ⊢
+    omega
+  · simp only [heq, ↓reduceIte]
+    unfold conn.Conn.update_step ring.Ring.capacity
+    simp only [lw.as_ref, bind_ok]
+    obtain ⟨half, hhalf, _, hhalf_hi⟩ := ok_of_spec
+      (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
+    rw [hhalf, bind_ok]
+    simp only [lift, bind_ok]
+    obtain ⟨step, hstep, hstepv⟩ := TcpLayerTopTimersTickRow.seq_min64_spec
+      (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
+    rw [hstep, bind_ok]
+    have h2 : (2#usize : Usize).val = 2 := by scalar_tac
+    rw [h2, Slice.len_val] at hhalf_hi
+    have hcast : (UScalar.cast .U64 half).val ≤ half.val := by
+      rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
+    have hmin := Nat.min_le_left (UScalar.cast .U64 half).val c.incarnation.agreed.send_mss.val
+    have hstep_le : step.val ≤ (lw.view c.recv_buffer.storage).length := by
+      rw [hstepv]; omega
+    obtain ⟨sum, hsum, hsumv⟩ := ok_of_spec
+      (UScalar.add_spec (x := core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next)
+        (y := step) (by
+          have hu64 : UScalar.max .U64 = 18446744073709551615 := by
+            simp only [UScalar.max, UScalarTy.numBits]; decide
+          rw [hkept0, hu64]
+          have := step.hBounds
+          simp only [UScalarTy.numBits] at this
+          omega))
+    rw [hsum, bind_ok]
+    have hge : rm >= sum := by
+      rw [TcpLayerTopTimersTickRow.uscalar_ge_iff]
+      rw [hkept0] at hsumv
+      omega
+    simp only [hge, ↓reduceIte]
+    obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
+      (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
+    have hi2_eq : i2.val = 2147483648 := by
+      rw [hi2v, Nat.shiftLeft_eq]
+      have h1 : (1#u64 : U64).val = 1 := rfl
+      have h31 : (31#i32 : I32).toNat = 31 := by decide
+      have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
+      rw [h1, h31, hsz]
+      norm_num
+    have hi2_le : i2.val ≤ seq.LIMIT.val := by omega
+    obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := i2) hi2_le)
+    rw [hi2, bind_ok, hi3, bind_ok]
+    have hnl : ¬ (c.incarnation.recv.next >= i3) := by
+      rw [TcpLayerTopTimersTickRow.uscalar_ge_iff]
+      omega
+    simp only [hnl, ↓reduceIte]
+    exact ⟨rm, rfl, hrmv⟩
+
+/-- output.rs `window_field` on a SYN: `window_offered`, at most 65535 (RFC 7323 section
+2.2: the window of a SYN is never scaled). With the right edge at RCV.NXT and the buffer
+empty, that is the buffer's capacity. -/
 theorem window_field_syn {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful iR iM) (c : conn.Conn B E) (flags : U8) (w : U16)
     (hbit : flags.val.testBit 1 = true) (hring : RingWf lw c.recv_buffer)
     (hempty : c.recv_buffer.len.val = 0)
+    (hnext : c.incarnation.recv.next = seq.CYCLE)
+    (hedge : c.incarnation.recv.edge = c.incarnation.recv.next)
     (h : output.Conn.window_field iR iM eR eM c flags = ok w) :
     w.val = min (lw.view c.recv_buffer.storage).length 65535 := by
   unfold output.Conn.window_field at h
   simp only [lift, bind_ok, and_syn_ne_of_testBit flags hbit, ↓reduceIte] at h
-  obtain ⟨rm, hrm, hrmv⟩ := TcpLayerTopDataUser.conn_room_spec eR eM lw c hring
-  rw [hrm, bind_ok] at h
+  obtain ⟨wo, hwo, hwov⟩ := window_offered_closed_edge iR iM eR eM lw c hring hempty hnext hedge
+  rw [hwo, bind_ok] at h
   obtain ⟨m, hm, h⟩ := bind_ok_inv h
   have hmv := TcpLayerArrive.min64_val _ _ _ hm
   obtain rfl := ok_inj h
   have h65535 : (65535#u64 : U64).val = 65535 := rfl
-  rw [h65535, hrmv, hempty, Nat.sub_zero] at hmv
+  rw [h65535, hwov] at hmv
   have hle : m.val ≤ 65535 := by rw [hmv]; exact Nat.min_le_right _ _
   rw [UScalar.cast_val_eq, hmv]
   exact Nat.mod_eq_of_lt (by
@@ -782,11 +862,13 @@ theorem emit_syn_window {B E : Type}
     (hwr : output.Conn.write iR iM eR eM c b out = ok (true, out'))
     (hencs : TcpProtoSpec.Encodes (rowNet c.ends.network) seg (tcpOcts out'.val))
     (hsyn : b.plan.flags.val.testBit 1 = true)
-    (hring : RingWf lw c.recv_buffer) (hempty : c.recv_buffer.len.val = 0) :
+    (hring : RingWf lw c.recv_buffer) (hempty : c.recv_buffer.len.val = 0)
+    (hnext : c.incarnation.recv.next = seq.CYCLE)
+    (hedge : c.incarnation.recv.edge = c.incarnation.recv.next) :
     seg.header.window.toNat = min (lw.view c.recv_buffer.storage).length 65535 := by
   obtain ⟨-, -, -, -, hwin, -⟩ :=
     write_ports_rst_and_data iR iM eR eM c b len out out' seg ready hspan hbuf hwr hencs
-  have hw := window_field_syn iR iM eR eM lw c b.plan.flags b.window hsyn hring hempty
+  have hw := window_field_syn iR iM eR eM lw c b.plan.flags b.window hsyn hring hempty hnext hedge
     (build_window iR iM eR eM c b.plan b ready.built_ok)
   rw [hwin, TcpSegmentRfc.u16_toNat, hw]
 
@@ -1670,6 +1752,7 @@ end ResidualAndAssembly
 #print axioms outgoing_window
 #print axioms and_syn_ne_of_testBit
 #print axioms build_window
+#print axioms window_offered_closed_edge
 #print axioms window_field_syn
 #print axioms emit_syn_window
 #print axioms emit_open_local_addr

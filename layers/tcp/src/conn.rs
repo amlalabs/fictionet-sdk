@@ -1651,10 +1651,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Cold check near the lifted sequence ceiling (`seq::LIMIT`) so opening
-    /// the receive window never crosses `LIMIT - 1`.
+    /// the receive window keeps the right edge below `LIMIT - 1`: the room,
+    /// or else the largest window that stays below, `LIMIT - 2 - RCV.NXT`
+    /// (less than the room there, and at least the kept window since the
+    /// right edge is below `LIMIT - 1`). The window offered grows with the
+    /// room, so a window update a read owes is still one after a later read.
     #[cold]
     #[inline(never)]
-    const fn window_offered_near_limit(&self, kept: u64, room: u64) -> u64 {
+    const fn window_offered_near_limit(&self, room: u64) -> u64 {
         if self.incarnation.recv.next.saturating_add(min64(
             room,
             65535u64 << self.incarnation.agreed.receive_shift,
@@ -1662,7 +1666,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             room
         } else {
-            kept
+            crate::seq::LIMIT - 2 - self.incarnation.recv.next
         }
     }
 
@@ -1680,7 +1684,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if room >= kept + self.update_step() {
             if self.incarnation.recv.next >= crate::seq::LIMIT - (1u64 << 31) {
-                return self.window_offered_near_limit(kept, room);
+                return self.window_offered_near_limit(room);
             }
             room
         } else {

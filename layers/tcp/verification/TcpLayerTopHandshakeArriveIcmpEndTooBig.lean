@@ -1675,8 +1675,23 @@ theorem arrive_icmp_too_big_records
         rw [rowShape, stampRead, bytesRead]
         exact matchedPath.ts_sync
       · simp only [TcpLayerTopFrame.Fld.holds]
+        have exactMss : sendMss.val ≤ row.agreed.send_mss.val := by
+          obtain ⟨_, _, _, _, _, _, nativeAgreement, _⟩ := nativeEffect
+          obtain ⟨_, _, _, _, _, _, _, smaller, _, _, _, _, _, shape⟩ := written
+          have sendBound : row1.agreed.send_mss.val ≤ row.agreed.send_mss.val := by
+            rw [nativeAgreement, shape]; exact smaller
+          rw [rowShape] at sendBound
+          exact sendBound
         rw [rowShape, allowanceRead, repliesRead]
-        exact matchedPath.ack_allowance_sync
+        intro four hns
+        obtain ⟨a1, a2, a3⟩ := matchedPath.ack_allowance_sync four hns
+        refine ⟨a1, a2, fun ho => ?_⟩
+        rcases a3 ho with h | h | hopen
+        · exact Or.inl h
+        · exact Or.inr (Or.inl h)
+        · refine Or.inr (Or.inr ?_)
+          unfold OfferOpens at hopen ⊢
+          exact wndOf_scaled_step_mono (min_le_min (le_refl _) exactMss) hopen
       · exact karnKept
       · exact congestionKept
       · exact cubicKept
