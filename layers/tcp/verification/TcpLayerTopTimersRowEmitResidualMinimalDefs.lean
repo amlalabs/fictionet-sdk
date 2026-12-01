@@ -529,11 +529,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
       (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
         TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
       le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true
-  -- 4. First passive `<SYN,ACK>` / reopen initial `<SYN>` clauses:
-  hfirst_syn_ack_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
-    seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
-    ∀ syn, peerInitialSyn inc.proto = some syn →
-      inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)
   -- 5. Irreducible `ValidTraceUntimed` core:
   hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs
   hsend :

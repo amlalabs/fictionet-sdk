@@ -599,6 +599,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   syn_ack_ts_stamps := h.syn_ack_ts_stamps
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_syn_acks := h.syn_unacked_syn_acks
+  syn_ack_ts_offer := h.syn_ack_ts_offer
   syn_unacked_no_text := h.syn_unacked_no_text
   karn_sync := h.karn_sync
   sent_before := h.sent_before
@@ -699,6 +700,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   syn_ack_ts_stamps := h.syn_ack_ts_stamps
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_syn_acks := h.syn_unacked_syn_acks
+  syn_ack_ts_offer := h.syn_ack_ts_offer
   syn_unacked_no_text := h.syn_unacked_no_text
   karn_sync := h.karn_sync
   sent_before := h.sent_before

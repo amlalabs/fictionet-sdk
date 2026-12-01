@@ -742,6 +742,9 @@ theorem call_close_sync
         rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hnc
         rw [hinc1_proto, ourSyns_snoc_closeRequested, hr1_eq']
         exact hm.syn_unacked_syn_acks hft_r huna hr_ne_ss hnc
+      syn_ack_ts_offer := syn_ack_ts_offer_of_append' hm (fun _ => hft_r) (fun _ => hr_ne_ss) (by rw [hr1_eq'])
+        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hinc1_proto, ourSyns_snoc_closeRequested])
+        (by rw [hinc1_proto]; exact peerInitialSyn_snoc_of (fun y hy => by cases hy)) ⟨_, hinc1_ent⟩
       receive_mss_ok := fun _ => by rw [hr1_eq']; exact hm.receive_mss_ok hft_r
       syn_ack_peer_sync := fun _ hst_or huna => by
         rw [hr1_eq'] at huna ⊢
