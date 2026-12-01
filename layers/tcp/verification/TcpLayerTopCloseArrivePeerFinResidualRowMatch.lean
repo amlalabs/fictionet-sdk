@@ -748,6 +748,24 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
         rwa [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours] at h
       rw [hagr']
       exact hmatch0.syn_unacked_syn_acks hft hui0 hnss hnc0 s hs0
+    case syn_ack_ts_offer =>
+      intro _ hui _ hnil syn hp
+      have hui0 : c.send.una = c.send.iss := by
+        apply UScalar.eq_of_val_eq
+        have h1 := congrArg UScalar.val hui; have h2 := congrArg UScalar.val hiss'
+        have := env.iss_le_una; omega
+      have hnil0 : ourSyns inc.proto = [] := by
+        have h : ourSyns (procInc inc (Entry.received x m :: es)).proto = [] := hnil
+        rwa [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours] at h
+      have hps : peerSyns (procInc inc (Entry.received x m :: es)).proto = peerSyns inc.proto := by
+        rw [hproto, o_pss, hpeer_syns]
+      have hp0 : peerInitialSyn inc.proto = some syn := by
+        have h : peerInitialSyn (procInc inc (Entry.received x m :: es)).proto = some syn := hp
+        rwa [TcpLayerTopInv.peerInitialSyn_of_peerSyns_eq hps] at h
+      obtain ⟨pre, e, hf, hv⟩ := hmatch0.syn_ack_ts_offer hft hui0 hnss hnil0 syn hp0
+      refine ⟨pre, e, ?_, ?_⟩
+      · rw [hentries, List.append_assoc]; exact TcpLayerTopInv.synTaken_find_append hf
+      · rw [hagr']; exact hv
     case ecn_setup_syn_ack =>
       intro _ _ hui
       rw [hproto, o_pss, hpeer_syns]
