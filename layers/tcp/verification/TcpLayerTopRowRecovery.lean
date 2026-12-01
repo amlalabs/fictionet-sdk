@@ -757,8 +757,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
     ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
       rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
       row.send.una.val ≤ row.congestion.recover.val ∧
-      (row.congestion.recover.val + 1 ≤ row.send.max.val ∨
-        (row.send.una.val = row.send.max.val ∧ row.congestion.recover.val = row.send.una.val))
+      row.congestion.recover.val + 1 ≤ row.send.max.val
   handoff_sync : HasFourTuple row.state → row.send.una = row.send.max →
     (row.retrans.first_handoff = .Deferred →
       ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
@@ -1226,12 +1225,7 @@ theorem rtoRecoveryPoint_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Na
         match rtoRecoveryPoint a tr with
         | none => some (sndState a (proj tr)).nxt
         | some rp => some (if lt32 rp (sndState a (proj tr)).nxt then (sndState a (proj tr)).nxt else rp)
-      else match deferredRtoOrigin a tr with
-        | some o =>
-          match rtoRecoveryPoint a tr with
-          | none => some (o.seq + 1)
-          | some rp => some (if lt32 rp (o.seq + 1) then o.seq + 1 else rp)
-        | none => rtoRecoveryPoint a tr := by
+      else rtoRecoveryPoint a tr := by
   unfold rtoRecoveryPoint
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   rfl
@@ -1241,12 +1235,6 @@ theorem newRenoRecoveryEnd_snoc_timer_idle (a : Agreed) (tr : List (Entry Msg)) 
     (hout : earliestOutstanding a (proj tr) = none) (hdef : deferredRtoOrigin a tr = none) :
     newRenoRecoveryEnd a (tr ++ [.timerExpired t]) = newRenoRecoveryEnd a tr := by
   rw [newRenoRecoveryEnd_snoc_timer, hout, hdef]; rfl
-
-/-- A timeout with nothing outstanding and no held first segment keeps the RecoveryPoint. -/
-theorem rtoRecoveryPoint_snoc_timer_idle (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
-    (hout : earliestOutstanding a (proj tr) = none) (hdef : deferredRtoOrigin a tr = none) :
-    rtoRecoveryPoint a (tr ++ [.timerExpired t]) = rtoRecoveryPoint a tr := by
-  rw [rtoRecoveryPoint_snoc_timer, hout, hdef]; rfl
 
 /-! ## Appending quiet entries -/
 
@@ -2079,7 +2067,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     rw [hpt] at hrp
     cases hrp
     rw [una, smax, recover]
-    exact ⟨rfl, by omega, Or.inl (Nat.le_refl _)⟩
+    exact ⟨rfl, by omega, Nat.le_refl _⟩
   · intro _ hidle
     rw [una, smax] at hidle
     exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt flight)
@@ -2926,8 +2914,7 @@ theorem rto_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
       ∀ rp, rtoRecoveryPoint inc'.agreed (entries inc'.log) = some rp →
         rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val ∧
-        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
-          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val)) := by
+        row'.congestion.recover.val + 1 ≤ row'.send.max.val := by
   intro hf hsyn rp hrp
   rw [iss, smax] at hsyn
   have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
@@ -2947,7 +2934,7 @@ theorem rto_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)] at hrp
       cases hrp
       rw [hrec, smax]
-      refine ⟨hE, ?_, by omega⟩
+      refine ⟨hE, ?_, h2⟩
       by_contra hgt
       apply hc
       have hack : acksNew inc.agreed (proj (entries inc.log)) x = true := by
@@ -2977,8 +2964,7 @@ theorem rto_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : In
       ∀ rp, rtoRecoveryPoint inc'.agreed (entries inc'.log) = some rp →
         rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val ∧
-        (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
-          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val)) := by
+        row'.congestion.recover.val + 1 ≤ row'.send.max.val := by
   intro hf _ rp hrp
   have hlog : entries inc'.log = (entries inc.log ++ [.sent x m]) ++ es := by
     rw [log]; simp

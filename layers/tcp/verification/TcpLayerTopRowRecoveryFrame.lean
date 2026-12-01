@@ -115,8 +115,7 @@ def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
     ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
       rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
       row.send.una.val ≤ row.congestion.recover.val ∧
-      (row.congestion.recover.val + 1 ≤ row.send.max.val ∨
-        (row.send.una.val = row.send.max.val ∧ row.congestion.recover.val = row.send.una.val))
+      row.congestion.recover.val + 1 ≤ row.send.max.val
   | .handoff_sync, row, inc => HasFourTuple row.state → row.send.una = row.send.max →
     (row.retrans.first_handoff = .Deferred →
       ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧

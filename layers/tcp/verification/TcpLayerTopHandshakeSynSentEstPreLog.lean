@@ -284,7 +284,7 @@ private theorem newRenoRecoveryEnd_noProc_noRto {net : Network} {cfg : LocalConf
         cases hd : deferredRtoOrigin a pre with
         | none => rfl
         | some o =>
-          simp only [hd, Bool.false_eq_true, ↓reduceIte] at noRto
+          rw [hd] at noRto
           cases rtoRecoveryPoint a pre <;> simp at noRto
       rw [hdef] at noRto
       rw [newRenoRecoveryEnd_snoc_timer, clear, hdef, proj_append]
