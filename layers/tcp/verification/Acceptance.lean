@@ -195,7 +195,7 @@ def defSendCold : conn.SendCold :=
     prev_loss_start := 0#u64, prev_loss_end := 0#u64, loss_flight := 0#u64,
     sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64, iw_sent := 0#u64,
     limited_sent := 0#u64, limited_credit := 0#u8, ep_last_seq := 0#u64,
-    ep_last_at := 0#u64, largest_flight_segment := 0#u64, timer_resent_end := 0#u64,
+    ep_last_at := 0#u64, ep_last_retransmitted := false, largest_flight_segment := 0#u64, timer_resent_end := 0#u64,
     ep_partial := .NotYet, path_mss := 536#u64, ts_bytes_at := 0#u64,
     ts_bytes := 0#u32, ts_offset := 0#u32, active_ts_offer := .Current,
     crossing := .Settled }
@@ -492,7 +492,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 15767977558304904204)
+  (pin := 5835285162032091936)
 
 /-! ## The segment out -/
 
@@ -2157,7 +2157,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 16904998317762514630)
+  (pin := 4896496132010044519)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2581,7 +2581,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 3506870792997491043)
+  (pin := 1986417787327988493)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2594,7 +2594,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 3185257179725831352)
+  (pin := 11187814091004659752)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
@@ -2622,6 +2622,7 @@ def r1r2AbortRetrans : conn.RetransLimits where
   una_since := 0#u64
   retry_since := 0#u64
   probe_since := 0#u64
+  probe_at := seq.FAR
   retransmissions := 3#u8
   first_handoff := .None
   r1_advised := false
@@ -4761,7 +4762,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 17641915959806142488)
+  (pin := 4247678404860674896)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
