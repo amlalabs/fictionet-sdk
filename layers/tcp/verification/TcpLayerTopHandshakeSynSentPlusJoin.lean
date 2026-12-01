@@ -2224,7 +2224,10 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
     (hmw : peerWindow x.seg 0 = row'.send.max_window.val)
     (hwl1 : row'.send.wl1 = row'.recv.irs)
-    (hwl2 : UInt32.ofNat row'.send.wl2.val = x.seg.header.ack) :
+    (hwl2 : UInt32.ofNat row'.send.wl2.val = x.seg.header.ack)
+    (hstampsX : (match row'.agreed.stamps with | .On => true | .Off => false) =
+      (tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened &&
+        !x.seg.tsValues.isEmpty)) :
     ∀ f ∈ TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds,
       f.holds lwB lwE l' nm row'
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
@@ -2254,7 +2257,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl
+    rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -2404,6 +2407,23 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   · exact fun _ _ => Or.inl hefar
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_unacked_syn_acks hnp hact hinit hv
   · exact TcpLayerTopInv.syn_ack_ts_stamps_of_synSent hm hst (by rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+  · intro _ _ _ _ syn hpi
+    rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto] at hpi
+    have hnone : peerInitialSyn inc.proto = none := by
+      unfold peerInitialSyn
+      rw [Option.map_eq_none_iff, List.find?_eq_none]
+      intro r hr
+      simp [hnp r hr]
+    rw [peerInitialSyn_append, hnone] at hpi
+    simp [peerInitialSyn, rxs, Event.rx?, hinit, hact] at hpi
+    subst hpi
+    refine ⟨entries inc.log, .received x m, ?_, ?_⟩
+    · rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
+      refine synTaken_find_snoc_of_noProc ?_ (by simp [synTakenPe, hinit, hact])
+      intro y hy
+      exact hnp y (List.mem_filterMap.mpr ⟨_, hy, rfl⟩)
+    · rw [hstampsX]
+      rfl
 
 private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3925,7 +3945,20 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     { rowSeat with now := nativeClock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
     roomSeat positive shiftBound after arrival).2.2.2.2.1
+  have hstampsX : (match after.agreed.stamps with | .On => true | .Off => false) =
+      (tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened &&
+        !x.seg.tsValues.isEmpty) := by
+    have hsome : sg.stamps.isSome = !x.seg.tsValues.isEmpty := by
+      have hts : decoded.options.timestamps.map TcpSegmentRfc.tsPair = x.seg.tsValues.head? :=
+        optionsRep.ts
+      rw [stampsEq]
+      cases hd : decoded.options.timestamps <;> cases hv : x.seg.tsValues <;> simp_all
+    have h' : after.incarnation.agreed.stamps = _ := stampsN
+    show (match after.incarnation.agreed.stamps with | .On => true | .Off => false) = _
+    rw [h', ← tsOfferSeat, ← hsome]
+    cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;> rfl
   have hrest := crossing_hrest_unsent (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
+    (hstampsX := hstampsX)
     matchedSeat sb.state_eq unaSeat sb.max_iss stateAfter noProc noSyns hfin0 phaseStart openCall
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hstart hup0
     hv hnoNew issAfter unaAfter maxAfter finAfter hbuf (nextAfter.trans issAfter.symm) hirs

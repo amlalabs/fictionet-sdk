@@ -297,6 +297,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       syn_ack_peer_sync := fun _ h => by rcases h with h | h <;> cases h
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       syn_unacked_syn_acks := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
+      syn_ack_ts_offer := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       urgent_sync := fun _ => by rw [hUrgent, hP]; exact s67
       alive_sync := fun _ => by
         rw [hP]

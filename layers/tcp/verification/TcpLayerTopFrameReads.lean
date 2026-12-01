@@ -191,6 +191,7 @@ def Fld.rowReads : Fld → List Part
   | .syn_unacked_syn_acks => [.state, .agreed, .sendUna, .sendIss]
   | .syn_ack_ts_stamps => [.state, .agreed]
   | .syn_sent_edge => [.state, .recvNext, .recvEdge]
+  | .syn_ack_ts_offer => [.state, .agreed, .sendUna, .sendIss]
   | .syn_ack_peer_sync => [.state, .sendUna, .sendIss, .recvNext]
   | .ecn_setup_syn_ack => [.state, .agreed, .sendUna, .sendIss]
   | .urgent_sync => [.state, .sendColdUrgent, .sendIss]
@@ -322,6 +323,14 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     intro t ht
     show bytesSent inc.proto t = bytesSent inc.proto row'.now.val
     rw [h t (le_trans enow ht), h _ enow]
+  case syn_ack_ts_offer =>
+    have e1 : row'.state = row.state := hs .state (by decide)
+    have e2 : row'.agreed = row.agreed := hs .agreed (by decide)
+    have e3 : row'.send.una = row.send.una := hs .sendUna (by decide)
+    have e4 : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+    dsimp only [Fld.holds] at h ⊢
+    rw [e1, e2, e3, e4]
+    exact h
   case ts_sync => exact tsSync_row_frame hs h
   case ecn_sync => exact ecnSync_row_frame hs h
   case cubic_sync =>
@@ -632,7 +641,8 @@ def Fld.logReads : Fld → List Obs
   | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .agreed_sack_sync
   | .unsent_syn_no_syns
   | .agreed_sync | .our_syns_ws | .syn_ack_peer_sync | .ecn_setup_syn_ack
-  | .crossing_offers | .syn_recv_crossing_offer | .syn_unacked_syn_acks | .syn_ack_ts_stamps => [.syns]
+  | .crossing_offers | .syn_recv_crossing_offer | .syn_unacked_syn_acks | .syn_ack_ts_stamps
+  | .syn_ack_ts_offer => [.syns]
   | .syn_recv_listen_carried => [.listenCarried, .awaits]
   | .live_sync => [.live, .calls]
   | .state_sync => [.stateFlags]
