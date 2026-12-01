@@ -251,6 +251,11 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun hf => hpres.state ▸ hf)
         hpres.send (by rw [hsc]) hagreed ⟨_, hlog⟩)
       (by rw [hsc])
+      (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (fun hf => hpres.state ▸ hf)
+        (by rw [hpres.state]) (by rw [hpres.send]) (by rw [hpres.send])
+        (by rw [hpres.congestion]) (by rw [hpres.congestion]) (by rw [hpres.congestion])
+        (by rw [hpres.agreed]) hpres.resend (by rw [hsc]) (by rw [hsc]) (by rw [hsc]) (by rw [hsc])
+        hagreed hlog (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e))
   · -- `RowReads row' inc'`
     refine TcpLayerTopRowReads.RowReads.frame reads0 settingChangedParts (setting_parts_same hstep hnow_ge)
       settingChangedX (setting_xparts_same hstep hkept)

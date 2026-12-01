@@ -299,7 +299,12 @@ theorem rowRecords_open_rto_backoff
           (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by
             rw [show row1.send.fin = row.send.fin from keptParts .sendFin (by decide)]; exact hp)
           (Nat.le_of_eq (by rw [hlfs])) hagreed ⟨es, hentries⟩
-        fast_gate := sorry
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_timeout old.1.fast_gate (fun _ => hft)
+          (by rw [hstate])
+          (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
+          (keptParts .repair (by decide))
+          (by rw [hsmax]; exact hrec_max)
+          (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hquiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
           old.1.resent_sync (fun _ => hft) hft issUna houtstanding heo hiss huna hsmax hloss.1

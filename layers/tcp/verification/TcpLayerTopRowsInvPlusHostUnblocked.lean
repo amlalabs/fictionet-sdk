@@ -45,7 +45,7 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
           deferred_origin := fun f => { h1.deferred_origin f with },
           flight_cover := TcpLayerTopRowRecovery.flightCover_of_same h1.flight_cover id rfl rfl rfl
             ⟨[], (List.append_nil _).symm⟩
-          fast_gate := sorry
+          fast_gate := h1.fast_gate
           dup_idle := h1.dup_idle
           resent_sync := h1.resent_sync.of_same id rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) },
       -- `owes`, the cold mask and the reports are read by no row read.

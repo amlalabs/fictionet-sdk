@@ -486,6 +486,18 @@ theorem saved_una_karn {M Bf Rn Rw Ow : Type}
 incarnation.cold_mask := mask, changed := true }` against `resumedNext prev inc`,
 combining `SavedTw` (`SND.UNA = SND.MAX`, `karn.active = false`), `SavedEst`
 (`rtoEst_of_saved`), and `SavedTwRecords`. -/
+/-- The saved TIME-WAIT incarnation sent its FIN below SND.MAX (`ReopenBody`). -/
+theorem saved_fin_sent {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {row : conn.Conn Bf Rn} {inc prev : Inc Msg} {sv : conn.Incarnation}
+    (hsv : SavedTw laws config key row inc prev sv) :
+    ∃ at' : U64, sv.send.fin = conn.Fin.Sent at' ∧ at'.val < sv.send.max.val := by
+  have body := hsv
+  unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at body
+  dsimp only at body
+  repeat (first | (obtain ⟨at', h1, -, h3⟩ := body.1; exact ⟨at', h1, h3⟩) | replace body := body.2)
+
 theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -618,7 +630,25 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         · rw [hhf1, savedRec.no_handoff] at held; cases held
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
         (Nat.le_of_eq (by rw [hsend1, hunaMax]))
-      fast_gate := sorry
+      fast_gate :=
+        have hnotFast : sv.congestion.recovery ≠ .Fast := fun hf => by
+          have hle := savedRec.fast_una_le hf
+          obtain ⟨at', hfin, _⟩ := saved_fin_sent savedTw
+          have hiss := (savedRec.fin_past_iss at' hfin).1
+          have hlt2 := (savedRec.fin_past_iss at' hfin).2
+          obtain ⟨hsome, hnone⟩ := savedRec.newreno_sync (by omega)
+          have hu := congrArg UScalar.val hunaMax
+          cases he : newRenoRecoveryEnd prev.agreed (entries prev.log.dropLast) with
+          | none => have := hnone he; omega
+          | some e => have := (hsome e he).2.2; omega
+        TcpLayerTopRowRecovery.FastGate.of_not_fast
+          (fun _ hne => by
+            rw [hcong1, hsend1]
+            exact savedRec.fast_gate.1 (by rw [← hsend1]; exact hne))
+          (fun _ _ ho => by
+            rw [hcong1]
+            exact savedRec.fast_gate.2 (by rw [← hag1]; exact ho))
+          (by rw [hcong1]; exact hnotFast)
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hdup_eq]; exact savedRec.dup_zero)
       resent_sync :=
         have hend1 : row1.send_cold.timer_resent_end = sv.send_cold.timer_resent_end := by

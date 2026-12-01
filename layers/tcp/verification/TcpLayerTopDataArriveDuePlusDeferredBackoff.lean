@@ -1,4 +1,5 @@
 import TcpLayerTopTimersProgressWrap
+import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopCloseArriveDeferredControl
 import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataArriveDueClose
@@ -205,7 +206,13 @@ private theorem rowRecords_open_deferred_backoff
             exact (old.1.deferred_origin hft).probe hft huna hdef armed o ho }
       una_since_far := old.1.una_since_far.of_armed hft (Or.inr hdef) armed hus1
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-      fast_gate := sorry
+      fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.1.fast_gate (fun _ => hft)
+        (by rw [hst1]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (by rw [hwf.agreed])
+        (by
+          rw [hwf.congestion]
+          exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
+            (by rw [huna]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hquiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
       resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
         (by rw [hwf.send_cold]) (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo hagreed
