@@ -264,6 +264,15 @@ theorem react_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       rw [TcpLayerTopInv.peerInitialSyn_of_peerSyns_eq e2] at hpi
       obtain ⟨pre, e, hf, hv⟩ := h hft hu hns hsyn syn hpi
       exact ⟨pre, e, by rw [appendOwn_entries]; exact TcpLayerTopInv.synTaken_find_append hf, hv⟩
+    case unacked_rx_le =>
+      have kr := hk .rxProc (by decide)
+      simp only [Obs.Kept, keptOf] at kr
+      obtain ⟨e1, -⟩ := kr
+      dsimp only [Fld.holds] at h ⊢
+      exact TcpLayerTopInv.unackedRxLe_quiet h id id
+        (fun _ => ⟨appendOwn_agreed inc sfx, Nat.le_refl _, Nat.le_refl _⟩)
+        (proj (entries sfx)) (appendOwn_proto inc sfx)
+        (TcpLayerTopInv.unacked_quiet_of_rxProc (appendOwn_proto inc sfx) e1)
     all_goals exact absurd hs (by decide)
 
 end
@@ -554,7 +563,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         c'.send.una.val ≤ c'.send.next.val ∧
         c'.send.next.val ≤ c'.send.max.val ∧
         c'.send.max.val < seq.LIMIT.val ∧
-        c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
+        (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val) ∧
         c'.send.window.val ≤ 1073741824 ∧
         c'.send.max_window.val ≤ 1073725440 ∧
         c'.agreed.send_shift.val ≤ 14 ∧
@@ -1088,7 +1097,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
-      f ≠ .syn_recv_crossing_offer →
+      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →

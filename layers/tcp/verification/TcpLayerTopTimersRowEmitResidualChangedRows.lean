@@ -393,11 +393,39 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
     rw [hcur.max_val, hcore.send_una_eq]
     have hml : row.incarnation.send.max.val < seq.LIMIT.val := f_max_lim
     have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
-      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span
+      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span.1
     by_cases hgt : row.incarnation.send.max.val < end1.val
     · obtain ⟨hlim1, hsp1⟩ := hb hgt
       exact ⟨by omega, by omega⟩
     · exact ⟨by omega, by omega⟩
+  -- The emit keeps the queue and SND.UNA, and a FIN it sends sits at or past SND.UNA: the end of
+  -- the send sequence space is unchanged.
+  have hsendEnd' : sendEnd row' + 3 + isnRoom row' ≤ seq.LIMIT.val := by
+    have h0 : sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val := f_max_span.2
+    rw [isnRoom_congr hcore.isn_eq]
+    suffices heq : sendEnd row' = sendEnd row by omega
+    unfold sendEnd
+    rw [hts_eq]
+    dsimp only [conn.Conn.send]
+    rw [hcore.send_buffer_eq, hpost.fin_eq, hcore.send_una_eq]
+    congr 1
+    by_cases hfin_b : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+    · have hbit0 := hbit0_of_fin hfin_b
+      obtain ⟨_, _, huna_le, _, _⟩ := hfinOk hbit0
+      simp only [hfin_b, ↓reduceIte]
+      rw [hat_mk_val]
+      have hle1 : row.incarnation.send.una.val ≤ s'.built.plan.seq.val + s'.built.plan.text.val := by omega
+      simp only [hle1, ↓reduceIte]
+      cases hf : row.incarnation.send.fin with
+      | None => rfl
+      | Queued => rfl
+      | Sent at0 =>
+        dsimp only
+        have hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := f_una_nxt
+        have hle0 : row.incarnation.send.una.val ≤ at0.val := by
+          rcases hff.fin_sent_at_ge hbit0 at0 hf with h | h <;> omega
+        simp only [hle0, ↓reduceIte]
+    · simp only [hfin_b, Bool.false_eq_true, ite_false, ↓reduceIte]
   refine
     { cold_mask_sound := hpost.cold_mask_sound
       live_no_reset := fun _ => hcore.reset_eq.trans (hRows.live_no_reset at_ row hslot hnc)
@@ -557,7 +585,7 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
             by rw [hcore.send_iss_eq, hcore.send_una_eq]; exact f_iss_una,
             by rw [hcore.send_una_eq, hcur.next_val]; split; exact f_una_nxt; exact le_trans f_una_nxt (Nat.le_max_right _ _),
             by rw [hcur.next_val, hcur.max_val]; have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := f_nxt_max; split <;> omega,
-            hmax_span'.2, hmax_span'.1,
+            hmax_span'.2, ⟨hmax_span'.1, hsendEnd'⟩,
             by rw [hcore.send_window_eq]; exact f_wnd,
             by rw [hcore.send_max_window_eq]; exact f_mwnd,
             by rw [hcore.agreed_eq]; exact f_ssh,

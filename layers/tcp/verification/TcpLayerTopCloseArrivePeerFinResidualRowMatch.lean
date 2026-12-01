@@ -393,6 +393,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc')
+    -- the receive tail moves RCV.NXT forward only and keeps the right edge
+    (hrecv_move : c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.edge = c.recv.edge)
     (hts_sync : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -688,6 +690,23 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         (open_data_state6 hst) hlast hmatch0
       have h1 := congrArg UScalar.val hmax'; have h2 := congrArg UScalar.val hiss'; omega
     case rcv_sync => exact hrecv_fields.1
+    case unacked_rx_le =>
+      obtain ⟨hnx, hed⟩ := hrecv_move
+      have hwnd := env.wnd_le
+      show UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val
+        (procInc inc (Entry.received x m :: es)).agreed (procInc inc (Entry.received x m :: es)).proto
+      rw [hagreed]
+      refine unackedRxLe_arrival hmatch0.unacked_rx_le (fun _ => hft) (fun h => absurd h hnss')
+        (fun _ => ⟨rfl, hnx, Nat.le_of_eq (by rw [hed])⟩) x (proj es) hproto
+        (fun r h => by obtain ⟨t, ht⟩ := hws _ h; cases ht) (fun h => absurd h hnss') ?_
+        (fun _ => by
+          rw [hed]
+          have h31 : (2 : Nat) ^ 31 = 2147483648 := rfl
+          omega)
+      intro hft0 _
+      obtain ⟨rs', h1, h2, -⟩ := hrecv_fields.1 hft0 hnss'
+      rw [hproto] at h1
+      exact ⟨rs', h1, h2⟩
     case rx_ack_window_sync =>
       exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go hes rfl hack hhas' hlastw' hseg.window
     case rx_urgent_sync => intro _ _ h; rw [hrfin'] at h; cases h
@@ -924,6 +943,8 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc')
+    -- the receive tail moves RCV.NXT forward only and keeps the right edge
+    (hrecv_move : c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.edge = c.recv.edge)
     (hts_sync : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -1061,6 +1082,8 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc' ∧
       Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c' inc')
+    -- the receive tail moves RCV.NXT forward only and keeps the right edge
+    (hrecv_move : c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.edge = c.recv.edge)
     (hts_sync : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -1468,7 +1491,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   obtain ⟨g_sr, g_sc, g_kc, g_ad, g_ch, g_iss, g_max, g_uge, g_un, g_nm, g_win, g_mw, g_rv, g_rb,
       g_tx, g_cw, g_sb, g_agr, g_ends, -, -, -⟩ :=
     peerFin_slot_rows hRows hslot hst env hgo htk had_eq hch_eq hsum_eq hlen_eq
-  obtain ⟨f_fin, f_smb, f_fp⟩ := peerFin_send_max_le_buf_and_fin_wf hRows hslot hst env hgo htk hfin_flight
+  obtain ⟨f_fin, f_smb, f_fp, f_end, f_isn⟩ := peerFin_send_max_le_buf_and_fin_wf hRows hslot hst env hgo htk hfin_flight
   have hfrf : finRoom c'.send.fin = finRoom c.send.fin := by rw [f_fin]
   have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
@@ -1530,7 +1553,10 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         fun _ => ⟨by rw [g_iss]; exact o_ci,
           by have := congrArg UScalar.val g_iss; omega,
           g_un, g_nm, by rw [g_max]; exact o_ml,
-          by have := congrArg UScalar.val g_max; omega,
+          ⟨by have := congrArg UScalar.val g_max; have := o_fl.1; omega, by
+            have := o_fl.2
+            rw [isnRoom_congr f_isn]
+            omega⟩,
           g_win, g_mw, by rw [g_agr]; exact o_ss, by rw [g_agr]; exact o_rs,
           by rw [hirs']; exact o_cirs, by rw [hirs']; omega,
           by rw [hedge']; exact hnext_le, by rw [hedge']; omega,

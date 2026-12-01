@@ -306,7 +306,7 @@ theorem go_slice_advancing_karn_received {B E : Type}
     (inactive : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = false)
     (reaction : ∀ e ∈ es, ReactEntry e) :
     Fld.karn_sync.holds lwB lwE l' nm c' (procInc inc (.received x m :: es)) := by
-  obtain ⟨frame, _, _, _, _, marker, stamps⟩ :=
+  obtain ⟨frame, _, _, _, _, marker, stamps, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   obtain ⟨inRange, _, _, una, maxSeq, _, _, _, agreed, _, -⟩ :=

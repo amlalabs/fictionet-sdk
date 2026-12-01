@@ -1668,6 +1668,12 @@ theorem send_urgent_rfc {B E : Type}
       have ep := (Prod.mk.inj (ok_inj h_wr)).1
       cases ep
     | none =>
+      obtain ⟨pl, _, h_wr⟩ := bind_ok_inv h_wr
+      rcases Bool.eq_false_or_eq_true pl with rfl | rfl
+      · simp only [↓reduceIte] at h_wr
+        have ep := (Prod.mk.inj (ok_inj h_wr)).1
+        cases ep
+      simp only [Bool.false_eq_true, ↓reduceIte] at h_wr
       obtain ⟨rm, _, h_wr⟩ := bind_ok_inv h_wr
       by_cases hgt : count > rm
       · rw [ite_eq_left hgt] at h_wr
@@ -1675,7 +1681,7 @@ theorem send_urgent_rfc {B E : Type}
         cases ep
       · rw [ite_eq_right hgt] at h_wr
         obtain ⟨r, _, h_wr⟩ := bind_ok_inv h_wr
-        simp only [↓reduceIte, lift, bind_ok] at h_wr
+        simp only [lift, bind_ok] at h_wr
         obtain ⟨ts, hts, h_wr⟩ := bind_ok_inv h_wr
         have hts_val : ts.val = max c.incarnation.send.una.val (min (UScalar.max .U64) (c.incarnation.send.iss.val + 1)) := by
           have h1 : (1#u64 : U64).val = 1 := rfl

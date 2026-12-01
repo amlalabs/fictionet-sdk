@@ -477,7 +477,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     ⟨hslot, (by rw [hst]; intro h; cases h), (by rw [hcs]; simp), hm⟩
   obtain ⟨o_rwf, o_swf, o_rcap, o_scap, o_ecap, o_kcap, o_sack, -, o_ad, o_ch, o_kam, o_utm,
     o_iff, -, -, o_four⟩ := hRows.slot_wf at_ row hslot
-  obtain ⟨o_cyc, o_iu, o_un, o_nm, o_lim, -, -, -, -, o_rs14, -, -, -, -, -, -, o_valid, o_bnd,
+  obtain ⟨o_cyc, o_iu, o_un, o_nm, o_lim, o_fl6, -, -, -, o_rs14, -, -, -, -, -, -, o_valid, o_bnd,
     o_rlo, o_rhi, o_kaf, o_us, o_os, o_lh, o_tx, -, -, -, -, o_inc⟩ := o_four hft
   obtain ⟨-, -, -, o_gen⟩ := o_inc
   obtain ⟨o_rfin, o_rlen, o_max1, o_rsv, o_elen⟩ := (hRows.pre_sync_clean at_ row hslot).2.2 hst
@@ -798,6 +798,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have e_os : after.outstanding_since = offered.outstanding_since := by subst hsh; rfl
   have e_reopen : after.reopen = offered.reopen := by subst hsh; rfl
   have e_tw : after.incarnation.tw_at_far = offered.incarnation.tw_at_far := by subst hsh; rfl
+  have e_isn : after.incarnation.isn = offered.incarnation.isn := by subst hsh; rfl
   have e_kaf : after.keep_alive_from = offered.keep_alive_from := by subst hsh; rfl
   have e_lh : after.last_heard = offered.last_heard := by subst hsh; rfl
   have e_kao : after.keep_alive_owed = offered.keep_alive_owed := by subst hsh; rfl
@@ -992,7 +993,19 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         omega
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
       have hfr1 := finRoom_le_one row.send.fin
-      exact ⟨by rw [hv_iss]; exact o_cyc, by omega, by omega, by omega, by omega, by omega,
+      have hceil : sendEnd after + 3 + isnRoom after ≤ seq.LIMIT.val := by
+        -- Our SYN acknowledged: SND.UNA = ISS + 1, where the queue already started.
+        have hse := o_fl6.2
+        have hI : isnRoom after = isnRoom row := by
+          unfold isnRoom
+          rw [show after.incarnation.isn = row.incarnation.isn from e_isn.trans hf.isn]
+        rw [hI]
+        unfold sendEnd textStart at hse ⊢
+        rw [hA_una, hA_iss, hA_sbuf, hA_fin, hfinR]
+        rw [hfinR] at hse
+        dsimp only at hse ⊢
+        omega
+      exact ⟨by rw [hv_iss]; exact o_cyc, by omega, by omega, by omega, by omega, ⟨by omega, hceil⟩,
         by omega, by omega, by rw [e_agreed]; exact o_ss, by rw [e_agreed]; exact o_rsA,
         by omega, by omega, hv_window, by omega, e_winA,
         by omega, by rw [hA_cfg]; exact o_valid, by rw [e_rtt]; exact hf.rtt_bounded,

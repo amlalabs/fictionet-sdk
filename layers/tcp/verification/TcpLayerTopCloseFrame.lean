@@ -153,6 +153,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   syn_unacked_fin_sent := h.syn_unacked_fin_sent
   syn_unacked_syn_acks := h.syn_unacked_syn_acks
   syn_ack_ts_offer := h.syn_ack_ts_offer
+  unacked_rx_le := h.unacked_rx_le
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
@@ -220,7 +221,7 @@ def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
       row.send.una.val ≤ row.send.next.val ∧
       row.send.next.val ≤ row.send.max.val ∧
       row.send.max.val < seq.LIMIT.val ∧
-      row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
+      (row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧ sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val) ∧
       row.send.window.val ≤ 1073741824 ∧
       row.send.max_window.val ≤ 1073725440 ∧
       row.agreed.send_shift.val ≤ 14 ∧

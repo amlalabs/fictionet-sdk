@@ -473,6 +473,7 @@ structure FinTailKeep (c2 c' : conn.Conn B E) : Prop where
   sacked : c'.sacked = c2.sacked
   send_buffer : c'.send_buffer = c2.send_buffer
   reopen : c'.reopen = c2.reopen
+  isn : c'.incarnation.isn = c2.incarnation.isn
 
 /-- **Duplicate `<FIN>` on a `CloseWait` row (`c.recv.fin = true`) past the ACK check**:
 discharges `c'.state = .CloseWait`, `c'.recv = c.recv`, `c'.reports = c.reports`,
@@ -569,7 +570,7 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
   have hearly' : c'.early = c.early := by rw [hc'shape]; exact hearly5
   have htk2 : FinTailKeep c2 c' := by
     rw [hc'shape]; rw [hc5shape]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
     peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hopen hr' hm hpass hsyn' hack' hgo hrun
       (by rw [hrecv']; exact env.next_lim)

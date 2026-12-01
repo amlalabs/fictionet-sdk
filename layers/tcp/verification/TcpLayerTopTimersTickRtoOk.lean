@@ -2269,7 +2269,13 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     simp only [iss, una, nextUna, maxSent, window, maxWindow, agreed, recvNext, recvEdge, irs,
       fields.rtt_config_eq, fields.clock_eq, unaSince, outstanding, lastHeard, fin, recvBuf,
       sendBuf, probeSince, Nat.le_refl, true_and]
-    refine ⟨a1, a2, Nat.le_of_lt branch.2.2.2.2.1, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+    refine ⟨a1, a2, Nat.le_of_lt branch.2.2.2.2.1, a5,
+      ⟨a6.1, by
+        have h6 := a6.2
+        rw [isnRoom_congr fields.isn_eq]
+        unfold sendEnd textStart at h6 ⊢
+        rw [iss, una, fin, sendBuf]
+        exact h6⟩, a7, a8, a9, a10, a11, a12, a13,
       a14, a15, a16, a17, fields.rtt_bounded, fields.rto_lower, fields.rto_upper, fields.keep_alive_from_le,
       a22.trans slot.row_now_le, a23.trans slot.row_now_le, a24.trans slot.row_now_le, checksumAfter,
       fields.congestion_wf, ?_, a28, a29.imp id (fun le => le.trans slot.row_now_le),
