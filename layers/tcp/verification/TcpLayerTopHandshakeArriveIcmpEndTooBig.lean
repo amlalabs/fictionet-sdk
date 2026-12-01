@@ -160,7 +160,7 @@ theorem arrive_icmp_too_big_records
     seqInFlight_of_lift_seq (by rw [issRead]; rfl) unaRead nextRead hqseq_spec
       (by have := hf_i.1; have := hf_i.2.1; omega)
       (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
-      hf_i.2.2.2.2.2.1 hlift huna_le hpos_lt
+      (span_of_room hf_i.2.2.2.2.2.1) hlift huna_le hpos_lt
   let t := (tcpHostForm config.receive_bytes key).clock l now
   have timeRead : t = eff.val := by
     rw [heff, hRel.clock_inv.clock_eq]

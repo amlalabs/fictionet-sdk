@@ -157,7 +157,7 @@ theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     _ _ _ _ (runsLaw laws) row s'.built hd.len
     (TcpLayerTopTimersChosen.effNow s' now) hready
     (hRows'.cold_mask_sound at_ row hslot_keep) hsack
-    hspan htext hrsh hedge_lt hle_edge hcong.1
+    (span_of_room hspan) htext hrsh hedge_lt hle_edge hcong.1
   obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ :=
     refused_chosen_row_eq_unsent_chosen mem laws.rows hz hsel hn_row (now := now)
   let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }

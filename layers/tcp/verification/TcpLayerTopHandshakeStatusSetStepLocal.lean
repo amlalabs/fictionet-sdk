@@ -546,7 +546,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                   have htm := hwf.idle_times_le hft
                   exact ⟨by rw [hpres.send]; exact a1, by rw [hpres.send]; exact a2,
                     by rw [hpres.send]; exact a3, by rw [hpres.send]; exact a4,
-                    by rw [hpres.send]; exact a5, by rw [hpres.send, sendEnd_congr hpres.send hpres.send_buffer]; exact a6,
+                    by rw [hpres.send]; exact a5, by rw [hpres.send]; exact a6,
                     by rw [hpres.send]; exact a7, by rw [hpres.send]; exact a8,
                     by rw [hpres.agreed]; exact a9, by rw [hpres.agreed]; exact a10,
                     by rw [hpres.recv]; exact a11, by rw [hpres.recv]; exact a12,

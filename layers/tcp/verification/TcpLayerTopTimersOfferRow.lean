@@ -2154,7 +2154,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
     have hfinNotSent := fin_not_sent_of_pre_sync matched trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
-      by dsimp only [conn.Conn.send]; omega, by dsimp only [conn.Conn.send]; omega,
+      by dsimp only [conn.Conn.send]; omega, room_span_le _ (by dsimp only [conn.Conn.send]; omega),
       a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
       a21.trans hNow, a22.trans hNow, a23.trans hNow, a24.trans hNow, a25,
       (by

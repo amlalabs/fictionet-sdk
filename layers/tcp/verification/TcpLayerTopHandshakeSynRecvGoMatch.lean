@@ -130,7 +130,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
   have openedState := TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_state c w mw wl1 ack cm
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
-    apply span.trans_lt
+    apply (span_of_room span).trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack.val ∧
@@ -329,7 +329,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   have openedState := TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_state c w mw wl1 ack0 cm
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
-    apply span.trans_lt
+    apply (span_of_room span).trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack0.val ∧
@@ -607,7 +607,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     omega
   rw [hackv] at hin1 hin2 hadv
   exact TcpLayerTopCloseArriveClosingGoMatch.snd_sync_syn_acked (aw := sg.ack.val)
-    (wv := sg.window.val) hm hft hes hiss_max unaIss hU (unaNxt.trans nxtMax) span maxWin hshift
+    (wv := sg.window.val) hm hft hes hiss_max unaIss hU (unaNxt.trans nxtMax) (span_of_room span) maxWin hshift
     hact (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack)
     haw hxwin hin1 hin2 hadv (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
     (by rw [hsend, h2una]; exact hackv) (by rw [hsend]; exact h2mw)
@@ -2160,7 +2160,7 @@ theorem synRecv_go_ack_timer {M Rw Ow : Type}
     · exact Or.inr (Or.inl f)
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
-    apply span.trans_lt
+    apply (span_of_room span).trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack.val ∧
@@ -2642,7 +2642,7 @@ theorem synRecv_go_ack_urgent {M Rw Ow : Type}
     · exact Or.inr (Or.inl f)
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
-    apply span.trans_lt
+    apply (span_of_room span).trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack.val ∧
@@ -3062,7 +3062,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   have openedState := TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_state c w mw wl1 ack0 cm
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
-    apply span.trans_lt
+    apply (span_of_room span).trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack0.val ∧
@@ -4262,7 +4262,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
       c'.send.una.val ≤ c'.send.next.val ∧
       c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧
-      (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 ≤ seq.LIMIT.val) ∧
+      c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
       c'.send.window.val ≤ 1073741824 ∧
       c'.send.max_window.val ≤ 1073725440 ∧
       c'.agreed.send_shift.val ≤ 14 ∧
@@ -4321,6 +4321,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     by rw [r_elen]; exact w_ec, by rw [r_klen]; exact w_kc, r_board, r_runs,
     by rw [r_ad]; exact w_ad, by rw [r_ch, k.settings]; exact w_ch, t_kam, t_utm, t_iff,
     fun h => absurd h hncl', fun h => absurd h hnl', fun _ => ?_⟩
+  have hfrk : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
   refine ⟨by rw [k.iss]; exact o_ci, by omega, r_un, r_nm, by rw [k.max]; exact o_ml, by omega,
     r_win, r_mw, by rw [k.agreed]; exact o_ss, by rw [k.agreed]; exact o_rs,
     by rw [r_irs]; exact o_cirs, by rw [r_irs]; omega, r_nedge,

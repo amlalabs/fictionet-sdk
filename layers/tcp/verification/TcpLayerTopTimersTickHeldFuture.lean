@@ -876,7 +876,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         have bounds (_ : HasFourTuple rowI.state) : RowBounds rowI := by
           unfold RowBounds
           rw [f10]
-          exact ⟨issLE, le_trans unaLE nextLE, flight⟩
+          exact ⟨issLE, le_trans unaLE nextLE, (span_of_room flight)⟩
         have hntwI : rowI.state ≠ .TimeWait := by rw [f1]; exact notTimeWait
         have hnm : nm ∈ names (toHostLog l) := hmI.in_names
         have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp

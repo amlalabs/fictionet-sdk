@@ -135,7 +135,7 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
   have hlimit := hold.retrans_limits_wf
   obtain ⟨logicalClock, preCount⟩ := retry inc hlast
   have hiss : row.send.iss.val ≤ row.send.una.val := Nat.le_of_eq (congrArg UScalar.val huna_iss.symm)
-  have owns := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hm hft hiss (Nat.le_of_lt hmax) b6
+  have owns := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hm hft hiss (Nat.le_of_lt hmax) (span_of_room b6)
   rw [ite_eq_left hmax] at owns
   have oldest : earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) := by
     change earliestOutstanding inc.agreed (proj (entries inc.log)) = _ at owns
@@ -147,11 +147,11 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
     ((TcpLayerTopTimersTickReturnRfc.synAcked_iff hm hst huna_iss hmax).mpr huna_iss)
     finite oldest logicalClock preCount hr2.2.1
   have hut_false := TcpLayerTopTimersTickReturnRfc.hut_false_of_idleNoClose now hm hst huna_iss
-    (Nat.le_of_lt hmax) b6 a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2 hon).2) hno
+    (Nat.le_of_lt hmax) (span_of_room b6) a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2 hon).2) hno
   refine ⟨pre, prev, inc, saved, net, y, z, my, hcs, hm, hnet, htr0, hreop, present, hsv, hlastp, hcarry, hph,
     fun fresh => ?_⟩
   obtain ⟨htr', hno', hret', hact'⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
-    hm hst ((hm.syn_recv_passive hst).2 (Or.inr hftw)) huna_iss hmax b6
+    hm hst ((hm.syn_recv_passive hst).2 (Or.inr hftw)) huna_iss hmax (span_of_room b6)
     (Nat.le_trans b22 hle) hlimit o1 hut_false o4 logicalClock count hr2 htr0 htimes
   exact TcpLayerTopTimersTickReturnEnded.ended_record (config := config)
     (p := endsToPair row.ends) hR hnm hcs' (hRows.reopen_no_syn_data _ hnm)

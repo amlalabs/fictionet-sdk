@@ -2520,7 +2520,7 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (runsLaw laws) row s'.built hd.len s'.clock ready hcms hsack
-    hspan_max hspan hrx_sh hrx_edge_lt hrx_nxt_le hmss_le
+    (span_of_room hspan_max) hspan hrx_sh hrx_edge_lt hrx_nxt_le hmss_le
   -- Execute `Tcp.write_chosen mem s' now out`.
   have ⟨cnt, hcnt, hat_lt, hrow_at⟩ := hslot
   obtain ⟨o0, back0, hrow0, hmut0⟩ := laws.rows.1 s'.rows at_
