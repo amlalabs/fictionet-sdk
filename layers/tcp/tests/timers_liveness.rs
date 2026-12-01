@@ -1564,7 +1564,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     let row = &w.a.rows[0];
     let position = row.incarnation.send.una;
     assert_eq!(row.incarnation.send.max, position);
-    assert_eq!(row.incarnation.retrans.una_since, handoff);
+    assert_eq!(row.incarnation.retrans.retry_since, handoff);
     assert_eq!(
         row.incarnation.retrans.first_handoff,
         FirstHandoff::Deferred
@@ -1591,7 +1591,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     let row = &w.a.rows[0];
     assert!(row.incarnation.ecn.timer_hold);
     assert_eq!(row.incarnation.send.max, position);
-    assert_eq!(row.incarnation.retrans.una_since, handoff);
+    assert_eq!(row.incarnation.retrans.retry_since, handoff);
     let release = row.incarnation.timers.retransmit;
     let rto_before = row.incarnation.rtt.rto();
     assert!(release > armed && release != FAR);
@@ -1599,7 +1599,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     w.a.tick(release);
     let row = &w.a.rows[0];
     assert!(!row.incarnation.ecn.timer_hold);
-    assert_eq!(row.incarnation.retrans.una_since, handoff);
+    assert_eq!(row.incarnation.retrans.retry_since, handoff);
     assert_eq!(row.incarnation.retrans.retransmissions, 1);
     assert_eq!(row.incarnation.rtt.rto(), 2 * rto_before);
     assert_eq!(row.incarnation.send.max, position);
@@ -1609,7 +1609,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
         assert_ne!(retry, FAR);
         w.a.tick(retry);
         let row = &w.a.rows[0];
-        assert_eq!(row.incarnation.retrans.una_since, handoff);
+        assert_eq!(row.incarnation.retrans.retry_since, handoff);
         assert_eq!(row.incarnation.retrans.retransmissions, count);
         assert_eq!(row.incarnation.send.max, position);
         assert_ne!(row.incarnation.state, State::Closed);
@@ -1631,9 +1631,9 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
 
 /// The held deferred first send whose deadline moved past the hold: a
 /// zero-window ACK after the 1-SMSS ECE hold restarts the stall
-/// (`zwp_acked`, `una_since := now`) without moving the held timer, so
+/// (`zwp_acked`, `retry_since := now`) without moving the held timer, so
 /// the hold releases at its timer while the restored deadline
-/// `una_since + RTO` is still ahead. The tick clears `timer_hold` and runs
+/// `retry_since + RTO` is still ahead. The tick clears `timer_hold` and runs
 /// no `retransmit_timeout` (the ECE reaction stays unanswered by any timer
 /// expiry).
 #[cfg(feature = "cubic")]
@@ -1713,7 +1713,7 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     w.a.take(&BA, &shut, Syns::Taken, handoff + 2);
     let row = &w.a.rows[0];
     assert!(row.incarnation.ecn.timer_hold);
-    assert_eq!(row.incarnation.retrans.una_since, handoff + 2);
+    assert_eq!(row.incarnation.retrans.retry_since, handoff + 2);
     assert_eq!(row.incarnation.timers.retransmit, release);
     assert_eq!(
         row.incarnation.retrans.first_handoff,
@@ -1742,8 +1742,8 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
 /// A deferred first send whose zero window opens at the clock's last value:
 /// the arrival first ticks the row (every armed timer is due at u64::MAX),
 /// and the rearm saturates to FAR, so when `zwp_acked` restarts the stall at
-/// u64::MAX (`una_since` = FAR) no retransmission timer is left armed. No
-/// later tick reads a stall clock of FAR (the invariant `una_since = FAR ->
+/// u64::MAX (`retry_since` = FAR) no retransmission timer is left armed. No
+/// later tick reads a stall clock of FAR (the invariant `retry_since = FAR ->
 /// retransmit = FAR` the Lean records carry).
 #[test]
 fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
@@ -1791,7 +1791,7 @@ fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
     let row = &w.a.rows[0];
     assert_ne!(row.incarnation.send.window, 0);
     assert_eq!(
-        row.incarnation.retrans.una_since, FAR,
+        row.incarnation.retrans.retry_since, FAR,
         "stall restarted at u64::MAX"
     );
     assert_eq!(

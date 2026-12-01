@@ -176,7 +176,7 @@ theorem ack_decodes : TcpProtoSpec.decode (TcpProtoSpec.Network.ipv4 (UScalar.bv
   rw [sl_val]; decide +kernel
 
 def defRetrans : conn.RetransLimits :=
-  { r2_syn_ms := 0#u64, una_since := 0#u64,
+  { r2_syn_ms := 0#u64, una_since := 0#u64, retry_since := 0#u64,
     probe_since := 0#u64, retransmissions := 0#u8, first_handoff := .None,
     r1_advised := false, probe_seen := false, negative_advice_owed := false }
 def defKarn : conn.KarnRtt := { seq := 0#u64, sent_at := 0#u64, active := false }
@@ -2616,6 +2616,7 @@ end SackRecovery
 def r1r2AbortRetrans : conn.RetransLimits where
   r2_syn_ms := 180000#u64
   una_since := 0#u64
+  retry_since := 0#u64
   probe_since := 0#u64
   retransmissions := 3#u8
   first_handoff := .None
@@ -2682,7 +2683,7 @@ theorem retransmit_timeout_abort_wit :
         reports := { zwpRow.reports with close := .Aborted, pending := true } }
       6000#u64 rfl).2.1 ⟨rfl, rfl, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
-  (pin := 12234043954974941673)
+  (pin := 10324661472171928526)
 
 def karnRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with

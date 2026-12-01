@@ -47,7 +47,7 @@ def tickEcnRelease {B E : Type}
     | .Deferred => true
   let deadline ← if deferred then do
       let rto ← conn.Conn.rto_ms bR bM eR eM cleared
-      ok (core.num.U64.saturating_add row.retrans.una_since rto)
+      ok (core.num.U64.saturating_add row.retrans.retry_since rto)
     else ok seq.FAR
   let due ← seq.reached deadline now
   let ready ← conn.Conn.refresh_cold_mask bR bM eR eM
@@ -71,7 +71,7 @@ def tickEcnReleaseNative {B E : Type}
         { row with
           incarnation.retrans.first_handoff := fh,
           incarnation.ecn.timer_hold := false }
-      ok (core.num.U64.saturating_add row.incarnation.retrans.una_since rto)
+      ok (core.num.U64.saturating_add row.incarnation.retrans.retry_since rto)
     else ok seq.FAR
   let due ← seq.reached deadline now
   let reduced ← if !deferred || due then conn.Sending.data_end row.send
@@ -154,7 +154,7 @@ theorem tickEcnRelease_deferred_step {B E : Type}
         incarnation.ecn := deferredReleaseEcn row deadline now,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
-      deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val ∧
+      deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val ∧
       conn.Conn.refresh_cold_mask bR bM eR eM
         { row with
           incarnation.ecn := deferredReleaseEcn row deadline now
@@ -165,20 +165,20 @@ theorem tickEcnRelease_deferred_step {B E : Type}
         else ok ready := by
   let cleared : conn.Conn B E := { row with incarnation.ecn.timer_hold := false }
   obtain ⟨rto, hRto, val⟩ := conn_rto_ms_spec bR bM eR eM cleared
-  let deadline := core.num.U64.saturating_add row.retrans.una_since rto
+  let deadline := core.num.U64.saturating_add row.retrans.retry_since rto
   let pre : conn.Conn B E := { row with
     incarnation.timers.retransmit := deadline, incarnation.ecn := deferredReleaseEcn row deadline now }
   obtain ⟨mask, hMask, _⟩ := refresh_cold_mask_spec bR bM eR eM pre
   refine ⟨mask, deadline, ?_, hMask, ?_⟩
   · unfold deadline
     rw [u64_sat_add_val, val]
-    change min (row.retrans.una_since.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val = _
+    change min (row.retrans.retry_since.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val = _
     omega
   · have hRto' : conn.Conn.rto_ms bR bM eR eM
         { row with incarnation.ecn.timer_hold := false } = ok rto := hRto
     have read : seq.reached deadline now =
         ok (decide (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val)) := seq_reached_eq _ _
-    have deadlineEq : deadline = core.num.U64.saturating_add row.retrans.una_since rto := rfl
+    have deadlineEq : deadline = core.num.U64.saturating_add row.retrans.retry_since rto := rfl
     dsimp only [pre] at hMask
     by_cases due : deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val
     · rw [ite_eq_left due]
@@ -202,7 +202,7 @@ theorem tickEcnRelease_deferred {B E : Type}
         incarnation.ecn := deferredReleaseEcn row deadline now,
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
-      deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val ∧
+      deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val ∧
       tickEcnRelease bR bM eR eM row now =
         if deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val then
           output.Conn.retransmit_timeout bR bM eR eM ready now

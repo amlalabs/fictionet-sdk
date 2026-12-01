@@ -869,7 +869,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
     (acksNew inc.agreed (proj (entries inc.log)) x = true ∧
       c.send.una.val < c2.send.una.val ∧ c2.send.una.val ≤ c.send.max.val ∧
       c2.congestion.recover = c.congestion.recover ∧
-      (c2.send.una.val < c2.send.max.val → c2.retrans.una_since.val = x.t) ∧
+      (c2.send.una.val < c2.send.max.val → c2.retrans.retry_since.val = x.t) ∧
       (c2.send.una.val < c2.send.max.val → c2.retrans.retransmissions.val = 0) ∧
       ((established inc'.agreed inc'.proto = true → c2.congestion.recovery ≠ .Fast) ∨
         (established inc.agreed inc.proto = true ∧
@@ -881,11 +881,11 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
       ((x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
-        c2.retrans.una_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
+        c2.retrans.retry_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
       ((x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false →
-        c2.retrans.una_since = c.retrans.una_since ∧
+        c2.retrans.retry_since = c.retrans.retry_since ∧
           c2.retrans.retransmissions = c.retrans.retransmissions) ∧
       (established inc'.agreed inc'.proto = true →
         established inc.agreed inc.proto = true ∨ limitedSent inc.agreed (entries inc.log) = 0) ∧
@@ -896,7 +896,7 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
     (acksNew inc.agreed (proj (entries inc.log)) x = true ∧
       c.send.una.val < c2.send.una.val ∧ c2.send.una.val ≤ c.send.max.val ∧
       c2.congestion.recover.val + 1 = c.send.max.val ∧
-      (c2.send.una.val < c2.send.max.val → c2.retrans.una_since.val = x.t) ∧
+      (c2.send.una.val < c2.send.max.val → c2.retrans.retry_since.val = x.t) ∧
       (c2.send.una.val < c2.send.max.val → c2.retrans.retransmissions.val = 0) ∧
       ((lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none ∧
         (∃ t y, Entry.lossDetected t y ∈ es) ∧ c.congestion.recover.val < c2.send.una.val)) ∨
@@ -909,11 +909,11 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
       ((x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
-        c2.retrans.una_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
+        c2.retrans.retry_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
       ((x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false →
-        c2.retrans.una_since = c.retrans.una_since ∧
+        c2.retrans.retry_since = c.retrans.retry_since ∧
           c2.retrans.retransmissions = c.retrans.retransmissions)) := by
   have decoded : SegRel sg x.seg := by rw [hx]; exact segment
   have noSyn : x.seg.header.flags.syn = false := by rw [hx]; exact notSyn
@@ -1291,7 +1291,7 @@ theorem ack_handoff (k : TailKeep c2 c')
     HasFourTuple c2.state → c2.send.una = c2.send.max →
     (c2.retrans.first_handoff = .Deferred →
       ∃ o, deferredRtoOrigin inc'.agreed (entries inc'.log) = some o ∧
-        o.seq = UInt32.ofNat c2.send.una.val ∧ o.time = c2.retrans.una_since.val ∧
+        o.seq = UInt32.ofNat c2.send.una.val ∧ o.time = c2.retrans.retry_since.val ∧
         earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat c2.send.una.val) ∧
         c2.retrans.retransmissions.val =
           min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat c2.send.una.val))
@@ -1322,11 +1322,11 @@ theorem ack_handoff (k : TailKeep c2 c')
         ((x.seg.header.flags.ack && x.d.action == .process &&
           (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
             zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
-          c2.retrans.una_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
+          c2.retrans.retry_since.val = x.t ∧ c2.retrans.retransmissions.val = 0) ∧
         ((x.seg.header.flags.ack && x.d.action == .process &&
           (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
             zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false →
-          c2.retrans.una_since = c.retrans.una_since ∧
+          c2.retrans.retry_since = c.retrans.retry_since ∧
             c2.retrans.retransmissions = c.retrans.retransmissions)) := by
     rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog
         hes k.cong segment notSyn ackFlag with
@@ -1810,13 +1810,10 @@ theorem ack_origin
           · exact h
           · rw [h]; exact farR
 
-omit hrel hR hNB hDue hcs hm hrec hrun hout x hx es hlog hes in
-/-- The stall clock at the clock's last value after the ACK stage. `una_since` after it is
-the old one or the clock (`arrive_ack_with_retransmit_at_far`), both at most the clock
-(`SlotWf`), so `una_since = seq.FAR` puts the clock at `seq.FAR`. There every deadline the
-stage arms is `seq.FAR`; a deadline it keeps is the old row's, and the old row has data in
-flight or the deferred handoff whenever the new one does (SND.UNA does not go down, SND.MAX
-and the handoff are kept), so `hfar` makes it `seq.FAR`. -/
+omit hRows hNB hDue hslot hrun x hx es hlog hes in
+/-- At the last clock value, an active retry clock after the ACK stage keeps
+the retransmission timer stopped. An ACK either picks the current clock or
+keeps the clock of the outstanding segment or deferred handoff. -/
 theorem ack_sinceFar
     (hfar : c.now = seq.FAR →
       (c.send.una.val < c.send.max.val ∨ c.retrans.first_handoff = .Deferred) →
@@ -1825,6 +1822,16 @@ theorem ack_sinceFar
   intro _ hcase hsince
   obtain ⟨ack, lifted, lo, hi, -, -, -, una, smax, -⟩ :=
     ack_stage henv hack
+  obtain ⟨handoff, -, -, -, -⟩ :=
+    TcpLayerArrive.arrive_ack_with_go_sender_kept _ _ _ _ c c2 sg sack sack_len hack
+  have active : c.send.una.val < c.send.max.val ∨ c.retrans.first_handoff = .Deferred := by
+    rcases hcase with flight | deferred
+    · left
+      rw [una, smax] at flight
+      split at flight <;> omega
+    · right
+      rw [← handoff]
+      exact deferred
   have width : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := henv.flight_le
@@ -1839,27 +1846,39 @@ theorem ack_sinceFar
       henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width hack
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sinceLe, _⟩ :=
-    (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-      hst.four
   have nowLe := TcpLayerTopTimersTickRow.u64_val_le_far c.now
   have far : c.now = seq.FAR := by
     apply UScalar.eq_of_val_eq
-    rcases since with h | h
-    · rw [← h, hsince] at sinceLe; omega
-    · rw [← h, hsince]
+    rcases since with kept | restarted
+    · have retry := congrArg Prod.snd kept
+      change c2.retrans.retry_since = c.retrans.retry_since at retry
+      have logClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
+          (UInt32.ofNat c.send.una.val) = some c.retrans.retry_since.val := by
+        rcases Nat.lt_or_eq_of_le henv.una_le_max with flight | noFlight
+        · exact (hrec.1.retry hst.four flight).1
+        · exact (hrec.1.retryDeferred hst.four (UScalar.eq_of_val_eq noFlight)
+            (active.resolve_left (fun lt => Nat.ne_of_lt lt noFlight))).2.1
+      have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+        intro ev hev te hte
+        have h1 := hrel.clock_inv.host_time_le ev hev te hte
+        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+          rw [hrel.clock_inv.clock_eq]
+          exact TcpLayerTopDataKept.latest_le_clock l now
+        have hc : c.now.val = (tcpHostForm config.receive_bytes key).clock l now := hout.time
+        rw [hc]
+        exact h1.trans h2
+      have htime := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc
+        (by rw [hcs]; simp)
+      have sinceLe := TcpLayerTopTimersRtoRfc.ordinary_rto_time_le htime logClock
+      rw [← retry, hsince] at sinceLe
+      omega
+    · have retry := congrArg Prod.snd restarted
+      change c2.retrans.retry_since = c.now at retry
+      rw [← retry, hsince]
   rcases atFar far with h | ⟨h, -⟩
   · exact h
   · rw [h]
-    obtain ⟨handoff, -, -, -, -⟩ :=
-      TcpLayerArrive.arrive_ack_with_go_sender_kept _ _ _ _ c c2 sg sack sack_len hack
-    refine hfar far ?_
-    rcases hcase with flight | deferred
-    · left
-      rw [una, smax] at flight
-      split at flight <;> omega
-    · right
-      rw [← handoff]; exact deferred
+    exact hfar far active
 
 omit hrel hNB hDue hrun hes in
 /-- The flight coverage after the ACK stage (`flightCover_of`): SND.UNA moves up
@@ -3251,7 +3270,7 @@ theorem ack_syncs (hcong : c'.congestion = c2.congestion)
     (HasFourTuple c2.state → c2.send.una.val < c2.send.max.val →
       earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat c2.send.una.val) ∧
       ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat c2.send.una.val) =
-        some c2.retrans.una_since.val ∧
+        some c2.retrans.retry_since.val ∧
       c2.retrans.retransmissions.val =
         min (retransmissionTimeouts inc'.agreed (entries inc'.log)
           (UInt32.ofNat c2.send.una.val)) U8.max) ∧
@@ -3343,7 +3362,7 @@ theorem ack_recovery (k : TailKeep c2 c')
     ack_syncs hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       k.cong segment notSyn ackFlag
   exact ⟨n, lim, orig, rto, ack_handoff hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag, ack_synResent henv hack  , ack_karnUnsampled hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
-    ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hRows hslot hst henv hack hfar,
+    ack_rtoEst hout k, ack_lastSend hst hrec henv hack x es hlog hes, ack_origin hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment notSyn ackFlag, ack_sinceFar hrel hR hst hcs hm hrec henv hack hout hfar,
     ack_flightCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog segment ackFlag, ack_resent hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
     ack_dupIdle hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
       ackFlag⟩

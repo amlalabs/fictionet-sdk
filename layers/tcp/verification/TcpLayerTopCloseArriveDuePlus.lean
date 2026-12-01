@@ -661,7 +661,7 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (flightLe : row.send.max.val - row.send.una.val ≤ 1073741826)
     (recover : row'.congestion.recover.val + 1 = row.send.max.val)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t])
         (UInt32.ofNat row.send.una.val)) U8.max)
@@ -839,7 +839,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       lastTextSendAt_of_txs_eq (by change txs afterInc.proto = txs inc.proto; rw [hlogEq, txs_cw])
     exact rowRecovery_backoff_not_synSent old.1 (by rw [hstate]; exact hco.ne_synSent)
       (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
-      huna_since hcnt hagreed hlog_cons hquiet houtstanding
+      huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft)
         hlast_send hlastText)
@@ -853,7 +853,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
             (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val o.syn_prefix_sync)))
       (fun u => u.of_armed hft (Or.inl houtstanding)
         (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
-        huna_since)
+        huna_since.2)
       (fun fc => TcpLayerTopRowRecovery.flightCover_of fc (fun _ => hft) hiss
         (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by
           rw [show row1.send.fin = row.send.fin from keptParts .sendFin (by decide)]; exact hp)

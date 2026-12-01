@@ -3393,6 +3393,32 @@ fn repeated_deferral_leaves_the_retransmission_count_unchanged() {
     assert!(!a.rows[0].reports.r1);
 }
 
+/// Deferring the first send starts the link retry without aging the wire stall.
+#[test]
+fn deferred_first_send_starts_the_wire_stall_at_transmission() {
+    let mut a = make_host(1, RESETS, 134);
+    let mut b = make_host(1, RESETS, 135);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    let una = a.rows[0].incarnation.send.una;
+    let prior_wire_origin = a.rows[0].incarnation.retrans.una_since;
+    a.rows[0].send(b"data").expect("send");
+    a.prepare(110).expect("data offered");
+    a.deferred(110);
+    assert_eq!(a.rows[0].incarnation.send.max, una);
+    assert_eq!(a.rows[0].incarnation.retrans.una_since, prior_wire_origin);
+    assert_eq!(a.rows[0].incarnation.retrans.retry_since, 110);
+    assert!(a.rows[0].incarnation.timers.retransmit > 500);
+    a.unblocked();
+    a.pull(&mut [0; 256], 500).expect("first wire send");
+    assert_eq!(a.rows[0].incarnation.send.max, una + 4);
+    assert_eq!(a.rows[0].incarnation.retrans.una_since, 500);
+    assert_eq!(a.rows[0].incarnation.retrans.retry_since, 110);
+
+    a.rows[0].set_user_timeout(3000);
+    assert_eq!(a.rows[0].incarnation.outstanding_since, 500);
+    assert_eq!(a.rows[0].incarnation.user_timeout_at, 3500);
+}
+
 /// The eventual first send keeps timeouts accumulated while waiting for the link.
 #[test]
 fn first_send_preserves_timeouts_while_waiting_for_the_link() {
@@ -3404,7 +3430,7 @@ fn first_send_preserves_timeouts_while_waiting_for_the_link() {
     a.deferred(110);
     let una = a.rows[0].incarnation.send.una;
     assert_eq!(a.rows[0].incarnation.send.max, una);
-    assert_eq!(a.rows[0].incarnation.retrans.una_since, 110);
+    assert_eq!(a.rows[0].incarnation.retrans.retry_since, 110);
     let expiry = a.rows[0].incarnation.timers.retransmit;
     a.prepare(expiry).expect("original data offered again");
     a.deferred(expiry);
@@ -3414,8 +3440,9 @@ fn first_send_preserves_timeouts_while_waiting_for_the_link() {
     let mut out = [0u8; 256];
     a.pull(&mut out, expiry).expect("original data sent");
     assert_eq!(a.rows[0].incarnation.send.max, una + 4);
+    assert_eq!(a.rows[0].incarnation.retrans.una_since, expiry);
     assert_eq!(a.rows[0].incarnation.retrans.retransmissions, 1);
-    assert_eq!(a.rows[0].incarnation.retrans.una_since, 110);
+    assert_eq!(a.rows[0].incarnation.retrans.retry_since, 110);
 }
 
 /// A deferred first segment backs off the RTO used to space keep-alive probes.
@@ -3486,7 +3513,7 @@ fn pending_first_timeout_preserves_user_timeout_and_retry_timing() {
     let new_rto = u64::try_from(row.rtt.rto()).expect("RTO fits u64");
     assert!(new_rto > interval);
     assert_eq!(row.retrans.retransmissions, 1);
-    assert_eq!(row.retrans.una_since, first_offer);
+    assert_eq!(row.retrans.retry_since, first_offer);
     assert_eq!(row.send.una, row.send.max);
     assert_eq!(row.timers.retransmit, expiry + new_rto);
     assert_eq!(row.user_timeout_at, second_probe + new_rto);

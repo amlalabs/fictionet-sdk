@@ -480,7 +480,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       have hproj : proj (entries afterInc.log) = proj (entries inc.log) := hproto_eq
       rw [hproj]
     exact old.1.backoff (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
-      huna_since hcnt hagreed hlog_cons hquiet houtstanding (fun _ => htimeout)
+      huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding (fun _ => htimeout)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
       (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_flight
@@ -493,7 +493,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
             (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val o.syn_prefix_sync)))
       (fun u => u.of_armed hft (Or.inl houtstanding)
         (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
-        huna_since)
+        huna_since.2)
       (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
         (by rw [hsmax, hiss]; exact (hinv.pre_sync_clean.2.2 hss).2.2.1)
         (Nat.le_of_eq (by rw [hiss, huna, hunaEqIss])))

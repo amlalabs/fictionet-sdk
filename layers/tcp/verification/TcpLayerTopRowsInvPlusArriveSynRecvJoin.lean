@@ -283,7 +283,7 @@ theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) :=
+          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)) :=
   TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus H prepareTotal unheld heldExpiry
 
 /-- Route 5 (unsent, deferred waiting): a retry below the limit
@@ -302,7 +302,7 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) := by
+          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)) := by
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun positive =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
       (prepareTotal now H)
@@ -538,7 +538,7 @@ theorem synRecv_matched_plus
           sy slot row addresses network datagram decode unicast syns ignore find selected state
           ⟨unsent, wake, retry, hold, future⟩
     by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
-        row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val
+        row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val
     · exact synRecv_unsent_r2_carried H prepareTotal unheld heldExpiry proto dg src dst net bytes
         decoded sy slot row addresses network datagram decode unicast syns ignore find selected
         state ⟨unsent, wake, retry, held, retryLimit⟩

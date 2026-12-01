@@ -1154,7 +1154,7 @@ theorem closing_tick_closes_iff {M Bf Rn Rw Ow : Type}
             change R2Hit rowI eff at hr2Ready
             rw [hIeq] at hr2Ready
             exact hr2Ready
-          have hdeadRow : deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val := by
+          have hdeadRow : deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val := by
             rw [hIeq] at hdead
             exact hdead
           have defDead : DeferredDeadlineDue row eff := by
@@ -1293,7 +1293,7 @@ theorem closing_tick_closes_iff {M Bf Rn Rw Ow : Type}
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             rowI eff hfhI
         rw [hrel] at hrow2_spec
-        have hdeadRow : deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val := by
+        have hdeadRow : deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val := by
           rw [hIeq] at hdead
           exact hdead
         have dueDead : deadline.val ≤ eff.val ∧ deadline.val < seq.FAR.val := by

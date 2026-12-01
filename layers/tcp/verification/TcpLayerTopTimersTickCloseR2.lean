@@ -127,7 +127,7 @@ def R2RetryMatches {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     let pos := UInt32.ofNat row.send.una.val
     (rtoStallSince inc.agreed (entries inc.log) pos =
         some (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
-          then row.retrans.probe_since.val else row.retrans.una_since.val)) ∧
+          then row.retrans.probe_since.val else row.retrans.retry_since.val)) ∧
       (rtoExpiryCount row).val =
         min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val]) pos) U8.max
 
@@ -139,7 +139,7 @@ def R2RetryMatchesCs {Bf Rn : Type}
     let pos := UInt32.ofNat row.send.una.val
     (rtoStallSince inc.agreed (entries inc.log) pos =
         some (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
-          then row.retrans.probe_since.val else row.retrans.una_since.val)) ∧
+          then row.retrans.probe_since.val else row.retrans.retry_since.val)) ∧
       (rtoExpiryCount row).val =
         min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val]) pos) U8.max
 
@@ -405,7 +405,7 @@ theorem tick_row_r2_rel_with_timing_cs
         omega
       have hcond := TcpLayerTopTimersRtoRfc.r2_timeout_close_of_logical_clock now hrmi hft
         hnot_tw hiss hmax p3 hr2sv hsyn_acked hsyn_no_pa hut_false hece_ok
-        (hus.trans hrnow) (hps.imp_right (fun time => time.trans hrnow)) logicalClock countAfter
+        htimes logicalClock countAfter
         ⟨hr2.1, hr2.2.2⟩
       have flight : earliestOutstanding inc.agreed (proj (entries inc.log)) =
           some (UInt32.ofNat row.send.una.val) := by
@@ -781,8 +781,8 @@ theorem tick_row_out_syn_r2
     (retransmit : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
     (outstanding : row.send.una.val < row.send.max.val)
     (syn : row.send.una = row.send.iss)
-    (elapsed : row.retrans.una_since.val < seq.FAR.val ∧
-      180000 ≤ now.val - row.retrans.una_since.val)
+    (elapsed : row.retrans.retry_since.val < seq.FAR.val ∧
+      180000 ≤ now.val - row.retrans.retry_since.val)
     (counted : conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val)
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
@@ -809,8 +809,8 @@ theorem tick_row_out_syn_sent_r2
       ¬ idleUtAtFar row now)
     (retransmit : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
     (outstanding : row.send.una.val < row.send.max.val)
-    (elapsed : row.retrans.una_since.val < seq.FAR.val ∧
-      180000 ≤ now.val - row.retrans.una_since.val)
+    (elapsed : row.retrans.retry_since.val < seq.FAR.val ∧
+      180000 ≤ now.val - row.retrans.retry_since.val)
     (counted : conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val)
     (retry : R2RetryMatches laws l at_ row now)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :

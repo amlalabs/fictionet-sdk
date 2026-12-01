@@ -1470,7 +1470,7 @@ private theorem tick_quiet_timers {B E : Type}
                     let rto ← conn.Conn.rto_ms iR iM eR eM
                       { self1 with incarnation.retrans.first_handoff := fh,
                                    incarnation.ecn.timer_hold := false }
-                    ok (core.num.U64.saturating_add self1.incarnation.retrans.una_since rto)
+                    ok (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto)
                   else ok seq.FAR
                 let due ← seq.reached deadline now
                 let reduced ← if (decide (¬ pending = true) || due) = true
@@ -1704,7 +1704,7 @@ private theorem tick_quiet_timers {B E : Type}
                 subst self2
                 let syn := decide (ready.send.una = ready.send.iss)
                 let zwp := !syn && (ready.send.window == 0#u64)
-                let since := if zwp then ready.retrans.probe_since else ready.retrans.una_since
+                let since := if zwp then ready.retrans.probe_since else ready.retrans.retry_since
                 let marked : conn.Conn B E :=
                   if since.val < seq.FAR.val ∧
                       conn.R1_RETRANSMISSIONS.val ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount ready).val ∧
@@ -1886,7 +1886,7 @@ private theorem tick_quiet_timers {B E : Type}
               subst self2
               let syn := decide (self1.send.una = self1.send.iss)
               let zwp := !syn && (self1.send.window == 0#u64)
-              let since := if zwp then self1.retrans.probe_since else self1.retrans.una_since
+              let since := if zwp then self1.retrans.probe_since else self1.retrans.retry_since
               let marked : conn.Conn B E :=
                 if since.val < seq.FAR.val ∧
                     conn.R1_RETRANSMISSIONS.val ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount self1).val ∧

@@ -35,6 +35,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `SettingPreserves` / `SettingWf`). Kept cleanly modular against `set_timestamps`
 via `TcpLayerUser.set_timestamps_readback`. -/
 structure SettingRecordsKept {B E : Type} (c c' : conn.Conn B E) : Prop where
+  retry_since   : c'.retrans.retry_since = c.retrans.retry_since
   first_handoff : c'.retrans.first_handoff = c.retrans.first_handoff
   probe_seen    : c'.retrans.probe_seen = c.retrans.probe_seen
   chal_window   : c'.challenge.window_ms = c.challenge.window_ms
@@ -90,13 +91,13 @@ theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat
 
 theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=
-  ⟨rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h⟩
+  ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h⟩
 
 private theorem settingRecordsKept_trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SettingRecordsKept a b) (h2 : SettingRecordsKept b c)
     (hprobes_le : c.probes_unanswered.val ≤ b.probes_unanswered.val) :
     SettingRecordsKept a c :=
-  ⟨h2.first_handoff.trans h1.first_handoff, h2.probe_seen.trans h1.probe_seen,
+  ⟨h2.retry_since.trans h1.retry_since, h2.first_handoff.trans h1.first_handoff, h2.probe_seen.trans h1.probe_seen,
    h2.chal_window.trans h1.chal_window, Nat.le_trans h2.chal_count_le h1.chal_count_le,
    fun hc => by
      rcases h2.ka_off_probes hc with hb | h0
@@ -123,7 +124,7 @@ theorem settingRecordsKept_arm_after_settle {B E : Type}
   obtain ⟨ka, ut, idle1, w, harm, -⟩ := TcpLayerTopTimersTickRow.arm_idle_spec bR bM eR eM settled hiss
   change alive.Conn.arm_idle bR bM eR eM settled = ok c' at hrun
   rw [harm] at hrun; obtain rfl := ok_inj hrun
-  exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl, rfl⟩
 
 theorem settingRecordsKept_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -137,12 +138,12 @@ theorem settingRecordsKept_start_keeping {B E : Type}
   · rw [h] at hrun; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hrun
     split at hrun
     · obtain rfl := ok_inj hrun
-      exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl⟩, rfl, rfl, rfl⟩
     · obtain rfl := ok_inj hrun
-      exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl⟩, rfl, rfl, rfl⟩
   · rw [h] at hrun; simp only [bind_ok, ↓reduceIte] at hrun
     obtain rfl := ok_inj hrun
-    exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl, rfl, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl, rfl, rfl⟩
 
 theorem settingRecordsKept_refresh {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -152,7 +153,7 @@ theorem settingRecordsKept_refresh {B E : Type}
     SettingRecordsKept c c' ∧ c'.probes_unanswered = c.probes_unanswered := by
   obtain ⟨m, hm, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM c
   rw [hm] at hrun; obtain rfl := ok_inj hrun
-  exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl⟩
 
 end StatusSet
 

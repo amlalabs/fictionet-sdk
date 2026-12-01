@@ -40,7 +40,7 @@ def R1Hit (row : conn.Conn B E) (_now : U64) : Prop :=
   let zwp : Bool := !syn && (row.send.window == 0#u64)
   let zwpAnswered : Prop :=
     row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
 
 /-- `retransmit_timeout`'s R2 condition on the row it runs on. -/
@@ -49,7 +49,7 @@ def R2Hit (row : conn.Conn B E) (now : U64) : Prop :=
   let zwp : Bool := !syn && (row.send.window == 0#u64)
   let zwpAnswered : Prop :=
     row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered

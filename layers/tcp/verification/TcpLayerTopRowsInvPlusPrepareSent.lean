@@ -363,10 +363,14 @@ private theorem sent_close_arm_cms {B E : Type}
         let (fh, first_deferred) ← match s7.incarnation.retrans.first_handoff with
           | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
           | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+        let wireSince ←
+          if c.incarnation.send.max = s7.incarnation.send.una then
+            if end1 > c.incarnation.send.max then ok now else ok s7.incarnation.retrans.una_since
+          else ok s7.incarnation.retrans.una_since
         let (i50, i51, fh1, b15, es3) ←
           if first_deferred then do
             let fh2 ← if end1 > c.incarnation.send.max then ok conn.FirstHandoff.None else ok fh
-            ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
+            ok (s7.incarnation.retrans.retry_since, s7.incarnation.retrans.retransmissions,
               fh2, s7.incarnation.retrans.r1_advised, s7.incarnation.ecn)
           else do
             let (i52, i53, b16) ←
@@ -374,7 +378,7 @@ private theorem sent_close_arm_cms {B E : Type}
                   (c.incarnation.send.max = s7.incarnation.send.una) then
                 ok (now, 0#u8, false)
               else
-                ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
+                ok (s7.incarnation.retrans.retry_since, s7.incarnation.retrans.retransmissions,
                   s7.incarnation.retrans.r1_advised)
             ok (i52, i53, fh, b16, s7.incarnation.ecn)
         let (es4, at1) ←
@@ -390,7 +394,8 @@ private theorem sent_close_arm_cms {B E : Type}
           else ok (s7.incarnation.timers.retransmit, tc2)
         ok (i52, s7.incarnation.send,
           { s7.incarnation.retrans with
-            una_since := i50,
+            una_since := wireSince,
+            retry_since := i50,
             retransmissions := i51,
             first_handoff := fh1,
             r1_advised := b15 },
@@ -413,17 +418,28 @@ private theorem sent_close_arm_cms {B E : Type}
             retrans := rl2,
             ecn := es2 } }) := by
   split
-  · cases hfh : s7.incarnation.retrans.first_handoff <;>
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
+  · let wireClock : U64 :=
+      if c.incarnation.send.max = s7.incarnation.send.una then
+        if end1 > c.incarnation.send.max then now else s7.incarnation.retrans.una_since
+      else s7.incarnation.retrans.una_since
+    have wireRun : (if c.incarnation.send.max = s7.incarnation.send.una then
+        if end1 > c.incarnation.send.max then ok now else ok s7.incarnation.retrans.una_since
+      else ok s7.incarnation.retrans.una_since) = ok wireClock := by
+      dsimp only [wireClock]
+      split
+      · split <;> rfl
+      · rfl
+    cases hfh : s7.incarnation.retrans.first_handoff <;>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, wireRun]
     · let arm_rst : Bool := ((s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold) &&
         (c.incarnation.send.max = s7.incarnation.send.una)
-      set i52_arm : U64 := if arm_rst then now else s7.incarnation.retrans.una_since
+      set i52_arm : U64 := if arm_rst then now else s7.incarnation.retrans.retry_since
       set i53_arm : U8 := if arm_rst then 0#u8 else s7.incarnation.retrans.retransmissions
       set b16_arm : Bool := if arm_rst then false else s7.incarnation.retrans.r1_advised
       have hp_arm : (if ((s7.incarnation.timers.retransmit = seq.FAR) || s7.incarnation.ecn.timer_hold) &&
             (c.incarnation.send.max = s7.incarnation.send.una)
           then ok (now, 0#u8, false)
-          else ok (s7.incarnation.retrans.una_since, s7.incarnation.retrans.retransmissions,
+          else ok (s7.incarnation.retrans.retry_since, s7.incarnation.retrans.retransmissions,
             s7.incarnation.retrans.r1_advised)) = ok (i52_arm, i53_arm, b16_arm) := by
         dsimp only [i52_arm, i53_arm, b16_arm, arm_rst]; split <;> rfl
       rw [hp_arm]; simp only [bind_ok, uncurry_apply_pair]
