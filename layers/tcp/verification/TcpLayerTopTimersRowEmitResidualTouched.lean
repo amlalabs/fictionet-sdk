@@ -811,7 +811,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
     (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx more)
+      tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened)
     (hsyn_ack_ts : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!tx.seg.tsValues.isEmpty) =

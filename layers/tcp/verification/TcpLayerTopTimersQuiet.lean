@@ -2404,7 +2404,8 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
           incarnation.send := { row.incarnation.send with
             iss := start, una := start, next := start, max := start, wl2 := start },
           incarnation.congestion := { row.incarnation.congestion with recover := start },
-          incarnation.isn := .Seated, incarnation.send_cold := sendCold }) ∧
+          incarnation.isn := .Seated, incarnation.send_cold := sendCold,
+          incarnation.isn_chosen_at := now }) ∧
       output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst selected now = ok (true, after) ∧
@@ -2430,7 +2431,8 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
         incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
-        incarnation.isn := .Seated, incarnation.send_cold := sendCold } := by
+        incarnation.isn := .Seated, incarnation.send_cold := sendCold,
+          incarnation.isn_chosen_at := now } := by
     cases seat with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at selection
@@ -2615,9 +2617,11 @@ private theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf R
       unfold seat_syn_iss at hrow_p
       obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
       obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-      unfold user.Conn.seat_iss at hrow_p
-      simp only [lift, bind_ok] at hrow_p
-      obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
+      obtain ⟨_, seating, stamp⟩ := bind_ok_inv hrow_p
+      rw [← ok_inj stamp]
+      unfold user.Conn.seat_iss at seating
+      simp only [lift, bind_ok] at seating
+      obtain ⟨_, _, hrow_p⟩ := bind_ok_inv seating
       split at hrow_p
       · obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
         obtain rfl := ok_inj hrow_p

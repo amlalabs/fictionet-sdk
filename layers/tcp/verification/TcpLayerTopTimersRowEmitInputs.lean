@@ -1093,6 +1093,36 @@ theorem emit_isn_seated_at_clock (rb : Usize) (key : Std.Array U8 32#usize)
   rw [hseq, hseat, hsrc, hdst, hchosen]
   rfl
 
+/-- An emitted fresh SYN uses the retained selection clock. Once the
+trace already has an ISS, retransmissions require no new selection. -/
+theorem emit_isn_of_selected_row {B E : Type}
+    (rb : Usize) (key : Std.Array U8 32#usize) (row : conn.Conn B E)
+    (a : Agreed) (p : List Event) (tx : Tx)
+    (iss_le_max : row.send.iss.val ≤ row.send.max.val)
+    (sent_iss : row.send.iss.val < row.send.max.val →
+      (sndState a p).iss = some (UInt32.ofNat row.send.iss.val))
+    (ports : tx.seg.header.srcPort = UInt16.ofNat row.ends.local_port.val ∧
+      tx.seg.header.dstPort = UInt16.ofNat row.ends.remote_port.val)
+    (wire_iss : tx.seg.header.flags.syn = true → tx.seg.header.seq = UInt32.ofNat row.send.iss.val)
+    (recorded : tx.isnChosenAt = TcpLayerTopTimersRowEmit.emitIsnChosenAt row tx.seg)
+    (selection : tx.seg.header.flags.syn = true → row.send.max = row.send.iss →
+      TcpLayerTopTimersEmitRow.FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ tx.t) :
+    IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf rb key) a p tx := by
+  intro syn unsent
+  have first : row.send.max = row.send.iss := by
+    apply UScalar.eq_of_val_eq
+    by_contra unequal
+    have sent := sent_iss (Nat.lt_of_le_of_ne iss_le_max (Ne.symm unequal))
+    rw [unsent] at sent
+    cases sent
+  obtain ⟨formula, before_send⟩ := selection syn first
+  have chosen : tx.isnChosenAt.getD tx.t = row.incarnation.isn_chosen_at.val := by
+    rw [recorded]
+    simp [TcpLayerTopTimersRowEmit.emitIsnChosenAt, syn, first]
+  exact emit_isn_seated_at_clock rb key row.ends a p tx
+    row.send.iss row.incarnation.isn_chosen_at ports.1 ports.2 chosen before_send
+    (wire_iss syn) formula syn unsent
+
 /-- Unconditional discharge of `SentEndpointObl.sendUrg_new` whenever
 `row.incarnation.send_cold.urgent_active = false` (via `emitSendLocal` +
 `RowMatchesInc.urgent_sync`). -/
@@ -1152,7 +1182,7 @@ segments, where `streamSend a (proj tr) x.seg = false`):
 automatically proves 19 of the 22 `SentEndpointObl` obligations from `R1Ok`,
 `LossRecoveryOk`, and the open/IP/local-address facts, leaving ONLY the 3 genuine
 pure-ACK / keep-alive obligations (`keepAlive_new`, `winUpd_new`, `sendUrg_new`). -/
-theorem emit_sentObl_nonStream {M : Type}
+theorem emit_sentObl_nonStream {M : Type} {reopened : Bool}
     (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (x : Tx) (m : SendMore)
     (hns : streamSend a (proj tr) x.seg = false)
@@ -1198,7 +1228,7 @@ theorem emit_sentObl_nonStream {M : Type}
               ∃ up, x.loc.sndUp = some up ∧
                 lt32 x.seg.header.seq up = true ∧ 65536 ≤ (up - x.seg.header.seq).toNat
           else x.loc.sndUp = none) :
-    SentEndpointObl net lcfg cfg a tr x m := by
+    SentEndpointObl net lcfg cfg a tr x m reopened := by
   have hsyn_fin_data : x.seg.header.flags.syn = false ∧ x.seg.header.flags.fin = false := by
     have hns' := hns
     unfold streamSend at hns'
@@ -1266,7 +1296,7 @@ theorem emit_sentObl_nonStream {M : Type}
         a tr x m hns hLR.2.2.2.2.2.2
       locAddr_new := hlocAddr
       sendData_new := fun hs => by rw [hns] at hs; cases hs
-      isn_new := emit_isn_non_first_syn net lcfg a (proj tr) x (Or.inl hsyn_fin_data.1)
+      isn_new := fun _ => emit_isn_non_first_syn net lcfg a (proj tr) x (Or.inl hsyn_fin_data.1)
       finAfter_new := fun hf => by rw [hsyn_fin_data.2] at hf; cases hf }
 
 /-- `ReopenOkUntimed` preservation across appending `.sent tx` to an active reopened
@@ -1503,7 +1533,8 @@ structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := loc }
+        loc := loc
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (rowNet row.ends.network) 0
       inc.agreed (proj (entries inc.log ++ [Entry.sent tx more]))
@@ -1515,10 +1546,11 @@ structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := loc }
+        loc := loc
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx more
+      tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened
   syn_ack_ts :
     seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
@@ -1535,7 +1567,8 @@ structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := loc }
+        loc := loc
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc2])
@@ -1548,7 +1581,8 @@ structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := loc }
+        loc := loc
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
@@ -1563,7 +1597,8 @@ structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
         bytes := tcpOcts out'.val
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
         dontFragment := true
-        loc := loc }
+        loc := loc
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]

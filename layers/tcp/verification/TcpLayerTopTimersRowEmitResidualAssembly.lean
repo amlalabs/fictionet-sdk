@@ -213,7 +213,9 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   let tx : Tx :=
     { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-      dontFragment := true, loc := loc }
+      dontFragment := true
+      loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+      isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   let more := rowSendMore row inc.pair
   let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
   let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
@@ -763,7 +765,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     obtain ⟨_, _, _, htsOk, _⟩ := hrm0.agreed_sync hft hns
     rw [htsOk]; exact hts
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx more :=
+      tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
       hfin_cursor hmin.hka hmin.hwu hurg_active hmin.hstream_obl

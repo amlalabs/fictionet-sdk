@@ -123,7 +123,8 @@ theorem timer_row_emit_plus
       bytes := tcpOcts out'.val
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
       dontFragment := true
-      loc := loc }
+      loc := loc
+      isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   let aux : List TcpLayerTopTimersAuxRfc.TimerAuxEntry := []
   have haux_kinds : ∀ k ∈ aux, (∃ c, k = .congestion c) ∨ k = .cwndReduced :=
     fun _ hk => False.elim (List.not_mem_nil hk)

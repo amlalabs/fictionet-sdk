@@ -255,9 +255,9 @@ theorem sent_walk_prefix_karn {B E : Type}
     rcases tup with ⟨state, ackOwed, idleMode, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
-    recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
+    recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered, twAtFar,
     lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
+    retrans, karn, challenge, ecn, sendCold, recvCold, cc, isnChosenAt, recoveryExit, settings,
     owes, changed, rowNow, bound, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, changedTimer⟩
     unfold sentAfterTuple sentTupChanged

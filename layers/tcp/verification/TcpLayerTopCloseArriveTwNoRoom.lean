@@ -246,7 +246,8 @@ theorem connRst_hostReads_core {Secret : Type}
         obtain ⟨-, rfl⟩ := h1; rw [hmore_loc, hfits.2.2]
   obtain ⟨-, -, -, -, -, -, -, -, -, -, hR1ok, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     hLRok, -⟩ := id htr1
-  have hobl := TcpLayerTopHandshakeSynRecvRstEndpoint.sentEndpointObl_rstTx net (cfgOf secret) cfg inc.agreed
+  have hobl := TcpLayerTopHandshakeSynRecvRstEndpoint.sentEndpointObl_rstTx
+    (reopened := inc.start.isReopened) net (cfgOf secret) cfg inc.agreed
     (entries inc.log ++ [.received x m]) x.seg t stamp hold more (tsval := tsval) hR1ok hLRok hmore_net
     hipf hlocAddr
   have hstep2 := TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent cfgOf

@@ -132,7 +132,8 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
 `emit_sentObl_nonStream`, and even on stream sends `open_local_addr`, `open_source_sel`,
 `ipFields_new`, `locAddr_new`, and `finAfter_new` are auto-discharged!). -/
 structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
-    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore) : Prop where
+    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore)
+    (reopened : Bool) : Prop where
   retxTim_new :
     let q := proj tr
     fastRetransmit a tr x = false →
@@ -295,7 +296,7 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
     let p := proj tr
     ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
       (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
-  first_syn_isn : IsnFormulaOk net lcfg a (proj tr) x
+  first_syn_isn : reopened = false → IsnFormulaOk net lcfg a (proj tr) x
 
 /-- **Per-arm `SentEndpointObl` producer**:
 * on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
@@ -367,9 +368,9 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
           else tx.loc.sndUp = none)
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-        tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)) :
+        tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened) :
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) := by
+      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened := by
   have hopen_loc := emit_open_local_addr row inc.pair (rowNet row.ends.network) hnet
   have hipf := emit_ipFields_of_routeFree hrm0 ⟨hroute_free.2, hroute_free.1⟩
   have hlocAddr := emit_locAddr_of_consistent row inc.pair (rowNet row.ends.network)
@@ -420,7 +421,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         lossRec7_ok := hso.lossRec7_ok
         locAddr_new := hlocAddr
         sendData_new := fun _ => hso.sendData_new
-        isn_new := fun hsyn hiss => hso.first_syn_isn hsyn hiss
+        isn_new := hso.first_syn_isn
         finAfter_new := fun hfin hrst =>
           emit_finAfter_obl hft hrm0 hfinOk hseq_le_max (hbuf_lt (hfin_bit.symm.trans hfin))
             hseq hdlen hsyn_bit hfin_bit (hfin_cursor hfin) hfin hrst }
@@ -533,7 +534,9 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+        dontFragment := true
+        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx
   -- 6. Irreducible `SentEndpointObl` core (3 non-stream + stream-specific):
@@ -556,17 +559,21 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+        dontFragment := true
+        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     streamSend inc.agreed inc.proto seg = true →
     EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)
+      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened
   -- 7. Irreducible `RowMatchesInc` touched fields (17 of 62; other 45 discharged via `rowMatchesInc_frame`!):
   touched_res :
     let nm := slotRecordId at_ row
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+        dontFragment := true
+        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]

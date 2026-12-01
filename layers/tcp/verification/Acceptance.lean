@@ -294,7 +294,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       send_cold := defSendCold
       recv_cold := defRecvCold
       cc := defCc
-      tw_at_far := false }
+      tw_at_far := false, isn_chosen_at := 0#u64 }
   recovery_exit := none
   settings := defSettings
   owes := false
@@ -543,7 +543,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       send_cold := defSendCold
       recv_cold := defRecvCold
       cc := defCc
-      tw_at_far := false }
+      tw_at_far := false, isn_chosen_at := 0#u64 }
   recovery_exit := none
   settings := defSettings
   owes := true

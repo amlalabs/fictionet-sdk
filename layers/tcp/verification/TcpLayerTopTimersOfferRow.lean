@@ -1682,7 +1682,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row seated : conn.Conn Bf Rn} {inc : Inc Msg}
-    {start eff : U64} {net : Network} {cfg : LocalConfig}
+    {start eff chosenAt : U64} {net : Network} {cfg : LocalConfig}
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (hShape : ShapeOk (entries inc.log))
     (hEvOk : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
@@ -1702,6 +1702,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
+      incarnation.isn_chosen_at := chosenAt,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -1737,6 +1738,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
+        incarnation.isn_chosen_at := chosenAt,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
             { row.incarnation.send_cold with
@@ -2014,6 +2016,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
+      incarnation.isn_chosen_at := eff,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with

@@ -151,6 +151,7 @@ theorem offer_tail_single_pass_plus
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
+        incarnation.isn_chosen_at := (effNow s now),
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
             { row.incarnation.send_cold with
