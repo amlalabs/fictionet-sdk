@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
@@ -256,7 +257,7 @@ theorem step_fresh_open_passive_plus
       agreed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
       syn_ack_ts_offer := syn_ack_ts_offer_of_peer_none (by rw [hinc_proto]; rfl)
-      stream_closed := sorry
+      stream_closed := StreamClosed.of_noCongEntries (by rw [hinc_log]; simp)
       unacked_rx_le := by rw [hinc_proto]; exact unackedRxLe_nil _ _ _ _
       our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
       crossing_offers := fun hft => by rw [hr'_st] at hft; exact False.elim hft

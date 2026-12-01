@@ -400,7 +400,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       crossing_offers := fun four => by rw [listening] at four; simp [HasFourTuple] at four
       syn_unacked_syn_acks := fun four => by rw [listening] at four; simp [HasFourTuple] at four
       syn_ack_ts_offer := fun four => by rw [listening] at four; simp [HasFourTuple] at four
-      stream_closed := sorry
+      stream_closed := matched.stream_closed
       unacked_rx_le := fun four => by rw [listening] at four; simp [HasFourTuple] at four
       settings_sync := by
         simp only [conn.Conn.nagle, conn.Conn.keep_alive_ms, conn.Conn.user_timeout_ms,

@@ -1,5 +1,7 @@
 import TcpLayerTopFrame
 import TcpLayerTopDataRfc
+import TcpLayerTopHandshakeEstRxTrace
+import TcpLayerTopTimersRtoRfc
 
 /-! # TcpLayerTopStreamClosed: `RowMatchesInc.stream_closed` across appended entries, and at a send
 
@@ -32,6 +34,10 @@ def QuietEntry : Entry Msg → Prop
   | .wire (.pathMtuReduced _ _) => False
   | _ => True
 
+/-- A data user call (SEND, RECEIVE, accepted or refused) is no trigger. -/
+theorem quiet_of_dataUser {e : Entry Msg} (h : TcpLayerTopDataRfc.IsDataUserEntry e) : QuietEntry e := by
+  rcases h with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
+
 /-- A non-processed arrival leaves `SND` as it was. -/
 theorem sndState_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process) :
@@ -44,13 +50,14 @@ theorem sndState_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx)
 
 private theorem split_getElem {tr sfx : List (Entry Msg)} {i : Nat} {e : Entry Msg}
     (h : (tr ++ sfx)[i]? = some e) :
-    (i < tr.length ∧ tr[i]? = some e) ∨ e ∈ sfx := by
+    (i < tr.length ∧ tr[i]? = some e) ∨
+      (tr.length ≤ i ∧ sfx[i - tr.length]? = some e) := by
   by_cases hi : i < tr.length
   · rw [List.getElem?_append_left hi] at h
     exact Or.inl ⟨hi, h⟩
   · right
     rw [List.getElem?_append_right (Nat.le_of_not_lt hi)] at h
-    exact List.mem_of_getElem? h
+    exact ⟨Nat.le_of_not_lt hi, h⟩
 
 private theorem old_record {tr sfx : List (Entry Msg)} {k : Nat} {e : Entry Msg}
     (hk : k < tr.length) (h : tr[k]? = some e) :
@@ -59,51 +66,293 @@ private theorem old_record {tr sfx : List (Entry Msg)} {k : Nat} {e : Entry Msg}
   rw [List.getElem?_append_left hk]
   exact h
 
-/-- **Entries with no trigger keep `StreamClosed`.** -/
-theorem StreamClosed.append {net? : Option Network} {a : Agreed} {tr sfx : List (Entry Msg)}
-    (h : StreamClosed net? a tr) (quiet : ∀ e ∈ sfx, QuietEntry e) :
+/-- An appended congestion record that closes its own `cwndCong` trigger: when it cuts cwnd
+(not the deflation that ends recovery) after ECT was sent, a `.cwndReduced` record follows it
+in the same suffix. -/
+def CongClosed (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat) (e : Entry Msg) : Prop :=
+  ∃ t c, e = .congestion t c ∧
+    ∀ pc, congestionNow ((tr ++ sfx).take (tr.length + j)) = some pc → c.cwnd < pc.cwnd →
+      isRecoveryDeflation a ((tr ++ sfx).take (tr.length + j)) = false →
+      ectEver (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      ∃ k t', j < k ∧ sfx[k]? = some (.wire (.cwndReduced t'))
+
+/-- An appended arrival that closes its own triggers within the suffix (its reaction): each
+closure an arrival can trigger (`ack`, `ecn`, `cwndEce`) finds its record later in `sfx`. -/
+def RxClosed (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat) (e : Entry Msg) : Prop :=
+  ∃ r m', e = .received r m' ∧
+    (acksNew a (proj ((tr ++ sfx).take (tr.length + j))) r = true →
+      inRecovery a ((tr ++ sfx).take (tr.length + j)) = true →
+      (lossEpisode a ((tr ++ sfx).take (tr.length + j))).1.isNone = true →
+      ∀ pc, congestionNow ((tr ++ sfx).take (tr.length + j)) = some pc →
+      ∃ k t c, j < k ∧ sfx[k]? = some (.congestion t c) ∧ c.cwnd ≤ pc.ssthresh) ∧
+    (∀ pc, r.d.action = .process → r.seg.header.flags.ece = true →
+      established a (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      timeWait a (proj ((tr ++ sfx).take (tr.length + j))) = false →
+      ecnMayMark (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      congestionNow ((tr ++ sfx).take (tr.length + j)) = some pc →
+      reducedThisWindow a ((tr ++ sfx).take (tr.length + j)) = false →
+      ∃ k t c, j < k ∧ sfx[k]? = some (.congestion t c) ∧
+        c.cwnd ≤ (if cubicOn ((tr ++ sfx).take (tr.length + j))
+          then max (7 * flightSize a (proj ((tr ++ sfx).take (tr.length + j))) / 10) c.smss
+          else max (pc.cwnd / 2) c.smss) ∧
+        c.ssthresh ≤ lossThresholdFor (cubicOn ((tr ++ sfx).take (tr.length + j)))
+          (flightSize a (proj ((tr ++ sfx).take (tr.length + j)))) c.smss) ∧
+    (∀ pc, r.d.action = .process → r.seg.header.flags.ece = true →
+      established a (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      timeWait a (proj ((tr ++ sfx).take (tr.length + j))) = false →
+      ecnMayMark (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      ectEver (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      congestionNow ((tr ++ sfx).take (tr.length + j)) = some pc →
+      pc.cwnd ≤ pc.smss → reducedThisWindow a ((tr ++ sfx).take (tr.length + j)) = false →
+      ∃ k t', j < k ∧ sfx[k]? = some (.wire (.cwndReduced t')))
+
+/-- An appended entry that is no open trigger: quiet, logged while no congestion state is in
+force (every closure's trigger needs one), a congestion record its suffix closes, or an arrival
+its suffix closes. -/
+def AppendOk (a : Agreed) (tr sfx : List (Entry Msg)) : Prop :=
+  ∀ j e, sfx[j]? = some e →
+    congestionNow ((tr ++ sfx).take (tr.length + j)) = none ∨ QuietEntry e ∨
+      CongClosed a tr sfx j e ∨ RxClosed a tr sfx j e
+
+/-- An arrival in TIME-WAIT that acknowledges nothing new closes every closure it could open. -/
+theorem rxClosed_of_timeWait {a : Agreed} {tr sfx : List (Entry Msg)} {j : Nat} {r : Rx}
+    {m' : RecvMore}
+    (hack : acksNew a (proj ((tr ++ sfx).take (tr.length + j))) r = false)
+    (htw : timeWait a (proj ((tr ++ sfx).take (tr.length + j))) = true) :
+    RxClosed a tr sfx j (.received r m') :=
+  ⟨r, m', rfl, fun h => (by rw [hack] at h; cases h),
+    fun _ _ _ _ h => (by rw [htw] at h; cases h),
+    fun _ _ _ _ h => (by rw [htw] at h; cases h)⟩
+
+private theorem lift_sfx {tr sfx : List (Entry Msg)} {k : Nat} {e : Entry Msg}
+    (hk : sfx[k]? = some e) :
+    tr.length + k < (tr ++ sfx).length ∧ (tr ++ sfx)[tr.length + k]? = some e := by
+  refine ⟨?_, ?_⟩
+  · have := (List.getElem?_eq_some_iff.1 hk).1
+    rw [List.length_append]; omega
+  · rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]; exact hk
+
+/-- A congestion record that does not cut cwnd closes its `cwndCong` trigger. -/
+theorem congClosed_of_noCut {a : Agreed} {tr sfx : List (Entry Msg)} {j t : Nat}
+    {c pc0 : CongestionVars}
+    (hpc : congestionNow ((tr ++ sfx).take (tr.length + j)) = some pc0) (hle : pc0.cwnd ≤ c.cwnd) :
+    CongClosed a tr sfx j (.congestion t c) :=
+  ⟨t, c, rfl, fun pc hpc' hlt => by rw [hpc] at hpc'; cases hpc'; omega⟩
+
+/-- **Entries that hold no open trigger keep `StreamClosed`.** -/
+theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a : Agreed}
+    {tr sfx : List (Entry Msg)}
+    (h : StreamClosed net? a tr) (ok : AppendOk a tr sfx) :
     StreamClosed net? a (tr ++ sfx) := by
+  have alt : ∀ i e, tr.length ≤ i → sfx[i - tr.length]? = some e →
+      ∀ pc, congestionNow ((tr ++ sfx).take i) = some pc →
+        QuietEntry e ∨ CongClosed a tr sfx (i - tr.length) e ∨
+          RxClosed a tr sfx (i - tr.length) e := by
+    intro i e hle hj pc hpc
+    rcases ok (i - tr.length) e hj with hn | hq
+    · rw [Nat.add_sub_cancel' hle, hpc] at hn; cases hn
+    · exact hq
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro i r m' hi hacks hrec hlep pc hpc
-    rcases split_getElem hi with ⟨hlt, hi'⟩ | hmem
+    rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
     · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hacks hrec hlep hpc
       obtain ⟨k, t, c, hik, hkl, hk, hle⟩ := h.ack i r m' hi' hacks hrec hlep pc hpc
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t, c, hik, hkl', hk', hle⟩
-    · have hq : r.d.action ≠ .process := quiet _ hmem
-      exfalso
-      unfold acksNew at hacks
-      rw [sndState_snoc_nonProcess _ _ _ hq, TcpLayerArrive.lt32_nat] at hacks
-      simp at hacks
+    · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
+      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, hcl, _, _⟩
+      · have hq : r.d.action ≠ .process := hq
+        exfalso
+        unfold acksNew at hacks
+        rw [sndState_snoc_nonProcess _ _ _ hq, TcpLayerArrive.lt32_nat] at hacks
+        simp at hacks
+      · cases he
+      · cases he
+        obtain ⟨k, t, c, hjk, hk, hle'⟩ := hcl (by rw [hi2]; exact hacks) (by rw [hi2]; exact hrec)
+          (by rw [hi2]; exact hlep) pc (by rw [hi2]; exact hpc)
+        obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
+        exact ⟨tr.length + k, t, c, by omega, hkl, hk', hle'⟩
   · intro i t n hi pc hpc net rb key hnet hcap
-    rcases split_getElem hi with ⟨hlt, hi'⟩ | hmem
+    rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
     · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hpc
       rw [List.take_append_of_le_length (by omega : i + 1 ≤ tr.length)] at hcap
       obtain ⟨k, t', c, hik, hkl, hk⟩ := h.pmtu i t n hi' pc hpc net rb key hnet hcap
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t', c, hik, hkl', hk'⟩
-    · exact (quiet _ hmem).elim
-  · intro i r m' pc hi hact hece hest hmay hpc hred
-    rcases split_getElem hi with ⟨hlt, hi'⟩ | hmem
-    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hmay hpc hred ⊢
-      obtain ⟨k, t, c, hik, hkl, hk, h1, h2⟩ := h.ecn i r m' pc hi' hact hece hest hmay hpc hred
+    · rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩
+      · exact (show False from hq).elim
+      · cases he
+      · cases he
+  · intro i r m' pc hi hact hece hest htw hmay hpc hred
+    rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest htw hmay hpc hred ⊢
+      obtain ⟨k, t, c, hik, hkl, hk, h1, h2⟩ := h.ecn i r m' pc hi' hact hece hest htw hmay hpc hred
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t, c, hik, hkl', hk', h1, h2⟩
-    · exact absurd hact (quiet _ hmem)
+    · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
+      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, _, hcl, _⟩
+      · exact absurd hact hq
+      · cases he
+      · cases he
+        rw [hi2] at hcl
+        obtain ⟨k, t, c, hjk, hk, h1, h2⟩ := hcl pc hact hece hest htw hmay hpc hred
+        obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
+        exact ⟨tr.length + k, t, c, by omega, hkl, hk', h1, h2⟩
   · intro i t c pc hi hpc hlt' hdef hect
-    rcases split_getElem hi with ⟨hlt, hi'⟩ | hmem
+    rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
     · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hpc hdef hect
       obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndCong i t c pc hi' hpc hlt' hdef hect
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t', hik, hkl', hk'⟩
-    · exact (quiet _ hmem).elim
-  · intro i r m' pc hi hact hece hest hmay hect hpc hcw hred
-    rcases split_getElem hi with ⟨hlt, hi'⟩ | hmem
-    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hmay hect hpc hred
-      obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndEce i r m' pc hi' hact hece hest hmay hect hpc hcw hred
+    · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
+      rcases alt i _ hle hj pc hpc with hq | ⟨t0, c0, he, hcl⟩ | ⟨_, _, he, _⟩
+      · exact (show False from hq).elim
+      · cases he
+        rw [hi2] at hcl
+        obtain ⟨k, t', hjk, hk⟩ := hcl pc hpc hlt' hdef hect
+        obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
+        exact ⟨tr.length + k, t', by omega, hkl, hk'⟩
+      · cases he
+  · intro i r m' pc hi hact hece hest htw hmay hect hpc hcw hred
+    rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest htw hmay hect hpc hred
+      obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndEce i r m' pc hi' hact hece hest htw hmay hect hpc hcw hred
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t', hik, hkl', hk'⟩
-    · exact absurd hact (quiet _ hmem)
+    · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
+      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, _, _, hcl⟩
+      · exact absurd hact hq
+      · cases he
+      · cases he
+        rw [hi2] at hcl
+        obtain ⟨k, t', hjk, hk⟩ := hcl pc hact hece hest htw hmay hect hpc hcw hred
+        obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
+        exact ⟨tr.length + k, t', by omega, hkl, hk'⟩
+
+theorem appendOk_of_quiet {a : Agreed} {tr sfx : List (Entry Msg)} (quiet : ∀ e ∈ sfx, QuietEntry e) :
+    AppendOk a tr sfx :=
+  fun _ e hj => Or.inr (Or.inl (quiet e (List.mem_of_getElem? hj)))
+
+/-- **Quiet entries keep `StreamClosed`.** -/
+theorem _root_.TcpLayerTopInv.StreamClosed.append {net? : Option Network} {a : Agreed}
+    {tr sfx : List (Entry Msg)}
+    (h : StreamClosed net? a tr) (quiet : ∀ e ∈ sfx, QuietEntry e) :
+    StreamClosed net? a (tr ++ sfx) :=
+  h.append_ok (appendOk_of_quiet quiet)
+
+/-- `StreamClosed.append` with the network and the log given by equations. -/
+theorem _root_.TcpLayerTopInv.StreamClosed.append_eq {n n' : Option Network} {a : Agreed}
+    {tr tr' sfx : List (Entry Msg)}
+    (h : StreamClosed n a tr) (hn : n' = n) (htr : tr' = tr ++ sfx)
+    (quiet : ∀ e ∈ sfx, QuietEntry e) : StreamClosed n' a tr' := by
+  subst hn htr; exact h.append quiet
+
+/-- **A log with no congestion state in force at any point** holds every closure: each
+trigger needs one. -/
+theorem _root_.TcpLayerTopInv.StreamClosed.of_noCong {net? : Option Network} {a : Agreed}
+    {tr : List (Entry Msg)} (h : ∀ j, congestionNow (tr.take j) = none) :
+    StreamClosed net? a tr := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro i _ _ _ _ _ _ pc hpc; rw [h] at hpc; cases hpc
+  · intro i _ _ _ pc hpc; rw [h] at hpc; cases hpc
+  · intro i _ _ pc _ _ _ _ _ _ hpc; rw [h] at hpc; cases hpc
+  · intro i _ _ pc _ hpc; rw [h] at hpc; cases hpc
+  · intro i _ _ pc _ _ _ _ _ _ _ hpc; rw [h] at hpc; cases hpc
+
+theorem congestionNow_snoc_quiet' {M : Type} (tr : List (Entry M)) (e : Entry M)
+    (hnc : ∀ t c, e ≠ .congestion t c) (hnr : ∀ t c, e ≠ .idleRestart t c) :
+    congestionNow (tr ++ [e]) = congestionNow tr := by
+  unfold congestionNow
+  rw [List.reverse_append]
+  cases e <;> first | exact absurd rfl (hnc _ _) | exact absurd rfl (hnr _ _) | rfl
+
+theorem congestionNow_append_none {M : Type} {tr es : List (Entry M)} (h : congestionNow tr = none)
+    (hes : ∀ e ∈ es, (∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c)) :
+    congestionNow (tr ++ es) = none := by
+  induction es using List.reverseRecOn with
+  | nil => simpa using h
+  | append_singleton es e ih =>
+    have he := hes e (by simp)
+    rw [← List.append_assoc, congestionNow_snoc_quiet' _ _ he.1 he.2]
+    exact ih (fun e' he' => hes e' (List.mem_append_left _ he'))
+
+theorem take_len_add {α : Type} (tr sfx : List α) (j : Nat) :
+    (tr ++ sfx).take (tr.length + j) = tr ++ sfx.take j := by
+  induction tr with
+  | nil => simp
+  | cons x xs ih => simp [Nat.succ_add, ih]
+
+/-- The burst of an arrival that establishes the connection (`estBurst`: the arrival, an RTT
+sample, the first congestion record, an urgent report) after a log with no congestion state. -/
+theorem _root_.TcpLayerTopInv.StreamClosed.estBurst {net? : Option Network} {a : Agreed}
+    {tr : List (Entry Msg)} {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
+    {urg : Option Nat} (hnone : ∀ j, congestionNow (tr.take j) = none) :
+    StreamClosed net? a (tr ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) := by
+  have h0 : congestionNow tr = none := by
+    have := hnone tr.length; rwa [List.take_length] at this
+  refine (StreamClosed.of_noCong hnone).append_ok ?_
+  intro j e hj
+  rw [take_len_add]
+  cases rtt <;> cases urg <;>
+    simp only [TcpLayerTopHandshakeEstRxTrace.estBurst, List.nil_append, List.cons_append,
+      List.append_nil] at hj ⊢ <;>
+    (rcases j with _ | _ | _ | _ | j <;> simp at hj) <;>
+    first
+    | (right; left; subst hj; trivial)
+    | (left; exact congestionNow_append_none h0 (by simp))
+
+/-- **An RTO backoff's entries keep `StreamClosed`** when its congestion record is followed by
+`.cwndReduced` whenever ECT was sent (`rtoEntries`: both need no zero-window probe; the record
+needs ESTABLISHED, the CWR record ECT sent). -/
+theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : Agreed}
+    {tr : List (Entry Msg)} {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool}
+    (h : StreamClosed net? a tr) (hcr : cong.isSome = true → ectEver (proj tr) = true → cr = true) :
+    StreamClosed net? a (tr ++ TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep) := by
+  have hp : proj (tr ++ [Entry.timerExpired t]) = proj tr := by
+    simp [proj, List.filterMap_append, Entry.event?]
+  have hshape : (TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep : List (Entry Msg)) =
+      [(Entry.timerExpired t : Entry Msg)] ++ (match cong with | some c => [Entry.congestion t c] | none => []) ++
+      (if cr then [.wire (.cwndReduced t)] else []) ++
+      (if na then [.negativeAdvice t] else []) ++
+      (if rep then [.report t .excessiveRetransmission] else []) := by
+    cases cong <;> rfl
+  rw [hshape]
+  refine h.append_ok ?_
+  intro j e hj
+  rw [take_len_add]
+  cases cong with
+  | none =>
+    right; left
+    cases cr <;> cases na <;> cases rep <;>
+      simp at hj <;>
+      (rcases j with _ | _ | _ | _ | j <;> simp at hj) <;> subst hj <;> trivial
+  | some c =>
+    have hcr' := hcr rfl
+    cases cr <;> cases na <;> cases rep <;>
+      simp at hj ⊢ <;>
+      (rcases j with _ | _ | _ | _ | _ | j <;> simp at hj) <;> subst hj <;>
+      first
+      | (right; left; trivial)
+      | (right; right; left; refine ⟨_, _, rfl, fun _ _ _ _ hect => ?_⟩
+         rw [take_len_add] at hect; simp [hp] at hect
+         first
+         | exact absurd (hcr' hect) (by decide)
+         | exact ⟨2, t, by omega, by simp⟩)
+
+/-- A log with no congestion record and no idle restart holds every closure. -/
+theorem _root_.TcpLayerTopInv.StreamClosed.of_noCongEntries {net? : Option Network} {a : Agreed}
+    {tr : List (Entry Msg)}
+    (h : ∀ e ∈ tr, (∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c)) :
+    StreamClosed net? a tr :=
+  StreamClosed.of_noCong fun j => by
+    have := congestionNow_append_none (tr := ([] : List (Entry Msg))) (es := tr.take j) rfl
+      (fun e he => h e (List.mem_of_mem_take he))
+    simpa using this
+
+/-- A setting call is neither a congestion record nor an idle restart. -/
+theorem noCong_of_setting {e : Entry Msg} (h : e.setting = true) :
+    (∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c) := by
+  cases e <;> simp_all [Entry.setting]
 
 /-- **A step whose entries hold no trigger keeps `Obs.closures`.** -/
 theorem closures_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {sfx : List (Ev Msg)}
@@ -122,15 +371,16 @@ theorem closures_kept_one {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
     TcpLayerTopFrame.Obs.closures.Kept nm l inc l' [.entry e] :=
   closures_kept (by
     intro e' he'
-    rw [TcpLayerTopDataRfc.entries_snoc_entry [] e] at he'
-    simp only [List.nil_append, List.mem_singleton] at he'
+    have : entries [Ev.entry e] = [e] := rfl
+    rw [this, List.mem_singleton] at he'
     subst he'
     exact quiet)
 
 /-! ## The send fields
 
 Each is the closure read off the log `tr` the send is appended to; the send's own premises are
-not needed. -/
+not needed. The two ECN-Echo fields also take that no prefix of `tr` is in TIME-WAIT (a send
+leaves no TIME-WAIT row). -/
 
 section Send
 variable {M : Type} {net : Network} {a : Agreed} {tr : List (Entry Msg)}
@@ -153,7 +403,8 @@ theorem StreamClosed.congRec_new_pmtu (h : StreamClosed (some net) a tr) (rb : U
       ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c) :=
   fun i t limit _ hi pc hpc hcap => h.pmtu i t limit hi pc hpc net rb key rfl hcap
 
-theorem StreamClosed.ecnResp_new (h : StreamClosed (some net) a tr) :
+theorem StreamClosed.ecnResp_new (h : StreamClosed (some net) a tr)
+    (htw : ∀ i, i < tr.length → timeWait a (proj (tr.take i)) = false) :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
       ecnMayMark (proj (tr.take i)) = true → congestionNow (tr.take i) = some pc →
@@ -162,7 +413,8 @@ theorem StreamClosed.ecnResp_new (h : StreamClosed (some net) a tr) :
         c.cwnd ≤ (if cubicOn (tr.take i) then max (7 * flightSize a (proj (tr.take i)) / 10) c.smss
           else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss :=
-  fun i r m' pc _ hi hact hece hest hmay hpc hred => h.ecn i r m' pc hi hact hece hest hmay hpc hred
+  fun i r m' pc hlt hi hact hece hest hmay hpc hred =>
+    h.ecn i r m' pc hi hact hece hest (htw i hlt) hmay hpc hred
 
 theorem StreamClosed.cwndRed_new_cong (h : StreamClosed (some net) a tr) :
     ∀ i t c pc, i < tr.length → tr[i]? = some (.congestion t c) →
@@ -171,15 +423,16 @@ theorem StreamClosed.cwndRed_new_cong (h : StreamClosed (some net) a tr) :
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t')) :=
   fun i t c pc _ hi hpc hlt hdef hect => h.cwndCong i t c pc hi hpc hlt hdef hect
 
-theorem StreamClosed.cwndRed_new_ece (h : StreamClosed (some net) a tr) :
+theorem StreamClosed.cwndRed_new_ece (h : StreamClosed (some net) a tr)
+    (htw : ∀ i, i < tr.length → timeWait a (proj (tr.take i)) = false) :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
       ecnMayMark (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
       congestionNow (tr.take i) = some pc →
       pc.cwnd ≤ pc.smss → reducedThisWindow a (tr.take i) = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t')) :=
-  fun i r m' pc _ hi hact hece hest hmay hect hpc hcw hred =>
-    h.cwndEce i r m' pc hi hact hece hest hmay hect hpc hcw hred
+  fun i r m' pc hlt hi hact hece hest hmay hect hpc hcw hred =>
+    h.cwndEce i r m' pc hi hact hece hest (htw i hlt) hmay hect hpc hcw hred
 
 end Send
 

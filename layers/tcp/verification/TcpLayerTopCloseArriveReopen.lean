@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
 import TcpLayerTopDataGeneralEnvTraceSyn
@@ -1409,7 +1410,13 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     omega
   refine
     { in_names := by rw [hid_eq]; exact hnm_in'
-      stream_closed := sorry
+      stream_closed := StreamClosed.of_noCongEntries (by
+        rw [hent_eq, reopenCarried, TcpLayerTopDataRfc.entries_snoc_entry,
+          TcpLayerTopCloseArriveReopenRfc.entries_settingsCarried]
+        intro e he
+        rcases List.mem_append.1 he with h | h
+        · exact TcpLayerTopStreamClosed.noCong_of_setting (List.mem_filter.1 h).2
+        · rw [List.mem_singleton] at h; subst h; simp)
       unacked_rx_le := by
         rw [hproto_eq]
         exact unackedRxLe_first_syn (p := []) (fun _ h => by cases h) rfl hrcv_new

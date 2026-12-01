@@ -1,4 +1,5 @@
 import TcpLayerTopFrameReads
+import TcpLayerTopStreamClosed
 import TcpLayerTopFrameHostDue
 import TcpLayerTopTimersTickCloseLog
 import TcpLayerTopTimersTickRtoCond
@@ -1948,6 +1949,19 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   case karn_sync =>
     exact karn_sync_backoff clk.val (rtoCong inc r row.congestion)
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) karn
+  case stream_closed =>
+    show StreamClosed (network (Inc.appendOwn inc (es.map Ev.entry)).pair) inc.agreed
+      (entries (Inc.appendOwn inc (es.map Ev.entry)).log)
+    rw [appendOwn_entries, entries_map_entry, appendOwn_pair]
+    refine hrm.stream_closed.backoff ?_
+    intro hsome hect
+    unfold rtoCong at hsome
+    split at hsome
+    · rename_i hc
+      simp only [Bool.and_eq_true] at hc
+      simp only [hc.1, Bool.true_and]
+      exact hect
+    · cases hsome
 
 /-- The ordinary timeout updates the row's report flags and the host queue
 with the same first R1 report. -/

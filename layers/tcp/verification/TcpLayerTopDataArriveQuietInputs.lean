@@ -2281,9 +2281,12 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     by_cases hcubic : f = .cubic_sync
     · subst f
       apply hfields u hu_none <;> intro impossible <;> cases impossible
+    by_cases hsc : f = .stream_closed
+    · subst f
+      sorry
     rw [hsplit, hl1]
-    exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic o hor))
-      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic)
+    exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc o hor))
+      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc)
   have h_gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
       g.val ≤ c'.generation.val := by
     intro g hg

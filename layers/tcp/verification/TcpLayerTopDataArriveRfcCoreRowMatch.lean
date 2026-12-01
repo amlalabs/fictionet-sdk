@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopDataArrivePrep
 import TcpLayerTopDataReclaimCore
 import TcpLayerTopDataRfcHostRx
@@ -185,7 +186,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       syn_ack_ts_offer := syn_ack_ts_offer_of_append hm hstate (by rw [hagreed]) (by rw [hsend])
         (by rw [hsend]) (by rw [hproto_eq, ourSyns_snoc_received])
         (by rw [hproto_eq]; exact peerInitialSyn_snoc_of (fun y hy => by cases hy; simp [hne])) ⟨_, hent_eq⟩
-      stream_closed := sorry
+      stream_closed := hm.stream_closed.append_eq rfl hent_eq
+        (by intro e he; rw [List.mem_singleton] at he; subst he
+            exact TcpLayerTopDataArriveRfcCore.isNonProcessReply_ne_process hact)
       unacked_rx_le := unackedRxLe_quiet hm.unacked_rx_le (fun h => hstate ▸ h) (fun h => hstate ▸ h)
         (fun _ => ⟨rfl, Nat.le_of_eq (congrArg (fun r => r.next.val) hrecv.symm),
           Nat.le_of_eq (congrArg (fun r => r.edge.val) hrecv)⟩) [.received x] hproto_eq (fun r hr => by
