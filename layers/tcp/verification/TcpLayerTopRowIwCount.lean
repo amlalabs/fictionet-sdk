@@ -108,6 +108,27 @@ def IwLogKept (inc inc' : Inc Msg) : Prop :=
 theorem IwLogKept.rfl (inc : Inc Msg) : IwLogKept inc inc :=
   fun e d r => ⟨e, d, r, Nat.le_refl _, id⟩
 
+/-- The frame with the queued-text premise carried back instead of SND.MAX, FIN and the send
+buffer kept (a SEND that queues text, a send that moves SND.MAX). -/
+theorem IwCount.of_pre {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : IwCount row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (pre : (row'.send.fin = .None ∨ row'.send.max.val < textStart row' + row'.send_buffer.len.val) →
+      (row.send.fin = .None ∨ row.send.max.val < textStart row + row.send_buffer.len.val))
+    (bit : (row.cold_mask.val &&& conn.COLD_IW.val) ≠ 0 → (row'.cold_mask.val &&& conn.COLD_IW.val) ≠ 0)
+    (iw : row.send_cold.iw_sent.val ≤ row'.send_cold.iw_sent.val)
+    (lost : row.congestion.cwnd.val ≤ row.congestion.mss.val → row.congestion.recovery ≠ .Timeout →
+      row'.congestion.cwnd.val ≤ row'.congestion.mss.val ∧ row'.congestion.recovery ≠ .Timeout)
+    (log : IwLogKept inc inc') :
+    IwCount row' inc' := by
+  intro f e d r q
+  obtain ⟨e0, d0, r0, c0, s0⟩ := log e d r
+  obtain ⟨m1, u1, i1, l1⟩ := h (four f) e0 d0 r0 (pre q)
+  refine ⟨bit m1, by rw [una, iss]; exact u1, by omega, fun hs => ?_⟩
+  obtain ⟨a, b⟩ := l1 (s0 hs)
+  exact lost a b
+
 /-- **The frame.** The row fields the clause reads kept, the log kept. -/
 theorem IwCount.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : IwCount row inc)
