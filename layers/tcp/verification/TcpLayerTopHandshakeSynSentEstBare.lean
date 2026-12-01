@@ -205,7 +205,12 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
       congrArg (·.early_fin) h.recv_cold_rest
     exact e.trans (synAck_early_fin_far hm hst hrfin0)
   · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
-  · sorry
+  · show TcpLayerTopInv.UnackedRxLe row.state row.recv.next.val row.recv.edge.val
+      (synAckInc inc a' x m rtt cg urg).agreed (synAckInc inc a' x m rtt cg urg).proto
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
+    exact TcpLayerTopHandshakeSynSentEstLog.unackedRxLe_noProc_syn hnp
+      (TcpLayerTopHandshakeSynSentEstLog.receiveState_synAck_bare hnp htaken hlen)
+      (by rcases hst' with e | e <;> rw [e] <;> intro h <;> cases h)
 
 
 end

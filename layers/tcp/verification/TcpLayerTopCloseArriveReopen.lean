@@ -1409,6 +1409,10 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     omega
   refine
     { in_names := by rw [hid_eq]; exact hnm_in'
+      unacked_rx_le := by
+        rw [hproto_eq]
+        exact unackedRxLe_first_syn (p := []) (fun _ h => by cases h) rfl hrcv_new
+          (by rw [show c'.state = .SynReceived from hrf.state]; intro h; cases h)
       ack_timer_unacked := fun _ _ active => by
         rw [hrf.timers] at active
         exact False.elim (active (by simp [conn.Timers.NONE]))

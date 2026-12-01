@@ -628,45 +628,8 @@ theorem crossing_unacked_rx_le (hnp : NoProc inc.proto)
     (hst' : row'.state = .SynReceived) :
     Fld.unacked_rx_le.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
-  intro _
-  refine ⟨fun h => (by rw [hst'] at h; cases h), fun idx rx q hlt hidx hn _ _ => ?_⟩
-  have htk := TcpLayerTopInv.needsAck_taken hn
-  have hlt' : idx < inc.proto.length + 1 := by simpa using hlt
-  by_cases hi : idx < inc.proto.length
-  · exfalso
-    rw [List.getElem?_append_left hi] at hidx
-    have hmem : rx ∈ rxs inc.proto :=
-      List.mem_filterMap.mpr ⟨_, List.mem_of_getElem? hidx, rfl⟩
-    have hproc : rx.d.action = .process := by
-      unfold Rx.taken at htk
-      simp only [Bool.and_eq_true, beq_iff_eq] at htk
-      exact htk.2
-    exact hnp rx hmem hproc
-  · have h0 : idx = inc.proto.length := by omega
-    subst h0
-    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hidx
-    simp only [List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq] at hidx
-    subst rx
-    rw [List.take_left] at hn
-    have hnone := TcpLayerTopHandshakeSynSentAgreedBase.receiveState_none_of_noProc a' _ hnp
-    have hs := TcpLayerTopInv.receiveState_snoc_inv a' inc.proto (.received x)
-    rw [hrs, hnone] at hs
-    have hlt_self : lt32 (x.seg.header.seq + 1) (x.seg.header.seq + 1) = false := by
-      rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
-      unfold TcpProtoSpec.Before.lt32
-      simp
-    unfold needsAck at hn
-    rw [hnone] at hn
-    cases hra : receiveArrival a' inc.proto none x with
-    | none => rw [hra] at hn; simp at hn
-    | some q' =>
-      rw [hra] at hn
-      simp only [receiveStep, hra, Option.map_some, Option.some.injEq] at hs
-      have hnx : q'.next = x.seg.header.seq + 1 := by
-        have := congrArg ReceiveState.next hs
-        simpa using this.symm
-      simp only [Option.map_none, Option.getD_none, hnx, hlt_self, Bool.and_false] at hn
-      cases hn
+  exact TcpLayerTopHandshakeSynSentEstLog.unackedRxLe_noProc_syn hnp hrs
+    (by rw [hst']; intro h; cases h)
 
 /-- `rcv_sync` after a crossing `<SYN>` whose only octet is its SYN: RCV.NXT
 = SEG.SEQ + 1, no FIN, no ACK sent yet, nothing queued (RFC 9293 section
