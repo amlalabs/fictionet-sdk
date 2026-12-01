@@ -160,7 +160,7 @@ private theorem tup_largest (self5 : conn.Conn B E) (plan : output.Plan)
     have hcold : (tupToConn tup).incarnation.send_cold =
         (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [uncurry_apply_pair] at run
@@ -423,7 +423,7 @@ private theorem tup_limited (self5 : conn.Conn B E) (plan : output.Plan)
     have hcold : (tupToConn tup).incarnation.send_cold =
         (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [uncurry_apply_pair] at run
