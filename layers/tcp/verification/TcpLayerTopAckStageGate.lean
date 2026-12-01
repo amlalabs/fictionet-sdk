@@ -864,14 +864,16 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         obtain ⟨⟨sk, sb⟩, _, hself2⟩ := bind_ok_inv hself2
         simp only [uncurry_apply_pair] at hself2
         obtain ⟨i, _, hself2⟩ := bind_ok_inv hself2
-        obtain ⟨⟨i1, i2⟩, hii, hself2⟩ := bind_ok_inv hself2
+        obtain ⟨⟨i1, sk1, i2⟩, hii, hself2⟩ := bind_ok_inv hself2
         simp only [uncurry_apply_pair] at hself2
         rw [← ok_inj hself2]
         split at hii
         · rename_i cond
           obtain ⟨i3, hi3, hii⟩ := bind_ok_inv hii
           simp only [lift, bind_ok] at hii
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hii)
+          have e := ok_inj hii
+          simp only [Prod.mk.injEq] at e
+          obtain ⟨rfl, rfl, rfl⟩ := e
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ?_, fun three => absurd three notThree,
             fun wft => ?_⟩
           · change ((s1.incarnation.cold_mask ||| conn.COLD_LIMITED).val &&& conn.COLD_LIMITED.val) ≠ 0
@@ -883,9 +885,18 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
             simp at this
           · rw [wft] at cond
             simp at cond
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hii)
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hl => hl.of_eq rfl rfl,
-            fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl⟩
+        · obtain ⟨b1, -, hii⟩ := bind_ok_inv hii
+          obtain ⟨i3, hi3, hii⟩ := bind_ok_inv hii
+          have e := ok_inj hii
+          simp only [Prod.mk.injEq] at e
+          obtain ⟨rfl, rfl, rfl⟩ := e
+          split at hi3
+          · obtain rfl := ok_inj hi3
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hl => hl.of_eq rfl rfl,
+              fun three => absurd three notThree, fun _ => CB.of_keep rfl rfl⟩
+          · obtain rfl := ok_inj hi3
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl,
+              fun three => absurd three notThree, fun _ => Or.inr rfl⟩
     obtain ⟨n2, r2e, cg2, bud2, sent2, part2, lim2, zero2, cb2⟩ := h2
     obtain ⟨b, hb, h⟩ := bind_ok_inv h
     have hbv : b = true ↔ resend = .First := by

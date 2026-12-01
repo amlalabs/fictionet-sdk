@@ -1159,6 +1159,8 @@ theorem plan_resend_sack_rfc
     have := min64_val htext; omega
   obtain ⟨p, hp, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h
   · cases ok_inj h
   · have hpl_eq : p = pl := Option.some.inj (ok_inj h)

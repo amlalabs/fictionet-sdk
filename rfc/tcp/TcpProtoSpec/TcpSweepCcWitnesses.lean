@@ -337,8 +337,8 @@ theorem rfc3042_2_states :
     sackAgreed (proj ((ltLog peerSack dupPlain).take 7)) = true ∧
     sackAgreed (proj ((ltLog peerPlain dupPlain).take 7)) = false ∧
     dupAcks ltAgreed ((ltLog peerSack dupPlain).take 7) = 1 ∧
-    newSackInfo (proj ((ltLog peerSack dupPlain).take 7)) = false ∧
-    newSackInfo (proj ((ltLog peerSack dupSack).take 7)) = true := by
+    newSackInfo ltAgreed (proj ((ltLog peerSack dupPlain).take 7)) = false ∧
+    newSackInfo ltAgreed (proj ((ltLog peerSack dupSack).take 7)) = true := by
   decide +kernel
 
 /-- RFC 3042 §2: "If the connection is using selective acknowledgments
