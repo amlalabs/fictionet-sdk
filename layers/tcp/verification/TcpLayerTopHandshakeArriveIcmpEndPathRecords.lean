@@ -489,8 +489,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         hag' hent'
         (fun e he => by
           have he' := List.mem_singleton.mp he
-          exact ⟨(fun _ _ h => by rw [he'] at h; cases h), (fun _ _ h => by rw [he'] at h; cases h),
-            (fun _ h => by rw [he'] at h; cases h), (fun _ _ h => by rw [he'] at h; cases h)⟩)
+          exact ⟨(fun _ _ h => by rw [he'] at h; simp (config := { zetaDelta := true }) at h),
+            (fun _ _ h => by rw [he'] at h; simp (config := { zetaDelta := true }) at h),
+            (fun _ h => by rw [he'] at h; simp (config := { zetaDelta := true }) at h),
+            (fun _ _ h => by rw [he'] at h; simp (config := { zetaDelta := true }) at h)⟩)
         (by
           rw [show proj (entries inc.log ++ [Entry.wire (Event.pathMtuReduced t n)]) =
               proj (entries inc.log) ++ [Event.pathMtuReduced t n] by
