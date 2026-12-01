@@ -27,6 +27,23 @@ theorem lossEpisode_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Msg)) (t :
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
     List.foldl_nil]
 
+/-- The `COLD_LIMITED` clause of `FastGate`: Limited Transmit credit only with the bit set. -/
+abbrev LimitedOk {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.send_cold.limited_credit ≠ 0#u8 → (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0
+
+theorem LimitedOk.of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (h : row.send_cold.limited_credit = 0#u8) : LimitedOk row := fun c => absurd h c
+
+theorem LimitedOk.of_kept {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : LimitedOk row)
+    (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
+    (mask : row'.cold_mask = row.cold_mask) : LimitedOk row' := fun c => by
+  rw [mask]; exact h (by rw [← credit]; exact c)
+
+/-- The clause of a row with its four-tuple from `FastGate`. -/
+theorem FastGate.limitedOk {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : FastGate row inc) (four : HasFourTuple row.state) : LimitedOk row :=
+  (h four).2.2.1
+
 /-- **The timeout frame.** -/
 theorem FastGate.of_timeout {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : FastGate row inc)
@@ -35,11 +52,13 @@ theorem FastGate.of_timeout {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (sackA : row'.agreed.sack = row.agreed.sack)
     (repair : row'.congestion.repair = row.congestion.repair)
     (recover : row'.congestion.recover.val + 1 = row'.send.max.val)
+    (limited : LimitedOk row → LimitedOk row')
     (notFast : row'.congestion.recovery ≠ .Fast) : FastGate row' inc' :=
   FastGate.of_not_fast (fun _ _ => recover)
     (fun f hs ho => by
       rw [repair]
       exact (h (four f)).2.1 (fun e => hs (state.mpr e)) (by rw [← sackA]; exact ho))
+    (fun f => limited (h.limitedOk (four f)))
     notFast
 
 /-- `cong_sync`: a row in fast recovery while established is in NewReno recovery or a loss
@@ -78,10 +97,12 @@ theorem FastGate.of_clean {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
     (sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
     (epPartial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
     (est : established inc'.agreed inc'.proto = true → established inc.agreed inc.proto = true)
-    (noFast : row.congestion.recovery = .Fast → established inc.agreed inc.proto = true → False) :
+    (noFast : row.congestion.recovery = .Fast → established inc.agreed inc.proto = true → False)
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     FastGate row' inc' :=
   h.of_same four state next smax recovery recover repair sackA resend credit budget sent epPartial
-    (fun hfa _ he => (noFast hfa (est he)).elim)
+    (fun hfa _ he => (noFast hfa (est he)).elim) limited
 
 /-- The frame where the resend is kept or cleared. -/
 theorem FastGate.of_same_or_no {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -101,11 +122,14 @@ theorem FastGate.of_same_or_no {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc 
     (seen : row.congestion.recovery = .Fast → row.send_cold.ep_partial = .Seen →
       established inc'.agreed inc'.proto = true →
       established inc.agreed inc.proto = true ∧
-      (SeenAck inc.agreed (entries inc.log) → SeenAck inc'.agreed (entries inc'.log))) :
+      (SeenAck inc.agreed (entries inc.log) → SeenAck inc'.agreed (entries inc'.log)))
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     FastGate row' inc' := by
   intro hf
-  obtain ⟨n, s, fa⟩ := h (four hf)
-  refine ⟨fun hn => ?_, fun hs ho => ?_, fun hfa => ?_⟩
+  obtain ⟨n, s, lm, fa⟩ := h (four hf)
+  refine ⟨fun hn => ?_, fun hs ho => ?_, fun hc => limited (lm (by rw [← credit]; exact hc)),
+    fun hfa => ?_⟩
   · rw [next, smax] at hn; rw [recover, smax]; exact n hn
   · rw [repair]; exact s (fun e => hs (state.mpr e)) (by rw [← sackA]; exact ho)
   · rw [recovery] at hfa
