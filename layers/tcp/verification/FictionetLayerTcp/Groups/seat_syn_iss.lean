@@ -72,17 +72,7 @@ def seat_syn_iss
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row iss1
   ok
-    {
-      row1
-        with
-        incarnation :=
-          {
-            row1.incarnation
-              with
-              send_cold :=
-                { row1.incarnation.send_cold with ts_bytes_at := now }
-          }
-    }
+    { row1 with incarnation := { row1.incarnation with isn_chosen_at := now } }
 
 /-- [fictionet_layer_tcp::arrive_row_with]:
     Source: 'layers/tcp/src/lib.rs' -/

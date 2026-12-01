@@ -505,8 +505,7 @@ pub struct SendCold {
     /// This bounds the size of every outstanding segment after PMTU changes.
     pub largest_flight_segment: u64,
     /// Millisecond timestamp of `ts_bytes` accounting for RFC 7323 §5.4
-    /// `< 2^31` bytes/ms Timestamp wrap bound (`TsClockOk`). Before any
-    /// payload can be sent, this is the time the initial sequence was chosen.
+    /// `< 2^31` bytes/ms Timestamp wrap bound (`TsClockOk`).
     pub ts_bytes_at: u64,
     /// Payload octets transmitted at `ts_bytes_at` while `Stamps::On`
     /// (capped strictly below `2^31` per millisecond).
@@ -939,6 +938,8 @@ pub struct Incarnation {
     /// An acknowledgment arrived since the last zero-window probe went
     /// (section 3.8.6.1, MUST-37).
     pub probe_answered: Answered,
+    /// Whether the 2 MSL deadline equals `FAR` exactly.
+    pub tw_at_far: bool,
     /// When a segment last arrived for the row.
     pub last_heard: u64,
     /// The later of `last_heard` and when the last keep-alive went: the
@@ -968,8 +969,8 @@ pub struct Incarnation {
     pub recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
     pub cc: Cc,
-    /// Whether the 2 MSL deadline equals `FAR` exactly.
-    pub tw_at_far: bool,
+    /// Millisecond clock at which the initial send sequence was selected.
+    pub isn_chosen_at: u64,
 }
 
 /// Congestion values after ACK processing, just before entering SACK recovery.
@@ -1170,6 +1171,7 @@ impl Incarnation {
         isn: Isn::Seated,
         probes_unanswered: 0,
         probe_answered: Answered::No,
+        tw_at_far: false,
         last_heard: 0,
         keep_alive_from: 0,
         outstanding_since: 0,
@@ -1183,7 +1185,7 @@ impl Incarnation {
         send_cold: SendCold::EMPTY,
         recv_cold: RecvCold::EMPTY,
         cc: Cc::DEFAULT,
-        tw_at_far: false,
+        isn_chosen_at: 0,
     };
 }
 

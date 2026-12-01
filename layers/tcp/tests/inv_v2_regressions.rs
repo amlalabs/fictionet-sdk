@@ -781,7 +781,7 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
     );
     let selected = &h.rows[0].incarnation;
     let iss = selected.send.iss;
-    assert_eq!(selected.send_cold.ts_bytes_at, 15);
+    assert_eq!(selected.isn_chosen_at, 15);
 
     let mut buf = [0u8; 256];
     let (len, net) = h.pull(&mut buf, 40).expect("must emit SYN,ACK");
@@ -789,7 +789,7 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
     assert_eq!(dec.fields.flags & (SYN | ACK), SYN | ACK);
     assert_eq!(dec.fields.sequence, iss as u32);
     assert_eq!(dec.fields.acknowledgment, 5001);
-    assert_eq!(h.rows[0].incarnation.send_cold.ts_bytes_at, 15);
+    assert_eq!(h.rows[0].incarnation.isn_chosen_at, 15);
     let _ = (FIN, Timestamps { value: 0, echo: 0 });
 }
 
@@ -8380,5 +8380,5 @@ fn a_deferred_first_syn_retains_its_selection_clock() {
     key[..4].copy_from_slice(&41u32.to_le_bytes());
     assert_eq!(sequence, fictionet_layer_tcp::isn(&key, &ends, selected_at));
     assert_ne!(sequence, fictionet_layer_tcp::isn(&key, &ends, sent_at));
-    assert_eq!(host.rows[0].incarnation.send_cold.ts_bytes_at, selected_at);
+    assert_eq!(host.rows[0].incarnation.isn_chosen_at, selected_at);
 }
