@@ -246,7 +246,10 @@ fn owed_keep_alive_still_due_after_the_backoff_stays_owed() {
     assert_eq!(a.rows[0].incarnation.keep_alive_owed, KeepAlive::Owed);
     let rto_before = a.rows[0].rto_ms();
     a.tick(retry);
-    assert!(a.rows[0].rto_ms() > rto_before, "the retry backed off the RTO");
+    assert!(
+        a.rows[0].rto_ms() > rto_before,
+        "the retry backed off the RTO"
+    );
     assert_eq!(a.rows[0].incarnation.keep_alive_owed, KeepAlive::Owed);
     assert!(
         a.rows[0].incarnation.timers.wake > retry,
