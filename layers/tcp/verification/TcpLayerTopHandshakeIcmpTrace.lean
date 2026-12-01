@@ -926,14 +926,13 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       · have hilt := lt_of_getElem?_append2_ne hi (hne_sent s n).1.symm (hne_sent s n).2.symm
         rw [getElem?_append2_lt hilt] at hi
         rw [take_append2_le tr e1 e2 (by omega)] at hss hep hmin
-        simp only [tr', List.length_append, List.length_cons, List.length_nil]
-        rw [range_filter_append2 (by simp [e1]) (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp)]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_append_noSend hilt ?_))
           (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [getElem?_append2_lt hklt, take_append2_le tr e1 e2 (by omega)]
+        intro w hw s0 n0
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+        rcases hw with rfl | rfl
+        · exact (hne_sent s0 n0).1
+        · exact (hne_sent s0 n0).2
     -- LocalAddressOk
     · intro i j x m hij hj
       have hjlt := lt_of_getElem?_append2_ne hj (hne_sent x m).1.symm (hne_sent x m).2.symm

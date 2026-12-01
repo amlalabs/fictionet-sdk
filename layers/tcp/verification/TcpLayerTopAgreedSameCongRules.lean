@@ -184,9 +184,28 @@ theorem lossRecoveryOk_agreed (p : RtoProfile) (a a' : Agreed) {tr : List (Entry
   unfold LossRecoveryOk at H ⊢
   have hs : ∀ i, lossEpisodeStart a (tr.take i) = lossEpisodeStart a' (tr.take i) :=
     fun i => lossEpisodeStart_eqA a a' (TcpLayerTopAgreedSameUserCommon.same_take h i)
+  have ack (i j : Nat) (x : Rx) : recoveryRoundAck a tr i j x = recoveryRoundAck a' tr i j x := by
+    have afterReceive (i : Nat) (x : Rx) := sndState_snoc_eqA a a' (TcpLayerTopAgreedSameUserCommon.same_take h i) (.received x)
+    simp only [recoveryRoundAck, recoveryAckCovers, streamSend_take a a' h,
+      sndState_take a a' h, afterReceive]
+  have win (i t r : Nat) : minRttWindowCount a tr i t r = minRttWindowCount a' tr i t r := by
+    have hat : recoveryAckEndAt a tr i = recoveryAckEndAt a' tr i := by
+      funext j
+      unfold recoveryAckEndAt
+      cases tr[j]? with
+      | none => rfl
+      | some e => cases e <;> simp only [ack]
+    unfold minRttWindowCount recoveryAckEnd
+    rw [hat]
+    congr 1
+    apply List.filter_congr
+    intro k _
+    cases tr[k]? with
+    | none => rfl
+    | some e => cases e <;> simp only [streamSend_take a a' h, hs]
   simpa only [hs, lossEpisode_take a a' h, flightSize_take a a' h, streamSend_take a a' h,
     sndState_take a a' h, repairs_take a a' h, sendCount_take a a' h,
-    recoveryRoundOk_agreed p a a' h] using H
+    recoveryRoundOk_agreed p a a' h, win] using H
 
 theorem lossDetectedOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr))
     (H : LossDetectedOk a tr) : LossDetectedOk a' tr := by

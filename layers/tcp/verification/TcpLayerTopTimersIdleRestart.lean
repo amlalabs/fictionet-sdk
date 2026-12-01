@@ -1805,16 +1805,10 @@ theorem endpointTraceUntimed_snoc_idleRestart
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_sent s n)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hss hep hmin
-        simp only [tr', List.length_append, List.length_singleton]
-        rw [range_filter_snoc_false_local tr.length _ (by
-          simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
-            Bool.and_false])]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
           (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega)]
+        intro s0 n0 h0
+        exact absurd h0 (hne_sent s0 n0)
     -- LocalAddressOk
     · intro i j y n hij hj
       have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent y n)
