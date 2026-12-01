@@ -25,6 +25,7 @@ import TcpLayerTopTimersRowEmitResidualUrgent
 import TcpLayerTopTimersRowEmitResidualAgreed
 import TcpLayerTopTimersRowEmitResidualHackAllow
 import TcpLayerTopTimersRowEmitResidualKarn
+import TcpLayerTopStreamFirstSyn
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -270,6 +271,14 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         rw [masked, bit]; rfl
       · rfl
   have hno_rst : seg.header.flags.rst = false := hrst_bit.trans hff.no_rst
+  have hsrcRow : seg.header.srcPort = UInt16.ofNat row.ends.local_port.val := by
+    rw [hsrcP, ← hpair_eq]
+    unfold endsToPair
+    cases row.incarnation.ends.network <;> rfl
+  have hdstRow : seg.header.dstPort = UInt16.ofNat row.ends.remote_port.val := by
+    rw [hdstP, ← hpair_eq]
+    unfold endsToPair
+    cases row.incarnation.ends.network <;> rfl
   have hnet_eq : network inc.pair = some (rowNet row.ends.network) := by
     rw [← hpair_eq]
     unfold endsToPair rowNet network
@@ -841,7 +850,10 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
-      hfin_cursor hmin.hka hwu_emit hurg_active hmin.hstream_obl
+      hfin_cursor hmin.hka hwu_emit hurg_active
+      (TcpLayerTopStreamFirstSyn.emit_first_syn_isn tx hRows hclkInv hslot ready.live ready.syn_seated hff
+        hcs_nm hrm0 hreads hsrcRow hdstRow hseq hsyn rfl rfl rfl)
+      hmin.hstream_obl
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
