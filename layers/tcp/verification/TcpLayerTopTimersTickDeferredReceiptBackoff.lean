@@ -485,7 +485,7 @@ theorem deferred_backoff_branch
         apply hI.idle_deadlines_exact.2.1
         obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         rw [hrI]; exact hwf.keep_alive_ms.symm.trans hfar
-      rcases hidleCases with ⟨hoff, rfl⟩ | ⟨hon, ka, ut, idleT, wakeT, harm, rfl⟩
+      rcases hidleCases with ⟨hoff, rfl⟩ | ⟨hon, ko, ka, ut, idleT, wakeT, hko, harm, rfl⟩
       · have hoffRow : row.idle = .Off := by
           have : marked.idle = row.idle := by
             by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.idle

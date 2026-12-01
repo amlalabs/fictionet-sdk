@@ -1652,7 +1652,8 @@ private theorem tick_quiet_timers {B E : Type}
              self2.now = i_now ∧ self2.incarnation.agreed = row.incarnation.agreed ∧ self2.send_buffer = row.send_buffer ∧
              1000 ≤ self2.incarnation.rtt.rto.val ∧
              self2.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
-             self1.incarnation.timers.idle.val ≤ self2.incarnation.timers.idle.val ∧
+             (now.val < seq.FAR.val → now.val < self1.incarnation.timers.idle.val →
+               now.val < self2.incarnation.timers.idle.val) ∧
              (now.val < seq.FAR.val → now.val < self2.incarnation.timers.retransmit.val)) := by
           cases b2 with
           | false =>
@@ -1662,7 +1663,7 @@ private theorem tick_quiet_timers {B E : Type}
             exact ⟨hidle_basic.1, hidle_basic.2.2.1, hidle_basic.2.2.2.1, hidle_basic.2.1,
               hidle_basic.2.2.2.2.2.2.2.1, idleBuffer,
               by rw [hidle_basic.2.2.2.2.2.1]; exact hrto,
-              hidle_basic.2.2.2.2.2.2.2.2.2.2.1, le_refl _,
+              hidle_basic.2.2.2.2.2.2.2.2.2.2.1, fun _ h => h,
               fun hlt => (hnot_reached self1.incarnation.timers.retransmit hb2).2 hlt⟩
           | true =>
             simp only [↓reduceIte] at hself2
@@ -1689,7 +1690,7 @@ private theorem tick_quiet_timers {B E : Type}
                 exact ⟨hidle_basic.1, hidle_basic.2.2.1, hidle_basic.2.2.2.1, hidle_basic.2.1,
                   hidle_basic.2.2.2.2.2.2.2.1, idleBuffer,
                   by rw [hidle_basic.2.2.2.2.2.1]; exact hrto,
-                  hidle_basic.2.2.2.2.2.2.2.2.2.2.1, le_refl _,
+                  hidle_basic.2.2.2.2.2.2.2.2.2.2.1, fun _ h => h,
                   fun hlt => (hnot_reached _ hdue).2 hlt⟩
               | true =>
                 simp only [↓reduceIte] at hself2
@@ -1849,12 +1850,12 @@ private theorem tick_quiet_timers {B E : Type}
                   rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
                     ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, rttFloor, _, _, _, deadlineValue,
                       _, _, _, _, shape, _⟩
-                  · rcases shape with ⟨_, shape⟩ | ⟨_, ka, ut, idle, wake, arm, shape⟩
+                  · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ka, ut, idle, wake, hko, arm, shape⟩
                     · rw [shape]
                       exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
-                        by
-                          change ready.timers.idle.val ≤ marked.timers.idle.val
-                          rw [idleDeadline],
+                        fun _ h => by
+                          change now.val < marked.timers.idle.val
+                          rw [idleDeadline]; exact h,
                         later deadline rtt deadlineValue rttFloor⟩)
                     · have ⟨_, _, _, _, _, _, _, _, _, _, _, _, idleOk, _, _⟩ := hwf_now.burst.ft hft
                       have cached : ready.timers.idle.val ≤ min (kaDeadline ready) (utDeadline ready) :=
@@ -1876,11 +1877,12 @@ private theorem tick_quiet_timers {B E : Type}
                         exact Nat.le_add_right _ _
                       have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
                         (le_min markedCap doubledGrowth).trans_eq doubled.symm
-                      have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
+                      have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_owed iR iM eR eM
                         { marked with incarnation.ecn.reduced_until :=
                             TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
-                        after rtt deadline markedSender markedCached grows arm
-                      have dueLater : ready.timers.idle.val ≤ after.timers.idle.val := by
+                        after rtt deadline now ko markedSender markedCached grows hko arm
+                      have dueLater : now.val < seq.FAR.val → now.val < ready.timers.idle.val →
+                          now.val < after.timers.idle.val := by
                         rw [← idleDeadline]
                         exact idleLater
                       rw [shape] at dueLater ⊢
@@ -1888,9 +1890,9 @@ private theorem tick_quiet_timers {B E : Type}
                         dueLater, later deadline rtt deadlineValue rttFloor⟩)
                   · rw [shape]
                     exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
-                      by
-                          change ready.timers.idle.val ≤ marked.timers.idle.val
-                          rw [idleDeadline],
+                      fun _ h => by
+                          change now.val < marked.timers.idle.val
+                          rw [idleDeadline]; exact h,
                         later deadline rtt deadlineValue rttFloor⟩)
             · obtain ⟨_, _, _, _, _, una, _, valid, bounded, floor, _, _, _, _, _⟩ := hwf_now.burst.ft hft
               obtain ⟨span, mss, cfg, cap⟩ := hwf_now.native_limits hft
@@ -2031,12 +2033,12 @@ private theorem tick_quiet_timers {B E : Type}
                 rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
                   ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, rttFloor, _, _, _, deadlineValue,
                     _, _, _, _, shape, _⟩
-                · rcases shape with ⟨_, shape⟩ | ⟨_, ka, ut, idle, wake, arm, shape⟩
+                · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ka, ut, idle, wake, hko, arm, shape⟩
                   · rw [shape]
                     exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
-                      by
-                        change self1.timers.idle.val ≤ marked.timers.idle.val
-                        rw [idleDeadline],
+                      fun _ h => by
+                        change now.val < marked.timers.idle.val
+                        rw [idleDeadline]; exact h,
                       later deadline rtt deadlineValue rttFloor⟩)
                   · have ⟨_, _, _, _, _, _, _, _, _, _, _, _, idleOk, _, _⟩ := hwf_now.burst.ft hft
                     have cached : self1.timers.idle.val ≤ min (kaDeadline self1) (utDeadline self1) :=
@@ -2058,11 +2060,12 @@ private theorem tick_quiet_timers {B E : Type}
                       exact Nat.le_add_right _ _
                     have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
                       (le_min markedCap doubledGrowth).trans_eq doubled.symm
-                    have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
+                    have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_owed iR iM eR eM
                       { marked with incarnation.ecn.reduced_until :=
                           TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) }
-                      after rtt deadline markedSender markedCached grows arm
-                    have dueLater : self1.timers.idle.val ≤ after.timers.idle.val := by
+                      after rtt deadline now ko markedSender markedCached grows hko arm
+                    have dueLater : now.val < seq.FAR.val → now.val < self1.timers.idle.val →
+                        now.val < after.timers.idle.val := by
                       rw [← idleDeadline]
                       exact idleLater
                     rw [shape] at dueLater ⊢
@@ -2070,9 +2073,9 @@ private theorem tick_quiet_timers {B E : Type}
                       dueLater, later deadline rtt deadlineValue rttFloor⟩)
                 · rw [shape]
                   exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
-                    by
-                        change self1.timers.idle.val ≤ marked.timers.idle.val
-                        rw [idleDeadline],
+                    fun _ h => by
+                        change now.val < marked.timers.idle.val
+                        rw [idleDeadline]; exact h,
                       later deadline rtt deadlineValue rttFloor⟩)
         refine ⟨by rw [ht_eq]; exact hack_gt, fun hnow_lt => ?_, ?_, ?_, ?_, by rw [ht_wake, ht_eq]⟩
         · rcases hs2_struct with ⟨hnone2, _⟩ | ⟨_, _, _, _, hret_f, hack_f, hpers_f, hid_f, htw_gt⟩ |
@@ -2114,7 +2117,7 @@ private theorem tick_quiet_timers {B E : Type}
               · rw [hfar]; exact hnow_lt
               · exact hack_gt hfar
             refine ⟨by rw [ht_eq]; exact hret_gt hnow_lt, by rw [ht_eq]; exact hi1_gt,
-              by rw [ht_eq, htw2_eq]; exact htw_gt, by rw [ht_eq]; exact lt_of_lt_of_le hidle_p.1 hid2_eq, ?_⟩
+              by rw [ht_eq, htw2_eq]; exact htw_gt, by rw [ht_eq]; exact hid2_eq hnow_lt hidle_p.1, ?_⟩
             by_cases hi3_gt : now.val < i3.val
             · left; rw [ht_eq]; exact hi3_gt
             · right

@@ -1,3 +1,4 @@
+import TcpLayerTopTimersBackoffIdle
 import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopInv
 import TcpLayerTopTimersRtoSpecs
@@ -1008,7 +1009,18 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           simp only [lift, bind_ok]
           change (do
             let b ← alive.Conn.idle_on bR bM eR eM armed
-            if b then alive.Conn.arm_idle bR bM eR eM armed else ok armed) = ok finish
+            if b then do
+              let s1 ← alive.Conn.arm_idle bR bM eR eM armed
+              let b1 ← seq.reached s1.incarnation.keep_alive_at now
+              if b1 then do
+                let s2 ← alive.Conn.keep_alive_due bR bM eR eM s1 now
+                alive.Conn.arm_idle bR bM eR eM s2
+              else ok s1
+            else ok armed) = ok finish
+          rw [TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ineligible bR bM eR eM armed now rfl
+            (by
+              change ¬ (c.incarnation.state = _ ∨ c.incarnation.state = _ ∨ c.incarnation.state = _)
+              rcases hsyn with h | h <;> (change c.incarnation.state = _ at h; rw [h]) <;> simp)]
           rw [hIdleOn, bind_ok]
           cases idleOn <;> simp [finish, hArm]
       · refine ⟨rtt1, rto, hrtt1_eq, hrtt1_bnd, hrto_v, ?_⟩

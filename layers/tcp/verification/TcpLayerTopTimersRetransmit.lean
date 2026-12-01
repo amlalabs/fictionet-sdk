@@ -2,6 +2,7 @@ import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerTier1
 import TcpLayerTopHandshakeConnSpecs
+import TcpLayerTopTimersBackoffIdle
 
 /-! # Phase 4 `output.Conn.retransmit_timeout` specification (`TcpLayerTopTimersRetransmit`)
 
@@ -479,9 +480,12 @@ def WaitingBackoff {B E : Type}
       incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
       incarnation.keep_alive_owed := conn.KeepAlive.No }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
-    (marked.incarnation.idle = .On ∧ ∃ ka ut idle wake,
-      alive.Conn.arm_idle bR bM eR eM backed = ok after ∧
+    (marked.incarnation.idle = .On ∧ ∃ (ko : conn.KeepAlive) (ka ut idle wake : U64),
+      (ko = conn.KeepAlive.Owed ↔
+        (keepAliveDeadline backed ≤ now.val ∧ keepAliveDeadline backed < seq.FAR.val)) ∧
+      alive.Conn.arm_idle bR bM eR eM { backed with incarnation.keep_alive_owed := ko } = ok after ∧
       after = { backed with
+        incarnation.keep_alive_owed := ko
         incarnation.keep_alive_at := ka
         incarnation.user_timeout_at := ut
         incarnation.timers.idle := idle
@@ -530,7 +534,14 @@ private theorem retransmit_rto_waiting {B E : Type}
   have runTail : output.Conn.backoff_waiting_first bR bM eR eM marked now syn =
       (do
         let active ← alive.Conn.idle_on bR bM eR eM backed
-        if active then alive.Conn.arm_idle bR bM eR eM backed else ok backed) := by
+        if active then do
+          let s1 ← alive.Conn.arm_idle bR bM eR eM backed
+          let b1 ← seq.reached s1.incarnation.keep_alive_at now
+          if b1 then do
+            let s2 ← alive.Conn.keep_alive_due bR bM eR eM s1 now
+            alive.Conn.arm_idle bR bM eR eM s2
+          else ok s1
+        else ok backed) := by
     unfold output.Conn.backoff_waiting_first
     rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok, expiry, bind_ok, rtoRead, bind_ok]
     simp only [lift, bind_ok]
@@ -548,16 +559,22 @@ private theorem retransmit_rto_waiting {B E : Type}
       cases read : marked.incarnation.idle
       · exact (off read).elim
       · rfl
-    obtain ⟨ka, ut, idle, wake, arm, _, _, _, _, _⟩ :=
-      TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM backed
+    obtain ⟨after, tail⟩ := TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ok bR bM eR eM backed now
+    obtain ⟨ko, hko, arm⟩ :=
+      TcpLayerTopTimersBackoffIdle.backoff_idle_tail bR bM eR eM backed after now rfl tail
+    obtain ⟨ka, ut, idle, wake, arm', _, _, _, _, _⟩ :=
+      TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM
+        { backed with incarnation.keep_alive_owed := ko }
+    have shape := ok_inj (arm.symm.trans arm')
     have active : alive.Conn.idle_on bR bM eR eM backed = ok true := by
       unfold alive.Conn.idle_on
       change (match marked.incarnation.idle with | .Off => ok false | .On => ok true) = _
       rw [enabled]
-    refine ⟨_, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
-      rttShort, deadlineValue, Or.inr ⟨enabled, ka, ut, idle, wake, arm, rfl⟩⟩, sameEstimate⟩
+    refine ⟨after, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
+      rttShort, deadlineValue, Or.inr ⟨enabled, ko, ka, ut, idle, wake, hko, arm, shape⟩⟩,
+      sameEstimate⟩
     rw [active, bind_ok]
-    exact arm
+    exact tail
 
 open Classical in
 private theorem retransmit_timeout_backoff {B E : Type}
