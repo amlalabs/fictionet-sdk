@@ -71,7 +71,7 @@ theorem limitedTransmitSend_eqA (a a' : Agreed) {tr : List (Entry Message)}
 /-- RFC 5681 sections 2, 3.1, 3.2 and RFC 3042: the congestion window bound. -/
 theorem cwndBoundOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr))
     (H : CwndBoundOk a tr) : CwndBoundOk a' tr := by
-  unfold CwndBoundOk at H ⊢
+  unfold CwndBoundOk CwndOctetOk at H ⊢
   intro pe hpe
   have H' := H pe hpe
   rcases pe with ⟨q, e⟩

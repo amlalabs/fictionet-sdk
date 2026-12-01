@@ -477,7 +477,6 @@ theorem wit_caPerRtt : CaPerRttOk agreed wit := by
   all_goals obtain ⟨rfl, rfl⟩ := hx
   all_goals exact Nat.le_trans (Nat.le_of_eq (by decide +kernel)) (Nat.zero_le _)
 
-set_option synthInstance.maxSize 512 in
 theorem wit_cwndBound : CwndBoundOk agreed wit := by
   unfold CwndBoundOk
   wit_prefix_rule

@@ -5443,6 +5443,35 @@ theorem recoveryEntered_of_lossEpisode (a : Agreed) (tr : List (Entry Message))
 #print axioms recoveryEntered_append
 #print axioms recoveryEntered_of_lossEpisode
 
+/-- The window bound of `CwndBoundOk` for payload octet `i` of segment `s`
+sent after log `q` under congestion state `c`: within SND.UNA + min(cwnd, rwnd)
+(RFC 5681 §2); the zero-window probe octet at SND.UNA (MUST-36); a
+retransmission of an originally-in-window octet within cwnd (RFC 7323 §2.4
+rule 4, RFC 9293 §3.8.6 MAY-7); a Limited Transmit octet within cwnd plus
+2*SMSS and rwnd (RFC 3042 §2, RFC 5681 §3.2 step 1); or the retransmission of
+the first unacknowledged segment in a loss episode (RFC 6582 §3.2 step 3). -/
+def CwndOctetOk (a : Agreed) (q : List (Entry Message)) (s : Segment) (c : CongestionVars)
+    (i : Nat) : Prop :=
+  let p := proj q
+  let st := sndState a p
+  let limited := limitedTransmitAllowed a q
+  let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
+  let y := s.firstDataSeq + UInt32.ofNat i
+  (y - st.una).toNat < min c.cwnd rwnd ∨
+  (rwnd = 0 ∧ (y - st.una).toNat = 0) ∨
+  (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
+  (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
+    (y - st.una).toNat < rwnd) ∨
+  ((lossEpisode a q).1.isSome = true ∧ s.firstDataSeq = st.una ∧ sentBefore a p y = true ∧
+    (y - st.una).toNat < c.smss)
+
+/-- `CwndOctetOk` decided disjunct by disjunct: named, so that deciding
+`CwndBoundOk` on a concrete log stays within the default instance search. -/
+instance decCwndOctetOk (a : Agreed) (q : List (Entry Message)) (s : Segment) (c : CongestionVars)
+    (i : Nat) : Decidable (CwndOctetOk a q s c i) := by
+  unfold CwndOctetOk OrigInWindow
+  infer_instance
+
 /-- RFC 5681 §2: "At any given time, a TCP MUST NOT send data with a sequence
 number higher than the sum of the highest acknowledged sequence number and
 the minimum of cwnd and rwnd." §3.1: the initial window MUST NOT be more than
@@ -5464,7 +5493,6 @@ def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let p := proj pe.1
-      let st := sndState a p
       streamSend a p x.seg = true → x.seg.data ≠ [] → established a p = true →
       ∃ c, congestionNow pe.1 = some c ∧ x.seg.data.length ≤ c.smss ∧
         (firstDataAcked a p = false → recoveryEntered a pe.1 = false → 0 < newOctets a p x.seg →
@@ -5474,17 +5502,7 @@ def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
             | .sent t _ => established a (proj q.1) && streamSend a (proj q.1) t.seg &&
                 0 < newOctets a (proj q.1) t.seg && !limitedTransmitSend a q.1 t.seg
             | _ => false).length) < iwSegs) ∧
-        let limited := limitedTransmitAllowed a pe.1
-        let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
-        ∀ i < x.seg.data.length,
-          let y := x.seg.firstDataSeq + UInt32.ofNat i
-          (y - st.una).toNat < min c.cwnd rwnd ∨
-          (rwnd = 0 ∧ (y - st.una).toNat = 0) ∨
-          (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
-          (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
-            (y - st.una).toNat < rwnd) ∨
-          ((lossEpisode a pe.1).1.isSome = true ∧ x.seg.firstDataSeq = st.una ∧ sentBefore a p y = true ∧
-            (y - st.una).toNat < c.smss)
+        ∀ i < x.seg.data.length, CwndOctetOk a pe.1 x.seg c i
     | _ => True
 
 /- Clause 2 uses the Souvik-approved floor `max (e.segments / 2) 1`: when

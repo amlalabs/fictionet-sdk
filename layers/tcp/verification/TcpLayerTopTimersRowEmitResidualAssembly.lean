@@ -794,7 +794,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       by_cases hF : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
       · rw [ite_eq_left hF]; rw [ite_eq_left hF] at hev; omega
       · rw [ite_eq_right hF]; rw [ite_eq_right hF] at hev; omega
-    rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
+    rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu, -⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
         ⟨-, hle, -, -⟩ | ⟨-, h0, -⟩
     · omega
     · have hmin_le := Nat.min_le_left row.incarnation.send.window.val
