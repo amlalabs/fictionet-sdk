@@ -67,8 +67,22 @@ def seat_syn_iss
         let i1 ← seq.wire row.reopen.prev_max
         ok (core.num.U32.wrapping_add i1 1#u32)
     else ok iss
-  user.Conn.seat_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row iss1
+  let row1 ←
+    user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row iss1
+  ok
+    {
+      row1
+        with
+        incarnation :=
+          {
+            row1.incarnation
+              with
+              send_cold :=
+                { row1.incarnation.send_cold with ts_bytes_at := now }
+          }
+    }
 
 /-- [fictionet_layer_tcp::arrive_row_with]:
     Source: 'layers/tcp/src/lib.rs' -/
