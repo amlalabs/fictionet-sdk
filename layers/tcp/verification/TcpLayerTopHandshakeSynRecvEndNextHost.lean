@@ -345,8 +345,7 @@ theorem endNext_queue (H : EndNextStep mem laws config key s s' cs l now at_ row
   · intro i r0 hsi hne0 hdef_ne
     rw [H.deferred_at]
     rcases endNext_slot_rel H i r0 hsi with ⟨rfl, rfl⟩ | ⟨_, hsi0⟩
-    · intro htw0
-      sorry
+    · exact H.tw_live hdef_ne
     · exact hq.deferred_tw_live i r0 hsi0 hne0 hdef_ne
   · intro hdo; rw [H.owed_len]; exact hq.deferred_owed_imp (by rw [← H.deferred_mask]; exact hdo)
   · rw [H.deferred_mask]; exact hq.deferred_mask_bits

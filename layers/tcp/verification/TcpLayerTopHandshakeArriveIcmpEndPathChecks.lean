@@ -346,11 +346,14 @@ theorem path_reduction_queue {M Bf Rn Rw Ow : Type}
       rw [cRead, rowShape] at live deferred
       rw [cRead, recordRead]
       exact oldQueue.deferred_row_logged at_ row hslot live deferred
-    · subst j
-      rw [cRead, rowShape] at live deferred
-      rw [cRead, recordRead]
-      deferred_tw (oldQueue.deferred_tw_live at_ row hslot live deferred)
     · exact oldQueue.deferred_row_logged j c ((clockSlot j c).mp old) live deferred
+  · intro j c slot live deferred
+    rw [deferredAt]
+    rcases TcpLayerTopFrameHost.slot_after step j c slot with
+      ⟨_, cRead⟩ | ⟨_, old⟩
+    · rw [cRead, rowShape] at live deferred ⊢
+      exact oldQueue.deferred_tw_live at_ row hslot live deferred
+    · exact oldQueue.deferred_tw_live j c ((clockSlot j c).mp old) live deferred
   · intro off j c slot
     have older := oldQueue.reports_owed_sound (finalReportsOff off)
     rcases TcpLayerTopFrameHost.slot_after step j c slot with

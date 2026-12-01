@@ -397,7 +397,12 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         DueInv mem laws installed cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
-      (recordsFit := fun cs' => cs' = records) rel present update
+      (recordsFit := fun cs' => cs' = records)
+      (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
+        rw [state]; intro htw
+        exact (Nat.ne_of_lt branch.2.2.2.1.2)
+          (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
+      rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) fields.reset_eq
       live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)

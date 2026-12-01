@@ -229,6 +229,8 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
       row'.reports.abandoned = row.reports.abandoned ∧
       row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
+    (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row')
     (hok : ProcRowOk mem laws config key s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc') :
     let r := tcpHostForm config.receive_bytes key
@@ -353,7 +355,7 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
     have howed_l' : owedState (l ++ es) = owedState l := owedState_append_burst hrest l
     refine ⟨⟨ost, by rw [howed_l']; exact host, by rw [hs'_len]; exact hlen_ost,
         fun k hk => by rw [hs'_owed, hs'_start]; exact hrep_ost k (by rw [← hs'_len]; exact hk),
-        hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro nm0 entry hmem
       obtain ⟨i, r0, ends0, seq0, tos0, hop0, p0, v0, e0, hsi, hrid, hrst, hom⟩ := hab_fwd nm0 entry hmem
       rcases hslot_fwd i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi'⟩
@@ -377,6 +379,12 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
         exact List.mem_append_left _ (hq_inv.deferred_row_logged at_ row hslot hne_cl
           (by rw [← hdef']; exact hdef0))
       · exact List.mem_append_left _ (hq_inv.deferred_row_logged i r0 hsi0 hne0 hdef0)
+    · intro i r0 hsi hne0 hdef0
+      rw [hs'_da]
+      rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
+      · subst i; subst r0
+        exact hdtw hdef0
+      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef0
     · intro hdo; rw [hs'_len]; exact hq_inv.deferred_owed_imp (by rw [← hs'_dm]; exact hdo)
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
@@ -946,6 +954,8 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       row'.reports.abandoned = row.reports.abandoned ∧
       row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
+    (hdtw : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row')
     (hok : ProcRowOk mem laws config key s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc') :
     let r := tcpHostForm config.receive_bytes key
@@ -959,7 +969,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
     hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
     hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow' hdef'
-    hrep_row hurgent_row hadv_row hok
+    hrep_row hurgent_row hadv_row hdtw hok
   exact ⟨hrel', hat, hot⟩
 
 #print axioms arrive_process_step_rel_with

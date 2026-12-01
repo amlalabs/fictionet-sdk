@@ -43,6 +43,52 @@ open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- The restored row with `COLD_DEFERRED` and `COLD_IW` cleared keeps `ColdMaskSound`. -/
+private theorem restoredRow_clear_cold {B E : Type} (row : conn.Conn B E) (sv : conn.Incarnation)
+    (mask : U8) (h : ColdMaskSound (restoredRow row sv mask)) :
+    ColdMaskSound (restoredRow row sv (mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))) := by
+  obtain ⟨_, htx, hrx⟩ := TcpLayerTopInv.clear_deferred_iw_bits mask
+  refine ⟨fun ht => ?_, fun hr => ?_⟩
+  · change ((mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) ≠ 0
+    rw [htx]; exact h.1 ht
+  · change ((mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) ≠ 0
+    rw [hrx]; exact h.2 hr
+
+/-- `close_row` of a row reads its cold mask only through `cold_mask &&& ~~~(COLD_DEFERRED |||
+COLD_IW)`. -/
+private theorem closedRow_restored_mask {B E : Type} (row : conn.Conn B E) (sv : conn.Incarnation)
+    (m1 m2 : U8) (rep : conn.Reports)
+    (h : (m1 &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) =
+      (m2 &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))) :
+    TcpLayerTopCloseSpec.closedRow { restoredRow row sv m1 with reports := rep } =
+      TcpLayerTopCloseSpec.closedRow { restoredRow row sv m2 with reports := rep } := by
+  simp only [TcpLayerTopCloseSpec.closedRow, restoredRow, h]
+
+/-- A TIME-WAIT row not due at `now` is live at any `at_ ≤ now`. -/
+private theorem deferredTwLive_of_not_due {B E : Type} {at_ now : U64} {c : conn.Conn B E}
+    (hdue : TcpLayerTopCloseSpec.isTimeWaitDue c now = false) (hle : at_.val ≤ now.val) :
+    TcpLayerTopInv.DeferredTwLive at_ c := by
+  intro htw
+  have hnd : ¬ ((c.timers.time_wait.val < seq.FAR.val ∧ c.timers.time_wait.val ≤ now.val) ∨
+      (now = seq.FAR ∧ c.tw_at_far = true)) := fun h => by
+    have hd := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff c now).mpr ⟨htw, h⟩
+    rw [hdue] at hd; cases hd
+  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have htwle : c.timers.time_wait.val ≤ 18446744073709551615 := by scalar_tac
+  by_cases hlt : c.timers.time_wait.val < seq.FAR.val
+  · left
+    have hgt : ¬ c.timers.time_wait.val ≤ now.val := fun hle' => hnd (Or.inl ⟨hlt, hle'⟩)
+    omega
+  · have heq : c.timers.time_wait = seq.FAR := UScalar.eq_of_val_eq (by omega)
+    cases hf : c.tw_at_far
+    · exact Or.inr ⟨heq, rfl⟩
+    · left
+      rw [heq]
+      have hne : now ≠ seq.FAR := fun e => hnd (Or.inr ⟨e, hf⟩)
+      have hne' : now.val ≠ seq.FAR.val := fun e => hne (UScalar.eq_of_val_eq e)
+      have hnowle : now.val ≤ 18446744073709551615 := by scalar_tac
+      omega
+
 /-- A SYN-RECEIVED row reopened from TIME-WAIT whose `toListen` arrival
 returns it to TIME-WAIT meets the arrival's obligation, naming its witness
 (`TimeWaitTakenRecords`). -/
@@ -116,11 +162,49 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst timed sv present
-  let restored := restoredRow timed sv mask
-  have hcold : ColdMaskSound restored :=
+  let restoredM := restoredRow timed sv mask
+  have hcoldM : ColdMaskSound restoredM :=
     (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _ _ refresh).2
+  -- A restored row past its deadline is closed at once (`restore_time_wait_at`); the host step
+  -- goes through it with `COLD_DEFERRED` and `COLD_IW` already clear, as `close_row` leaves them.
+  let mask0 : U8 := if TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff = true then
+    mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) else mask
+  let restored := restoredRow timed sv mask0
+  have hdueEq : TcpLayerTopCloseSpec.isTimeWaitDue restored eff =
+      TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff := rfl
+  have hcold : ColdMaskSound restored := by
+    by_cases hd : TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff = true
+    · have hm0 : mask0 = mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) := ite_eq_left hd
+      show ColdMaskSound (restoredRow timed sv mask0)
+      rw [hm0]; exact restoredRow_clear_cold timed sv mask hcoldM
+    · have hm0 : mask0 = mask := ite_eq_right hd
+      show ColdMaskSound (restoredRow timed sv mask0)
+      rw [hm0]; exact hcoldM
+  have hmask0 : (mask0.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
+    by_cases hd : TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff = true
+    · have hm0 : mask0 = mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) := ite_eq_left hd
+      rw [hm0, (TcpLayerTopInv.clear_deferred_iw_bits mask).1]; intro h0; exact absurd rfl h0
+    · have hm0 : mask0 = mask := ite_eq_right hd
+      rw [hm0]; intro h0; rw [hmask] at h0; exact h0
+  have hneClosed0 : row.state ≠ .Closed := by rw [hsr]; intro impossible; cases impossible
+  have hlive0 : (mask0.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at restored := by
+    by_cases hd : TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff = true
+    · have hm0 : mask0 = mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) := ite_eq_left hd
+      rw [hm0, (TcpLayerTopInv.clear_deferred_iw_bits mask).1]; intro h0; exact absurd rfl h0
+    · intro hbit
+      have hrowbit := hmask0 hbit
+      have hdm : s.deferred_mask ≠ 0#u8 := fun h0 => by
+        apply hrel.host_queue.deferred_rows_sync ⟨at_, row, hslot, hneClosed0, hrowbit⟩
+        rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
+      have hda : s.deferred_at.val ≤ eff.val :=
+        Nat.le_trans (hrel.clock_inv.deferred_clock hdm) (by rw [F.eff_eq]; exact Nat.le_max_right _ _)
+      refine deferredTwLive_of_not_due ?_ hda
+      rw [hdueEq]
+      simpa using hd
   have restoredState : c'.incarnation.state = TcpLayerTier1.restoredTimeWaitState sv eff :=
     TcpLayerTier1.restore_time_wait_at_state _ _ _ _ timed c' eff sv present hrow
   have notListening : c'.incarnation.state ≠ .Listen := by
@@ -154,13 +238,13 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   let middle : Tcp M Bf Rn Rw Ow :=
     { s2 with rows := back2 (some restored), reports_owed := row.reports.pending || s2.reports_owed }
   obtain ⟨related, atRestore, onRestore, recs⟩ :=
-    TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_restore_step_rel (b := b) (s' := middle) sv mask present
+    TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_restore_step_rel (b := b) (s' := middle) sv mask0 present
       hrel hR hRows hNB hDue hslot hsr hftw hcs_nm hm hx_act hxt hb hfits
       hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start F.owed_len F.key_eq F.turn hrep F.advice_owed
       F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) eff hn
-      (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) (F.back_at _) noProbe hmask
+      (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) (F.back_at _) noProbe hmask0
       (fun pre prev hcs => ⟨rxs_dropLast_time_le (htimes pre prev hcs),
-        lastKeepAliveTime_dropLast_le (htimes pre prev hcs)⟩) hcold
+        lastKeepAliveTime_dropLast_le (htimes pre prev hcs)⟩) hcold hlive0
       (fun _ _ hL old => TcpLayerTopRowsInvPlusReturns.rowRecords_restored_of_rows hRows hslot hsr
         hftw present hL old.saved hn rfl)
   change TcpTopRel mem laws config key middle (l ++ [event]) (h ++ [.below b]) at related
@@ -168,22 +252,32 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   unfold arrive.Conn.restore_time_wait_at at run
   rw [restore, bind_ok, TcpLayerTopCloseSpec.time_wait_due_spec] at run
   change (do
-    let elapsed ← ok (TcpLayerTopCloseSpec.isTimeWaitDue restored eff)
+    let elapsed ← ok (TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff)
     if elapsed then
         arrive.Conn.close_row _ _ _ _
-          { restored with reports := { restored.reports with close := .Normal, pending := true } }
-      else ok restored) = ok c' at run
-  cases expired : TcpLayerTopCloseSpec.isTimeWaitDue restored eff
+          { restoredM with reports := { restoredM.reports with close := .Normal, pending := true } }
+      else ok restoredM) = ok c' at run
+  cases expired : TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff
   · rw [expired, bind_ok] at run
-    have same : c' = restored := (ok_inj run).symm
+    have hm0 : mask0 = mask := ite_eq_right (by rw [expired]; exact Bool.false_ne_true)
+    have hrr : restoredM = restored := by
+      show restoredRow timed sv mask = restoredRow timed sv mask0
+      rw [hm0]
+    have same : c' = restored := (ok_inj run).symm.trans hrr
     subst c'
     exact ⟨middle, [event], htake_arr _ _ htk, related, recs, atRestore, onRestore⟩
   · rw [expired, bind_ok] at run
-    have shape : c' = TcpLayerTopCloseSpec.closedRow
-        { restored with reports := { restored.reports with close := .Normal, pending := true } } :=
+    have shapeM : c' = TcpLayerTopCloseSpec.closedRow
+        { restoredM with reports := { restoredM.reports with close := .Normal, pending := true } } :=
       ok_inj (run.symm.trans (TcpLayerTopCloseSpec.close_row_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _))
+    have hm0 : mask0 = mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) := ite_eq_left expired
+    have shape : c' = TcpLayerTopCloseSpec.closedRow
+        { restored with reports := { restored.reports with close := .Normal, pending := true } } := by
+      rw [shapeM]
+      exact closedRow_restored_mask timed sv mask mask0 _
+        (by rw [hm0, TcpLayerTopInv.clear_deferred_iw_idem])
     have shapeAtClock : c' = TcpLayerTopCloseSpec.closedRow
         { restored with
           now := if restored.now.val < eff.val then eff else restored.now,
@@ -191,7 +285,7 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       have time : restored.now = eff := rfl
       simp only [time, Nat.lt_irrefl, ↓reduceIte]
       exact shape
-    have due := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff restored eff).mp expired
+    have due := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff restored eff).mp (hdueEq.trans expired)
     obtain ⟨cs1, reads1, rows1, nb1, due1, rec1⟩ := recs
     have slotRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row middle.rows at_ =
         ok (some restored) := F.back_at restored

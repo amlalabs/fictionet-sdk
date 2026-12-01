@@ -2177,7 +2177,8 @@ theorem arrive_process_step_records_of_out
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
     (hrecords : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc')
-    (hkept : ReopenKept row row') :
+    (hkept : ReopenKept row row')
+    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -2191,6 +2192,12 @@ theorem arrive_process_step_records_of_out
     change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
     rw [hlat]
   refine TcpLayerTopRowsInvPlusProc.arrive_process_step_records
+    (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
+      (by
+        have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
+          (key := key) l now
+        rw [← hrel.clock_inv.clock_eq] at h2
+        exact h2) hss)
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
     (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns
