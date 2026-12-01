@@ -1,6 +1,7 @@
 
 import TcpLayerTopDataRunsMem
 import TcpLayerTopCloseArriveTextSpecHoldEarly
+import TcpLayerTopCloseArriveTextSpecFinSplit
 
 /-! # TcpLayerTopCloseArriveTextSpec: take_text split at a kept FIN -/
 
@@ -74,7 +75,15 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       ∃ x : conn.Conn B E,
         arrive.Conn.take_text iR iM eR eM c seg bytes position = ok (true, x) ∧
         x.recv.next.val = position.val + seg.text.val ∧ x.recv.edge = c.recv.edge ∧
-        x.recv.fin = c.recv.fin ∧ x.state = c.state) ∧
+        x.recv.fin = c.recv.fin ∧ x.state = c.state ∧
+        (∃ (ao : Bool) (tm : conn.Timers), x = { c with
+          incarnation.ack_owed := ao, changed := true, incarnation.cold_mask := c.cold_mask,
+          incarnation.timers := tm,
+          incarnation.recv := { c.recv with next := x.recv.next, unacknowledged := core.num.U8.saturating_add c.recv.unacknowledged 1#u8 },
+          recv_buffer := x.recv_buffer, early := c.early, incarnation.recv_cold := c.recv_cold } ∧
+          TakenTimers c tm) ∧
+        FinTextReceiveBytes iR iM eR eM lwB lwE c seg bytes position.val x.recv.next.val
+          x.recv_buffer) ∧
     (c.recv_cold.early_fin.val < position.val + seg.text.val →
       arrive.Conn.take_text iR iM eR eM c seg bytes position =
         arrive.Conn.take_text iR iM eR eM c seg0 bytes position ∧
@@ -118,10 +127,10 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have hmaxB := usize_max_ge_slice_len bytes
   obtain ⟨fr, hfr, hfrv⟩ := add_ok seg.at skip (by omega)
   obtain ⟨to_, hto, htov⟩ := add_ok fr cnt (by omega)
-  obtain ⟨sl, hsl, -, hsl_len⟩ := ok_of_spec
+  obtain ⟨sl, hsl, hsl_eq, hsl_len⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := fr, «end» := to_ } bytes
       (by change fr.val ≤ to_.val; omega) (by change to_.val ≤ bytes.length; omega))
-  dsimp only at hsl_len
+  dsimp only at hsl_eq hsl_len
   have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
   have hcnt_u64 : (UScalar.cast .U64 cnt).val = cnt.val := cast_u64_usize cnt
   obtain ⟨nxt1, hnxt1, hnxt1v⟩ := add_ok c.recv.next (UScalar.cast .U64 cnt) (by rw [u64_max_eq]; omega)
@@ -232,10 +241,16 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       simp only [hne0, ↓reduceIte, hto, bind_ok,
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
         hnxt1, arrive_has_spec, hjoin]
-    obtain ⟨ao2, tm2, hrunS, -⟩ := hinner seg.flags _ _ _ _ _ hmid seg rfl rfl rfl
+    obtain ⟨ao2, tm2, hrunS, htm⟩ := hinner seg.flags _ _ _ _ _ hmid seg rfl rfl rfl
     have hdec : decide (cnt = offd) = true := decide_eq_true hhere.1
     rw [hdec] at hrunS
-    exact ⟨_, hrunS, by show nxt1.val = _; omega, rfl, rfl, rfl⟩
+    have textEnd : nxt1.val = position.val + seg.text.val := by omega
+    exact ⟨_, hrunS, by show nxt1.val = _; omega, rfl, rfl, rfl, ⟨ao2, tm2, rfl, htm⟩,
+      finTextReceiveBytes_of_write iR iM eR eM lwB lwE c seg bytes
+        position.val nxt1.val sl fr to_ cnt buf1 buf2 hwfB hruns (hcap_win.trans hwin)
+        hedge_lim (Nat.le_of_lt hhere.2) (by rw [hsl_len, htov, Nat.add_sub_cancel_left])
+        hnxt1_eq hle textEnd (by rw [hfrv, hskip_v, hdiffv]) htov
+        (by omega) hsl_eq hwu hext⟩
   · -- Past the kept FIN: cut at it, never `fin_here`; the FIN bit is not read.
     obtain ⟨m, hm, hmv⟩ := seq_min64_total (UScalar.cast .U64 (UScalar.cast .Usize i4)) frm
     have hcnt64 : (UScalar.cast .U64 (UScalar.cast .Usize i4)).val = cnt.val := cast_u64_usize cnt
