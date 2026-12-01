@@ -1,3 +1,4 @@
+import TcpLayerAckStay
 import TcpLayerTopCloseArriveReopenRfc
 import TcpProtoSpec.Progress
 import TcpLayerTopCloseArriveTwRfcEndpointCore
@@ -306,8 +307,9 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       have hilt1 : i < tr1.length := by omega
       rw [getElem?_snoc_lt_tw hilt1] at hi; rw [getElem?_snoc_lt_tw hjlt1] at hj
       rw [take_snoc_le_tw tr1 er (by omega)] at hss
-      rw [take_snoc_le_tw tr1 er (by omega), take_snoc_le_tw tr1 er (by omega)] at hout
-      have hjlt := hlt_tr_of_out s xr mr j hj hout
+      rw [TcpLayerAckStay.ackStay_append hjlt1] at hout
+      have hjlt := hlt_tr_of_out s xr mr j hj
+        (by obtain ⟨y, h1, h2, h3⟩ := hout; exact ⟨y, h1, h2 j hij (Nat.le_refl _), h3⟩)
       have hre_eq := hre_tr1 j hjlt
       have hre_le : reactionEnd tr1 j ≤ tr.length := by
         rw [reactionEnd_snoc_nonReaction_tw tr (.received x m) rfl hjlt]
@@ -558,8 +560,9 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         rw [getElem?_snoc_lt_tw hjlt1] at hj
         rw [take_snoc_le_tw tr1 er (by omega)] at hrep
         rw [take_snoc_le_tw tr1 er (by omega)] at hss
-        rw [take_snoc_le_tw tr1 er (by omega), take_snoc_le_tw tr1 er (by omega)] at hout
-        have hjlt := hlt_tr_of_out s x' m' j hj hout
+        rw [TcpLayerAckStay.ackStay_append hjlt1] at hout
+        have hjlt := hlt_tr_of_out s x' m' j hj
+          (by obtain ⟨y, h1, h2, h3⟩ := hout; exact ⟨y, h1, h2 j hi'j (Nat.le_refl _), h3⟩)
         have hre_eq := hre_tr1 j hjlt
         have hre_le : reactionEnd tr1 j ≤ tr.length := by
           rw [reactionEnd_snoc_nonReaction_tw tr (.received x m) rfl hjlt]

@@ -1,3 +1,4 @@
+import TcpLayerAckStay
 import TcpLayerTopHandshakeIcmpTrace
 import TcpProtoSpec.SendStream
 
@@ -890,7 +891,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       have hilt : i < tr.length := by omega
       rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
       rw [take_append_le tr suf (by omega)] at hss
-      rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
       have hre_j := hre_eq j hjlt
       have hre_le := reactionEnd_le_length tr hjlt
       have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -1143,7 +1144,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hi'lt] at hi'; rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hrep
         rw [take_append_le tr suf (by omega)] at hss
-        rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
         have hre_j := hre_eq j hjlt
         have hre_le := reactionEnd_le_length tr hjlt
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by

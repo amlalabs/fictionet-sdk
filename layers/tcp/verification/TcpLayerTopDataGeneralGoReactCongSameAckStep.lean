@@ -298,13 +298,13 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       subst hi'
       rw [List.getElem?_append_right (by omega)] at hx
       simp at hx
-  · intro i j s n x0 m0 _ hj _ hx hre _ ⟨y, _, hout, hlt⟩
-    exact (hno j x0 m0 hj hx hre y hout hlt).elim
+  · intro i j s n x0 m0 hij hj _ hx hre _ ⟨y, _, hout, hlt⟩
+    exact (hno j x0 m0 hj hx hre y (hout j hij (Nat.le_refl _)) hlt).elim
   · intro i x0 m0 _ _ _ _ _ _ pc hpc
     rw [hcn] at hpc
     exact hgrow pc hpc
-  · intro i j s n x0 m0 _ _ _ i' _ _ hj _ _ x' m' hx hre ⟨y, _, hout, hlt⟩
-    exact (hno j x' m' hj hx hre y hout hlt).elim
+  · intro i j s n x0 m0 _ _ _ i' _ hi'j hj _ _ x' m' hx hre ⟨y, _, hout, hlt⟩
+    exact (hno j x' m' hj hx hre y (hout j hi'j (Nat.le_refl _)) hlt).elim
 
 open TcpLayerTopDataGeneralGoReact (ReactionStep) in
 /-- The `ReactionStep` of a congestion window cut after the receive of an

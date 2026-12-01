@@ -457,13 +457,13 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           by rw [hinc'_proto]; exact c10,
           by rw [hinc'_proto]; exact c11,
           by rw [hinc'_ent, lossEpisode_append2_icmp_cong]; exact c12,
-          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_, hrep⟩
-        rw [hinc'_ent] at hi0 hget hss ⊢
+          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc hstay => ?_, hrep⟩
+        rw [hinc'_ent] at hi0 hget hss hstay ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_append2_ne hget (by intro h0; cases h0) (by intro h0; cases h0)
         rw [getElem?_append2_lt hi0_lt] at hget
         rw [take_append2_le _ _ _ (by omega)] at hss
-        have hres := c13 i0 s0 n0 hi0_lt hget hss y hy1 hy2 hocc
+        have hres := c13 i0 s0 n0 hi0_lt hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
         have hcong_tk : congestionNow ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take ((entries inc.log).length + 1)) = some pc := by
           have htk : (entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take ((entries inc.log).length + 1) =
               entries inc.log ++ [.icmp t ie] := by rw [List.take_append]; simp

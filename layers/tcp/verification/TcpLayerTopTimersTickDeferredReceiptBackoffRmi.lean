@@ -205,7 +205,7 @@ theorem deferred_backoff_rmi
       (by change row.has_rx_ack_window = true ↔ ((rxs inc'.proto).filter _).isEmpty = false; rw [hproto']; exact c10),
       (by intro r hr; change ((rxs inc'.proto).filter _).getLast? = some r at hr; rw [hproto'] at hr; exact c11 r hr),
       (by rw [hloss']; exact c12),
-      (fun _ _ _ _ _ _ y hy1 hy2 _ => by rw [huna] at hy1; omega),
+      (fun _ _ _ _ _ _ y hy1 hy2 _ _ => by rw [huna] at hy1; omega),
       rowRepairHistory_after_timer (entries inc.log)
         (TcpLayerTopTimersTickRtoRmiLog.backoffRest now.val none false na rep) now.val
         (by rw [appendOwn_entries, entries_map_entry, hwb];

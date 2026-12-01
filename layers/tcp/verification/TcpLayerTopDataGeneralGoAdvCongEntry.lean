@@ -954,7 +954,7 @@ theorem adv_cong_sync_entry
     · unfold rowAvoidanceHistory at avoid ⊢
       rw [hent, hagr]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       obtain ⟨hi', hget'⟩ := sent_index_before hRS (fun _ _ h => by rw [hrxd] at h; cases h) hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss
       rw [hmax] at hy2
@@ -962,7 +962,7 @@ theorem adv_cong_sync_entry
           tr.length + ((hs ++ ld :: q).length + 1) := by
         rw [List.length_append, List.length_cons]
       rw [hlen]
-      refine avoid_step hy2 hround ?_ ?_ (avoid i s n hi' hget' hss y (by omega) hy2 hocc)
+      refine avoid_step hy2 hround ?_ ?_ (avoid i s n hi' hget' hss y (by omega) hy2 hocc (stay_of_prefix ⟨_, rfl⟩ hstay))
       · refine sum_range_add _ _ _ _ _ _
           (fun k hk => by simp only [decide_eq_decide, htr] at hk ⊢; omega)
           (fun k hk => ?_) (fun k hk1 hk2 => ?_)
@@ -1177,7 +1177,7 @@ theorem entry_cong_sync_step
     · unfold rowAvoidanceHistory at avoid ⊢
       rw [hent, hagr]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       have hi' := hnoSent i s n hget
       have hget' : tr[i]? = some (.sent s n) := by
         rw [List.getElem?_append_left hi'] at hget; exact hget
@@ -1186,7 +1186,7 @@ theorem entry_cong_sync_step
       rw [hunaC] at hy1
       rw [hlen]
       refine avoid_step hy2 (Or.inl (by rw [hround])) ?_ ?_
-        (avoid i s n hi' hget' hss y hy1 hy2 hocc)
+        (avoid i s n hi' hget' hss y hy1 hy2 hocc (stay_of_prefix ⟨_, rfl⟩ hstay))
       · refine sum_range_add _ _ _ _ _ _
           (fun k hk => by simp only [decide_eq_decide, htr] at hk ⊢; omega)
           (fun k hk => ?_) (fun k hk1 hk2 => ?_)

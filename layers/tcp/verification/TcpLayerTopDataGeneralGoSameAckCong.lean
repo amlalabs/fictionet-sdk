@@ -708,7 +708,7 @@ theorem same_ack_cong_sync_quiet
     · unfold rowAvoidanceHistory at avoid ⊢
       rw [hent, hagr]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       obtain ⟨hi', hget'⟩ := sent_index_old hrsC (fun _ _ h => by cases h) hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss
       rw [huna] at hy1
@@ -718,7 +718,7 @@ theorem same_ack_cong_sync_quiet
         simp only [List.length_append, List.length_cons]
       rw [hlen]
       refine avoid_step hy2 (hround.imp (congrArg UScalar.val) (congrArg UScalar.val)) ?_ ?_
-        (avoid i s n hi' hget' hss y hy1 hy2 hocc)
+        (avoid i s n hi' hget' hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay))
       · refine sum_range_add _ _ _ _ _ _ (fun k hk => by simp only [decide_eq_decide]; omega)
           (fun k hk => ?_) (fun k hk1 hk2 => ?_)
         · rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
@@ -1854,7 +1854,7 @@ theorem same_ack_cong_sync_third
     · unfold rowAvoidanceHistory at avoid ⊢
       rw [hent, hagr]
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       obtain ⟨hi', hget'⟩ := sent_index_before hqS (fun _ _ h => by rw [hrxd] at h; cases h) hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss
       rw [huna] at hy1
@@ -1864,7 +1864,7 @@ theorem same_ack_cong_sync_third
         simp only [List.length_append, List.length_cons]
       rw [hlen]
       refine avoid_step hy2 (hround.imp (congrArg UScalar.val) (congrArg UScalar.val)) ?_ ?_
-        (avoid i s n hi' hget' hss y hy1 hy2 hocc)
+        (avoid i s n hi' hget' hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay))
       · refine sum_range_add _ _ _ _ _ _ (fun k hk => by simp only [decide_eq_decide]; omega)
           (fun k hk => ?_) (fun k hk1 hk2 => ?_)
         · rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]

@@ -4051,7 +4051,10 @@ theorem prior_sum_counts_timeout :
 theorem excess_ack_growth_rejected : ¬ CaPerRttOk agreed negative := by
   intro h
   have bound := h 7 22 fourthData sMore finalAck rMore (by omega) rfl rfl
-    (by decide +kernel) ⟨1013, by decide +kernel, by decide +kernel, by decide +kernel⟩
+    (by decide +kernel) ⟨1013, by decide +kernel, fun k h1 h2 => by
+      rcases (show k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 ∨ k = 14 ∨ k = 15 ∨ k = 16 ∨ k = 17 ∨ k = 18 ∨ k = 19 ∨ k = 20 ∨ k = 21 ∨ k = 22 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        decide +kernel, by decide +kernel⟩
   dsimp only at bound
   revert bound
   decide +kernel
