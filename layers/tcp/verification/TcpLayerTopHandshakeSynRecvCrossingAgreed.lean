@@ -875,6 +875,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) :
     crossingSynAck inc.proto (crossingDecision { row with now := eff } eff.val bts arv rs.queued) = true ∧
     Same inc.agreed (crossingAgreed inc.agreed c') inc.proto ∧
+    (crossingAgreed inc.agreed c').tsOk = inc.agreed.tsOk ∧
     (∀ pe ∈ withPrefix inc.proto,
       AgreedOk net.version (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (pe.1 ++ [pe.2])
         (crossingAgreed inc.agreed c')) ∧
@@ -886,7 +887,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hns : row.state ≠ .SynSent := by rw [hsr]; intro h0; cases h0
   obtain ⟨-, hrcv, hsnd, hts0, -, hest⟩ := hm.agreed_sync hft hns
-  have hscal := hm.agreed_scaling_sync hft hns
+  have hscal := (hm.agreed_scaling_sync hft hns).1
   have hrshift := hRows.receive_shift_sync at_ row hslot hft
   have hcap := hRows.rx_shift_eq at_ row hslot
   have hunset := unsettled_of_awaited aw
@@ -1011,7 +1012,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     crossing.checks.1 crossing.checks.2 hans
   have hrecvA := recvOk_crossing net config.receive_bytes key env eff.val bts arv hrecv rfl hdisc
     (isHandshakeSyn_of_crossing hcsa crossing.rst) crossing.rst crossing.checks.2 hact
-  refine ⟨hcsa, hsame,
+  refine ⟨hcsa, hsame, hTS,
     agreedOk_prefixes_crossing aw.proc_initial aw.ours_first aw.no_synack hsame hag0,
     agreedOk_snoc_crossing hagP hcsa (by show RxAction.replyAck ≠ .process; decide) aw.crossed rfl hoursWs
       (by exact hsa) hTS hon hwsOn hwsSome hwsNone,
@@ -1119,7 +1120,7 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     rw [F.disc, Bool.false_or]
     have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
     rw [localUnicast, Bool.and_false]
-  obtain ⟨hcsa, hsame, hag, hagNew, hrecvA⟩ := crossing_agreed_parts hR hRows hslot hsr hcs_nm hm hnet env
+  obtain ⟨hcsa, hsame, hTS, hag, hagNew, hrecvA⟩ := crossing_agreed_parts hR hRows hslot hsr hcs_nm hm hnet env
     hseg crossing hfin hws hrecv hdisc aw hsshift
   -- The log facts of the row match.
   have hinc_mem : inc ∈ cs (slotRecordId at_ row) := by rw [hcs_nm]; simp
@@ -1223,6 +1224,7 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     · rw [← hnet]; rfl
     · rw [← hnet]; rfl
   have hreads := TcpLayerTopHandshakeSynRecvCrossingLog.synRecvCrossing_hostReads (m := segIn.ip)
+    (hts_eq := hTS)
     (crossingAgreed inc.agreed c') hR hm.in_names hcs_nm hnet hreo (hm.syn_recv_not_resumed hsr) hsame hag
     hagNew hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla htw hph hm.no_abort_call
     hm.no_pending_obl hflt hrecvA (challengeArrivalOk_crossing _ _ _ _ _ _ _ _ _) htime_host htime_tr

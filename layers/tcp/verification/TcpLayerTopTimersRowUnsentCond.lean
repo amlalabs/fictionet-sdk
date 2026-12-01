@@ -1670,6 +1670,21 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
            | None | Fast =>
              rw [hrec] at hnxt
              exact h2 (Or.inr ⟨hnxt, hsa⟩)
+       case syn_sent =>
+         intro st
+         have fresh := h.2.1.syn_sent st
+         exact { fresh with
+           rewound_timeout := fun hlt hnxt => by
+             dsimp only [unsentAfterSent, conn.Conn.send] at hnxt
+             show after.incarnation.congestion.recovery = .Timeout
+             cases hrec : after.incarnation.congestion.recovery with
+             | Timeout => rfl
+             | None | Fast =>
+               rw [hrec] at hnxt
+               have hto := fresh.rewound_timeout hlt hnxt
+               change after.incarnation.congestion.recovery = .Timeout at hto
+               rw [hrec] at hto
+               exact hto }
        case fw1_syn_cong =>
          intro state una
          obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
@@ -1807,7 +1822,7 @@ theorem sendOk_and_validExtra_of_validTraceUntimed
     SendOk net (tcpLocalConfigOf rb key) a p tx ∧
     ((∀ cap, (tcpLocalConfigOf rb key).maxSndWndCap = some cap →
         (sndState a (p ++ [.sent tx])).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
-     ((txs (p ++ [.sent tx])).any
+     (a.tsOk = true → (txs (p ++ [.sent tx])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
         TsClockOk (tcpLocalConfigOf rb key).clock 0 (bytesSent (p ++ [.sent tx])) mslMs) ∧
      (!(ourSyns (p ++ [.sent tx])).isEmpty = true →

@@ -335,6 +335,7 @@ theorem rowRecords_open_rto_backoff
     case iss_guard =>
       -- the RTO clears the hold and puts the marker at SND.MAX
       exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1 (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax]))
+        (by rw [huna, hsmax]; exact houtstanding)
     case syn_sent =>
       exact fun hss => absurd hss hnotSs1
     case fin_ack_owed =>

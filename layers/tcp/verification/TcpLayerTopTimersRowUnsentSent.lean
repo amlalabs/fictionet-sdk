@@ -619,7 +619,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
         i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1, i20, i21, i22, i23,
         i24, o1, rl, kr, cl, es, sc, rc, c1, b4, rexA, s3, b5, b6, i25, b7, r3, i26, r4,
         rs, r5, r6, r7, r8, timer_changed1) ← do
-        let (i49, rl2, es2, b14) ←
+        let (i49, s7, rl2, es2, b14) ←
           if (end1 != b.plan.seq) &&
               ((self5.incarnation.timers.retransmit = seq.FAR) ||
                (row.incarnation.send.max = self5.incarnation.send.una)) then do
@@ -635,8 +635,9 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                   fh2, self5a.incarnation.retrans.r1_advised, self5a.incarnation.ecn)
               else do
                 let (i52, i53, b16) ←
-                  if (self5a.incarnation.timers.retransmit = seq.FAR) ||
-                    self5a.incarnation.ecn.timer_hold
+                  if ((self5a.incarnation.timers.retransmit = seq.FAR) ||
+                    self5a.incarnation.ecn.timer_hold) &&
+                    (row.incarnation.send.max = self5a.incarnation.send.una)
                   then ok (now, 0#u8, false)
                   else ok (self5a.incarnation.retrans.una_since, self5a.incarnation.retrans.retransmissions,
                     self5a.incarnation.retrans.r1_advised)
@@ -649,7 +650,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             let (i52, b16) ← if ((self5a.incarnation.timers.retransmit = seq.FAR) && (¬ es4.timer_hold)) ||
                 (at1 > self5a.incarnation.timers.retransmit) then ok (at1, true)
               else ok (self5a.incarnation.timers.retransmit, tc2a)
-            ok (i52,
+            ok (i52, self5a.incarnation.send,
               { self5a.incarnation.retrans with
                 una_since := i50,
                 retransmissions := i51,
@@ -664,7 +665,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                 then ok (core.num.U64.saturating_add now rto, true)
                 else ok (self5a.incarnation.timers.retransmit, tc2a)
               else ok (self5a.incarnation.timers.retransmit, tc2a)
-            ok (i50, self5a.incarnation.retrans, self5a.incarnation.ecn, b16)
+            ok (i50, self5a.incarnation.send, self5a.incarnation.retrans, self5a.incarnation.ecn, b16)
         ok (self5a.incarnation.state, self5a.incarnation.ack_owed,
           self5a.incarnation.idle, self5a.incarnation.resend,
           self5a.incarnation.keep_alive_owed, self5a.incarnation.ts_recent,
@@ -675,7 +676,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           self5a.incarnation.agreed, i49,
           self5a.incarnation.timers.persist, self5a.incarnation.timers.time_wait,
           self5a.incarnation.timers.ack, self5a.incarnation.timers.idle,
-          self5a.incarnation.timers.wake, self5a.incarnation.send,
+          self5a.incarnation.timers.wake, s7,
           self5a.incarnation.recv, self5a.incarnation.congestion,
           self5a.incarnation.rtt, self5a.incarnation.rtt_config,
           self5a.incarnation.opened, self5a.incarnation.isn,
@@ -893,8 +894,9 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           ok (self5a.incarnation.retrans.una_since, self5a.incarnation.retrans.retransmissions,
             fh2, self5a.incarnation.retrans.r1_advised, self5a.incarnation.ecn)
         else do
-          let (i52, i53, b16) ← if (self5a.incarnation.timers.retransmit = seq.FAR) ||
-              self5a.incarnation.ecn.timer_hold
+          let (i52, i53, b16) ← if ((self5a.incarnation.timers.retransmit = seq.FAR) ||
+              self5a.incarnation.ecn.timer_hold) &&
+              (row.incarnation.send.max = self5a.incarnation.send.una)
             then ok (now, 0#u8, false)
             else ok (self5a.incarnation.retrans.una_since, self5a.incarnation.retrans.retransmissions,
               self5a.incarnation.retrans.r1_advised)

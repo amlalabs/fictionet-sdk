@@ -109,7 +109,7 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     have body := saved
     unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at body
     dsimp only at body
-    repeat (first | exact body | replace body := body.2)
+    repeat (first | exact body.1 | replace body := body.2)
   have noProbe : sv.keep_alive_owed = .No := restoreWf.probe_clear
   let timed := { row with now := eff }
   obtain ⟨mask, restore, hmask, refresh⟩ :=

@@ -1132,7 +1132,8 @@ theorem arrive_synSent_crossing_taken_plus
     intro e member te recorded
     have before := baseRel.clock_inv.host_time_le e member te recorded
     show te ≤ t; rw [← callTime, clockAtMax]; exact Nat.le_trans before (Nat.le_max_right _ _)
-  have readsAfter := crossing_hostReads (m := m) a' reads matched.in_names list pairNetwork
+  have readsAfter := crossing_hostReads (m := m)
+    (hzero := ((baseRecords at_ row slot).last inc last).2.1.syn_sent state |>.bytes_zero) a' reads matched.in_names list pairNetwork
     hostTimes noPeer (Or.inl phaseEq) matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
     matched.no_abort_call matched.no_pending_obl flightBound rfl rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
@@ -1593,7 +1594,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have hurgNone : rxUrgentOffset a' inc.proto x = none := by
     unfold rxUrgentOffset rxUrgent
     rw [show x.seg.header.flags.urg = false from specUrgOff]; rfl
-  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace
+  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fx.bytes_zero)
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m rtt cg none traceOld matched.no_pending_obl noPeer
     phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
@@ -1601,7 +1602,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
     hest hcgIw hcgSl hcgSmss hrttSome hrttNone (fun n hn => by cases hn)
     (fun _ _ uOff hu => by change rxUrgentOffset a' inc.proto x = some uOff at hu; rw [hurgNone] at hu; cases hu)
   obtain ⟨htr', -⟩ :=
-    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none
+    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fx.bytes_zero)
       (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
       inc.start.isReopened traceOld matched.no_pending_obl noPeer
   have validNew : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 a'
@@ -1663,6 +1664,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
     hacks rfl specAckOn specSynOn htaken hlen rfl rfl callTime.symm hws optionsRep.sp htsv hlas
     hseqw hackw hwin
     hflags
+    (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   have hw : peerWindow x.seg 0 = (core.convert.num.FromU64U16.from sg.window).val := by
     unfold peerWindow
     simp only [show x.seg.isSyn = true from specSynOn, ↓reduceIte, core.convert.num.FromU64U16.from_val_eq]

@@ -2168,6 +2168,9 @@ lean_lib TcpLayerTopTimersRowEmitResidualMinimalDefs
 -- TcpLayerTopTimersRowEmitResidual: the urgent pointer of an emitted segment (hurg_active)
 lean_lib TcpLayerTopTimersRowEmitResidualUrgent
 
+-- TcpLayerTopTimersRowEmitResidual: AgreedOk after an emitted segment (hag')
+lean_lib TcpLayerTopTimersRowEmitResidualAgreed
+
 -- TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual
 lean_lib TcpLayerTopTimersRowEmitResidualAssembly
 
@@ -2427,3 +2430,26 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveMatched
+
+-- TcpLayerTopRowEmitRecords: the changed row's RowReads across a row emit
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsCtx
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryB
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryB2
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryC
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryOrigin
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsRecoveryA
+
+@[default_target]
+lean_lib TcpLayerTopRowEmitRecordsReads
+

@@ -1615,8 +1615,9 @@ theorem issGuard_of_pmtu_no_reduce {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     TcpLayerTopRowReads.IssGuard row' := by
   subst hshape
   intro st hu
-  obtain ⟨hold, guard⟩ := old st hu
-  exact ⟨hold, fun hle => guard (hwin.small_of_small hcmle (Or.inr hu) hcpos hle)⟩
+  obtain ⟨hold, guard, wait⟩ := old st hu
+  exact ⟨hold, fun hle => guard (hwin.small_of_small hcmle (Or.inr hu) hcpos hle),
+    fun hm hle => wait hm (hwin.small_of_small hcmle (Or.inr hu) hcpos hle)⟩
 
 
 /-- `RowRecords` across a PMTU no-reduction update that appends `[.icmp t ie]`
@@ -1690,7 +1691,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     case syn_sent =>
       have old := reads.syn_sent
       intro st
-      exact TcpLayerTopRowReads.synSent_of_same old (by rw [hshape]) (by rw [hshape])
+      exact TcpLayerTopRowReads.synSent_of_same old (fun h0 => by rw [hshape]; exact h0) (by rw [hshape]) (by rw [hshape])
           (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
           (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
           (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
@@ -1721,7 +1722,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       have h0 := old st0
       have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
       subst hshape
-      exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far⟩
+      exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far,
+        h0.recover_unsent⟩
     case syn_recv_lost =>
       have old := reads.syn_recv_lost
       intro st
@@ -2588,6 +2590,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
     { hrm with
       crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
+      syn_ack_ts_stamps := by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
       syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
       in_names := (hnames_iff nm).mpr hrm.in_names
       settings_reads := by
@@ -2618,6 +2621,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         dsimp only; rw [hlc_eq, haw_eq]
         exact hrm.syn_recv_listen_carried hsr hop hftw
       agreed_scaling_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
+      syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hinc'_proto]; exact hrm.syn_unacked_syn_acks hft0 hu0 hns0
       agreed_sack_sync := fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
       repair_sack_sync := hrm.repair_sack_sync
       live_sync := fun hft0 => by

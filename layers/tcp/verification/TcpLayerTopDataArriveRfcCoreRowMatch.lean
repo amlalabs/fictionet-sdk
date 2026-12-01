@@ -170,9 +170,17 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rcases he with he | rfl
         · exact hm.path_room e he t n hpm
         · rcases hpm with h | h <;> cases h
+      early_fin_below_edge := fun _ hrf => by
+        simpa only [hrecv, hrcold, hstate] using hm.early_fin_below_edge hft (hrecv ▸ hrf)
+      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hm hstate (by rw [hagreed]) (by rw [hproto_eq, ourSyns_snoc_received])
       syn_unacked_fin_sent := fun hft' huna hfw => by
         rw [hsend]
         exact hm.syn_unacked_fin_sent (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hfw)
+      syn_unacked_syn_acks := fun hft' huna hns hcr => by
+        have hcr0 : crossingSyns inc.proto = false := by
+          rw [hproto_eq, crossingSyns_snoc_nonProcess _ _ hne] at hcr; exact hcr
+        rw [hproto_eq, ourSyns_snoc_received, hagreed]
+        exact hm.syn_unacked_syn_acks (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hns) hcr0
       syn_unacked_no_text := fun hft' huna hfw => by
         rw [hsendBuf]
         exact hm.syn_unacked_no_text (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hfw)

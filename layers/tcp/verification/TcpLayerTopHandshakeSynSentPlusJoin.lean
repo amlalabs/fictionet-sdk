@@ -2189,6 +2189,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hrnext : row'.recv.next.val = row'.recv.irs.val + 1)
     (hurg : row'.recv.urgent = row'.recv.next)
     (hrfin : row'.recv.fin = false) (hkf : keptPeerFin row' = none)
+    (hefar : row'.recv_cold.early_fin = seq.FAR)
     (hlen0 : row'.recv_buffer.len = 0#usize) (hearly : row'.early.len = 0#usize)
     (hsig : row'.recv_cold.urgent_signaled = false)
     (hunack : row'.recv.unacknowledged = 0#u8) (hackt : row'.timers.ack = seq.FAR)
@@ -2200,6 +2201,9 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hsettled : row'.send_cold.crossing = .Settled)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true)
     (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false)
+    (hshift : row'.agreed.scaling = conn.Scaling.On →
+      ∃ sc ∈ x.seg.wsValues, row'.agreed.send_shift.val = effectiveShift sc)
+    (hts : row'.agreed.stamps = conn.Stamps.On → x.seg.tsValues ≠ [])
     (hsack : row'.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true)
     (hrepair : row'.congestion.repair = .Sack → row'.agreed.sack = .On)
     (hsm : row'.agreed.send_mss.val ≤
@@ -2249,7 +2253,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -2264,7 +2269,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       hstart).2.2.1
   · exact (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_syn_recv_fields hopen htw hpass'
       hstart).2.2.2
-  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_scaling_sync hnp hact hsyn hscale
+  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_scaling_sync hnp hact hsyn hscale hshift hts
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_sack_sync hm hst hnp hact hsyn
       hsack
   · exact fun _ => hrepair
@@ -2396,6 +2401,9 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     simp at hcr
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_recv_crossing_offer hm hst
       (Or.inr hsettled) hoffer
+  · exact fun _ _ => Or.inl hefar
+  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_unacked_syn_acks hnp hact hinit hv
+  · exact TcpLayerTopInv.syn_ack_ts_stamps_of_synSent hm hst (by rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
 
 private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3297,12 +3305,16 @@ private theorem crossing_row_reads_unsent {B E : Type}
       rw [probesOff hid]; exact prb0
     · exact (probesOn hid).1
   case syn_recv_fresh =>
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecIss, -⟩ :=
+      TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock mss ws sack
+        seg bytes shift v noAck noRst syn room positive shiftBound state unaIss after run
     exact TcpLayerTopRowReads.synRecvFresh_of_cong
       { mss_eq := opened.1
         not_fast := by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide
         prev_loss_zero := loss.2.2.2.2.2.2.trans fresh.prev_loss_zero
         iw_cap := opened.2.2.1
-        early_far := earlyFar }
+        early_far := earlyFar
+        recover_unsent := fun _ _ => by rw [hrecIss, iss] }
   case rto_armed =>
     exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
       (by rw [una, maxRead, unaIss, maxIss])
@@ -3613,7 +3625,8 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
   have hinit : x.seg.isInitialSyn = true := by
     show spec.isInitialSyn = true
     simp [Segment.isInitialSyn, specSynOn, specAckOff]
-  have readsAfter := TcpLayerTopHandshakeSynSentCrossingArrive.crossing_hostReads (m := m) a'
+  have readsAfter := TcpLayerTopHandshakeSynSentCrossingArrive.crossing_hostReads (m := m)
+    (hzero := fresh0.bytes_zero) a'
     reads matchedSeat.in_names listSeat pairNetwork hostTimes noPeer
     (Or.inr ⟨actOpening, listensFalse, actOpen⟩)
     matchedSeat.not_ended matchedSeat.not_awaiting_rst matchedSeat.not_pending_abort
@@ -3701,7 +3714,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       simp [hla, hra] at hn
     · subst hn; rfl
     · subst hn; rfl
-  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn
+  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fresh0.bytes_zero)
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m traceOld matchedSeat.no_pending_obl noPeer
     (Or.inr actOpening) matchedSeat.not_ended matchedSeat.not_awaiting_rst
@@ -3801,6 +3814,42 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
       cases hvs : x.seg.wsValues with
       | nil => rw [hvs] at hw; cases hw
       | cons _ _ => simp
+  have hshiftX : after.agreed.scaling = .On →
+      ∃ sc ∈ x.seg.wsValues, after.agreed.send_shift.val = effectiveShift sc := by
+    intro hon
+    obtain ⟨sh, hsh, hval⟩ := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_shift_native
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      rowSeat nativeClock decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
+      roomSeat positive shiftBound sb.state_eq after arrival hon
+    have hw : decoded.options.window_scale.map (·.val) = x.seg.wsValues.head? := optionsRep.ws
+    rw [hsh] at hw
+    cases hvs : x.seg.wsValues with
+    | nil => rw [hvs] at hw; cases hw
+    | cons h t =>
+      rw [hvs] at hw
+      simp only [Option.map_some, List.head?_cons, Option.some.injEq] at hw
+      refine ⟨h, List.mem_cons_self, ?_⟩
+      show after.incarnation.agreed.send_shift.val = _
+      rw [hval, ← hw]
+      rfl
+  have htsX : after.agreed.stamps = .On → x.seg.tsValues ≠ [] := by
+    intro hon
+    have h' : after.incarnation.agreed.stamps = .On := hon
+    rw [stampsN] at h'
+    cases hb : (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome)
+    · simp [hb] at h'
+    · rw [Bool.and_eq_true] at hb
+      have hsome := hb.2
+      have hts : decoded.options.timestamps.map TcpSegmentRfc.tsPair = x.seg.tsValues.head? :=
+        optionsRep.ts
+      rw [stampsEq] at hsome
+      cases hd : decoded.options.timestamps with
+      | none => simp [hd] at hsome
+      | some t =>
+        rw [hd] at hts
+        intro hv; rw [hv] at hts; cases hts
   have ecnOffSeat : rowSeat.agreed.ecn = .Off := by rw [sb.agreed_eq]; exact fresh0.ecn_off
   have stampsOffSeat : rowSeat.agreed.stamps = .Off := by rw [sb.agreed_eq]; exact fresh0.stamps_off
   have openedSeat : rowSeat.opened = .Active := by rw [sb.opened_eq]; exact fresh0.active
@@ -3885,11 +3934,15 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hstart hup0
     hv hnoNew issAfter unaAfter maxAfter finAfter hbuf (nextAfter.trans issAfter.symm) hirs
     hrnext urgentAfter (rfinAfter.trans rfin0) hkf
+    (by
+      show after.incarnation.recv_cold.early_fin = _
+      have erEq : rowSeat.incarnation.recv_cold = row.incarnation.recv_cold := sb.recv_cold_eq
+      rw [efinN, erEq, fresh0.early_far])
     (by show after.recv_buffer.len = _; rw [rbufAfter]; exact rbuf0)
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans urgentClearSeat) (unackN.trans unackZeroSeat) (ackTimerAfter.trans ackFarSeat)
     hrxAck.1 hrxAck.2 rtAfter (hrow .rtt (by decide)) rmssN (hopen.trans openedSeat)
-    (htw.trans fromTwSeat) settledAfter hecn hscale hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn
+    (htw.trans fromTwSeat) settledAfter hecn hscale hshiftX htsX hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn
     (hrow .offerTs (by decide))
     (by
       have hwinN : x.seg.header.window.toNat = sg.window.val := by

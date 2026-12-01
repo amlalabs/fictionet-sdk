@@ -301,7 +301,10 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
             change row'.congestion.recovery ≠ .Fast
             rw [hr'_recovery]
             exact fun e => nomatch e
-          unsent_ts_offer := fun _ => hr'_offer }
+          unsent_ts_offer := fun _ => hr'_offer
+          rewound_timeout := fun hlt => by
+            change row'.send.iss.val < row'.send.max.val at hlt
+            rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _) }
     case probe_sync =>
       exact fun _ =>
         ⟨by change row'.retrans.probe_seen = true ↔ _; rw [hr'_pseen, hproto]; simp [withPrefix, withPrefixAux],

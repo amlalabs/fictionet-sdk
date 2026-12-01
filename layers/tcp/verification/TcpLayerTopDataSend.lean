@@ -791,6 +791,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
               crossing_offers := by rw [hproto_eq]; exact hmatch0.crossing_offers
+              syn_ack_ts_stamps := by rw [hproto_eq]; exact hmatch0.syn_ack_ts_stamps
               syn_recv_crossing_offer := by rw [hproto_eq]; exact hmatch0.syn_recv_crossing_offer
               settings_reads := by
                 obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings last.agreed last'.agreed
@@ -861,6 +862,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     ⟨none, none, .entry ent⟩ rfl]
                 exact hmatch0.syn_recv_listen_carried hsr hop hftw
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
+              syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hproto_eq]; exact hmatch0.syn_unacked_syn_acks hft0 hu0 hns0
               agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
               repair_sack_sync := hmatch0.repair_sack_sync
               live_sync := fun hft => by
@@ -1021,7 +1023,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
-                  (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                  (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun o => by rw [hproto']; exact o) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun b => by rw [hproto']; exact b) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun o => by rw [hproto']; exact TcpLayerTopRowReads.ourSynIss_of_send o (by rw [hrow'_eq]))
@@ -1263,11 +1265,21 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               receive_mss_ok := fun hft' => by
                 rw [hr_agreed]
                 exact hmatch0.receive_mss_ok (hr_state ▸ hft')
+              early_fin_below_edge := fun _ hrf => by
+                simpa only [hr_recv, hr_rcold, hr_state] using
+                  hmatch0.early_fin_below_edge hft (hr_recv ▸ hrf)
+              syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hmatch0 hr_state (by rw [hr_agreed]) (by rw [hproto_eq])
               syn_unacked_fin_sent := fun _ _ hfw => by
                 have hfw0 : row0.incarnation.state = .FinWait1 ∨ row0.incarnation.state = .Closing := by
                   change row.state = .FinWait1 ∨ row.state = .Closing
                   rwa [hr_state] at hfw
                 rcases hst_ok with h | h | h | h <;> rw [h] at hfw0 <;> rcases hfw0 with h0 | h0 <;> cases h0
+              syn_unacked_syn_acks := fun _ hu hns hnc s hs => by
+                rw [hproto_eq] at hnc hs
+                rw [hr_una, hr_iss] at hu
+                rw [hr_state] at hns
+                rw [hr_agreed]
+                exact hmatch0.syn_unacked_syn_acks hft hu hns hnc s hs
               syn_unacked_no_text := fun _ _ hfw => by
                 have hfw0 : row0.incarnation.state = .FinWait1 := by
                   change row.state = .FinWait1
@@ -1656,7 +1668,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                    by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
-                  (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                  (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun o => by rw [hproto']; exact o) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun b => by rw [hproto']; exact b) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                     (fun o => by rw [hproto']; exact TcpLayerTopRowReads.ourSynIss_of_send o (by rw [hrow'_eq]))

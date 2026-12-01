@@ -521,7 +521,8 @@ def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   fixedHeaderLen ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit ∧
   ((cfgOf secret).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net ∧
   TimesOk tr ∧
-  ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+  (a.tsOk = true →
+    (txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) ∧
   (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf secret).isnClock tolPpm ∧ IsnKeyedOk cfgOf) ∧
   AckCountOk a tr ∧

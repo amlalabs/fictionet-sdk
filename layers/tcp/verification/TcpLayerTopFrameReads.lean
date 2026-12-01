@@ -187,6 +187,9 @@ def Fld.rowReads : Fld → List Part
   | .owed_sync => [.state, .ackOwed, .recvNext, .recvEdge, .sendNext, .sendIss]
   | .syn_unacked_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .syn_unacked_fin_sent => [.state, .sendUna, .sendIss, .sendFin]
+  | .early_fin_below_edge => [.state, .recvFin, .recvEdge, .recvColdFin]
+  | .syn_unacked_syn_acks => [.state, .agreed, .sendUna, .sendIss]
+  | .syn_ack_ts_stamps => [.state, .agreed]
   | .syn_ack_peer_sync => [.state, .sendUna, .sendIss, .recvNext]
   | .ecn_setup_syn_ack => [.state, .agreed, .sendUna, .sendIss]
   | .urgent_sync => [.state, .sendColdUrgent, .sendIss]
@@ -619,7 +622,7 @@ def Fld.logReads : Fld → List Obs
   | .sent_le_now => [.bytesSent]
   | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok
   | .repair_sack_sync
-  | .syn_unacked_no_text | .syn_unacked_fin_sent | .early_above_next | .kept_fin_backed | .ack_timer_unacked | .syn_probe_unanswered
+  | .syn_unacked_no_text | .syn_unacked_fin_sent | .early_fin_below_edge | .early_above_next | .kept_fin_backed | .ack_timer_unacked | .syn_probe_unanswered
   | .tw_una_max | .tw_retransmit_clear => []
   | .settings_reads => [.settingsRead]
   | .phase_eq => [.phase]
@@ -628,7 +631,7 @@ def Fld.logReads : Fld → List Obs
   | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .agreed_sack_sync
   | .unsent_syn_no_syns
   | .agreed_sync | .our_syns_ws | .syn_ack_peer_sync | .ecn_setup_syn_ack
-  | .crossing_offers | .syn_recv_crossing_offer => [.syns]
+  | .crossing_offers | .syn_recv_crossing_offer | .syn_unacked_syn_acks | .syn_ack_ts_stamps => [.syns]
   | .syn_recv_listen_carried => [.listenCarried, .awaits]
   | .live_sync => [.live, .calls]
   | .state_sync => [.stateFlags]

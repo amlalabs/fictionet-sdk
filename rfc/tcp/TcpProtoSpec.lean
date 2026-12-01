@@ -7402,7 +7402,9 @@ def ConnectionPortsOk (tr : List Event) : Prop :=
   ∀ x ∈ pairs, ∀ y ∈ pairs, x = y
 
 /-- A correct log: times in order, a timestamp clock that meets RFC 7323
-§4.1 and §5.4 within `tolPpm` when timestamps are actually sent, an ISN
+§4.1 and §5.4 within `tolPpm` when timestamps are agreed (`a.tsOk`) and
+actually sent (a connection that did not negotiate them follows none of
+RFC 7323's timestamp rules), an ISN
 clock and offset meeting RFC 9293 §3.4.1 when a SYN is sent (MUST-8,
 `IsnClockOk`; MUST-9, `IsnKeyedOk`: F() is not the same for every secret,
 and the timer is independent of the secret), the ACK deadline, at most one
@@ -7418,7 +7420,8 @@ def ValidTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   fixedHeaderLen ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit ∧
   ((cfgOf secret).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net ∧
   TimesOk tr ∧
-  ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+  (a.tsOk = true →
+    (txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) ∧
   (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf secret).isnClock tolPpm ∧ IsnKeyedOk cfgOf) ∧
   AckDeadlinesOk a tr ∧ AckCountOk a tr ∧
@@ -8636,7 +8639,7 @@ theorem wireSynTrace :
   · simp [ConnectionPortsOk]
   · simp [exWireConfig]
   · trivial
-  · intro _
+  · intro _ _
     exact hclock
   · intro _
     exact hisn

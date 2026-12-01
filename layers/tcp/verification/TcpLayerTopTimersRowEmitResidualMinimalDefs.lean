@@ -97,7 +97,7 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
         | _ => none),
       y = (tx.seg.header.srcPort, tx.seg.header.dstPort))
     (ht : ∀ ev ∈ inc.proto, ev.time ≤ tx.t)
-    (hts : (txs (inc.proto ++ [.sent tx])).any
+    (hts : inc.agreed.tsOk = true → (txs (inc.proto ++ [.sent tx])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
         (bytesSent (inc.proto ++ [.sent tx])) mslMs)
@@ -521,7 +521,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     (if seg.isSyn then seg.header.window.toNat
      else seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto) ≤
       row'.incarnation.recv.edge.val - row.incarnation.recv.next.val
-  early_fin_bound : row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val
   -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
   send_ceiling : row.send.max.val < end1.val →
     end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826
@@ -536,32 +535,14 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
         TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
       le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true
   -- 4. First passive `<SYN,ACK>` / reopen initial `<SYN>` clauses:
-  hprev_syn_ack_ts : ∀ first, (txs inc.proto).find? (fun u => u.seg.isSynAck) = some first →
-    (!first.seg.tsValues.isEmpty) = inc.agreed.tsOk
   hfirst_syn_ack_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
     seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, peerInitialSyn inc.proto = some syn →
       inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)
   -- 5. Irreducible `ValidTraceUntimed` core:
-  hts_clock :
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
-    (txs (inc.proto ++ [.sent tx])).any
-      (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-    TsClockOk (tcpLocalConfigOf config.receive_bytes key).clock 0
-      (bytesSent (inc.proto ++ [.sent tx])) mslMs
   hack_allow : bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = false →
     0 < (ackAllowance inc.agreed inc.proto).1
-  hag' :
-    let tx : Tx :=
-      { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
-        ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
-    AgreedOk (rowNet row.ends.network).version
-      (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.sent tx]) inc.agreed
   hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs
   hsend :
     let tx : Tx :=
