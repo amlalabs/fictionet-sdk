@@ -1240,7 +1240,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if self.incarnation.send.window == 0 {
-            self.sent_zwp(plan, end, now);
+            self.sent_zwp(plan, prev_max, end, now);
         }
         let row = &mut self.incarnation;
         if row.ecn.cwr_owed
@@ -1274,6 +1274,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             row.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent.saturating_add(1);
             row.send_cold.ep_last_seq = plan.seq;
             row.send_cold.ep_last_at = now;
+            row.send_cold.ep_last_retransmitted = plan.seq < prev_max;
         }
         if (row.send_cold.prev_loss_end != 0)
             & !matches!(row.congestion.recovery, congestion::Recovery::Fast)
@@ -1299,7 +1300,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// unconditionally regardless of `idle_on()`.
     #[cold]
     #[inline(never)]
-    const fn sent_zwp(&mut self, plan: &Plan, end: u64, now: u64) {
+    const fn sent_zwp(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
         if (plan.flags & SYN) != 0 {
             return;
         }
@@ -1313,6 +1314,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if plan.text > 0 {
             self.incarnation.probe_answered = Answered::No;
             self.incarnation.retrans.probe_seen = true;
+        }
+        // A probe with nothing else outstanding: one octet at SND.UNA, no FIN.
+        if (prev_max == self.incarnation.send.una)
+            & (plan.seq == prev_max)
+            & (plan.text == 1)
+            & ((plan.flags & FIN) == 0)
+        {
+            self.incarnation.retrans.probe_at = prev_max;
         }
     }
 
@@ -1792,7 +1801,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         // The endpoint log records a reduction at this timeout, including a probe timeout.
         self.incarnation.ecn.reduced_until = self.incarnation.send.max;
-        if zwp {
+        if zwp & !self.incarnation.flight_beyond_probe() {
+            // Only the persist probe is outstanding: probing a closed window
+            // is not loss (RFC 9293 section 3.8.6.1).
             self.incarnation.congestion.recovery = congestion::Recovery::None;
             self.incarnation.congestion.duplicate_acks = 0;
             self.incarnation.congestion.recover = sub0(self.incarnation.send.max, 1);
@@ -1825,6 +1836,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.incarnation.congestion = c;
                     self.incarnation.cc.cubic = cb;
                 }
+            }
+            if zwp {
+                // Ordinary text outstanding in a closed window: the loss cut
+                // above (RFC 5681 section 3.1), but no timer-resend
+                // accounting while the window stays closed.
+                self.incarnation.congestion.recovery = congestion::Recovery::None;
             }
         }
         self.refresh_cold_mask();
@@ -1859,8 +1876,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.rtt =
             Estimator::expire(&self.incarnation.rtt_config, self.incarnation.rtt, syn);
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
+        // An owed keep-alive is timed again against the backed-off RTO, so
+        // unanswered keep-alives stay one current RTO apart; one still due
+        // stays owed, and no idle deadline is left already reached.
+        self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
         if self.idle_on() {
             self.arm_idle();
+            if reached(self.incarnation.keep_alive_at, now) {
+                self.keep_alive_due(now);
+                self.arm_idle();
+            }
         }
     }
 }

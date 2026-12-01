@@ -227,7 +227,7 @@ theorem step_flush_row_reset_owed_plus
           · exact hNB.idle_positive_and_eligible j rj hsj0 hid
         idle_deadlines_exact := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · simpa [row_fl, keepAliveDeadline, userTimeoutDeadline, hcl] using hNB.idle_deadlines_exact at_ row hslot
+          · simpa [KaOwedDue, row_fl, keepAliveDeadline, userTimeoutDeadline, hcl] using hNB.idle_deadlines_exact at_ row hslot
           · exact hNB.idle_deadlines_exact j rj hsj0
         rtt_min_floor := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩

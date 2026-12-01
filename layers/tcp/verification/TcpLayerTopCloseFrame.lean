@@ -157,6 +157,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
+  ack_owed_read := h.ack_owed_read
   ack_allowance_sync := h.ack_allowance_sync
   ack_timer_unacked := h.ack_timer_unacked
   syn_probe_unanswered := h.syn_probe_unanswered
@@ -326,7 +327,8 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         turn_bound := ?_
         deferred_clock := ?_
         row_now_le := ?_
-        row_ecn_hold_clock := ?_ }
+        row_ecn_hold_clock := ?_
+        row_fresh_isn := ?_ }
     · rw [hl.host]
       intro e he ta ht
       exact Nat.le_trans (hc.host_time_le e he ta ht) hs.clock_le
@@ -345,6 +347,10 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
       rw [stepped.1]
       exact (hc.row_ecn_hold_clock i row previous).clock_mono hs.clock_le
+    · intro i r' hsl
+      obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
+      rw [stepped.1]
+      exact (hc.row_fresh_isn i row previous).clock_mono hs.clock_le
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp, hpnd, hp1, hp2⟩ := hq.pending_reports_match
@@ -562,8 +568,9 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact ⟨hel, t, Nat.le_trans ht hx, hlt⟩
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hnb.idle_deadlines_exact i r hsl0
+      obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
+      obtain ⟨d1, d2, d3, d4, d5⟩ := hnb.idle_deadlines_exact i r hsl0
+      exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl hx⟩
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb

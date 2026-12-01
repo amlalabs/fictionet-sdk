@@ -114,6 +114,13 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       incarnation.timers := { rowI.timers with retransmit := seq.FAR },
       incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
     ok_inj (hrcm.symm.trans hrcm_spec)
+  have hlimRow : (row1.cold_mask.val &&& conn.COLD_LIMITED.val) =
+      (row.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+    have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hrcm_spec
+    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    rw [hrow1, hr2]
+    refine h.trans ?_
+    rw [hrI]
   have hle_now : row.now.val ≤ clk.val := hinv.row_now_le
   have hunaEqIss : row.send.una = row.send.iss := (hinv.syn_una_iss_sync hft).1 (Or.inr hsr)
   have hunaMax : row.send.una = row.send.max := hunaEqIss.trans hmaxIss.symm
@@ -269,6 +276,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
         (Nat.le_of_eq (by rw [hsend, hunaMax]))
+      fast_gate := old.1.fast_gate.of_same (fun _ => hft) (by rw [hstate]) (by rw [hsend])
+        (by rw [hsend]) (by rw [hcong]) (by rw [hcong]) (by rw [hcong]) (by rw [hagRow]) hres1
+        (by rw [hsendCold]) (by rw [hsendCold]) (by rw [hsendCold]) (by rw [hsendCold])
+        (fun _ _ hest => by rw [hag, hproto, hest_false] at hest; cases hest)
+        (fun h h0 => h (hlimRow.symm.trans h0))
       go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend, hunaMax]))
       go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_send_timer (es := []) (t := clk.val) old.1.go_back_pending (fun _ => hft)
         hsend hag (by rw [hent]; simp) (by simp)

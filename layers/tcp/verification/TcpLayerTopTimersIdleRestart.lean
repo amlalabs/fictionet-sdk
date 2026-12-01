@@ -946,6 +946,8 @@ private theorem IdleRestartFullFrame.last_heard {B E : Type} {r1 r2 : conn.Conn 
     (h : IdleRestartFullFrame r1 r2) : r2.last_heard = r1.last_heard := by rw [h.eq]
 private theorem IdleRestartFullFrame.keep_alive_from {B E : Type} {r1 r2 : conn.Conn B E}
     (h : IdleRestartFullFrame r1 r2) : r2.keep_alive_from = r1.keep_alive_from := by rw [h.eq]
+private theorem IdleRestartFullFrame.last_keep_alive {B E : Type} {r1 r2 : conn.Conn B E}
+    (h : IdleRestartFullFrame r1 r2) : r2.last_keep_alive = r1.last_keep_alive := by rw [h.eq]
 private theorem IdleRestartFullFrame.keep_alive_owed {B E : Type} {r1 r2 : conn.Conn B E}
     (h : IdleRestartFullFrame r1 r2) : r2.keep_alive_owed = r1.keep_alive_owed := by rw [h.eq]
 private theorem IdleRestartFullFrame.probe_answered {B E : Type} {r1 r2 : conn.Conn B E}
@@ -2539,6 +2541,9 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
   have bounds := rowBounds_of_rowsInv hRows hslot
   refine rowMatchesInc_frame hrm bounds idleRestartChangedParts unchanged idleRestartKept kept ?_
   frame_rest
+  case ack_owed_read =>
+    exact ackOwedRead_of_kept hrm bounds (unchanged .state (by decide)) (unchanged .ackOwed (by decide))
+      (kept _ (by decide)) (kept _ (by decide)) (by simp [entries, AckSend, eIdle])
   case listen_sync =>
     intro hlisten
     rw [unchanged .state (by decide)] at hlisten
@@ -2732,6 +2737,9 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     { row_now_le := by rw [hframe.now]; exact hold.row_now_le
       row_ecn_hold_clock := hold.row_ecn_hold_clock.of_frame (by rw [hframe.state])
         (fun h => by rw [hframe.ecn] at h; exact h) (by rw [hframe.timers]) le_rfl
+      row_fresh_isn := by
+        rw [hframe.eq]
+        exact hold.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (Nat.le_refl _)
       reports_owed_sound := fun h0 => by rw [hframe.reports]; exact hold.reports_owed_sound h0
       advice_owed_sound := fun h0 => by rw [hframe.retrans]; exact hold.advice_owed_sound h0
       cold_mask_sound := by
@@ -2850,8 +2858,8 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
       idle_deadlines_exact := by
         simpa only [hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered,
           hframe.keep_alive_at, hframe.user_timeout_at, hframe.keep_alive_ms, hframe.user_timeout_ms,
-          hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline,
-          hframe.keep_alive_from, hframe.outstanding_since, hframe.last_heard, hframe.send,
+          hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline, KaOwedDue,
+          hframe.keep_alive_from, hframe.last_keep_alive, hframe.outstanding_since, hframe.last_heard, hframe.send,
           hframe.retrans, hframe.probes_unanswered, hframe.now] using hold.idle_deadlines_exact
       rtt_min_floor := by rw [hframe.rtt_config]; exact hold.rtt_min_floor
       timers_wake_eq := by rw [hframe.timers]; exact hold.timers_wake_eq
@@ -3315,7 +3323,12 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           (fun oldCover => TcpLayerTopRowRecovery.flightCover_of_same oldCover
             (by rw [hframe.state]; exact id) hframe.send (by rw [hframe.send_cold]) hagr'
             ⟨_, hent'⟩)
-          (by rw [hframe.send_cold]),
+          (by rw [hframe.send_cold])
+          (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (by rw [hframe.state]; exact id)
+            (by rw [hframe.state]) (by rw [hframe.send]) (by rw [hframe.send]) hframe.recovery
+            hframe.recover hframe.repair (by rw [hframe.agreed]) (by rw [hframe.eq])
+            (by rw [hframe.send_cold]) (by rw [hframe.send_cold]) (by rw [hframe.send_cold])
+            (by rw [hframe.send_cold]) hagr' hent' hquiet_rec (fun h => by rw [hframe.eq]; exact h)),
         (by
           -- An idle restart changes only the congestion state and appends a quiet entry.
           refine TcpLayerTopRowReads.RowReads.frame hOldRec.2.1 idleRestartChangedParts

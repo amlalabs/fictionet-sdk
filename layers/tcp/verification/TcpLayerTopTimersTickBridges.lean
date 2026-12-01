@@ -282,7 +282,7 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
     · cases hpa : probesAnswered inc.agreed inc.proto with
       | false => rfl
       | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hnot_tw).mpr hpa
         have hiss_lt : row.send.iss.val < row.send.una.val := by
           have : row.send.una.val ≠ row.send.iss.val := fun h => hsyn (UScalar.eq_of_val_eq h)
           omega
@@ -1940,6 +1940,10 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       ecn_setup_syn_ack := fun hft he hu => by rw [hproto']; exact hrm.ecn_setup_syn_ack hft he hu
       urgent_sync := fun hft => by rw [hurg', hproto']; exact hrm.urgent_sync hft
       alive_sync := fun hft => by rw [hproto']; exact hrm.alive_sync hft
+      ack_owed_read := fun hft hns hao h0 hno => by
+        rw [hproto'] at h0 hno
+        rw [htr']
+        exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read hft hns hao h0 hno)
       ack_allowance_sync := fun hft hns => by rw [hproto']; exact hrm.ack_allowance_sync hft hns
       ack_timer_unacked := hrm.ack_timer_unacked
       syn_probe_unanswered := hrm.syn_probe_unanswered

@@ -612,13 +612,14 @@ theorem rowRecovery_of_open_tail (lwB : PoolProofs.Lawful iR iM)
     (h : TcpLayerTopRowRecovery.RowRecovery c5 inc) (four : HasFourTuple c5.state)
     (open_ : OpenTailState c5 c6) (k : TcpLayerTopRowRecovery.TailKeep c5 c6)
     (timer : c6.timers.retransmit = c5.timers.retransmit ∨
-      (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR)) :
+      (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR))
+    (fastGate : TcpLayerTopRowRecovery.FastGate c5 inc → TcpLayerTopRowRecovery.FastGate c6 inc) :
     TcpLayerTopRowRecovery.RowRecovery c6 inc := by
   have d := h.deferred_origin four
   have tw := openTail_timeWait_of open_ (finWait1_fin_unacked_of_go lwB lwE env hgo hst5 hsend5)
   have ns := openTail_new_state open_
   refine h.of_tail (fun _ => four) (fun hs => ?_) (fun c l t => ?_) (fun nl => ?_) (fun fw => ?_)
-    k timer
+    k timer fastGate
   · rcases ns with e | e | e | e
     · exact e.symm.trans hs
     all_goals (rw [e] at hs; cases hs)
@@ -1279,7 +1280,8 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
       refine ⟨hms, hst_ok, hmx, ?_⟩
       rw [hka_val]
       unfold keepAliveDeadline
-      rcases hst_ok with h0 | h0 | h0 <;> (simp [h0, hkao, hms, hmx, hkaf, hpr0]; omega)
+      rcases hst_ok with h0 | h0 | h0 <;>
+        (simp [h0, hkao, hms, hmx, hkaf, hpr0]; first | omega | (split_ifs <;> omega))
   have hlt_ut : c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧
       ¬ (c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes ∧

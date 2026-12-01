@@ -168,7 +168,8 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row'.keep_alive_owed = conn.KeepAlive.No) ∧
     (row'.idle = conn.Idle.On →
       row'.keep_alive_at.val = keepAliveDeadline row' ∧
-      row'.user_timeout_at.val = userTimeoutDeadline row')
+      row'.user_timeout_at.val = userTimeoutDeadline row') ∧
+    KaOwedDue row'
   rtt_min_floor : 1000 ≤ row'.rtt_config.minimum.val ∧
     row'.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64,
@@ -232,5 +233,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   from_tw_clear : row'.reopen.from_tw = false
   -- ClockInv.row_ecn_hold_clock, at slot `at_`
   ecn_hold_clock : EcnHoldClock row' s'.clock
+  -- ClockInv.row_fresh_isn, at slot `at_`
+  fresh_isn : FreshIsnClock key row' s'.clock
 
 end TcpLayerTopDataGeneralProcRow

@@ -235,7 +235,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       deferred_clock := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
       row_now_le := fun j r hs => (hall j r hs).row_now_le
-      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock }
+      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock
+      row_fresh_isn := fun j r hs => (hall j r hs).row_fresh_isn }
   -- HostQueueInv.
   obtain ⟨ost, host, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState (l ++ es) = some ost := by

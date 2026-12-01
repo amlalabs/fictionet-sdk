@@ -3,8 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Syns, Tcp,
-    layout, runs_for,
+    Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -127,7 +126,6 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     }
 }
 
-
 fn seq_of(out: &[u8]) -> u32 {
     u32::from_be_bytes([out[4], out[5], out[6], out[7]])
 }
@@ -183,8 +181,13 @@ fn r1_reached_with_reports_off_then_on_before_the_resend() {
             }
         }
     }
-    eprintln!("R1 at {now} ms; resends of SND.UNA before: {resends_before}; advice before: {advice}; reports before: {reports}");
-    assert!(a.rows[0].incarnation.retrans.negative_advice_owed, "advice owed at R1");
+    eprintln!(
+        "R1 at {now} ms; resends of SND.UNA before: {resends_before}; advice before: {advice}; reports before: {reports}"
+    );
+    assert!(
+        a.rows[0].incarnation.retrans.negative_advice_owed,
+        "advice owed at R1"
+    );
     assert!(a.rows[0].incarnation.retrans.r1_advised);
     // Reports go on before the retransmission of SND.UNA is pulled.
     a.rows[0].set_reports(true);
@@ -194,9 +197,16 @@ fn r1_reached_with_reports_off_then_on_before_the_resend() {
             report_before_resend = true;
         }
     }
-    let w = a.pull(&mut out, now).expect("the retransmission goes at the expiry");
+    let w = a
+        .pull(&mut out, now)
+        .expect("the retransmission goes at the expiry");
     let resent = seq_of(&out[..w.0]);
-    eprintln!("sent seq {resent} (SND.UNA {una}) at {now}; report before it: {report_before_resend}");
+    eprintln!(
+        "sent seq {resent} (SND.UNA {una}) at {now}; report before it: {report_before_resend}"
+    );
     assert_eq!(resent, una);
-    assert!(!report_before_resend, "no excessive-retransmission report precedes the resend");
+    assert!(
+        !report_before_resend,
+        "no excessive-retransmission report precedes the resend"
+    );
 }

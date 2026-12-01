@@ -39,20 +39,20 @@ def alive.Conn.idle_sent
   Result (conn.Conn B E)
   := do
   let i ← lift (plan.flags &&& arrive.FIN)
-  let (ka, i1, i2) ←
+  let (ka, i1, i2, i3) ←
     if ((plan.seq < self.incarnation.send.next) && (plan.text = 0#u64)) && (i =
       0#u8)
     then
       do
-      let i3 ←
+      let i4 ←
         lift (core.num.U8.saturating_add self.incarnation.probes_unanswered
           1#u8)
-      ok (conn.KeepAlive.No, i3, now)
+      ok (conn.KeepAlive.No, i4, now, now)
     else
       ok (self.incarnation.keep_alive_owed, self.incarnation.probes_unanswered,
-        self.incarnation.keep_alive_from)
-  let i3 ← lift (arrive.SYN ||| arrive.FIN)
-  let flags ← lift (plan.flags &&& i3)
+        self.incarnation.keep_alive_from, self.incarnation.last_keep_alive)
+  let i4 ← lift (arrive.SYN ||| arrive.FIN)
+  let flags ← lift (plan.flags &&& i4)
   if ((plan.text > 0#u64) || (flags != 0#u8)) && (self.incarnation.send.max =
     self.incarnation.send.una)
   then
@@ -67,6 +67,7 @@ def alive.Conn.idle_sent
                 keep_alive_owed := ka,
                 probes_unanswered := i1,
                 keep_alive_from := i2,
+                last_keep_alive := i3,
                 outstanding_since := now
             }
       }
@@ -81,7 +82,8 @@ def alive.Conn.idle_sent
                 with
                 keep_alive_owed := ka,
                 probes_unanswered := i1,
-                keep_alive_from := i2
+                keep_alive_from := i2,
+                last_keep_alive := i3
             }
       }
 

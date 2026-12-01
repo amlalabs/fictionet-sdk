@@ -111,7 +111,7 @@ theorem crossing_row_frames {B E : Type}
       ok (.None, after)) :
     (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     after.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
-  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, hmask, harr'⟩ :=
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, ⟨hmask, -⟩, harr'⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM c mss ws
       sack_perm seg bytes shift v noAck noRst synSet room positive hshift
   rw [harr] at harr'

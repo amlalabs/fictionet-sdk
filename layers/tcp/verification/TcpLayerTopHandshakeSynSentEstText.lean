@@ -118,8 +118,8 @@ private theorem sample_recv_cold {B E : Type} (iR : core.convert.AsRef B (Slice 
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
   · rw [← ok_inj h]
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
+  · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+    rfl
 
 private theorem sample_from_ack_recv_cold {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
@@ -140,8 +140,8 @@ private theorem sample_from_ack_recv_cold {B E : Type} (iR : core.convert.AsRef 
     · unfold arrive.Conn.sample_karn at h
       split at h
       · rw [← ok_inj h]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]
+      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+        rfl
     · rw [← ok_inj h]
   · simp only [↓reduceIte] at h
     cases hsg : stamps with

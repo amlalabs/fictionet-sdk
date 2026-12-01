@@ -460,6 +460,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       urgent_sync := fun hft0 => by
         rw [hinc'_proto, hinc'_ent, urgentEndOffset_snoc_icmp]; exact hrm.urgent_sync hft0
       alive_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.alive_sync hft0
+      ack_owed_read := fun hft0 hns hao h0 hno => by
+        rw [hinc'_proto] at h0 hno
+        rw [hinc'_ent]
+        exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read hft0 hns hao h0 hno)
       ack_allowance_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.ack_allowance_sync hft0 hns
       retrans_sync := fun hft0 hlt => by
         obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
@@ -566,7 +570,12 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hf_clk]
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact (hRel.clock_inv.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl hclk_le
-        · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+        · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+      row_fresh_isn := fun j rj hsj => by
+        rw [hf_clk]
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact (hRel.clock_inv.row_fresh_isn at_ row hslot).of_frame id rfl rfl rfl rfl rfl hclk_le
+        · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
         rw [howed_eq]

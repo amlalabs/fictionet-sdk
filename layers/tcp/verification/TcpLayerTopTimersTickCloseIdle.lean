@@ -180,7 +180,7 @@ theorem tick_row_idle_rel_with_timing
           probesAnswered inc.agreed inc.proto = false := fun hsyn => by
         cases hpa : probesAnswered inc.agreed inc.proto
         · rfl
-        · obtain ⟨_, hpaY⟩ := ((hrmi.alive_sync hft).2.2 live).mpr hpa
+        · obtain ⟨_, hpaY⟩ := ((hrmi.alive_sync hft).2.2.1 live).mpr hpa
           rw [hrmi.syn_probe_unanswered hft hsyn] at hpaY
           cases hpaY
       have hcond : CloseOk inc.agreed inc.proto now.val .timeout ∧

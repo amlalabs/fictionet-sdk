@@ -88,6 +88,7 @@ theorem slotInv_update_cc_local
   refine
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -287,7 +288,8 @@ theorem rel_of_slot_update_in_cs_plus
       deferred_clock := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
       row_now_le := fun j r hs => (hall j r hs).row_now_le
-      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock }
+      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock
+      row_fresh_isn := fun j r hs => (hall j r hs).row_fresh_isn }
   have hQ' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, h1, h2, h3, h4, h5⟩ := hq.owed_match

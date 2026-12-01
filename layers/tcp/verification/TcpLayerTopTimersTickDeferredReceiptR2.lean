@@ -114,7 +114,7 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
   obtain ⟨hoprobe, hunaFin⟩ := harmedFacts armed
   have hsynIff := synAcked_false_iff_una_eq_iss hrm hft hiss huna htr
   have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2 hntw
+      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
   have hr1Val : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
   have h180Lt : (180000#u64).val < seq.FAR.val := by
     rw [TcpLayerTopTimersTickRow.seq_FAR_nat]; decide
@@ -610,7 +610,7 @@ theorem deferred_r1_of_r2 {Secret : Type} {cfgOf : Secret → LocalConfig}
   obtain ⟨_, _, hcnt⟩ := hrec.retryDeferred hft huna hdef
   obtain ⟨hth1, _⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
   have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2 hntw
+      probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
   have hnoPa : probesAnswered inc.agreed inc.proto = false := by
     cases hp : probesAnswered inc.agreed inc.proto with
     | false => rfl

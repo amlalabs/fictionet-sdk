@@ -1282,7 +1282,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
     · cases hpa : probesAnswered inc.agreed inc.proto with
       | false => rfl
       | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hnot_tw).mpr hpa
         exact absurd ⟨hs, hw, hp⟩ hr2_hit.2.2.2
   have heo := earliestOutstanding_of_row hrm hft hiss (Nat.le_of_lt hmax) hdiff
   rw [ite_eq_left hmax] at heo
@@ -1580,6 +1580,13 @@ def rtoBackoffEntries {M : Type} (t : Nat)
   (if emitCwndRed then [.wire (.cwndReduced t)] else []) ++
   (if emitNegAdv then [.negativeAdvice t] else []) ++
   (if emitR1Rep then [.report t .excessiveRetransmission] else [])
+
+theorem rtoBackoffEntries_noAckSend (t : Nat)
+    (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool) :
+    ∀ e ∈ (rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep : List (Entry Msg)),
+      TcpLayerTopInv.AckSend e = false := by
+  cases emitCong <;> cases emitCwndRed <;> cases emitNegAdv <;> cases emitR1Rep <;>
+    simp [rtoBackoffEntries, optCongEntry, TcpLayerTopInv.AckSend]
 
 theorem proj_rtoBackoffEntries {M : Type} (tr : List (Entry M)) (t : Nat)
     (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool) :

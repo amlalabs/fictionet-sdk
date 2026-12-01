@@ -188,12 +188,12 @@ theorem rowRecords_open_rto_backoff
     rw [appendOwn_entries, entries_map_entry]
   have hagreed : afterInc.agreed = inc.agreed := appendOwn_agreed _ _
   have hproto_cw : afterInc.proto =
-      cwOpt (!rtoZwp row && ectEver inc.proto) clk.val inc.proto := by
+      cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) clk.val inc.proto := by
     change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
     rw [appendOwn_entries, entries_map_entry]
     exact proj_backoff (entries inc.log) clk.val _ _ _ _
   let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row row1.congestion)
-    (!rtoZwp row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
+    (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
   have hlog_cons : entries afterInc.log = entries inc.log ++ .timerExpired clk.val :: esRest := by
     rw [hentries]; exact congrArg (entries inc.log ++ ·) (rtoBackoffEntries_eq _ _ _ _ _)
   have hlog_app : entries afterInc.log = (entries inc.log ++ [.timerExpired clk.val]) ++ esRest := by
@@ -301,6 +301,13 @@ theorem rowRecords_open_rto_backoff
           (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by
             rw [show row1.send.fin = row.send.fin from keptParts .sendFin (by decide)]; exact hp)
           (Nat.le_of_eq (by rw [hlfs])) hagreed ⟨es, hentries⟩
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_timeout old.1.fast_gate (fun _ => hft)
+          (by rw [hstate])
+          (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
+          (keptParts .repair (by decide))
+          (by rw [hsmax]; exact hrec_max)
+          (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
+          (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hquiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
           old.1.resent_sync (fun _ => hft) hft issUna houtstanding heo hiss huna hsmax hloss.1
@@ -328,7 +335,7 @@ theorem rowRecords_open_rto_backoff
         case reduction => exact absurd ho (by decide)
         all_goals
           have hp := hproto_cw
-          cases cw : (!rtoZwp row && ectEver inc.proto)
+          cases cw : (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto)
           · rw [cw] at hp
             exact TcpLayerTopRowReads.RObs.kept_of_proto hagreed hp _ (by decide)
           · rw [cw] at hp

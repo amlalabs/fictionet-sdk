@@ -353,6 +353,8 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, by rw [hlog, List.append_assoc]⟩
+      fast_gate := old.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        (fun _ _ he => by rw [hnotEst] at he; cases he)
       go_back := TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _
         (by rw [hlog, List.append_assoc]) (by simp)
       go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_step_rst old.go_back_pending
@@ -1192,7 +1194,8 @@ theorem synSent_reset_step_records
         fun _ => by
           refine ⟨?_, ?_⟩
           · unfold keepAliveDeadline; simp [rowReset, resetRow]
-          · unfold userTimeoutDeadline; simp [rowReset, resetRow]⟩
+          · unfold userTimeoutDeadline; simp [rowReset, resetRow],
+        KaOwedDue.of_no rfl⟩
       time_wait_only := fun _ => ⟨by simp only [rowReset, resetRow, conn.Timers.NONE], rfl⟩
       rto_floor := fun ha => (ha.2.1 rfl).elim
       persist_floor := fun ha => (ha.2.1 rfl).elim

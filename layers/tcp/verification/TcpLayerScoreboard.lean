@@ -78,6 +78,7 @@ abbrev probes_unanswered (c : Conn B E) := c.incarnation.probes_unanswered
 abbrev probe_answered (c : Conn B E) := c.incarnation.probe_answered
 abbrev last_heard (c : Conn B E) := c.incarnation.last_heard
 abbrev keep_alive_from (c : Conn B E) := c.incarnation.keep_alive_from
+abbrev last_keep_alive (c : Conn B E) := c.incarnation.last_keep_alive
 abbrev outstanding_since (c : Conn B E) := c.incarnation.outstanding_since
 abbrev keep_alive_at (c : Conn B E) := c.incarnation.keep_alive_at
 abbrev user_timeout_at (c : Conn B E) := c.incarnation.user_timeout_at

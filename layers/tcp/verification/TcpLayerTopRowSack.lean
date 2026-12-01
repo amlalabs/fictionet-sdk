@@ -371,11 +371,14 @@ theorem above_after_prune {U U' : Nat} {b b' : List (Nat × Nat)} {H H' : List S
 
 /-- `sack_hist` after SND.UNA moves from `U` to `U'`: a kept block whose offsets
 from `U'` are in order starts above `U'` (the history's ends lie within half a
-cycle of SND.UNA), so its old reading holds, and `prune_below` keeps every
-octet at or above `U'`; the dropped marker is unchanged. -/
-theorem hist_after_prune {U U' M D : Nat} {b b' : List (Nat × Nat)} {H H' : List SackBlock}
+cycle of SND.UNA), so its old reading holds. A block held on the old board lies
+in one run (`one_run_of_cover`); `prune_below` keeps that run, or drops it when
+it ends at or below `U'`, or drops it and raises the dropped marker to its end
+(`hfate`). -/
+theorem hist_after_prune {U U' M D D' : Nat} {b b' : List (Nat × Nat)} {H H' : List SackBlock}
     (hUU : U ≤ U') (_hU'M : U' ≤ M) (hspan : M - U < 2147483648)
-    (hold_ge : ∀ p, U' ≤ p → (∃ q ∈ b, q.1 ≤ p ∧ p < q.2) → ∃ q ∈ b', q.1 ≤ p ∧ p < q.2)
+    (hap : TcpProtoSpec.SackRecovery.Apart b) (hD : D ≤ D')
+    (hfate : ∀ q ∈ b, q ∈ b' ∨ q.2 ≤ U' ∨ q.2 ≤ D')
     (hsub : ∀ blk ∈ H', blk ∈ H ∧ U' < U + seqOff U blk.right)
     (hright : ∀ blk ∈ H, 0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U)
     (hhist : ∀ blk ∈ H, 0 < seqOff U blk.left → seqOff U blk.left < seqOff U blk.right →
@@ -383,7 +386,7 @@ theorem hist_after_prune {U U' M D : Nat} {b b' : List (Nat × Nat)} {H H' : Lis
         ∃ q ∈ b, q.1 ≤ p ∧ p < q.2) ∨ U + seqOff U blk.right ≤ D) :
     ∀ blk ∈ H', 0 < seqOff U' blk.left → seqOff U' blk.left < seqOff U' blk.right →
       (∀ p, U' + seqOff U' blk.left ≤ p → p < U' + seqOff U' blk.right →
-        ∃ q ∈ b', q.1 ≤ p ∧ p < q.2) ∨ U' + seqOff U' blk.right ≤ D := by
+        ∃ q ∈ b', q.1 ≤ p ∧ p < q.2) ∨ U' + seqOff U' blk.right ≤ D' := by
   intro blk hb h0 h1
   obtain ⟨hb, hpast⟩ := hsub blk hb
   have hr := hright blk hb
@@ -400,7 +403,12 @@ theorem hist_after_prune {U U' M D : Nat} {b b' : List (Nat × Nat)} {H H' : Lis
   rw [hL'] at h0
   rw [hL', hR] at h1 ⊢
   rcases hhist blk hb (by omega) (by omega) with hon | hdr
-  · exact Or.inl (fun p p1 p2 => hold_ge p (by omega) (hon p (by omega) (by omega)))
+  · obtain ⟨t, ht, t1, t2⟩ := one_run_of_cover hap (a := U + seqOff U blk.left)
+      (c := U + seqOff U blk.right) (by omega) hon
+    rcases hfate t ht with ht' | hc | hc
+    · exact Or.inl (fun p p1 p2 => ⟨t, ht', by omega, by omega⟩)
+    · omega
+    · exact Or.inr (by omega)
   · exact Or.inr (by omega)
 
 /-- A row without a four-tuple has nothing to cover. -/

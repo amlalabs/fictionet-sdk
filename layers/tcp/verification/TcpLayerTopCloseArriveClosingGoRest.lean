@@ -1209,6 +1209,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case urgent_sync => exact named.urgent_sync
   case alive_sync => exact named.alive_sync
   case ack_allowance_sync => exact aa
+  case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
   case ack_timer_unacked =>
     exact close_go_ack_timer_unacked (l' := l ++ r) (nm' := nm) (x := x) (m := m) (es := es) lwB lwE
       env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
@@ -1630,8 +1631,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
       hst hrfin hseg hrst hsyn hack hverd hgo hrun hclk
   -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
-  have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := by
-    intro _
+  have hkao0 : c'.keep_alive_owed = .No := by
     obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst
         hrfin hseg hrst hsyn hack hverd hgo hrun
@@ -1650,6 +1650,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         have := env.iss_le_una
         omega
       · rw [← a_os, ← a_now]; exact t_os
+  have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := fun _ => hkao0
   have hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val := by
     rcases hst with h | h | h
@@ -1769,7 +1770,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       time_wait_only := t_two
       user_timeout_valid := t_ut
       idle_positive_and_eligible := t_idle
-      idle_deadlines_exact := t_ide
+      idle_deadlines_exact := ⟨t_ide.1, t_ide.2.1, t_ide.2.2.1, t_ide.2.2.2, KaOwedDue.of_no hkao0⟩
       rtt_min_floor := r_rmf
       timers_wake_eq := t_wake
       owed_conn_replies := h_ocr
@@ -1799,7 +1800,8 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       pending_reset_tracked := r_prt
       pending_report_pullable := fun h => absurd named.no_pending_obl h
       from_tw_clear := t_ftw
-      ecn_hold_clock := hecn_hold_clock }
+      ecn_hold_clock := hecn_hold_clock
+      fresh_isn := by rcases k.state with h0 | h0 | h0 | h0 <;> exact FreshIsnClock.of_state_eq h0 ⟨nofun, nofun⟩ }
   · rw [k.generation]
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at hg
     rcases hg with hg | hg
