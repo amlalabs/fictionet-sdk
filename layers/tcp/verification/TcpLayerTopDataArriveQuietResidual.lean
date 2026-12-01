@@ -2402,7 +2402,7 @@ theorem fw1_iss_quiet_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨-, d_rec, -, -, -, -, d_ep⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_dup_cong (runsLaw laws) hgo (Or.inl hfw1) hui
       env.sacked env.cong env.max_lim env.una_le_max hmax2 lifted hlo unadvanced
-  exact ⟨hfw1, hissMax, hmax2, hnf, d_rec, d_ep⟩
+  exact ⟨hfw1, hissMax, hmax2, hnf, d_rec, d_ep.1⟩
 
 /-- **Discharged quiet same-ACK `ProcOut` + `ContainsEstimate` producer when `¬ eceCut c sg`**,
 with or without URG: discharges `hstep`, `hlatch`, `hclock`, and `hrtimer_armed`, leaving
