@@ -41,21 +41,21 @@ theorem sent_first_facts {B E : Type}
     TcpLayerTopTimersBurstSent.sent_first_kept iR iM eR eM now row row' built hsent hrto hf
   obtain ⟨endSeq, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor iR iM eR eM now row row' built hsent
   have hsf : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
-    rw [hflags]; decide
+    rw [hflags]; unfold arrive.ACK arrive.SYN arrive.FIN; decide
   have hend : endSeq = built.plan.seq := by
     by_contra hne
     rcases cur.end_ne.mp hne with h | h
     · rw [htext] at h; exact absurd h (by decide)
     · exact h hsf
-  have hsyn0 : seg.header.flags.syn = false := by rw [hsyn, hflags]; decide
-  have hfin0 : seg.header.flags.fin = false := by rw [hfin, hflags]; decide
+  have hsyn0 : seg.header.flags.syn = false := by rw [hsyn, hflags]; unfold arrive.ACK; decide
+  have hfin0 : seg.header.flags.fin = false := by rw [hfin, hflags]; unfold arrive.ACK; decide
   have hlen : seg.segLen = 0 := by
     unfold Segment.segLen
     rw [hdlen, htext, hsyn0, hfin0]; rfl
   refine ⟨hres, hrxt, cur.recovery, hcm, ?_, ?_, hsyn0,
     fun y => TcpLayerTopRowSackFirst.retransmits_of_segLen_zero y hlen⟩
   · apply UScalar.eq_of_val_eq
-    rw [cur.next_val, if_pos hend]
+    rw [cur.next_val]; simp [hend]
   · apply UScalar.eq_of_val_eq
     rw [cur.max_val, hend]
     exact Nat.max_eq_right hseq_le
