@@ -128,6 +128,27 @@ theorem episodeRetransmitted_append_nosent {a : Agreed} {tr : List (Entry Msg)}
     · subst es0; simpa using hep
     · exact hne es0
 
+/-- With no loss episode open after `T`, no position is resent in the episode after one or more
+further entries that are no sends. -/
+theorem episodeRetransmitted_false_of_closed {a : Agreed} {T es : List (Entry Msg)} {y : UInt32}
+    (closed : (lossEpisode a T).1 = none) (ne : es ≠ [])
+    (nosent : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) : episodeRetransmitted a (T ++ es) y = false := by
+  induction es using List.reverseRecOn with
+  | nil => exact absurd rfl ne
+  | append_singleton es e ih =>
+    rw [← List.append_assoc, episodeRetransmitted_snoc]
+    by_cases es0 : es = []
+    · subst es0
+      simp [closed]
+    · cases hep : (lossEpisode a (T ++ es)).1 with
+      | none => simp
+      | some ep =>
+        simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
+        have h0 := ih es0 (fun e' he' => nosent e' (by simp [he']))
+        cases e with
+        | sent s n => exact absurd rfl (nosent _ (by simp) s n)
+        | _ => exact h0
+
 /-- After a retransmission timeout no loss episode is open. -/
 theorem lossEpisode_fst_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
     (lossEpisode a (tr ++ [.timerExpired t])).1 = none := by
@@ -154,6 +175,11 @@ theorem RxtHigh.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 theorem RxtHigh.of_noEp {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : (lossEpisode inc.agreed (entries inc.log)).1 = none) : RxtHigh row inc :=
   fun _ ep => by rw [h] at ep; cases ep
+
+/-- Nothing resent in the open episode. -/
+theorem RxtHigh.of_noEp' {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ∀ z, episodeRetransmitted inc.agreed (entries inc.log) z = false) : RxtHigh row inc :=
+  fun _ _ z _ _ hz => by rw [h] at hz; cases hz
 
 /-- The row frame: a row that keeps (or narrows) what the clause reads. SND.UNA may move up,
 SND.MAX down; HighRxt and a sent FIN are kept. -/
