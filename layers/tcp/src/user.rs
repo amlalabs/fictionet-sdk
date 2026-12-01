@@ -749,13 +749,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// # Errors
     ///
     /// As `send_refusal`; `InsufficientResources` when the send buffer has
-    /// fewer than `data.len()` free octets.
+    /// fewer than `data.len()` free octets, or, as in `send`, when
+    /// `SND.UNA + capacity + 4` reaches `seq::LIMIT` (no queued octet may
+    /// take a position at or past the lifted sequence ceiling).
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(conn::send_data))]
     pub fn send_data(&mut self, data: &[u8], urgent: bool) -> Result<(), CallError> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
+        }
+        let cap = self.send_buffer.capacity() as u64;
+        if self
+            .incarnation
+            .send
+            .una
+            .saturating_add(cap)
+            .saturating_add(4)
+            >= crate::seq::LIMIT
+        {
+            return Err(CallError::InsufficientResources);
         }
         if data.len() > self.send_buffer.room() {
             return Err(CallError::InsufficientResources);
