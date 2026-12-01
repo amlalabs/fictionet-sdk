@@ -90,7 +90,7 @@ and `bare_in_order_fw` with only the narrow unproved leaf fields (`hpr_off` come
 - `other_fin`: remaining peer-`<FIN>` `.Go` sub-cases: not a FIN taken in order with URG clear (`c'.recv.fin = true`, text or none), not a `CloseWait` duplicate. -/
 structure PeerFinGoLeafResidual : Prop where
   /-- Remaining peer-`<FIN>` `.Go` sub-cases (not a FIN taken in order with URG clear, not a
-  `CloseWait` duplicate). The urgent
+  `CloseWait` duplicate, not a FIN the run leaves untaken: `PeerFinUntakenCase`). The urgent
   report is the run's (`urgentReport c c' sg`); the reports it leaves (kept, or `UrgentSet`),
   both urgent clauses (`go_urgent_report_log`: the log after the receive is synchronized),
   the reactions at `now` of the pinned reaction list (`pin_facts`), their `ReactionStep`, the
