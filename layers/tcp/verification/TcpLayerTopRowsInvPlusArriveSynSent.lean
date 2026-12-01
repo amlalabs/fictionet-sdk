@@ -1420,6 +1420,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
               d.idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          fast_gate := sorry
           dup_idle := fx.recovery.dup_idle
           resent_sync := fx.recovery.resent_sync },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }

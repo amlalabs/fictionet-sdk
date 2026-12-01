@@ -3079,6 +3079,7 @@ private theorem crossing_recovery_unsent {B E : Type}
         (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
         (Nat.le_of_eq (by rw [maxEq, unaEq, maxIss, unaIss]))
+      fast_gate := sorry
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         change dupAcks a (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) = 0
         rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries,

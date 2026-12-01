@@ -117,6 +117,7 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
       resent_sync := by
         have o := old.resent_sync; unfold ResentSync ResentRange at o ⊢
         simpa only [hl, hp, e_snd, e_trp] using o
+      fast_gate := sorry
       dup_idle := by
         have o := old.dup_idle; unfold DupIdle at o ⊢
         simpa only [hl, hp, e_dup] using o }

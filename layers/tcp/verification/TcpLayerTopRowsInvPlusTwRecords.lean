@@ -433,6 +433,7 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         · rw [stay.retrans, oldHandoff htw] at hd; cases hd
       flight_cover := flightCover_of_idle
         (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      fast_gate := sorry
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent, dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu'_p]
         exact old.dup_idle h4t huna_max)

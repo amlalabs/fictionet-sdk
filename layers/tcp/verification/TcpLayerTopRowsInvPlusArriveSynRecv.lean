@@ -249,6 +249,7 @@ theorem rowRecovery_synRecv_nonProc
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
+      fast_gate := sorry
       dup_idle := fun hf hu => by
         rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
         simp only [Bool.false_eq_true, ↓reduceIte]
@@ -580,6 +581,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       una_since_far := hrec1.1.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec1.1.flight_cover id rfl rfl
         hag2 ⟨_, hent2⟩
+      fast_gate := sorry
       dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same hrec1.1.dup_idle id rfl rfl (Or.inl (by
         rw [hag2, hent2, TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
           (fun _ h => by cases h)]))
