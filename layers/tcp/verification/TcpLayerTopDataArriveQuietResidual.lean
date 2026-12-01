@@ -5322,6 +5322,38 @@ abbrev KeptJoinCase {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   KeptJoinSlice laws c c2 c' arv sg ack ∨ KeptJoinQuietSlice laws c c2 c' arv sg ack ∨
     KeptJoinUrgSlice laws c c2 c' arv sg ack
 
+/-- The FIN the slices of `other_go` take: none, or a peer `<FIN>` the run leaves untaken
+(`TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenCase`). -/
+def FinOk {B E : Type} (c c' : conn.Conn B E) (sg : arrive.Seg) (arv : Arrival) : Prop :=
+  arv.segment.header.flags.fin = false ∨
+    TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenCase c c' sg arv
+
+theorem FinOk.of_false {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg} {arv : Arrival}
+    (h : arv.segment.header.flags.fin = false) : FinOk c c' sg arv := Or.inl h
+
+theorem FinOk.untaken {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg} {arv : Arrival}
+    (h : FinOk c c' sg arv) :
+    TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin :=
+  h.imp id (fun u => ⟨u.1, u.2.1⟩)
+
+theorem FinOk.false_of_third {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg}
+    {arv : Arrival} (h : FinOk c c' sg arv)
+    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    (hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
+      TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) :
+    arv.segment.header.flags.fin = false :=
+  h.elim id (fun u => absurd ⟨hak, hthird⟩ u.2.2.1)
+
+theorem FinOk.false_of_kept {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg}
+    {arv : Arrival} (h : FinOk c c' sg arv) (k : TcpLayerArrive.KeptFin c) :
+    arv.segment.header.flags.fin = false :=
+  h.elim id (fun u => absurd k u.2.1)
+
+theorem FinOk.false_of_iss {B E : Type} {c c' : conn.Conn B E} {sg : arrive.Seg}
+    {arv : Arrival} (h : FinOk c c' sg arv) (hfw1 : c.state = .FinWait1)
+    (hui : c.send.una = c.send.iss) : arv.segment.header.flags.fin = false :=
+  h.elim id (fun u => absurd ⟨hfw1, hui⟩ u.2.2.2)
+
 /-- The `ProcOut` of a step in the arm `slice` of
 `DataQuietGoLeafResidual.other_go`, with the premises of `other_go`. -/
 def OtherGoKeptStepOf
@@ -5365,7 +5397,7 @@ def OtherGoKeptStepOf
       rxVerd c arv.segment ≠ .rejectSendAck →
       rxVerd c arv.segment ≠ .dropMissingTs →
       arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
-      arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = false →
+      arv.segment.header.flags.ack = true → FinOk c c' sg arv →
       Lookup.discardsIngress arv = false →
       (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -5874,55 +5906,55 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
   · -- An ESTABLISHED arrival of the zero-window allowance: `OtherGoEstZeroWindowStep`.
     exact zeroWindow hzw hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hbs : EstSackEntrySlice laws c c2 c' arv sg ack
   · -- An ESTABLISHED SACK entry on an ACK of nothing new: `OtherGoEstSackEntryStep`.
     exact sackEntry hbs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hfw : FinWaitSameSlice laws c c2 c' arv sg ack
   · -- A FIN-WAIT-1 / FIN-WAIT-2 ACK of nothing new: `OtherGoFinWaitSameStep`.
     exact finWaitSame hfw hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hcs : EstAdvCutSlice laws c c2 c' arv sg ack
   · -- An ESTABLISHED advancing ACK with an ECN-Echo cut: `OtherGoEstAdvCutStep`.
     exact estCut hcs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hcq : EstQuietCutSlice laws c c2 c' arv sg ack
   · -- An ESTABLISHED quiet ACK with an ECN-Echo cut: `OtherGoEstQuietCutStep`.
     exact quietCut hcq hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases htq : TakesTextQuietSlice laws c c2 c' arv sg ack
   · -- An ACK of nothing new on a row that takes text: `OtherGoTakesTextQuietStep`.
     exact takesTextQuiet htq hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hce' : EstAdvEntrySlice laws c c2 c' arv sg ack
   · -- An ESTABLISHED advancing ACK that takes the SACK entry: `OtherGoEstAdvEntryStep`.
     exact estEntry hce' hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hfa : FinWait1AdvSlice laws c c2 c' arv sg ack
   · -- A FIN-WAIT-1 advancing ACK short of our FIN: `OtherGoFinWait1AdvStep`.
     exact finWait1Adv hfa hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hfwk : KeptJoinFw1QuietSlice laws c c2 c' arv sg ack
   · -- A FIN-WAIT-1 quiet ACK whose text reaches a retained FIN: `OtherGoKeptJoinFw1QuietStep`.
     exact finWaitKept hfwk hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-      hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+      hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   by_cases hbase : c.state = .Established ∧ c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
       rxVerd c arv.segment = .accept
@@ -6197,12 +6229,12 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual)
         · by_cases hb2 : KeptJoinCase laws c c2 c' arv sg ack
           · exact keptJoin hb2 hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
               hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-              hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+              hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
               hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
           · by_cases hb3 : CloseWaitClassSlice laws c c2 c' arv sg ack
             · exact closeWait hb3 hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-                hrst hsyn hack hfin hingress hact hgo hrun hlift hsackArg
+                hrst hsyn hack (FinOk.of_false hfin) hingress hact hgo hrun hlift hsackArg
                 hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
             · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
                 hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
