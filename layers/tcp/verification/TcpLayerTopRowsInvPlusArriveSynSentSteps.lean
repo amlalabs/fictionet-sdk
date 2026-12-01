@@ -278,7 +278,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     rw [hlog, hlogMid]
   refine TcpLayerTopRowRecovery.rowRecovery_frame old
     [.state, .sendIss, .sendNext, .sendWindow, .recover, .limitedSent, .retryClock, .handoff, .stamps, .karn, .rtt, .lastSend, .timerRetransmit, .timerHold, .probeSince, .largestFlight, .resentEnd, .repair, .sackAgreed, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit] (by rr_parts_by [])
-    [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_rst hag _ (by rw [hlog, List.append_assoc]) (fun e he s n hs => by simp only [List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff, or_false] at he; rcases he with rfl | rfl <;> cases hs <;> exact hq.rst)) ?_
+    [.una_since_far, .rxt_high, .lost_owed] (TcpLayerTopRowRecovery.RFld.logKept_rst hag _ (by rw [hlog, List.append_assoc]) (fun e he s n hs => by simp only [List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff, or_false] at he; rcases he with rfl | rfl <;> cases hs; exact hq.rst)) ?_
   rr_fields
   case newreno_sync =>
     exact fun hf hsyn => by

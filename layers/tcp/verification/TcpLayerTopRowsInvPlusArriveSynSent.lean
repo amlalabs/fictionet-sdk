@@ -1184,6 +1184,7 @@ theorem arrive_synSent_crossing_taken_plus
           decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet
           room positive shiftBound after arrival .timersRetransmit (by decide))
         (fun o member => ourSyns_initial_of_noProc _ _ _ _ eventsOld noProc o member)
+        (oldRec.2.1.syn_sent state).not_fast
     have hfin0 : ourFinSeq inc.proto = none :=
       TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none
         matched state sent maxBound una traceOld
