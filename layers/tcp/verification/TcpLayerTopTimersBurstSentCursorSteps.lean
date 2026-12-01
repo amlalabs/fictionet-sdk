@@ -311,7 +311,8 @@ def SendResendFrame {B E : Type} (before after : conn.Conn B E) (plan : output.P
       (after.incarnation.resend = .Lost ∧ plan.text ≠ 0#u64 ∧
         (before.incarnation.send_cold.rxt.val < plan.seq.val + plan.text.val →
           after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val) ∧
-        before.incarnation.send_cold.ep_seg_sent.val + 1 < before.incarnation.send_cold.ep_seg_budget.val)))
+        before.incarnation.send_cold.ep_seg_sent.val + 1 < before.incarnation.send_cold.ep_seg_budget.val ∧
+        plan.seq.val < before.incarnation.send.max.val)))
 
 theorem sent_final_progress {B E : Type}
     (now : U64) (c self6 c1 : conn.Conn B E) (built : output.Built)
@@ -881,6 +882,10 @@ private theorem resent_frame {B E : Type}
         refine ⟨rfl, Or.inr ?_⟩
         simp [resend]
       · rename_i keepCond
+        have seqLt : plan.seq.val < row.incarnation.send.max.val := by
+          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv,
+            not_le] at notEmpty
+          exact notEmpty.1
         have budget : row.incarnation.send_cold.ep_seg_sent.val + 1 <
             row.incarnation.send_cold.ep_seg_budget.val := by
           have hlt : (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64).val <
@@ -900,7 +905,7 @@ private theorem resent_frame {B E : Type}
           rw [h1] at hlt
           omega
         obtain rfl := ok_inj run
-        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨rfl, text, fun _ => endValue, budget⟩⟩⟩
+        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨rfl, text, fun _ => endValue, budget, seqLt⟩⟩⟩
         · intro impossible
           rw [resend] at impossible
           cases impossible
