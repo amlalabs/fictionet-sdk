@@ -908,7 +908,7 @@ theorem close_go_no_pending_obl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     rcases hst with h1 | h1 | h1 <;> rw [h1] at h0 <;> exact h0
   have hcompat : TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto x := by
     intro hcross hunset _
-    exact TcpLayerTopCloseArriveClosingGoStep.crossing_settlement_options hRows hslot hft hnss
+    exact TcpLayerTopDataGeneralGoAdvReact.crossing_settlement_options hRows hslot hft hnss
       hmatch0 (hmatch0.crossing_offers hft) (hoff hft hnss) hcross hunset
   have hpeer : (peerFinSeq inc.agreed inc.proto).isSome = true := by
     obtain ⟨_, _, _, _, _, hpf, _⟩ := hmatch0.rcv_sync hft hnss

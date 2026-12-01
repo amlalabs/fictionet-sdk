@@ -564,13 +564,19 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoKeptJoinFw
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFin
 -- Phase 2 (data): the same text on a quiet ACK or with URG; all such arms (otherGoKeptJoinStep_holds).
+-- Phase 2 (data): the SACK entry on text that reaches a retained FIN (keptReaction, same_ack_ecn_sync_loss_tail).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptEntry
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptQuiet
 -- Phase 2 (data): the same text on FIN-WAIT-1 / FIN-WAIT-2 (kept_join_step_fw).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWait
+-- Phase 2 (data): accepted text outside TailGeometry reaches the retained FIN (joinGeom_of_not_tailGeometry).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptGeom
 -- Phase 2 (data): the state flags and receive fields of that FIN-WAIT row (kept_join_state_sync_fw, kept_join_recv_fw).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitSync
 -- Phase 2 (data): the timers and host fields of that FIN-WAIT row (kept_join_timers_fw).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTimers
+-- Phase 2 (data): the Timestamps fields of that FIN-WAIT row (kept_join_ts_sync_fw).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitTs
 -- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).
@@ -601,8 +607,12 @@ package layerTcp where
 -- Phase 2 (data): other_go's ESTABLISHED advancing ACK with an ECN-Echo cut (otherGoEstAdvCutStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEceCut
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoEntry
+-- Phase 2 (data): other_go's FIN-WAIT-1 at SND.UNA = ISS, the ACK of our SYN (otherGoFw1IssAdvStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoFw1IssAdv
 -- Phase 2 (data): other_go's FIN-WAIT-1 ACK covering our FIN with a SACK entry or an ECN-Echo cut (otherGoFw1FinAckedMarkStep_holds).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoFw1FinAcked
+-- Phase 2 (data): other_go's FIN-WAIT-1 ACK of nothing new at SND.UNA = ISS (otherGoFw1IssQuietStep_holds).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoFw1IssQuiet
 -- Phase 2/3: AdvReactionOk of every advancing ACK at the peer-FIN pinned witnesses, any open state (adv_reaction_ok_pinned_any).
 @[default_target] lean_lib TcpLayerTopAdvReactionPinned
 
@@ -1754,6 +1764,7 @@ package layerTcp where
 -- Phase 2 Data, B2 receive side: the text stage of a processed segment (RFC 9293 3.10.7.4 sixth and seventh checks).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextSpec
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextOpen
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextOffNext
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextStay
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextUrg
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
