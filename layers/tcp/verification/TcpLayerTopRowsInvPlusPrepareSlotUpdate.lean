@@ -179,6 +179,17 @@ theorem build_inputs_of_slotInv_local
   cases hnet : row.ends.network <;> cases hst : row.agreed.stamps <;>
     simp only [hnet, hst] at ha <;> omega
 
+/-- RCV.NXT stays at most `LIMIT - 2` on a live row: RCV.NXT <= right edge < LIMIT - 1. -/
+theorem next_lim_of_slotInv_local
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row)
+    (four : HasFourTuple row.state) :
+    row.recv.next.val ≤ seq.LIMIT.val - 2 := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hle, _, _, hlt, _⟩ := bounds four
+  omega
+
 theorem rel_of_slot_update_in_cs_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}

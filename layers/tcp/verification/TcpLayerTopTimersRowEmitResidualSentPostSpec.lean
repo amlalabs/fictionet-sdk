@@ -416,7 +416,24 @@ private theorem window_offered_bounds {B E : Type}
             exact Nat.le_min.mpr ⟨hsh_le_self (UScalar.cast .U64 rm).val,
               Nat.mul_le_mul_right _ (Nat.min_le_right _ _)⟩
           exact ⟨UScalar.cast .U64 rm, rfl, hrm_le, by omega, by rw [hj0_eq] at hj1v; omega⟩
-        · exact ⟨_, rfl, by rw [hkept_val]; exact hedge_room, hkept_ok, by rw [hkept_val]; omega⟩
+        · rename_i hge_lim
+          have hge_v : ¬ (core.num.U64.saturating_add c.incarnation.recv.next j1).val < j3.val := hge_lim
+          rw [TcpLayerTopTimersTickRow.u64_sat_add_val] at hge_v
+          have hfar : seq.FAR.val = 18446744073709551615 := TcpLayerTopTimersTickRow.seq_FAR_nat
+          have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+          have hj3_eq : j3.val = seq.LIMIT.val - 1 := by
+            have : (1#u64 : U64).val = 1 := rfl; omega
+          have hlim2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+          obtain ⟨j4, hj4, hj4v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) hlim2)
+          have h2 : (2#u64 : U64).val = 2 := rfl
+          obtain ⟨j5, hj5, hj5v⟩ := ok_of_spec (UScalar.sub_spec (x := j4) (y := c.incarnation.recv.next) (by
+            omega))
+          rw [hj4, bind_ok]
+          have hj1_le : j1.val ≤ (UScalar.cast .U64 rm).val := by rw [hj1v]; exact Nat.min_le_left _ _
+          have hj5_eq : j5.val = seq.LIMIT.val - 2 - c.incarnation.recv.next.val := by omega
+          have hsh_w := hsh_le_self j5.val
+          have hmin_w : min j5.val 65535 ≤ j5.val := Nat.min_le_left _ _
+          exact ⟨j5, hj5, by omega, by omega, by omega⟩
       · simp only [hnl, ↓reduceIte]
         have hlt_i3 : c.incarnation.recv.next.val < i3.val := by
           have : ¬ (i3.val ≤ c.incarnation.recv.next.val) := by
