@@ -742,6 +742,9 @@ theorem call_close_sync
         rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hnc
         rw [hinc1_proto, ourSyns_snoc_closeRequested, hr1_eq']
         exact hm.syn_unacked_syn_acks hft_r huna hr_ne_ss hnc
+      syn_ack_ts_offer := syn_ack_ts_offer_of_append' hm (fun _ => hft_r) (fun _ => hr_ne_ss) (by rw [hr1_eq'])
+        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hinc1_proto, ourSyns_snoc_closeRequested])
+        (by rw [hinc1_proto]; exact peerInitialSyn_snoc_of (fun y hy => by cases hy)) ⟨_, hinc1_ent⟩
       receive_mss_ok := fun _ => by rw [hr1_eq']; exact hm.receive_mss_ok hft_r
       syn_ack_peer_sync := fun _ hst_or huna => by
         rw [hr1_eq'] at huna ⊢
@@ -834,8 +837,9 @@ theorem call_close_sync
         rw [hinc1_proto, sndState_snoc_closeRequested] at hout
         exact hm.last_send_rto hft_r he y t0 r0 hout hls
       karn_sync := fun _ => by
-        obtain ⟨k1, k2⟩ := hm.karn_sync hft_r
-        refine ⟨fun hact => ?_, fun hst0 hact i s0 n hi hget hss honce y hy1 hy2 hocc => ?_⟩
+        obtain ⟨k1, k2, k3⟩ := hm.karn_sync hft_r
+        refine ⟨fun hact => ?_, fun hst0 hact i s0 n hi hget hss honce y hy1 hy2 hocc => ?_,
+          fun hk3a => by rw [hr1_eq'] at hk3a ⊢; exact k3 hk3a⟩
         · rw [hr1_eq'] at hact ⊢
           obtain ⟨ha, hb0, i, s0, n, hi, hget, hst_at, hss, honce, hocc⟩ := k1 hact
           refine ⟨ha, hb0, i, s0, n, by rw [hinc1_ent]; simp; omega,

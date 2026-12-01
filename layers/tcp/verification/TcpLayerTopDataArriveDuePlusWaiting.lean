@@ -527,7 +527,8 @@ theorem waiting_rowMatchesInc
     intro four
     obtain ⟨k1, _⟩ := hm.karn_sync four
     refine ⟨(fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega),
-      (fun _ _ _ _ _ _ _ _ _ _ hy1 hy2 _ => by rw [huna] at hy1; omega)⟩
+      (fun _ _ _ _ _ _ _ _ _ _ hy1 hy2 _ => by rw [huna] at hy1; omega),
+      (fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega)⟩
 
 end OpenDueTickPlus
 

@@ -2,6 +2,8 @@ import TcpLayerTopCloseArrivePeerFinKeptJoin
 import TcpLayerTopDataArriveOtherGoKeptQuiet
 import TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
 import TcpLayerTopDataArriveOtherGoKeptGeom
+import TcpLayerTopDataArriveOtherGoKeptFinWait2
+import TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
 
 /-! # A peer FIN past the kept one, routed through the kept-join steps
 
@@ -11,8 +13,8 @@ that ends at `kf`; the segment's own FIN lies past `kf`. The run cuts the text a
 held runs and takes the kept FIN; the segment's FIN is ignored
 (`TcpLayerTopCloseArrivePeerFinKeptJoin.arrive_text_fin_past_kept`). The kept-join steps of
 `other_go`, widened to `KeptFinOk`, give the `ProcOut`: on ESTABLISHED `KeptJoinCase`
-(`keptJoinCase_of_not_tailGeometry`), on FIN-WAIT-1 past our SYN on an ACK of nothing new that
-keeps the recovery state `KeptJoinFw1QuietSlice`.
+(`keptJoinCase_of_not_tailGeometry`), on FIN-WAIT-1 past our SYN `KeptJoinFw1QuietSlice`, on
+FIN-WAIT-1 at SND.UNA = ISS `KeptJoinFw1IssSlice`, on FIN-WAIT-2 `KeptJoinFw2Slice`, any ACK.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -74,14 +76,20 @@ theorem peerFinKeptJoinStep_holds : PeerFinKeptJoinStep := by
     have := env.next_lim
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
-  rcases hst2 with hest | ⟨hfw1, hiu, hnadv, hrec2⟩
+  rcases hst2 with hest | hfw1 | hfw2
   · exact call _ TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_kept
       (TcpLayerTopDataArriveOtherGoKeptGeom.keptJoinCase_of_not_tailGeometry hmatch0 env hseg hsyn
         hest hacc (hRows.est_recv_fin at_ c hslot hest) htg)
-  · exact call _ TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet_kept
-      ⟨hfw1, hiu, hnadv ack hlift, hrec2,
-        TcpLayerTopDataArriveOtherGoKeptGeom.keptJoinTextFw_of_not_tailGeometry hmatch0
-          (Or.inl hfw1) hacc (hrec.2.1.recv_fin_state.2 hfw1) hsyn0 hB2 htg⟩
+  · by_cases hiu0 : c.send.iss.val < c.send.una.val
+    · exact call _ TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet_kept
+        (TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds hmatch0 env hseg hsyn hfw1 hiu0
+          hacc (hrec.2.1.recv_fin_state.2 hfw1) htg)
+    · exact call _ TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss_kept
+        (TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds hmatch0 env hseg hsyn hfw1
+          (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)) hacc
+          (hrec.2.1.recv_fin_state.2 hfw1) htg)
+  · exact call _ TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2_kept
+      (TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds hmatch0 env hseg hsyn hfw2 hacc htg)
 
 #print axioms peerFinKeptJoinStep_holds
 
