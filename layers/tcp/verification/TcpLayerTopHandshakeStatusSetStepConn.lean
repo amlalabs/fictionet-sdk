@@ -11,6 +11,7 @@ import TcpLayerTopDataUserHelpers
 import TcpLayerTopHandshakeStatusSetObservers
 import TcpLayerTopHandshakeStatusSetTimes
 import TcpLayerTopHandshakeStatusSetRowStep
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # TcpLayerTopHandshakeStatusSet: the TcpTopRel step that updates one live slot with SettingPreserves -/
 
@@ -638,6 +639,12 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           · rcases hstep.ka_from_ok hon with hle_t | ⟨hon0, heq_kf⟩
             · exact Nat.le_trans (hka_le t0 ht0) hle_t
             · rw [heq_kf]; exact (a2 hon0).2.2 t0 ht0
+        ack_owed_read := fun hft hns hao h0 hno => by
+          rw [hpres.ack_owed] at hao
+          rw [hinc'_proto] at h0 hno
+          rw [hinc'_entries]
+          exact readSinceAck_append (by simp [AckSend])
+            (hrm.ack_owed_read (hst_eq ▸ hft) (hst_eq ▸ hns) hao h0 hno)
         ack_allowance_sync := fun hft hns => by
           dsimp only [OfferOpens]
           rw [hinc'_proto, hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]

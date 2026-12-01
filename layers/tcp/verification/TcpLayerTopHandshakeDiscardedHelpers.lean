@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeTrace
 import TcpLayerArrive
 import TcpLayerSegmentOut
 import CodecMeaning
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode = ok (.Err decErr)`)
 

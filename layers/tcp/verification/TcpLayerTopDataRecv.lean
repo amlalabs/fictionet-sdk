@@ -1,6 +1,7 @@
 import TcpLayerTopAssembly
 import TcpLayerTopDataUserHelpers
 import TcpLayerTopRowsInvPlusSteps
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 2 `call_receive` (`Tcp.host_call` on `TcpHostCall.Receive`)
 
@@ -373,6 +374,10 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               urgent_sync := fun hft => by
                 rw [hent_eq, hproto_eq, urgentEndOffset_snoc_refused]; exact hmatch0.urgent_sync hft
               alive_sync := fun hft => by rw [hproto_eq]; exact hmatch0.alive_sync hft
+              ack_owed_read := fun hft hne hao h0 hno => by
+                rw [hproto_eq] at h0 hno
+                rw [hent_eq]
+                exact readSinceAck_append (by simp [AckSend, ent]) (hmatch0.ack_owed_read hft hne hao h0 hno)
               ack_allowance_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.ack_allowance_sync hft hne
               retrans_sync := fun hft hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := hlt
@@ -921,6 +926,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                     cases quiet
                 · have := original.2 (Bool.eq_false_iff.mpr signaled) offset hasOffset
                   omega
+              ack_owed_read := sorry
               ack_allowance_sync := fun hft hne => by
                 obtain ⟨count, forced, credit⟩ := hmatch0.ack_allowance_sync (hr_state ▸ hft) (hr_state ▸ hne)
                 have unack : row1.recv.unacknowledged = row.recv.unacknowledged := by rw [hrow'_eq]

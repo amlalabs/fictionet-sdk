@@ -118,6 +118,16 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     have k := hk .pathRoom (by decide)
     simp only [Obs.KeptTo, keptOf] at k
     exact k h
+  case ack_owed_read =>
+    have ka := hk .ackAllowance (by decide)
+    have ko := hk .owed (by decide)
+    have ks := hk .ackSince (by decide)
+    simp only [Obs.KeptTo, keptOf] at ka ko ks
+    dsimp only [Fld.holds] at h ⊢
+    intro hft hss hao h0 hno
+    rw [ka] at h0
+    rw [ko] at hno
+    exact ks (h hft hss hao h0 hno)
   case listen_sync =>
     have k := hk .listenLog (by decide)
     simp only [Obs.KeptTo, keptOf] at k
@@ -265,6 +275,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
       fun x => h2.2.2.2.1 (h1.2.2.2.1 x), fun x => h2.2.2.2.2 (h1.2.2.2.2 x)⟩
   case obl => exact fun x => h2 (h1 x)
   case pathRoom => exact fun x => h2 (h1 x)
+  case ackSince => exact fun x => h2 (h1 x)
   case listenLog => exact fun b port x => h2 b port (h1 b port x)
   case congF =>
     intro Bf Rn bR bM eR eM lwB lwE row x
@@ -316,6 +327,16 @@ theorem Obs.kept_trans_all {kept : List Obs} {nm : Nat} {l1 l2 l3 : List (CallsE
     (h2 : ∀ o ∈ kept, o.Kept nm l2 (Inc.appendOwn inc s1) l3 s2) :
     ∀ o ∈ kept, o.Kept nm l1 inc l3 (s1 ++ s2) :=
   fun o ho => Obs.Kept.trans o (h1 o ho) (h2 o ho)
+
+
+/-- Events that send no ACK-bearing segment without SYN or RST keep `ackSince`. -/
+theorem Obs.ackSince_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
+    {sfx : List (Ev Msg)} (h : ∀ e ∈ entries sfx, AckSend e = false) :
+    Obs.ackSince.Kept nm l inc l' sfx := by
+  simp only [Obs.Kept, keptOf]
+  intro hr
+  rw [appendOwn_entries]
+  exact readSinceAck_append h hr
 
 end TcpLayerTopFrame
 
@@ -471,7 +492,7 @@ def Fld.all : List Fld :=
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
     .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
-    .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync,
+    .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync, .ack_owed_read,
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
     .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,

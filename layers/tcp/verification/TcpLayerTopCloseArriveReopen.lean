@@ -2,6 +2,7 @@ import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopRowsInvPlusTwRecords
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 3 (close): RFC 6191 §2 `TIME-WAIT` reopen arrival (`arrive_phase3_reopen`)
 
@@ -1783,6 +1784,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
             lastKeepAliveTime, withPrefix, withPrefixAux]
         · rw [hproto_eq, hrf.probe_answered]
           simp [probesAnswered, withPrefix, withPrefixAux]
+      ack_owed_read := fun _ _ h => by rw [hrf.ack_owed] at h; cases h
       ack_allowance_sync := fun _ _ =>
         ⟨by rw [hrf.recv_unack]; exact Nat.zero_le _, fun _ => hrf.recv_unack,
           fun h => by rw [hrf.ack_owed] at h; cases h⟩

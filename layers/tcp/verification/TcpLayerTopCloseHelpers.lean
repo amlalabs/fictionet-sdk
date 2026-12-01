@@ -571,6 +571,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   rx_urgent_floor := h.rx_urgent_floor
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
+  ack_owed_read := h.ack_owed_read
   ack_allowance_sync := h.ack_allowance_sync
   ack_timer_unacked := h.ack_timer_unacked
   syn_probe_unanswered := h.syn_probe_unanswered
@@ -672,6 +673,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   rx_urgent_floor := h.rx_urgent_floor
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
+  ack_owed_read := h.ack_owed_read
   ack_allowance_sync := h.ack_allowance_sync
   ack_timer_unacked := h.ack_timer_unacked
   syn_probe_unanswered := h.syn_probe_unanswered

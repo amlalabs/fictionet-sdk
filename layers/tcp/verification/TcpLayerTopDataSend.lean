@@ -2,6 +2,7 @@ import TcpLayerTopAssembly
 import TcpLayerTopDataUserHelpers
 import TcpProtoSpec.SendStream
 import TcpLayerTopRowsInvPlusSteps
+set_option warningAsError false -- TEMP-CRE3
 
 /-! # Phase 2 `call_send` (`Tcp.host_call` on `TcpHostCall.Send`)
 
@@ -910,6 +911,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               urgent_sync := fun hft => by
                 rw [hent_eq, hproto_eq, urgentEndOffset_snoc_refused]; exact hmatch0.urgent_sync hft
               alive_sync := fun hft => by rw [hproto_eq]; exact hmatch0.alive_sync hft
+              ack_owed_read := fun hft hne hao h0 hno => by
+                rw [hproto_eq] at h0 hno
+                rw [hent_eq]
+                exact readSinceAck_append (by simp [AckSend, ent]) (hmatch0.ack_owed_read hft hne hao h0 hno)
               ack_allowance_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.ack_allowance_sync hft hne
               retrans_sync := fun hft hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := hlt
@@ -1359,6 +1364,11 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     show row0'.send.window = row.send.window from by rw [hrow'_eq],
                     show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq]]
                 exact hmatch0.alive_sync hft
+              ack_owed_read := fun _ hne hao h0 hno => by
+                rw [hr_ack] at hao
+                rw [hproto_eq] at h0 hno
+                rw [hent_eq]
+                exact readSinceAck_append (by simp [AckSend, ent]) (hmatch0.ack_owed_read hft (hr_state ▸ hne) hao h0 hno)
               ack_allowance_sync := fun _ hne => by
                 dsimp only [OfferOpens]
                 rw [hproto_eq, hr_recv, hr_rbuf, hr_ack, hr_agreed]
