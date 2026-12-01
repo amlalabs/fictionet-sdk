@@ -189,7 +189,7 @@ private theorem advance_una_inner_board (lwB : PoolProofs.Lawful bR bM)
     {c d : conn.Conn Bf Rn} {ack : U64} {stamps : Option (U32 × U32)} {ece : Bool}
     (h : arrive.Conn.advance_una_inner bR bM eR eM c ack stamps ece = ok d)
     (hcms : ColdMaskSound c) (hring : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_lt : c.send.una.val < ack.val)
     (hack_le : ack.val ≤ c.send.max.val) (hmax_lim : c.send.max.val ≤ seq.LIMIT.val)
@@ -225,7 +225,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     {st : arrive.Step}
     (hgo : arrive.Conn.accept_ack bR bM eR eM x seg sack sack_len ack = ok (st, c2))
-    (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked x.send.una.val x.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked (x.send.una.val + 1) x.send.max.val)
     (hlim : x.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf x.congestion x.cc.cubic)
     (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .Closing)
     (hcms : ColdMaskSound x)
@@ -289,7 +289,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       ColdMaskSound self1 ∧
       self1.send.iss = x.send.iss ∧ self1.send_buffer = x.send_buffer ∧
       self1.rtt_config = x.rtt_config ∧ self1.rtt = x.rtt ∧
-      TcpLayerSackInv.RunsInv lwE self1.sacked self1.send.una.val self1.send.max.val := by
+      TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
@@ -339,7 +339,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       self2.send.iss = x.send.iss ∧ self2.congestion.cwnd.val ≤ x.congestion.cwnd.val ∧
       ColdMaskSound self2 ∧ self2.send_buffer = x.send_buffer ∧
       self2.rtt_config = x.rtt_config ∧ self2.rtt = x.rtt ∧
-      TcpLayerSackInv.RunsInv lwE self2.sacked self2.send.una.val self2.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE self2.sacked (self2.send.una.val + 1) self2.send.max.val ∧
       CongestionWf self2.congestion self2.cc.cubic := by
     have sound1 := coldMaskSound_ecn_same s1Sound s1Ecn
     cases hb : (b2 && b3)
@@ -547,7 +547,7 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     {ack pos : U64} {st : arrive.Step}
     (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
     (hst : c.state = .FinWait1) (hui : c.send.una = c.send.iss)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hring : RingWf lwB c.send_buffer) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmax_lt : c.send.max.val < seq.LIMIT.val)
     (hsh : c.agreed.send_shift.val ≤ 14)
@@ -667,7 +667,7 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     {st : arrive.Step}
     (hgo : arrive.Conn.accept_ack bR bM eR eM x seg sack sack_len ack = ok (st, c2))
-    (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked x.send.una.val x.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked (x.send.una.val + 1) x.send.max.val)
     (hlim : x.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf x.congestion x.cc.cubic)
     (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .Closing)
     (hui : x.send.una = x.send.iss) (hmax2 : x.send.max.val ≤ x.send.una.val + 2)
@@ -716,7 +716,7 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
       self1.send.una = x.send.una ∧ self1.send.max = x.send.max ∧
       self1.state = x.state ∧ self1.agreed.ecn = x.agreed.ecn ∧ self1.cc = x.cc ∧
       self1.send.iss = x.send.iss ∧ self1.ecn = x.ecn ∧ self1.send.fin = x.send.fin ∧
-      TcpLayerSackInv.RunsInv lwE self1.sacked self1.send.una.val self1.send.max.val := by
+      TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
@@ -765,7 +765,7 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
         self2.ecn.timer_hold = false ∧
           (self2.congestion.cwnd.val ≤ self2.congestion.mss.val →
             (TcpLayerTier1.eceDataEnd x.send).val ≤ self2.ecn.reduced_until.val)) ∧
-      TcpLayerSackInv.RunsInv lwE self2.sacked self2.send.una.val self2.send.max.val := by
+      TcpLayerSackInv.RunsInv lwE self2.sacked (self2.send.una.val + 1) self2.send.max.val := by
     cases hb : (b2 && b3)
     · rw [hb] at h2
       simp only [Bool.false_eq_true, ↓reduceIte] at h2
@@ -924,7 +924,7 @@ theorem fw1_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
     {ack : U64} {st : arrive.Step}
     (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
     (hst : c.state = .FinWait1 ∨ c.state = .Closing) (hui : c.send.una = c.send.iss)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hmax_lt : c.send.max.val < seq.LIMIT.val) (hle : c.send.una.val ≤ c.send.max.val)
     (hmax2 : c.send.max.val ≤ c.send.iss.val + 2)

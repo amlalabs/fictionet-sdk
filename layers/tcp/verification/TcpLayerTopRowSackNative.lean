@@ -520,7 +520,7 @@ theorem ingest_sack_blocks_hist (lwE : PoolProofs.Lawful eR eM) (c c' : conn.Con
     (inspect : Bool) {learned : Bool}
     (h : arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspect = ok (learned, c'))
     (hlen : sack_len.val ≤ 4)
-    (hinv : RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hinv : RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hU : 4294967296 ≤ c.send.una.val) (hulim : c.send.una.val < seq.LIMIT.val)
     (hUM : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 2147483648) {H : List SackBlock}
@@ -688,7 +688,7 @@ theorem sack_step_hist (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (r : 
           ({ c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none } : conn.Conn B E)
           sack sack_len inspect = ok (learned, c1) ∧ r = c1.sacked))
     (hlen : sack_len.val ≤ 4)
-    (hinv : RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hinv : RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hU : 4294967296 ≤ c.send.una.val) (hulim : c.send.una.val < seq.LIMIT.val)
     (hUM : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 2147483648) {H added : List SackBlock}

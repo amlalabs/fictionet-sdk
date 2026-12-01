@@ -376,7 +376,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {x d : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)} {eb : Bool}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps eb = ok d)
     (hcms : ColdMaskSound x) (hsend_buf : RingWf lwB x.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked x.send.una.val x.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked (x.send.una.val + 1) x.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ x.send.iss.val) (hiss_hi : x.send.iss.val < seq.LIMIT.val)
     (hiss_una : x.send.iss.val ≤ x.send.una.val)
     (hadv : x.send.una.val < ack.val) (hle : ack.val ≤ x.send.max.val)
@@ -583,7 +583,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hcms : ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
@@ -636,7 +636,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       self1.now = c.now ∧ self1.rtt = c.rtt ∧ self1.rtt_config = c.rtt_config ∧
       self1.agreed.ecn = c.agreed.ecn ∧ self1.cc = c.cc ∧ self1.state = c.state ∧
       self1.send_buffer = c.send_buffer ∧ ColdMaskSound self1 ∧
-      TcpLayerSackInv.RunsInv lwE self1.sacked self1.send.una.val self1.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val ∧
       self1.send_cold.loss_flight = c.send_cold.loss_flight := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := bind_ok_inv h1
@@ -976,7 +976,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hcms : c.state ≠ .SynReceived → ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)

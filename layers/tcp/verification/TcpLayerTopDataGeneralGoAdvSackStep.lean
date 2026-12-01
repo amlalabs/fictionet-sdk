@@ -61,14 +61,14 @@ leaves meet the run invariant from `ack` and are old runs; the dropped marker do
 and each old run is kept, or ends at or below `ack`, or ends at or below the new dropped
 marker. -/
 theorem runs_prune_board (lw : PoolProofs.Lawful eR eM) {r r' : assemble.Runs E} {ack : U64}
-    {U M : Nat} (hinv : RunsInv lw r U M) (hUa : U ≤ ack.val)
+    {U M : Nat} (hinv : RunsInv lw r U M) (hUa : U ≤ ack.val + 1)
     (h : assemble.Runs.prune_below eR eM r ack = ok r') :
-    RunsInv lw r' ack.val M ∧ r.dropped.val ≤ r'.dropped.val ∧
+    RunsInv lw r' (ack.val + 1) M ∧ r.dropped.val ≤ r'.dropped.val ∧
     (∀ q ∈ boardOf (lw.view r'.rows) r'.len, ack.val < q.1 →
       q ∈ boardOf (lw.view r.rows) r.len) ∧
     (∀ q ∈ boardOf (lw.view r.rows) r.len, q ∈ boardOf (lw.view r'.rows) r'.len ∨
       q.2 ≤ ack.val ∨ q.2 ≤ r'.dropped.val) := by
-  have hinv' := (TcpLayerSackInv.runs_prune_below_inv lw r r' ack U M hinv h).1
+  have hinv' := (TcpLayerSackInv.runs_prune_below_inv_above lw r r' ack U M hinv h).1
   rw [Nat.max_eq_right hUa] at hinv'
   obtain ⟨hD, -, hkeep, hfate⟩ := TcpLayerTopRowSackNative.runs_prune_below_board lw hinv h
   exact ⟨hinv', hD, hkeep, hfate⟩
@@ -229,7 +229,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       (boardOf (lwE.view c.sacked.rows) c.sacked.len)
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
     ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft⟩
-  have hing1 : RunsInv lwE sk1 c.send.una.val c.send.max.val ∧
+  have hing1 : RunsInv lwE sk1 (c.send.una.val + 1) c.send.max.val ∧
       TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val sk1.dropped.val
         (boardOf (lwE.view sk1.rows) sk1.len)
         (sackedBlocksSinceRto inc.agreed (entries inc.log) ++ added) := by
@@ -247,7 +247,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         cases hsk : c.agreed.sack
         · rw [hsk] at hg; simp at hg
         · rfl
-      have hinvR : RunsInv lwE row.sacked row.send.una.val row.send.max.val := by
+      have hinvR : RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val := by
         rw [hrs, hru, hrm]; exact env.sacked
       have hokR : TcpLayerTopRowSackNative.HistOk row.send.una.val row.send.max.val
           row.sacked.dropped.val (boardOf (lwE.view row.sacked.rows) row.sacked.len)
@@ -261,7 +261,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       exact ⟨hinv', hok'⟩
   obtain ⟨hinv1, hok1⟩ := hing1
   -- the prune below SEG.ACK (or a board already empty)
-  have hprune : RunsInv lwE c2.sacked ack.val c.send.max.val ∧
+  have hprune : RunsInv lwE c2.sacked (ack.val + 1) c.send.max.val ∧
       sk1.dropped.val ≤ c2.sacked.dropped.val ∧
       (∀ q ∈ boardOf (lwE.view c2.sacked.rows) c2.sacked.len, ack.val < q.1 →
         q ∈ boardOf (lwE.view sk1.rows) sk1.len) ∧
@@ -269,7 +269,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         q ∈ boardOf (lwE.view c2.sacked.rows) c2.sacked.len ∨
           q.2 ≤ ack.val ∨ q.2 ≤ c2.sacked.dropped.val) := by
     rcases hpr hadv with hp | ⟨heq, hz⟩
-    · exact runs_prune_board lwE hinv1 (Nat.le_of_lt hadv) hp
+    · exact runs_prune_board lwE hinv1 (by omega) hp
     · have hb0 : boardOf (lwE.view sk1.rows) sk1.len = [] := by
         simp [TcpLayerSackInv.boardOf, hz]
       rw [heq]

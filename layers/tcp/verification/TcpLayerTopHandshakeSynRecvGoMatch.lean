@@ -3293,7 +3293,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   refine ⟨?_, by rw [e_rb]; exact ring6, by rw [e_sb]; exact ring2,
     by rw [e_rb]; exact rlen6, by rw [e_sb, slen2]; rfl, by rw [e_early]; exact elen6,
     by rw [e_sk, klen2]; rfl,
-    by show RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.max.val
+    by show RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val
        rw [e_sk, e_send]; exact sack2,
     ?_, by rw [e_ad, ad2]; rfl, by rw [e_ch, ch2]; rfl, hirs,
     by rw [hnextR]; exact nmono6, by rw [e_recv]; exact nedge6, hedge', hroom',

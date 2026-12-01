@@ -866,7 +866,7 @@ theorem rowSackCong_closing_to_timeWait
     {row c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     {es : List (Entry Msg)}
     (oldSack : RowSackCong lwE row inc) (four : HasFourTuple row.state)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c'.sacked c'.send.una.val c'.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c'.sacked (c'.send.una.val + 1) c'.send.max.val)
     (huna_max : c'.send.una = c'.send.max)
     (hadv : row.send.una.val < row.send.max.val)
     (hflight : row.send.max.val - row.send.una.val ≤ 1073741826)

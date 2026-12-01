@@ -156,7 +156,7 @@ theorem rowSackCong_of_una_eq_max {Bf Rn : Type}
     RowSackCong lwE row' inc' := by
   have hlen0 : row.sacked.len.val = 0 := by
     have hruns : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.una.val := by
-      change TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val at hsack
+      change TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val at hsack
       rwa [← huna] at hsack
     exact TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns
   exact RowSackCong.of_empty (by rw [hlen, hlen0]) hist

@@ -24,9 +24,9 @@ theorem runs_prune_below_total {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (ack : U64) (lo hi : Nat)
-    (hinv : TcpLayerSackInv.RunsInv lwE r lo hi) (hle : lo ≤ ack.val) (_hhi : ack.val ≤ hi) :
+    (hinv : TcpLayerSackInv.RunsInv lwE r lo hi) (hle : lo ≤ ack.val + 1) (_hhi : ack.val ≤ hi) :
     ∃ r', assemble.Runs.prune_below eR eM r ack = ok r' ∧
-      TcpLayerSackInv.RunsInv lwE r' ack.val hi ∧
+      TcpLayerSackInv.RunsInv lwE r' (ack.val + 1) hi ∧
       (lwE.view r'.rows).length = (lwE.view r.rows).length := by
   obtain ⟨back, hmut, _⟩ := lwE.as_mut r.rows
   have hlen : r.len.val ≤ (lwE.view r.rows).length := hinv.1
@@ -79,7 +79,7 @@ theorem runs_prune_below_total {E : Type}
     simp only [hmut, bind_ok, uncurry_apply_pair, hpb]
     split <;> exact ⟨_, rfl⟩
   obtain ⟨r', hok⟩ := hok
-  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lwE r r' ack lo hi hinv hok
+  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv_above lwE r r' ack lo hi hinv hok
   rw [Nat.max_eq_right hle] at hinv'
   exact ⟨r', hok, hinv', hcap'⟩
 

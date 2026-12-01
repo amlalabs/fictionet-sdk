@@ -847,7 +847,7 @@ window the row heard. -/
 theorem prepared_window (lwE : PoolProofs.Lawful eR eM)
     {c before : conn.Conn B E} {mw : U64} {seg : arrive.Seg} {inspect : Bool}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
     (hrun : (do
         let initial := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
@@ -957,7 +957,7 @@ recovery point and the duplicate count (`EceAckFrame`). On any state. -/
 theorem dupGuard_prepared_iff (lwE : PoolProofs.Lawful eR eM)
     {c before : conn.Conn B E} {mw : U64} {seg : arrive.Seg} {inspect : Bool}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
     (hprep : (do
         let initial := { c with incarnation.send := { c.send with max_window := mw }, recovery_exit := none }
