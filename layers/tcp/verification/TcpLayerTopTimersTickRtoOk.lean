@@ -189,7 +189,7 @@ entries. The timer, congestion, ECN and Karn fields use their own step facts. -/
 def backoffKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
-    .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead]
+    .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch]
 
 theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
@@ -221,6 +221,14 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     apply settingsReads_append_noSettings
     intro entry member
     rcases mem_backoff member with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
+  case probeLatch =>
+    cases cr
+    · exact id
+    · show probeLatched inc.agreed inc.proto = true →
+        probeLatched inc.agreed (inc.proto ++ [.cwndReduced t]) = true
+      rw [probeLatched_snoc_of _ _ _ (fun _ h => by cases h) (fun _ h => by cases h)
+        (fun _ _ h => by cases h)]
+      exact id
   case names =>
     rw [toHostLog_append]
     exact fun _ member => names_subset_append _ _ member

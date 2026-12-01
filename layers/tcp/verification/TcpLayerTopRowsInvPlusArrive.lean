@@ -2229,6 +2229,7 @@ theorem replace_listener_after_zero_mss_with
     rw [shape] at h; exact (h clear).elim
   · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
+      (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts)
   · simpa only [update.clock, reports, advice] using newFacts
 
 /-- `arrive_transport_listener_zero_mss` at a named witness `cs`. -/

@@ -1001,6 +1001,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   retrans_r2_syn  : c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms
   retrans_r1_adv  : c'.retrans.r1_advised = true → c.retrans.r1_advised = true
   retrans_neg     : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
+  retrans_probe_at : c'.retrans.probe_at = c.retrans.probe_at
   timer_retx      : c'.timers.retransmit = c.timers.retransmit
   timer_persist   : c'.timers.persist = c.timers.persist
   timer_tw        : c'.timers.time_wait = c.timers.time_wait
@@ -1029,7 +1030,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   resend := rfl; send_cold := rfl; recv_cold := rfl
   reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
   reports_abandoned := rfl
-  retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl
+  retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl; retrans_probe_at := rfl
   timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl; ecn_hold := rfl
   timers_settled := id; owes_mono := id; cold_deferred := rfl
   unsent_ts_offer := fun _ _ => rfl
@@ -1080,6 +1081,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   retrans_r2_syn := h23.retrans_r2_syn.trans h12.retrans_r2_syn
   retrans_r1_adv := fun h => h12.retrans_r1_adv (h23.retrans_r1_adv h)
   retrans_neg := h23.retrans_neg.trans h12.retrans_neg
+  retrans_probe_at := h23.retrans_probe_at.trans h12.retrans_probe_at
   timer_retx := h23.timer_retx.trans h12.timer_retx
   timer_persist := h23.timer_persist.trans h12.timer_persist
   timer_tw := h23.timer_tw.trans h12.timer_tw

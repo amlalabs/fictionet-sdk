@@ -299,7 +299,11 @@ theorem deferred_backoff_branch
           challenge := m33, tx_base_sum := m34, tx_max_len := m35, tos := m36, hop_limit := m37,
           nagle := m38, has_rx_ack_window := m39, last_rx_ack_window := m40, ts_recent := m41,
           last_ack_sent := m42, timers_retransmit := rfl, timers_time_wait := m44, owes := m47,
-          reports := rfl, retrans := rfl, cold_mask := rfl, keep_alive_from := m48,
+          reports := rfl, retrans := rfl,
+          probe_at := (by
+            show marked.retrans.probe_at = row.retrans.probe_at
+            rw [← rr.retrans]; dsimp only [marked]; split <;> rfl),
+          cold_mask := rfl, keep_alive_from := m48,
           last_keep_alive := hlkaM, keep_alive_owed := by first | exact Or.inl rfl | (cases ko <;> first | exact Or.inl rfl | exact Or.inr ⟨rfl, hon, hko.mp rfl⟩), timers_ack_cases := hackFacts.1, ack_owed_imp := hackFacts.2.1,
           ack_owed_mono := hackFacts.2.2,
           timers_persist_cases := hpers.imp id (fun h0 => h0.trans hackRowRto.2.2),

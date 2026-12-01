@@ -78,7 +78,7 @@ theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
     | (simp only [TcpLayerTopFrame.Part.Same, hpres.state, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.retrans_una, hstep.retrans_probe,
         hpres.opened, hpres.congestion, hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed,
-        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
+        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
         and_self])
 
 /-- A status or setting call keeps every other row field outside `settingChangedX`. -/
