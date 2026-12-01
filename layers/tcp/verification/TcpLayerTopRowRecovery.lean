@@ -676,14 +676,10 @@ theorem lossEpisodeStart_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : En
   have hl := lossEpisode_snoc_quiet a tr e q
   unfold lossEpisodeStart
   rw [hl, TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
-  have : List.filter (fun pe : List (Entry Msg) × Entry Msg => match pe.2 with
-      | .lossDetected _ _ => (lossEpisode a pe.1).1.isNone
-      | _ => false) [(tr, e)] = [] := by
-    obtain ⟨_, _, _, hd⟩ := q
-    cases e with
-    | lossDetected t y => exact absurd rfl (hd t y)
-    | _ => rfl
-  rw [this, List.append_nil]
+  obtain ⟨_, _, _, hd⟩ := q
+  cases e with
+  | lossDetected t y => exact absurd rfl (hd t y)
+  | _ => simp
 
 theorem dupAcks_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
     (q : Quiet e) : dupAcks a (tr ++ [e]) = dupAcks a tr := by

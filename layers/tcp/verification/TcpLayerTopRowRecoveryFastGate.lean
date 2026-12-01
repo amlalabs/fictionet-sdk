@@ -62,13 +62,10 @@ theorem lossEpisodeStart_snoc_of_some (a : Agreed) (tr : List (Entry Msg)) (e : 
     (h1 : (lossEpisode a (tr ++ [e])).1.isSome = true) :
     lossEpisodeStart a (tr ++ [e]) = lossEpisodeStart a tr := by
   unfold lossEpisodeStart
-  rw [h0, h1, if_pos rfl, if_pos rfl, TcpLayerTopHandshakeUserTrace.prefixes_snoc,
-    List.filter_append]
-  have : List.filter (fun pe : List (Entry Msg) × Entry Msg => match pe.2 with
-      | .lossDetected _ _ => (lossEpisode a pe.1).1.isNone
-      | _ => false) [(tr, e)] = [] := by
-    cases e <;> simp [h0]
-  rw [this, List.append_nil]
+  simp only [h0, h1, ↓reduceIte]
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
+  have hne : (lossEpisode a tr).1 ≠ none := fun h => by rw [h] at h0; cases h0
+  cases e <;> simp [hne]
 
 /-- `SeenAck` over a longer log whose episode opening is the same. -/
 theorem SeenAck.append {a : Agreed} {tr es : List (Entry Msg)} (h : SeenAck a tr)
@@ -114,7 +111,7 @@ theorem FastGate.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
     (budget : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
     (sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
-    (partial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
+    (epPartial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
     (seen : row.congestion.recovery = .Fast → row.send_cold.ep_partial = .Seen →
       established inc'.agreed inc'.proto = true →
       established inc.agreed inc.proto = true ∧
@@ -129,9 +126,9 @@ theorem FastGate.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     obtain ⟨f1, f2, f3, f4, f5, f6⟩ := fa hfa
     refine ⟨by rw [next, smax]; exact f1, by rw [credit]; exact f2, by rw [budget]; exact f3,
       fun hl => by rw [sent, budget]; exact f4 (by rw [← resend]; exact hl),
-      fun hl => by rw [sent, budget, cong, partial]; exact f5 (by rw [← resend]; exact hl),
+      fun hl => by rw [sent, budget, cong, epPartial]; exact f5 (by rw [← resend]; exact hl),
       fun hp he => ?_⟩
-    rw [partial] at hp
+    rw [epPartial] at hp
     obtain ⟨he0, hs⟩ := seen hfa hp he
     exact hs (f6 hp he0)
 
