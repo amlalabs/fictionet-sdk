@@ -1,0 +1,154 @@
+import TcpLayerTopInv
+import TcpLayerTopHandshakeTickTrace
+
+/-! # The initial window's segment count on the row (`IwCount`)
+
+RFC 5681 section 3.1: "IW = 4 * SMSS bytes and MUST NOT be more than 4 segments" (3 above an
+SMSS of 1095, 2 above 2190), and one segment after a lost SYN or SYN,ACK. The native planner
+(`sendable_counted`, output.rs) holds new text once `iw_sent` reaches its count while
+`COLD_IW` is set, SND.UNA = ISS + 1 and fast recovery is not on; `sent_cold` counts every
+segment of new text sent while `COLD_IW` is set.
+
+The row clause `cwndBnd_new`'s count conjunct needs at an emit of new text: while no ACK of
+new data has come since ESTABLISHED, no recovery was entered, and either no CLOSE was
+called or new text is still queued past SND.MAX (`close` clears the bit when none is unsent,
+and no text is queued after it), the bit is set, SND.UNA = ISS + 1, the spec's count of new-text sends is
+at most `iw_sent` (Limited Transmit sends included on both sides, RFC 3042 section 2), and a
+lost SYN or SYN,ACK (`synLost`) shows on the row as the native one-segment test (cwnd at most
+one SMSS outside a timeout's recovery).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowIwCount
+
+/-- The sends of new stream text since ESTABLISHED, Limited Transmit sends included. -/
+def iwSends (a : Agreed) (tr : List (Entry Msg)) : Nat :=
+  ((prefixes tr).filter fun q => match q.2 with
+    | .sent t _ => established a (proj q.1) && streamSend a (proj q.1) t.seg &&
+        decide (0 < newOctets a (proj q.1) t.seg)
+    | _ => false).length
+
+/-- The row clause. -/
+def IwCount {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → established inc.agreed inc.proto = true →
+    firstDataAcked inc.agreed inc.proto = false →
+    recoveryEntered inc.agreed (entries inc.log) = false →
+    (row.send.fin = .None ∨ row.send.max.val < textStart row + row.send_buffer.len.val) →
+    (row.cold_mask.val &&& conn.COLD_IW.val) ≠ 0 ∧
+    row.send.una.val = row.send.iss.val + 1 ∧
+    iwSends inc.agreed (entries inc.log) ≤ row.send_cold.iw_sent.val ∧
+    (synLost inc.proto = true →
+      row.congestion.cwnd.val ≤ row.congestion.mss.val ∧ row.congestion.recovery ≠ .Timeout)
+
+/-! ## The log side -/
+
+theorem iwSends_snoc (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg) :
+    iwSends a (tr ++ [e]) = iwSends a tr + (match e with
+      | .sent t _ => if (established a (proj tr) && streamSend a (proj tr) t.seg &&
+          decide (0 < newOctets a (proj tr) t.seg)) = true then 1 else 0
+      | _ => 0) := by
+  unfold iwSends
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append, List.length_append]
+  cases e <;> simp; split <;> simp_all
+
+/-- An entry that is no send keeps the count. -/
+theorem iwSends_snoc_not_sent (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (h : ∀ t m, e ≠ .sent t m) : iwSends a (tr ++ [e]) = iwSends a tr := by
+  rw [iwSends_snoc]
+  cases e with
+  | sent t m => exact absurd rfl (h t m)
+  | _ => rfl
+
+theorem iwSends_append_not_sent (a : Agreed) (tr es : List (Entry Msg))
+    (h : ∀ e ∈ es, ∀ t m, e ≠ .sent t m) : iwSends a (tr ++ es) = iwSends a tr := by
+  induction es generalizing tr with
+  | nil => simp
+  | cons e es ih =>
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp,
+      ih (tr ++ [e]) (fun x hx => h x (List.mem_cons_of_mem e hx)),
+      iwSends_snoc_not_sent a tr e (h e List.mem_cons_self)]
+
+/-- An ACK of new data since ESTABLISHED stays seen. -/
+theorem firstDataAcked_append (a : Agreed) (p q : List Event) (h : firstDataAcked a p = true) :
+    firstDataAcked a (p ++ q) = true := by
+  unfold firstDataAcked at h ⊢
+  rw [List.any_eq_true] at h ⊢
+  obtain ⟨pe, hm, hv⟩ := h
+  exact ⟨pe, TcpProtoSpec.SendStream.withPrefix_append_mem hm, hv⟩
+
+/-! ## Frames -/
+
+theorem IwCount.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : IwCount row inc := fun f => absurd f h
+
+/-- After CLOSE with no new text queued past SND.MAX. -/
+theorem IwCount.of_fin {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.fin ≠ .None) (t : textStart row + row.send_buffer.len.val ≤ row.send.max.val) :
+    IwCount row inc :=
+  fun _ _ _ _ q => q.elim (fun q => absurd q h) (fun q => absurd q (Nat.not_lt.mpr t))
+
+/-- **The frame.** The row fields the clause reads kept; the log's premises at the new
+step give the old ones, and the count and the lost SYN do not grow. -/
+theorem IwCount.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : IwCount row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (send : row'.send = row.send) (len : row'.send_buffer.len = row.send_buffer.len)
+    (mask : row'.cold_mask = row.cold_mask) (iw : row'.send_cold.iw_sent = row.send_cold.iw_sent)
+    (cwnd : row'.congestion.cwnd = row.congestion.cwnd) (mss : row'.congestion.mss = row.congestion.mss)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (log : established inc'.agreed inc'.proto = true →
+      firstDataAcked inc'.agreed inc'.proto = false →
+      recoveryEntered inc'.agreed (entries inc'.log) = false →
+      established inc.agreed inc.proto = true ∧ firstDataAcked inc.agreed inc.proto = false ∧
+      recoveryEntered inc.agreed (entries inc.log) = false ∧
+      iwSends inc'.agreed (entries inc'.log) ≤ iwSends inc.agreed (entries inc.log) ∧
+      (synLost inc'.proto = true → synLost inc.proto = true)) :
+    IwCount row' inc' := by
+  intro f e d r q
+  obtain ⟨e0, d0, r0, c0, s0⟩ := log e d r
+  have q0 : row.send.fin = .None ∨ row.send.max.val < textStart row + row.send_buffer.len.val := by
+    unfold textStart at q ⊢; rw [send, len] at q; exact q
+  obtain ⟨m1, u1, i1, l1⟩ := h (four f) e0 d0 r0 q0
+  refine ⟨by rw [mask]; exact m1, by rw [send]; exact u1, by rw [iw]; omega, fun hs => ?_⟩
+  rw [cwnd, mss, recovery]; exact l1 (s0 hs)
+
+/-! ## The Limited Transmit credit (`LtCredit`)
+
+A Limited Transmit credit only while the spec allows a Limited Transmit send: one or two
+duplicate ACKs, no fast recovery, and on a SACK connection new SACK information on the last
+duplicate ACK against the blocks held since the last timeout (RFC 3042 section 2, RFC 5681
+section 3.2 step 1, RFC 6675 section 2; native `duplicate`, with `ingest_sack_blocks` counting
+a block new only on a hole at or past the scoreboard's dropped edge). -/
+
+/-- The row clause. -/
+def LtCredit {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → established inc.agreed inc.proto = true →
+    row.send_cold.limited_credit ≠ 0#u8 →
+    limitedTransmitAllowed inc.agreed (entries inc.log) = true
+
+theorem LtCredit.of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send_cold.limited_credit = 0#u8) : LtCredit row inc :=
+  fun _ _ c => absurd h c
+
+/-- The frame: the credit kept, the log's verdict kept. -/
+theorem LtCredit.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : LtCredit row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
+    (log : established inc'.agreed inc'.proto = true →
+      established inc.agreed inc.proto = true ∧
+      limitedTransmitAllowed inc'.agreed (entries inc'.log) =
+        limitedTransmitAllowed inc.agreed (entries inc.log)) :
+    LtCredit row' inc' := by
+  intro f e c
+  obtain ⟨e0, l0⟩ := log e
+  rw [l0]; exact h (four f) e0 (by rw [← credit]; exact c)
+
+end TcpLayerTopRowIwCount

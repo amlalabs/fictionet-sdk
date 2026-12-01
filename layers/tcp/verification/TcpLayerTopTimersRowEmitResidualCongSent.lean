@@ -8,7 +8,7 @@ import TcpLayerUser
 
 `Conn::sent_cold` (output.rs) is the only step of `Conn::sent` that writes the previous
 loss window's end (`prev_loss_end`) and the fast-recovery round's count (`ep_seg_sent`,
-`ep_last_seq`, `ep_last_at`); `Conn::resent`, the retry block and the steps after it keep
+`ep_last_seq`) and ends (`ep_min_until`, `ep_round_until`; `round_sent`); `Conn::resent`, the retry block and the steps after it keep
 them, the window's start, the loss flight and the round's budget. `sent_cold` runs on a send
 that occupies sequence space while `COLD_TX` is set (`sent_cong`). -/
 
@@ -54,11 +54,18 @@ def CongCold (row row' : conn.Conn B E) (plan : output.Plan) (endSeq now : U64) 
     row'.incarnation.send_cold.ep_seg_sent =
       core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64 ∧
     row'.incarnation.send_cold.ep_last_seq = plan.seq ∧
-    row'.incarnation.send_cold.ep_last_at = now) ∧
+    ∃ (mrs : Option U64) (rr : U64),
+      row'.incarnation.send_cold.ep_min_until =
+        TcpLayerTopTimersEmitSent.roundMax row.incarnation.send_cold.ep_min_until
+          (core.num.U64.saturating_add now (mrs.getD 0#u64)) ∧
+      row'.incarnation.send_cold.ep_round_until =
+        TcpLayerTopTimersEmitSent.roundMax row.incarnation.send_cold.ep_round_until
+          (core.num.U64.saturating_add now (TcpLayerTopTimersEmitSent.roundMax rr 1#u64))) ∧
   (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
     row'.incarnation.send_cold.ep_seg_sent = row.incarnation.send_cold.ep_seg_sent ∧
     row'.incarnation.send_cold.ep_last_seq = row.incarnation.send_cold.ep_last_seq ∧
-    row'.incarnation.send_cold.ep_last_at = row.incarnation.send_cold.ep_last_at)
+    (row'.incarnation.send_cold.ep_min_until, row'.incarnation.send_cold.ep_round_until) =
+    (row.incarnation.send_cold.ep_min_until, row.incarnation.send_cold.ep_round_until))
 
 /-- Nothing written: every field `CongCold` reads is kept. -/
 def CongSame (row row' : conn.Conn B E) : Prop :=
@@ -68,7 +75,8 @@ def CongSame (row row' : conn.Conn B E) : Prop :=
   row'.incarnation.send_cold.prev_loss_end = row.incarnation.send_cold.prev_loss_end ∧
   row'.incarnation.send_cold.ep_seg_sent = row.incarnation.send_cold.ep_seg_sent ∧
   row'.incarnation.send_cold.ep_last_seq = row.incarnation.send_cold.ep_last_seq ∧
-  row'.incarnation.send_cold.ep_last_at = row.incarnation.send_cold.ep_last_at
+  (row'.incarnation.send_cold.ep_min_until, row'.incarnation.send_cold.ep_round_until) =
+    (row.incarnation.send_cold.ep_min_until, row.incarnation.send_cold.ep_round_until)
 
 theorem CongSame.refl (row : conn.Conn B E) : CongSame row row :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -111,7 +119,9 @@ theorem CongCold.trans_same {r1 r2 r3 : conn.Conn B E} {plan : output.Plan} {e n
   obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := h2
   refine ⟨b1.trans a1, b2.trans a2, b3.trans a3, fun c => b4.trans (a4 c), fun c => b4.trans (a5 c),
     fun c => ?_, fun c => ?_⟩
-  · obtain ⟨x1, x2, x3⟩ := a6 c; exact ⟨b5.trans x1, b6.trans x2, b7.trans x3⟩
+  · obtain ⟨x1, x2, mrs, rr, y1, y2⟩ := a6 c
+    obtain ⟨b7a, b7b⟩ := Prod.mk.inj b7
+    exact ⟨b5.trans x1, b6.trans x2, mrs, rr, b7a.trans y1, b7b.trans y2⟩
   · obtain ⟨x1, x2, x3⟩ := a7 c; exact ⟨b5.trans x1, b6.trans x2, b7.trans x3⟩
 
 /-- Outside fast recovery and with no previous loss window, `CongCold` writes nothing. -/
@@ -185,16 +195,15 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
     cases r <;> obtain rfl := ok_inj hb2 <;> simp
   obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
   have k4 : ((row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
-        sc1 = { sc with
-          ep_seg_sent := core.num.U64.saturating_add sc.ep_seg_sent 1#u64,
-          ep_last_seq := plan.seq,
-          ep_last_at := now,
-          ep_last_retransmitted := decide (plan.seq < pm) }) ∧
+        ∃ mrs rr, sc1 = TcpLayerTopTimersEmitSent.roundSentCold sc mrs rr plan.seq now) ∧
       (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) → sc1 = sc) := by
     split at hsc1
     · rename_i hg
+      obtain ⟨rr, hround⟩ := TcpLayerTopTimersEmitSent.round_sent_spec sc self2.incarnation.rtt
+        self2.incarnation.min_rtt_sample plan.seq now
+      rw [hround] at hsc1
       obtain rfl := ok_inj hsc1
-      refine ⟨fun _ => rfl, fun hn => absurd ?_ hn⟩
+      refine ⟨fun _ => ⟨_, rr, rfl⟩, fun hn => absurd ?_ hn⟩
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
       exact ⟨hb2_iff.mp hg.1, (u64_lt_iff _ _).mp hg.2⟩
     · rename_i hg
@@ -211,7 +220,8 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
       sc1.loss_flight = row.incarnation.send_cold.loss_flight ∧
       sc1.ep_seg_budget = row.incarnation.send_cold.ep_seg_budget := by
     by_cases hy : row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val
-    · rw [k4.1 hy, k3, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
+    · obtain ⟨mrs, rr, e⟩ := k4.1 hy
+      rw [e, k3, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
     · rw [k4.2 hy, k3, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
   have k5 : ((row.incarnation.send_cold.prev_loss_end ≠ 0#u64 ∧
@@ -259,7 +269,8 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
   · rw [hfinal]; exact hsc1_pls.2.2.2
   · rw [hfinal]; exact k5.1 hc
   · rw [hfinal]; exact k5.2 hc
-  · rw [hfinal, k4.1 hy, k3, cold2]; exact ⟨rfl, rfl, rfl⟩
+  · obtain ⟨mrs, rr, e⟩ := k4.1 hy
+    rw [hfinal, e, k3, cold2]; exact ⟨rfl, rfl, mrs, rr, rfl, rfl⟩
   · rw [hfinal, k4.2 hy, k3, cold2]; exact ⟨rfl, rfl, rfl⟩
 
 /-- `Conn::sent_cold` writes `CongCold`, or nothing; with `COLD_TX` set it writes `CongCold`. -/
@@ -451,11 +462,18 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
         sent.incarnation.send_cold.ep_seg_sent =
           core.num.U64.saturating_add old.incarnation.send_cold.ep_seg_sent 1#u64 ∧
         sent.incarnation.send_cold.ep_last_seq = built.plan.seq ∧
-        sent.incarnation.send_cold.ep_last_at = now) ∧
+        ∃ (mrs : Option U64) (rr : U64),
+          sent.incarnation.send_cold.ep_min_until =
+            TcpLayerTopTimersEmitSent.roundMax old.incarnation.send_cold.ep_min_until
+              (core.num.U64.saturating_add now (mrs.getD 0#u64)) ∧
+          sent.incarnation.send_cold.ep_round_until =
+            TcpLayerTopTimersEmitSent.roundMax old.incarnation.send_cold.ep_round_until
+              (core.num.U64.saturating_add now (TcpLayerTopTimersEmitSent.roundMax rr 1#u64))) ∧
       (¬ (old.incarnation.congestion.recovery = .Fast ∧ built.plan.seq.val < e1.val) →
         sent.incarnation.send_cold.ep_seg_sent = old.incarnation.send_cold.ep_seg_sent ∧
         sent.incarnation.send_cold.ep_last_seq = old.incarnation.send_cold.ep_last_seq ∧
-        sent.incarnation.send_cold.ep_last_at = old.incarnation.send_cold.ep_last_at) := by
+        (sent.incarnation.send_cold.ep_min_until, sent.incarnation.send_cold.ep_round_until) =
+    (old.incarnation.send_cold.ep_min_until, old.incarnation.send_cold.ep_round_until)) := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
@@ -543,7 +561,8 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
   · obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hc
     rw [cold5, k1] at a1; rw [cold5, k3] at a2; rw [cold5, k4] at a3
     rw [cold5, k2, k1, cong5, una5, max5] at a4 a5
-    rw [cold5, k5, cong5] at a6
+    obtain ⟨k7a, k7b⟩ := Prod.mk.inj k7
+    rw [cold5, k5, k7a, k7b, cong5] at a6
     rw [cold5, k5, k6, k7, cong5] at a7
     refine ⟨a1, a2, a3, fun c => ?_, fun c => a5 ?_, fun c => a6 ⟨c.1, c.2⟩, fun c => a7 ?_⟩
     · rw [a4 ⟨c.1, c.2.1, c.2.2.1, by rw [hmax]; exact c.2.2.2.1⟩, hmax]

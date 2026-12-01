@@ -308,6 +308,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   owes : row1.owes = true
   reports : row1.reports = marked.reports
   retrans : row1.retrans = marked.retrans
+  probe_at : row1.retrans.probe_at = row.retrans.probe_at
   cold_mask : row1.cold_mask = marked.cold_mask
   keep_alive_from : row1.keep_alive_from = rowI.keep_alive_from
   last_keep_alive : row1.last_keep_alive = row.last_keep_alive
@@ -345,7 +346,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
         hwf.outstanding_since, hwf.tw_at_far, hwf.ack_delay_ms, hwf.challenge,
         hwf.tx_base_sum, hwf.tx_max_len, hwf.tos, hwf.hop_limit, hwf.nagle,
         hwf.has_rx_ack_window, hwf.last_rx_ack_window, hwf.ts_recent, hwf.last_ack_sent,
-        hwf.timers_time_wait, hwf.now, hle, and_self] }
+        hwf.timers_time_wait, hwf.now, hwf.probe_at, hle, and_self] }
 
 /-- Observations kept by a waiting deferred backoff (identical to `backoffKept` without
 `.listenCarried`, so `.SynSent` where `phase = .start` is covered directly and
@@ -353,7 +354,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
 def waitingBackoffKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
-    .pfx, .pathRoom, .ackAllowance, .settingsRead]
+    .pfx, .pathRoom, .ackAllowance, .settingsRead, .probeLatch]
 
 theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
@@ -380,6 +381,14 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
     first
     | exact False.elim ((by decide : _ ∉ waitingBackoffKept) kept)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
+  case probeLatch =>
+    cases cr
+    · exact id
+    · show probeLatched inc.agreed inc.proto = true →
+        probeLatched inc.agreed (inc.proto ++ [.cwndReduced t]) = true
+      rw [probeLatched_snoc_of _ _ _ (fun _ h => by cases h) (fun _ h => by cases h)
+        (fun _ _ h => by cases h)]
+      exact id
   case settingsRead =>
     apply settingsReads_append_noSettings
     intro entry member

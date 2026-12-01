@@ -249,7 +249,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
                 rfl
                 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-                rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+                rfl rfl rfl rfl rfl rfl rfl rfl rfl
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
@@ -379,6 +379,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hent_eq]
                 exact readSinceAck_append (by simp [AckSend, ent]) (hmatch0.ack_owed_read hft hne hao h0 hno)
               ack_allowance_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.ack_allowance_sync hft hne
+              probe_at_sync := fun hft hntw => by rw [hproto_eq]; exact hmatch0.probe_at_sync hft hntw
               retrans_sync := fun hft hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := hlt
                 have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -695,7 +696,6 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-                (by rw [hrow'_eq])
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
             have urgentOffset : urgentEndOffset (entries last.log ++ [ent]) = urgentEndOffset (entries last.log) := by
               unfold urgentEndOffset
@@ -984,6 +984,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 have same : row1.settings = row.settings := by rw [hrow'_eq]
                 rw [hent_eq, e1, e2, e3, same]
                 exact hmatch0.settings_reads
+              probe_at_sync := TcpLayerTopFrame.probeAt_keep hmatch0.probe_at_sync hr_state (by rw [hrow'_eq]) (by rw [hr_send])
+                (by rw [hr_send]) (fun hl => by rw [hproto_eq]; exact hl)
               retrans_sync := fun hft hlt => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_send] at hlt; exact hlt

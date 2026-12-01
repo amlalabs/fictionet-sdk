@@ -315,6 +315,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           obtain ⟨o, li, iv⟩ := hm0.settings_reads
           rw [hreads_eq.1, hreads_eq.2.1, hreads_eq.2.2]
           exact ⟨o, li, iv⟩
+        probe_at_sync := TcpLayerTopFrame.probeAt_keep hm0.probe_at_sync hst_eq hpres.retrans_probe_at
+          (by rw [hpres.send]) (le_of_eq (by rw [hpres.send])) id
         retrans_sync := fun hft hlt => by
           simpa only [hpres.send, hpres.retrans_una, hidle_eq, hos_eq, hwf.retrans_probe, hr1_eq] using
             hm0.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)

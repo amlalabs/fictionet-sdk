@@ -87,7 +87,8 @@ private theorem coldTail_credit (row row' : conn.Conn B E) (plan : output.Plan)
   obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
   have k4 : CreditKeep sc sc1 := by
     split at hsc1
-    · obtain rfl := ok_inj hsc1; exact CreditKeep.refl _
+    · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1
+      exact CreditKeep.refl _
     · obtain rfl := ok_inj hsc1; exact CreditKeep.refl _
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

@@ -466,15 +466,19 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
           · exact Or.inl ⟨hb, hd⟩
           · exact Or.inr hon
       have hnew : ∃ isNew : Bool,
-          (if inspect then if learned then ok false else do
-            let (lo, hi) ← assemble.Runs.first_hole eR eM runs left right
-            ok (lo < hi)
-          else ok false) = ok isNew := by
+          (if inspect then if learned then ok (runs, false) else do
+            let i1 ← seq.max64 left runs.dropped
+            let (lo, hi) ← assemble.Runs.first_hole eR eM runs i1 right
+            ok (runs, lo < hi)
+          else ok (runs, false)) = ok (runs, isNew) := by
         cases inspect <;> cases learned <;> try exact ⟨false, rfl⟩
+        have hmax : ∃ m, seq.max64 left runs.dropped = ok m := by
+          unfold seq.max64; split <;> exact ⟨_, rfl⟩
+        obtain ⟨m, hm⟩ := hmax
         obtain ⟨lo, hi, hhole⟩ :=
-          TcpLayerTopCloseArriveAckSpec.runs_first_hole_total eR eM lwE runs left right hruns.1
+          TcpLayerTopCloseArriveAckSpec.runs_first_hole_total eR eM lwE runs m right hruns.1
         exact ⟨decide (lo < hi), by simp only [↓reduceIte, Bool.false_eq_true,
-          hhole, bind_ok, uncurry_apply_pair]⟩
+          hm, hhole, bind_ok, uncurry_apply_pair]⟩
       obtain ⟨isNew, hisNew⟩ := hnew
       obtain ⟨runs', covered', learned', hrec, hruns', hok'', hcov''⟩ :=
         ih j' next (covered || ((left <= last) && (last < right)))

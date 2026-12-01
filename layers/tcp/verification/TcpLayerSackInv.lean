@@ -1108,8 +1108,17 @@ private theorem ingest_sack_loop_inv {E : Type}
           obtain ⟨⟨hgt, _⟩, hle_max⟩ := hcond
           have hgtv : s.una.val < left.val := hgt
           have hle_maxv : right.val ≤ s.max.val := hle_max
-          obtain ⟨isNew, -, hnext⟩ := bind_ok_inv hnext
+          obtain ⟨isNew, hisNew, hnext⟩ := bind_ok_inv hnext
+          have hkeep : isNew.1 = r := by
+            split at hisNew
+            · split at hisNew
+              · exact congrArg Prod.fst (ok_inj hisNew).symm
+              · obtain ⟨m, -, hisNew⟩ := bind_ok_inv hisNew
+                obtain ⟨⟨h0, h1⟩, -, hisNew⟩ := bind_ok_inv hisNew
+                exact congrArg Prod.fst (ok_inj hisNew).symm
+            · exact congrArg Prod.fst (ok_inj hisNew).symm
           obtain ⟨⟨added, nextRuns⟩, hadd, hnext⟩ := bind_ok_inv hnext
+          rw [hkeep] at hadd
           have hrows : nextRuns = next := (Prod.mk.inj (ok_inj hnext)).1
           rw [← hrows]
           exact runs_add_inv lw r nextRuns added left right s.una.val s.max.val
@@ -1158,12 +1167,7 @@ private theorem ep_round_check_preserves {B E : Type}
     (h : arrive.Conn.ep_round_check iR iM eR eM c covered = ok c') :
     c'.sacked = c.sacked ∧ c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.recv = c.incarnation.recv ∧ c'.incarnation.state = c.incarnation.state := by
   unfold arrive.Conn.ep_round_check at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  cases hrp : c.incarnation.congestion.repair <;> simp only [hrp, bind_ok, uncurry_apply_pair] at h <;>
   split at h <;> obtain rfl := ok_inj h <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `arrive.Conn.ingest_sack_blocks` preserves `SackBoardInv` (`RunsInv lw c.sacked
