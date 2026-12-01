@@ -390,14 +390,14 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
   · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_, ?_⟩
     · rw [forall_snoc]; refine ⟨hCongRec.1, ?_⟩
       rcases he with rfl | rfl | ⟨_, rfl, _⟩ <;> trivial
-    · intro i t0 hi hest hcn hout j x m hij hj hss hdata
+    · intro i t0 hi hest hcn hout hprobe j x m hij hj hss hdata
       by_cases hltj : j < tr.length
       · rw [getElem?_snoc_lt hltj] at hj
         have hlti : i < tr.length := by omega
         rw [getElem?_snoc_lt hlti] at hi
-        rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hcn hout ⊢
+        rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hcn hout hprobe ⊢
         rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-        obtain ⟨k, t', c, hk1, hk2, hk, hcw, hss2⟩ := hCongRec.2.1 i t0 hi hest hcn hout j x m hij hj hss hdata
+        obtain ⟨k, t', c, hk1, hk2, hk, hcw, hss2⟩ := hCongRec.2.1 i t0 hi hest hcn hout hprobe j x m hij hj hss hdata
         exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw, hss2⟩
       · by_cases heqj : j = tr.length
         · subst heqj; simp at hj; obtain ⟨rfl, _⟩ := rs_sent_rst he hj
@@ -538,14 +538,14 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
           rw [abortRstTx_not_newData] at hnew; cases hnew
         · have : (tr ++ [e]).length ≤ j := by simp; omega
           rw [List.getElem?_eq_none this] at hj; cases hj
-    · intro i t0 hi hest hect j x m hij hj hnsyn hnew hnpb
+    · intro i t0 hi hest hect hflight hprobe j x m hij hj hnsyn hnew hnpb
       by_cases hltj : j < tr.length
       · rw [getElem?_snoc_lt hltj] at hj
         have hlti : i < tr.length := by omega
         rw [getElem?_snoc_lt hlti] at hi
-        rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect
+        rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect hflight hprobe
         rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnpb
-        obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.2.1 i t0 hi hest hect j x m hij hj hnsyn hnew hnpb
+        obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.2.1 i t0 hi hest hect hflight hprobe j x m hij hj hnsyn hnew hnpb
         exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
       · by_cases heqj : j = tr.length
         · subst heqj; simp at hj; obtain ⟨rfl, _⟩ := rs_sent_rst he hj

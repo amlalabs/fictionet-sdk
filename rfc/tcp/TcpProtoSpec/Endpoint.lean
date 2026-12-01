@@ -5037,6 +5037,22 @@ def IdleRestartStepOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) 
     ∀ t0, ((txs (proj tr)).filter (fun x => !x.seg.data.isEmpty)).getLast?.map (·.t) = some t0 →
       (t0 : Rat) + (rtoAfter p a tr).rto < t
 
+/-- The only outstanding sequence position is the octet first transmitted
+as a probe into a closed peer window. An advancing ACK clears that origin,
+even when the same wire sequence number is used again after wraparound. -/
+def onlyZeroWindowProbeOutstanding (a : Agreed) (p : List Event) : Bool :=
+  let zero q := (peerAckWindow a q).any (fun window => window.2 == 0)
+  (zero p && flightSize a p == 1) &&
+    (withPrefix p).foldl (fun probe pe =>
+      let before := sndState a pe.1
+      match pe.2 with
+      | .sent x =>
+        probe || (zero pe.1 && before.synAcked && before.nxt == before.una &&
+          x.seg.firstDataSeq == before.una && x.seg.data.length == 1 && x.seg.segLen == 1)
+      | .received _ => probe && (sndStep a before pe).una == before.una
+      | .closed .. => false
+      | _ => probe) false
+
 /-- Every congestion record follows the rules, SMSS is no more than the
 largest segment the sender can transmit (`smssCap`: SendMSS and the current
 path limit, less the headers and options every segment carries, RFC 5681
@@ -5065,6 +5081,7 @@ def CongestionRecordsOk (lcfg : LocalConfig) (p : RtoProfile) (net : Network) (a
   (∀ i t, tr[i]? = some (.timerExpired t) →
     established a (proj (tr.take i)) = true → (congestionNow (tr.take i)).isSome = true →
     earliestOutstanding a (proj (tr.take i)) ≠ none →
+    onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
     ∀ j x m, i < j → tr[j]? = some (.sent x m) →
       streamSend a (proj (tr.take j)) x.seg = true → x.seg.data ≠ [] →
       ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss ∧
@@ -5130,14 +5147,14 @@ theorem CongestionRecordsOk.snoc_nonSend
       cases e <;> dsimp only
       · exact record _ _ rfl
       · exact restart _ _ rfl
-  · intro i t ti est cong out j x m ij sent stream payload
+  · intro i t ti est cong out probe j x m ij sent stream payload
     obtain ⟨hj, sentOld⟩ := old_entry_of_snoc sent (notSent x m)
     have hi : i < tr.length := Nat.lt_trans ij hj
     rw [atOld hi] at ti
-    rw [prefixOld (Nat.le_of_lt hi)] at est cong out ⊢
+    rw [prefixOld (Nat.le_of_lt hi)] at est cong out probe ⊢
     rw [prefixOld (Nat.le_of_lt hj)] at stream
     obtain ⟨k, t', c, ik, kj, record, cwnd, ss⟩ :=
-      h.2.1 i t ti est cong out j x m ij sentOld stream payload
+      h.2.1 i t ti est cong out probe j x m ij sentOld stream payload
     exact ⟨k, t', c, ik, kj, by rw [atOld (Nat.lt_trans kj hj)]; exact record, cwnd, ss⟩
   · intro i x m received advances recovery episode pc record j seg info ij sent stream payload
     obtain ⟨hj, sentOld⟩ := old_entry_of_snoc sent (notSent seg info)
@@ -5915,6 +5932,8 @@ def CwndReducedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       ∃ k t', i < k ∧ k < j ∧ tr[k]? = some (.wire (.cwndReduced t'))) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
     established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
+    earliestOutstanding a (proj (tr.take i)) ≠ none →
+    onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
     ∀ j x m, i < j → tr[j]? = some (.sent x m) →
       x.seg.header.flags.syn = false → newData a (proj (tr.take j)) x.seg = true →
       isProbe a (proj (tr.take j)) x.seg = false →

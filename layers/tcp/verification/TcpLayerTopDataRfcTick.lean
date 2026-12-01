@@ -218,14 +218,14 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
   -- 15. CongestionRecordsOk
   · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_, ?_⟩
     · rw [forall_snoc]; exact ⟨hCongRec.1, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
-    · intro i t0 hi hest hcn hout j x m hij hj hss hdata
+    · intro i t0 hi hest hcn hout hprobe j x m hij hj hss hdata
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_sent he x m)
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hcn hout ⊢
+      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hcn hout hprobe ⊢
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
       obtain ⟨k, t', c, hk1, hk2, hk, hcw, hss2⟩ :=
-        hCongRec.2.1 i t0 hi hest hcn hout j x m hij hj' hss hdata
+        hCongRec.2.1 i t0 hi hest hcn hout hprobe j x m hij hj' hss hdata
       exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw, hss2⟩
     · intro i x m hi hacks hrec hep pc hpc j s n hij hj hss hdata
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_sent he s n)
@@ -342,14 +342,14 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
       obtain ⟨k, t', hk1, hk2, hk⟩ :=
         hCwndRed.1 i t0 c pc hi hcn hltcw hndef hect j x m hij hj' hnsyn hnew hnpb
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
-    · intro i t0 hi hest hect j x m hij hj hnsyn hnew hnpb
+    · intro i t0 hi hest hect hflight hprobe j x m hij hj hnsyn hnew hnpb
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_sent he x m)
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect
+      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect hflight hprobe
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hnpb
       obtain ⟨k, t', hk1, hk2, hk⟩ :=
-        hCwndRed.2.1 i t0 hi hest hect j x m hij hj' hnsyn hnew hnpb
+        hCwndRed.2.1 i t0 hi hest hect hflight hprobe j x m hij hj' hnsyn hnew hnpb
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
     · intro i x m pc hi hact hece hest hecn hect hcn hcw hred j s n hij hj hnsyn hnew hnpb
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_sent he s n)
