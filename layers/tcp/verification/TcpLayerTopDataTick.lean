@@ -737,7 +737,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => hr4,
         by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
-        by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact hcg_rec, by rw [hs2eq]; exact hcg_cw,
+        by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact Or.inl hcg_rec, by rw [hs2eq]; exact hcg_cw,
         fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, by rw [hs2eq], by rw [hs2eq],
         Or.inl (by rw [hs2eq]), fun _ => rfl,
         fun h => absurd h hmu⟩

@@ -1561,7 +1561,7 @@ theorem tick_syn_spec {B E : Type}
                c'.sacked = c.sacked ∧
                c'.ecn = { c.ecn with reduced_until :=
                  (TcpLayerTier1.waitingFirstReducedUntil c.send true) } ∧
-               c'.congestion = c.congestion ∧ c'.cc = c.cc)) ∧
+               c'.congestion = { c.congestion with recover := c.send.iss } ∧ c'.cc = c.cc)) ∧
            (c.timers.ack ≠ seq.FAR ∧ c.timers.ack.val ≤ now.val → c'.ack_owed = true ∧ c'.timers.ack = seq.FAR) ∧
            (c.timers.ack = seq.FAR ∨ now.val < c.timers.ack.val → c'.ack_owed = c.ack_owed ∧ c'.timers.ack = c.timers.ack) ∧
            (c.timers.persist ≠ seq.FAR ∧ c.timers.persist.val ≤ now.val → c'.timers.persist = seq.FAR) ∧
@@ -1909,8 +1909,13 @@ theorem tick_syn_spec {B E : Type}
               congrArg conn.Sending.wl2 hs1_send, hs1_sb, congrArg conn.Sending.fin hs1_send, hs1_recv,
               hs1_las, hs1_ls, hs1_tsr, hs1_rc, hs1_rcfg, hbd,
               (by
-                show CongestionWf s1.incarnation.congestion s1.incarnation.cc.cubic
-                rw [hs1_cg, hs1_cc]; exact hcg),
+                show CongestionWf { s1.incarnation.congestion with recover := c.incarnation.send.iss }
+                  s1.incarnation.cc.cubic
+                rw [hs1_cg, hs1_cc]
+                unfold CongestionWf
+                have hle : c.send.una.val ≤ c.send.max.val := huna_le_max
+                rw [huna_eq] at hle
+                exact ⟨hcg.1, hiss_lo, Nat.lt_of_le_of_lt hle hmax_hi⟩),
               hs1_set, hs1_op, hs1_reop, congrArg conn.Settings.nagle hs1_set, hs1_idl,
               congrArg conn.Settings.ack_delay_ms hs1_set, congrArg conn.Settings.keep_alive_ms hs1_set,
               congrArg conn.Settings.user_timeout_ms hs1_set, Or.inr rfl, hs1_pu, hs1_pa, hs1_lh, hs1_os,
@@ -1946,7 +1951,9 @@ theorem tick_syn_spec {B E : Type}
                     change { s1.incarnation.ecn with reduced_until :=
                       (TcpLayerTier1.waitingFirstReducedUntil s1.incarnation.send true) } = _
                     rw [hs1_ecn, hs1_send]),
-                  hs1_cg, hs1_cc⟩)⟩),
+                  (by
+                    change { s1.incarnation.congestion with recover := c.incarnation.send.iss } = _
+                    rw [hs1_cg]), hs1_cc⟩)⟩),
               ta1, ta2, tp1, tp2⟩
           · have hfl1 : s1.send.max ≠ s1.send.una := by
               intro h
