@@ -457,7 +457,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
       (by rw [s2Rttc]; exact hvalid) (by rw [s2Rtt]; exact hbound)
       (by rw [hu2]; exact Nat.lt_of_le_of_lt (Nat.sub_le_sub_right hle _) hflight)
     rw [hm2] at hb
-    exact hb
+    exact TcpLayerSackInv.runsInv_mono hb (Nat.le_succ _) (Nat.le_refl _)
   have advanceFrame :=
     TcpLayerArrive.advance_una_inner_frame bR bM eR eM _ _ _ _ _ h3
   have s3State : self3.state = x.state := advanceFrame.2.1.trans s2State
@@ -847,7 +847,8 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
           · exact same
           · exfalso
             obtain ⟨edge, hedge, hlt⟩ := entry.2.2.2.1
-            have hle := lost_edge_le_una lwE s2Board (by omega) hedge
+            have hle := lost_edge_le_una lwE
+              (TcpLayerSackInv.runsInv_mono s2Board (Nat.le_succ _) (Nat.le_refl _)) (by omega) hedge
             omega
         · exact (TcpLayerArrive.ok_inj h4).symm
       · exact (TcpLayerArrive.ok_inj h4).symm
