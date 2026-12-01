@@ -88,6 +88,11 @@ theorem firstDataAcked_append (a : Agreed) (p q : List Event) (h : firstDataAcke
 theorem IwCount.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : IwCount row inc := fun f => absurd f h
 
+/-- Before ESTABLISHED. -/
+theorem IwCount.of_not_est {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : established inc.agreed inc.proto = false) : IwCount row inc :=
+  fun _ e => absurd e (by rw [h]; simp)
+
 /-- After CLOSE with no new text queued past SND.MAX. -/
 theorem IwCount.of_fin {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send.fin ≠ .None) (t : textStart row + row.send_buffer.len.val ≤ row.send.max.val) :
@@ -172,6 +177,11 @@ def LtCredit {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 theorem LtCredit.of_zero {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.send_cold.limited_credit = 0#u8) : LtCredit row inc :=
   fun _ _ c => absurd h c
+
+/-- Before ESTABLISHED. -/
+theorem LtCredit.of_not_est {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : established inc.agreed inc.proto = false) : LtCredit row inc :=
+  fun _ e => absurd e (by rw [h]; simp)
 
 /-- The log side of the frame: a Limited Transmit send the old log allowed is still allowed,
 while established. -/
