@@ -146,7 +146,8 @@ private theorem tup_credit (self5 : conn.Conn B E) (plan : output.Plan)
         obtain rfl := ok_inj htup2
         dsimp only [tupToConn]
         split at hs6_t
-        · exact (sentCold_credit iR iM eR eM _ _ _ _ _ _ hs6_t).of_left rfl rfl
+        · have k := sentCold_credit iR iM eR eM _ _ _ _ _ _ hs6_t
+          exact k.of_left rfl rfl
         · obtain rfl := ok_inj hs6_t; exact ⟨Nat.le_refl _, rfl⟩
       · obtain rfl := ok_inj htup2; exact ⟨Nat.le_refl _, rfl⟩
     have hcold : (tupToConn tup).incarnation.send_cold =
@@ -256,7 +257,8 @@ private theorem coldTail_mask (row row' : conn.Conn B E) (plan : output.Plan)
   obtain ⟨self2, h2, h⟩ := bind_ok_inv h
   have k2 : limBit self2 = limBit self1 := by
     split at h2
-    · exact (refresh_gate iR iM eR eM _ _ h2).2
+    · obtain ⟨_, _, hb⟩ := refresh_gate iR iM eR eM _ _ h2
+      exact hb
     · obtain rfl := ok_inj h2; rfl
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -282,8 +284,10 @@ private theorem sentCold_mask (row row' : conn.Conn B E) (plan : output.Plan)
   split at h
   · split at h
     · obtain rfl := ok_inj h; rfl
-    · exact coldTail_mask iR iM eR eM _ _ _ _ _ _ h
-  · exact coldTail_mask iR iM eR eM _ _ _ _ _ _ h
+    · have k := coldTail_mask iR iM eR eM _ _ _ _ _ _ h
+      exact k
+  · have k := coldTail_mask iR iM eR eM _ _ _ _ _ _ h
+    exact k
 
 /-- The retry block of `Conn::sent` keeps the `COLD_LIMITED` bit. -/
 private theorem tup_mask (self5 : conn.Conn B E) (plan : output.Plan)
@@ -303,7 +307,8 @@ private theorem tup_mask (self5 : conn.Conn B E) (plan : output.Plan)
         obtain rfl := ok_inj htup2
         dsimp only [tupToConn]
         split at hs6_t
-        · exact sentCold_mask iR iM eR eM _ _ _ _ _ _ hs6_t
+        · have k := sentCold_mask iR iM eR eM _ _ _ _ _ _ hs6_t
+          exact k
         · obtain rfl := ok_inj hs6_t; rfl
       · obtain rfl := ok_inj htup2; rfl
     have hcold : (tupToConn tup).incarnation.cold_mask =
@@ -316,9 +321,7 @@ private theorem tup_mask (self5 : conn.Conn B E) (plan : output.Plan)
       obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
       obtain rfl := ok_inj run
       dsimp only [tupToConn]
-    unfold limBit at htup2_c ⊢
-    rw [hcold]
-    exact htup2_c
+    exact (congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) hcold).trans htup2_c
   · obtain rfl := ok_inj run
     rfl
 
@@ -365,9 +368,7 @@ private theorem after_tuple_mask (before sent : conn.Conn B E) (plan : output.Pl
   have sentMask : sent.incarnation.cold_mask = coldRow.incarnation.cold_mask := by
     rw [tailShape.1, tailShape.2.1]
     exact idleKept
-  unfold limBit at coldKept ⊢
-  rw [sentMask]
-  exact coldKept
+  exact (congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) sentMask).trans coldKept
 
 /-- **`Conn::sent` keeps the `COLD_LIMITED` bit.** -/
 theorem sent_limBit (now : U64) (old sent : conn.Conn B E) (built : output.Built)
@@ -383,9 +384,7 @@ theorem sent_limBit (now : U64) (old sent : conn.Conn B E) (built : output.Built
   have T := tup_mask iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple
     tupleRun
   have A := after_tuple_mask iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  rw [A, T]
-  unfold limBit
-  rw [mask5]
+  exact A.trans (T.trans (congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) mask5))
 
 end CreditNative
 
@@ -485,7 +484,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
       have hne1 : ¬ e1 = s'.built.plan.seq := fun hes => by
         have : e1.val = s'.built.plan.seq.val := by rw [hes]
         omega
-      rw [if_neg hne1]
+      rw [ite_eq_right hne1]
       omega
     · omega
   · change row'.incarnation.congestion.repair = .Sack
