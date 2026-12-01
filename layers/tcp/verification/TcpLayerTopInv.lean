@@ -2508,6 +2508,55 @@ theorem unackedRxLe_arrival {st st' : conn.State} {nx nx' ed ed' : Nat} {a a' : 
       simp only [List.singleton_append, List.getElem?_cons_succ] at hx
       exact (hY rx (List.mem_of_getElem? hx)).elim
 
+/-- `UnackedRxLe` right after the first processed arrival of a log with none processed before,
+a SYN that leaves RCV.NXT at SEG.SEQ + 1 (where the default before it puts it), in a state
+other than SYN-SENT: it needs no acknowledgment of its own. -/
+theorem unackedRxLe_first_syn {st : conn.State} {nx ed : Nat} {a' : Agreed} {p : List Event}
+    {x : Rx} {qd : List UInt32} {fn : Option UInt32} {fd : Bool} (hnp : ∀ r ∈ TcpProtoSpec.rxs p, r.d.action ≠ .process)
+    (hnone : TcpProtoSpec.receiveState a' p = none)
+    (hrs : receiveState a' (p ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := qd, fin := fn, finDone := fd })
+    (hst : st ≠ .SynSent) :
+    UnackedRxLe st nx ed a' (p ++ [.received x]) := by
+  intro _
+  refine ⟨fun h => absurd h hst, fun idx rx q hlt hidx hn _ _ => ?_⟩
+  have htk := needsAck_taken hn
+  have hlt' : idx < p.length + 1 := by simpa using hlt
+  by_cases hi : idx < p.length
+  · exfalso
+    rw [List.getElem?_append_left hi] at hidx
+    have hmem : rx ∈ TcpProtoSpec.rxs p :=
+      List.mem_filterMap.mpr ⟨_, List.mem_of_getElem? hidx, rfl⟩
+    have hproc : rx.d.action = .process := by
+      unfold Rx.taken at htk
+      simp only [Bool.and_eq_true, beq_iff_eq] at htk
+      exact htk.2
+    exact hnp rx hmem hproc
+  · have h0 : idx = p.length := by omega
+    subst h0
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hidx
+    simp only [List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq] at hidx
+    subst rx
+    rw [List.take_left] at hn
+    have hs := receiveState_snoc_inv a' p (.received x)
+    rw [hrs, hnone] at hs
+    have hlt_self : lt32 (x.seg.header.seq + 1) (x.seg.header.seq + 1) = false := by
+      rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+      unfold TcpProtoSpec.Before.lt32
+      simp
+    unfold needsAck at hn
+    rw [hnone] at hn
+    cases hra : receiveArrival a' p none x with
+    | none => rw [hra] at hn; simp at hn
+    | some q' =>
+      rw [hra] at hn
+      simp only [receiveStep, hra, Option.map_some, Option.some.injEq] at hs
+      have hnx : q'.next = x.seg.header.seq + 1 := by
+        have := congrArg ReceiveState.next hs
+        simpa using this.symm
+      simp only [Option.map_none, Option.getD_none, hnx, hlt_self, Bool.and_false] at hn
+      cases hn
+
 /-- `syn_ack_ts_stamps` for a row with the old row's state and Timestamps agreement after a
 step that sends no SYN. -/
 theorem syn_ack_ts_stamps_of_same {Bf Rn : Type}

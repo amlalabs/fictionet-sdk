@@ -1011,6 +1011,52 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
         unfold Segment.isSynAck; unfold Segment.isSyn at hsyn; rw [hsyn, hack]; rfl
       exact ⟨hsa, hsyn_ws hsa⟩
   case syn_ack_ts_stamps => exact hstk
+  case unacked_rx_le =>
+    dsimp only [Fld.holds]
+    have hag2 : inc2.agreed = inc.agreed := appendOwn_agreed inc sfx
+    rw [hproto', hag2]
+    by_cases ha : (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8
+    · -- an ACK goes out: every arrival waiting for one is acknowledged by it
+      intro hft'
+      obtain ⟨hS, hU⟩ := hrm0.unacked_rx_le hft
+      refine ⟨fun hss' rx hr => ?_, fun idx rx q hlt hidx hn hra hno => ?_⟩
+      · rcases List.mem_append.mp hr with hr | hr
+        · exact hS (hss_iff.mp hss') rx hr
+        · simp at hr
+      · exfalso
+        have hlen : (inc.proto ++ [Event.sent tx]).length = inc.proto.length + 1 := by simp
+        have hi : idx < inc.proto.length := by
+          rw [hlen] at hlt
+          by_contra hge
+          have heq : idx = inc.proto.length := by omega
+          subst heq
+          rw [List.getElem?_append_right (Nat.le_refl _)] at hidx
+          simp at hidx
+        rw [List.take_append_of_le_length (Nat.le_of_lt hi)] at hn hra hno
+        rw [List.getElem?_append_left hi] at hidx
+        obtain ⟨n, h1, h2, h3⟩ := hU idx rx q hi hidx hn hra
+          (fun k t hik hk hkt => hno k t hik (by rw [hlen]; omega)
+            (by rw [List.getElem?_append_left hk]; exact hkt))
+        have hk := hno inc.proto.length tx hi (by rw [hlen]; omega)
+          (by rw [List.getElem?_append_right (Nat.le_refl _)]; simp)
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -⟩ :=
+          (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        have h2' : n ≤ row.incarnation.recv.next.val := h2
+        have h3' : row.incarnation.recv.edge.val < n + 2 ^ 31 := h3
+        have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
+        have hle32 : le32 (UInt32.ofNat n) (UInt32.ofNat row.incarnation.recv.next.val) = true :=
+          TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega)
+        have hack_t := hack_iff.mpr ha
+        unfold acksRx at hk
+        rw [hack_t, hno_rst, hra, hack_val hack_t, h1, hle32] at hk
+        simp at hk
+    · -- no ACK: RCV.NXT and the right edge stay
+      have ha0 : (s'.built.plan.flags &&& arrive.ACK) = 0#u8 := Classical.not_not.mp ha
+      have hedge : row'.incarnation.recv.edge = row.incarnation.recv.edge :=
+        (hpost.ack_clear ha0).2.2.2.2
+      exact unackedRxLe_quiet hrm0.unacked_rx_le (fun _ => hft) hss_iff.mp
+        (fun _ => ⟨rfl, Nat.le_of_eq (congrArg (fun r => r.val) hcore.recv_next_eq.symm),
+          Nat.le_of_eq (congrArg (fun r => r.val) hedge)⟩) [.sent tx] rfl (fun r hr => by simp at hr)
   case syn_ack_ts_offer =>
     cases hsyn : tx.seg.isSyn
     · exact syn_ack_ts_offer_of_append' hrm0 (fun _ => hft) (fun h h0 => h (hss_iff.mpr h0))
