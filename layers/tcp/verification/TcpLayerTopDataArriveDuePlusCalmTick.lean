@@ -153,6 +153,10 @@ theorem rowRecords_open_calm_tick
         (fun fc => flightCover_of_same fc (fun four => stEq ▸ four) sendEq lfsEq rfl
           ⟨[], (List.append_nil _).symm⟩)
         trEq
+        (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet (es := []) o
+          (fun four => stEq ▸ four) (by rw [stEq]) (by rw [sendEq]) (by rw [sendEq]) rcEq
+          (by rw [cgEq]) (by rw [cgEq]) (by rw [agEq]) resEq0 (by rw [scEq]) (by rw [scEq])
+          (by rw [scEq]) (by rw [scEq]) rfl (by simp) (fun _ h => by cases h))
     · -- `RowReads row1 inc`
       -- the tick moves the delayed-ACK timer and `ack_owed`; the parts below with no equation
       -- here are listed as changed
