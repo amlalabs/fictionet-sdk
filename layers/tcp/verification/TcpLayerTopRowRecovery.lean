@@ -3,7 +3,7 @@ import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopTimersTickRtoRmiQuiet
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeSynRecvRstObsEnd
-import TcpLayerTopRowRecoveryFastGate
+import TcpLayerTopRowRecoveryFastGateFrames
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 

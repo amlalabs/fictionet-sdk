@@ -100,6 +100,8 @@ structure DeferredReady (row rowI ready : conn.Conn Bf Rn) (now : U64) : Prop wh
   cold_sound : ColdMaskSound ready
   deferred_bit : (ready.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  limited_bit : (ready.cold_mask.val &&& conn.COLD_LIMITED.val) =
+    (rowI.cold_mask.val &&& conn.COLD_LIMITED.val)
 
 /-- A deferred retry uses only the ECN fields kept by pacing release
 before it installs its own reduction marker. -/
@@ -368,7 +370,7 @@ theorem tick_deferred_unheld_shape_exact
     obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hk
     exact inv.cold_mask_sound
   refine ⟨hft, hntw, huna, rowI, rowI, rowRto, ack, ackAt, persist, wake,
-    ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl⟩, hrtoRun, hack, ?_, hw, hafter⟩
+    ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl, rfl⟩, hrtoRun, hack, ?_, hw, hafter⟩
   refine ⟨?_, ?_⟩
   · intro reached
     simpa only [ite_eq_left reached] using hpers
@@ -486,7 +488,8 @@ theorem tick_deferred_heldExpiry_shape_exact
     incarnation.timers.retransmit := deadline,
     incarnation.cold_mask := mask }
   exact ⟨hft, hntw, huna, rowI, ready, rowRto, ack, ackAt, persist, wake,
-    ⟨hk, Or.inr ⟨mask, deadline, rfl, hbit, hsound, hdead⟩, rfl, hsound, hbit⟩,
+    ⟨hk, Or.inr ⟨mask, deadline, rfl, hbit, hsound, hdead⟩, rfl, hsound, hbit,
+      (have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hrefRun; h)⟩,
     hrelStep.symm, hack, hpers, hw, hafter⟩
 
 /-- Native release and retry with the exact persist-settlement guard. The persist result can be used without inspecting its guard. -/
