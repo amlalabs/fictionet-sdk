@@ -596,6 +596,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         syn_unacked_syn_acks := fun hft huna hns hnc => by
           rw [hinc'_proto] at hnc ⊢; rw [hpres.agreed]
           exact hrm.syn_unacked_syn_acks (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hns) hnc
+        syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm hst_eq (by rw [hpres.agreed]) (by rw [hpres.send])
+          (by rw [hpres.send]) (by rw [hinc'_proto]) (by rw [hinc'_proto]) ⟨_, hinc'_entries⟩
         syn_unacked_no_text := fun hft huna hfw => by
           rw [hpres.send_buffer]
           exact hrm.syn_unacked_no_text (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)
@@ -704,9 +706,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hinc'_proto] at he hout
           exact hrm.last_send_rto (hst_eq ▸ hft) he y t0 r0 hout hls
         karn_sync := fun hft => by
-          obtain ⟨k1, k2⟩ := hrm.karn_sync (hst_eq ▸ hft)
+          obtain ⟨k1, k2, k3⟩ := hrm.karn_sync (hst_eq ▸ hft)
           rw [hinc'_entries]
-          refine ⟨fun hact => ?_, fun hoff hinact idx s0 n0 hidx hget hss honce y hy1 hy2 hocc => ?_⟩
+          refine ⟨fun hact => ?_, fun hoff hinact idx s0 n0 hidx hget hss honce y hy1 hy2 hocc => ?_,
+            fun hk3a => by rw [hpres.agreed]; exact k3 (hstep.karn_eq ▸ hk3a)⟩
           · obtain ⟨a1, a2, idx, s0, n0, hidx, hget, hst, hss, honce, hocc⟩ := k1 (hstep.karn_eq ▸ hact)
             refine ⟨by rw [hpres.send, hstep.karn_eq]; exact a1,
               by rw [hpres.send, hstep.karn_eq]; exact a2,

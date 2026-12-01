@@ -433,7 +433,7 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
     exact sel ⟨hka, by show c.karn.seq.val ≤ ack.val; omega,
       by show c.karn.sent_at.val ≤ c.now.val; omega⟩
   · have hkf : c.karn.active = false := by simpa using hka
-    rcases (hm.karn_sync four).2 stampsOff hkf i s n hi hget hssI honceI yN (by omega)
+    rcases (hm.karn_sync four).2.1 stampsOff hkf i s n hi hget hssI honceI yN (by omega)
         (by omega) hoccN with ⟨k, t, r, -, -, hkr⟩ | ⟨k, e, hik, hk, hke, hmatch⟩
     · exact TcpLayerTopTimersTickRto.no_rtt_before_syn_ack inc.agreed (entries inc.log)
         htr.2.2.2.2.2.2.2.2.1 hs.synAcked t r (List.mem_of_getElem? hkr)

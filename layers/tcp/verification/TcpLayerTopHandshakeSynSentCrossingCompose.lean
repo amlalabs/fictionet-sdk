@@ -635,7 +635,7 @@ theorem crossingRowOk_of
     row clock oldClock decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
     positive shiftBound after harr
-  obtain ⟨hoffN, honN, hlasN, hkarnN, hkactN, hkoffN, htsN, hecnAN, hecnSN⟩ :=
+  obtain ⟨hoffN, honN, hlasN, hkarnN, hkactN, hkoffN, htsN, hecnAN, hecnSN, hkonN⟩ :=
     TcpLayerTopHandshakeSynSentCrossingSync.crossing_sync_native
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -968,7 +968,7 @@ theorem crossingRowOk_of
         by show after.incarnation.keep_alive_from.val = x.t; rw [h3, callTime]⟩)
     hpa
   have hKarn := TcpLayerTopHandshakeSynSentCrossingSync.crossing_karn_sync (l' := l ++ es)
-    (a' := a') (x := x) (m := m) matched state noProc unaAfter maxAfter hkarnN hkactN hkoffN stOff
+    (a' := a') (x := x) (m := m) matched state noProc unaAfter maxAfter hkarnN hkactN hkoffN stOff hkonN
   have hRetrans := TcpLayerTopHandshakeSynSentCrossingSync.crossing_retrans_sync (l' := l ++ es)
     (a' := a') (x := x) (m := m) matched state hs noProc hact hackf hinit una maxEq unaAfter hretrans.1
     hretrans.2.1 hretrans.2.2 hidle houts probeFar
