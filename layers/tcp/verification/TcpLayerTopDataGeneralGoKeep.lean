@@ -92,7 +92,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : AcceptOrZeroWindow c arv.segment ce)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hka_ms : c.keep_alive_ms = seq.FAR ∨
@@ -252,12 +252,8 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hft)
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
-  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 ∨
-      (c6.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ sg.text.val < 2 ^ 62) := by
-    rcases hfin with h | ⟨hu, hk⟩
-    · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact h))
-    · refine Or.inr ⟨?_, hk, Nat.lt_of_le_of_lt hseg.text_le (by decide)⟩
-      rw [← TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ]; exact hu
+  have hfin0 := TcpLayerTopDataGeneralGo.fin0_any hseg hfin
+    (TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ)
   obtain ⟨heq, -, -, -, -, -, -, h6rt, h6tw, h6per, h6idl, h6wake, -, -⟩ :=
     go_text_stage_any lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin stageMask hwf hruns hroom
       hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
@@ -392,7 +388,7 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     (c'.timers.persist ≠ seq.FAR →

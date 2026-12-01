@@ -1,3 +1,4 @@
+import TcpLayerAckStay
 import TcpProtoSpec.Endpoint
 import TcpLayerTopDataRfc
 import TcpLayerTopHandshakeReclaim
@@ -532,7 +533,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss
-      rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
       have hre_eq := hre_rx r m' hjlt hj
       have hre_le := TcpLayerTopDataRfc.reactionEnd_le_length tr j hjlt
       have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -821,7 +822,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         rw [List.getElem?_append_left hjlt] at hj
         rw [List.take_append_of_le_length (by omega)] at hrep
         rw [List.take_append_of_le_length (by omega)] at hss
-        rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
         have hre_i := hre_rx r m' hilt hi
         have hre_eq := hre_rx r' m'' hjlt hj
         have hre_le := TcpLayerTopDataRfc.reactionEnd_le_length tr j hjlt

@@ -953,10 +953,10 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
     · intro _ _ ha
       rw [hreop] at ha
       cases ha
-    · rintro i s n _ _ _ ⟨y, _, hout, hlt⟩
-      exact (hnoAck ⟨y, hout, hlt⟩).elim
-    · rintro i s n x0 m0 _ _ _ i' _ _ _ _ ⟨y, _, hout, hlt⟩
-      exact (hnoAck ⟨y, hout, hlt⟩).elim
+    · rintro i s n hi _ _ ⟨y, _, hout, hlt⟩
+      exact (hnoAck ⟨y, (by have h := hout tr.length hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h), hlt⟩).elim
+    · rintro i s n x0 m0 _ _ _ i' _ hi' _ _ ⟨y, _, hout, hlt⟩
+      exact (hnoAck ⟨y, (by have h := hout tr.length hi' (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h), hlt⟩).elim
   · -- NoPendingEndpointObligations
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i xr mr hi hact

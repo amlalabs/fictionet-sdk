@@ -237,7 +237,7 @@ theorem congestion_burst_ok {Secret : Type}
       tr[j]? = some (.received x m) →
       reactionEnd tr j = tr.length →
       streamSend a (proj (tr.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ j → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (((List.range (tr.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr.length))).map fun k =>
         match (tr ++ [Entry.congestion t c])[k]?,
@@ -260,7 +260,7 @@ theorem congestion_burst_ok {Secret : Type}
       streamSend a (proj (tr.take i')) s.seg = true →
       ∀ x' m', tr[j]? = some (.received x' m') →
       reactionEnd tr j = tr.length →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with

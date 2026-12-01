@@ -76,7 +76,7 @@ theorem go_tail_keep {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.timers.retransmit = c2.timers.retransmit ∧
     c'.timers.persist = c2.timers.persist ∧
@@ -222,12 +222,8 @@ theorem go_tail_keep {B E : Type}
     TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hft)
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
-  have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 ∨
-      (c6.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ sg.text.val < 2 ^ 62) := by
-    rcases hfin with h | ⟨hu, hk⟩
-    · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact h))
-    · refine Or.inr ⟨?_, hk, Nat.lt_of_le_of_lt hseg.text_le (by decide)⟩
-      rw [← TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ]; exact hu
+  have hfin0' := TcpLayerTopDataGeneralGo.fin0_any hseg hfin
+    (TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ)
   have keptIff : TcpLayerArrive.KeptFin c5 ↔ TcpLayerArrive.KeptFin c := by
     change (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
       c5.recv_cold.early_fin.val < c5.recv.edge.val) ↔
@@ -241,8 +237,8 @@ theorem go_tail_keep {B E : Type}
       (c6.timers.wake.val = min c6.timers.retransmit.val
         (min c6.timers.ack.val (min c6.timers.time_wait.val
           (min c6.timers.persist.val c6.timers.idle.val))) ∨ c6.timers = c5.timers) := by
-    rcases hfin0' with hfin0 | ⟨hu, hk, ht⟩
-    swap
+    rcases hfin0' with hfin0 | ⟨hu, hk, ht⟩ | ⟨hu, hk, ht, hoff⟩
+    rotate_left
     · -- a FIN the run leaves untaken (`go_text_stage_fin_untaken`)
       obtain ⟨shape, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ :=
         TcpLayerTopDataGeneralGo.go_text_stage_fin_untaken lwB lwE hm hest h5recv
@@ -251,6 +247,17 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+      dsimp only [sender, ackView]
+      rw [per, tw]
+    · -- a FIN the run leaves untaken on a row keeping one (`go_text_stage_kept_fin_untaken`)
+      obtain ⟨shape, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ :=
+        TcpLayerTopDataGeneralGo.go_text_stage_kept_fin_untaken lwB lwE hm hest h5recv
+          (h5st.takesText hest) stageRing stageRuns stageFin h54.2.2.2.2.1 hwf hruns hroom hle hedge
+          hrfin hsyn0 hbytes hk ht hoff hc6 hu
+      rw [shape]
+      refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]

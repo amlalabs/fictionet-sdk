@@ -1,3 +1,4 @@
+import TcpLayerAckStay
 import TcpLayerTopTimersOfferRow
 import TcpLayerTopTimersQuiet
 import TcpLayerTopTimersAuxRfc
@@ -1398,7 +1399,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss
-      rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
       rcases reactionEnd_snoc_reaction_cases tr e hre_react hjlt with ⟨hre_lt, hre_eq⟩ | ⟨hre_end, hre_succ⟩
       · have hhi_lt : reactionEnd tr j - 1 < tr.length := by
           have : j + 1 ≤ reactionEnd tr j := by unfold reactionEnd; dsimp only; omega
@@ -1718,7 +1719,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
         rw [List.getElem?_append_left hjlt] at hj
         rw [List.take_append_of_le_length (by omega)] at hrep
         rw [List.take_append_of_le_length (by omega)] at hss
-        rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
         have hre_i_lt := (reactionEnd_lt_of_nonReaction tr hii' hi'lt hi' rfl).2
         have hre_i := TcpLayerTopTimersAuxRfc.reactionEnd_snoc_of_lt tr e hre_i_lt
         rw [hre_i] at hmid
@@ -2621,14 +2622,15 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
               restarted.send_cold.prev_loss_end.val - restarted.send.una.val < 2147483648
         rw [hep_after, hframe.send, hframe.send_cold]
         exact hprev
-      · intro k s0 n0 hk hget hss_s y hy1 hy2 hocc
+      · intro k s0 n0 hk hget hss_s y hy1 hy2 hocc hstay
         have hkL : k < (entries inc.log).length := by
           rw [hlog_eq] at hk hget
           exact lt_of_getElem?_snoc_ne_local hget (fun h => by dsimp only [eIdle] at h; cases h)
         rw [hlog_eq, List.getElem?_append_left hkL] at hget
         rw [hlog_eq, hagr, List.take_append_of_le_length (Nat.le_of_lt hkL)] at hss_s
         rw [hframe.send] at hy1 hy2
-        have hcold := havoid k s0 n0 hkL hget hss_s y hy1 hy2 hocc
+        rw [hlog_eq, hagr] at hstay
+        have hcold := havoid k s0 n0 hkL hget hss_s y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
         have sums := TcpLayerTopTimersTickRtoRmiLog.avoidance_sum_snoc_zero inc.agreed (entries inc.log)
           eIdle k (by dsimp only [eIdle])
         rw [hlog_eq, hagr]

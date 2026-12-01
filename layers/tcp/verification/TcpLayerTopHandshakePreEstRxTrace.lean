@@ -1,3 +1,4 @@
+import TcpLayerAckStay
 import TcpLayerTopHandshakeTickTrace
 import TcpSerialEquivalence
 
@@ -488,7 +489,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss
-        rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
         have hre_j := hre_eq j hjlt
         have hre_le := reactionEnd_le_length tr hjlt
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -503,6 +504,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
         have hklt : k < tr.length := List.mem_range.mp (List.mem_filter.mp hk).1
         rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]
       · rcases hout with ⟨y, _, hout_y, hlt_y⟩
+        have hout_y := hout_y _ hij (Nat.le_refl _)
         rw [htk_tr] at hout_y
         rw [htk_tr1] at hlt_y
         rw [hno_adv y hout_y] at hlt_y; cases hlt_y
@@ -759,7 +761,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
             rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hi'lt] at hi'; rw [getElem?_append_lt hjlt] at hj
             rw [take_append_le tr suf (by omega)] at hrep
             rw [take_append_le tr suf (by omega)] at hss
-            rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
+            rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
             have hre_j := hre_eq j hjlt
             have hre_le := reactionEnd_le_length tr hjlt
             have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -791,6 +793,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
             have hklt : k < tr.length := List.mem_range.mp (List.mem_filter.mp hk).1
             rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]
           · rcases hout with ⟨y, _, hout_y, hlt_y⟩
+            have hout_y := hout_y _ hi'j (Nat.le_refl _)
             rw [htk_tr] at hout_y
             rw [htk_tr1] at hlt_y
             rw [hno_adv y hout_y] at hlt_y; cases hlt_y

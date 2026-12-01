@@ -1,4 +1,5 @@
 import TcpLayerTopDataRfcReact
+import TcpLayerAckStay
 
 /-! # Frozen `EndpointTraceUntimed` snoc preservation for non-wire reaction entries
 
@@ -169,7 +170,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       ∀ i j s n x m, i < j → j < tr.length → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
       reactionEnd tr j = tr.length →
       streamSend a (proj (tr.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ j → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (((List.range (tr.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr.length))).map fun k =>
         match (tr ++ [e])[k]?, congestionNow ((tr ++ [e]).take k) with
@@ -189,7 +190,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       streamSend a (proj (tr.take i')) s.seg = true →
       ∀ x' m', tr[j]? = some (.received x' m') →
       reactionEnd tr j = tr.length →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with
@@ -408,7 +409,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
-    rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
+    rw [TcpLayerAckStay.ackStay_append hltj] at hocc
     dsimp only
     rcases reactionEnd_snoc_reaction_eq_or_end hltj hreact with ⟨hre_lt, hre_eq⟩ | ⟨hre_end, hre_succ⟩
     · have hre_pos : 0 < reactionEnd tr j := Nat.lt_of_le_of_lt (Nat.zero_le _) (reactionEnd_gt tr j)
@@ -799,7 +800,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       rw [getElem?_snoc_lt hlti'] at hi'
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
       rw [take_snoc_of_le (Nat.le_of_lt hlti')] at hss
-      rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
+      rw [TcpLayerAckStay.ackStay_append hltj] at hocc
       rcases reactionEnd_snoc_reaction_eq_or_end hltj hreact with ⟨hre_lt, hre_eq⟩ | ⟨hre_end, hre_succ⟩
       · have hre_pos : 0 < reactionEnd tr j := Nat.lt_of_le_of_lt (Nat.zero_le _) (reactionEnd_gt tr j)
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by omega

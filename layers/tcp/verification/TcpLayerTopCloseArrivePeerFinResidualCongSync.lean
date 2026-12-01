@@ -204,7 +204,7 @@ theorem cong_sync_snoc_cwndReduced {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       rw [hlog, hag]
       rw [hlog0, hag0] at avoid
       dsimp only at avoid ⊢
-      intro i s n hi hget hss y hy1 hy2 hocc
+      intro i s n hi hget hss y hy1 hy2 hocc hstay
       have hi' : i < tr.length := by
         by_contra hn
         rw [List.getElem?_append_right (Nat.le_of_not_lt hn)] at hget
@@ -215,7 +215,7 @@ theorem cong_sync_snoc_cwndReduced {l l' : List (CallsEv Msg)} {nm nm' : Nat}
         simp only [List.length_append, List.length_singleton]
       rw [hlen]
       refine TcpLayerTopDataGeneralGoSameAckCong.avoid_step hy2 (Or.inl rfl) ?_ ?_
-        (avoid i s n hi' hget hss y hy1 hy2 hocc)
+        (avoid i s n hi' hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay))
       · refine TcpLayerTopDataGeneralGoSameAckCong.sum_range_add _ _ _ _ _ _
           (fun k hk => by simp only [decide_eq_decide]; omega) (fun k hk => ?_) (fun k hk1 hk2 => ?_)
         · rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]

@@ -946,7 +946,7 @@ theorem rowAvoidanceHistory_backoff {B E : Type}
       (TcpLayerTopFrame.Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   unfold TcpLayerTopInv.rowAvoidanceHistory at history ⊢
   simp only [TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
-  intro i tx more within sent stream y lower upper occupied
+  intro i tx more within sent stream y lower upper occupied hstay
   have oldIndex : i < (entries inc.log).length := by
     by_contra notBefore
     have inSuffix : (rtoBackoffEntries (M := TcpLayerTopInv.Msg) t cong cr na rep)[i - (entries inc.log).length]? =
@@ -959,7 +959,7 @@ theorem rowAvoidanceHistory_backoff {B E : Type}
     simpa only [List.take_append_of_le_length (Nat.le_of_lt oldIndex)] using stream
   rw [una] at lower
   rw [maximum] at upper
-  have bound := history i tx more oldIndex oldSent oldStream y lower upper occupied
+  have bound := history i tx more oldIndex oldSent oldStream y lower upper occupied (TcpLayerTopInv.stay_of_prefix (by simp) hstay)
   have sums := avoidance_sum_backoff inc.agreed (entries inc.log) t cong cr na rep i
   dsimp only at sums bound ⊢
   constructor
