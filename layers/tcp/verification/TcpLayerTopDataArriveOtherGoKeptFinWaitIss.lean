@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
 import TcpLayerTopCloseArrivePeerFinResidualNonAdvUnest
 
@@ -545,7 +546,21 @@ theorem fw1_iss_kept_quiet_procRowOk
       cases u with
       | none => simp [TcpLayerTopDataProcBurst.optEntry] at h0
       | some n => cases i <;> simp [TcpLayerTopDataProcBurst.optEntry] at h0
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (hsc := by
+      -- `stream_closed`: the reaction after a log with no congestion state (`sc_noCong_kept`)
+      dsimp only
+      have hntwK : c.state ≠ .TimeWait := by rw [hfw1]; intro h0; cases h0
+      have hmemK : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
+      obtain ⟨-, -, -, htrK⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmemK
+      exact TcpLayerTopStreamClosedPeerFin.sc_noCong_kept
+        (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+          htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hunest)
+        (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hntwK) hunest
+        (by
+          unfold TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction
+          split
+          · exact Or.inl rfl
+          · exact Or.inr (Or.inl ⟨_, rfl⟩))) (r := r_evs) (hrecv_move := ⟨by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega, hedge'⟩) hrel hR hRows hslot hopen hcs_nm
     hmatch0 env hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hact hgo
     htk ce hce (fun h _ hon => hce_back h hon) none (fun _ h => by cases h)
     hrq (TcpLayerTopCloseArrivePeerFinInputs.peerFin_crossingAckCompatible (mem := mem) (laws := laws) hRows hslot hopen hmatch0 env

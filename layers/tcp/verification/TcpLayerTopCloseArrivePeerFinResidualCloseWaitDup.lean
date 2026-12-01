@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopCloseArrivePeerFinInputs
 import TcpLayerTopCloseArriveLastSend
 import TcpLayerTopCloseArriveClosingGoRest
@@ -1070,7 +1071,42 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         g_iss (by rw [hcw_st]; intro h0; cases h0) hrec.2.1.fin_past_iss
         (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
         hrec.2.1.fast_una_le htk.congestion none
-  have hmatch' := peerFin_rowMatchesInc (r := r_evs) (hrecv_move := ⟨Nat.le_of_eq (by rw [hrecv']), by rw [hrecv']⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+  have hmatch' := peerFin_rowMatchesInc (hsc := by
+      -- `stream_closed`: the pinned reaction (`sc_pin`)
+      dsimp only
+      rw [← hrsDef, ← hcrDef, ← hocDef]
+      have hntw : c.state ≠ .TimeWait := by rw [hcw]; intro h0; cases h0
+      have hnsr : c.state ≠ .SynReceived := by rw [hcw]; intro h0; cases h0
+      have hncl : c.state ≠ .Closing := by rw [hcw]; intro h0; cases h0
+      have hnss : c.state ≠ .SynSent := by rw [hcw]; intro h0; cases h0
+      obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
+      rw [hlift] at hlift0
+      have hack_eq : ack0 = ack := (TcpLayerArrive.ok_inj hlift0).symm
+      rw [hack_eq] at hlo0 hhi0
+      obtain ⟨_, _, hrecv2, -⟩ :=
+        open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+          (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo0, hhi0⟩ hgo
+      have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
+      have hru : c'.ecn.reduced_until = c2.ecn.reduced_until := by
+        rcases hverd with hv | hv
+        · exact TcpLayerTopStreamClosedPeerFin.ru_of_tail
+            (peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks.1 hchecks.2 hgo hrun
+              (by rw [hrecv2]; exact env.next_lim) hfromtw2)
+        · exact TcpLayerTopStreamClosedPeerFin.ru_of_tail
+            (peerFin_closeWait_dup_outside_ecn hRows hslot env hcw hrfin hseg hrst hsyn hack hfin hv
+              hchecks.1 hchecks.2 hgo hrun)
+      exact TcpLayerTopStreamClosedPeerFin.sc_pin
+        (x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
+          (sampOf c sg.stamps ack tv)) env hmatch0 hrec.2.1 hft hntw hnsr hncl hnss hestL hiu hseg
+        (Or.inr (TcpLayerTopStreamClosedPeerFin.fin_u8_of hseg hfin)) hgo hlift hhi0
+        (fun hadv => by
+          rw [peerFin_go_acks_new (mem := mem) (laws := laws) env (by rw [hss0.1]; rfl) hseg hack
+            hgo hlift]
+          exact decide_eq_true hadv)
+        htk.congestion hru
+        (fun hF => TcpLayerTopDataArriveQuietInputs.est_adv_saved_loss_flight hR hcs_nm hmatch0
+          hft hestL hF) _ _ _
+        (fun hadv => by unfold rttOf; simp [hadv])) (r := r_evs) (hrecv_move := ⟨Nat.le_of_eq (by rw [hrecv']), by rw [hrecv']⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack hverd hactOk hgo htk
     (arv.ce && rxInWin c arv.segment)
     (fun h0 => by simp only [Bool.and_eq_true] at h0; exact h0.1)
