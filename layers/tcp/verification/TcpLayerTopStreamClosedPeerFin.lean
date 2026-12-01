@@ -23,7 +23,7 @@ recovery, or no ECT was sent.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec TcpProtoSpec.HostForm
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopStreamClosed (RxClosed)
 open TcpLayerTopDataProcBurst (optEntry optCwnd)
@@ -460,7 +460,7 @@ theorem sc_pin_nonAdv {rs0 : ReceiveState}
   · have hq : pinReaction row c2 c' ack sg t =
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction row c' t (decide (eceCut row sg)) := by
       unfold TcpLayerTopCloseArrivePeerFinResidual.pinReaction
-      rw [if_neg hent, if_neg hnadv]
+      rw [ite_eq_right hent, ite_eq_right hnadv]
     rw [hq]
     exact sc_nonAdv_quiet env hm hrd hft hne hncl hsent hest hiu hseg hnd hgo hlift hnadv hent
       hcong hru t optUrg

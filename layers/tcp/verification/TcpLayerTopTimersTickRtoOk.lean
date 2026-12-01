@@ -1983,7 +1983,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       refine ⟨⟨row.congestion.cwnd.val, row.congestion.ssthresh.val, row.congestion.mss.val⟩,
         ?_, ?_, ?_⟩
       · unfold rtoCong
-        rw [if_pos (by rw [hp, hest']; rfl)]
+        rw [ite_eq_left (by rw [hp, hest']; rfl)]
       · show row.congestion.cwnd.val ≤ row.congestion.mss.val
         rw [hcw, hmss]
       · intro hnr
@@ -1992,7 +1992,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
         show row.congestion.ssthresh.val ≤ lossThresholdFor (cubicOn (entries inc.log))
           (flightSize inc.agreed inc.proto) row.congestion.mss.val
         rw [flightSize_of_row hrm four issUna outstanding (span_of_room flight), hmss, hss,
-          if_neg hnlt]
+          ite_eq_right hnlt]
     · intro _ hect _ hz
       show (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) = true
       rw [noProbe hz]
