@@ -311,9 +311,79 @@ theorem stream_send_of_emit {Bf Rn : Type}
   exact streamSend_of_span hsu hsn hunamax (by omega) hrst hseq hseq_le
     (fun hd => (hspan (by omega)).1) hlen
 
+/-- **`cong_sync` after the row emit** from `cong_sync_after_emit_of_gate`, with `hsnd'` from
+`snd_sync_after_emit` (the first-SYN case is out: established puts SND.UNA past ISS),
+`hstream` from `stream_send_of_emit` and `hwrap` from `wrap_free_of_emit`. -/
+theorem cong_sync_after_emit_wired {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {row row' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {built : output.Built} {now : U64} {tx : Tx} {more : SendMore} {end1 : U64}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tol : Nat}
+    (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hcore : SentCorePreserved row row')
+    (hcur : SentCursor row built.plan row' end1)
+    (hcong_eq : row'.congestion = row.congestion)
+    (hrun : output.Conn.sent bR bM eR eM row built now = ok row')
+    (hsound : ColdMaskSound row)
+    (hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (huna_next : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (hnext_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (hmax_span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
+    (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
+    (hseq_le : built.plan.seq.val ≤ row.incarnation.send.max.val)
+    (hseq_ge : row.incarnation.send.una.val ≤ built.plan.seq.val ∨
+      built.plan.seq.val + 1 = row.incarnation.send.una.val)
+    (hseqw : tx.seg.header.seq = UInt32.ofNat built.plan.seq.val)
+    (hseglen : built.plan.seq.val + tx.seg.segLen = end1.val)
+    (hrst : tx.seg.header.flags.rst = false)
+    (hxt : tx.t = now.val)
+    (hdlen : tx.seg.data.length = built.plan.text.val)
+    (hsyn_bit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
+    (hfin_bit : tx.seg.header.flags.fin = built.plan.flags.val.testBit 0)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan row built.plan)
+    (hshape : ShapeOk (entries inc.log))
+    (hv : ValidTraceUntimed cfgOf secret net tol inc.agreed inc.proto)
+    (hgate : established inc.agreed inc.proto = true →
+      ∀ ep, (lossEpisode inc.agreed (entries inc.log)).1 = some ep →
+        episodeDataSend inc.agreed (entries inc.log ++ [.sent tx more]) (entries inc.log).length = true →
+        partialAckResend inc.agreed (entries inc.log ++ [.sent tx more]) (entries inc.log).length = false →
+        row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val) :
+    Fld.holds lwB lwE l' nm' row' (Inc.appendOwn inc [.entry (.sent tx more)]) .cong_sync := by
+  have hunamax : row.send.una.val ≤ row.send.max.val := by
+    dsimp only [conn.Conn.send]; omega
+  have hmspan : row.send.max.val - row.send.una.val ≤ 1073741826 := hmax_span
+  have hmax'v : row'.send.max.val ≤ row.send.una.val + 2147483648 := by
+    have hm := hcur.max_val
+    dsimp only [conn.Conn.send]
+    omega
+  refine cong_sync_after_emit_of_gate hft hrm0 hcore hcur hcong_eq hrun hsound hiss_una
+    hunamax hmspan hend_span hseq_le hseq_ge hseqw hseglen hrst hxt ?_
+    (stream_send_of_emit hrm0 hft hiss_una hunamax hmspan hrst hseqw hseq_le hdlen hspan) hgate
+    (wrap_free_of_emit hrm0 hft hshape hv hiss_una hunamax hmspan hmax'v)
+  intro hest
+  have hgt := TcpLayerTopTimersBurstHost.established_row_una_gt_iss hrm0 hft hest hiss_una hunamax
+  have hsnd := TcpLayerTopTimersRowEmitActive.snd_sync_after_emit (more := more) hft hrm0 hcore hcur
+    hrst hseqw hdlen hsyn_bit hfin_bit hiss_una huna_next hunamax hmax_span hseq_ge hseq_le
+    (fun _ => hend_span) (fun hmi _ => absurd hmi (by dsimp only [conn.Conn.send] at hgt; omega))
+  have hft' : HasFourTuple row'.state := hcore.hasFourTuple_iff.mpr hft
+  have hlt' : row'.send.iss.val < row'.send.max.val := by
+    have hm := hcur.max_val
+    have hi := congrArg UScalar.val hcore.send_iss_eq
+    dsimp only [conn.Conn.send] at hgt hi ⊢
+    omega
+  obtain ⟨-, h1, h2, -⟩ := hsnd hft' hlt'
+  have hp : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
+    rw [TcpLayerTopFrame.appendOwn_proto]; rfl
+  rw [hp] at h1 h2
+  exact ⟨h1, h2⟩
+
 end CongWrap
 
 end TcpLayerTopTimersRowEmitResidual
 
 #print axioms TcpLayerTopTimersRowEmitResidual.wrap_free_of_emit
 #print axioms TcpLayerTopTimersRowEmitResidual.stream_send_of_emit
+#print axioms TcpLayerTopTimersRowEmitResidual.cong_sync_after_emit_wired
