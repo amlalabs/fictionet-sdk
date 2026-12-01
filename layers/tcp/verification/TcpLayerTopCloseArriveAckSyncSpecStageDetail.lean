@@ -565,7 +565,7 @@ theorem arrive_ack_with_sack_stage_spec
   · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
     obtain ⟨wnd, hwnd, -⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
-    obtain ⟨cm, -, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
+    obtain ⟨cm, hrefresh, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
     set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
     have hmwv : mw.val = max c.send.max_window.val wnd.val :=
       TcpLayerTopCloseArriveAckOfSynSpec.max_if_val wnd c.send.max_window
@@ -581,7 +581,15 @@ theorem arrive_ack_with_sack_stage_spec
     have original : AckStall c r ack := ⟨stall.1, fun notAdvancing => (notAdvancing synAck.2).elim⟩
     obtain ⟨_, _, _, _, finalIss, finalUna, finalMax, finalCongestion, finalEcn⟩ :=
       after_ack_sender_frame iR iM eR eM r after
-    exact ⟨step, c', r, hrun.trans run, after, stage, finalStall after original,
+    obtain ⟨_, _, bitEq⟩ := TcpLayerTopAckStageGate.refresh_gate iR iM eR eM _ _ hrefresh
+    have stage' : AckSackStage iR iM eR eM lwE c r seg ack sack_len := by
+      unfold AckSackStage at stage ⊢
+      dsimp only at stage ⊢
+      obtain ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16,
+        z17, z18, z19, z20, z21, z22, z23, z24, z25, z26, z27⟩ := stage
+      exact ⟨p1, p2, p3, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16, z17,
+        z18, z19, z20, z21, z22, z23, z24, z25, fun hl => z26 (hl.of_eq rfl bitEq), z27⟩
+    exact ⟨step, c', r, hrun.trans run, after, stage', finalStall after original,
       finalIss.trans iss, finalUna.trans una, finalMax.trans max, finalCongestion, finalEcn⟩
   · obtain ⟨step, c', r, ⟨run, -⟩, after, ⟨stage, stall⟩,
       _, _, _, _, _, _, _, _, _, _, iss, una, max, _⟩ :=
