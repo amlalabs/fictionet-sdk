@@ -106,6 +106,10 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     have k := hk .obl (by decide)
     simp only [Obs.KeptTo, keptOf] at k
     exact k h
+  case stream_closed =>
+    have k := hk .closures (by decide)
+    simp only [Obs.KeptTo, keptOf] at k
+    exact k h
   case live_sync =>
     have k := hk .live (by decide)
     have kc := hk .calls (by decide)
@@ -314,6 +318,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     obtain ⟨b1, b2, b3⟩ := h2.2 y (by rw [h1.1]; exact hy)
     exact ⟨b1.trans a1, b2.trans a2, fun k hk => b3 k (a3 k hk)⟩
   case cubicCa => exact h1.trans h2
+  case closures => exact fun x => h2 (h1 x)
   all_goals first
     | exact h2.trans h1
     | simp only [h2, h1, and_self, implies_true]
@@ -543,7 +548,7 @@ def Fld.all : List Fld :=
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
-    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le]
+    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]

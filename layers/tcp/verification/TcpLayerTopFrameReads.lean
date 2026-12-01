@@ -150,7 +150,7 @@ theorem Part.same_trans {Bf Rn : Type} (p : Part) {r1 r2 r3 : conn.Conn Bf Rn}
 /-- The parts of the row field `f` reads. -/
 def Fld.rowReads : Fld → List Part
   | .in_names | .not_ended | .not_awaiting_rst | .not_pending_abort | .no_abort_call
-  | .no_owed_rst | .no_pending_obl | .our_syns_ws | .path_room => []
+  | .no_owed_rst | .no_pending_obl | .our_syns_ws | .path_room | .stream_closed => []
   | .sent_le_now => [.now]
   | .pair_eq => [.state, .ends]
   | .phase_eq => [.state, .sendIss, .sendMax]
@@ -527,6 +527,7 @@ inductive Obs where
   | names | awaits | live | owed | obl | bytesSent | phase | calls | syns | stateFlags
   | snd | streams | rcv | sentAcks | ts | rxProc | alive | rto | stall | pfx
   | congF | cubicCa | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
+  | closures
   | ackSince
   deriving DecidableEq, Repr
 
@@ -635,6 +636,8 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   | .cubicCa =>
     (cubicCaBounds inc.agreed (entries inc.log)).2 ≤ (cubicCaBounds a' (entries inc'.log)).2
   | .ecnF => FieldKept .ecn_sync nm l l' inc inc'
+  | .closures => StreamClosed (network inc.pair) inc.agreed (entries inc.log) →
+    StreamClosed (network inc'.pair) a' (entries inc'.log)
   | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
     (∀ e ∈ inc.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
@@ -671,6 +674,7 @@ def Fld.logReads : Fld → List Obs
   | .not_ended | .not_awaiting_rst | .not_pending_abort | .no_abort_call => [.live]
   | .no_owed_rst | .owed_sync => [.owed]
   | .no_pending_obl => [.obl]
+  | .stream_closed => [.closures]
   | .sent_le_now => [.bytesSent]
   | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok
   | .repair_sack_sync

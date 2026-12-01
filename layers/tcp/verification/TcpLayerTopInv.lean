@@ -2068,6 +2068,50 @@ def UnackedRxLe (st : conn.State) (next edge : Nat) (a : Agreed) (p : List TcpPr
         TcpProtoSpec.acksRx a (p.take idx) rx t = false) →
       ∃ n, q.next = UInt32.ofNat n ∧ n ≤ next ∧ edge < n + 2 ^ 31
 
+/-- Every trigger of a mandatory congestion or CWR response in a connection log is followed in
+the log by its closing record; the native logs each in the trigger's own reaction. With these, a
+later data segment finds every response already recorded (`SentEndpointObl`'s `congRec_new_ack`,
+`congRec_new_pmtu`, `ecnResp_new`, `cwndRed_new_cong`, `cwndRed_new_ece`):
+
+* `ack`: an ACK of new data in fast recovery outside a loss episode is followed by a congestion
+  record with cwnd at most the ssthresh before it (RFC 5681 section 3.2 step 6, section 4.3);
+* `pmtu`: a path-MTU reduction that leaves the sender unable to send a segment of the recorded
+  SMSS is followed by a congestion record (RFC 1191 section 6.4, RFC 5681 section 2);
+* `ecn`: a processed ECN-Echo in ESTABLISHED, ECN on and no reduction this window, is followed
+  by the halving record (RFC 3168 section 6.1.2);
+* `cwndCong`, `cwndEce`: once ECT was sent, a cut of cwnd (not the deflation at the end of fast
+  recovery), and a processed ECN-Echo at cwnd <= SMSS, are followed by `.cwndReduced`
+  (RFC 3168 sections 6.1.1, 6.1.2). -/
+structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Msg)) : Prop where
+  ack : ∀ i r m', tr[i]? = some (.received r m') →
+    acksNew a (proj (tr.take i)) r = true → inRecovery a (tr.take i) = true →
+    (lossEpisode a (tr.take i)).1.isNone = true →
+    ∀ pc, congestionNow (tr.take i) = some pc →
+    ∃ k t c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t c) ∧ c.cwnd ≤ pc.ssthresh
+  pmtu : ∀ i t n, tr[i]? = some (.wire (.pathMtuReduced t n)) →
+    ∀ pc, congestionNow (tr.take i) = some pc →
+    ∀ net rb key, net? = some net →
+    smssCap (tcpLocalConfigOf rb key) net a (tr.take (i + 1)) < pc.smss →
+    ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c)
+  ecn : ∀ i r m' pc, tr[i]? = some (.received r m') → r.d.action = .process →
+    r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
+    ecnMayMark (proj (tr.take i)) = true → congestionNow (tr.take i) = some pc →
+    reducedThisWindow a (tr.take i) = false →
+    ∃ k t c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t c) ∧
+      c.cwnd ≤ (if cubicOn (tr.take i) then max (7 * flightSize a (proj (tr.take i)) / 10) c.smss
+        else max (pc.cwnd / 2) c.smss) ∧
+      c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss
+  cwndCong : ∀ i t c pc, tr[i]? = some (.congestion t c) →
+    congestionNow (tr.take i) = some pc → c.cwnd < pc.cwnd →
+    isRecoveryDeflation a (tr.take i) = false → ectEver (proj (tr.take i)) = true →
+    ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
+  cwndEce : ∀ i r m' pc, tr[i]? = some (.received r m') → r.d.action = .process →
+    r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
+    ecnMayMark (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
+    congestionNow (tr.take i) = some pc →
+    pc.cwnd ≤ pc.smss → reducedThisWindow a (tr.take i) = false →
+    ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
+
 /-- An entry that is an ACK-bearing segment sent without SYN or RST. -/
 def AckSend (e : Entry Msg) : Bool :=
   match e with
@@ -2706,6 +2750,9 @@ structure RowMatchesInc {Bf Rn : Type}
   /-- The arrivals still waiting for our acknowledgment left RCV.NXT where it has not moved
   back from and less than half a cycle before the right edge (`UnackedRxLe`). -/
   unacked_rx_le : UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto
+  /-- Every congestion or CWR response trigger in the log is followed by its record
+  (`StreamClosed`). -/
+  stream_closed : StreamClosed (network inc.pair) inc.agreed (entries inc.log)
 
 /-- `syn_ack_ts_offer` for a row with the old row's state, SND.UNA, ISS and Timestamps
 agreement after a step that appends entries and keeps our SYNs and the first accepted peer SYN. -/

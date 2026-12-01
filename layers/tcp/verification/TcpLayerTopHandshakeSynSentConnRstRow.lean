@@ -430,6 +430,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         · exact absurd (show row.state = .Closing from h) (by rw [hss]; intro h0; cases h0)
       syn_unacked_syn_acks := fun _ _ hns => absurd hss hns
       syn_ack_ts_offer := fun _ _ hns => absurd hss hns
+      stream_closed := sorry
       unacked_rx_le := unackedRxLe_quiet hm.unacked_rx_le (fun h => h) (fun h => h)
         (fun h => absurd hss h) [.received x, .sent tx] (hproto.trans (by simp))
         (fun r hr => by

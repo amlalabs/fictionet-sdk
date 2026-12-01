@@ -262,6 +262,7 @@ theorem listenRow_match_of {Bf Rn : Type}
       syn_unacked_fin_sent := fun h => absurd h hnft
       syn_unacked_syn_acks := fun h => absurd h hnft
       syn_ack_ts_offer := fun h => absurd h hnft
+      stream_closed := sorry
       unacked_rx_le := fun h => absurd h hnft
       syn_unacked_no_text := fun h => absurd h hnft
       syn_ack_peer_sync := fun h => absurd h hnft

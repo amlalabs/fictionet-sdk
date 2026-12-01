@@ -798,6 +798,7 @@ theorem call_close_sync
       syn_ack_ts_offer := syn_ack_ts_offer_of_append' hm (fun _ => hft_r) (fun _ => hr_ne_ss) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hinc1_proto, ourSyns_snoc_closeRequested])
         (by rw [hinc1_proto]; exact peerInitialSyn_snoc_of (fun y hy => by cases hy)) ⟨_, hinc1_ent⟩
+      stream_closed := sorry
       unacked_rx_le := unackedRxLe_quiet hm.unacked_rx_le (fun _ => hft_r) (fun h => absurd h hst1_ne_ss)
         (fun _ => ⟨rfl, Nat.le_of_eq (by rw [hr1_eq']), Nat.le_of_eq (by rw [hr1_eq'])⟩) _ hinc1_proto
         (fun r hr => by simp at hr)
