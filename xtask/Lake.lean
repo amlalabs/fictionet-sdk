@@ -111,7 +111,8 @@ private def reindexPackage (ws : Workspace) (packages : Array Package) (i : Fin 
       depPkgs := deps.map (reindexPackage ws packages · fuel)}
 
 private def packageWorkspace (ws : Workspace) (pkg : Package) : Workspace := Id.run do
-  let mut pending := #[pkg]
+  -- Every package imports the Aeneas library the root pins, without naming it.
+  let mut pending := #[pkg] ++ ws.packages.filter (·.baseName == `aeneas)
   for i in [:ws.packages.size] do
     if h : i < pending.size then
       for j in pending[i].depIdxs do

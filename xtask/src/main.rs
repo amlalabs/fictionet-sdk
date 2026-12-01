@@ -369,10 +369,10 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         $CARGO_TARGET_DIR/aeneas-cache/<crate>/.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
         Failures identify the crate and first diagnostic, including its source span when supplied.\n\
-        CHARON defaults to /home/souvik/tools/aeneas-xcrate/bin/charon\n\
-        AENEAS defaults to /home/souvik/tools/aeneas-xcrate (installation directory or executable),\n\
-        AENEAS_LEAN overrides the Aeneas Lean library directory in Lake packages.\n\
-        the build that has -external-crate.\n\
+        Charon and Aeneas are those of the Aeneas checkout Lake cloned for the root\n\
+        workspace (.lake/packages/aeneas, the commit the root lakefile pins). The first\n\
+        run builds them there, and so does any run that finds another version built.\n\
+        CHARON and AENEAS name other executables (AENEAS: the executable or its folder).\n\
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
         Every translator runs detached in fictionet-build.slice under 8 GB.\n\
         \n\
@@ -426,6 +426,29 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         --keep   Leave the worktrees in place.\n\
         XTASK_MUTANTS_CARGO and XTASK_MUTANTS_LAKE name commands that run cargo and\n\
         the Lean builds (given the worktree first); unset, both run here.";
+
+/// Runs git in the workspace and returns its output without the final
+/// newline, or an error naming the command, with what git printed to stderr,
+/// if it fails.
+fn git(root: &Path, arguments: &[&str], index: Option<&Path>) -> io::Result<String> {
+    let mut command = Command::new("git");
+    command.current_dir(root).args(arguments);
+    if let Some(index) = index {
+        command.env("GIT_INDEX_FILE", index);
+    }
+    let output = command.output()?;
+    if !output.status.success() {
+        return Err(Error::other(format!(
+            "git {} failed: {}\n{}",
+            arguments.join(" "),
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim_end()
+        )));
+    }
+    let mut text = String::from_utf8(output.stdout).map_err(Error::other)?;
+    text.truncate(text.trim_end_matches('\n').len());
+    Ok(text)
+}
 
 /// Runs an executable in its own process group, with a memory cap on Linux.
 fn scoped(executable: &Path, memory: &str) -> Command {
@@ -874,6 +897,7 @@ fn translate(
     force: bool,
     crates: &[Translation],
 ) -> io::Result<()> {
+    ensure_translators(root)?;
     if run_translators(root, target, check, force, crates, translators(root))?.passed {
         Ok(())
     } else {
@@ -906,7 +930,8 @@ fn run_translators(
 /// in the workspace's Aeneas checkout.
 fn translators(root: &Path) -> (PathBuf, PathBuf) {
     let checkout = aeneas_checkout(root);
-    let charon = env::var_os("CHARON").map_or_else(|| checkout.join("bin/charon"), PathBuf::from);
+    let charon =
+        env::var_os("CHARON").map_or_else(|| checkout.join("charon/bin/charon"), PathBuf::from);
     let aeneas = env::var_os("AENEAS").map_or_else(|| checkout.clone(), PathBuf::from);
     let aeneas = if aeneas.is_dir() {
         aeneas.join("bin/aeneas")
@@ -1478,27 +1503,17 @@ struct Package {
 /// The folders named by a lakefile's `require <name> from "<path>"` lines,
 /// for a lakefile in `folder`: those in the workspace relative to `root`,
 /// then the others, such as the Aeneas library's, joined to `root`.
-fn requires(
-    lakefile: &str,
-    root: &Path,
-    folder: &Path,
-    aeneas: Option<&Path>,
-) -> (Vec<PathBuf>, Vec<PathBuf>) {
+fn requires(lakefile: &str, root: &Path, folder: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut inside = Vec::new();
     let mut outside = Vec::new();
     for line in lakefile.lines() {
-        let Some((name, source)) = line
+        let Some(path) = line
             .trim_start()
             .strip_prefix("require ")
-            .and_then(|rest| rest.split_once(" from "))
+            .and_then(|rest| rest.split_once(" from \""))
+            .and_then(|(_, quoted)| quoted.split_once('"'))
+            .map(|(path, _)| Path::new(path))
         else {
-            continue;
-        };
-        let path = match source.strip_prefix('"') {
-            Some(quoted) => quoted.split_once('"').map(|(path, _)| Path::new(path)),
-            None => None,
-        };
-        let Some(path) = path else {
             continue;
         };
         let path = folder.join(path);
@@ -1665,7 +1680,6 @@ fn normal(path: &Path) -> Option<PathBuf> {
 
 /// Every Lean package in the workspace, outside hidden folders and `target`.
 fn packages(root: &Path) -> io::Result<Vec<Package>> {
-    let aeneas = env::var_os("AENEAS_LEAN").map(PathBuf::from);
     let mut found = Vec::new();
     let mut pending = vec![PathBuf::new()];
     while let Some(folder) = pending.pop() {
@@ -1676,9 +1690,9 @@ fn packages(root: &Path) -> io::Result<Vec<Package>> {
                 if !name.to_string_lossy().starts_with('.') && name != "target" {
                     pending.push(folder.join(name));
                 }
-            } else if name == "lakefile.lean" {
+            } else if name == "lakefile.lean" && !folder.as_os_str().is_empty() {
                 let lakefile = fs::read_to_string(entry.path())?;
-                let (requires, outside) = requires(&lakefile, root, &folder, aeneas.as_deref());
+                let (requires, outside) = requires(&lakefile, root, &folder);
                 found.push(Package {
                     requires,
                     outside,
@@ -1834,7 +1848,6 @@ fn lake() -> PathBuf {
     )
 }
 
-
 fn clean_revision(path: &Path, expected: &str) -> io::Result<Checkout> {
     let checkout = Checkout::new(path);
     if checkout.commit != expected {
@@ -1867,6 +1880,67 @@ fn git_root(path: &Path) -> io::Result<PathBuf> {
             path.display()
         ))
     })
+}
+
+/// Builds Charon and Aeneas in the workspace's Aeneas checkout the first time
+/// they are needed, and again whenever the built version is not the pinned
+/// one, with Aeneas's own scripts: `scripts/check-charon-install.sh --force`
+/// clones Charon at the commit in `charon-pin` and builds it, and
+/// `make build-bin-dir` builds `bin/aeneas`, stamped with the pinned commit.
+/// `$CHARON` or `$AENEAS` set means that executable is used as it is.
+fn ensure_translators(root: &Path) -> io::Result<()> {
+    let checkout = aeneas_checkout(root);
+    if !checkout.join("charon-pin").is_file() {
+        // Lake clones the pinned Aeneas when it loads the workspace.
+        let status = Command::new(lake())
+            .current_dir(root)
+            .args(["env", "true"])
+            .status()?;
+        if !status.success() {
+            return Err(Error::other(format!(
+                "lake could not fetch Aeneas: {status}"
+            )));
+        }
+    }
+    let aeneas_commit = aeneas_commit(root)?;
+    let charon_commit = charon_commit(root)?;
+    let version = |executable: &Path, argument: &str| {
+        Command::new(executable)
+            .arg(argument)
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    let run = |command: &mut Command, what: &str| -> io::Result<()> {
+        let status = command.current_dir(&checkout).status()?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(Error::other(format!("building {what} failed: {status}")))
+        }
+    };
+    if env::var_os("CHARON").is_none()
+        && !version(&checkout.join("charon/bin/charon"), "version")
+            .is_some_and(|found| found.ends_with(&format!(" ({charon_commit})")))
+    {
+        run(
+            Command::new("bash").args(["scripts/check-charon-install.sh", "--force"]),
+            "Charon",
+        )?;
+    }
+    if env::var_os("AENEAS").is_none()
+        && version(&checkout.join("bin/aeneas"), "-version")
+            != Some(format!("aeneas {aeneas_commit}"))
+    {
+        run(
+            Command::new("make")
+                .arg("build-bin-dir")
+                .env("AENEAS_VERSION", &aeneas_commit),
+            "Aeneas",
+        )?;
+    }
+    Ok(())
 }
 
 /// The Aeneas checkout Lake cloned for the root workspace: the repository
@@ -1906,6 +1980,7 @@ fn charon_commit(root: &Path) -> io::Result<String> {
 /// Use the exact source checkouts and require each executable's embedded
 /// revision to agree, including when its location is overridden.
 fn pinned_translators(root: &Path) -> io::Result<(Tool, Tool, Checkout, Checkout)> {
+    ensure_translators(root)?;
     let aeneas_commit = aeneas_commit(root)?;
     let charon_commit = charon_commit(root)?;
     let library = aeneas_library(root).canonicalize()?;
@@ -2004,7 +2079,7 @@ fn verify(
         .filter(|known| names.contains(&known.name))
         .collect();
     let lake = lake();
-    let mut run = VerifyRun::start(root, since, &lake, &all, &chosen)?;
+    let mut run = VerifyRun::start(root, since, &lake, &all)?;
     // The translations print their own lines.
     let generated = run_translators(
         root,
@@ -2141,7 +2216,7 @@ struct VerifyRun {
     charon: Tool,
     charon_checkout: Checkout,
     aeneas: Tool,
-    /// The Aeneas Lean library the lakefiles require (`$AENEAS_LEAN`).
+    /// The Aeneas Lean library the root lakefile pins.
     aeneas_lean: Checkout,
     lake: Tool,
     lean_toolchain: String,
@@ -2159,13 +2234,10 @@ impl VerifyRun {
         since: Option<&OsStr>,
         lake: &Path,
         crates: &[Translation],
-        chosen: &[&Package],
     ) -> io::Result<Self> {
         let (charon, aeneas, charon_checkout, aeneas_lean) = pinned_translators(root)?;
-        // elan picks Lake and Lean from the package's `lean-toolchain`.
-        let package = chosen
-            .first()
-            .map_or_else(|| root.to_owned(), |package| root.join(&package.folder));
+        // elan picks Lake and Lean from the root's `lean-toolchain`.
+        let package = root.to_owned();
         Ok(Self {
             started_nanos: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -2376,20 +2448,10 @@ fn write_proof_inputs(
     fs::write(dir.join("required"), required)
 }
 
-/// Writes the chosen packages' Lean toolchain into the workspace and its
-/// aggregate package. They must all use the same one.
-fn write_toolchain(root: &Path, dir: &Path, chosen: &[&Package]) -> io::Result<()> {
-    let mut toolchain = None;
-    for package in chosen {
-        let contents = fs::read(root.join(&package.folder).join("lean-toolchain"))?;
-        if toolchain.as_ref().is_some_and(|known| *known != contents) {
-            return Err(Error::other(
-                "verification packages use different Lean toolchains",
-            ));
-        }
-        toolchain = Some(contents);
-    }
-    let toolchain = toolchain.ok_or_else(|| Error::other("no verification packages"))?;
+/// Writes the root's Lean toolchain into the workspace and its aggregate
+/// package.
+fn write_toolchain(root: &Path, dir: &Path) -> io::Result<()> {
+    let toolchain = fs::read(root.join("lean-toolchain"))?;
     fs::write(dir.join("lean-toolchain"), &toolchain)?;
     fs::write(dir.join("aggregate/lean-toolchain"), &toolchain)
 }
@@ -2399,6 +2461,9 @@ fn write_toolchain(root: &Path, dir: &Path, chosen: &[&Package]) -> io::Result<(
 /// manifest when requirements or their pinned sources change.
 fn lake_configuration(root: &Path, packages: &[Package]) -> io::Result<String> {
     let mut configuration = Digest::new();
+    for name in ["lakefile.lean", "lean-toolchain", "lake-manifest.json"] {
+        configuration.file(&root.join(name))?;
+    }
     for package in packages {
         for folder in
             std::iter::once(root.join(&package.folder)).chain(package.outside.iter().cloned())
@@ -2440,6 +2505,9 @@ fn add_lake_packages(
     // use. Under another name Lake would load the folder a second time,
     // and two sets of jobs would build into it at once.
     let names = required_names(root, packages, chosen)?;
+    // The root first: the aggregate takes its packages folder, and through it
+    // the Aeneas the root lakefile pins.
+    command.arg("fictionet").arg(root);
     for (index, package) in chosen.iter().enumerate() {
         let folder = root.join(&package.folder);
         match names.get(&folder.canonicalize()?) {
@@ -2462,7 +2530,7 @@ impl LakeSession {
     ) -> io::Result<Self> {
         let dir = lake_workspace(root, target, chosen)?;
         write_proof_inputs(root, &dir, packages, proofs)?;
-        write_toolchain(root, &dir, chosen)?;
+        write_toolchain(root, &dir)?;
         let startup = dir.join("startup.log");
         fs::write(&startup, [])?;
         let configuration = lake_configuration(root, packages)?;
@@ -3002,24 +3070,6 @@ mod tests {
     }
 
     #[test]
-    fn aeneas_override_remains_a_tracked_dependency() {
-        let lakefile = "require aeneas from (run_io do return System.FilePath.mk \
-            ((← IO.getEnv \"AENEAS_LEAN\").getD \"/opt/aeneas/backends/lean\"))";
-        for (library, expected) in [
-            (None, "/opt/aeneas/backends/lean"),
-            (
-                Some(Path::new("/Users/build/aeneas")),
-                "/Users/build/aeneas",
-            ),
-        ] {
-            assert_eq!(
-                requires(lakefile, Path::new("/w"), Path::new("protocols/a"), library),
-                (Vec::new(), vec![PathBuf::from(expected)])
-            );
-        }
-    }
-
-    #[test]
     fn dependents_come_through_other_packages() {
         let package = |folder: &str, requires: &[&str]| Package {
             folder: PathBuf::from(folder),
@@ -3040,7 +3090,6 @@ mod tests {
                 lakefile,
                 Path::new("/w"),
                 Path::new("protocols/b/verification"),
-                None
             ),
             (
                 vec![PathBuf::from("protocols/a/verification")],
@@ -3093,6 +3142,15 @@ mod tests {
     fn workspace_fixture(test: &str) -> io::Result<PathBuf> {
         let root = scratch(test)?;
         fs::create_dir_all(root.join("engines"))?;
+        // The SDK's own pinned Aeneas and Charon, built on first use there.
+        let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        ensure_translators(&sdk)?;
+        fs::copy(sdk.join("lakefile.lean"), root.join("lakefile.lean"))?;
+        fs::create_dir_all(root.join(".lake/packages"))?;
+        std::os::unix::fs::symlink(
+            aeneas_checkout(&sdk).canonicalize()?,
+            aeneas_checkout(&root),
+        )?;
         write(
             &root.join("Cargo.toml"),
             "[workspace]\nmembers = [\"core\", \"codec\", \"simd\", \"protocols/consumer\"]\nresolver = \"3\"\n",
@@ -3276,9 +3334,21 @@ mod tests {
         fs::write(path, contents)
     }
 
-    /// The Lean toolchain the SDK's packages pin.
+    /// The Lean toolchain the SDK's root pins.
     fn toolchain() -> io::Result<Vec<u8>> {
-        fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"))
+        fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../lean-toolchain"))
+    }
+
+    /// The root workspace the Lake driver loads first, as in the SDK: a
+    /// lakefile with no libraries and the toolchain.
+    fn root_workspace(root: &Path, toolchain: &[u8]) -> io::Result<()> {
+        if !root.join("lakefile.lean").exists() {
+            write(
+                &root.join("lakefile.lean"),
+                "import Lake\nopen Lake DSL\npackage fictionet\n",
+            )?;
+        }
+        fs::write(root.join("lean-toolchain"), toolchain)
     }
 
     /// Writes a Lean package's lakefile, `config` then a default library
@@ -3294,6 +3364,7 @@ mod tests {
             &root.join(folder).join("lakefile.lean"),
             &format!("import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"),
         )?;
+        root_workspace(root, toolchain)?;
         fs::write(root.join(folder).join("lean-toolchain"), toolchain)
     }
 
@@ -3830,6 +3901,7 @@ mod tests {
                 ),
             )?;
             fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
+            root_workspace(&root, &toolchain)?;
             write(
                 &root.join(folder).join(format!("{module}.lean")),
                 "def value : Nat := 0\n",
@@ -3988,6 +4060,7 @@ mod tests {
                 &format!("import Lake\nopen Lake DSL\n{config}"),
             )?;
             fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
+            root_workspace(&root, &toolchain)?;
             write(
                 &root.join(folder).join(format!("{source}.lean")),
                 "def value : Nat := 0\n",
@@ -4311,6 +4384,7 @@ mod tests {
             &format!("import Lake\nopen Lake DSL\npackage proofs\n{config}"),
         )?;
         fs::write(root.join("proofs/lean-toolchain"), &toolchain)?;
+        root_workspace(&root, &toolchain)?;
         for (module, source) in modules {
             write(&root.join("proofs").join(format!("{module}.lean")), source)?;
         }
