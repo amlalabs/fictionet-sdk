@@ -319,6 +319,7 @@ theorem plan_row_burst_and_mss {B E : Type}
       unfold seat_syn_iss at hrow1
       obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
+      obtain ⟨_, hrow1, stamp⟩ := bind_ok_inv hrow1
       unfold user.Conn.seat_iss at hrow1
       simp only [lift, bind_ok] at hrow1
       obtain ⟨start, _, hrow1⟩ := bind_ok_inv hrow1
@@ -327,6 +328,7 @@ theorem plan_row_burst_and_mss {B E : Type}
           row1.incarnation.probe_answered = row.incarnation.probe_answered ∧ row1.incarnation.cold_mask = row.incarnation.cold_mask ∧
           row1.incarnation.timers = row.incarnation.timers ∧ row1.reset = row.reset ∧
           row1.incarnation.isn = conn.Isn.Seated ∧ rowMssBudget row1 = rowMssBudget row := by
+        rw [← ok_inj stamp]
         split at hrow1
         · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
           obtain rfl := ok_inj hrow1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

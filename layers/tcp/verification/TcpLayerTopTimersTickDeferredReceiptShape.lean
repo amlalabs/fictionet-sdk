@@ -282,6 +282,12 @@ theorem ready_isn {row rowI ready : conn.Conn Bf Rn} {now : U64}
   obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
 
+theorem ready_isn_chosen_at {row rowI ready : conn.Conn Bf Rn} {now : U64}
+    (h : DeferredReady row rowI ready now) :
+    ready.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
+  obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
+  rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
+
 /-- Native tick decomposition for `unheld` (`TickDeferredDue`). -/
 theorem tick_deferred_unheld_shape_exact
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

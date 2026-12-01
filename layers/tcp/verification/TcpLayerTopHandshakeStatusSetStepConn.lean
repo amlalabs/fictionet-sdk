@@ -826,7 +826,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rcases (hslot_cases j rj).mp hjs with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · exact (hRel.clock_inv.row_ecn_hold_clock i row hslot).of_frame hpres.state
               (fun h => hpres.ecn_hold.symm.trans h) hpres.timer_retx hclk_le
-          · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+          · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+        row_fresh_isn := fun j rj hjs => by
+          rw [hf_clk]
+          rcases (hslot_cases j rj).mp hjs with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+          · exact (hRel.clock_inv.row_fresh_isn i row hslot).of_frame (fun f => (congrArg conn.ReopenState.from_tw hpres.reopen).symm.trans f)
+                hpres.isn hpres.state hpres.send hpres.ends hpres.isn_chosen_at hclk_le
+          · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
   have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
       (i = j ∧ row' = rj ∧ inc' = c0) ∨
       (j ≠ i ∧ ActiveRowInc mem laws s cs l j rj c0) := by

@@ -293,7 +293,13 @@ theorem endNext_clock (H : EndNextStep mem laws config key s s' cs l now at_ row
             rw [listens] at four
             exact four.elim
           · exact EcnHoldClock.of_time_wait waits
-        · exact (hclk.row_ecn_hold_clock i r0 old).clock_mono (by rw [H.clk]; exact Nat.le_max_right _ _) }
+        · exact (hclk.row_ecn_hold_clock i r0 old).clock_mono (by rw [H.clk]; exact Nat.le_max_right _ _)
+      row_fresh_isn := fun i r0 hs' => by
+        rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
+        · rcases H.next_state with listens | waits
+          · exact FreshIsnClock.of_state_eq listens ⟨nofun, nofun⟩
+          · exact FreshIsnClock.of_time_wait waits
+        · exact (hclk.row_fresh_isn i r0 old).clock_mono (by rw [H.clk]; exact Nat.le_max_right _ _) }
 
 /-! ## `HostQueueInv` -/
 

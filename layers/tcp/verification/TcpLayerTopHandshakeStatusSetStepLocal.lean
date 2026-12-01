@@ -382,7 +382,13 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact (hRel.clock_inv.row_ecn_hold_clock nm.row row hslot).of_frame hpres.state
                   (fun h => hpres.ecn_hold.symm.trans h) hpres.timer_retx hclk_le
-              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+            row_fresh_isn := fun j rj hsj => by
+              rw [hf_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact (hRel.clock_inv.row_fresh_isn nm.row row hslot).of_frame (fun f => (congrArg conn.ReopenState.from_tw hpres.reopen).symm.trans f)
+                  hpres.isn hpres.state hpres.send hpres.ends hpres.isn_chosen_at hclk_le
+              · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               rw [howed_eq]

@@ -334,6 +334,11 @@ theorem close_clock (H : CloseStep mem laws config key s s' cs l now at_ row row
           rw [H.closed] at four
           exact four.elim
         · exact (hclk.row_ecn_hold_clock i r0 old).clock_mono
+            (by rw [H.clk]; exact Nat.le_max_right _ _)
+      row_fresh_isn := fun i r0 hs' => by
+        rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
+        · exact FreshIsnClock.of_closed H.closed
+        · exact (hclk.row_fresh_isn i r0 old).clock_mono
             (by rw [H.clk]; exact Nat.le_max_right _ _) }
 
 /-! ## `HostQueueInv` -/

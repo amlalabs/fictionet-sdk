@@ -2085,6 +2085,9 @@ structure Tx where
   service immediately before this send, not an arbitrary size exemption. -/
   pathProbeLimit : Option Nat := none
   loc : SendLocal
+  /-- The clock when the initial sequence number was selected, if earlier
+  than the transmission. The wire time remains `t`. -/
+  isnChosenAt : Option Nat := none
 
 /-- A segment that arrived at time `t` and that the receiver accepted as a
 segment (`Received net bytes (.accept seg)`; dropped or reset octets leave
@@ -7866,8 +7869,9 @@ def CwrRetransmitOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
 (`ReopenIsnOk`) is allowed in `ValidTrace`. -/
 def IsnFormulaOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop :=
   x.seg.header.flags.syn = true → (sndState a p).iss = none →
-    x.seg.header.seq =
-      UInt32.ofNat (cfg.isnClock x.t + cfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort)
+    let chosen := x.isnChosenAt.getD x.t
+    chosen ≤ x.t ∧ x.seg.header.seq =
+      UInt32.ofNat (cfg.isnClock chosen + cfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort)
 
 /- RFC 9293 §3.8.6, verbatim:
 

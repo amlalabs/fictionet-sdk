@@ -1276,7 +1276,8 @@ theorem arrive_nonProcess_step_records
       pending_report_pullable := fun hnot_np => absurd hmatch'.no_pending_obl hnot_np
       from_tw_clear := hfrom_tw
       ecn_hold_clock := (hrel.clock_inv.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl
-        (by rw [hs'_clk]; omega) }
+        (by rw [hs'_clk]; omega)
+      fresh_isn := FreshIsnClock.of_state ⟨hne_st.2.2.2.2, hne_st.2.2.2.1⟩ }
   exact arrive_process_step_records (rest := []) (urg := none) (cs' := cs') (inc' := inc') (row' := row')
     (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne hne_st.2.1)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb

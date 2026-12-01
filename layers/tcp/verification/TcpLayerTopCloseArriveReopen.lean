@@ -2578,7 +2578,11 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
         · intro _ _ held
           simp [hrf.ecn, conn.EcnState.OFF] at held
-        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le }
+        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le
+      row_fresh_isn := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact FreshIsnClock.of_reopened (by rw [hrf.reopen])
+        · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le }
   -- Prove `HostQueueInv` on `s'`, `l'`
   have howed_l' : owedState l' = owedState l := by
     unfold owedState

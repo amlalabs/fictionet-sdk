@@ -104,7 +104,7 @@ private theorem no_closed_abort_of_not_ended {M : Type} {tr : List (Entry M)}
 
 /-- Exact `.sent`-specific obligations at the new last entry `(tr, Entry.sent x m)`. -/
 structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry M)) (x : Tx) (m : SendMore) : Prop where
+    (tr : List (Entry M)) (x : Tx) (m : SendMore) (reopened : Bool) : Prop where
   retxTim_new :
     let q := proj tr
     fastRetransmit a tr x = false →
@@ -191,13 +191,13 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
     streamSend a p x.seg = true → x.seg.data ≠ [] → established a p = true →
     ∃ c, congestionNow tr = some c ∧ x.seg.data.length ≤ c.smss ∧
       (firstDataAcked a p = false → recoveryEntered a tr = false → 0 < newOctets a p x.seg →
+        limitedTransmitSend a tr x.seg = false →
         let iwSegs := if synLost p then 1 else initialWindowSegments c.smss
-        (((withPrefix p).filter fun q => match q.2 with
-          | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg
+        (((prefixes tr).filter fun q => match q.2 with
+          | .sent t _ => established a (proj q.1) && streamSend a (proj q.1) t.seg &&
+              0 < newOctets a (proj q.1) t.seg && !limitedTransmitSend a q.1 t.seg
           | _ => false).length) < iwSegs) ∧
-      let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty) || sackAgreed p
-      let limited := decide (1 ≤ dupAcks a tr ∧ dupAcks a tr ≤ 2) && !inRecovery a tr &&
-        (!sackUsed || newSackInfo p)
+      let limited := limitedTransmitAllowed a tr
       let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
       ∀ i < x.seg.data.length,
         let y := x.seg.firstDataSeq + UInt32.ofNat i
@@ -205,7 +205,9 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
         (rwnd = 0 ∧ (y - st.una).toNat = 0) ∨
         (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
         (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
-          (y - st.una).toNat < rwnd)
+          (y - st.una).toNat < rwnd) ∨
+        ((lossEpisode a tr).1.isSome = true ∧ x.seg.firstDataSeq = st.una ∧ sentBefore a p y = true ∧
+          (y - st.una).toNat < c.smss)
   eceTim_new :
     ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
@@ -321,7 +323,7 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
     streamSend a p x.seg = true →
     ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
       (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
-  isn_new : IsnFormulaOk net lcfg a (proj tr) x
+  isn_new : reopened = false → IsnFormulaOk net lcfg a (proj tr) x
   finAfter_new :
     x.seg.header.flags.fin = true → x.seg.header.flags.rst = false →
     tr.any Entry.closeCall = true ∧
@@ -343,7 +345,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (hne : ended (proj tr) = false)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [Entry.sent x m])))
-    (hobl : SentEndpointObl net (cfgOf secret) cfg a tr x m)
+    (hobl : SentEndpointObl net (cfgOf secret) cfg a tr x m reopened)
     (timestamp : x.seg.isSynAck = true → !(ourSyns (proj tr)).any (·.isInitialSyn) = true →
       ∀ syn, peerInitialSyn (proj tr) = some syn →
         (!x.seg.tsValues.isEmpty) =
@@ -1153,7 +1155,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         exact hTsOffer.2 i received more entry waiting
     · exact hChallenge.snoc_nonReceive hne_recv
     · intro fresh
-      exact forall_prefixes_snoc (hIsn fresh) hobl.isn_new
+      exact forall_prefixes_snoc (hIsn fresh) (hobl.isn_new fresh)
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r m' hi hact

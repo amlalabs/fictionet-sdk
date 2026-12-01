@@ -405,7 +405,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv.unacknowledged c.incarnation.recv.fin
       c.incarnation.congestion c.incarnation.rtt c.incarnation.min_rtt_sample
       c.incarnation.rtt_config c.incarnation.opened c.incarnation.isn
-      c.incarnation.probes_unanswered c.incarnation.probe_answered
+      c.incarnation.probes_unanswered c.incarnation.probe_answered c.incarnation.tw_at_far
       c.incarnation.last_heard c.incarnation.keep_alive_from c.incarnation.last_keep_alive
       c.incarnation.outstanding_since c.incarnation.keep_alive_at
       c.incarnation.user_timeout_at c.incarnation.soft_error
@@ -418,7 +418,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv_cold.sack_recent
       c.incarnation.recv_cold.sack_recent_len
       c.incarnation.recv_cold.early_fin c.incarnation.cc
-      c.incarnation.tw_at_far c.recovery_exit c.settings c.owes c.changed
+      c.incarnation.isn_chosen_at c.recovery_exit c.settings c.owes c.changed
       c.now c.bound c.reset c.generation c.reports c.reopen
       c.sacked c.send_buffer c.recv_buffer c.early at_ i
 
@@ -2961,10 +2961,13 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
           omega
         rw [hdiff]; decide
   have hrow1_iss : UInt32.ofNat row1.send.iss.val = UInt32.ofNat iss1.val := by
+    obtain ⟨seated, hrow1, stamp⟩ := bind_ok_inv hrow1
+    rw [← ok_inj stamp]
+    change UInt32.ofNat seated.send.iss.val = UInt32.ofNat iss1.val
     unfold user.Conn.seat_iss at hrow1
     simp only [lift, bind_ok] at hrow1
     obtain ⟨st, hst, hrow1⟩ := bind_ok_inv hrow1
-    have hrow1_s_iss : row1.send.iss = st := by
+    have hrow1_s_iss : seated.send.iss = st := by
       split at hrow1
       · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
         rw [← ok_inj hrow1]
