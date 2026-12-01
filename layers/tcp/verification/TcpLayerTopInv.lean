@@ -3496,6 +3496,20 @@ def KaOwedDue {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
     row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
     (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
 
+/-- A keep-alive deadline reached before `FAR`: its interval and an RTO after the previous
+keep-alive have passed. -/
+theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
+    (hle : keepAliveDeadline row ≤ t) (hlt : keepAliveDeadline row < seq.FAR.val) :
+    row.keep_alive_from.val + row.keep_alive_ms.val ≤ t ∧
+    row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+    (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ t) := by
+  unfold keepAliveDeadline at hle hlt
+  dsimp only at hle hlt
+  split_ifs at hle hlt with h1 h2 h3 <;> refine ⟨by omega, by omega, fun hl => ?_⟩ <;>
+    first
+    | exact absurd ‹row.last_keep_alive = seq.FAR› hl
+    | omega
+
 /-- No keep-alive owed: nothing to be due. -/
 theorem KaOwedDue.of_no {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (h : row.keep_alive_owed = conn.KeepAlive.No) : KaOwedDue row := by

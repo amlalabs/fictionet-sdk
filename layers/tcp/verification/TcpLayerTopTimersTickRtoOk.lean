@@ -2143,7 +2143,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   · simpa only [userAt, userMs, state, una, maxSent, keepMs, probes] using before.user_timeout_valid
   · simpa only [IdleEligibleOrUserTimeoutActive, timer, clock, idleEq, keepAt, userAt, keepMs, userMs,
       owed, state, una, maxSent, window, answered, iss, probes] using before.idle_positive_and_eligible
-  · simpa only [timer, keepAt, userAt, keepMs, owed, idleEq, keepDeadline, userDeadline] using
+  · simpa only [KaOwedDue, timer, keepAt, userAt, keepMs, owed, idleEq, keepDeadline, userDeadline] using
       before.idle_deadlines_exact
 
 /-- A function of either branch of a condition with the same value. -/
