@@ -27,12 +27,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopStreamClosed
 
-/-- An entry that triggers no response `StreamClosed` reads. -/
+/-- An entry that triggers no response `StreamClosed` reads. A retransmission-timer expiry is
+a trigger (`tim`, `cwndTim`). -/
 def QuietEntry : Entry Msg → Prop
   | .received r _ => r.d.action ≠ .process
   | .congestion _ _ => False
   | .wire (.pathMtuReduced _ _) => False
   | .wire (.received _) => False
+  | .timerExpired _ => False
   | _ => True
 
 /-- A data user call (SEND, RECEIVE, accepted or refused) is no trigger. -/
@@ -243,13 +245,35 @@ def PmtuClosed (net? : Option Network) (a : Agreed) (tr sfx : List (Entry Msg)) 
     smssCap (tcpLocalConfigOf rb key) net a ((tr ++ sfx).take (tr.length + j + 1)) < pc.smss →
     ∃ k t' c, j < k ∧ sfx[k]? = some (.congestion t' c)
 
-/-- An appended entry that is no open trigger: quiet, logged while no congestion state is in
-force (every closure's trigger needs one), a congestion record its suffix closes, an arrival
-its suffix closes, or a path-MTU reduction its suffix closes. -/
+/-- An appended retransmission-timer expiry that closes its own `tim` and `cwndTim` triggers:
+in ESTABLISHED, something outstanding and not the lone zero-window probe, a congestion record
+with cwnd at most SMSS (and ssthresh at most the loss threshold on a first timeout) follows it
+in the suffix, and so does `.cwndReduced` once ECT was sent. -/
+def TimClosed (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat) (e : Entry Msg) : Prop :=
+  ∃ t, e = .timerExpired t ∧
+    (established a (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      (congestionNow ((tr ++ sfx).take (tr.length + j))).isSome = true →
+      earliestOutstanding a (proj ((tr ++ sfx).take (tr.length + j))) ≠ none →
+      onlyZeroWindowProbeOutstanding a (proj ((tr ++ sfx).take (tr.length + j))) = false →
+      ∃ k t' c, j < k ∧ sfx[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss ∧
+        (resentByTimer a ((tr ++ sfx).take (tr.length + j)) = false →
+          c.ssthresh ≤ lossThresholdFor (cubicOn ((tr ++ sfx).take (tr.length + j)))
+            (flightSize a (proj ((tr ++ sfx).take (tr.length + j)))) c.smss)) ∧
+    (established a (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      ectEver (proj ((tr ++ sfx).take (tr.length + j))) = true →
+      earliestOutstanding a (proj ((tr ++ sfx).take (tr.length + j))) ≠ none →
+      onlyZeroWindowProbeOutstanding a (proj ((tr ++ sfx).take (tr.length + j))) = false →
+      ∃ k t', j < k ∧ sfx[k]? = some (.wire (.cwndReduced t')))
+
+/-- An appended entry that is no open trigger: logged while no congestion state is in force
+(every closure's trigger but an expiry's `cwndTim` needs one) and no expiry, quiet, a
+congestion record its suffix closes, an arrival its suffix closes, a path-MTU reduction its
+suffix closes, or an expiry its suffix closes. -/
 def AppendOk (net? : Option Network) (a : Agreed) (tr sfx : List (Entry Msg)) : Prop :=
   ∀ j e, sfx[j]? = some e →
-    congestionNow ((tr ++ sfx).take (tr.length + j)) = none ∨ QuietEntry e ∨
-      CongClosed a tr sfx j e ∨ RxClosed a tr sfx j e ∨ PmtuClosed net? a tr sfx j e
+    (congestionNow ((tr ++ sfx).take (tr.length + j)) = none ∧ ∀ t, e ≠ .timerExpired t) ∨
+      QuietEntry e ∨ CongClosed a tr sfx j e ∨ RxClosed a tr sfx j e ∨
+      PmtuClosed net? a tr sfx j e ∨ TimClosed a tr sfx j e
 
 /-- An arrival that acknowledges nothing new, with the log after the step in TIME-WAIT,
 closes every closure it could open. -/
@@ -290,12 +314,13 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
   have alt : ∀ i e, tr.length ≤ i → sfx[i - tr.length]? = some e →
       ∀ pc, congestionNow ((tr ++ sfx).take i) = some pc →
         QuietEntry e ∨ CongClosed a tr sfx (i - tr.length) e ∨
-          RxClosed a tr sfx (i - tr.length) e ∨ PmtuClosed net? a tr sfx (i - tr.length) e := by
+          RxClosed a tr sfx (i - tr.length) e ∨ PmtuClosed net? a tr sfx (i - tr.length) e ∨
+          TimClosed a tr sfx (i - tr.length) e := by
     intro i e hle hj pc hpc
-    rcases ok (i - tr.length) e hj with hn | hq
+    rcases ok (i - tr.length) e hj with ⟨hn, _⟩ | hq
     · rw [Nat.add_sub_cancel' hle, hpc] at hn; cases hn
     · exact hq
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i r m' hi hacks hrec hlep pc hpc
     rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
     · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hacks hrec hlep hpc
@@ -303,7 +328,8 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t, c, hik, hkl', hk', hle⟩
     · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
-      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, hcl, _, _⟩ | ⟨_, _, he, _⟩
+      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, hcl, _, _⟩ | ⟨_, _, he, _⟩ |
+        ⟨_, he, _⟩
       · have hq : r.d.action ≠ .process := hq
         exfalso
         unfold acksNew at hacks
@@ -316,6 +342,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
         obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
         exact ⟨tr.length + k, t, c, by omega, hkl, hk', hle'⟩
       · cases he
+      · cases he
   · intro i t n hi pc hpc net rb key hnet hcap
     rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
     · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hpc
@@ -324,7 +351,8 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t', c, hik, hkl', hk'⟩
     · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
-      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩ | ⟨t0, n0, he, hcl⟩
+      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩ | ⟨t0, n0, he, hcl⟩ |
+        ⟨_, he, _⟩
       · exact (show False from hq).elim
       · cases he
       · cases he
@@ -333,6 +361,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
         obtain ⟨k, t', c, hjk, hk⟩ := hcl pc hpc net rb key hnet hcap
         obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
         exact ⟨tr.length + k, t', c, by omega, hkl, hk'⟩
+      · cases he
   · intro i r m' pc hi hact hece hest htw0 hmay hpc hred
     rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
     · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hmay hpc hred ⊢
@@ -340,7 +369,8 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t, c, hik, hkl', hk', h1, h2⟩
     · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
-      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, _, hcl, _⟩ | ⟨_, _, he, _⟩
+      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, _, hcl, _⟩ | ⟨_, _, he, _⟩ |
+        ⟨_, he, _⟩
       · exact absurd hact hq
       · cases he
       · cases he
@@ -349,6 +379,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
         obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
         exact ⟨tr.length + k, t, c, by omega, hkl, hk', h1, h2⟩
       · cases he
+      · cases he
   · intro i t c pc hi hpc hlt' hdef hect
     rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
     · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hpc hdef hect
@@ -356,13 +387,15 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t', hik, hkl', hk'⟩
     · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
-      rcases alt i _ hle hj pc hpc with hq | ⟨t0, c0, he, hcl⟩ | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩
+      rcases alt i _ hle hj pc hpc with hq | ⟨t0, c0, he, hcl⟩ | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩ |
+        ⟨_, he, _⟩
       · exact (show False from hq).elim
       · cases he
         rw [hi2] at hcl
         obtain ⟨k, t', hjk, hk⟩ := hcl pc hpc hlt' hdef hect
         obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
         exact ⟨tr.length + k, t', by omega, hkl, hk'⟩
+      · cases he
       · cases he
       · cases he
   · intro i r m' pc hi hact hece hest htw0 hmay hect hpc hcw hred
@@ -372,7 +405,8 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
       obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
       exact ⟨k, t', hik, hkl', hk'⟩
     · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
-      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, _, _, hcl⟩ | ⟨_, _, he, _⟩
+      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨r', m'', he, _, _, hcl⟩ | ⟨_, _, he, _⟩ |
+        ⟨_, he, _⟩
       · exact absurd hact hq
       · cases he
       · cases he
@@ -381,6 +415,45 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
         obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
         exact ⟨tr.length + k, t', by omega, hkl, hk'⟩
       · cases he
+      · cases he
+  · intro i t hi hest hcs heo hzwp
+    rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hcs heo hzwp ⊢
+      obtain ⟨k, t', c, hik, hkl, hk, h1, h2⟩ := h.tim i t hi' hest hcs heo hzwp
+      obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
+      exact ⟨k, t', c, hik, hkl', hk', h1, h2⟩
+    · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
+      obtain ⟨pc, hpc⟩ := Option.isSome_iff_exists.mp hcs
+      rcases alt i _ hle hj pc hpc with hq | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩ |
+        ⟨_, he, hcl, _⟩
+      · exact (show False from hq).elim
+      · cases he
+      · cases he
+      · cases he
+      · cases he
+        rw [hi2] at hcl
+        obtain ⟨k, t', c, hjk, hk, h1, h2⟩ := hcl hest hcs heo hzwp
+        obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
+        exact ⟨tr.length + k, t', c, by omega, hkl, hk', h1, h2⟩
+  · intro i t hi hest hect heo hzwp
+    rcases split_getElem hi with ⟨hlt, hi'⟩ | ⟨hle, hj⟩
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hest hect heo hzwp
+      obtain ⟨k, t', hik, hkl, hk⟩ := h.cwndTim i t hi' hest hect heo hzwp
+      obtain ⟨hkl', hk'⟩ := old_record (sfx := sfx) hkl hk
+      exact ⟨k, t', hik, hkl', hk'⟩
+    · have hi2 : tr.length + (i - tr.length) = i := Nat.add_sub_cancel' hle
+      rcases ok (i - tr.length) _ hj with ⟨_, hnt⟩ | hq | ⟨_, _, he, _⟩ | ⟨_, _, he, _⟩ |
+        ⟨_, _, he, _⟩ | ⟨_, he, _, hcl⟩
+      · exact absurd rfl (hnt t)
+      · exact (show False from hq).elim
+      · cases he
+      · cases he
+      · cases he
+      · cases he
+        rw [hi2] at hcl
+        obtain ⟨k, t', hjk, hk⟩ := hcl hest hect heo hzwp
+        obtain ⟨hkl, hk'⟩ := lift_sfx (tr := tr) hk
+        exact ⟨tr.length + k, t', by omega, hkl, hk'⟩
 
 theorem appendOk_of_quiet {net? : Option Network} {a : Agreed} {tr sfx : List (Entry Msg)}
     (quiet : ∀ e ∈ sfx, QuietEntry e) : AppendOk net? a tr sfx :=
@@ -401,17 +474,121 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_eq {n n' : Option Network} {a 
     (quiet : ∀ e ∈ sfx, QuietEntry e) : StreamClosed n' a tr' := by
   subst hn htr; exact h.append quiet
 
+private theorem peerSyn_isSome_append' (p q : List Event)
+    (h : (peerSyn p).isSome = true) : (peerSyn (p ++ q)).isSome = true := by
+  unfold peerSyn rxs at h ⊢
+  rw [List.filterMap_append, List.find?_append]
+  cases hp : (List.filterMap Event.rx? p).find? (fun r => r.seg.isSyn && r.d.action == .process) with
+  | none => simp [hp] at h
+  | some _ => simp
+
+/-- ESTABLISHED (peer SYN taken, our SYN acknowledged) holds on after any longer log. -/
+theorem established_append (a : Agreed) (p q : List Event)
+    (h : established a p = true) : established a (p ++ q) = true := by
+  unfold established at h ⊢
+  simp only [Bool.and_eq_true] at h ⊢
+  exact ⟨peerSyn_isSome_append' p q h.1, TcpProtoSpec.SendStream.sndState_synAcked_append a p q h.2⟩
+
+/-- The send sequence variables (ISS, SND.NXT, SND.UNA, our SYN acknowledged, SND.WL1 and
+SND.WL2) do not read the Agreed parameters: only the window widths read the window scale. -/
+theorem sndState_seq_agreed (a b : Agreed) (p : List Event) :
+    (sndState a p).iss = (sndState b p).iss ∧ (sndState a p).nxt = (sndState b p).nxt ∧
+      (sndState a p).una = (sndState b p).una ∧
+      (sndState a p).synAcked = (sndState b p).synAcked ∧
+      (sndState a p).wnd.map (fun w => (w.1, w.2.1)) =
+        (sndState b p).wnd.map (fun w => (w.1, w.2.1)) := by
+  induction p using List.reverseRecOn with
+  | nil => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | append_singleton p e ih =>
+    rw [sndState_snoc a, sndState_snoc b]
+    obtain ⟨h1, h2, h3, h4, h5⟩ := ih
+    generalize sndState a p = x at *
+    generalize sndState b p = y at *
+    cases e with
+    | sent t =>
+      have hk : keepAliveForm x t.seg = keepAliveForm y t.seg := by
+        unfold keepAliveForm; rw [h2, h3, h4]
+      unfold sndStep
+      simp only [hk, h1]
+      split
+      · exact ⟨h1, h2, h3, h4, h5⟩
+      · cases y.iss with
+        | none =>
+          split
+          · exact ⟨rfl, rfl, rfl, h4, h5⟩
+          · exact ⟨h1, h2, h3, h4, h5⟩
+        | some _ => simp only [h2]; exact ⟨h1, rfl, h3, h4, h5⟩
+    | received r =>
+      unfold sndStep
+      simp only [h1, h2, h3, h4]
+      have hwn : x.wnd.isNone = y.wnd.isNone := by
+        cases hx : x.wnd <;> cases hy : y.wnd <;> rw [hx, hy] at h5 <;> simp_all
+      have hnew : ∀ (pe : Option Rx) (ak : UInt32),
+          (match x.wnd with
+            | none => initialNewer pe y.iss r.seg.header.seq ak
+            | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)) =
+          (match y.wnd with
+            | none => initialNewer pe y.iss r.seg.header.seq ak
+            | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)) := by
+        intro pe ak
+        cases hx : x.wnd with
+        | none => cases hy : y.wnd with
+          | none => rfl
+          | some w => rw [hx, hy] at h5; cases h5
+        | some wx => cases hy : y.wnd with
+          | none => rw [hx, hy] at h5; cases h5
+          | some wy =>
+            rw [hx, hy] at h5
+            simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h5
+            obtain ⟨wx1, wx2, wx3⟩ := wx
+            obtain ⟨wy1, wy2, wy3⟩ := wy
+            simp only at h5 ⊢
+            rw [h5.1, h5.2]
+      rw [hwn]
+      split
+      · simp only [hnew]
+        refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+        split <;> simp_all
+      · split
+        · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+        · exact ⟨rfl, rfl, rfl, rfl, h5⟩
+    | _ => exact ⟨h1, h2, h3, h4, h5⟩
+
+/-- ESTABLISHED does not read the Agreed parameters. -/
+theorem established_agreed (a b : Agreed) (p : List Event) :
+    established a p = established b p := by
+  unfold established
+  rw [(sndState_seq_agreed a b p).2.2.2.1]
+
+/-- A log not ESTABLISHED was not ESTABLISHED at any earlier point. -/
+theorem established_take_false (a : Agreed) (tr : List (Entry Msg)) (i : Nat)
+    (h : established a (proj tr) = false) : established a (proj (tr.take i)) = false := by
+  cases he : established a (proj (tr.take i))
+  · rfl
+  · have := established_append a (proj (tr.take i)) (proj (tr.drop i)) he
+    rw [← TcpLayerTopDataRfc.proj_append, List.take_append_drop, h] at this
+    cases this
+
 /-- **A log with no congestion state in force at any point** holds every closure: each
-trigger needs one. -/
+trigger needs one but an expiry's `cwndTim`, which needs ESTABLISHED at the expiry. -/
 theorem _root_.TcpLayerTopInv.StreamClosed.of_noCong {net? : Option Network} {a : Agreed}
-    {tr : List (Entry Msg)} (h : ∀ j, congestionNow (tr.take j) = none) :
+    {tr : List (Entry Msg)} (h : ∀ j, congestionNow (tr.take j) = none)
+    (hnest : ∀ i t, tr[i]? = some (.timerExpired t) → established a (proj (tr.take i)) = false) :
     StreamClosed net? a tr := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i _ _ _ _ _ _ pc hpc; rw [h] at hpc; cases hpc
   · intro i _ _ _ pc hpc; rw [h] at hpc; cases hpc
   · intro i _ _ pc _ _ _ _ _ _ hpc; rw [h] at hpc; cases hpc
   · intro i _ _ pc _ hpc; rw [h] at hpc; cases hpc
   · intro i _ _ pc _ _ _ _ _ _ _ hpc; rw [h] at hpc; cases hpc
+  · intro i _ _ _ hcs; rw [h] at hcs; cases hcs
+  · intro i t hi hest; rw [hnest i t hi] at hest; cases hest
+
+/-- `of_noCong`'s expiry premise from the log not being ESTABLISHED. -/
+theorem noEstTim_of_not_established {a : Agreed} {tr : List (Entry Msg)}
+    (h : established a (proj tr) = false) :
+    ∀ i t, tr[i]? = some (.timerExpired t) → established a (proj (tr.take i)) = false :=
+  fun i _ _ => established_take_false a tr i h
 
 theorem congestionNow_snoc_quiet' {M : Type} (tr : List (Entry M)) (e : Entry M)
     (hnc : ∀ t c, e ≠ .congestion t c) (hnr : ∀ t c, e ≠ .idleRestart t c) :
@@ -441,11 +618,12 @@ sample, the first congestion record, an urgent report) after a log with no conge
 theorem _root_.TcpLayerTopInv.StreamClosed.estBurst {net? : Option Network} {a : Agreed}
     {tr : List (Entry Msg)} {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
     {urg : Option Nat} (hnone : ∀ j, congestionNow (tr.take j) = none)
-    (htw : twLive a (proj tr) = false) :
+    (htw : twLive a (proj tr) = false) (hnest : established a (proj tr) = false) :
     StreamClosed net? a (tr ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) := by
   have h0 : congestionNow tr = none := by
     have := hnone tr.length; rwa [List.take_length] at this
-  refine (StreamClosed.of_noCong hnone).append_ok ?_ (fun h => by rw [htw] at h; cases h)
+  refine (StreamClosed.of_noCong hnone (noEstTim_of_not_established hnest)).append_ok ?_
+    (fun h => by rw [htw] at h; cases h)
   intro j e hj
   rw [take_len_add]
   cases rtt <;> cases urg <;>
@@ -454,14 +632,24 @@ theorem _root_.TcpLayerTopInv.StreamClosed.estBurst {net? : Option Network} {a :
     (rcases j with _ | _ | _ | _ | j <;> simp at hj) <;>
     first
     | (right; left; subst hj; trivial)
-    | (left; exact congestionNow_append_none h0 (by simp))
+    | (left; subst hj; exact ⟨congestionNow_append_none h0 (by simp), fun _ h => by cases h⟩)
 
 /-- **An RTO backoff's entries keep `StreamClosed`** when its congestion record is followed by
-`.cwndReduced` whenever ECT was sent (`rtoEntries`: both need no zero-window probe; the record
-needs ESTABLISHED, the CWR record ECT sent). -/
+`.cwndReduced` whenever ECT was sent (`hcr`), and an expiry the closures count (ESTABLISHED,
+something outstanding, not the lone zero-window probe) logs its cut to at most SMSS (`htim`)
+and, once ECT was sent, its `.cwndReduced` (`hcwt`) (`rtoEntries`: both need no persist probe;
+the record needs ESTABLISHED, the CWR record ECT sent). -/
 theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : Agreed}
     {tr : List (Entry Msg)} {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool}
-    (h : StreamClosed net? a tr) (hcr : cong.isSome = true → ectEver (proj tr) = true → cr = true) :
+    (h : StreamClosed net? a tr) (hcr : cong.isSome = true → ectEver (proj tr) = true → cr = true)
+    (htim : established a (proj tr) = true → (congestionNow tr).isSome = true →
+      earliestOutstanding a (proj tr) ≠ none → onlyZeroWindowProbeOutstanding a (proj tr) = false →
+      ∃ c, cong = some c ∧ c.cwnd ≤ c.smss ∧
+        (resentByTimer a tr = false →
+          c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss))
+    (hcwt : established a (proj tr) = true → ectEver (proj tr) = true →
+      earliestOutstanding a (proj tr) ≠ none → onlyZeroWindowProbeOutstanding a (proj tr) = false →
+      cr = true) :
     StreamClosed net? a (tr ++ TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep) := by
   have hp : proj (tr ++ [Entry.timerExpired t]) = proj tr := by
     simp [proj, List.filterMap_append, Entry.event?]
@@ -484,17 +672,33 @@ theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : 
     | _ => simp [Entry.event?] at hr))
   intro j e hj
   rw [take_len_add]
+  rcases j with _ | j
+  · -- the expiry: its own records follow it
+    have he : e = .timerExpired t := by
+      cases cong <;> simp at hj <;> exact hj.symm
+    subst he
+    right; right; right; right; right
+    refine ⟨t, rfl, fun hest hcs heo hz => ?_, fun hest hect heo hz => ?_⟩
+    · simp only [take_len_add, List.take_zero, List.append_nil] at hest hcs heo hz ⊢
+      obtain ⟨c, rfl, hcw, hss⟩ := htim hest hcs heo hz
+      exact ⟨1, t, c, by omega, by simp, hcw, hss⟩
+    · simp only [take_len_add, List.take_zero, List.append_nil] at hest hect heo hz
+      have hc := hcwt hest hect heo hz
+      subst hc
+      cases cong
+      · exact ⟨1, t, by omega, by simp⟩
+      · exact ⟨2, t, by omega, by simp⟩
   cases cong with
   | none =>
     right; left
     cases cr <;> cases na <;> cases rep <;>
       simp at hj <;>
-      (rcases j with _ | _ | _ | _ | j <;> simp at hj) <;> subst hj <;> trivial
+      (rcases j with _ | _ | _ | j <;> simp at hj) <;> subst hj <;> trivial
   | some c =>
     have hcr' := hcr rfl
     cases cr <;> cases na <;> cases rep <;>
       simp at hj ⊢ <;>
-      (rcases j with _ | _ | _ | _ | _ | j <;> simp at hj) <;> subst hj <;>
+      (rcases j with _ | _ | _ | _ | j <;> simp at hj) <;> subst hj <;>
       first
       | (right; left; trivial)
       | (right; right; left; refine ⟨_, _, rfl, fun _ _ _ _ hect => ?_⟩
@@ -506,23 +710,34 @@ theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : 
 /-- A log with no congestion record and no idle restart holds every closure. -/
 theorem _root_.TcpLayerTopInv.StreamClosed.of_noCongEntries {net? : Option Network} {a : Agreed}
     {tr : List (Entry Msg)}
-    (h : ∀ e ∈ tr, (∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c)) :
+    (h : ∀ e ∈ tr, (∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c))
+    (hnt : ∀ e ∈ tr, ∀ t, e ≠ .timerExpired t) :
     StreamClosed net? a tr :=
-  StreamClosed.of_noCong fun j => by
+  StreamClosed.of_noCong (fun j => by
     have := congestionNow_append_none (tr := ([] : List (Entry Msg))) (es := tr.take j) rfl
       (fun e he => h e (List.mem_of_mem_take he))
-    simpa using this
+    simpa using this)
+    (fun _ t hi => absurd rfl (hnt _ (List.mem_of_getElem? hi) t))
 
 /-- One entry after a log with no congestion state in any prefix, under any Agreed. -/
 theorem _root_.TcpLayerTopInv.StreamClosed.noCong_snoc {net? : Option Network} {a : Agreed}
     {tr : List (Entry Msg)} {e : Entry Msg} (hnone : ∀ j, congestionNow (tr.take j) = none)
-    (htw : twLive a (proj tr) = true → twLive a (proj (tr ++ [e])) = true) :
+    (htw : twLive a (proj tr) = true → twLive a (proj (tr ++ [e])) = true)
+    (hnest : established a (proj tr) = false) :
     StreamClosed net? a (tr ++ [e]) := by
-  refine (StreamClosed.of_noCong hnone).append_ok ?_ htw
+  refine (StreamClosed.of_noCong hnone (noEstTim_of_not_established hnest)).append_ok ?_ htw
   intro j e' hj
   rcases j with _ | j
-  · left; rw [take_len_add, List.take_zero, List.append_nil]
-    have := hnone tr.length; rwa [List.take_length] at this
+  · rw [take_len_add, List.take_zero, List.append_nil]
+    by_cases ht : ∃ t, e' = .timerExpired t
+    · obtain ⟨t, rfl⟩ := ht
+      right; right; right; right; right
+      refine ⟨t, rfl, fun hest => ?_, fun hest => ?_⟩ <;>
+        (simp only [List.take_zero, List.append_nil, take_len_add] at hest; rw [hnest] at hest;
+         cases hest)
+    · left
+      refine ⟨?_, fun t h => ht ⟨t, h⟩⟩
+      have := hnone tr.length; rwa [List.take_length] at this
   · simp at hj
 
 /-- **An arrival and its reaction after a log with no congestion state in any prefix**, the
@@ -531,6 +746,7 @@ congestion record; the reaction's other entries are quiet and no idle restart. -
 theorem _root_.TcpLayerTopInv.StreamClosed.noCong_rx {net? : Option Network} {a : Agreed}
     {tr es : List (Entry Msg)} {x : Rx} {m : RecvMore}
     (hnone : ∀ j, congestionNow (tr.take j) = none) (htw : twLive a (proj tr) = false)
+    (hnest : established a (proj tr) = false)
     (hq : ∀ e ∈ es, (∃ t c, e = .congestion t c) ∨
       (QuietEntry e ∧ ∀ t c, e ≠ .idleRestart t c))
     (hone : ∀ i t c, es[i]? = some (.congestion t c) →
@@ -538,14 +754,19 @@ theorem _root_.TcpLayerTopInv.StreamClosed.noCong_rx {net? : Option Network} {a 
     StreamClosed net? a (tr ++ .received x m :: es) := by
   have h0 : congestionNow tr = none := by
     have := hnone tr.length; rwa [List.take_length] at this
-  refine (StreamClosed.of_noCong hnone).append_ok ?_ (fun h => by rw [htw] at h; cases h)
+  refine (StreamClosed.of_noCong hnone (noEstTim_of_not_established hnest)).append_ok ?_
+    (fun h => by rw [htw] at h; cases h)
   intro j e hj
   rw [take_len_add]
   rcases j with _ | j
-  · left; simpa using h0
+  · left
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+    subst hj
+    exact ⟨by simpa using h0, fun _ h => by cases h⟩
   · simp only [List.getElem?_cons_succ] at hj
     rcases hq e (List.mem_of_getElem? hj) with ⟨t, c, rfl⟩ | ⟨hqe, _⟩
     · left
+      refine ⟨?_, fun _ h => by cases h⟩
       rw [List.take_succ_cons,
         show tr ++ Entry.received x m :: es.take j = tr ++ ([Entry.received x m] ++ es.take j) by
           simp]

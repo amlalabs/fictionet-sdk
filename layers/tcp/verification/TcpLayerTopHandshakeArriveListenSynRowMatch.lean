@@ -604,7 +604,13 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           cases e <;> first
             | exact (show False from hok).elim
             | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩
-        · rw [List.mem_singleton] at h; subst h; simp)
+        · rw [List.mem_singleton] at h; subst h; simp) (by
+        rw [hlog']
+        intro e he t heq
+        subst heq
+        rcases List.mem_append.1 he with h | h
+        · exact (show False from hent_ok _ h).elim
+        · simp at h)
       unacked_rx_le := by
         rw [hproto']
         intro _

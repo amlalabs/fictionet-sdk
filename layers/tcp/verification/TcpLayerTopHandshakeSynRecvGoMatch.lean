@@ -4223,7 +4223,8 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       rw [h]; rfl
     show StreamClosed _ _ (entries (procInc inc (.received x m :: es)).log)
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact StreamClosed.noCong_rx hnoCong htw0 (fun e he => by
+    exact StreamClosed.noCong_rx hnoCong htw0
+      (by rw [TcpLayerTopStreamClosed.established_agreed _ inc.agreed]; exact hnest) (fun e he => by
       rcases hes e he with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, y, rfl⟩
       · exact Or.inr ⟨trivial, fun _ _ h => by cases h⟩
       · exact Or.inr ⟨trivial, fun _ _ h => by cases h⟩

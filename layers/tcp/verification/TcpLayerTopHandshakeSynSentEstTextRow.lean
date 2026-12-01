@@ -482,6 +482,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 end
 
@@ -914,6 +915,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 end
 
@@ -1324,6 +1326,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 
 /-- The match of the CLOSE-WAIT row `after` that `arrive_text` and
@@ -1687,6 +1690,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
 
 end
 
