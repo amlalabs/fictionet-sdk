@@ -916,6 +916,11 @@ impl Checker<'_> {
                     m.ep_new_ack
                 )),
             );
+            r.check(
+                "p35 emit: fast-recovery send with sequence space starts at or past SND.UNA",
+                seq >= qi.send.una,
+                || what(&format!("una {}", qi.send.una)),
+            );
             if !(qi.send_cold.ep_seg_sent <= qi.send_cold.ep_seg_budget) && partial {
                 r.hit("p35 emit: partialAckResend at or past the budget");
             }
