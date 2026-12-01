@@ -166,13 +166,13 @@ fn b_ack_w(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], window: u16, n
     let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
 }
 
-/// The full-scoreboard gap of ruling FALSE #5 option (1): a valid block
+/// The full-scoreboard case of ruling FALSE #5 option (1): a valid block
 /// that arrives when the scoreboard has no place left is dropped natively
 /// (`Runs::add`) but held by the spec (`sackedBlocksSinceRto`). Once an ACK
-/// of new data frees places, a duplicate ACK that repeats it adds it
-/// natively as new SACK information and gives a Limited Transmit credit,
-/// while the spec's held-since-RTO `newSackInfo` finds it within a held
-/// block.
+/// of new data frees places, a duplicate ACK that repeats it is no new
+/// SACK information (RFC 5681 section 3.2 step 1, RFC 6675 section 2): a
+/// block counts as new only on a hole at or past `dropped` (ruling FALSE
+/// #6 option (1)), so no Limited Transmit credit.
 #[test]
 fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
     let (mut a, b) = pair(Opts::PLAIN, 5353);
@@ -223,16 +223,16 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
     let r = a.rows[0].incarnation;
     assert_eq!(r.send.next, r.send.max);
     assert!(r.send.max - r.send.una >= r.congestion.cwnd, "flight at cwnd");
-    // The duplicate ACK repeats the dropped block.
+    // The duplicate ACK repeats the dropped block. Natively it cannot tell
+    // whether the block was reported before (the scoreboard had no place
+    // for it), so it is no new SACK information: no credit, no new data.
     b_ack_w(&mut a, bseq, ack, &[x], w, t + 3);
     show("dup", &a);
     let r = a.rows[0].incarnation;
     assert_eq!(r.congestion.duplicate_acks, 1);
-    assert_eq!(r.send_cold.limited_credit, 1, "credit from a dropped block");
+    assert_eq!(r.send_cold.limited_credit, 0, "no credit from a dropped block");
     let before = r.send.max;
     let _ = drain(&mut a, t + 3);
     show("lt", &a);
-    let r2 = a.rows[0].incarnation;
-    assert!(r2.send.max > before, "a Limited Transmit segment past cwnd");
-    assert!(before - r.send.una >= r.congestion.cwnd);
+    assert_eq!(a.rows[0].incarnation.send.max, before, "no Limited Transmit segment");
 }
