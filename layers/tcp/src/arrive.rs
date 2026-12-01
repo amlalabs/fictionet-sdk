@@ -380,6 +380,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.set_retransmit(FAR);
         } else {
             self.incarnation.retrans.una_since = self.now;
+            self.incarnation.retrans.retry_since = self.now;
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
         }
@@ -1854,6 +1855,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         } else {
             self.incarnation.retrans.una_since = self.now;
+            self.incarnation.retrans.retry_since = self.now;
             self.incarnation.retrans.r1_advised = false;
             self.incarnation.retrans.retransmissions = 0;
             let at = self.now.saturating_add(self.rto_ms());
@@ -1922,7 +1924,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let since = if zwp {
             self.incarnation.retrans.probe_since
         } else {
-            self.incarnation.retrans.una_since
+            self.incarnation.retrans.retry_since
         };
         if since == FAR {
             return true;

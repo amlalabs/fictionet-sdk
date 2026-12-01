@@ -258,7 +258,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// A processed acknowledgment arrived while the peer's window was or
     /// became zero (RFC 9293 section 3.8.6.1, MUST-37): restarts the stall
-    /// (`una_since`, with its R1 advice), resets the zero-window probe stall
+    /// (`retry_since`, with its R1 advice), resets the zero-window probe stall
     /// clock (`probe_since`) and, once a probe has been sent, marks
     /// probes answered unconditionally regardless of `idle_on()`. Only once
     /// our SYN is acknowledged (SND.UNA > ISS): before that no zero-window
@@ -276,8 +276,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.incarnation.retrans.probe_seen {
             self.incarnation.probe_answered = Answered::Yes;
         }
-        self.incarnation.retrans.una_since = self.now;
-        self.incarnation.outstanding_since = self.now;
+        self.incarnation.retrans.retry_since = self.now;
+        if self.incarnation.send.max > self.incarnation.send.una {
+            self.incarnation.retrans.una_since = self.now;
+            self.incarnation.outstanding_since = self.now;
+        }
         // R1 is counted per stall (RFC 1122 4.2.3.5): the stall restarts.
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.probe_since = FAR;
