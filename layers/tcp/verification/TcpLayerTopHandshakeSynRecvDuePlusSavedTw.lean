@@ -88,7 +88,9 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
     (∀ e, newRenoRecoveryEnd prev.agreed (entries prev.log.dropLast) = some e →
       e = UInt32.ofNat (sv.congestion.recover.val + 1) ∧
       sv.send.una.val ≤ sv.congestion.recover.val + 1 ∧
-      sv.congestion.recover.val + 1 ≤ sv.send.max.val) ∧
+      (sv.congestion.recover.val + 1 ≤ sv.send.max.val ∨
+        (sv.send.una.val = sv.send.max.val ∧ sv.congestion.recover.val = sv.send.una.val ∧
+          sv.congestion.recovery ≠ .Fast))) ∧
     (newRenoRecoveryEnd prev.agreed (entries prev.log.dropLast) = none →
       sv.congestion.recover.val + 1 < sv.send.una.val)
   limited_sync : established prev.agreed (proj (entries prev.log.dropLast)) = true →
