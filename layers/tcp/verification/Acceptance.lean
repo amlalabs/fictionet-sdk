@@ -276,6 +276,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
           recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+      min_rtt_sample := none,
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
       opened := .Active
       isn := .Seated
@@ -525,6 +526,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
           recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+      min_rtt_sample := none,
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
       opened := .Active
       isn := .Seated
