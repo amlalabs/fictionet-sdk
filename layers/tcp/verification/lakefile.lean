@@ -981,6 +981,7 @@ lean_lib LayerTcp where
     `TcpLayerTopRowRecoveryFastGateFrames,
     `TcpLayerTopRowRecoveryFastGateIdle,
     `TcpLayerTopRowRecoveryRtoIdle,
+    `TcpLayerTopRowRecoveryR1,
     `TcpLayerTopAckStageGate,
     `TcpLayerTopAckStageFastGate, `TcpLayerTopAckStageRetx,
     `TcpLayerTopRowRecoveryAckGate,
