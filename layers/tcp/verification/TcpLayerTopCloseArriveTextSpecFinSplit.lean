@@ -49,7 +49,7 @@ def FinTextReceiveBytes (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + k)
       else UInt8.ofNat (bytes.val.getD (seg.at.val + (q - position)) 0#u8).val)
 
-private theorem finTextReceiveBytes_of_write (lwB : PoolProofs.Lawful iR iM)
+theorem finTextReceiveBytes_of_write (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (position next : Nat) (slice : Slice U8) (from_ to_ count : Usize)
     (buf1 buf2 : ring.Ring B)

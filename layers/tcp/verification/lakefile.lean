@@ -120,6 +120,7 @@ lean_lib LayerTcp where
     `TcpLayerTopCloseArriveFinLog,
     `TcpLayerTopCloseArriveFinStep,
     `TcpLayerTopCloseArriveFinTake,
+    `TcpLayerTopCloseArriveFinTakeKept,
     `TcpLayerTopCloseArriveLastAckBurst,
     `TcpLayerTopCloseArriveLastAckFinLog,
     `TcpLayerTopCloseArriveLastAckFinish,
