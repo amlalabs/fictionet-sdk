@@ -1547,7 +1547,13 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_quiet (u := u)
             env hmatch0 (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) oldSynAcked hseg hnoadv hgo epochView.2.2.2.2.1
             epochView.2.2.2.2.2.1 sameSettings sameIss sameUna t_est
-      exact open_fields hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic)
+      exact open_fields hcong hecn howed halive hallow hretrans_full hkarn hrtimer hcubic (by
+        intro _ hu _ _ _ _
+        exfalso
+        have h1 := congrArg UScalar.val hu
+        have h2 := congrArg UScalar.val sameUna
+        have h3 := congrArg UScalar.val sameIss
+        omega))
   exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
 

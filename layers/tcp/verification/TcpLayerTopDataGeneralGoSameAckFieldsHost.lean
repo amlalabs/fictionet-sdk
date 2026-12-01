@@ -138,7 +138,7 @@ theorem same_ack_cubic_sync_loss
 names follows from those eight. -/
 theorem open_fields {P : Fld → Prop} (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync)
     (h4 : P .alive_sync) (h5 : P .ack_allowance_sync) (h6 : P .retrans_sync) (h7 : P .karn_sync)
-    (h8 : P .retrans_timer_ge_lastSend) (hcubic : P .cubic_sync) :
+    (h8 : P .retrans_timer_ge_lastSend) (hcubic : P .cubic_sync) (hsato : P .syn_ack_ts_offer) :
     ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_abort_call →

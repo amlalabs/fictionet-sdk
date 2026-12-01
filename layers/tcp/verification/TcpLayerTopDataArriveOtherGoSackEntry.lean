@@ -143,7 +143,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     rw [hsyn] at hdisc ⊢; simpa using hdisc
   have hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false :=
     TcpLayerTopDataGeneralGo.not_lt32_of_eq hak
-  obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameIss,
       sameUna, sameMax, -, -, -, -, -, -, -, t_est'⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_tail_owes (config := config) (key := key)
       hRows hslot hmatch0 env hrecv0 hseg hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history
@@ -388,7 +388,13 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
           env hmatch0 (by rcases hest with e | e | e <;> simp [e]) oldSynAcked hseg hnoadv hgo
           vcc fast
-      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic)
+      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+        intro _ hu _ _ _ _
+        exfalso
+        have h1 := congrArg UScalar.val hu
+        have h2 := congrArg UScalar.val sameUna
+        have h3 := congrArg UScalar.val sameIss
+        omega))
   exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
 #print axioms est_same_ack_sack_entry_procOut

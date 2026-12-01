@@ -1715,7 +1715,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           split at hpi
           · cases hpi; exact hy_seg
           · cases hpi
-        subst hsyn
+        subst syn
         refine ⟨(entries inc.log).filter Entry.setting, .received y_syn m, ?_, ?_⟩
         · rw [hent_eq, reopenCarried_entries]
           refine synTaken_find_snoc_of_proj_nil ?_ ?_
@@ -1735,7 +1735,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
               rw [reopenCarried_entries, Settings.read_append,
                 Settings.read_of_noSettings _ _ (by simp [Entry.setting])] at h
               exact h
-            simp only [tsOfferSetting]
+            unfold tsOfferSetting
             rw [hread]
           rw [hoff]
           cases (tsOfferSetting cNew.agreed ((entries inc.log).filter Entry.setting)
