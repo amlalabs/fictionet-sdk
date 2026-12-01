@@ -107,12 +107,13 @@ structure NonProcRow (c c' : conn.Conn B E) : Prop where
   deferred : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (c.cold_mask.val &&& conn.COLD_DEFERRED.val)
   cold : ColdMaskSound c'
+  limited : (c'.cold_mask.val &&& conn.COLD_LIMITED.val) = (c.cold_mask.val &&& conn.COLD_LIMITED.val)
 
 theorem NonProcRow.owing {c : conn.Conn B E} (hcl : ColdMaskSound c)
     (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val) (ak ow : Bool)
     (hak : c.ack_owed = true → ak = true) (how : c.owes = true → ow = true) :
     NonProcRow c { c with incarnation.ack_owed := ak, owes := ow } :=
-  ⟨rfl, how, hak, hch, ⟨rfl, rfl⟩, rfl, hcl⟩
+  ⟨rfl, how, hak, hch, ⟨rfl, rfl⟩, rfl, hcl, rfl⟩
 
 /-- RFC 5961 section 5.2's ACK test against `ackAction`, with the window the
 row's sequence bounds allow (SND.NXT up to 2^30 + 2 past SND.UNA). -/
@@ -242,13 +243,13 @@ theorem challenge_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
   | true =>
     have hc' : c' = { c1 with owes := true } := by simp only [c', hb, ↓reduceIte]
     refine ⟨⟨by rw [hc']; rfl, fun _ => by rw [hc'], fun h => by rw [hc']; exact hb,
-      by rw [hc']; exact hle hch, by rw [hc']; exact ⟨rfl, rfl⟩, by rw [hc'], ?_⟩,
+      by rw [hc']; exact hle hch, by rw [hc']; exact ⟨rfl, rfl⟩, by rw [hc'], ?_, by rw [hc']⟩,
       by rw [hc', Bool.or_false], fun _ => by rw [hc']; exact ⟨rfl, hb⟩⟩
     rw [hc']; exact hcl
   | false =>
     have hc' : c' = c1 := by simp only [c', hb, Bool.false_eq_true, ↓reduceIte]
     refine ⟨⟨by rw [hc']; rfl, fun h => by rw [hc']; exact h, fun h => ?_,
-      by rw [hc']; exact hle hch, by rw [hc']; exact ⟨rfl, rfl⟩, by rw [hc'], ?_⟩,
+      by rw [hc']; exact hle hch, by rw [hc']; exact ⟨rfl, rfl⟩, by rw [hc'], ?_, by rw [hc']⟩,
       by rw [hc', Bool.or_false], fun h => by simp at h⟩
     · rw [hc']; simp only [c1] at hb ⊢; cases sent <;> simp_all
     · rw [hc']; exact hcl

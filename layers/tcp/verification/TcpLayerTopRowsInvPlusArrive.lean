@@ -4094,7 +4094,13 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
-      fast_gate := sorry
+      fast_gate := old.fast_gate.snoc_fst id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hag
+        hlog (TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack)
+        (fun _ _ h => by cases h) (fun he => by
+          change established inc'.agreed (proj (entries inc'.log)) = true at he
+          rw [hag, hlog, TcpLayerTopRowRecovery.proj_snoc_received,
+            TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne] at he
+          exact he)
       dup_idle := fun hf hu => by
         rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
         simp only [Bool.false_eq_true, ↓reduceIte]
