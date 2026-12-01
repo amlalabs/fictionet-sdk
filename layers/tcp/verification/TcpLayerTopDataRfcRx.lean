@@ -876,11 +876,11 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-    · intro i s n ep r hi hss hep hmin
+    · intro i s n ep r hi hss hep hmin hlen7
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rx_ne_sent x m s n)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep hmin
       refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hlti ?_))
-        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hmin)
+        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hmin hlen7)
       intro s0 n0 h0
       exact absurd h0 (rx_ne_sent x m s0 n0)
   -- 31. LocalAddressOk

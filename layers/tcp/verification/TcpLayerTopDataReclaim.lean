@@ -850,12 +850,12 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-    · intro i s n ep r hi hss hep hmin
+    · intro i s n ep r hi hss hep hmin hlen7
       by_cases hlti : i < tr.length
       · rw [getElem?_snoc_lt hlti] at hi
         rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep hmin
         refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hlti ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
         intro s0 n0 h0
         subst h0
         rcases he with h | h | ⟨_, h, _⟩ <;> first | (cases h; done) | (cases h; simp [abortRstTx_not_streamSend])

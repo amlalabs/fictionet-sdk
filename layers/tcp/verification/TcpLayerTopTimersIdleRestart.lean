@@ -1664,7 +1664,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
     · refine ⟨fun i ti y hi _ hep => ?_, recoveryRoundOk_snoc_noStreamSend hLossRec.2.1 (fun s n h => by cases h),
         fun i r m' hi hrep _ => ?_, fun i r m' hi hrep k tk cv0 hrek hk hcub hmid pc hpc => ?_,
         fun i j s n r m' hi hrep i' hii' hi'j hi' hss r' m'' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_loss ti y)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hep ⊢
@@ -1806,7 +1806,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hss hep hmin
         refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
         intro s0 n0 h0
         exact absurd h0 (hne_sent s0 n0)
     -- LocalAddressOk
