@@ -1183,6 +1183,7 @@ theorem arrive_synSent_crossing_taken_plus
           row nativeClock oldClock decoded.options.mss decoded.options.window_scale
           decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet
           room positive shiftBound after arrival .timersRetransmit (by decide))
+        (fun o member => ourSyns_initial_of_noProc _ _ _ _ eventsOld noProc o member)
     have hfin0 : ourFinSeq inc.proto = none :=
       TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none
         matched state sent maxBound una traceOld
@@ -1421,6 +1422,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
           dup_idle := fx.recovery.dup_idle
+          go_back := fx.recovery.go_back
+          go_back_pending := fx.recovery.go_back_pending
           resent_sync := fx.recovery.resent_sync },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }
   have matchedC := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock

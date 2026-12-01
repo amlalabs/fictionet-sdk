@@ -136,7 +136,8 @@ theorem rowRecords_open_calm_tick
     have hunaEq : row1.send.una = row.send.una := congrArg (·.una) sendEq
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
     refine ⟨?_, ?_, ?_, ?_⟩
-    · refine old.1.append_quiet (es := []) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq recEq
+    · refine old.1.append_quiet (es := []) (fun four => stEq ▸ four) hissEq hunaEq hmaxEq
+        (congrArg (·.next) sendEq) recEq
         limEq (congrArg (·.retry_since) retEq) (congrArg (·.retransmissions) retEq)
         (congrArg (·.first_handoff) retEq) rfl (by simp) (fun _ h => by cases h)
         (fun h => absurd h hnotSs) rcEq

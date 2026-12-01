@@ -366,7 +366,8 @@ theorem rowRecovery_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     fun four => absurd four h, fun four => absurd four h,
     fun st => absurd (by rw [st]; trivial) h, fun four => absurd four h, fun four => absurd four h,
     fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h⟩
+    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
+    fun four => absurd four h, fun four => absurd four h⟩
 
 section
 variable

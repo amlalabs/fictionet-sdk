@@ -455,7 +455,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             have htick : tick.val = seq.FAR.val := by rw [← hsv, hs]
             rw [hdv, htick]
             omega)
-        (congrArg (·.timer_resent_end) m_sc)
+        (congrArg (·.timer_resent_end) m_sc) (congrArg (·.next) hmarked_send)
     have hRd_after : RowReads marked inc2 := by
       refine TcpLayerTopRowReads.RowReads.frame hRec0.2.1
         ([.retransState, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)

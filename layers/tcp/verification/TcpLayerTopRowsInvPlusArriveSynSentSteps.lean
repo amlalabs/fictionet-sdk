@@ -353,6 +353,21 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, by rw [hlog, List.append_assoc]⟩
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _
+        (by rw [hlog, List.append_assoc]) (by simp)
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_step_rst old.go_back_pending
+        (fun hf _ => ⟨hf, Nat.le_refl _, Nat.le_refl _, rfl, Nat.le_refl _⟩) hag _
+        (by rw [hlog, List.append_assoc])
+        (fun e he s n hs => by
+          simp only [List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff,
+            or_false] at he
+          rcases he with rfl | rfl
+          · cases hs
+          · cases hs; exact hq.rst)
+        (fun hs => by
+          rw [hproto, TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet _ tx hq,
+            TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
+          exact hs)
       dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same old.dup_idle id rfl rfl (Or.inl (by
         rw [hag, hlog, TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
           (fun _ h => by cases h), TcpProtoSpec.dupAcks_snoc_received, hno_ack, hno_dup]

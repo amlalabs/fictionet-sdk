@@ -1806,6 +1806,18 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
           · cases h'
           · cases h'; exact htx_rst)
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      go_back := GoBackCover.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      go_back_pending := old.go_back_pending.of_step_rst
+        (fun _ _ => ⟨h4t, Nat.le_of_eq (by rw [R.send]), Nat.le_of_eq (by rw [R.send]),
+          by rw [R.send], Nat.le_of_eq (by rw [R.send])⟩) hag [Entry.received x m, Entry.sent tx more] (by rw [hent12]; simp)
+        (fun e he s n hs => by
+          simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
+          rcases he with rfl | rfl
+          · cases hs
+          · cases hs; exact htx_rst)
+        (fun hs => by
+          rw [rstInc_proto]
+          simpa [ourSyns, txs, List.filterMap_append, Event.tx?, Segment.isSyn, htx_syn] using hs)
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent12, dupAcks_snoc_sent,
           dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu_rx]

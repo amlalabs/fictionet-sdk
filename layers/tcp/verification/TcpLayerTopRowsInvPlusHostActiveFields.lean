@@ -171,7 +171,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   intro row_ts
   obtain ⟨r0, rowFacts, emptyEst⟩ := TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff href
   rw [hoa] at rowFacts
-  obtain ⟨heq0, hr'_st, _, _, hr'_op, hr'_now, _, _, _, _, _, _, _, hr'_iss, hr'_una, _, hr'_max, _, _, hr'_sfin,
+  obtain ⟨heq0, hr'_st, _, _, hr'_op, hr'_now, _, _, _, _, _, _, _, hr'_iss, hr'_una, hr'_nxt, hr'_max, _, _, hr'_sfin,
     _, _, _, _, hr'_rnxt, hr'_redg, _, _, _, _, _, _, _, hr'_sl, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hr'_ch, hr'_ecn, _, _, _, _, _, _, _, _, _, hr'_ta, _, _⟩ := rowFacts
   obtain rfl := (Prod.mk.inj (ok_inj heq0)).2
@@ -234,6 +234,10 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed hret'
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by
         change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_full (Nat.le_of_eq (by
+        change row'.send.max.val = row'.send.next.val; rw [hr'_nxt, hr'_max]))
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_full (Nat.le_of_eq (by
+        change row'.send.max.val = row'.send.next.val; rw [hr'_nxt, hr'_max]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hent]; rfl)
       resent_sync := TcpLayerTopRowRecovery.ResentSync.of_fresh (Nat.le_of_eq (by
           change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))

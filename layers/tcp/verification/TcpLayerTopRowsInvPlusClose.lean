@@ -1087,6 +1087,8 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
               · exact absurd ⟨off, h⟩ hk)
             hag hlog notSent
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hlog', TcpLayerTopRowRecovery.append_reaction_of_snoc (dupAcks inc.agreed)
           (TcpLayerTopRowRecovery.dupAcks_snoc_reaction inc.agreed) _ es hreact,

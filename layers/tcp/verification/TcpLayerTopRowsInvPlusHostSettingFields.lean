@@ -223,7 +223,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
   obtain ⟨rec0, reads0, path0, sack0⟩ := h
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rec0.append_quiet (fun hf => hpres.state ▸ hf)
-      (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
+      (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
       (by rw [hpres.congestion]) (by rw [hsc])
       hkept.retry_since hpres.retrans_count hkept.first_handoff
       hagreed hlog (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)
