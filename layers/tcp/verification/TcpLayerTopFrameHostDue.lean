@@ -374,7 +374,9 @@ theorem changedNotBefore_now {n' : U64} {ow : Bool}
   idle_positive_and_eligible := fun hid => by
     obtain ⟨he, t0, ht0, hm0⟩ := hNB.idle_positive_and_eligible at_ row H.slot hid
     exact ⟨he, t0, le_trans ht0 hnow, hm0⟩
-  idle_deadlines_exact := hNB.idle_deadlines_exact at_ row H.slot
+  idle_deadlines_exact := by
+    obtain ⟨d1, d2, d3, d4, d5⟩ := hNB.idle_deadlines_exact at_ row H.slot
+    exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl hnow⟩
   rtt_min_floor := hNB.rtt_min_floor at_ row H.slot
   timers_wake_eq := hNB.timers_wake_eq at_ row H.slot
 
