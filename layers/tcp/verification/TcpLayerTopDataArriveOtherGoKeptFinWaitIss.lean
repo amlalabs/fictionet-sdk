@@ -551,7 +551,7 @@ theorem fw1_iss_kept_quiet_procRowOk
       dsimp only
       have hntwK : c.state ≠ .TimeWait := by rw [hfw1]; intro h0; cases h0
       have hmemK : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
-      obtain ⟨-, -, -, htrK⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmemK
+      obtain ⟨_, -, -, htrK⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmemK
       exact TcpLayerTopStreamClosedPeerFin.sc_noCong_kept
         (TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
           htrK.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hunest)

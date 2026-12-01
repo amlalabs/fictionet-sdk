@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveClosingGoClasses
+import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopCloseArrivePeerFinResidualCongSync
 import TcpLayerTopCloseArrivePeerFinResidualAdvAck
 
@@ -591,28 +592,8 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
           TcpLayerTopDataProcBurst.optCwnd (pinEntryRed c c2 sg) (X).t) := by
     rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_exit_eq]
     rfl
-  have hhd : ∀ e ∈ (TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none ++
-      TcpLayerTopDataProcBurst.optEntry (exitCong c2) (Entry.congestion (X).t) : List (Entry Msg)),
-      TcpLayerTopStreamClosed.QuietEntry e ∨ ∃ t c, e = .congestion t c := by
-    intro e he
-    rcases List.mem_append.mp he with he | he
-    · left
-      simp only [TcpLayerTopDataGeneralGoAdvCong.headEs, List.mem_append] at he
-      cases (rttOf c sg.stamps ack tv) <;> simp [TcpLayerTopDataProcBurst.optEntry] at he <;>
-        subst he <;> trivial
-    · right
-      cases hx : exitCong c2 <;> simp [hx, TcpLayerTopDataProcBurst.optEntry] at he
-      exact ⟨_, _, he⟩
-  have hsend : ∀ e ∈ (TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none ++
-      TcpLayerTopDataProcBurst.optEntry (exitCong c2) (Entry.congestion (X).t) : List (Entry Msg)),
-      ∀ y, e.event? ≠ some (.sent y) := by
-    intro e he y
-    rcases List.mem_append.mp he with he | he
-    · simp only [TcpLayerTopDataGeneralGoAdvCong.headEs, List.mem_append] at he
-      cases (rttOf c sg.stamps ack tv) <;> simp [TcpLayerTopDataProcBurst.optEntry] at he <;>
-        subst he <;> simp [Entry.event?]
-    · cases hx : exitCong c2 <;> simp [hx, TcpLayerTopDataProcBurst.optEntry] at he
-      subst he; simp [Entry.event?]
+  obtain ⟨hhd, hsend⟩ := TcpLayerTopStreamClosedPeerFin.entry_head_facts (X).t
+    (rttOf c sg.stamps ack tv) none (exitCong c2)
   have hred : c.agreed.ecn = .On → pinEntryRed c c2 sg = true := by
     intro hon
     have hside : c.congestion.recovery = .Fast → c.congestion.recover.val < ack.val →
