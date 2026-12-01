@@ -391,6 +391,7 @@ theorem aogw_go_tail_keep {B E : Type}
       ((isAcc = true → ce = true → c4.agreed.ecn = .Off) →
         c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
+      (c6.state = .Closed → c'.state = .Closed) ∧
       (c6.state ≠ .Closed → reply = .None ∧ GoKeep c6 c') := by
   have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
   unfold arrive.Conn.arrive_open_general_with at h
@@ -457,7 +458,7 @@ theorem aogw_go_tail_keep {B E : Type}
     · rw [ite_t hc] at hes; exact (ok_inj hes).symm
   subst hes'
   refine ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW', hacc, hc3, fun hA hS => ?_, fun hA => ?_,
-    fun hA hce he => ?_, fun hce => ?_, hc6, fun hncl6 => ?_⟩
+    fun hA hce he => ?_, fun hce => ?_, hc6, fun hcl6 => ?_, fun hncl6 => ?_⟩
   · rw [ite_t hA] at hc4
     obtain ⟨⟨s1, b10⟩, hsb, hc4⟩ := bind_ok_inv hc4
     obtain ⟨rfl, rfl⟩ := stamps_match_eq c3 s1 b10 hsb
@@ -489,6 +490,29 @@ theorem aogw_go_tail_keep {B E : Type}
           rfl
     rw [hb9', ite_f hoff] at hc5
     exact (ok_inj hc5).symm
+  · -- a closed text stage leaves the row closed
+    have k7 : GoKeep c6 c7 := by
+      cases hA : isAcc
+      · rw [ite_f hA] at hc7
+        obtain ⟨⟨s1, b10⟩, hs1, hc7⟩ := bind_ok_inv hc7
+        obtain ⟨rfl, hb10⟩ := state_match_eq c6 s1 b10 hs1
+        try simp only [uncurry_apply_pair] at hc7
+        obtain ⟨b11, -, hc7⟩ := bind_ok_inv hc7
+        obtain rfl := ok_inj hc7
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
+      · rw [ite_t hA] at hc7
+        obtain rfl := ok_inj hc7
+        exact GoKeep.refl _
+    obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv hrest
+    try simp only [uncurry_apply_pair] at h
+    obtain ⟨rfl, hb10⟩ := state_match_eq c7 s1 b10 hs1
+    have hcl7 : c7.state = .Closed := by rw [k7.state]; exact hcl6
+    have hb : b10 = true := hb10.mpr hcl7
+    subst hb
+    try rw [ite_t (rfl : true = true)] at h
+    obtain ⟨-, hr2⟩ := Prod.mk.inj (ok_inj h)
+    rw [← hr2]
+    exact hcl7
   · -- `self7`: an unacceptable segment owes an ACK; the row is otherwise kept.
     have k7 : GoKeep c6 c7 := by
       cases hA : isAcc
