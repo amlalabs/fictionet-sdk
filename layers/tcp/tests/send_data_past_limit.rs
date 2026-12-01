@@ -1,9 +1,9 @@
-//! Witness for `RowEmitMinimalStep.send_ceiling`'s first half (a segment that
-//! moves SND.MAX ends below `seq::LIMIT`, which `RowsInv.slot_wf` keeps as
-//! `SND.MAX < LIMIT`). `Conn::send` refuses text once
-//! `SND.UNA + capacity + 4 >= LIMIT` (user.rs), but the host's SEND
-//! (`Tcp::call` -> `Conn::send_data`, lib.rs) has no such check, so text
-//! queued near the ceiling goes past it and SND.MAX reaches `LIMIT`.
+//! `RowEmitMinimalStep.send_ceiling`'s first half: a segment that moves
+//! SND.MAX ends below `seq::LIMIT`, which `RowsInv.slot_wf` keeps as
+//! `SND.MAX < LIMIT`. The host's SEND (`Tcp::call` -> `Conn::send_data`,
+//! lib.rs) refuses text with `InsufficientResources` once
+//! `SND.UNA + capacity + 4 >= LIMIT`, as `Conn::send` does (user.rs), so
+//! nothing queued near the ceiling goes past it.
 //!
 //! The near-limit row is constructed (every lifted send position moved up by
 //! the same amount after the handshake; the peer below is hand-written and
@@ -164,11 +164,10 @@ fn control_send_stays_far_below_limit() {
     assert!(max < LIMIT / 2, "SND.MAX {max}");
 }
 
-/// SEND near the ceiling is taken, and the text goes past `LIMIT`:
-/// SND.MAX = LIMIT + 1000 after the pull.
+/// SEND near the ceiling is refused, and SND.MAX stays below `LIMIT`.
 #[test]
-fn send_data_near_limit_moves_snd_max_past_limit() {
+fn send_data_near_limit_is_refused() {
     let (max, taken) = run(true);
-    assert!(taken, "send_data takes the text: it has no LIMIT check");
-    assert!(max >= LIMIT, "SND.MAX {max} reaches LIMIT {LIMIT}");
+    assert!(!taken, "send_data refuses text near the ceiling");
+    assert!(max < LIMIT, "SND.MAX {max} stays below LIMIT {LIMIT}");
 }
