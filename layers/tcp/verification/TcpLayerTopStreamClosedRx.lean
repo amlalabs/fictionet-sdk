@@ -287,4 +287,246 @@ theorem sc_rx_lossSuffix (hm : RowMatchesInc lwB lwE l nm row inc)
       simp [TcpLayerTopDataGeneralGoReact.lossSuffix, optCwnd, optEntry]
     · left; trivial
 
+/-! ## Native: an ACK outside fast recovery does not lower cwnd below the cap -/
+
+private theorem lw_eq : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
+  unfold congestion.LARGEST_WINDOW; rfl
+
+private theorem sat_add_val' (a b : U64) :
+    (core.num.U64.saturating_add a b).val = min 18446744073709551615 (a.val + b.val) := by
+  rw [core.num.U64.saturating_add_val_eq, UScalar.max_def]
+  simp [UScalarTy.numBits]
+
+/-- `open_ack` (RFC 5681 section 3.1) never lowers a cwnd at most `LARGEST_WINDOW`. -/
+theorem open_ack_cwnd_ge {c c' : congestion.Congestion} {bytes una next : U64}
+    (h : congestion.open_ack c bytes una next = ok c') (hlw : c.cwnd.val ≤ 1073725440) :
+    c.cwnd.val ≤ c'.cwnd.val := by
+  unfold congestion.open_ack at h
+  split at h
+  · rw [← TcpLayerArrive.ok_inj h]
+  split at h
+  · obtain ⟨i, hi, h⟩ := TcpLayerArrive.bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨i2, hi2, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨i3, hi3, h⟩ := TcpLayerArrive.bind_ok_inv h
+    rw [← TcpLayerArrive.ok_inj h]
+    rw [lw_eq] at hi2
+    have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
+    show c.cwnd.val ≤ i3.val
+    rw [TcpLayerCongestion.min64_val hi3, sat_add_val', h2]
+    omega
+  split at h
+  · rw [← TcpLayerArrive.ok_inj h]
+  · obtain ⟨i, hi, h⟩ := TcpLayerArrive.bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨i2, hi2, h⟩ := TcpLayerArrive.bind_ok_inv h
+    obtain ⟨i3, hi3, h⟩ := TcpLayerArrive.bind_ok_inv h
+    rw [← TcpLayerArrive.ok_inj h]
+    rw [lw_eq] at hi2
+    have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
+    show c.cwnd.val ≤ i3.val
+    rw [TcpLayerCongestion.min64_val hi3, sat_add_val', h2]
+    omega
+
+/-- `cubic_new_ack` outside fast recovery (RFC 9438 sections 4.2-4.5) never lowers a cwnd at
+most `LARGEST_WINDOW`. -/
+theorem cubic_new_ack_cwnd_ge {c c' : congestion.Congestion} {cb cb' : congestion.Cubic}
+    {acked ack rtt now : U64} {app : Bool}
+    (run : congestion.cubic_new_ack c cb acked ack rtt now app = ok (c', cb'))
+    (nonFast : c.recovery ≠ .Fast) (hlw : c.cwnd.val ≤ 1073725440) :
+    c.cwnd.val ≤ c'.cwnd.val := by
+  obtain ⟨empty, appl, -, -, -, -⟩ :=
+    TcpLayerCubic.cubic_new_ack_other_arms c c' cb cb' acked ack rtt now app run nonFast
+  by_cases zero : acked.val = 0
+  · rw [(empty zero).1]
+  by_cases happ : app = true
+  · rw [(appl (Nat.pos_of_ne_zero zero) happ).1]
+  by_cases slow : c.cwnd.val ≤ c.ssthresh.val
+  · have happ' : app = false := by cases app <;> simp_all
+    subst happ'
+    unfold congestion.cubic_new_ack at run
+    obtain ⟨⟨mode, fast⟩, hmode, run⟩ := TcpLayerArrive.bind_ok_inv run
+    have notFast : fast = false := by
+      cases he : c.recovery with
+      | None => rw [he] at hmode; exact (Prod.mk.inj (TcpLayerArrive.ok_inj hmode)).2.symm
+      | Fast => exact absurd he nonFast
+      | Timeout => rw [he] at hmode; exact (Prod.mk.inj (TcpLayerArrive.ok_inj hmode)).2.symm
+    subst fast
+    have hne : ¬ acked = 0#u64 := fun h0 => zero (by rw [h0]; rfl)
+    have hss : c.cwnd ≤ c.ssthresh := slow
+    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hne, hss] at run
+    obtain ⟨i, hi, run⟩ := TcpLayerArrive.bind_ok_inv run
+    simp only [lift, bind_ok] at run
+    obtain ⟨i2, hi2, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨i3, hi3, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨hc', -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
+    subst hc'
+    rw [lw_eq] at hi2
+    have h2 : i2.val = 1073725440 := by rw [← TcpLayerArrive.ok_inj hi2]; rfl
+    show c.cwnd.val ≤ i3.val
+    rw [TcpLayerCongestion.min64_val hi3, sat_add_val', h2]
+    omega
+  · exact TcpLayerCubic.cubic_new_ack_ca_window_mono c c' cb cb' acked ack rtt now app run nonFast
+      (Nat.lt_of_not_ge slow)
+
+/-! ## The end of fast recovery: a deflation -/
+
+/-- A record after an arrival that acknowledges new data in fast recovery or a loss episode,
+with only non-congestion reaction entries between, is the recovery's deflation. -/
+theorem deflation_of_recovery {a : Agreed} {tr pre : List (Entry Msg)} {x : Rx} {m : RecvMore}
+    (hpre : ∀ e ∈ pre, e.isReaction = true ∧ e.isCongestion = false)
+    (hacks : acksNew a (proj tr) x = true)
+    (hrec : inRecovery a tr = true ∨ (lossEpisode a tr).1.isSome = true) :
+    isRecoveryDeflation a (tr ++ Entry.received x m :: pre) = true := by
+  unfold isRecoveryDeflation
+  rw [TcpLayerTopDataProcTail.lastTrigger_append_head_react tr _ pre rfl
+    (fun e he => (hpre e he).1)]
+  simp only [TcpLayerTopDataProcTail.drop_append_head_react,
+    List.take_append_of_le_length (Nat.le_refl _), List.take_length, hacks, Bool.true_or,
+    Bool.and_true]
+  have hnc : pre.any Entry.isCongestion = false := by
+    rw [List.any_eq_false]; intro e he; simp [(hpre e he).2]
+  rw [hnc]
+  rcases hrec with h | h <;> simp [h]
+
+/-! ## An advancing arrival's burst -/
+
+theorem congestionNow_append_noCong {tr es : List (Entry Msg)}
+    (hes : ∀ e ∈ es, (∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c)) :
+    congestionNow (tr ++ es) = congestionNow tr := by
+  induction es using List.reverseRecOn with
+  | nil => simp
+  | append_singleton es e ih =>
+    have he := hes e (by simp)
+    rw [← List.append_assoc, TcpLayerTopStreamClosed.congestionNow_snoc_quiet' _ _ he.1 he.2]
+    exact ih (fun e' he' => hes e' (List.mem_append_left _ he'))
+
+/-- **An arrival and its burst** (`burstEs`: an RTT sample, an urgent report, the congestion
+record, `.cwndReduced` when `emit`) keep `StreamClosed` when the arrival closes its own
+closures and the record closes its `cwndCong`: `.cwndReduced` follows it, it does not lower cwnd,
+or it is the deflation at the end of fast recovery. -/
+theorem sc_rx_burst (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
+    {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {cv : CongestionVars}
+    {emit : Bool}
+    (hrx : RxClosed inc.agreed (entries inc.log)
+      (.received x m :: TcpLayerTopDataGeneralGoAdvReact.burstEs t optRtt optUrg (some cv) emit)
+      0 (.received x m))
+    (hcv : emit = true ∨
+      (∀ pc, congestionNow (entries inc.log) = some pc → pc.cwnd ≤ cv.cwnd) ∨
+      isRecoveryDeflation inc.agreed (entries inc.log ++ .received x m ::
+        TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg) = true) :
+    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
+      TcpLayerTopDataGeneralGoAdvReact.burstEs t optRtt optUrg (some cv) emit) := by
+  refine hm.stream_closed.rx_append (twLive_false_of_row hm hft hne) hrx ?_
+  set hd := (TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg : List (Entry Msg)) with hhd
+  have hes : TcpLayerTopDataGeneralGoAdvReact.burstEs t optRtt optUrg (some cv) emit =
+      hd ++ Entry.congestion t cv :: optCwnd emit t := by
+    simp [hhd, TcpLayerTopDataGeneralGoAdvReact.burstEs, TcpLayerTopDataGeneralGoAdvCong.headEs,
+      optEntry, List.append_assoc]
+  have hdq : ∀ e ∈ hd, QuietEntry e ∧ (∀ t c, e ≠ .congestion t c) ∧
+      (∀ t c, e ≠ .idleRestart t c) := by
+    intro e he
+    rw [hhd] at he
+    simp only [TcpLayerTopDataGeneralGoAdvCong.headEs, List.mem_append] at he
+    cases optRtt <;> cases optUrg <;> simp [optEntry] at he <;>
+      rcases he with rfl | rfl <;> exact ⟨trivial, by simp, by simp⟩
+  intro j e hj
+  rw [hes] at hj
+  rcases Nat.lt_trichotomy j hd.length with hlt | heq | hgt
+  · rw [List.getElem?_append_left hlt] at hj
+    exact Or.inl (hdq e (List.mem_of_getElem? hj)).1
+  · subst heq
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hj
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+    subst hj
+    right
+    have htake : (entries inc.log ++ Entry.received x m ::
+        TcpLayerTopDataGeneralGoAdvReact.burstEs t optRtt optUrg (some cv) emit).take
+          ((entries inc.log).length + (hd.length + 1)) = entries inc.log ++ Entry.received x m :: hd := by
+      rw [take_len_add, hes]; simp
+    have hnow : congestionNow (entries inc.log ++ Entry.received x m :: hd) =
+        congestionNow (entries inc.log) := by
+      rw [show entries inc.log ++ Entry.received x m :: hd =
+        entries inc.log ++ (Entry.received x m :: hd) from rfl]
+      apply congestionNow_append_noCong
+      intro e he
+      rcases List.mem_cons.mp he with rfl | he
+      · exact ⟨by simp, by simp⟩
+      · exact (hdq e he).2
+    rcases hcv with hem | hle | hdef
+    · subst hem
+      refine congClosed_of_cwndReduced (k := hd.length + 2) (t' := t) (by omega) ?_
+      rw [hes]; simp [List.getElem?_append_right]
+    · refine ⟨t, cv, rfl, fun pc hpc hcut _ _ => ?_⟩
+      rw [htake, hnow] at hpc
+      have := hle pc hpc
+      omega
+    · refine ⟨t, cv, rfl, fun pc _ _ hd' _ => ?_⟩
+      rw [htake, hdef] at hd'
+      cases hd'
+  · rw [List.getElem?_append_right (Nat.le_of_lt hgt)] at hj
+    obtain ⟨k, hk⟩ : ∃ k, j - hd.length = k + 1 := ⟨j - hd.length - 1, by omega⟩
+    rw [hk, List.getElem?_cons_succ] at hj
+    left
+    have hm' := List.mem_of_getElem? hj
+    cases emit <;> simp [optCwnd] at hm'
+    subst hm'; trivial
+
+/-- The head of an advancing burst (RTT sample, urgent report) is reaction entries that are no
+congestion record. -/
+theorem headEs_noCong (t : Nat) (r u : Option Nat) :
+    ∀ e ∈ (TcpLayerTopDataGeneralGoAdvCong.headEs t r u : List (Entry Msg)),
+      e.isReaction = true ∧ e.isCongestion = false := by
+  intro e he
+  simp only [TcpLayerTopDataGeneralGoAdvCong.headEs, List.mem_append] at he
+  cases r <;> cases u <;> simp [optEntry] at he <;> rcases he with rfl | rfl <;> exact ⟨rfl, rfl⟩
+
+section AdvWalk
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR' : core.convert.AsRef E (Slice assemble.Run)} {eM' : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- **An advancing ACK outside fast recovery that neither cuts on ECN-Echo nor enters recovery
+does not lower cwnd** (a cwnd at most `LARGEST_WINDOW`): the ECN-Echo in a reduced window keeps
+it (`adv_ece_no_eceCut_congestion`); otherwise `open_ack` or `cubic_new_ack` grows it. -/
+theorem adv_noCut_cwnd_ge (lwE : PoolProofs.Lawful eR' eM')
+    {c c2 : conn.Conn B E} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
+    (recvLimit : c.recv.next.val < seq.LIMIT.val) (shift : c.agreed.send_shift.val ≤ 14)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR' eM' c seg sack sack_len = ok (.Go, c2))
+    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
+    (nonFast : c.congestion.recovery ≠ .Fast) (quiet : c2.congestion.recovery ≠ .Fast)
+    (cold : ColdMaskSound c) (noCut : ¬ eceCut c seg)
+    (hlw : c.congestion.cwnd.val ≤ 1073725440) :
+    c.congestion.cwnd.val ≤ c2.congestion.cwnd.val := by
+  by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
+  · obtain ⟨kept, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_no_eceCut_congestion lwE hsacked
+      hlim hwfc notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast echo.1 echo.2
+      noCut quiet
+    rw [kept]
+  · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
+      cases enabled : c.agreed.ecn
+      · exact Or.inl rfl
+      · cases ece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
+        · exact Or.inr rfl
+        · exact (echo ⟨enabled, ece⟩).elim
+    obtain ⟨bytes, cg, hcase, actual, -, -, cubic, -⟩ :=
+      TcpLayerTopDataGeneralGoAdvCongCc.adv_open_congestion_cc lwE hsacked hlim hwfc.1
+        notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast noEcho cold quiet
+    rw [actual]
+    rcases hcase with hopen | ⟨hcub, -⟩
+    · exact open_ack_cwnd_ge hopen hlw
+    · obtain ⟨-, ackv, rtt, now, app, run⟩ := cubic hcub
+      rw [← actual] at run
+      have := cubic_new_ack_cwnd_ge run nonFast hlw
+      rw [actual] at this
+      exact this
+
+end AdvWalk
+
 end TcpLayerTopStreamClosedRx
