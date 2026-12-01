@@ -66,10 +66,12 @@ theorem eceGuard_iff_of_ne {c : conn.Conn B E} (h : c.send.una.val ≠ c.send.is
       (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val) :=
   ⟨fun g => g.resolve_left h, Or.inr⟩
 
-/-- The arrival starts fast retransmit (`hthird` of the third-duplicate host step). -/
+/-- The arrival starts fast retransmit (`hthird` of the third-duplicate host step). A FIN|ACK
+is never a duplicate ACK (RFC 5681 section 2; native `accept_ack` reads `!FIN`). -/
 def SameAckFirst (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
   sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-    DuplicateFirstGuard c sg.window ∧ c.send.iss.val < c.send.una.val
+    DuplicateFirstGuard c sg.window ∧ c.send.iss.val < c.send.una.val ∧
+    ((sg.flags &&& arrive.FIN) != 0#u8) = false
 
 end Row
 

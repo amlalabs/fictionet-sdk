@@ -182,7 +182,6 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (hseg : SegRel sg x.seg)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (vsend : c'.send = c2.send) (tagr : c'.agreed = c2.agreed)
     (tecn : c'.ecn = tailEcnCe c2 sg ce)
@@ -282,10 +281,6 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     exact absurd hcl.1 (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest)
   obtain ⟨fmss, frec, frecov, fdup, -, -, -⟩ := hframe
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  have hfin0 : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by
-    have := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-      (by rw [← hfl]; exact hfin.false_wip)
-    rw [this]; rfl
   have h2 := same_ack_handle_ece (iR := iR) (iM := iM) (eR := eR) (eM := eM) (sg := sg)
     e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt e1iss hecev hcall hskip
   obtain ⟨c21, c22, c23, c24, c25, c26⟩ := h2
@@ -307,7 +302,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     · obtain ⟨hAck, quietTest⟩ := duplicate
       obtain ⟨d1, d2, -, -, -, d6, d7⟩ := duplicate_ecn hmss2 (hdup0 hAck quietTest)
       refine ⟨d1, d2, fun hnf => d6 (fun hh hl hg => hnf ⟨same.mpr hAck, quietTest.1,
-          quietTest.2.2.1, hguard2.mp ⟨hh, hl, hg⟩, quietTest.2.2.2⟩),
+          quietTest.2.2.1, hguard2.mp ⟨hh, hl, hg⟩, quietTest.2.2.2, quietTest.2.1⟩),
         fun hf hon => ?_, fun hf hoff => ?_⟩
       · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.2.1
         obtain ⟨d71, -⟩ := d7 g1 g2 g3
@@ -318,7 +313,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     · have quiet := hnodup0 (fun hAck test => duplicate ⟨hAck, test⟩)
       have noFirst : ¬ (x.seg.header.ack = UInt32.ofNat c.send.una.val ∧ SameAckFirst c sg) := by
         rintro ⟨hAck, first⟩
-        exact duplicate ⟨same.mp hAck, first.1, hfin0, first.2.1, first.2.2.2⟩
+        exact duplicate ⟨same.mp hAck, first.1, first.2.2.2.2, first.2.1, first.2.2.2.1⟩
       subst s3
       exact ⟨rfl, rfl, fun _ => rfl, fun hf => (noFirst hf).elim, fun hf => (noFirst hf).elim⟩
   obtain ⟨d31, d32, d33, d34, d35⟩ := h3
@@ -363,7 +358,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     · have quiet := hnodup0 (fun hAck test => duplicate ⟨hAck, test⟩)
       have noFirst : ¬ (x.seg.header.ack = UInt32.ofNat c.send.una.val ∧ SameAckFirst c sg) := by
         rintro ⟨hAck, first⟩
-        exact duplicate ⟨same.mp hAck, first.1, hfin0, first.2.1, first.2.2.2⟩
+        exact duplicate ⟨same.mp hAck, first.1, first.2.2.2.2, first.2.1, first.2.2.2.1⟩
       subst s3
       exact ⟨noFirst, s2max, s2agr, rfl, frecov⟩
   -- outside the third duplicate ACK the duplicate stage keeps the recovery state
@@ -378,7 +373,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       by_cases g : s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = sg.window ∧
           TcpLayerTopCloseArriveCcSpec.DupFirstGuard s2.congestion s2.send.una
       · exact absurd ⟨same.mpr hAck, quietTest.1, quietTest.2.2.1, hguard2.mp g,
-          quietTest.2.2.2⟩ hnf
+          quietTest.2.2.2, quietTest.2.1⟩ hnf
       · have rf := TcpLayerTopDataGeneralGoReactCong.duplicate_quiet hmss2 run
         by_cases moved : s2.has_rx_ack_window = false ∨ s2.last_rx_ack_window ≠ sg.window
         · obtain ⟨-, e, -, -, -⟩ := rf.1 moved
@@ -570,7 +565,7 @@ theorem same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
       (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
   obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17⟩ :=
-    same_ack_ecn_row_tail (x := x) lwB lwE env hseg hgo hest hkf1 hfin hnoadv vsend tagr tecn sameTimer est2'
+    same_ack_ecn_row_tail (x := x) lwB lwE env hseg hgo hest hkf1 hnoadv vsend tagr tecn sameTimer est2'
   exact ⟨r1, r2, r3, r4, vstate.trans r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17⟩
 
 #print axioms same_ack_ecn_row

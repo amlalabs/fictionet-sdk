@@ -121,6 +121,14 @@ theorem isDuplicateAck_open (a : Agreed) (p : List Event) (x : Rx)
   simp only [hact, beq_self_eq_true, hack, hiss, hsa, hno_syn, hno_fin, Bool.not_false,
     Bool.true_and, Bool.and_true]
 
+/-- A duplicate ACK carries no FIN (RFC 5681 section 2). -/
+theorem isDuplicateAck_noFin {a : Agreed} {p : List Event} {x : Rx}
+    (h : isDuplicateAck a p x = true) : x.seg.header.flags.fin = false := by
+  cases hf : x.seg.header.flags.fin
+  · rfl
+  · unfold isDuplicateAck at h
+    simp [hf] at h
+
 theorem ackedStreamOffset_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
     (hact : x.d.action = .process)
     (hack : x.seg.header.flags.ack = true)
