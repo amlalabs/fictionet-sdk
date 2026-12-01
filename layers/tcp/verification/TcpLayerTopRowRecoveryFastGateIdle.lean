@@ -28,7 +28,11 @@ theorem not_fast_of_idle_row {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc M
   obtain ⟨hsome, hnone⟩ := rec.newreno_sync four sent
   cases he : newRenoRecoveryEnd inc.agreed (entries inc.log) with
   | none => have := hnone he; omega
-  | some e => obtain ⟨-, -, h3⟩ := hsome e he; omega
+  | some e =>
+    obtain ⟨-, -, h3⟩ := hsome e he
+    rcases h3 with h3 | ⟨_, _, hnf⟩
+    · omega
+    · exact hnf hf
 
 /-- **The idle frame.** -/
 theorem FastGate.of_idle_row {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}

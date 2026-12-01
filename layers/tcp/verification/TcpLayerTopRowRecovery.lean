@@ -738,7 +738,8 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
       e = UInt32.ofNat (row.congestion.recover.val + 1) ∧
       row.send.una.val ≤ row.congestion.recover.val + 1 ∧
       (row.congestion.recover.val + 1 ≤ row.send.max.val ∨
-        (row.send.una.val = row.send.max.val ∧ row.congestion.recover.val = row.send.una.val))) ∧
+        (row.send.una.val = row.send.max.val ∧ row.congestion.recover.val = row.send.una.val ∧
+          row.congestion.recovery ≠ .Fast))) ∧
     (newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
       row.congestion.recover.val + 1 < row.send.una.val)
   limited_sync : HasFourTuple row.state → established inc.agreed inc.proto = true →
@@ -2286,7 +2287,8 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
         (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
-          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val))) ∧
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val) := by
   intro hf hsyn
@@ -2307,7 +2309,8 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
         (row'.congestion.recover.val + 1 ≤ row.send.max.val ∨
-          (row'.send.una.val = row.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val))) ∧
+          (row'.send.una.val = row.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val) := by
     intro hend hr
@@ -2659,7 +2662,8 @@ theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
         e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
         (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
-          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val))) ∧
+          (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
       (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
         row'.congestion.recover.val + 1 < row'.send.una.val) := by
   intro hf _
@@ -3619,7 +3623,8 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
           e = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
           row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
           (row'.congestion.recover.val + 1 ≤ row'.send.max.val ∨
-            (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val))) ∧
+            (row'.send.una.val = row'.send.max.val ∧ row'.congestion.recover.val = row'.send.una.val ∧
+            row'.congestion.recovery ≠ .Fast))) ∧
         (newRenoRecoveryEnd inc'.agreed (entries inc'.log) = none →
           row'.congestion.recover.val + 1 < row'.send.una.val)) ∧
       (HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
