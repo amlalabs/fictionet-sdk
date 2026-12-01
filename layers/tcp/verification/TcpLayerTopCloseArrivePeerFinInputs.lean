@@ -1126,21 +1126,11 @@ end ConcreteFin
 
 /-! ## Section 3: Minimal factored `PeerFinGoInputsResidual` & the `PeerFinGoPlusStep` producer -/
 
-/-- The ACK geometry of a duplicate ACK at SND.UNA (RFC 5681 section 2): SEG.ACK = SND.UNA, no
-text, data outstanding and the window as last advertised. A segment carrying a FIN is never a
-duplicate ACK (native `accept_ack` reads `!FIN`), so on a FIN this geometry is a quiet ACK. -/
-def FinThirdGeom {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) (arv : Arrival) : Prop :=
-  arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧ sg.text = 0#usize ∧
-    c.send.una.val < c.send.max.val ∧
-    TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
-
-/-- A peer `<FIN>` the run leaves untaken (cases (B), (C) and the zero-window FIN: the row keeps
-no FIN before the arrival and has not taken one after it), outside the duplicate-ACK geometry
-(`FinThirdGeom`) and the FIN-WAIT-1 row at SND.UNA = ISS. -/
-def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (sg : arrive.Seg) (arv : Arrival) :
+/-- A peer `<FIN>` the run leaves untaken (cases (B), (C) and the zero-window FIN): the row keeps
+no FIN before the arrival and has not taken one after it. -/
+def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (_arv : Arrival) :
     Prop :=
-  c'.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ ¬ FinThirdGeom c sg arv ∧
-    ¬ (c.state = .FinWait1 ∧ c.send.una = c.send.iss)
+  c'.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c
 
 /-- **Factored residual for `PeerFinGoInputs` over `TcpTopRel`**:
 universally discharges across all four open-data states:
@@ -1529,10 +1519,10 @@ structure PeerFinGoInputsResidual : Prop where
           rs ∧
         ProcRowOk mem laws config key s' l' at_ c' inc' ∧ TcpLayerTopRowRecovery.RtoEst c' inc' ∧
         ReceiveQueueOk inc.agreed inc.proto x ∧ c'.reports = c.reports ∧ HasFourTuple c'.state
-  /-- Remaining peer-`<FIN>` `.Go` sub-cases (an in-order FIN with `URG = true`, a FIN not
-  taken: at the receive edge or out of order, zero-window FIN, `KeptFin c`, simultaneous-open
-  `FinWait1` where
-  `established` stays false, or `CloseWait` with `c.recv.fin = false`), with `ack`, `tv`,
+  /-- Remaining peer-`<FIN>` `.Go` sub-cases (an in-order FIN with `URG = true`, a FIN on a row
+  keeping one (`KeptFin c`), simultaneous-open `FinWait1` where `established` stays false, or
+  `CloseWait` with `c.recv.fin = false`; a FIN the run leaves untaken, `PeerFinUntakenCase`, goes
+  through `PeerFinUntakenStep`), with `ack`, `tv`,
   `sampOf`, `rttOf`, `CrossingAckCompatible`, and all 7 host fields already discharged. -/
   other_fin :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

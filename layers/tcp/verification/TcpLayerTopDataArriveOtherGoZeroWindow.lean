@@ -156,14 +156,16 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   by_cases hquietCut : eceCut c sg ∧ (ack.val < c.send.una.val ∨
       (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
         ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-          TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
+          TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+          ((sg.flags &&& arrive.FIN) != 0#u8) = false) ∧
         c2.congestion.recovery = c.congestion.recovery))
   · -- A quiet ACK with an ECN-Echo cut (outside fast recovery: `not_eceCut_of_fast`).
     obtain ⟨hcut, whichAck0⟩ := hquietCut
     have whichAck : ack.val < c.send.una.val ∨
         (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
           ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-            TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window)) :=
+            TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+            ((sg.flags &&& arrive.FIN) != 0#u8) = false)) :=
       whichAck0.imp id (fun h => ⟨h.1, h.2.1⟩)
     have hnf := hcutFast hcut
     have hrecKept : c2.congestion.recovery = c.congestion.recovery :=
@@ -185,14 +187,15 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
   by_cases hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val
   · have hackEq : ack = c.send.una := hackLifted.trans (exactAck.mp hak)
     by_cases hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-        TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
+        TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+        ((sg.flags &&& arrive.FIN) != 0#u8) = false
     · -- The third duplicate ACK.
       subst hbts
       obtain ⟨u, _, hout', _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-        hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (hfin.false_of_third hak hthird)
+        hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoReact.fin_false_of_bne hseg hthird.2.2.2)
         (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-        hrfin geom history hverd hak hgo hrun' hthird hs_le hc_le
+        hrfin geom history hverd hak hgo hrun' ⟨hthird.1, hthird.2.1, hthird.2.2.1⟩ hs_le hc_le
       exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
     by_cases hrecKept : c2.congestion.recovery = c.congestion.recovery
     · -- Not the third duplicate ACK, recovery kept, no ECN-Echo cut.
@@ -322,14 +325,16 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
   by_cases hquietCut : eceCut c sg ∧ (ack.val < c.send.una.val ∨
       (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
         ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-          TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
+          TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+          ((sg.flags &&& arrive.FIN) != 0#u8) = false) ∧
         c2.congestion.recovery = c.congestion.recovery))
   · -- A quiet ACK with an ECN-Echo cut (outside fast recovery: `not_eceCut_of_fast`).
     obtain ⟨hcut, whichAck0⟩ := hquietCut
     have whichAck : ack.val < c.send.una.val ∨
         (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
           ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-            TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window)) :=
+            TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+            ((sg.flags &&& arrive.FIN) != 0#u8) = false)) :=
       whichAck0.imp id (fun h0 => ⟨h0.1, h0.2.1⟩)
     have hnf : c.congestion.recovery ≠ .Fast := fun hf =>
       TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf hcut
@@ -350,13 +355,14 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
   by_cases hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val
   · have hackEq : ack = c.send.una := hackLifted.trans (exactAck.mp hak)
     by_cases hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-        TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
+        TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+        ((sg.flags &&& arrive.FIN) != 0#u8) = false
     · -- The third duplicate ACK.
       subst hbts
       obtain ⟨u, _, hout', _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-        hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (hfin.false_of_third hak hthird) ht hkf1
-        hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun0 hthird hs_le hc_le
+        hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoReact.fin_false_of_bne hseg hthird.2.2.2) ht hkf1
+        hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun0 ⟨hthird.1, hthird.2.1, hthird.2.2.1⟩ hs_le hc_le
       exact ⟨ce0 && ecnOn c, _, none, _, _, u, hout'⟩
     by_cases hrecKept : c2.congestion.recovery = c.congestion.recovery
     · -- Not the third duplicate ACK, recovery kept, no ECN-Echo cut.
