@@ -182,6 +182,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           rw [hproto_eq, crossingSyns_snoc_nonProcess _ _ hne] at hcr; exact hcr
         rw [hproto_eq, ourSyns_snoc_received, hagreed]
         exact hm.syn_unacked_syn_acks (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hns) hcr0
+      syn_ack_ts_offer := syn_ack_ts_offer_of_append hm hstate (by rw [hagreed]) (by rw [hsend])
+        (by rw [hsend]) (by rw [hproto_eq, ourSyns_snoc_received])
+        (by rw [hproto_eq]; exact peerInitialSyn_snoc_of (fun y hy => by cases hy; simp [hne])) ⟨_, hent_eq⟩
       syn_unacked_no_text := fun hft' huna hfw => by
         rw [hsendBuf]
         exact hm.syn_unacked_no_text (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hfw)

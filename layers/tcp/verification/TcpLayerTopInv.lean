@@ -1664,6 +1664,148 @@ def WndUnsetSync (wl1 irs wl2 iss : U64) (ps : Option Rx)
     UInt32.ofNat wl2.val = initialWl2 p (UInt32.ofNat iss.val) ∧
     p.seg.header.seq = UInt32.ofNat irs.val
 
+/-- The entry at which a passive open accepts its first peer SYN (`passiveSynOffer`'s test). -/
+def synTakenPe (pe : List (Entry Msg) × Entry Msg) : Bool :=
+  match pe.2 with
+  | .received x _ => x.seg.isInitialSyn && x.d.action == .process
+  | _ => false
+
+theorem prefixesAux_append {α : Type} (acc l r : List α) :
+    prefixesAux acc (l ++ r) = prefixesAux acc l ++ prefixesAux (acc ++ l) r := by
+  induction l generalizing acc with
+  | nil => simp [prefixesAux]
+  | cons x xs ih =>
+    simp only [List.cons_append, prefixesAux, ih (acc ++ [x]), List.append_assoc,
+      List.singleton_append, List.nil_append]
+
+/-- Once found, the first accepted peer SYN stays found when entries are appended. -/
+theorem synTaken_find_append {tr es : List (Entry Msg)} {pe : List (Entry Msg) × Entry Msg}
+    (h : (prefixes tr).find? synTakenPe = some pe) :
+    (prefixes (tr ++ es)).find? synTakenPe = some pe := by
+  unfold prefixes at h ⊢
+  rw [prefixesAux_append, List.find?_append, h]
+  rfl
+
+/-- The first accepted initial SYN is the initial SYN among the handshake SYNs. -/
+theorem peerInitialSyn_eq_find (p : List Event) :
+    peerInitialSyn p = (peerSyns p).find? (·.isInitialSyn) := by
+  unfold peerInitialSyn peerSyns
+  cases h : (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) with
+  | none =>
+    cases h2 : (withPrefix p).findSome? (fun pe =>
+        match pe.2 with
+        | .received r =>
+          if r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r) then some r.seg
+          else none
+        | _ => none) with
+    | none => rfl
+    | some s =>
+      obtain ⟨pe, -, hpe⟩ := List.exists_of_findSome?_eq_some h2
+      have hsa : s.isSynAck = true := by
+        split at hpe
+        · split at hpe
+          · cases hpe; simp_all
+          · cases hpe
+        · cases hpe
+      simp [Segment.isSynAck, Segment.isInitialSyn] at hsa ⊢
+      simp [hsa]
+  | some r =>
+    have hr := List.find?_some h
+    simp only [Bool.and_eq_true] at hr
+    simp [hr.1]
+
+theorem peerInitialSyn_append (p q : List Event) :
+    peerInitialSyn (p ++ q) = (peerInitialSyn p).or (peerInitialSyn q) := by
+  unfold peerInitialSyn rxs
+  rw [List.filterMap_append, List.find?_append]
+  cases (List.filterMap Event.rx? p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) <;> rfl
+
+/-- Appending an event other than an accepted initial SYN keeps the first accepted peer SYN. -/
+theorem peerInitialSyn_snoc_of {p : List Event} {e : Event}
+    (h : ∀ x, e = .received x → (x.seg.isInitialSyn && x.d.action == .process) = false) :
+    peerInitialSyn (p ++ [e]) = peerInitialSyn p := by
+  rw [peerInitialSyn_append]
+  have h1 : peerInitialSyn [e] = none := by
+    cases e
+    case received x => simp [peerInitialSyn, rxs, Event.rx?, h x rfl]
+    all_goals simp [peerInitialSyn, rxs, Event.rx?]
+  rw [h1]; cases peerInitialSyn p <;> rfl
+
+/-- Appending to a log that has accepted a peer SYN keeps it. -/
+theorem peerInitialSyn_append_of_some {p q : List Event} {s : Segment}
+    (h : peerInitialSyn p = some s) : peerInitialSyn (p ++ q) = some s := by
+  rw [peerInitialSyn_append, h]; rfl
+
+theorem peerInitialSyn_of_peerSyns_eq {p p' : List Event} (h : peerSyns p' = peerSyns p) :
+    peerInitialSyn p' = peerInitialSyn p := by
+  rw [peerInitialSyn_eq_find, peerInitialSyn_eq_find, h]
+
+theorem prefixesAux_snd_mem {α : Type} (acc l : List α) :
+    ∀ pe ∈ prefixesAux acc l, pe.2 ∈ l := by
+  induction l generalizing acc with
+  | nil => intro pe h; cases h
+  | cons x xs ih =>
+    intro pe h
+    simp only [prefixesAux, List.mem_cons] at h
+    rcases h with rfl | h
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (ih _ pe h)
+
+/-- With no processed arrival before it, an accepted initial SYN is the first one found. -/
+theorem synTaken_find_snoc_of_noProc {tr : List (Entry Msg)} {e : Entry Msg}
+    (h0 : ∀ y, Event.received y ∈ proj tr → y.d.action ≠ .process) (he : synTakenPe (tr, e) = true) :
+    (prefixes (tr ++ [e])).find? synTakenPe = some (tr, e) := by
+  unfold prefixes
+  rw [prefixesAux_append, List.find?_append]
+  have hnone : (prefixesAux [] tr).find? synTakenPe = none := by
+    rw [List.find?_eq_none]
+    intro pe hpe
+    have hm := prefixesAux_snd_mem [] tr pe hpe
+    unfold synTakenPe
+    split
+    · rename_i x m heq
+      rw [heq] at hm
+      have : Event.received x ∈ proj tr := by
+        unfold proj; exact List.mem_filterMap.mpr ⟨_, hm, rfl⟩
+      intro hb
+      simp only [Bool.and_eq_true, beq_iff_eq] at hb
+      exact h0 x this hb.2
+    · simp
+  rw [hnone]
+  simp [prefixesAux, he]
+
+/-- With no protocol events before it, an accepted initial SYN is the first one found. -/
+theorem synTaken_find_snoc_of_proj_nil {tr : List (Entry Msg)} {e : Entry Msg}
+    (h0 : proj tr = []) (he : synTakenPe (tr, e) = true) :
+    (prefixes (tr ++ [e])).find? synTakenPe = some (tr, e) :=
+  synTaken_find_snoc_of_noProc (fun y hy => by rw [h0] at hy; cases hy) he
+
+theorem optionChoice_isEmpty {α : Type} {vs : List α} {o : Option α} (h : OptionChoice vs o) :
+    vs.isEmpty = o.isNone := by
+  cases o with
+  | none => simp only [OptionChoice] at h; subst h; rfl
+  | some v =>
+    simp only [OptionChoice] at h
+    cases vs with
+    | nil => cases h
+    | cons _ _ => rfl
+
+/-- `passiveSynOffer` reads the setting before the entry `synTakenPe` finds. -/
+theorem passiveSynOffer_of_find {a : Agreed} {tr : List (Entry Msg)} {r : Bool}
+    {pre : List (Entry Msg)} {e : Entry Msg}
+    (h : (prefixes tr).find? synTakenPe = some (pre, e)) :
+    passiveSynOffer a tr r = tsOfferSetting a pre r := by
+  unfold passiveSynOffer
+  split
+  next pre' e' hfind =>
+    have h' : (prefixes tr).find? synTakenPe = some (pre', e') := by
+      rw [← hfind]; congr 1; funext pe; rcases pe with ⟨q, en⟩; cases en <;> rfl
+    rw [h] at h'; cases h'; rfl
+  next hnone =>
+    have h' : (prefixes tr).find? synTakenPe = none := by
+      rw [← hnone]; congr 1; funext pe; rcases pe with ⟨q, en⟩; cases en <;> rfl
+    rw [h] at h'; cases h'
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2182,6 +2324,89 @@ structure RowMatchesInc {Bf Rn : Type}
   /-- In SYN-SENT RCV.NXT and the right edge are where OPEN put them (`seq.CYCLE`): our SYN
   carries no ACK, so sending it offers no window that moves the edge (output.rs `sent`). -/
   syn_sent_edge : row.state = .SynSent → row.recv.next = seq.CYCLE ∧ row.recv.edge = row.recv.next
+  /-- Before any SYN of ours on a passive open, the Timestamps agreement is the offer in
+  effect when the first peer SYN was accepted together with that SYN's option (RFC 7323
+  section 3.2): `agree` at the listener's accept sets it, and nothing changes it before
+  our `<SYN,ACK>`. -/
+  syn_ack_ts_offer : HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → TcpProtoSpec.ourSyns inc.proto = [] →
+    ∀ syn, TcpProtoSpec.peerInitialSyn inc.proto = some syn →
+      ∃ pre e, (prefixes (entries inc.log)).find? synTakenPe = some (pre, e) ∧
+        (match row.agreed.stamps with | .On => true | .Off => false) =
+          (tsOfferSetting inc.agreed pre inc.start.isReopened && !syn.tsValues.isEmpty)
+
+/-- `syn_ack_ts_offer` for a row with the old row's state, SND.UNA, ISS and Timestamps
+agreement after a step that appends entries and keeps our SYNs and the first accepted peer SYN. -/
+theorem syn_ack_ts_offer_of_append' {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft0 : HasFourTuple row.state → HasFourTuple c.state)
+    (hns0 : row.state ≠ .SynSent → c.state ≠ .SynSent)
+    (hag : row.agreed.stamps = c.agreed.stamps) (hu : row.send.una = c.send.una)
+    (hi : row.send.iss = c.send.iss)
+    (hos : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto)
+    (hpi : TcpProtoSpec.peerInitialSyn inc'.proto = TcpProtoSpec.peerInitialSyn inc.proto)
+    (hent : ∃ X, entries inc'.log = entries inc.log ++ X) :
+    HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → TcpProtoSpec.ourSyns inc'.proto = [] →
+    ∀ syn, TcpProtoSpec.peerInitialSyn inc'.proto = some syn →
+      ∃ pre e, (prefixes (entries inc'.log)).find? synTakenPe = some (pre, e) ∧
+        (match row.agreed.stamps with | .On => true | .Off => false) =
+          (tsOfferSetting inc'.agreed pre inc'.start.isReopened && !syn.tsValues.isEmpty) := by
+  intro hft hun hns hnil syn hp
+  replace hft := hft0 hft
+  replace hns := hns0 hns
+  rw [hu, hi] at hun
+  rw [hos] at hnil
+  rw [hpi] at hp
+  obtain ⟨pre, e, hf, hv⟩ := hm.syn_ack_ts_offer hft hun hns hnil syn hp
+  obtain ⟨X, hX⟩ := hent
+  refine ⟨pre, e, by rw [hX]; exact synTaken_find_append hf, ?_⟩
+  rw [hag]
+  simpa only [tsOfferSetting] using hv
+
+theorem syn_ack_ts_offer_of_append {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : row.state = c.state)
+    (hag : row.agreed.stamps = c.agreed.stamps) (hu : row.send.una = c.send.una)
+    (hi : row.send.iss = c.send.iss)
+    (hos : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto)
+    (hpi : TcpProtoSpec.peerInitialSyn inc'.proto = TcpProtoSpec.peerInitialSyn inc.proto)
+    (hent : ∃ X, entries inc'.log = entries inc.log ++ X) :
+    HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → TcpProtoSpec.ourSyns inc'.proto = [] →
+    ∀ syn, TcpProtoSpec.peerInitialSyn inc'.proto = some syn →
+      ∃ pre e, (prefixes (entries inc'.log)).find? synTakenPe = some (pre, e) ∧
+        (match row.agreed.stamps with | .On => true | .Off => false) =
+          (tsOfferSetting inc'.agreed pre inc'.start.isReopened && !syn.tsValues.isEmpty) :=
+  syn_ack_ts_offer_of_append' hm (fun h => hst ▸ h) (fun h => hst ▸ h) hag hu hi hos hpi hent
+
+/-- `syn_ack_ts_offer` holds while we have sent a SYN. -/
+theorem syn_ack_ts_offer_of_ourSyns_ne {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
+    (hne : TcpProtoSpec.ourSyns inc'.proto ≠ []) :
+    HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → TcpProtoSpec.ourSyns inc'.proto = [] →
+    ∀ syn, TcpProtoSpec.peerInitialSyn inc'.proto = some syn →
+      ∃ pre e, (prefixes (entries inc'.log)).find? synTakenPe = some (pre, e) ∧
+        (match row.agreed.stamps with | .On => true | .Off => false) =
+          (tsOfferSetting inc'.agreed pre inc'.start.isReopened && !syn.tsValues.isEmpty) :=
+  fun _ _ _ hnil => absurd hnil hne
+
+/-- `syn_ack_ts_offer` holds before any peer SYN is accepted. -/
+theorem syn_ack_ts_offer_of_peer_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
+    (hnone : TcpProtoSpec.peerInitialSyn inc'.proto = none) :
+    HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state ≠ .SynSent → TcpProtoSpec.ourSyns inc'.proto = [] →
+    ∀ syn, TcpProtoSpec.peerInitialSyn inc'.proto = some syn →
+      ∃ pre e, (prefixes (entries inc'.log)).find? synTakenPe = some (pre, e) ∧
+        (match row.agreed.stamps with | .On => true | .Off => false) =
+          (tsOfferSetting inc'.agreed pre inc'.start.isReopened && !syn.tsValues.isEmpty) :=
+  fun _ _ _ _ syn hp => by rw [hnone] at hp; cases hp
 
 /-- `syn_ack_ts_stamps` for a row with the old row's state and Timestamps agreement after a
 step that sends no SYN. -/

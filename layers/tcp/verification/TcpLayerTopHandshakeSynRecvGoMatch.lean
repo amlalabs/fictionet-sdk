@@ -717,6 +717,7 @@ structure SynRecvGoLogFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
   crossing_offers : Fld.crossing_offers.holds lwB lwE l nm row inc
   syn_ack_ts_stamps : Fld.syn_ack_ts_stamps.holds lwB lwE l nm row inc
   syn_sent_edge : Fld.syn_sent_edge.holds lwB lwE l nm row inc
+  syn_ack_ts_offer : Fld.syn_ack_ts_offer.holds lwB lwE l nm row inc
 
 /-- **The log-observer fields of the processed SYN-RECEIVED row**
 (`SynRecvGoLogFields`) against the record's new last log, for any call log
@@ -858,6 +859,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       tw_retransmit_clear := hoff _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl),
       unsent_syn_no_syns := hoffA _ rfl, syn_unacked_fin_sent := hoffA _ rfl, syn_unacked_no_text := hoffA _ rfl,
       syn_unacked_syn_acks := hoffA _ rfl,
+      syn_ack_ts_offer := hoffA _ rfl,
       syn_ack_peer_sync := hoffA _ rfl, ecn_setup_syn_ack := hoffA _ rfl,
       syn_probe_unanswered := hoffA _ rfl,
       syn_sent_edge := hoff _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl),
@@ -4168,6 +4170,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | crossing_offers => exact logf.crossing_offers
   | syn_ack_ts_stamps => exact logf.syn_ack_ts_stamps
   | syn_sent_edge => exact logf.syn_sent_edge
+  | syn_ack_ts_offer => exact logf.syn_ack_ts_offer
   | syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl)
