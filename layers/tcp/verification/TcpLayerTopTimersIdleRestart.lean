@@ -2539,6 +2539,9 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
   have bounds := rowBounds_of_rowsInv hRows hslot
   refine rowMatchesInc_frame hrm bounds idleRestartChangedParts unchanged idleRestartKept kept ?_
   frame_rest
+  case ack_owed_read =>
+    exact ackOwedRead_of_kept hrm bounds (unchanged .state (by decide)) (unchanged .ackOwed (by decide))
+      (kept _ (by decide)) (kept _ (by decide)) (by simp [entries, AckSend, eIdle])
   case listen_sync =>
     intro hlisten
     rw [unchanged .state (by decide)] at hlisten

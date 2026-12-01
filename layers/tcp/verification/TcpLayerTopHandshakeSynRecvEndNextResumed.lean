@@ -313,6 +313,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         rw [hP]
         exact ⟨savedProbes, fun _ => ⟨fun r hr => hrx_t r (List.mem_filter.mp hr).1,
           fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, fun live => False.elim (live rfl)⟩
+      ack_owed_read := fun _ _ h => by
+        change sv.ack_owed = true at h
+        rw [savedAck] at h
+        cases h
       ack_allowance_sync := fun _ _ => by
         rw [hP]
         refine ⟨savedAllowance, savedAcked, ?_⟩

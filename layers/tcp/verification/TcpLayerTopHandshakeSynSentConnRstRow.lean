@@ -460,6 +460,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
           keepAlivesUnanswered_snoc_np hne, lastKeepAliveTime_snoc_np hne, probesAnswered_snoc_np hne,
           hprocf]
         exact hm.alive_sync h
+      ack_owed_read := fun _ h => hnot h
       ack_allowance_sync := fun _ h => hnot h
       retrans_sync := fun h hlt => by
         have ho := hout hlt

@@ -363,6 +363,22 @@ theorem ack_allowance_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv M
   · exact oldOwed pending
   · exact Or.inl (le_trans (hrm.ack_timer_unacked four nonsyn finite) allowance)
 
+theorem ack_owed_read_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
+    (cause : row.ack_owed = true → r.ack_owed = true ∨ r.timers.ack ≠ seq.FAR)
+    (allow : Fld.ack_allowance_sync.holds lwB lwE l' nm r inc')
+    (before : Fld.ack_owed_read.holds lwB lwE l' nm r inc') :
+    Fld.ack_owed_read.holds lwB lwE l' nm row inc' := by
+  have state : row.state = r.state := unchanged .state (by decide)
+  simp only [Fld.holds, state] at allow before ⊢
+  intro four nonsyn owed h0 hno
+  rcases cause owed with pending | finite
+  · exact before four nonsyn pending h0 hno
+  · have hpos := hrm.ack_timer_unacked four nonsyn finite
+    have hle := (allow four nonsyn).1
+    omega
+
 /-- A timeout keeps an owed ACK and puts an owed SYN,ACK back at ISS. -/
 theorem owed_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
@@ -1898,6 +1914,24 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     intro o mem
     simp [Fld.logReads] at mem
     rcases mem with rfl | rfl <;> decide
+  case ack_owed_read =>
+    have allow : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
+        (l ++ es.map (closeEv nm inc.pair)) nm r (Inc.appendOwn inc (es.map Ev.entry)) := by
+      refine oldOnNewLog ?_
+      intro o mem
+      simp [Fld.logReads] at mem
+      rcases mem with rfl | rfl <;> decide
+    have before : Fld.ack_owed_read.holds (bufLaw laws) (runsLaw laws)
+        (l ++ es.map (closeEv nm inc.pair)) nm r (Inc.appendOwn inc (es.map Ev.entry)) := by
+      refine Fld.ack_owed_read.log_frame hrm bounds (fun o mem => ?_) (rowMatchesInc_field hrm _)
+      simp only [Fld.logReads, List.mem_cons, List.not_mem_nil, or_false] at mem
+      rcases mem with rfl | rfl | rfl
+      · exact kept _ (by decide)
+      · exact kept _ (by decide)
+      · refine Obs.ackSince_kept ?_
+        rw [entries_map_entry]
+        exact TcpLayerTopTimersRtoRfc.rtoBackoffEntries_noAckSend _ _ _ _ _
+    exact ack_owed_read_backoff hrm unchanged ackCause allow before
   case ack_timer_unacked =>
     exact ack_timer_unacked_backoff hrm (unchanged .state (by decide))
       (unchanged .recvUnack (by decide)) ackTimer

@@ -118,6 +118,16 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     have k := hk .pathRoom (by decide)
     simp only [Obs.KeptTo, keptOf] at k
     exact k h
+  case ack_owed_read =>
+    have ka := hk .ackAllowance (by decide)
+    have ko := hk .owed (by decide)
+    have ks := hk .ackSince (by decide)
+    simp only [Obs.KeptTo, keptOf] at ka ko ks
+    dsimp only [Fld.holds] at h ⊢
+    intro hft hss hao h0 hno
+    rw [ka] at h0
+    rw [ko] at hno
+    exact ks (h hft hss hao h0 hno)
   case listen_sync =>
     have k := hk .listenLog (by decide)
     simp only [Obs.KeptTo, keptOf] at k
@@ -274,6 +284,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
       fun x => h2.2.2.2.1 (h1.2.2.2.1 x), fun x => h2.2.2.2.2 (h1.2.2.2.2 x)⟩
   case obl => exact fun x => h2 (h1 x)
   case pathRoom => exact fun x => h2 (h1 x)
+  case ackSince => exact fun x => h2 (h1 x)
   case listenLog => exact fun b port x => h2 b port (h1 b port x)
   case congF =>
     intro Bf Rn bR bM eR eM lwB lwE row x
@@ -325,6 +336,16 @@ theorem Obs.kept_trans_all {kept : List Obs} {nm : Nat} {l1 l2 l3 : List (CallsE
     (h2 : ∀ o ∈ kept, o.Kept nm l2 (Inc.appendOwn inc s1) l3 s2) :
     ∀ o ∈ kept, o.Kept nm l1 inc l3 (s1 ++ s2) :=
   fun o ho => Obs.Kept.trans o (h1 o ho) (h2 o ho)
+
+
+/-- Events that send no ACK-bearing segment without SYN or RST keep `ackSince`. -/
+theorem Obs.ackSince_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
+    {sfx : List (Ev Msg)} (h : ∀ e ∈ entries sfx, AckSend e = false) :
+    Obs.ackSince.Kept nm l inc l' sfx := by
+  simp only [Obs.Kept, keptOf]
+  intro hr
+  rw [appendOwn_entries]
+  exact readSinceAck_append h hr
 
 end TcpLayerTopFrame
 
@@ -401,6 +422,42 @@ theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.La
     have hrow' : RowAgree f.rowReads row row' :=
       fun p hp => hrow p (Fld.untouched_row ht p hp)
     exact f.row_frame hrow' (f.log_frame hm hb hlog' (rowMatchesInc_field hm f))
+
+/-- `ack_owed_read` on a log whose last protocol event is an arrival: the arrival leaves ACK
+credit (RFC 5681 section 4.2). -/
+theorem ackOwedRead_of_received {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {p : List Event} {x : Rx} (hp : inc.proto = p ++ [.received x]) :
+    Fld.ack_owed_read.holds lwB lwE l nm row inc := by
+  intro _ _ _ h0 _
+  rw [hp] at h0
+  have := ackAllowance_snoc_received_pos inc.agreed p x
+  omega
+
+/-- `ack_owed_read` across a step that keeps the row's state and owed ACK, the ACK credit
+and the owed replies, and appends no ACK-bearing segment sent without SYN or RST. -/
+theorem ackOwedRead_of_kept {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sfx : List (Ev Msg)}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hst : row'.state = row.state) (hao : row'.ack_owed = row.ack_owed)
+    (hka : Obs.ackAllowance.Kept nm l inc l' sfx) (hko : Obs.owed.Kept nm l inc l' sfx)
+    (hes : ∀ e ∈ entries sfx, AckSend e = false) :
+    Fld.ack_owed_read.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
+  refine Fld.ack_owed_read.row_frame (row := row) (fun p hp => ?_)
+    (Fld.ack_owed_read.log_frame hm hb (fun o ho => ?_) (rowMatchesInc_field hm _))
+  · simp only [Fld.rowReads, List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl
+    · exact hst
+    · exact hao
+  · simp only [Fld.logReads, List.mem_cons, List.not_mem_nil, or_false] at ho
+    rcases ho with rfl | rfl | rfl
+    · exact hka
+    · exact hko
+    · simp only [Obs.Kept, keptOf]
+      intro hr
+      rw [appendOwn_entries]
+      exact readSinceAck_append hes hr
 
 /-- The row-only frame: a step that changes only the parts in `changed` and
 leaves the logs as they were keeps every field that reads no changed part. -/
@@ -480,7 +537,7 @@ def Fld.all : List Fld :=
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
     .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
-    .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync,
+    .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync, .ack_owed_read,
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
     .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,

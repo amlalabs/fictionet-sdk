@@ -1195,7 +1195,7 @@ theorem arrive_icmp_too_big_records
       rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
       rfl
     let observers : List TcpLayerTopFrame.Obs :=
-      [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
+      [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
         .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
         .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall]
     have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
@@ -1205,7 +1205,10 @@ theorem arrive_icmp_too_big_records
       rcases member with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, entriesRead]
+        exact fun old => readSinceAck_append (fun entry member => by
+          rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl) old
       · intro nameRead old
         exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
       · exact fun _ => nextPending

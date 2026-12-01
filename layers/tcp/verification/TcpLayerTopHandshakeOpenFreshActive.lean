@@ -425,6 +425,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           ⟨by rw [hr'_prb]; exact Nat.zero_le _,
            (fun h => by rw [hr'_idl] at h; cases h),
            fun _ => by rw [hinc_proto, hr'_pa]; simp [probesAnswered, withPrefix, withPrefixAux]⟩
+        ack_owed_read := fun _ hns => False.elim (hns hr'_st)
         ack_allowance_sync := fun _ hns => False.elim (hns hr'_st)
         ack_timer_unacked := fun _ hns => False.elim (hns hr'_st)
         syn_probe_unanswered := fun _ _ => hr'_pa
