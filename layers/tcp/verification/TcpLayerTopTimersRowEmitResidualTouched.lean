@@ -1013,7 +1013,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case syn_ack_ts_stamps => exact hstk
   case unacked_rx_le =>
     dsimp only [Fld.holds]
-    have hag2 : inc2.agreed = inc.agreed := appendOwn_agreed inc sfx
+    have hag2 : inc2.agreed = inc.agreed := TcpLayerTopFrame.appendOwn_agreed inc sfx
     rw [hproto', hag2]
     by_cases ha : (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8
     · -- an ACK goes out: every arrival waiting for one is acknowledged by it
@@ -1048,8 +1048,8 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
           TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega)
         have hack_t := hack_iff.mpr ha
         unfold acksRx at hk
-        rw [hack_t, hno_rst, hra, hack_val hack_t, h1, hle32] at hk
-        simp at hk
+        rw [hack_t, hno_rst, hra, hack_val hack_t] at hk
+        simp [h1, hle32] at hk
     · -- no ACK: RCV.NXT and the right edge stay
       have ha0 : (s'.built.plan.flags &&& arrive.ACK) = 0#u8 := Classical.not_not.mp ha
       have hedge : row'.incarnation.recv.edge = row.incarnation.recv.edge :=
