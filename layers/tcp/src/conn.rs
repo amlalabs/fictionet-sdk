@@ -652,8 +652,10 @@ pub struct RetransLimits {
     /// R2 retransmission threshold for SYN in milliseconds; at least 180,000
     /// ms (MUST-23).
     pub r2_syn_ms: u64,
-    /// Time of the first handoff or transmission of the current SND.UNA, for R1/R2.
+    /// Wire stall origin for the current SND.UNA, used by the user timeout.
     pub una_since: u64,
+    /// Retry stall origin for R1 and R2. It can start at a lower-layer deferral.
+    pub retry_since: u64,
     /// Time of the first unanswered transmission of SND.UNA since the last
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
     /// section 3.8.6.1 MUST-37, `probeTransmissions`).
@@ -678,6 +680,7 @@ impl RetransLimits {
     pub const DEFAULT: Self = Self {
         r2_syn_ms: MIN_R2_SYN_MS,
         una_since: 0,
+        retry_since: 0,
         probe_since: FAR,
         retransmissions: 0,
         first_handoff: FirstHandoff::None,

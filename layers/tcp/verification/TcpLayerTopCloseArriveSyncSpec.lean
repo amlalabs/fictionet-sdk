@@ -463,6 +463,7 @@ theorem zwp_acked_spec (c : conn.Conn B E)
       incarnation.outstanding_since := c.now,
       incarnation.retrans := { c.incarnation.retrans with
         una_since := c.now,
+        retry_since := c.now,
         probe_since := seq.FAR,
         retransmissions := 0#u8,
         r1_advised := false } }
@@ -474,6 +475,7 @@ theorem zwp_acked_spec (c : conn.Conn B E)
     incarnation.outstanding_since := c.now,
     incarnation.retrans := { c.incarnation.retrans with
       una_since := c.now,
+      retry_since := c.now,
       probe_since := seq.FAR,
       retransmissions := 0#u8,
       r1_advised := false } }

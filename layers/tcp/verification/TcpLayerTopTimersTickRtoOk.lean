@@ -1937,7 +1937,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     exact ack_timer_unacked_backoff hrm (unchanged .state (by decide))
       (unchanged .recvUnack (by decide)) ackTimer
   case retrans_sync =>
-    exact retrans_sync_backoff hrm bounds unchanged noTimeWait r2Syn retry.1 noSynProbe unaSince
+    exact retrans_sync_backoff hrm bounds unchanged noTimeWait r2Syn retry.1 noSynProbe unaSince.1
       probeSince advice row.congestion
   case rto_sync =>
     exact rto_sync_backoff hrm (unchanged .state (by decide)) bounds hasSent outstandingInLog samples
@@ -2310,7 +2310,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     have checksumAfter : TxChecksumAndMtuOk row := by
       simpa only [TxChecksumAndMtuOk, ends, fields.tx_base_sum_eq, fields.tx_max_len_eq] using checksum
     simp only [iss, una, nextUna, maxSent, window, maxWindow, agreed, recvNext, recvEdge, irs,
-      fields.rtt_config_eq, fields.clock_eq, unaSince, outstanding, lastHeard, fin, recvBuf,
+      fields.rtt_config_eq, fields.clock_eq, unaSince.1, outstanding, lastHeard, fin, recvBuf,
       sendBuf, probeSince, Nat.le_refl, true_and]
     refine ⟨a1, a2, Nat.le_of_lt branch.2.2.2.2.1, a5,
       ⟨a6.1, by
@@ -2988,8 +2988,8 @@ def TickHeldDeferred {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
 
 /-- The retained deadline is itself reached as the native pacing hold releases. -/
 def DeferredDeadlineDue {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
-  row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
-  row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val
+  row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧
+  row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val
 
 /-- A selected native timer branch updates its slot and the timed host records. -/
 def SelectedTickReceipt (laws : TcpStorageLaws mem) (config : memory.Config)

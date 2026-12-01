@@ -61,7 +61,7 @@ theorem arm_deferred_first_spec
       if canArmDeferredFirst row plan then do
         let armed : conn.Conn B E := { row with
           incarnation.retrans := { row.incarnation.retrans with
-            una_since := now
+            retry_since := now
             r1_advised := false
             retransmissions := 0#u8
             first_handoff := .Deferred
@@ -140,7 +140,7 @@ theorem arm_deferred_first_count_readback
     (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) :
     plan.seq = armed.incarnation.send.una ∧
       armed.incarnation.send.una = armed.incarnation.send.max ∧
-      armed.incarnation.retrans.una_since = now ∧
+      armed.incarnation.retrans.retry_since = now ∧
       armed.incarnation.retrans.retransmissions = 0#u8 ∧
       armed.incarnation.retrans.r1_advised = false ∧
       armed.incarnation.retrans.first_handoff = .Deferred := by
@@ -178,7 +178,7 @@ theorem arm_deferred_first_fields {B E : Type}
         ∃ deadline wake,
           armed = { row with
             incarnation.retrans := { row.incarnation.retrans with
-              una_since := now
+              retry_since := now
               r1_advised := false
               retransmissions := 0#u8
               first_handoff := .Deferred
@@ -199,7 +199,7 @@ theorem arm_deferred_first_fields {B E : Type}
     have noFlight : row.incarnation.send.una = row.incarnation.send.max := by symm; tauto
     have noTimer : row.incarnation.timers.retransmit = seq.FAR := by tauto
     let retrans : conn.RetransLimits := { row.incarnation.retrans with
-      una_since := now
+      retry_since := now
       r1_advised := false
       retransmissions := 0#u8
       first_handoff := .Deferred

@@ -89,7 +89,7 @@ private theorem rowRecords_open_deferred_backoff
     (hdef : row.retrans.first_handoff = .Deferred)
     (hle : row.now.val ≤ now.val) (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
     (hfh1 : row1.retrans.first_handoff = .Deferred)
-    (hus1 : row1.retrans.una_since = row.retrans.una_since)
+    (hus1 : row1.retrans.retry_since = row.retrans.retry_since)
     (hr1Count : row1.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (UInt32.ofNat row.send.una.val)) U8.max)
@@ -629,8 +629,11 @@ theorem deferred_backoff_step_plus
   have htimes : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ clk.val :=
     TcpLayerTopTimersTickShared.ev_time_le_of_recReads (hR.1 nm hnm)
       (fun x hx ta hta => hhost_t _ (TcpLayerTopRecoverable.mem_subLog hx) ta hta) inc hmem
+  have retryClock := (hrec.retryDeferred hft huna hdef).2.1
+  have traceTimes := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hhost_t hnm inc hmem
+  have retryLe := TcpLayerTopTimersRtoRfc.ordinary_rto_time_le traceTimes retryClock
   obtain ⟨hok', hno', hproto'⟩ := deferred_backoff_ok hm0 hft hntw hiss huna hdef
-    hS.retrans_limits_wf hrec horig (hus.trans hle) (hps.imp id (fun h0 => h0.trans hle))
+    hS.retrans_limits_wf hrec horig retryLe (hps.imp id (fun h0 => h0.trans hle))
     hret hnoR2 hok htimes armed
   let inc' : Inc Msg := Inc.appendOwn inc (entriesB.map Ev.entry)
   let cs' : Nat → List (Inc Msg) := TcpLayerTopTimersTickReads.csAppend cs nm pre inc (entriesB.map Ev.entry)
@@ -1214,11 +1217,11 @@ theorem deferred_backoff_step_plus
     by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
     · dsimp only [marked]; rw [hiteL _ _ _ h1c]; change ready.retrans.first_handoff = _; rw [hreadyRet]; exact hdef
     · dsimp only [marked]; rw [hiteR _ _ _ h1c]; change ready.retrans.first_handoff = _; rw [hreadyRet]; exact hdef
-  have hus1 : row1.retrans.una_since = row.retrans.una_since := by
+  have hus1 : row1.retrans.retry_since = row.retrans.retry_since := by
     rw [hwf.retrans]
     by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
-    · dsimp only [marked]; rw [hiteL _ _ _ h1c]; change ready.retrans.una_since = _; rw [hreadyRet]
-    · dsimp only [marked]; rw [hiteR _ _ _ h1c]; change ready.retrans.una_since = _; rw [hreadyRet]
+    · dsimp only [marked]; rw [hiteL _ _ _ h1c]; change ready.retrans.retry_since = _; rw [hreadyRet]
+    · dsimp only [marked]; rw [hiteR _ _ _ h1c]; change ready.retrans.retry_since = _; rw [hreadyRet]
   have hprobe_seen1 : row1.retrans.probe_seen = row.retrans.probe_seen := by
     rw [hwf.retrans]
     by_cases h1c : TcpLayerTopTimersTickReturnRun.R1Hit ready clk

@@ -125,7 +125,8 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
               occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)) ∨
       (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
         inResponse tr j tr.length = true ∧
-        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)
+        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
+      (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false)
   timResend_new :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       earliestOutstanding a (proj (tr.take i)) ≠ none →

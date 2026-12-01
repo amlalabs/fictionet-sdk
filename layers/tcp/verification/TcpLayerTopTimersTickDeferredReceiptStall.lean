@@ -323,7 +323,7 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
     let tr := entries inc.log
     let syn := decide (row.send.una = row.send.iss)
     let zwp := !syn && (row.send.window == 0#u64)
-    let since := if zwp then row.retrans.probe_since else row.retrans.una_since
+    let since := if zwp then row.retrans.probe_since else row.retrans.retry_since
     let zwpAns := row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
       row.probe_answered = conn.Answered.Yes
     earliestOutstanding inc.agreed inc.proto = none ∧
@@ -339,19 +339,19 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
   obtain ⟨hpos, _, hcnt⟩ := hrec.retryDeferred hft huna hdef
   obtain ⟨o, ho, hoseq, hotime, hosyn, harmedFacts⟩ := horig.origin_shape hft huna hdef
   obtain ⟨hoprobe, hunaFin⟩ := harmedFacts armed
-  have hunaNeFar : row.retrans.una_since ≠ seq.FAR := (u64_lt_far_iff _).mp hunaFin
+  have hunaNeFar : row.retrans.retry_since ≠ seq.FAR := (u64_lt_far_iff _).mp hunaFin
   have hsynIff := synAcked_false_iff_una_eq_iss hrm hft hiss huna htr
   have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
       probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
   have hord : ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val := by
+      some row.retrans.retry_since.val := by
     simp [ordinaryRtoStallSince, ho, hoseq, hotime]
   have hstall : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       (if (if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
-           then row.retrans.probe_since else row.retrans.una_since) = seq.FAR
+           then row.retrans.probe_since else row.retrans.retry_since) = seq.FAR
        then none
        else some (if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
-           then row.retrans.probe_since else row.retrans.una_since).val) := by
+           then row.retrans.probe_since else row.retrans.retry_since).val) := by
     by_cases hsyn : row.send.una = row.send.iss
     · have hzw : zeroWindowRegime inc.agreed inc.proto = false := by
         unfold zeroWindowRegime
@@ -395,7 +395,7 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
           Bool.true_and, beq_false_of_ne hw0, hunaNeFar]
   have hcounts : rtoCounts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       decide ((if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
-               then row.retrans.probe_since else row.retrans.una_since).val < seq.FAR.val ∧
+               then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val ∧
         ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
            row.probe_answered = conn.Answered.Yes)) := by
     unfold rtoCounts
@@ -430,7 +430,7 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (UInt32.ofNat row.send.una.val)) U8.max := by
     by_cases hqual : ((if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
-        then row.retrans.probe_since else row.retrans.una_since).val < seq.FAR.val ∧
+        then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val ∧
       ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
          row.probe_answered = conn.Answered.Yes))
     · have hrc : rtoCounts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = true := by

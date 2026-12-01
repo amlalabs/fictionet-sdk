@@ -1560,7 +1560,7 @@ theorem check_retrans_r1_r2_spec {B E : Type}
     let zwp : Bool := !syn && (row.incarnation.send.window == 0#u64)
     let zwpAnswered : Prop :=
       row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
-    let since : U64 := if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.una_since
+    let since : U64 := if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since
     let r2 : U64 := if syn then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
     let blocked := ¬ zwpAnswered ∧ since ≠ seq.FAR ∧
       r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
@@ -1572,12 +1572,12 @@ theorem check_retrans_r1_r2_spec {B E : Type}
   dsimp only
   set since : U64 :=
     if (!decide (row.incarnation.send.una = row.incarnation.send.iss) && (row.incarnation.send.window == 0#u64)) = true
-    then row.incarnation.retrans.probe_since else row.incarnation.retrans.una_since
+    then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since
   set r2 : U64 := if decide (row.incarnation.send.una = row.incarnation.send.iss) = true
     then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
   have hsince_eq : (if (decide (row.incarnation.send.una ≠ row.incarnation.send.iss) &&
       decide (row.incarnation.send.window = 0#u64)) = true
-      then ok row.incarnation.retrans.probe_since else ok row.incarnation.retrans.una_since) = ok since := by
+      then ok row.incarnation.retrans.probe_since else ok row.incarnation.retrans.retry_since) = ok since := by
     by_cases syn : row.incarnation.send.una = row.incarnation.send.iss <;>
       by_cases window : row.incarnation.send.window = 0#u64 <;> simp [since, syn, window]
   have hr2_eq : (if row.incarnation.send.una = row.incarnation.send.iss

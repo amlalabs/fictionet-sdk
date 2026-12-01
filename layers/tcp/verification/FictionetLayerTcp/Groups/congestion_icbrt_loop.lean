@@ -758,6 +758,7 @@ def arrive.Conn.advance_una_inner
                       self2.incarnation.retrans
                         with
                         una_since := self2.now,
+                        retry_since := self2.now,
                         retransmissions := 0#u8,
                         r1_advised := false
                     }
@@ -783,6 +784,7 @@ def arrive.Conn.advance_una_inner
                         self2.incarnation.retrans
                           with
                           una_since := self2.now,
+                          retry_since := self2.now,
                           retransmissions := 0#u8,
                           r1_advised := false
                       }
@@ -809,6 +811,7 @@ def arrive.Conn.advance_una_inner
                             self2.incarnation.retrans
                               with
                               una_since := self2.now,
+                              retry_since := self2.now,
                               retransmissions := 0#u8,
                               r1_advised := false
                           }
@@ -832,6 +835,7 @@ def arrive.Conn.advance_una_inner
                               self2.incarnation.retrans
                                 with
                                 una_since := self2.now,
+                                retry_since := self2.now,
                                 retransmissions := 0#u8,
                                 r1_advised := false
                             }
@@ -851,6 +855,7 @@ def arrive.Conn.advance_una_inner
                               self2.incarnation.retrans
                                 with
                                 una_since := self2.now,
+                                retry_since := self2.now,
                                 retransmissions := 0#u8,
                                 r1_advised := false
                             }
@@ -872,6 +877,7 @@ def arrive.Conn.advance_una_inner
                           self2.incarnation.retrans
                             with
                             una_since := self2.now,
+                            retry_since := self2.now,
                             retransmissions := 0#u8,
                             r1_advised := false
                         }

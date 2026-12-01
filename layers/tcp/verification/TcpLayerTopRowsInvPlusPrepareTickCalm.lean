@@ -200,7 +200,7 @@ theorem rowRecords_tick_calm
         (congrArg (·.timer_hold) i_ecn) (congrArg (·.first_handoff) i_ret)
         (congrArg (·.probe_since) i_ret) rfl (by simp) (by simp))
       (fun u => u.of_same (fun f => i_st ▸ f) (by rw [i_send]) (by rw [i_send])
-        (congrArg (·.first_handoff) i_ret) (congrArg (·.una_since) i_ret) i_tret)
+        (congrArg (·.first_handoff) i_ret) (congrArg (·.retry_since) i_ret) i_tret)
       (TcpLayerTopRowReads.tickAck_mono i_ack hack_s rfl)
       (congrArg (·.reduced_until) i_ecn) i_isn
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o i_st (congrArg (·.timer_hold) i_ecn)

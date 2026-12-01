@@ -114,7 +114,7 @@ theorem deferred_backoff_rowRecords
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
     (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
     (hle : row.now.val ≤ now.val)
-    (since : row1.retrans.una_since = row.retrans.una_since)
+    (since : row1.retrans.retry_since = row.retrans.retry_since)
     (handoff : row1.retrans.first_handoff = row.retrans.first_handoff)
     (probeSeen : row1.retrans.probe_seen = row.retrans.probe_seen)
     (probeSince : row1.retrans.probe_since = row.retrans.probe_since)

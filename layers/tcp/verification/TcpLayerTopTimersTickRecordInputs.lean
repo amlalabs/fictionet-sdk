@@ -347,7 +347,7 @@ theorem rtoStallSince_of_rowRecovery {Bf Rn : Type}
     (four : HasFourTuple r.state)
     (issUna : r.send.iss.val ≤ r.send.una.val)
     (outstanding : r.send.una.val < r.send.max.val)
-    (unaFinite : rtoZwp r = false → r.retrans.una_since ≠ seq.FAR) :
+    (unaFinite : rtoZwp r = false → r.retrans.retry_since ≠ seq.FAR) :
     rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val) =
       if rtoSince r = seq.FAR then none else some (rtoSince r).val := by
   have noTw : r.state ≠ .TimeWait := fun tw => by
@@ -492,9 +492,9 @@ theorem r2RetryMatchesCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
   have hsince_ne : rtoSince r ≠ seq.FAR := fun heq => by
     rw [heq] at hsince_lt
     exact Nat.lt_irrefl _ hsince_lt
-  have huna_ne : rtoZwp r = false → r.retrans.una_since ≠ seq.FAR := by
+  have huna_ne : rtoZwp r = false → r.retrans.retry_since ≠ seq.FAR := by
     intro hz
-    have h0 : rtoSince r = r.retrans.una_since := by unfold rtoSince; rw [hz]; rfl
+    have h0 : rtoSince r = r.retrans.retry_since := by unfold rtoSince; rw [hz]; rfl
     exact h0 ▸ hsince_ne
   have hstall := rtoStallSince_of_rowRecovery rmi hrec four issUna flight huna_ne
   have hcnt := rtoExpiryCount_after_timeout clk rmi hrec four issUna flight flightLe hstall
@@ -545,7 +545,7 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     have flight : r.send.una.val < r.send.max.val := branch.2.2.2.2.1
     obtain ⟨issUna, _, flightLe, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
     have hrec : RowRecovery r inc := rowsPlus.recovery slot last
-    have hsince : r.retrans.una_since ≠ seq.FAR := fun hs => by
+    have hsince : r.retrans.retry_since ≠ seq.FAR := fun hs => by
       have hlt := branch.2.2.2.1.2
       rw [hrec.una_since_far four (Or.inl flight) hs] at hlt
       exact Nat.lt_irrefl _ hlt

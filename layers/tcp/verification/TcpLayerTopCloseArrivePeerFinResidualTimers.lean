@@ -168,9 +168,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     have hack2 : c2.timers.ack = c.timers.ack := hAck_tot hns2 hns3
     obtain ⟨htw2, htwf2, hwake2⟩ := hTw_tot hns2 hns3
     have hus2_le : c2.retrans.una_since.val ≤ c.now.val := by
-      rcases hus2 with h | h
-      · rw [h]; exact o_us
-      · rw [h]
+      rcases hus2 with h | h <;> rw [show c2.retrans.una_since = _ from congrArg Prod.fst h]
+      exact o_us
     have hos2_le : c2.outstanding_since.val ≤ c.now.val := by
       rcases hos2 with h | h
       · rw [h]; exact o_os
@@ -309,9 +308,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     by_cases hadv : c.send.una.val < ack.val
     · obtain ⟨⟨us, ps, os, -, -, -⟩, -, -, -⟩ := r_adv hadv
       refine ⟨?_, ?_, ?_⟩
-      · rcases us with h | h
-        · rw [h]; exact o_us
-        · rw [h]
+      · rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
+        exact o_us
       · rcases os with h | h
         · change r.incarnation.outstanding_since.val ≤ c.now.val; rw [h]; exact o_os
         · change r.incarnation.outstanding_since.val ≤ c.now.val; rw [h]
@@ -320,9 +318,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
         · exact Or.inl h
     · obtain ⟨-, -, -, -, us, ps, os, -, -⟩ := r_same hadv
       refine ⟨?_, ?_, ?_⟩
-      · rcases us with h | h
-        · rw [h]; exact o_us
-        · rw [h]
+      · rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
+        exact o_us
       · rcases os with h | h
         · rw [h]; exact o_os
         · rw [h]

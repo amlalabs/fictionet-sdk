@@ -59,6 +59,7 @@ macro "tup_send_eq" h:ident : tactic => `(tactic| (
   split at $h:ident
   · obtain ⟨⟨_, _⟩, _, $h:ident⟩ := bind_ok_inv $h:ident
     simp only [uncurry_apply_pair] at $h:ident
+    obtain ⟨_, _, $h:ident⟩ := bind_ok_inv $h:ident
     obtain ⟨⟨_, _, _, _, _⟩, _, $h:ident⟩ := bind_ok_inv $h:ident
     simp only [uncurry_apply_pair] at $h:ident
     obtain ⟨⟨_, _⟩, _, $h:ident⟩ := bind_ok_inv $h:ident
@@ -212,6 +213,10 @@ def sentTupStep {B E : Type}
             | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
             | conn.FirstHandoff.Deferred =>
               ok (conn.FirstHandoff.Deferred, true)
+          let wireSince ←
+            if prev_max = s5.una then
+              if end1 > prev_max then ok now else ok rl1.una_since
+            else ok rl1.una_since
           let (i50, i51, fh1, b16, es3) ←
             if first_deferred
             then
@@ -220,13 +225,13 @@ def sentTupStep {B E : Type}
                 if end1 > prev_max
                 then ok conn.FirstHandoff.None
                 else ok fh
-              ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
+              ok (rl1.retry_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
             else
               do
               let (i52, i53, b17) ←
                 if ((«at» = seq.FAR) || es1.timer_hold) && (prev_max = s5.una)
                 then ok (now, 0#u8, false)
-                else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
+                else ok (rl1.retry_since, rl1.retransmissions, rl1.r1_advised)
               ok (i52, i53, fh, b17, es1)
           let (es4, at1) ←
             if first_deferred
@@ -249,7 +254,8 @@ def sentTupStep {B E : Type}
             {
               rl1
                 with
-                una_since := i50,
+                una_since := wireSince,
+                retry_since := i50,
                 retransmissions := i51,
                 first_handoff := fh1,
                 r1_advised := b16
@@ -472,6 +478,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
       · rename_i armedCond
         obtain ⟨⟨fh, deferred⟩, handoff, hi56⟩ := bind_ok_inv hi56
         simp only [uncurry_apply_pair] at hi56
+        obtain ⟨_, _, hi56⟩ := bind_ok_inv hi56
         obtain ⟨⟨origin, count, marker, r1, hold⟩, clock, hi56⟩ := bind_ok_inv hi56
         simp only [uncurry_apply_pair] at hi56
         obtain ⟨⟨ecn, deadline⟩, select, hi56⟩ := bind_ok_inv hi56
@@ -695,7 +702,7 @@ theorem sent_tup_keeps_armed_stall {B E : Type}
     (armed : row.incarnation.timers.retransmit ≠ seq.FAR)
     (unheld : row.incarnation.ecn.timer_hold = false)
     (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
-    (tupToConn tuple).retrans.una_since = row.retrans.una_since ∧
+    (tupToConn tuple).retrans.retry_since = row.retrans.retry_since ∧
       (tupToConn tuple).retrans.retransmissions = row.retrans.retransmissions := by
   unfold sentTupStep at run
   have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
@@ -708,7 +715,7 @@ theorem sent_tup_keeps_armed_stall {B E : Type}
     obtain ⟨⟨deadline, sendT, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
-    change retrans.una_since = row.retrans.una_since ∧ retrans.retransmissions = row.retrans.retransmissions
+    change retrans.retry_since = row.retrans.retry_since ∧ retrans.retransmissions = row.retrans.retransmissions
     cases marker : row.retrans.first_handoff
     all_goals
       simp only [marker, bind_ok, uncurry_apply_pair, armed, unheld, decide_false,
@@ -731,7 +738,7 @@ theorem sent_tup_starts_wire_retry {B E : Type}
     (stopped : prevMax = row.incarnation.send.una)
     (fresh : row.retrans.first_handoff = .None)
     (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
-    (tupToConn tuple).incarnation.retrans.una_since = now ∧
+    (tupToConn tuple).incarnation.retrans.retry_since = now ∧
       (tupToConn tuple).incarnation.retrans.retransmissions = 0#u8 := by
   unfold sentTupStep at run
   have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
@@ -740,7 +747,8 @@ theorem sent_tup_starts_wire_retry {B E : Type}
     Bool.false_or, Bool.true_or, Bool.and_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
     lift, bind_ok, uncurry_apply_pair] at run
   obtain ⟨_, _, result⟩ := bind_ok_inv run
-  split at result <;>
+  split at result <;> simp only [bind_ok, uncurry_apply_pair] at result
+  all_goals split at result <;>
     (simp only [bind_ok, uncurry_apply_pair] at result; obtain rfl := ok_inj result; exact ⟨rfl, rfl⟩)
 
 /-- The resend cursor and the timer resend end after the `plan.text > 0` block of

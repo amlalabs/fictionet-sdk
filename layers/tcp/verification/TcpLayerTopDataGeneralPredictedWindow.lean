@@ -100,6 +100,7 @@ theorem zwp_acked_again (x y : conn.Conn B E)
         outstanding_since := x.now
         retrans := { x.incarnation.retrans with
           una_since := x.now
+          retry_since := x.now
           probe_since := seq.FAR
           retransmissions := 0#u8
           r1_advised := false } } }

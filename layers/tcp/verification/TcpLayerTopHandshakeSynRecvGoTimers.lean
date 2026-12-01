@@ -588,7 +588,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     case us =>
       rw [kRetrans, kNow]
       change r.incarnation.retrans.una_since.val ≤ _
-      rcases r_us with h | h <;> rw [h] <;> first | exact old_us | exact le_rfl
+      rcases r_us with h | h <;>
+        rw [show r.retrans.una_since = _ from congrArg Prod.fst h] <;> first | exact old_us | exact le_rfl
     case os =>
       rw [kOs, kNow]
       change r.incarnation.outstanding_since.val ≤ _

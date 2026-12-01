@@ -371,6 +371,7 @@ theorem alive_zwp_acked_readback {B E : Type}
         incarnation.outstanding_since := c.now
         incarnation.retrans := { c.incarnation.retrans with
           una_since := c.now
+          retry_since := c.now
           probe_since := seq.FAR
           retransmissions := 0#u8
           r1_advised := false } } ∧

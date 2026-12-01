@@ -182,6 +182,7 @@ def alive.Conn.zwp_acked
                     self.incarnation.retrans
                       with
                       una_since := self.now,
+                      retry_since := self.now,
                       probe_since := seq.FAR,
                       retransmissions := 0#u8,
                       r1_advised := false

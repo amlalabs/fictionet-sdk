@@ -1694,14 +1694,18 @@ private def sentTupStep {B E : Type}
         let (fh, first_deferred) ← match rl1.first_handoff with
           | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
           | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+        let wireSince ←
+          if prev_max = s5.una then
+            if end1 > prev_max then ok now else ok rl1.una_since
+          else ok rl1.una_since
         let (i50, i51, fh1, b15, es3) ←
           if first_deferred then do
             let fh2 ← if end1 > prev_max then ok conn.FirstHandoff.None else ok fh
-            ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
+            ok (rl1.retry_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
           else do
             let (i52, i53, b16) ←
               if ((«at» = seq.FAR) || es1.timer_hold) && (prev_max = s5.una) then ok (now, 0#u8, false)
-              else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
+              else ok (rl1.retry_since, rl1.retransmissions, rl1.r1_advised)
             ok (i52, i53, fh, b16, es1)
         let (es4, at1) ←
           if first_deferred then do
@@ -1712,7 +1716,7 @@ private def sentTupStep {B E : Type}
         let (i52, b16) ←
           if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true)
           else ok («at», timer_changed2)
-        ok (i52, s5, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 }, es4, b16)
+        ok (i52, s5, { rl1 with una_since := wireSince, retry_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 }, es4, b16)
       else do
         let (i50, b15) ←
           if ((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
@@ -1876,9 +1880,19 @@ private theorem sentTupStep_preserves {B E : Type}
         have fh_eq : fh = rl1.first_handoff := by
           cases old : rl1.first_handoff <;> rw [old] at hhandoff <;>
             exact (Prod.mk.inj (ok_inj hhandoff)).1.symm
+        obtain ⟨wireSince, wireRun, hquad⟩ := bind_ok_inv hquad
+        have wireBound : rl1.una_since.val ≤ now.val → wireSince.val ≤ now.val := by
+          intro previous
+          split at wireRun
+          · split at wireRun
+            · obtain rfl := ok_inj wireRun
+              exact le_refl _
+            · obtain rfl := ok_inj wireRun
+              exact previous
+          · obtain rfl := ok_inj wireRun
+            exact previous
         obtain ⟨⟨i50, i51, fh1, b15, es3⟩, h50, hquad⟩ := bind_ok_inv hquad; simp only [uncurry_apply_pair] at hquad
         have h50_f : es3 = es1 ∧ (b15 = true → rl1.r1_advised = true) ∧
-            (rl1.una_since.val ≤ now.val → i50.val ≤ now.val) ∧
             (fh1 = .None ∨ fh1 = rl1.first_handoff) := by
           split at h50
           · obtain ⟨handoff, hnew, h50⟩ := bind_ok_inv h50
@@ -1890,7 +1904,7 @@ private theorem sentTupStep_preserves {B E : Type}
             obtain ⟨_, hp⟩ := Prod.mk.inj hp
             obtain ⟨component, hp⟩ := Prod.mk.inj hp
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp
-            exact ⟨rfl, id, id, component ▸ nextHandoff⟩
+            exact ⟨rfl, id, component ▸ nextHandoff⟩
           · obtain ⟨⟨i52, i53, b16⟩, h52, h50⟩ := bind_ok_inv h50; simp only [uncurry_apply_pair] at h50
             obtain ⟨rfl, hp⟩ := Prod.mk.inj (ok_inj h50)
             obtain ⟨_, hp⟩ := Prod.mk.inj hp
@@ -1899,9 +1913,9 @@ private theorem sentTupStep_preserves {B E : Type}
             have kept : fh1 = rl1.first_handoff := component.symm.trans fh_eq
             split at h52
             · obtain ⟨rfl, hp2⟩ := Prod.mk.inj (ok_inj h52); obtain ⟨_, rfl⟩ := Prod.mk.inj hp2
-              exact ⟨rfl, (fun h => by cases h), fun _ => le_refl _, Or.inr kept⟩
+              exact ⟨rfl, (fun h => by cases h), Or.inr kept⟩
             · obtain ⟨rfl, hp2⟩ := Prod.mk.inj (ok_inj h52); obtain ⟨_, rfl⟩ := Prod.mk.inj hp2
-              exact ⟨rfl, id, id, Or.inr kept⟩
+              exact ⟨rfl, id, Or.inr kept⟩
         obtain ⟨⟨es4, at1⟩, hat1, hquad⟩ := bind_ok_inv hquad; simp only [uncurry_apply_pair] at hquad
         have hes4 : es4 = es3 := by
           split at hat1
@@ -1916,8 +1930,8 @@ private theorem sentTupStep_preserves {B E : Type}
           split at hi52
           · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hi52); intro hc; cases hc
           · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hi52); intro h; exact ⟨rfl, h⟩
-        exact ⟨hes4.trans h50_f.1, rfl, rfl, h50_f.2.1, hi52_f, h50_f.2.2.1,
-          (fun he => by simp [he] at hcond_q), h50_f.2.2.2⟩
+        exact ⟨hes4.trans h50_f.1, rfl, rfl, h50_f.2.1, hi52_f, wireBound,
+          (fun he => by simp [he] at hcond_q), h50_f.2.2⟩
       · -- no first rearm: the fast-retransmit rearm (N14) or the old deadline
         obtain ⟨⟨i50, b15⟩, hfast, hquad⟩ := bind_ok_inv hquad
         simp only [uncurry_apply_pair] at hquad

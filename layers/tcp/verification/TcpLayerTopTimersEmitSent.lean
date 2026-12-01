@@ -639,7 +639,8 @@ private theorem sent_cold_tail_spec {B E : Type}
       row'.incarnation.keep_alive_at = row.incarnation.keep_alive_at ∧
       row'.incarnation.user_timeout_at = row.incarnation.user_timeout_at ∧
       row'.incarnation.outstanding_since = row.incarnation.outstanding_since ∧
-      row'.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      (row'.incarnation.retrans.una_since, row'.incarnation.retrans.retry_since) =
+        (row.incarnation.retrans.una_since, row.incarnation.retrans.retry_since) ∧
       row'.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised ∧
       row'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions ∧
       row'.settings.r2_ms = row.settings.r2_ms ∧
@@ -709,7 +710,8 @@ private theorem sent_cold_tail_spec {B E : Type}
       row1.settings.keep_alive_ms = row.settings.keep_alive_ms ∧ row1.settings.user_timeout_ms = row.settings.user_timeout_ms ∧
       row1.incarnation.keep_alive_at = row.incarnation.keep_alive_at ∧ row1.incarnation.user_timeout_at = row.incarnation.user_timeout_at ∧
       row1.incarnation.outstanding_since = row.incarnation.outstanding_since ∧
-      row1.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      (row1.incarnation.retrans.una_since, row1.incarnation.retrans.retry_since) =
+        (row.incarnation.retrans.una_since, row.incarnation.retrans.retry_since) ∧
       row1.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised ∧
       row1.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions ∧ row1.settings.r2_ms = row.settings.r2_ms ∧
       row1.incarnation.retrans.r2_syn_ms = row.incarnation.retrans.r2_syn_ms ∧ row1.incarnation.ecn = row.incarnation.ecn ∧
@@ -845,7 +847,8 @@ private theorem sent_cold_tail_spec {B E : Type}
       r.incarnation.last_send = row.incarnation.last_send ∧ r.settings.keep_alive_ms = row.settings.keep_alive_ms ∧
       r.settings.user_timeout_ms = row.settings.user_timeout_ms ∧ r.incarnation.keep_alive_at = row.incarnation.keep_alive_at ∧
       r.incarnation.user_timeout_at = row.incarnation.user_timeout_at ∧ r.incarnation.outstanding_since = row.incarnation.outstanding_since ∧
-      r.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      (r.incarnation.retrans.una_since, r.incarnation.retrans.retry_since) =
+        (row.incarnation.retrans.una_since, row.incarnation.retrans.retry_since) ∧
       r.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised ∧
       r.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions ∧ r.settings.r2_ms = row.settings.r2_ms ∧
       r.incarnation.retrans.r2_syn_ms = row.incarnation.retrans.r2_syn_ms ∧
@@ -1099,7 +1102,7 @@ theorem sent_cold_spec {B E : Type}
     dsimp only at h35 h36
     rw [timerResentEndAfter_congr (congrArg UScalar.val hend)] at h35
     refine ⟨row', h, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
-      h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35,
+      h18, h19, h20, h21, h22, (congrArg Prod.fst h23), h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35,
       fun hn => ?_, fun hw hs ht _ => ?_⟩
     · rw [h36]; simp only [hn, ↓reduceIte]
     · rw [h36]; simp only [hw, hs, ht, and_self, ↓reduceIte]
@@ -1183,30 +1186,33 @@ theorem sent_cold_probe_seen {B E : Type}
     · exact tail _ run rfl rfl
   · exact tail _ run rfl rfl
 
-private theorem sent_cold_history_fields {B E : Type}
+/-- Cold send bookkeeping preserves both timer origins and the last send clock. -/
+theorem sent_cold_history_fields {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
-    sent.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+    sent.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since ∧
       sent.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions ∧
-      sent.incarnation.last_send = row.incarnation.last_send := by
+      sent.incarnation.last_send = row.incarnation.last_send ∧
+      sent.incarnation.retrans.una_since = row.incarnation.retrans.una_since := by
   have tailKeeps (before : conn.Conn B E)
       (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
-      sent.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+      sent.incarnation.retrans.retry_since = before.incarnation.retrans.retry_since ∧
         sent.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions ∧
-        sent.incarnation.last_send = before.incarnation.last_send := by
+        sent.incarnation.last_send = before.incarnation.last_send ∧
+        sent.incarnation.retrans.una_since = before.incarnation.retrans.una_since := by
     obtain ⟨actual, executed, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       lastSend, _, _, _, _, _, clock, _, count, _⟩ :=
       sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
     rw [tail] at executed
     obtain rfl := Result.ok_injective executed
-    exact ⟨clock, count, lastSend⟩
+    exact ⟨congrArg Prod.snd clock, count, lastSend, congrArg Prod.fst clock⟩
   rw [sent_cold_eq] at run
   split at run
   · split at run
     · obtain rfl := Result.ok_injective run
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
     · have kept := tailKeeps _ run
       exact kept
   · have kept := tailKeeps _ run
@@ -1218,7 +1224,7 @@ theorem sent_cold_retry_fields {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
-    sent.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+    sent.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since ∧
       sent.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by
   obtain ⟨clock, count, _⟩ := sent_cold_history_fields bR bM eR eM row sent plan prevMax endSeq now run
   exact ⟨clock, count⟩
@@ -1230,7 +1236,7 @@ theorem sent_cold_last_send {B E : Type}
     (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
     sent.incarnation.last_send = row.incarnation.last_send :=
-  (sent_cold_history_fields bR bM eR eM row sent plan prevMax endSeq now run).2.2
+  (sent_cold_history_fields bR bM eR eM row sent plan prevMax endSeq now run).2.2.1
 
 /-- The native cold send updates the timer retransmission frontier unless
 initial-window-only work returns before the cold tail. -/

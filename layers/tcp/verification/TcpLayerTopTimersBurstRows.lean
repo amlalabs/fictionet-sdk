@@ -1503,7 +1503,7 @@ private theorem tick_body_burst_le {B E : Type}
                           { self1 with
                                        incarnation.retrans.first_handoff := fh,
                                        incarnation.ecn.timer_hold := false }
-                        ok (core.num.U64.saturating_add self1.incarnation.retrans.una_since rto)
+                        ok (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto)
                       else ok seq.FAR
                     let due ← seq.reached deadline now
                     let reduced ← if (decide (¬ pending = true) || due) = true
