@@ -186,7 +186,8 @@ theorem restoredRow_timers (sv : conn.Incarnation) (mask : U8)
         R.keep_alive_at = seq.FAR ∧ R.user_timeout_at = seq.FAR ∧
         R.keep_alive_owed = conn.KeepAlive.No) ∧
       (R.idle = conn.Idle.On →
-        R.keep_alive_at.val = keepAliveDeadline R ∧ R.user_timeout_at.val = userTimeoutDeadline R)) ∧
+        R.keep_alive_at.val = keepAliveDeadline R ∧ R.user_timeout_at.val = userTimeoutDeadline R) ∧
+      KaOwedDue R) ∧
     R.timers.wake.val =
       min R.timers.retransmit.val (min R.timers.ack.val (min R.timers.time_wait.val
         (min R.timers.persist.val R.timers.idle.val))) := by
@@ -210,7 +211,7 @@ theorem restoredRow_timers (sv : conn.Incarnation) (mask : U8)
   have hstR : R.state = .TimeWait := rfl
   refine ⟨hrt, hpe, hid, hutR, ⟨by rw [htw, hP]; exact s39, by rw [hP]; exact s40⟩,
     ⟨by rw [hid, hkaR, hutR, Nat.min_self], fun _ => hkoR, fun _ => ⟨hkaR, hutR, hkoR⟩,
-      fun _ => ⟨?_, ?_⟩⟩, ?_⟩
+      fun _ => ⟨?_, ?_⟩, KaOwedDue.of_no hkoR⟩, ?_⟩
   · rw [hkaR]
     unfold keepAliveDeadline
     rw [hstR]
