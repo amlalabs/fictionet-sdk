@@ -1208,6 +1208,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.congestion.cwnd < prev_cwnd
     }
 
+    /// A fast-recovery round send starting at `start` at `now` (RFC 5681
+    /// section 4.3): counted against the round's budget, and the round ends
+    /// no sooner than the minimum RTT (`ep_min_until`, 0 before any sample)
+    /// and, with SACK and no ACK of its last segment, the smoothed RTT
+    /// (`ep_round_until`; before any sample the RTO, or the minimum RTT when
+    /// larger; at least 1 ms) as they stand now, after it.
+    #[cold]
+    #[inline(never)]
+    const fn round_sent(&mut self, start: u64, now: u64) {
+        let min_rtt = match self.incarnation.min_rtt_sample {
+            Some(rtt) => rtt,
+            None => 0,
+        };
+        let round_rtt = match self.incarnation.rtt.smoothed_rtt() {
+            Some(r) => r,
+            None => max64(self.rto_ms(), min_rtt),
+        };
+        let cold = &mut self.incarnation.send_cold;
+        cold.ep_seg_sent = cold.ep_seg_sent.saturating_add(1);
+        cold.ep_last_seq = start;
+        cold.ep_min_until = max64(cold.ep_min_until, now.saturating_add(min_rtt));
+        cold.ep_round_until = max64(cold.ep_round_until, now.saturating_add(max64(round_rtt, 1)));
+    }
+
     /// Cold post-send housekeeping (ECN CWR clear, recovery episode segment
     /// accounting, prev-loss window tracking), outlined off the bulk fast path.
     #[cold]
@@ -1245,15 +1269,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             row.ecn.cwr_owed = false;
             self.refresh_cold_mask();
         }
-        // The smoothed RTT as it stands at this send (before any sample, the
-        // RTO, or the minimum RTT for a retransmission when larger).
-        let round_rtt = match self.incarnation.rtt.smoothed_rtt() {
-            Some(r) => r,
-            None => match self.incarnation.min_rtt_sample {
-                Some(rtt) if plan.seq < prev_max => max64(self.rto_ms(), rtt),
-                _ => self.rto_ms(),
-            },
-        };
+        if matches!(
+            self.incarnation.congestion.recovery,
+            congestion::Recovery::Fast
+        ) & (end > plan.seq)
+        {
+            self.round_sent(plan.seq, now);
+        }
         let row = &mut self.incarnation;
         if matches!(row.congestion.recovery, congestion::Recovery::Timeout)
             & (plan.seq < prev_max)
@@ -1270,16 +1292,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if plan.seq <= max64(row.send.una, tracked_end) {
                 row.send_cold.timer_resent_end = max64(tracked_end, min64(end, prev_max));
             }
-        }
-        if matches!(row.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
-            row.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent.saturating_add(1);
-            row.send_cold.ep_last_seq = plan.seq;
-            row.send_cold.ep_last_at = now;
-            row.send_cold.ep_round_until = max64(
-                row.send_cold.ep_round_until,
-                now.saturating_add(max64(round_rtt, 1)),
-            );
-            row.send_cold.ep_last_retransmitted = plan.seq < prev_max;
         }
         if (row.send_cold.prev_loss_end != 0)
             & !matches!(row.congestion.recovery, congestion::Recovery::Fast)
@@ -1782,7 +1794,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send_cold.sack_resent = 0;
         self.incarnation.send_cold.ep_seg_budget = 0;
         self.incarnation.send_cold.ep_seg_sent = 0;
-        self.incarnation.send_cold.ep_round_until = 0;
         if matches!(
             self.incarnation.congestion.recovery,
             congestion::Recovery::Fast

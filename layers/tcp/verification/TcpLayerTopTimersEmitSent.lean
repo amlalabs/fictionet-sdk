@@ -426,88 +426,109 @@ def sentColdTail
   let (r, b1) ←
     match self2.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+  let self3 ←
+    if b1 && («end» > plan.seq)
+    then
+      output.Conn.round_sent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self2 with incarnation.congestion := { self2.incarnation.congestion with recovery := r } }
+        plan.seq now
+    else ok { self2 with incarnation.congestion := { self2.incarnation.congestion with recovery := r } }
+  let (r1, b2) ←
+    match self3.incarnation.congestion.recovery with
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
     | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
     | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
   let i3 ← lift (plan.flags &&& arrive.SYN)
   let sc ←
-    if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
-      (((self2.incarnation.send.window > 0#u64) || (i3 != 0#u8)) ||
-      (self2.incarnation.send.una = self2.incarnation.send.iss))
+    if ((b2 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
+      (((self3.incarnation.send.window > 0#u64) || (i3 != 0#u8)) ||
+      (self3.incarnation.send.una = self3.incarnation.send.iss))
     then
       do
-      let i4 ← seq.max64 self2.incarnation.send.una self2.incarnation.send_cold.timer_resent_end
+      let i4 ← seq.max64 self3.incarnation.send.una self3.incarnation.send_cold.timer_resent_end
       let i5 ←
         if plan.seq <= i4
         then
           do
           let i6 ← seq.min64 «end» prev_max
-          seq.max64 self2.incarnation.send_cold.timer_resent_end i6
-        else ok self2.incarnation.send_cold.timer_resent_end
-      ok { self2.incarnation.send_cold with timer_resent_end := i5 }
-    else ok self2.incarnation.send_cold
-  let b2 ←
-    match r with
-    | congestion.Recovery.None => ok false
-    | congestion.Recovery.Fast => ok true
-    | congestion.Recovery.Timeout => ok false
-  let sc1 ←
-    if b2 && («end» > plan.seq)
-    then
-      do
-      let count ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
-      ok { sc with ep_seg_sent := count, ep_last_seq := plan.seq, ep_last_at := now, ep_last_retransmitted := (plan.seq < prev_max) }
-    else ok sc
+          seq.max64 self3.incarnation.send_cold.timer_resent_end i6
+        else ok self3.incarnation.send_cold.timer_resent_end
+      ok { self3.incarnation.send_cold with timer_resent_end := i5 }
+    else ok self3.incarnation.send_cold
   let b3 ←
-    match r with
+    match r1 with
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok true
     | congestion.Recovery.Timeout => ok false
   let i4 ←
-    if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) && (self2.incarnation.send.una =
-      sc1.prev_loss_start)) && (self2.incarnation.send.max > sc1.prev_loss_end)
-    then ok self2.incarnation.send.max
-    else ok sc1.prev_loss_end
+    if (((sc.prev_loss_end != 0#u64) && (¬ b3)) && (self3.incarnation.send.una =
+      sc.prev_loss_start)) && (self3.incarnation.send.max > sc.prev_loss_end)
+    then ok self3.incarnation.send.max
+    else ok sc.prev_loss_end
   let (s, b4) ←
-    match self2.incarnation.agreed.stamps with
+    match self3.incarnation.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, false)
     | conn.Stamps.On => ok (conn.Stamps.On, true)
   if b4 && (plan.text > 0#u64)
   then
     let delta ← lift (UScalar.cast .U32 plan.text)
-    if now > sc1.ts_bytes_at
+    if now > sc.ts_bytes_at
     then
       ok
         {
-          self2
+          self3
             with
-            incarnation.agreed := { self2.incarnation.agreed with stamps := s },
-            incarnation.congestion := { self2.incarnation.congestion with recovery := r },
+            incarnation.agreed := { self3.incarnation.agreed with stamps := s },
+            incarnation.congestion := { self3.incarnation.congestion with recovery := r1 },
             incarnation.send_cold :=
               {
-                sc1
+                sc
                   with
                   prev_loss_end := i4, ts_bytes_at := now, ts_bytes := delta
               }
         }
     else
-      let i5 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
+      let i5 ← lift (core.num.U32.saturating_add sc.ts_bytes delta)
       ok
         {
-          self2
+          self3
             with
-            incarnation.agreed := { self2.incarnation.agreed with stamps := s },
-            incarnation.congestion := { self2.incarnation.congestion with recovery := r },
-            incarnation.send_cold := { sc1 with prev_loss_end := i4, ts_bytes := i5 }
+            incarnation.agreed := { self3.incarnation.agreed with stamps := s },
+            incarnation.congestion := { self3.incarnation.congestion with recovery := r1 },
+            incarnation.send_cold := { sc with prev_loss_end := i4, ts_bytes := i5 }
         }
   else
     ok
       {
-        self2
+        self3
           with
-          incarnation.agreed := { self2.incarnation.agreed with stamps := s },
-          incarnation.congestion := { self2.incarnation.congestion with recovery := r },
-          incarnation.send_cold := { sc1 with prev_loss_end := i4 }
+          incarnation.agreed := { self3.incarnation.agreed with stamps := s },
+          incarnation.congestion := { self3.incarnation.congestion with recovery := r1 },
+          incarnation.send_cold := { sc with prev_loss_end := i4 }
       }
+
+/-- `Conn::round_sent`: the round counts one more send, starting at `start`,
+and raises the minimum-RTT and smoothed-RTT ends of the round. -/
+theorem round_sent_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (start now : U64) :
+    ∃ minUntil roundUntil : U64,
+      output.Conn.round_sent bR bM eR eM row start now =
+        ok { row with incarnation.send_cold := { row.incarnation.send_cold with
+          ep_seg_sent := core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64,
+          ep_last_seq := start, ep_min_until := minUntil, ep_round_until := roundUntil } } := by
+  unfold output.Conn.round_sent
+  obtain ⟨sm, hsm⟩ := TcpLayerTopCloseArriveAckSpec.smoothed_rtt_total row.incarnation.rtt
+  cases hm : row.incarnation.min_rtt_sample <;> cases sm <;>
+    simp only [hm, hsm, bind_ok, uncurry_apply_pair, lift, seq.max64,
+      TcpLayerTopCloseSpec.rto_ms_spec] <;>
+    (try split) <;> (try split) <;> (try split) <;> (try split) <;>
+    exact ⟨_, _, by rw [← hm]⟩
 
 /-- The send state `Conn::sent_cold` leaves in the initial window: one more
 segment of new text counted when the segment carries new text. -/
@@ -772,48 +793,53 @@ private theorem sent_cold_tail_spec {B E : Type}
       exact ⟨row1, rfl, row1.incarnation.cold_mask, rfl, rfl⟩
   obtain ⟨row2, hrow2_eq, mask, hcm2, hrow2_def⟩ := hstep2
   rw [hrow2_eq, bind_ok]
+  set rec2Fast : Bool := match row2.incarnation.congestion.recovery with | .Fast => true | _ => false
+  apply bind_exists_of_ok (row2.incarnation.congestion.recovery, rec2Fast)
+    (by dsimp only [rec2Fast]; cases row2.incarnation.congestion.recovery <;> rfl)
+  simp only [uncurry_apply_pair]
+  have hr2_sc : row2.incarnation.send_cold = row.incarnation.send_cold := by
+    rw [hrow2_def]
+    exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  -- `round_sent` (a fast-recovery round send) writes only the round's send fields.
+  obtain ⟨mu, ru, hround⟩ := round_sent_spec bR bM eR eM row2 plan.seq now
+  set sc3 : conn.SendCold :=
+    if (rec2Fast && decide (endSeq > plan.seq)) = true
+    then { row2.incarnation.send_cold with
+      ep_seg_sent := core.num.U64.saturating_add row2.incarnation.send_cold.ep_seg_sent 1#u64,
+      ep_last_seq := plan.seq, ep_min_until := mu, ep_round_until := ru }
+    else row2.incarnation.send_cold with hsc3_def
+  have hsc3 : sc3.timer_resent_end = row.incarnation.send_cold.timer_resent_end ∧
+      sc3.ts_bytes = row.incarnation.send_cold.ts_bytes ∧
+      sc3.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at ∧
+      sc3.prev_loss_start = row2.incarnation.send_cold.prev_loss_start ∧
+      sc3.prev_loss_end = row2.incarnation.send_cold.prev_loss_end := by
+    rw [hsc3_def, ← hr2_sc]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  apply bind_exists_of_ok ({ row2 with incarnation.send_cold := sc3 } : conn.Conn B E) (by
+    by_cases hc : (rec2Fast && decide (endSeq > plan.seq)) = true
+    · rw [if_pos hc]; rw [hsc3_def, if_pos hc]; exact hround
+    · rw [if_neg hc]; rw [hsc3_def, if_neg hc])
+  dsimp only
   set rec2Timeout : Bool := match row2.incarnation.congestion.recovery with | .Timeout => true | _ => false
   apply bind_exists_of_ok (row2.incarnation.congestion.recovery, rec2Timeout)
     (by dsimp only [rec2Timeout]; cases row2.incarnation.congestion.recovery <;> rfl)
   simp only [uncurry_apply_pair, lift, bind_ok]
-  obtain ⟨timed, timedRun, timedFrame, timedEnd⟩ := timer_resent_end_spec row2.incarnation.send_cold
+  obtain ⟨sc, timedRun, timedFrame, timedEnd⟩ := timer_resent_end_spec sc3
     row2.incarnation.send.una row2.incarnation.send.iss plan.seq prev_max endSeq row2.incarnation.send.window (plan.flags &&& arrive.SYN) rec2Timeout
   rw [timedRun, bind_ok]
-  set rec2Fast : Bool := match row2.incarnation.congestion.recovery with | .Fast => true | _ => false
-  apply bind_exists_of_ok rec2Fast
-    (by dsimp only [rec2Fast]; cases row2.incarnation.congestion.recovery <;> rfl)
-  set sc : conn.SendCold :=
-    if (rec2Fast && decide (endSeq > plan.seq)) = true
-    then { timed with
-      ep_seg_sent := core.num.U64.saturating_add timed.ep_seg_sent 1#u64,
-      ep_last_seq := plan.seq,
-      ep_last_at := now,
-      ep_last_retransmitted := (plan.seq < prev_max) }
-    else timed
-  apply bind_exists_of_ok sc (by
-    by_cases hc : (rec2Fast && decide (endSeq > plan.seq)) = true
-    · rw [ite_eq_left hc]; dsimp only [sc]; rw [ite_eq_left hc]
-    · rw [ite_eq_right hc]; dsimp only [sc]; rw [ite_eq_right hc])
-  have hr2_sc : row2.incarnation.send_cold = row.incarnation.send_cold := by
-    rw [hrow2_def]
-    exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   have hsc_end : sc.timer_resent_end.val =
       timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prev_max endSeq row.incarnation.send.window
         (plan.flags &&& arrive.SYN)
         (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
-    have hsc : sc.timer_resent_end = timed.timer_resent_end := by
-      dsimp only [sc]
-      split <;> rfl
     have hs : row2.incarnation.send = row.incarnation.send := by
       rw [hrow2_def]
       exact hr1_eqs.2.2.2.2.2.1
     have hc : row2.incarnation.congestion = row.incarnation.congestion := by
       rw [hrow2_def]
       exact hr1_eqs.2.2.2.2.2.2.2.1
-    rw [hsc, timedEnd, hr2_sc, hs]
+    rw [timedEnd, timerResentEndAfter_congr (congrArg UScalar.val hsc3.1), hs]
     simp only [rec2Timeout, hc]
   have hsc_ts : sc.ts_bytes = row.incarnation.send_cold.ts_bytes ∧ sc.ts_bytes_at = row.incarnation.send_cold.ts_bytes_at := by
-    dsimp only [sc]; split <;> rw [timedFrame] <;> simp [hr2_sc]
+    rw [timedFrame]; exact ⟨hsc3.2.1, hsc3.2.2.1⟩
   apply bind_exists_of_ok rec2Fast
     (by dsimp only [rec2Fast]; cases row2.incarnation.congestion.recovery <;> rfl)
   set pcond : Bool :=

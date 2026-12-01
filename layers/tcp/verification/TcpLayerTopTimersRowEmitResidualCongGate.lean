@@ -59,7 +59,6 @@ theorem cong_sync_after_emit_of_gate {Bf Rn : Type}
     (hseqw : tx.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (hseglen : built.plan.seq.val + tx.seg.segLen = end1.val)
     (hrst : tx.seg.header.flags.rst = false)
-    (hxt : tx.t = now.val)
     (hsnd' : established inc.agreed inc.proto = true →
       (sndState inc.agreed (inc.proto ++ [.sent tx])).una = UInt32.ofNat row'.send.una.val ∧
       (sndState inc.agreed (inc.proto ++ [.sent tx])).nxt = UInt32.ofNat row'.send.max.val)
@@ -102,32 +101,30 @@ theorem cong_sync_after_emit_of_gate {Bf Rn : Type}
     rw [huna']
   rw [hbudv, hunav]
   exact round_part_after_send (a := inc.agreed) (tr := entries inc.log) (s := tx) (n := more)
-    (seq := built.plan.seq.val) (now := now.val) hep e6 e7
+    (seq := built.plan.seq.val) hep e6 e7
     (by change row.incarnation.send.max.val ≤ row'.incarnation.send.max.val; rw [hmax']; omega)
-    hseqw hxt
+    hseqw
     (fun hlen => by
       change built.plan.seq.val < row'.incarnation.send.max.val
       rw [hmax']; omega)
     (hstream hest)
     (fun hlen => by
-      obtain ⟨h1, h2, h3⟩ := hcnt ⟨hfast, by omega⟩
+      obtain ⟨h1, h2⟩ := hcnt ⟨hfast, by omega⟩
       have hv := sat_add_one_val row.incarnation.send_cold.ep_seg_sent
       change row.incarnation.send_cold.ep_seg_sent.val ≤ row'.incarnation.send_cold.ep_seg_sent.val ∧
         (row.incarnation.send_cold.ep_seg_sent.val < row.incarnation.send_cold.ep_seg_budget.val →
           row'.incarnation.send_cold.ep_seg_sent.val = row.incarnation.send_cold.ep_seg_sent.val + 1) ∧
-        row'.incarnation.send_cold.ep_last_seq.val = built.plan.seq.val ∧
-        row'.incarnation.send_cold.ep_last_at.val = now.val
-      rw [h1, h2, h3, hv]
+        row'.incarnation.send_cold.ep_last_seq.val = built.plan.seq.val
+      rw [h1, h2, hv]
       have hb := row.incarnation.send_cold.ep_seg_budget.hBounds
       have hs := row.incarnation.send_cold.ep_seg_sent.hBounds
       simp only [UScalarTy.numBits] at hb hs
-      refine ⟨by omega, fun hlt => by omega, rfl, rfl⟩)
+      refine ⟨by omega, fun hlt => by omega, rfl⟩)
     (fun hlen => by
-      obtain ⟨h1, h2, h3⟩ := hkp (fun h => hlen (by omega))
+      obtain ⟨h1, h2, -, -⟩ := hkp (fun h => hlen (by omega))
       change row'.incarnation.send_cold.ep_seg_sent.val = row.incarnation.send_cold.ep_seg_sent.val ∧
-        row'.incarnation.send_cold.ep_last_seq.val = row.incarnation.send_cold.ep_last_seq.val ∧
-        row'.incarnation.send_cold.ep_last_at.val = row.incarnation.send_cold.ep_last_at.val
-      rw [h1, h2, h3]; exact ⟨rfl, rfl, rfl⟩)
+        row'.incarnation.send_cold.ep_last_seq.val = row.incarnation.send_cold.ep_last_seq.val
+      rw [h1, h2]; exact ⟨rfl, rfl⟩)
     (hgate hest ep hep)
     (hwrap hest ep hep)
 

@@ -598,7 +598,7 @@ question are repaired, the number of segments transmitted in each RTT MUST be
 no more than half the number of outstanding segments when the loss was
 detected". The native row counts the sends of the current round in
 `ep_seg_sent` against `ep_seg_budget`, and ends a round (`ep_round_check`) at
-an ACK past the round's last send (`ep_last_seq`, sent at `ep_last_at`), at
+an ACK past the round's last send (`ep_last_seq`), at
 a SACK block over it, or, with SACK repair, one smoothed RTT after it. The
 log reads the round per send: the round from a send ends at the first
 processed ACK after it that `roundEnds` reads, and `RoundSync` bounds the
@@ -666,12 +666,12 @@ def roundEnds (a : Agreed) (tr : List (Entry Msg)) (i j : Nat) : Bool :=
 def RoundOpen (a : Agreed) (tr : List (Entry Msg)) (i : Nat) : Prop :=
   ∀ j, i < j → j < tr.length → roundEnds a tr i j = false
 
-/-- The native round's last send, starting at `seq` and sent at `at_`, is the
-log's latest episode data send. -/
-def RoundLast (a : Agreed) (tr : List (Entry Msg)) (seq at_ : Nat) : Prop :=
+/-- The native round's last send, starting at `seq`, is the log's latest
+episode data send. -/
+def RoundLast (a : Agreed) (tr : List (Entry Msg)) (seq : Nat) : Prop :=
   ∃ L z n, L < tr.length ∧ tr[L]? = some (.sent z n) ∧ episodeDataSend a tr L = true ∧
     (∀ k, L < k → k < tr.length → episodeDataSend a tr k = false) ∧
-    z.seg.header.seq = UInt32.ofNat seq ∧ z.t = at_
+    z.seg.header.seq = UInt32.ofNat seq
 
 /-- The episode `ep`'s rounds against the native count `sent` and budget
 `budget`: from every send of the episode that still occupies a position in
@@ -774,35 +774,35 @@ theorem RoundOpen.of_append {i : Nat} (h : RoundOpen a (tr ++ es) i) : RoundOpen
   exact h j hij (by rw [List.length_append]; omega)
 
 /-- The round's last send across entries with no episode data send. -/
-theorem RoundLast.append_quiet {seq at_ : Nat}
+theorem RoundLast.append_quiet {seq : Nat}
     (hq : ∀ k, tr.length ≤ k → episodeDataSend a (tr ++ es) k = false)
-    (h : RoundLast a tr seq at_) : RoundLast a (tr ++ es) seq at_ := by
-  obtain ⟨L, z, n, hL, hget, hdata, hlast, hseq, ht⟩ := h
+    (h : RoundLast a tr seq) : RoundLast a (tr ++ es) seq := by
+  obtain ⟨L, z, n, hL, hget, hdata, hlast, hseq⟩ := h
   refine ⟨L, z, n, by rw [List.length_append]; omega, by rw [List.getElem?_append_left hL]; exact hget,
-    by rw [episodeDataSend_append_lt hL]; exact hdata, fun k hLk hk => ?_, hseq, ht⟩
+    by rw [episodeDataSend_append_lt hL]; exact hdata, fun k hLk hk => ?_, hseq⟩
   by_cases hkt : k < tr.length
   · rw [episodeDataSend_append_lt hkt]; exact hlast k hLk hkt
   · exact hq k (Nat.le_of_not_lt hkt)
 
-theorem RoundLast.append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq at_ : Nat}
-    (h : RoundLast a tr seq at_) : RoundLast a (tr ++ es) seq at_ :=
+theorem RoundLast.append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq : Nat}
+    (h : RoundLast a tr seq) : RoundLast a (tr ++ es) seq :=
   h.append_quiet fun _ hk => episodeDataSend_append_ge hes hk
 
-theorem RoundLast.of_append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq at_ : Nat}
-    (h : RoundLast a (tr ++ es) seq at_) : RoundLast a tr seq at_ := by
-  obtain ⟨L, z, n, -, hget, hdata, hlast, hseq, ht⟩ := h
+theorem RoundLast.of_append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq : Nat}
+    (h : RoundLast a (tr ++ es) seq) : RoundLast a tr seq := by
+  obtain ⟨L, z, n, -, hget, hdata, hlast, hseq⟩ := h
   have hLt : L < tr.length := by
     by_contra hn
     rw [List.getElem?_append_right (Nat.le_of_not_lt hn)] at hget
     exact hes _ (List.mem_of_getElem? hget) z n rfl
   rw [List.getElem?_append_left hLt] at hget
   rw [episodeDataSend_append_lt hLt] at hdata
-  refine ⟨L, z, n, hLt, hget, hdata, fun k hLk hk => ?_, hseq, ht⟩
+  refine ⟨L, z, n, hLt, hget, hdata, fun k hLk hk => ?_, hseq⟩
   rw [← episodeDataSend_append_lt (es := es) hk]
   exact hlast k hLk (by rw [List.length_append]; omega)
 
-theorem RoundLast.append_iff (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq at_ : Nat} :
-    RoundLast a (tr ++ es) seq at_ ↔ RoundLast a tr seq at_ :=
+theorem RoundLast.append_iff (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq : Nat} :
+    RoundLast a (tr ++ es) seq ↔ RoundLast a tr seq :=
   ⟨RoundLast.of_append hes, RoundLast.append hes⟩
 
 /-- An episode running at every prefix of `tr ++ es` from `i` on runs at every
@@ -862,11 +862,11 @@ theorem roundEnds_at_arrival {x : Rx} {m : RecvMore} {rest : List (Entry Msg)} (
 nothing, with the count and the round's last send kept, SND.UNA not lowered,
 SND.MAX kept and the budget not lowered. -/
 theorem round_part_append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {ep : LossEpisode}
-    {una una' max max' sent sent' budget budget' lastSeq lastAt : Nat}
-    (h1 : sent > 0 → lastSeq < max ∧ RoundLast a tr lastSeq lastAt)
+    {una una' max max' sent sent' budget budget' lastSeq : Nat}
+    (h1 : sent > 0 → lastSeq < max ∧ RoundLast a tr lastSeq)
     (h2 : RoundSync a tr ep una max sent budget)
     (hu : una ≤ una') (hm : max' = max) (hs : sent' = sent) (hb : budget ≤ budget') :
-    (sent' > 0 → lastSeq < max' ∧ RoundLast a (tr ++ es) lastSeq lastAt) ∧
+    (sent' > 0 → lastSeq < max' ∧ RoundLast a (tr ++ es) lastSeq) ∧
       RoundSync a (tr ++ es) ep una' max' sent' budget' := by
   subst hm hs
   exact ⟨fun hpos => ⟨(h1 hpos).1, (h1 hpos).2.append hes⟩,
@@ -877,12 +877,12 @@ with SACK: every round from the old log ends at it, and the count either is
 kept or ends the round (zero). -/
 theorem round_part_at_arrival {x : Rx} {m : RecvMore} {rest : List (Entry Msg)}
     (hrest : ∀ e ∈ rest, ∀ s n, e ≠ .sent s n) {ep : LossEpisode}
-    {una' max max' sent sent' budget' lastSeq lastAt : Nat}
+    {una' max max' sent sent' budget' lastSeq : Nat}
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hend : sackAgreed (proj tr) = true ∨ acksNew a (proj tr) x = true)
-    (h1 : sent > 0 → lastSeq < max ∧ RoundLast a tr lastSeq lastAt)
+    (h1 : sent > 0 → lastSeq < max ∧ RoundLast a tr lastSeq)
     (hm : max' = max) (hs : sent' = sent ∨ sent' = 0) :
-    (sent' > 0 → lastSeq < max' ∧ RoundLast a (tr ++ Entry.received x m :: rest) lastSeq lastAt) ∧
+    (sent' > 0 → lastSeq < max' ∧ RoundLast a (tr ++ Entry.received x m :: rest) lastSeq) ∧
       RoundSync a (tr ++ Entry.received x m :: rest) ep una' max' sent' budget' := by
   have hes : ∀ e ∈ Entry.received x m :: rest, ∀ s n, e ≠ .sent s n := by
     intro e he s n
@@ -2307,7 +2307,7 @@ structure RowMatchesInc {Bf Rn : Type}
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
       (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val ∧
-        RoundLast inc.agreed (entries inc.log) row.send_cold.ep_last_seq.val row.send_cold.ep_last_at.val) ∧
+        RoundLast inc.agreed (entries inc.log) row.send_cold.ep_last_seq.val) ∧
       RoundSync inc.agreed (entries inc.log) ep row.send.una.val row.send.max.val
         row.send_cold.ep_seg_sent.val row.send_cold.ep_seg_budget.val) ∧
     ((rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
@@ -3571,7 +3571,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     sv.congestion.recover.val + 1 ≤ sv.send.max.val ∧
     sv.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
     (sv.send_cold.ep_seg_sent.val > 0 → sv.send_cold.ep_last_seq.val < sv.send.max.val ∧
-      RoundLast prev.agreed pTr sv.send_cold.ep_last_seq.val sv.send_cold.ep_last_at.val) ∧
+      RoundLast prev.agreed pTr sv.send_cold.ep_last_seq.val) ∧
     RoundSync prev.agreed pTr ep sv.send.max.val sv.send.max.val
       sv.send_cold.ep_seg_sent.val sv.send_cold.ep_seg_budget.val) ∧
   ((rtoRecoveryPoint prev.agreed pTr ≠ none →
