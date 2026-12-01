@@ -201,6 +201,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) (by rw [agreed]) resend
         (by rw [sendCold]) (by rw [sendCold]) (by rw [sendCold]) (by rw [sendCold]) rfl
         (List.append_nil _).symm (fun _ hm => nomatch hm) limBit)
+      (by rw [send]) (by rw [sendCold]) resend
   · -- The row is in ESTABLISHED or CLOSE-WAIT: only the clauses those states leave to prove.
     refine TcpLayerTopRowReads.RowReads.of_states [.Established, .CloseWait] (by
       rcases st' with e | e <;> rw [e] <;> simp) ?_
