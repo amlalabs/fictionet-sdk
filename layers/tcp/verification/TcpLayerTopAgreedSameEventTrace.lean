@@ -130,7 +130,7 @@ theorem recvOk_agreed_of_noSample (net : Network) (cfg : LocalConfig) (a a' : Ag
 
 theorem replyOk_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (s : Segment)
     (r : Reply) : ReplyOk a p s r = ReplyOk a' p s r := by
-  cases r <;> simp only [ReplyOk, sndState_agreed_same a a' p h, rcvNxtOk_agreed a a' h]
+  cases r <;> simp only [ReplyOk, phase_agreed a a' h, sndState_agreed_same a a' p h, rcvNxtOk_agreed a a' h]
 
 theorem dataWindowOk_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (s : Segment) :
     DataWindowOk a p s = DataWindowOk a' p s := by

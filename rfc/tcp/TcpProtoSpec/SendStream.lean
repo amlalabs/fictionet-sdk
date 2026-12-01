@@ -2478,7 +2478,10 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
             rw [how0] at hor
             rcases hor with hrep | hab
             · cases rep with
-              | ack _ => unfold TcpProtoSpec.ReplyOk at hrep; exact hrep.2.1
+              | ack _ =>
+                unfold TcpProtoSpec.ReplyOk at hrep
+                rw [hrst_t] at hrep
+                cases hrep.2.2.1
               | ackData => unfold TcpProtoSpec.ReplyOk at hrep; exact hrep.2.1
               | synAck => unfold TcpProtoSpec.ReplyOk at hrep; rw [hrst_t] at hrep; cases hrep.2.2.1
               | rst o => exact hrep.2.2.2.2.1
