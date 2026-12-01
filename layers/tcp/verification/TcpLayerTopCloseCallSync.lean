@@ -1496,6 +1496,14 @@ theorem call_close_sync
       (fun rr => by
         rw [hr1_eq']
         exact rowRecords_snoc_close (openedEq := rfl) (persistTimer := htm_per)
+          (limitedBit := fun hb => by
+            show ((TcpLayerTopCloseSpec.closeIwMask r).val &&& conn.COLD_LIMITED.val) ≠ 0
+            unfold TcpLayerTopCloseSpec.closeIwMask
+            split
+            · rw [UScalar.val_and, Nat.and_assoc, show (~~~conn.COLD_IW).val &&& conn.COLD_LIMITED.val =
+                conn.COLD_LIMITED.val by unfold conn.COLD_IW conn.COLD_LIMITED; decide]
+              exact hb
+            · exact hb)
           (resend := rfl) rr hsync_st rfl rfl
           rfl rfl rfl rfl rfl
           rfl rfl rfl rfl rfl
