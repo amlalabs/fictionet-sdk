@@ -1,4 +1,5 @@
 import TcpLayerTopOpenGoSettle
+import TcpLayerTopStreamClosedRxCut
 import TcpLayerTopDataArriveQuiet
 import TcpLayerTopDataArriveDueClose
 import TcpLayerTopDataArriveDueKeep
@@ -2730,7 +2731,31 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_quiet (u := none)
             env hmatch0 (Or.inl hest) oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo epochView.2.2.2.2.1
             epochView.2.2.2.2.2.1 sameSettings sameIss sameUna t_est
-      exact open_fields (hsc := sorry) haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws)
+          l' (slotRecordId at_ c') c' inc' := by
+        obtain ⟨scView, _, _, _, _, _, _⟩ :=
+          TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+            timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+            hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+        simp only [ackView, Prod.mk.injEq] at scView
+        obtain ⟨-, -, -, -, -, -, hcutE, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_row
+          (x := x) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1
+          recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest)
+          (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept)
+          hfin (Or.inl hverd) hbytes (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
+        have hestL : established inc.agreed inc.proto = true := by
+          unfold established
+          rw [env.peer_syn, (hmatch0.snd_sync hft
+            (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1, decide_eq_true oldSynAcked]
+          rfl
+        show StreamClosed (network inc.pair) inc.agreed (entries (procInc inc _).log)
+        rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+        exact TcpLayerTopStreamClosedRxCut.sc_same_ack_quiet (t1 := x.t) env hmatch0 hft
+          (by rw [hest]; intro h0; cases h0) (by rw [hest]; intro h0; cases h0) hestL oldSynAcked
+          (hrec.2.1.cwnd_le_largest hft).1 hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo
+          scView.2.2.2.2.1 hrecKept (fun _ ht _ hl hg => hquietc ⟨ht, hl, hg⟩)
+          (fun hc => (hcutE hc).2.1) none
+      exact open_fields (hsc := hsc) haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
@@ -3019,7 +3044,8 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
         have hne : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
         by_cases hcut : eceCut c sg
-        · exact sorry
+        · exact TcpLayerTopStreamClosedRxCut.sc_same_ack_cut env hmatch0 hft hne hestL hseg
+            (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.1 hcut none
         · exact TcpLayerTopStreamClosedRx.sc_rx_lossSuffix hmatch0 hft hne rfl none
             (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg oldSynAcked
               hcut rfl _)
