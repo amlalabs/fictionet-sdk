@@ -153,7 +153,7 @@ theorem rowSackCong_of_una_eq_max {Bf Rn : Type}
     (huna : row.send.una = row.send.max)
     (hlen : row'.sacked.len = row.sacked.len)
     (hist : HasFourTuple row'.state → sackedBlocksSinceRto inc'.agreed (entries inc'.log) = [])
-    (first : TcpLayerTopRowSack.FirstOwed eR eM row' inc') :
+    (first : TcpLayerTopRowSack.FirstOwed lwE row' inc') :
     RowSackCong lwE row' inc' := by
   have hlen0 : row.sacked.len.val = 0 := by
     have hruns : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.una.val := by

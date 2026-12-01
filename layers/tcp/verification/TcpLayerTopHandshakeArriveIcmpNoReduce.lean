@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeArriveIcmpHelpers
+import TcpLayerTopRowSackFirst
 import TcpLayerAckStay
 import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusKit
@@ -1794,6 +1795,12 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+      (TcpLayerTopRowSack.FirstOwed.frame_cut sack.first_owed (by rw [hshape]; exact id)
+        (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]; exact id) (fun _ => by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]; exact hcmle) (by rw [hshape]; exact hcpos) hag hlog
+        (fun e he => TcpLayerTopRowSackFirst.Calm.of_quiet (quiet e he))
+        (TcpLayerTopRowRecovery.sndState_append_quiet _ _ _ quiet))
 
 private theorem outstanding_una_of_snd_sync {a : Agreed} {p : List Event} {iss una max : U64}
     (hiss : (sndState a p).iss = some (UInt32.ofNat iss.val))
