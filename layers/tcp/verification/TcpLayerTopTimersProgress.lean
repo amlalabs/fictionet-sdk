@@ -1697,7 +1697,7 @@ theorem slotInv_denied_ack_selected
       idle_positive_and_eligible := ?_
       idle_deadlines_exact := ⟨h.idle_deadlines_exact.1, h.idle_deadlines_exact.2.1,
         h.idle_deadlines_exact.2.2.1, h.idle_deadlines_exact.2.2.2.1,
-        KaOwedDue.frame h.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl h.row_now_le⟩
+        KaOwedDue.frame h.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl nowLe⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun _ _ _ => rd

@@ -554,7 +554,8 @@ theorem step_fresh_open_passive_plus
       idle_deadlines_exact := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · refine ⟨by simp [hr'_tm, conn.Timers.NONE, hr'_kaa, hr'_uta],
-            fun _ => hr'_kow, fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩, fun h0 => by rw [hr'_idl] at h0; cases h0⟩
+            fun _ => hr'_kow, fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩, (fun h0 => by rw [hr'_idl] at h0; cases h0),
+            KaOwedDue.of_no hr'_kow⟩
         · exact hnb.idle_deadlines_exact j rj hsj
       rtt_min_floor := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
