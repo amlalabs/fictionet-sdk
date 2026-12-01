@@ -137,27 +137,14 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
     (hns : streamSend a (proj tr) x.seg = false)
     (h7 : ∀ i s n e r, tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
-      minRttSample (tr.take i) = some r →
-      (((List.range tr.length).filter fun k => decide (i ≤ k) &&
-        (match tr[k]? with
-         | some (.sent z _) => decide (z.t < s.t + r) &&
-             streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-             (lossEpisode a (tr.take k)).1.isSome
-         | _ => false)).length) ≤ max (e.segments / 2) 1) :
+      minRttSample (tr.take i) = some r → 0 < s.seg.segLen →
+      minRttWindowCount a tr i s.t r ≤ max (e.segments / 2) 1) :
     ∀ i s n ep r, (tr ++ [Entry.sent x m])[i]? = some (.sent s n) →
       streamSend a (proj ((tr ++ [Entry.sent x m]).take i)) s.seg = true →
       (lossEpisode a ((tr ++ [Entry.sent x m]).take i)).1 = some ep →
-      minRttSample ((tr ++ [Entry.sent x m]).take i) = some r →
-      (((List.range (tr ++ [Entry.sent x m]).length).filter fun k =>
-        decide (i ≤ k) &&
-        match (tr ++ [Entry.sent x m])[k]? with
-        | some (Entry.sent w _) =>
-            decide (w.t < s.t + r) &&
-            streamSend a (proj ((tr ++ [Entry.sent x m]).take k)) w.seg &&
-              decide (0 < w.seg.segLen) &&
-              (lossEpisode a ((tr ++ [Entry.sent x m]).take k)).1.isSome
-        | _ => false).length ≤ max (ep.segments / 2) 1) := by
-  intro i s n ep r hi hss hep hmin
+      minRttSample ((tr ++ [Entry.sent x m]).take i) = some r → 0 < s.seg.segLen →
+      minRttWindowCount a (tr ++ [Entry.sent x m]) i s.t r ≤ max (ep.segments / 2) 1 := by
+  intro i s n ep r hi hss hep hmin hlen7
   have hile : i < tr.length + 1 := by
     have := (List.getElem?_eq_some_iff.mp hi).1; simpa using this
   by_cases hieq : i = tr.length
@@ -170,22 +157,9 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
   · have hilt : i < tr.length := by omega
     rw [List.getElem?_append_left hilt] at hi
     rw [List.take_append_of_le_length (by omega)] at hss hep hmin
-    have hold := h7 i s n ep r hi hss hep hmin
-    have hlen : (tr ++ [Entry.sent x m]).length = tr.length + 1 := by simp
-    rw [hlen, List.range_succ, List.filter_append, List.length_append]
-    have hget : (tr ++ [Entry.sent x m])[tr.length]? = some (Entry.sent x m) := by simp
-    have htk : (tr ++ [Entry.sent x m]).take tr.length = tr := by simp
-    simp only [List.filter_cons, List.filter_nil, hget, htk, hns, Bool.and_false, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte, List.length_nil, Nat.add_zero]
-    refine Nat.le_trans (Nat.le_of_eq ?_) hold
-    congr 1
-    apply List.filter_congr
-    intro k hk
-    have hklt : k < tr.length := List.mem_range.mp hk
-    have h1 : (tr ++ [Entry.sent x m])[k]? = tr[k]? := List.getElem?_append_left hklt
-    have h2 : (tr ++ [Entry.sent x m]).take k = tr.take k := List.take_append_of_le_length (Nat.le_of_lt hklt)
-    simp only [h1, h2]
-
+    rw [minRttWindowCount_snoc_noStreamSend hilt (fun s' n' h => by
+      cases h; exact hns)]
+    exact h7 i s n ep r hi hss hep hmin hlen7
 
 end snoc
 

@@ -17,6 +17,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_COLD_TX
+public import FictionetLayerTcp.Groups.output_round_sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -269,17 +270,8 @@ def output.Conn.sent_cold
       let sc1 ←
         if b2 && («end» > plan.seq)
         then
-          do
-          let i9 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
-          ok
-            {
-              sc
-                with
-                ep_seg_sent := i9,
-                ep_last_seq := plan.seq,
-                ep_last_at := now,
-                ep_last_retransmitted := (plan.seq < prev_max)
-            }
+          output.round_sent sc self2.incarnation.rtt
+            self2.incarnation.min_rtt_sample plan.seq now
         else ok sc
       let b3 ←
         match r with
@@ -462,17 +454,8 @@ def output.Conn.sent_cold
     let sc1 ←
       if b2 && («end» > plan.seq)
       then
-        do
-        let i7 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
-        ok
-          {
-            sc
-              with
-              ep_seg_sent := i7,
-              ep_last_seq := plan.seq,
-              ep_last_at := now,
-              ep_last_retransmitted := (plan.seq < prev_max)
-          }
+        output.round_sent sc self2.incarnation.rtt
+          self2.incarnation.min_rtt_sample plan.seq now
       else ok sc
     let b3 ←
       match r with

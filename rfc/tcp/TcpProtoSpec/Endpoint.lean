@@ -5713,6 +5713,114 @@ theorem recoveryRoundOk_snoc_nonSend {a : Agreed} {tr : List (Entry Message)}
     (he : ∀ s n, e ≠ .sent s n) : RecoveryRoundOk a (tr ++ [e]) rto :=
   recoveryRoundOk_snoc_noStreamSend h (fun s n sent => (he s n sent).elim)
 
+/-- The end of the minimum-RTT window from `i` by acknowledgment: the first
+received entry after `i` that acknowledges, cumulatively or by SACK, the start
+of a segment sent from `i` on (`recoveryRoundAck`, as `recoveryRoundBound`
+reads it), or the log's end. -/
+def recoveryAckEndAt (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : Bool :=
+  decide (i < j) &&
+    match tr[j]? with
+    | some (.received y _) => recoveryRoundAck a tr i j y
+    | _ => false
+
+/-- The first entry at which `recoveryAckEndAt` holds, or the log's end. -/
+def recoveryAckEnd (a : Agreed) (tr : List (Entry Message)) (i : Nat) : Nat :=
+  ((List.range tr.length).find? (recoveryAckEndAt a tr i)).getD tr.length
+
+/-- The stream sends with octets of the loss episode running at `i`, from `i`
+on, sent before `t + r` and before an acknowledgment of a segment sent from
+`i` on (`recoveryAckEnd`): the sends of one round trip when `r` is the least
+RTT sample (RFC 5681 §4.3). -/
+def minRttWindowCount (a : Agreed) (tr : List (Entry Message)) (i t r : Nat) : Nat :=
+  ((List.range (recoveryAckEnd a tr i)).filter fun k => decide (i ≤ k) &&
+    match tr[k]? with
+    | some (.sent z _) => decide (z.t < t + r) &&
+        streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
+        (lossEpisodeStart a (tr.take k) == lossEpisodeStart a (tr.take i))
+    | _ => false).length
+
+private theorem recoveryAckEnd_snoc_le {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} {i : Nat} :
+    recoveryAckEnd a (tr ++ [e]) i = recoveryAckEnd a tr i ∨
+      (recoveryAckEnd a tr i = tr.length ∧ recoveryAckEnd a (tr ++ [e]) i = tr.length + 1) := by
+  unfold recoveryAckEnd
+  rw [List.length_append, List.length_singleton, List.range_succ, List.find?_append]
+  have hc : (List.range tr.length).find? (recoveryAckEndAt a (tr ++ [e]) i) =
+      (List.range tr.length).find? (recoveryAckEndAt a tr i) := by
+    apply List.find?_congr
+    intro j hj
+    have hjlt := List.mem_range.mp hj
+    simp only [recoveryAckEndAt, List.getElem?_append_left hjlt,
+      recoveryRoundAck_snoc (Nat.le_of_lt hjlt)]
+  rw [hc]
+  cases hf : (List.range tr.length).find? (recoveryAckEndAt a tr i) with
+  | some j => left; rfl
+  | none =>
+    cases hl : recoveryAckEndAt a (tr ++ [e]) i tr.length with
+    | true => left; simp [hl]
+    | false => right; simp [hl]
+
+/-- Appending an entry that is no stream send keeps every minimum-RTT window's
+count. -/
+theorem minRttWindowCount_snoc_noStreamSend {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} {i t r : Nat} (hi : i < tr.length)
+    (he : ∀ s n, e = .sent s n → streamSend a (proj tr) s.seg = false) :
+    minRttWindowCount a (tr ++ [e]) i t r = minRttWindowCount a tr i t r := by
+  unfold minRttWindowCount
+  have hle : recoveryAckEnd a tr i ≤ tr.length := by
+    unfold recoveryAckEnd
+    cases hf : (List.range tr.length).find? (recoveryAckEndAt a tr i) with
+    | none => simp
+    | some j =>
+      have := List.mem_range.mp (List.mem_of_find?_eq_some hf)
+      simp only [Option.getD_some]; omega
+  have hcongr : ∀ stop, stop ≤ tr.length →
+      ((List.range stop).filter fun k => decide (i ≤ k) &&
+        match (tr ++ [e])[k]? with
+        | some (.sent z _) => decide (z.t < t + r) &&
+            streamSend a (proj ((tr ++ [e]).take k)) z.seg && decide (0 < z.seg.segLen) &&
+            (lossEpisodeStart a ((tr ++ [e]).take k) == lossEpisodeStart a ((tr ++ [e]).take i))
+        | _ => false) =
+      ((List.range stop).filter fun k => decide (i ≤ k) &&
+        match tr[k]? with
+        | some (.sent z _) => decide (z.t < t + r) &&
+            streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
+            (lossEpisodeStart a (tr.take k) == lossEpisodeStart a (tr.take i))
+        | _ => false) := by
+    intro stop hstop
+    apply List.filter_congr
+    intro k hk
+    have hk' := Nat.lt_of_lt_of_le (List.mem_range.mp hk) hstop
+    simp only [List.getElem?_append_left hk', List.take_append_of_le_length (Nat.le_of_lt hk'),
+      List.take_append_of_le_length (Nat.le_of_lt hi)]
+  rcases recoveryAckEnd_snoc_le (a := a) (tr := tr) (e := e) (i := i) with h | ⟨h1, h2⟩
+  · rw [h, hcongr _ hle]
+  · rw [h2, h1, List.range_succ, List.filter_append, hcongr _ (Nat.le_refl _)]
+    have hlast : ((tr.length :: []).filter fun k => decide (i ≤ k) &&
+        match (tr ++ [e])[k]? with
+        | some (.sent z _) => decide (z.t < t + r) &&
+            streamSend a (proj ((tr ++ [e]).take k)) z.seg && decide (0 < z.seg.segLen) &&
+            (lossEpisodeStart a ((tr ++ [e]).take k) == lossEpisodeStart a ((tr ++ [e]).take i))
+        | _ => false) = [] := by
+      simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
+        Nat.sub_self, List.getElem?_cons_zero, List.take_left' rfl]
+      cases e with
+      | sent z n => simp [he z n rfl]
+      | _ => simp
+    rw [hlast, List.append_nil]
+
+/-- Appending entries that send nothing keeps every minimum-RTT window's count. -/
+theorem minRttWindowCount_append_noSend {a : Agreed} {tr es : List (Entry Message)}
+    {i t r : Nat} (hi : i < tr.length) (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) :
+    minRttWindowCount a (tr ++ es) i t r = minRttWindowCount a tr i t r := by
+  induction es using List.reverseRecOn with
+  | nil => simp
+  | append_singleton l e ih =>
+    rw [← List.append_assoc, minRttWindowCount_snoc_noStreamSend
+      (by simp only [List.length_append]; omega)
+      (fun s n h => absurd h (hes e (by simp) s n))]
+    exact ih (fun e' he' => hes e' (by simp [he']))
+
 /-- RFC 5681 §4.3, the general principles of loss recovery algorithms.
 
 * "when the first loss in a window of data is detected, ssthresh MUST be set
@@ -5806,13 +5914,8 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
   (∀ i s n e r, tr[i]? = some (.sent s n) →
     streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
-    minRttSample (tr.take i) = some r →
-    (((List.range tr.length).filter fun k => decide (i ≤ k) &&
-      (match tr[k]? with
-       | some (.sent z _) => decide (z.t < s.t + r) &&
-           streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-           (lossEpisode a (tr.take k)).1.isSome
-       | _ => false)).length) ≤ max (e.segments / 2) 1)
+    minRttSample (tr.take i) = some r → 0 < s.seg.segLen →
+    minRttWindowCount a tr i s.t r ≤ max (e.segments / 2) 1)
 
 
 /- RFC 3168 §5, verbatim:

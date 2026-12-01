@@ -515,7 +515,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       refine ⟨fun i ti y hi _ hep => ?_, recoveryRoundOk_snoc_nonSend hLossRec1.2.1 hne_r_sent,
         fun i xr mr hi hrep _ => ?_, fun i xr mr hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n xr mr hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr hlen7 => ?_⟩
       · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_loss ti y).symm
         rw [getElem?_snoc_lt_tw hilt1] at hi
         have hilt := hlt_tr_of_not_recv i (.lossDetected ti y) hi (fun _ _ h => by cases h)
@@ -608,13 +608,10 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_sent s n).symm
         rw [getElem?_snoc_lt_tw hilt1] at hi
         rw [take_snoc_le_tw tr1 er (by omega)] at hss hep hr
-        simp only [List.length_append, List.length_singleton]
-        rw [range_filter_snoc_tw (by simp [er])]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
-          (hLossRec1.2.2.2.2.2.2 i s n ep r hi hss hep hr)
-        apply List.filter_congr; intro k hk
-        have hklt : k < tr1.length := List.mem_range.mp hk
-        rw [getElem?_snoc_lt_tw hklt, take_snoc_le_tw tr1 er (by omega)]
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt1 ?_))
+          (hLossRec1.2.2.2.2.2.2 i s n ep r hi hss hep hr hlen7)
+        intro s0 n0 h0
+        exact absurd h0 (hne_r_sent s0 n0)
     · -- LocalAddressOk
       intro i j s ms hij hj
       have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent s ms).symm

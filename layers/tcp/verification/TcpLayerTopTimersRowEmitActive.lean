@@ -4326,7 +4326,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
         (row'.send_cold.ep_seg_sent.val > 0 →
           row'.send_cold.ep_last_seq.val < row'.send.max.val ∧
           RoundLast inc.agreed (entries inc.log ++ [.sent tx more])
-            row'.send_cold.ep_last_seq.val row'.send_cold.ep_last_at.val) ∧
+            row'.send_cold.ep_last_seq.val) ∧
         RoundSync inc.agreed (entries inc.log ++ [.sent tx more]) ep
           row'.send.una.val row'.send.max.val
           row'.send_cold.ep_seg_sent.val row'.send_cold.ep_seg_budget.val) :
@@ -4355,7 +4355,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
         row'.congestion.recover.val + 1 ≤ row'.send.max.val ∧
         row'.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
         (row'.send_cold.ep_seg_sent.val > 0 → row'.send_cold.ep_last_seq.val < row'.send.max.val ∧
-          RoundLast inc2.agreed (entries inc2.log) row'.send_cold.ep_last_seq.val row'.send_cold.ep_last_at.val) ∧
+          RoundLast inc2.agreed (entries inc2.log) row'.send_cold.ep_last_seq.val) ∧
         RoundSync inc2.agreed (entries inc2.log) ep row'.send.una.val row'.send.max.val
           row'.send_cold.ep_seg_sent.val row'.send_cold.ep_seg_budget.val) ∧
       ((rtoRecoveryPoint inc2.agreed (entries inc2.log) ≠ none →

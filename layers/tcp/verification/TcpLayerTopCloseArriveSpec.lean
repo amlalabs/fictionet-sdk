@@ -2092,7 +2092,7 @@ private theorem empty_reopen_incarnation :
     ∃ fresh, conn.Incarnation.EMPTY = ok fresh ∧ fresh.state = .Closed ∧
       fresh.ts_recent = 0#u32 ∧ fresh.karn = conn.KarnRtt.OFF ∧
       fresh.challenge = conn.ChallengeLimit.DEFAULT ∧ fresh.retrans.r2_syn_ms = 180000#u64 ∧
-      fresh.tw_at_far = false := by
+      fresh.tw_at_far = false ∧ fresh.retrans.probe_at = seq.FAR := by
   unfold conn.Incarnation.EMPTY
   have hIw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
     unfold congestion.initial_window conn.DEFAULT_MSS_V4
@@ -2112,7 +2112,7 @@ private theorem empty_reopen_incarnation :
   obtain ⟨rtt, hRtt⟩ := hRtt
   rw [hRtt, bind_ok]
   exact ⟨_, rfl, rfl, rfl, rfl, rfl,
-    by simp [conn.RetransLimits.DEFAULT, conn.MIN_R2_SYN_MS], rfl⟩
+    by simp [conn.RetransLimits.DEFAULT, conn.MIN_R2_SYN_MS], rfl, (by unfold conn.RetransLimits.DEFAULT; rfl)⟩
 
 /-- The complete native frame of a newly accepted TIME-WAIT SYN. -/
 structure ReopenNativeFacts
@@ -2144,6 +2144,7 @@ structure ReopenNativeFacts
   una_since : c'.retrans.una_since = now
   probe_since : c'.retrans.probe_since = seq.FAR
   probe_seen : c'.retrans.probe_seen = false
+  probe_at : c'.retrans.probe_at = seq.FAR
   reports : c'.reports = c.reports
   challenge : c'.challenge = conn.ChallengeLimit.DEFAULT
   ecn : c'.ecn = { conn.EcnState.OFF with enabled := c.settings.offer_ecn }
@@ -2286,7 +2287,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
     ∃ c', arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c' ∧
       ReopenNativeFacts lwB c c' decoded seg ends now := by
-  obtain ⟨fresh, hEmpty, hClosed, hTs, hKarn, _, hR2, hFar⟩ := empty_reopen_incarnation
+  obtain ⟨fresh, hEmpty, hClosed, hTs, hKarn, _, hR2, hFar, hPa⟩ := empty_reopen_incarnation
   let base := { c with incarnation := fresh, recovery_exit := none }
   obtain ⟨txSum, txMaxLen, shift, mss, cg, mask, irs, next, edge, hAccept, hPc, hLen,
     hShift, hShiftLe, hMss, hCwnd, hCgMss, hRec, hRepair, hRecovery, hDups, hThresh, hWindow,
@@ -2391,6 +2392,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     una_since := rfl
     probe_since := rfl
     probe_seen := rfl
+    probe_at := hPa
     reports := rfl
     challenge := rfl
     ecn := rfl

@@ -1666,7 +1666,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
     · refine ⟨fun i ti y hi _ hep => ?_, recoveryRoundOk_snoc_noStreamSend hLossRec.2.1 (fun s n h => by cases h),
         fun i r m' hi hrep _ => ?_, fun i r m' hi hrep k tk cv0 hrek hk hcub hmid pc hpc => ?_,
         fun i j s n r m' hi hrep i' hii' hi'j hi' hss r' m'' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_loss ti y)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hep ⊢
@@ -1807,16 +1807,10 @@ theorem endpointTraceUntimed_snoc_idleRestart
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_sent s n)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hss hep hmin
-        simp only [tr', List.length_append, List.length_singleton]
-        rw [range_filter_snoc_false_local tr.length _ (by
-          simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
-            Bool.and_false])]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega)]
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
+        intro s0 n0 h0
+        exact absurd h0 (hne_sent s0 n0)
     -- LocalAddressOk
     · intro i j y n hij hj
       have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent y n)
@@ -2305,7 +2299,7 @@ private theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
 private def idleRestartKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
-   .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead]
+   .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch]
 
 private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cv : CongestionVars)
@@ -2365,6 +2359,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     first
     | exact False.elim ((by decide : _ ∉ idleRestartKept) ho)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
+  case probeLatch => exact id
   case names =>
     rw [toHostLog_append]
     exact fun _ member => TcpLayerTopTimersTickLogParts.names_subset_append _ _ member

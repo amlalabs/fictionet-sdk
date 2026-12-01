@@ -24,7 +24,7 @@ package layerTcp where
 lean_lib LayerTcp where
   roots := #[
     `FictionetLayerTcp,
-    `TcpLayerTopStreamCwndBndPlan,
+    `TcpLayerTopStreamCwndBndPlan, `TcpLayerTopStreamCwndBnd,
     `TcpLayerAcceptable,
     `TcpLayerAckStay,
     `TcpLayerArrive,
@@ -897,6 +897,7 @@ lean_lib LayerTcp where
     `TcpLayerTopRowsInvPlusTwRecords,
     `TcpLayerTopSlotRowFrame,
     `TcpLayerTopSndShift,
+    `TcpLayerTopStreamProbeRto,
     `TcpLayerTopStart,
     `TcpLayerTopStreamFirstSyn,
     `TcpLayerTopTimersAuxRfc,
@@ -948,6 +949,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualCongGate,
     `TcpLayerTopTimersRowEmitStreamPush,
     `TcpLayerTopTimersRowEmitStreamSendData,
+    `TcpLayerTopLossRec7OfRound,
     `TcpLayerTopTimersRowEmitResidualCongGatePlan,
     `TcpLayerTopTimersRowEmitResidualCongGateSpec,
     `TcpLayerTopTimersRowEmitResidualCongRound,

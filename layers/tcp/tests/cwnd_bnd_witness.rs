@@ -50,7 +50,11 @@ fn limited_transmit_after_a_duplicate_ack_without_new_sack_information() {
     let u = r0.send.una;
     let flight = r0.send.max - u;
     assert!(!first.is_empty());
-    assert!(flight >= r0.congestion.cwnd, "flight {flight} cwnd {}", r0.congestion.cwnd);
+    assert!(
+        flight >= r0.congestion.cwnd,
+        "flight {flight} cwnd {}",
+        r0.congestion.cwnd
+    );
     // Duplicate ACK 1: SACKs the second segment (new SACK information).
     b_ack(&mut a, bseq, u, &[(u + mss, u + 2 * mss)], now + 1);
     let r1 = a.rows[0].incarnation;
@@ -187,7 +191,6 @@ fn limited_transmit_past_the_initial_window_count() {
     assert!(first.len() + more.len() > iw);
 }
 
-
 fn b_ack_flags(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], flags: u8, now: u64) {
     let r = a.rows[0].incarnation;
     let mut options = Summary::absent();
@@ -249,7 +252,11 @@ fn sack_fast_retransmit_past_a_run_at_snd_una() {
         let echo = !echoed;
         while at < max {
             at = (at + mss).min(max);
-            let f = if echo { F_ACK | witness_common::F_ECE } else { F_ACK };
+            let f = if echo {
+                F_ACK | witness_common::F_ECE
+            } else {
+                F_ACK
+            };
             b_ack_flags(&mut a, bseq, at, &[], f, now);
             let _ = drain(&mut a, now);
         }
@@ -257,8 +264,12 @@ fn sack_fast_retransmit_past_a_run_at_snd_una() {
         now += 1;
     }
     let r = a.rows[0].incarnation;
-    assert!(r.congestion.cwnd >= 9 * mss && r.congestion.ssthresh <= 2 * mss,
-        "cwnd {} ssthresh {}", r.congestion.cwnd, r.congestion.ssthresh);
+    assert!(
+        r.congestion.cwnd >= 9 * mss && r.congestion.ssthresh <= 2 * mss,
+        "cwnd {} ssthresh {}",
+        r.congestion.cwnd,
+        r.congestion.ssthresh
+    );
     a.rows[0].send(&vec![2u8; 8 * mss as usize]).unwrap();
     let out0 = drain(&mut a, now);
     assert_eq!(out0.iter().filter(|s| text_len(s) > 0).count(), 8);
@@ -275,7 +286,14 @@ fn sack_fast_retransmit_past_a_run_at_snd_una() {
     assert_eq!(una, u + mss + 1);
     // A duplicate ACK with ECN-Echo SACKs [u + 4 SMSS, u + 7 SMSS): the hole
     // below it is lost; SACK recovery starts with cwnd <= ssthresh before.
-    b_ack_flags(&mut a, bseq, una, &[(u + 4 * mss, u + 7 * mss)], F_ACK | witness_common::F_ECE, now);
+    b_ack_flags(
+        &mut a,
+        bseq,
+        una,
+        &[(u + 4 * mss, u + 7 * mss)],
+        F_ACK | witness_common::F_ECE,
+        now,
+    );
     let r = a.rows[0].incarnation;
     assert_eq!(r.congestion.recovery, Recovery::Fast);
     assert_eq!(format!("{:?}", r.resend), "First");

@@ -371,7 +371,6 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hep_bud : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
     (hep_sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
     (hep_last : row'.send_cold.ep_last_seq = row.send_cold.ep_last_seq)
-    (hep_at : row'.send_cold.ep_last_at = row.send_cold.ep_last_at)
     (hprev_st : row'.send_cold.prev_loss_start = row.send_cold.prev_loss_start)
     (hprev_end : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (hhas_rxw : row'.has_rx_ack_window = row.has_rx_ack_window)
@@ -408,7 +407,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         row'.congestion.recover.val + 1 ≤ row'.send.max.val ∧
         row'.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
         (row'.send_cold.ep_seg_sent.val > 0 → row'.send_cold.ep_last_seq.val < row'.send.max.val ∧
-          RoundLast last'.agreed tr' row'.send_cold.ep_last_seq.val row'.send_cold.ep_last_at.val) ∧
+          RoundLast last'.agreed tr' row'.send_cold.ep_last_seq.val) ∧
         RoundSync last'.agreed tr' ep row'.send.una.val row'.send.max.val
           row'.send_cold.ep_seg_sent.val row'.send_cold.ep_seg_budget.val) ∧
       ((rtoRecoveryPoint last'.agreed tr' ≠ none →
@@ -570,7 +569,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           rcases he with ⟨_, _, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
         | succ j => simp at hj
     rw [htr', hproto', show last'.agreed = last.agreed from rfl, hcong, hag, hends, huna, hmax,
-        hloss_fl, hep_bud, hep_sent, hep_last, hep_at, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
+        hloss_fl, hep_bud, hep_sent, hep_last, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
     refine ⟨by rw [hex.2.2.2.2.1]; exact c1, c2, c3,
       by rw [hex.2.2.2.2.2.1]; exact c4,
       by rw [hex.2.2.2.2.2.1]; exact c5,
