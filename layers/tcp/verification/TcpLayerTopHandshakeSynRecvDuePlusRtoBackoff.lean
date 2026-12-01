@@ -230,7 +230,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   have hentries : entries afterInc.log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
   have hagreed : afterInc.agreed = inc.agreed := appendOwn_agreed _ _
-  let cr : Bool := !rtoZwp row && ectEver inc.proto
+  let cr : Bool := !TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto
   have hproto_cw : afterInc.proto = cwOpt cr clk.val inc.proto := by
     change proj (entries afterInc.log) = cwOpt cr clk.val (proj (entries inc.log))
     rw [hentries]

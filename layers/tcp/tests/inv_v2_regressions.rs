@@ -3166,15 +3166,20 @@ fn zero_window_timeout_advances_the_recovery_point() {
     assert!(before.incarnation.send.una < before.incarnation.send.max);
     assert!(before.incarnation.congestion.recover < before.incarnation.send.una);
     let highest_sent = before.incarnation.send.max - 1;
-    let cwnd = before.incarnation.congestion.cwnd;
-    let ssthresh = before.incarnation.congestion.ssthresh;
+    let flight = before.incarnation.send.max - before.incarnation.send.una;
     let deadline = before.incarnation.timers.retransmit;
     assert!(deadline < FAR);
     let _ = a.pull(&mut frame, deadline);
     let after = &a.rows[0];
     assert_eq!(after.incarnation.congestion.recover, highest_sent);
-    assert_eq!(after.incarnation.congestion.cwnd, cwnd);
-    assert_eq!(after.incarnation.congestion.ssthresh, ssthresh);
+    // RFC 5681 section 3.1: ordinary text outstanding in a closed window makes
+    // this a loss timeout: cwnd falls to SMSS and ssthresh follows equation (4).
+    let mss = after.incarnation.congestion.mss;
+    assert_eq!(after.incarnation.congestion.cwnd, mss);
+    assert_eq!(
+        after.incarnation.congestion.ssthresh,
+        (flight / 2).max(2 * mss)
+    );
 }
 
 /// 2G M10: Under a zero window, R1/R2 count from `probe_since` (the first

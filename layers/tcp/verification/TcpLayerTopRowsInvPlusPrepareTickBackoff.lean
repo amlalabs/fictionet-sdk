@@ -298,7 +298,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     TcpLayerTopTimersTickRtoOk.timer_resent_range_backoff range
       (kept .sendUna (by decide)) (kept .sendMax (by decide)) loss.1 s.clock.val
       (TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto)
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
       (TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock)
       (TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock)
   have named : nm ∈ names (toHostLog l) := matched.in_names
@@ -323,7 +323,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync four opened
     exact TcpLayerTopTimersTickRtoRmiLog.rowAvoidanceHistory_backoff r row inc s.clock.val
       (TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto)
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
       (TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock)
       (TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock)
       prior.2.1 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
@@ -355,7 +355,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   have goodSlot := TcpLayerTopTimersTickRtoOk.slot_inv_backoff slot branch run reportFlags
     adviceFlags step matchAfter
   have logEq : after.proto = TcpLayerTopTimersTickRtoRmiQuiet.cwOpt
-      (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) s.clock.val inc.proto := by
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) s.clock.val inc.proto := by
     change proj (entries (TcpLayerTopFrame.Inc.appendOwn inc
       ((TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock).map Ev.entry)).log) = _
     rw [TcpLayerTopFrame.appendOwn_entries,
@@ -476,7 +476,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     let tail : List (Entry Msg) :=
       (match TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion with
        | some c => [Entry.congestion s.clock.val c] | none => []) ++
-      (if !TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto then
+      (if !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto then
          [Entry.wire (.cwndReduced s.clock.val)] else []) ++
       (if TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock then
          [Entry.negativeAdvice s.clock.val] else []) ++
@@ -485,7 +485,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     have hes_eq : es = Entry.timerExpired s.clock.val :: tail := by
       dsimp only [es, TcpLayerTopTimersTickRtoCond.rtoEntries, tail]
       cases TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion <;>
-        cases (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) <;>
+        cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) <;>
         cases TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock <;>
         cases TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock <;> rfl
     have htail_quiet : ∀ e ∈ tail, TcpLayerTopRowRecovery.Quiet e := by
@@ -635,7 +635,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           case reduction => exact absurd ho (by decide)
           all_goals
             have hp := logEq
-            cases cw : (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto)
+            cases cw : (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
             · rw [cw] at hp
               exact TcpLayerTopRowReads.RObs.kept_of_proto hafter_ag hp _ (by decide)
             · rw [cw] at hp
@@ -753,7 +753,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         intro rb k
         unfold TcpLayerTopRowPath.cfgPath
         rw [logEq]
-        cases (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) with
+        cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) with
         | false => rfl
         | true =>
           exact TcpLayerTopRowPath.pathLimit_append_quiet _ inc.proto [.cwndReduced s.clock.val]

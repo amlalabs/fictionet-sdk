@@ -1120,6 +1120,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           apply bind_ok_congr (a := (sc1, sc2))
           · exact hsc_eq
           try simp only [uncurry_apply_pair]
+          apply bind_ok_congr (a := TcpLayerTier1.flightBeyondProbe _)
+          · exact TcpLayerTier1.flight_beyond_probe_ok _
           apply bind_ok_congr (a := (c.incarnation.agreed, cg1, cwr1,
             { c.incarnation.cc with cubic := cb1 }, c.settings))
           · simp only [huna', not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
@@ -1133,6 +1135,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             apply bind_ok_congr (a := (cg1, { c.incarnation.cc with cubic := cb1 }))
             · exact hcg_eq
             try simp only [uncurry_apply_pair]
+            simp only [huna', not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
+              ↓reduceIte, bind_ok]
           try simp only [uncurry_apply_pair]
           apply bind_ok_congr (a := { pre1 with incarnation.cold_mask := m1 })
           · exact hm1
