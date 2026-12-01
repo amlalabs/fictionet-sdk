@@ -216,7 +216,7 @@ theorem close_tail_heard (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     · cases hs : c3.agreed.stamps
       · rw [hc4b (fun _ => hs)]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · have hnext : c3.recv.next.val < seq.LIMIT.val := by
           obtain ⟨c3', hc3', hc3eq, -⟩ :=
             TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
@@ -233,16 +233,16 @@ theorem close_tail_heard (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         | none =>
           intro hform; rw [hform]
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         | some q0 =>
           rcases q0 with ⟨_, _⟩
           rintro ⟨_, -, hform⟩
           rw [hform]
           split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [hc4b (fun h => absurd h hA)]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have v45 : IdleView c4 c5 := by
     by_cases hce : isAcc = true ∧ ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨_, hm5, _, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
@@ -250,7 +250,7 @@ theorem close_tail_heard (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       rw [hc5a hce.1 hce.2.1 hce.2.2] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · have hoff : isAcc = true → ce = true → c4.agreed.ecn = .Off := by
         intro hA hc
         cases he : c4.agreed.ecn
@@ -258,7 +258,7 @@ theorem close_tail_heard (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         · exact absurd ⟨hA, hc, he⟩ hce
       rw [hc5b hoff]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   -- The text stage takes no text (a FIN in TIME-WAIT re-enters it), and the final row only
   -- raises `owes` and the ACK owed.
   obtain ⟨hc5s, -⟩ :=

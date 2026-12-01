@@ -1421,6 +1421,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
               d.idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          fast_gate := fx.recovery.fast_gate
           dup_idle := fx.recovery.dup_idle
           go_back := fx.recovery.go_back
           go_back_pending := fx.recovery.go_back_pending

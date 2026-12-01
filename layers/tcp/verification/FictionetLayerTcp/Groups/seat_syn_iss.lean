@@ -16,7 +16,7 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
+public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
@@ -67,8 +67,12 @@ def seat_syn_iss
         let i1 ← seq.wire row.reopen.prev_max
         ok (core.num.U32.wrapping_add i1 1#u32)
     else ok iss
-  user.Conn.seat_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row iss1
+  let row1 ←
+    user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row iss1
+  ok
+    { row1 with incarnation := { row1.incarnation with isn_chosen_at := now } }
 
 /-- [fictionet_layer_tcp::arrive_row_with]:
     Source: 'layers/tcp/src/lib.rs' -/

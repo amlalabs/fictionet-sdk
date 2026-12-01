@@ -182,6 +182,16 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     · have hm0 : mask0 = mask := ite_eq_right hd
       show ColdMaskSound (restoredRow timed sv mask0)
       rw [hm0]; exact hcoldM
+  have hmaskLim0 : (mask0.val &&& conn.COLD_LIMITED.val) = (sv.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+    have h1 := TcpLayerTopTimersTickRto.timeWaitRestoreRow_lim
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      timed sv mask refresh
+    by_cases hd : TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff = true
+    · have hm0 : mask0 = mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) := ite_eq_left hd
+      rw [hm0, TcpLayerTopInv.clear_deferred_iw_limited]; exact h1
+    · have hm0 : mask0 = mask := ite_eq_right hd
+      rw [hm0]; exact h1
   have hmask0 : (mask0.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
     by_cases hd : TcpLayerTopCloseSpec.isTimeWaitDue restoredM eff = true
@@ -246,7 +256,7 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       (fun pre prev hcs => ⟨rxs_dropLast_time_le (htimes pre prev hcs),
         lastKeepAliveTime_dropLast_le (htimes pre prev hcs)⟩) hcold hlive0
       (fun _ _ hL old => TcpLayerTopRowsInvPlusReturns.rowRecords_restored_of_rows hRows hslot hsr
-        hftw present hL old.saved hn rfl)
+        hftw present hL old.saved hn rfl hmaskLim0)
   change TcpTopRel mem laws config key middle (l ++ [event]) (h ++ [.below b]) at related
   have run := hrow
   unfold arrive.Conn.restore_time_wait_at at run

@@ -168,9 +168,9 @@ def user.Conn.open_active
                         next := seq.CYCLE, edge := seq.CYCLE, irs := seq.CYCLE
                     },
                   congestion := c,
+                  tw_at_far := false,
                   recv_cold :=
-                    { self2.incarnation.recv_cold with consumed := seq.CYCLE },
-                  tw_at_far := false
+                    { self2.incarnation.recv_cold with consumed := seq.CYCLE }
               },
             reports :=
               {

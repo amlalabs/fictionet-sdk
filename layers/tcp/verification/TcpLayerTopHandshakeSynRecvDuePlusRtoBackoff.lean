@@ -230,7 +230,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   have hentries : entries afterInc.log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
   have hagreed : afterInc.agreed = inc.agreed := appendOwn_agreed _ _
-  let cr : Bool := !rtoZwp row && ectEver inc.proto
+  let cr : Bool := !TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto
   have hproto_cw : afterInc.proto = cwOpt cr clk.val inc.proto := by
     change proj (entries afterInc.log) = cwOpt cr clk.val (proj (entries inc.log))
     rw [hentries]
@@ -289,6 +289,11 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun r => TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched r (fun _ => hft) hft
         (hpre.iss hft) houtstanding heo hiss huna hsmax hlossWin.1 hcong.2.2.2.1 hagreed hlog_cons
         hquiet)
+      (fun o => TcpLayerTopRowRecovery.FastGate.of_timeout o (fun _ => hft) (by rw [hstate])
+        (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
+        (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
+        (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
+        (by rw [htimeout]; exact fun h0 => nomatch h0))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

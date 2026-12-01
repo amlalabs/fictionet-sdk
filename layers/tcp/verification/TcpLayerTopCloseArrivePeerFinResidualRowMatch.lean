@@ -587,6 +587,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       f.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) := by
     frame_rest
+    case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
     case not_ended =>
       change ended (procInc inc (Entry.received x m :: es)).proto = false
       rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ hws]; exact hended
@@ -1451,7 +1452,8 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         c'.keep_alive_owed = conn.KeepAlive.No) ∧
       (c'.idle = conn.Idle.On →
         c'.keep_alive_at.val = keepAliveDeadline c' ∧
-        c'.user_timeout_at.val = userTimeoutDeadline c'))
+        c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+      KaOwedDue c')
     (hwake_eq : c'.timers.wake.val = min c'.timers.retransmit.val
       (min c'.timers.ack.val (min c'.timers.time_wait.val
         (min c'.timers.persist.val c'.timers.idle.val))))
@@ -1593,7 +1595,8 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       pending_reset_tracked := fun _ => howes'
       pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h
       from_tw_clear := hftw
-      ecn_hold_clock := hecn_hold_clock }
+      ecn_hold_clock := hecn_hold_clock
+      fresh_isn := by rcases hst'3 with h0 | h0 | h0 <;> exact FreshIsnClock.of_state_eq h0 ⟨nofun, nofun⟩ }
 
 end Infrastructure
 

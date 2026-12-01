@@ -244,4 +244,24 @@ theorem rto_sync_receive_react_no_sample {B E : Type}
 #print axioms rtoAfter_receive_react_no_sample
 #print axioms rto_sync_receive_react_no_sample
 
+/-- `ack_owed_read` after an arrival and its reaction: the arrival leaves ACK credit and the
+reaction sends and receives nothing (RFC 5681 section 4.2). -/
+theorem ackOwedRead_procInc {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    (inc : Inc Msg) (x : Rx) (m : RecvMore) (es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEntry e) :
+    TcpLayerTopFrame.Fld.ack_owed_read.holds lwB lwE l nm row
+      (TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)) := by
+  intro _ _ _ h0 _
+  rw [proto_procInc] at h0
+  have hcw := cwndOnly_proj hes
+  have := TcpLayerTopInv.ackAllowance_received_quiet_pos
+    (TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)).agreed
+    inc.proto (proj es) x (fun e he => by
+      obtain ⟨t, rfl⟩ := hcw e he
+      exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩)
+  omega
+
 end TcpLayerTopDataGeneralGoAckObs

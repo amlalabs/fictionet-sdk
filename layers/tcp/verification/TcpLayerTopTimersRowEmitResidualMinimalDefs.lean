@@ -16,6 +16,7 @@ import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualSentPostSpec
 import TcpLayerTopTimersRowEmitResidualTouchedDefs
+import TcpLayerTopStreamOpenRefused
 
 /-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures -/
 
@@ -132,7 +133,8 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
 `emit_sentObl_nonStream`, and even on stream sends `open_local_addr`, `open_source_sel`,
 `ipFields_new`, `locAddr_new`, and `finAfter_new` are auto-discharged!). -/
 structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
-    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore) : Prop where
+    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore)
+    (reopened : Bool) : Prop where
   retxTim_new :
     let q := proj tr
     fastRetransmit a tr x = false →
@@ -160,20 +162,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
         outstanding (sndState a (proj (tr.take k))) y = true ∧
         ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
           occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)
-  timResend_new :
-    ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
-      earliestOutstanding a (proj (tr.take i)) ≠ none →
-      let nxt₀ := (sndState a (proj (tr.take i))).nxt
-      (rxs (proj (tr.take i))).any (fun r => !r.seg.sackValues.isEmpty) = true →
-      (∀ k, i < k → k < tr.length → ∀ r m', tr[k]? = some (.received r m') →
-        r.d.action = .process → r.seg.sackValues = []) →
-      lt32 (sndState a (proj tr)).una nxt₀ = true →
-      x.seg.data ≠ [] →
-      retransmits a (proj tr) x.seg x.seg.firstDataSeq = true →
-      ∀ z, inRange32 (sndState a (proj tr)).una
-          (x.seg.firstDataSeq - (sndState a (proj tr)).una).toNat z = true →
-        ∃ k y n, i < k ∧ k < tr.length ∧ tr[k]? = some (.sent y n) ∧
-          streamSend a (proj (tr.take k)) y.seg = true ∧ occupies y.seg z = true
   r1_ok : R1Ok cfg a (tr ++ [Entry.sent x m])
   r2_new :
     ∀ y, occupies x.seg y = true →
@@ -230,14 +218,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
         (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
         (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
           (y - st.una).toNat < rwnd)
-  eceTim_new :
-    ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
-      r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
-      reducedThisWindow a (tr.take i) = false →
-      ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
-      0 < newOctets a (proj tr) x.seg →
-      ∃ k t, i < k ∧ k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
-        (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)
   ecnResp_new :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
@@ -272,16 +252,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
       isProbe a (proj tr) x.seg = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
-  open_refused :
-    ∀ i t l b r e, i < tr.length → tr[i]? = some (.refused t (.openActive l b r) e) →
-      (b = true ∨ net.remoteInvalid = true) →
-      x.seg.isInitialSyn = true →
-      ∃ k t' l' b' r', k < tr.length ∧ tr[k]? = some (.user t' (.openActive l' b' r'))
-  push_new :
-    cfg.pushFlags = false →
-    0 < newOctets a (proj tr) x.seg →
-    queued a (tr ++ [Entry.sent x m]) = 0 →
-    x.seg.header.flags.psh = true
   recovery_round_ok : RecoveryRoundOk a (tr ++ [Entry.sent x m]) cfg.rto
   lossRec7_ok :
     ∀ i s n ep r, (tr ++ [Entry.sent x m])[i]? = some (.sent s n) →
@@ -297,14 +267,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
               decide (0 < w.seg.segLen) &&
               (lossEpisode a ((tr ++ [Entry.sent x m]).take k)).1.isSome
         | _ => false).length ≤ max (ep.segments / 2) 1)
-  sendData_new :
-    let p := proj tr
-    ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
-      (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
-  first_syn_isn :
-    x.seg.header.flags.syn = true → (sndState a (proj tr)).iss = none →
-      x.seg.header.seq = UInt32.ofNat (lcfg.isnClock x.t +
-        lcfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort)
 
 /-- **Per-arm `SentEndpointObl` producer**:
 * on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls
@@ -374,11 +336,45 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
               ∃ up, tx.loc.sndUp = some up ∧
                 lt32 tx.seg.header.seq up = true ∧ 65536 ≤ (up - tx.seg.header.seq).toNat
           else tx.loc.sndUp = none)
+    (hisn : inc.start.isReopened = false →
+      IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+        inc.agreed (proj (entries inc.log)) tx)
+    (htim_resend :
+    ∀ i t, i < (entries inc.log).length → (entries inc.log)[i]? = some (.timerExpired t) →
+      earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) ≠ none →
+      let nxt₀ := (sndState inc.agreed (proj ((entries inc.log).take i))).nxt
+      (rxs (proj ((entries inc.log).take i))).any (fun r => !r.seg.sackValues.isEmpty) = true →
+      (∀ k, i < k → k < (entries inc.log).length → ∀ r m', (entries inc.log)[k]? = some (.received r m') →
+        r.d.action = .process → r.seg.sackValues = []) →
+      lt32 (sndState inc.agreed (proj (entries inc.log))).una nxt₀ = true →
+      tx.seg.data ≠ [] →
+      retransmits inc.agreed (proj (entries inc.log)) tx.seg tx.seg.firstDataSeq = true →
+      ∀ z, inRange32 (sndState inc.agreed (proj (entries inc.log))).una
+          (tx.seg.firstDataSeq - (sndState inc.agreed (proj (entries inc.log))).una).toNat z = true →
+        ∃ k y n, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.sent y n) ∧
+          streamSend inc.agreed (proj ((entries inc.log).take k)) y.seg = true ∧ occupies y.seg z = true)
+    (hece_tim : let tr := entries inc.log
+      ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
+        r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+        reducedThisWindow inc.agreed (tr.take i) = false →
+        ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
+        0 < newOctets inc.agreed (proj tr) tx.seg →
+        ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
+          (r.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤ (t : Rat))
+    (hopened : tx.seg.isInitialSyn = true → openedActively (entries inc.log) = true)
+    (hpush : tcpEndpointConfig.pushFlags = false →
+      0 < newOctets inc.agreed (proj (entries inc.log)) tx.seg →
+      queued inc.agreed (entries inc.log ++ [Entry.sent tx (rowSendMore row inc.pair)]) = 0 →
+      tx.seg.header.flags.psh = true)
+    (hsend_data : let p := proj (entries inc.log)
+      ∀ i < tx.seg.data.length, sentBefore inc.agreed p (tx.seg.firstDataSeq + UInt32.ofNat i) = false →
+        (sendStream (entries inc.log))[sentNew inc.agreed (entries inc.log) +
+          newIndex inc.agreed p tx.seg i]? = some (tx.seg.data.getD i 0))
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-        tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)) :
+        tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened) :
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) := by
+      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened := by
   have hopen_loc := emit_open_local_addr row inc.pair (rowNet row.ends.network) hnet
   have hipf := emit_ipFields_of_routeFree hrm0 ⟨hroute_free.2, hroute_free.1⟩
   have hlocAddr := emit_locAddr_of_consistent row inc.pair (rowNet row.ends.network)
@@ -403,7 +399,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
   · have hso := hstream_obl hs
     exact
       { retxTim_new := hso.retxTim_new
-        timResend_new := hso.timResend_new
+        timResend_new := htim_resend
         r1_ok := hso.r1_ok
         r2_new := fun _ => hso.r2_new
         keepAlive_new := hka
@@ -411,7 +407,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ hd => hso.congRec_new_ack i r m' hi hr ha hir hln pc hpc hd
         congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ hd => hso.congRec_new_pmtu i t lim hi hp pc hpc hlt hd
         cwndBnd_new := fun _ hd he => hso.cwndBnd_new hd he
-        eceTim_new := hso.eceTim_new
+        eceTim_new := hece_tim
         ecnResp_new := fun i r m' pc hi hr hp hece he hm hpc hnr _ hd =>
           hso.ecnResp_new i r m' pc hi hr hp hece he hm hpc hnr hd
         cwndRed_new_cong := hso.cwndRed_new_cong
@@ -422,14 +418,15 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         open_local_addr := hopen_loc
         open_source_sel := emit_open_source_sel_of_no_wildcard (rowNet row.ends.network)
           (entries inc.log) tx (rowSendMore row inc.pair) hno_wild
-        open_refused := hso.open_refused
-        push_new := hso.push_new
+        open_refused := TcpLayerTopStreamOpenRefused.open_refused_of_opened
+          (rowNet row.ends.network) (entries inc.log) tx hopened
+        push_new := hpush
         ipFields_new := hipf
         recovery_round_ok := hso.recovery_round_ok
         lossRec7_ok := hso.lossRec7_ok
         locAddr_new := hlocAddr
-        sendData_new := fun _ => hso.sendData_new
-        isn_new := fun hsyn hiss => hso.first_syn_isn hsyn hiss
+        sendData_new := fun _ => hsend_data
+        isn_new := hisn
         finAfter_new := fun hfin hrst =>
           emit_finAfter_obl hft hrm0 hfinOk hseq_le_max (hbuf_lt (hfin_bit.symm.trans hfin))
             hseq hdlen hsyn_bit hfin_bit (hfin_cursor hfin) hfin hrst }
@@ -530,40 +527,31 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+        dontFragment := true
+        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx
-  -- 6. Irreducible `SentEndpointObl` core (3 non-stream + stream-specific):
-  hka : keepAliveForm (sndState inc.agreed inc.proto) seg = true →
-    (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true ∧
-    (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process)).getLast? = some r →
-      r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ s'.clock.val) ∧
-    ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
-      (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤ (s'.clock.val : Rat)
-  hwu : bareAck inc.agreed inc.proto seg = true →
-    windowUpdate inc.agreed inc.proto seg = true →
-    (ackAllowance inc.agreed inc.proto).1 = 0 →
-    ∀ j t n, j < (entries inc.log).length → (entries inc.log)[j]? = some (.sent t n) →
-      t.seg.header.flags.ack = true → t.seg.header.flags.syn = false →
-      t.seg.header.flags.rst = false →
-      (∀ k, j < k → k < (entries inc.log).length → ∀ y o, (entries inc.log)[k]? = some (.sent y o) →
-        !(y.seg.header.flags.ack && !y.seg.header.flags.syn && !y.seg.header.flags.rst)) →
-      (receivedStream ((entries inc.log).take j)).length < (receivedStream (entries inc.log)).length
+  -- 6. Irreducible `SentEndpointObl` core (stream-specific only):
   hstream_obl :
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+        dontFragment := true
+        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     streamSend inc.agreed inc.proto seg = true →
     EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)
+      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened
   -- 7. Irreducible `RowMatchesInc` touched fields (17 of 62; other 45 discharged via `rowMatchesInc_frame`!):
   touched_res :
     let nm := slotRecordId at_ row
     let tx : Tx :=
       { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
         ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-        dontFragment := true, loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg }
+        dontFragment := true
+        loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+        isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]

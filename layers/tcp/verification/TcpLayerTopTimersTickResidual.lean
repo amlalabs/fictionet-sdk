@@ -150,6 +150,7 @@ private def sampleConn
         recv := conn.Receiving.EMPTY
         congestion := sampleCongestion
         rtt := sampleRtt
+        min_rtt_sample := none
         rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
         opened := conn.Opened.Active
         isn := conn.Isn.Seated
@@ -157,6 +158,7 @@ private def sampleConn
         probe_answered := probeAns
         last_heard := 0#u64
         keep_alive_from := 0#u64
+        last_keep_alive := seq.FAR
         outstanding_since := 0#u64
         keep_alive_at := seq.FAR
         user_timeout_at := seq.FAR
@@ -174,6 +176,7 @@ private def sampleConn
         send_cold := conn.SendCold.EMPTY
         recv_cold := conn.RecvCold.EMPTY
         cc := conn.Cc.DEFAULT
+        isn_chosen_at := 0#u64
         tw_at_far := false }
     recovery_exit := none
     settings := { conn.Settings.DEFAULT with r2_ms := r2Ms }

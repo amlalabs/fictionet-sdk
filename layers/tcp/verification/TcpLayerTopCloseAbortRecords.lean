@@ -831,7 +831,11 @@ theorem call_abort_records
         row_ecn_hold_clock := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
           · exact EcnHoldClock.of_closed hst1
-          · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
+          · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
+        row_fresh_isn := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+          · exact FreshIsnClock.of_closed hst1
+          · exact (hc.row_fresh_isn j r' previous).clock_mono hle }
       have hq' : HostQueueInv mem laws s' (l ++ es) := by
         refine {
           owed_match := ⟨_, host', hlen, hk1, ?_, ?_, ?_⟩

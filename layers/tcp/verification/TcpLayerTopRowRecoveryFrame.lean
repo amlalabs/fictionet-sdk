@@ -39,6 +39,7 @@ inductive RPart where
   | state | sendIss | sendUna | sendNext | sendMax | sendFin | sendWindow
   | recover | recovery | limitedSent | retryClock | handoff | stamps | karn | rtt
   | lastSend | timerRetransmit | timerHold | probeSince | largestFlight | resentEnd
+  | repair | sackAgreed | resend | limitedCredit | epBudget | epSent | epPartial | limitedBit
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -67,12 +68,21 @@ def RPart.Same {Bf Rn : Type} : RPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .largestFlight, r, r' =>
     r'.send_cold.largest_flight_segment = r.send_cold.largest_flight_segment
   | .resentEnd, r, r' => r'.send_cold.timer_resent_end = r.send_cold.timer_resent_end
+  | .repair, r, r' => r'.congestion.repair = r.congestion.repair
+  | .sackAgreed, r, r' => r'.agreed.sack = r.agreed.sack
+  | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
+  | .limitedCredit, r, r' => r'.send_cold.limited_credit = r.send_cold.limited_credit
+  | .epBudget, r, r' => r'.send_cold.ep_seg_budget = r.send_cold.ep_seg_budget
+  | .epSent, r, r' => r'.send_cold.ep_seg_sent = r.send_cold.ep_seg_sent
+  | .epPartial, r, r' => r'.send_cold.ep_partial = r.send_cold.ep_partial
+  | .limitedBit, r, r' =>
+    (r'.cold_mask.val &&& conn.COLD_LIMITED.val) = (r.cold_mask.val &&& conn.COLD_LIMITED.val)
 
 /-- A field of `RowRecovery`. -/
 inductive RFld where
   | newreno_sync | limited_sync | retrans_origin_sync | rto_sync | handoff_sync
   | syn_resent_timeout | karn_unsampled | rto_est_sync | last_send_sync | deferred_origin
-  | una_since_far | flight_cover | resent_sync | dup_idle | go_back | go_back_pending
+  | una_since_far | flight_cover | resent_sync | dup_idle | fast_gate | go_back | go_back_pending
   deriving DecidableEq, Repr
 
 section
@@ -124,6 +134,7 @@ def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
   | .flight_cover, row, inc => FlightCover row inc
   | .resent_sync, row, inc => ResentSync row inc
   | .dup_idle, row, inc => DupIdle row inc
+  | .fast_gate, row, inc => FastGate row inc
   | .go_back, row, inc => GoBackCover row inc
   | .go_back_pending, row, inc => GoBackPending row inc
 
@@ -144,6 +155,8 @@ def RFld.reads : RFld → List RPart
   | .flight_cover => [.state, .sendIss, .sendUna, .sendMax, .sendFin, .largestFlight]
   | .resent_sync => [.state, .sendIss, .sendUna, .sendMax, .resentEnd, .recovery]
   | .dup_idle => [.state, .sendUna, .sendMax]
+  | .fast_gate => [.state, .sendNext, .sendMax, .recover, .recovery, .repair, .sackAgreed,
+      .resend, .limitedCredit, .epBudget, .epSent, .epPartial, .limitedBit]
   | .go_back => [.state, .sendUna, .sendNext, .sendMax]
   | .go_back_pending => [.state, .sendIss, .sendUna, .sendNext, .sendMax]
 
@@ -172,6 +185,7 @@ theorem RFld.of_rec {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowRecovery row
   | .flight_cover => h.flight_cover
   | .resent_sync => h.resent_sync
   | .dup_idle => h.dup_idle
+  | .fast_gate => h.fast_gate
   | .go_back => h.go_back
   | .go_back_pending => h.go_back_pending
 
@@ -181,7 +195,7 @@ theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
   ⟨h .newreno_sync, h .limited_sync, h .retrans_origin_sync, h .rto_sync, h .handoff_sync,
     h .syn_resent_timeout, h .karn_unsampled, h .rto_est_sync, h .last_send_sync,
     h .deferred_origin, h .una_since_far, h .flight_cover, h .resent_sync, h .dup_idle,
-    h .go_back, h .go_back_pending⟩
+    h .fast_gate, h .go_back, h .go_back_pending⟩
 
 /-- **Each field across a row change.** A field holds for a row that keeps
 every part it reads, against the same log. -/
@@ -306,6 +320,28 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
     have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
     exact DupIdle.of_same h (fun f => by rw [s] at f; exact f) u m (Or.inl rfl)
+  | fast_gate =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have n : row'.send.next = row.send.next := e .sendNext (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have rc : row'.congestion.recover = row.congestion.recover := e .recover (by simp [RFld.reads])
+    have ry : row'.congestion.recovery = row.congestion.recovery :=
+      e .recovery (by simp [RFld.reads])
+    have rp : row'.congestion.repair = row.congestion.repair := e .repair (by simp [RFld.reads])
+    have sa : row'.agreed.sack = row.agreed.sack := e .sackAgreed (by simp [RFld.reads])
+    have rs : row'.incarnation.resend = row.incarnation.resend := e .resend (by simp [RFld.reads])
+    have lc : row'.send_cold.limited_credit = row.send_cold.limited_credit :=
+      e .limitedCredit (by simp [RFld.reads])
+    have b : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget :=
+      e .epBudget (by simp [RFld.reads])
+    have st : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent :=
+      e .epSent (by simp [RFld.reads])
+    have ep : row'.send_cold.ep_partial = row.send_cold.ep_partial :=
+      e .epPartial (by simp [RFld.reads])
+    have lb : (row'.cold_mask.val &&& conn.COLD_LIMITED.val) =
+        (row.cold_mask.val &&& conn.COLD_LIMITED.val) := e .limitedBit (by simp [RFld.reads])
+    exact FastGate.of_same h (fun f => by rw [s] at f; exact f) (by rw [s]) n m ry rc rp sa rs
+      lc b st ep (fun _ _ he => ⟨he, id⟩) (fun hl => by rw [lb]; exact hl)
   | go_back =>
     have s : row'.state = row.state := e .state (by simp [RFld.reads])
     have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])

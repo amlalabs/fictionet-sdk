@@ -66,12 +66,13 @@ theorem sample_spec {B E : Type}
     (c : conn.Conn B E) (echo : U32)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ rtt' : fictionet_core.rtt.Tcp,
-      arrive.Conn.sample bR bM eR eM c echo = ok { c with incarnation.rtt := rtt' } ∧
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64),
+      arrive.Conn.sample bR bM eR eM c echo =
+        ok { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m } ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, run, bounded, _⟩ :=
+  obtain ⟨rtt, m, run, bounded, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_total_spec bR bM eR eM c echo hvalid hbnd
-  exact ⟨rtt, run, bounded⟩
+  exact ⟨rtt, m, run, bounded⟩
 
 theorem sample_karn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -79,13 +80,13 @@ theorem sample_karn_spec {B E : Type}
     (c : conn.Conn B E)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ rtt' : fictionet_core.rtt.Tcp,
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64),
       arrive.Conn.sample_karn bR bM eR eM c =
-        ok { c with incarnation.rtt := rtt', incarnation.karn := { c.incarnation.karn with active := false } } ∧
+        ok { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn := { c.incarnation.karn with active := false } } ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, run, bounded, _⟩ :=
+  obtain ⟨rtt, m, run, bounded, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_karn_total_spec bR bM eR eM c hvalid hbnd
-  exact ⟨rtt, run, bounded⟩
+  exact ⟨rtt, m, run, bounded⟩
 
 theorem sample_from_ack_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -93,13 +94,13 @@ theorem sample_from_ack_spec {B E : Type}
     (c : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ (rtt' : fictionet_core.rtt.Tcp) (karn' : conn.KarnRtt),
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (karn' : conn.KarnRtt),
       arrive.Conn.sample_from_ack bR bM eR eM c stamps ack =
-        ok { c with incarnation.rtt := rtt', incarnation.karn := karn' } ∧
+        ok { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn := karn' } ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, active, run, bounded, _⟩ :=
+  obtain ⟨rtt, m, active, run, bounded, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec bR bM eR eM c stamps ack hvalid hbnd
-  exact ⟨rtt, { c.incarnation.karn with active := active }, run, bounded⟩
+  exact ⟨rtt, m, { c.incarnation.karn with active := active }, run, bounded⟩
 
 /-! ## `rto_ms`, `set_retransmit`, and `syn_acked` -/
 
@@ -198,19 +199,23 @@ theorem syn_acked_initial_count_spec {B E : Type}
         (RttProofs.tcp dataRtt).estimate = (RttProofs.tcp c.rtt).estimate ∧
         (RttProofs.tcp dataRtt).Bounded ∧
         arrive.Conn.sample_from_ack bR bM eR eM { c with incarnation.rtt := dataRtt } seg.stamps c.send.una =
-          ok { c with incarnation.rtt := c'.rtt, incarnation.karn := sampledKarn } := by
+          ok { c with
+            incarnation.rtt := c'.rtt
+            incarnation.min_rtt_sample := c'.incarnation.min_rtt_sample
+            incarnation.karn := sampledKarn } := by
   unfold arrive.Conn.syn_acked
   obtain ⟨rtt1, hbd, hbdv⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.rtt)
   rw [hbd, bind_ok]
   have hrb1 : (RttProofs.tcp rtt1).Bounded := by
     rw [hbdv]
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.rtt) hbnd
-  obtain ⟨rtt2, karn2, hs1, hrb2⟩ := sample_from_ack_spec bR bM eR eM { c with incarnation.rtt := rtt1 } seg.stamps c.send.una hvalid hrb1
+  obtain ⟨rtt2, minRtt, karn2, hs1, hrb2⟩ := sample_from_ack_spec bR bM eR eM { c with incarnation.rtt := rtt1 } seg.stamps c.send.una hvalid hrb1
   rw [hs1, bind_ok]
   rw [show ∀ x : U8, lift x = ok x from fun _ => rfl, bind_ok]
   let pre : conn.Conn B E :=
     { c with
       incarnation.rtt := rtt2
+      incarnation.min_rtt_sample := minRtt
       incarnation.karn := karn2
       incarnation.cold_mask := c.cold_mask ||| conn.COLD_IW
       incarnation.retrans := { c.retrans with probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false } }
@@ -253,7 +258,8 @@ theorem syn_acked_initial_count_spec {B E : Type}
         min c2.timers.retransmit.val (min c2.timers.persist.val
           (min c2.timers.time_wait.val (min c2.timers.ack.val c2.timers.idle.val))) ∧
       (c2.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val ∧
-      c2.send_cold.iw_sent = c.send_cold.iw_sent := by
+      c2.send_cold.iw_sent = c.send_cold.iw_sent ∧
+      c2.incarnation.min_rtt_sample = minRtt := by
     by_cases hge : c1.send.una >= c1.send.max
     · simp only [hge, ↓reduceIte]
       obtain ⟨w, hw, hwv⟩ := set_retransmit_spec bR bM eR eM c1 seq.FAR
@@ -262,7 +268,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
         rfl, rfl, hcd_m.trans (cold_mask_val_and_eq (or_iw_and_deferred c.cold_mask)), rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl,
         fun hlt => by
           change c.send.max.val ≤ c.send.una.val at hge
-          exact (Nat.not_le_of_gt hlt hge).elim, hwv, iwSet, rfl⟩
+          exact (Nat.not_le_of_gt hlt hge).elim, hwv, iwSet, rfl, rfl⟩
     · simp only [hge, ↓reduceIte]
       obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM
         { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } }
@@ -277,10 +283,10 @@ theorem syn_acked_initial_count_spec {B E : Type}
         rfl, rfl, hcd_m.trans (cold_mask_val_and_eq (or_iw_and_deferred c.cold_mask)), rfl, rfl, rfl, rfl, rfl, rfl,
         fun h => by
           change ¬ c.send.max.val ≤ c.send.una.val at hge
-          exact (hge h).elim, fun _ => by rw [hatv, hrtov], hwv, iwSet, rfl⟩
+          exact (hge h).elim, fun _ => by rw [hatv, hrtov], hwv, iwSet, rfl, rfl⟩
   obtain ⟨c2, hc2, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
     h2_rc, h2_rtt, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm, h2_txb, h2_txm,
-    h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, h2_rlt, h2_tw, h2_iw, h2_count⟩ := hstep2
+    h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, h2_rlt, h2_tw, h2_iw, h2_count, h2_min⟩ := hstep2
   rw [hc2, bind_ok]
   unfold alive.Conn.idle_on
   cases c2.incarnation.idle with
@@ -290,7 +296,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
       h2_rc, by rw [h2_rtt]; exact hrb2, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm,
       h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, by rw [h2_rtt]; exact h2_rlt, h2_tw⟩, h2_iw, h2_count, rtt1, karn2, rfl, hbdv, ?_, hrb1, ?_⟩
     · rw [hbdv]; rfl
-    · rw [h2_rtt]; exact hs1
+    · rw [h2_rtt, h2_min]; exact hs1
   | On =>
     simp only [bind_ok, ↓reduceIte]
     obtain ⟨ka, ut, idle1, w, harm, -, htw, -, -, -⟩ := arm_idle_spec bR bM eR eM c2
@@ -301,8 +307,11 @@ theorem syn_acked_initial_count_spec {B E : Type}
       fun h => by rw [h2_rtt]; exact h2_rlt h, htw⟩, h2_iw, h2_count, rtt1, karn2, rfl, hbdv, ?_, hrb1, ?_⟩
     · rw [hbdv]; rfl
     · change arrive.Conn.sample_from_ack bR bM eR eM { c with incarnation.rtt := rtt1 } seg.stamps c.send.una =
-        ok { c with incarnation.rtt := c2.rtt, incarnation.karn := karn2 }
-      rw [h2_rtt]
+        ok { c with
+          incarnation.rtt := c2.rtt
+          incarnation.min_rtt_sample := c2.incarnation.min_rtt_sample
+          incarnation.karn := karn2 }
+      rw [h2_rtt, h2_min]
       exact hs1
 
 theorem syn_acked_with_estimator_spec {B E : Type}
@@ -350,7 +359,10 @@ theorem syn_acked_with_estimator_spec {B E : Type}
         (RttProofs.tcp dataRtt).estimate = (RttProofs.tcp c.rtt).estimate ∧
         (RttProofs.tcp dataRtt).Bounded ∧
         arrive.Conn.sample_from_ack bR bM eR eM { c with incarnation.rtt := dataRtt } seg.stamps c.send.una =
-          ok { c with incarnation.rtt := c'.rtt, incarnation.karn := sampledKarn } := by
+          ok { c with
+            incarnation.rtt := c'.rtt
+            incarnation.min_rtt_sample := c'.incarnation.min_rtt_sample
+            incarnation.karn := sampledKarn } := by
   obtain ⟨row, facts, _, _, estimator⟩ :=
     syn_acked_initial_count_spec bR bM eR eM c seg hvalid hbnd
   exact ⟨row, facts, estimator⟩

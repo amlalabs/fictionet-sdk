@@ -461,7 +461,8 @@ theorem crossing_alive_sync (hm : RowMatchesInc lwB lwE l nm row inc)
   have hk0 := TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_noProc_zero inc.agreed hnp
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _
-  refine ⟨?_, fun hi => ?_, fun _ => ?_⟩
+  refine ⟨?_, fun hi => ?_, fun _ => ?_, fun _ t0 h0 => by
+    rw [TcpLayerTopHandshakeSynSentEstFields.lastKeepAliveTime_snoc_proc _ _ _ hact] at h0; cases h0⟩
   · rw [TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_snoc_proc _ _ _ hact]
     cases hi : row.idle with
     | Off =>

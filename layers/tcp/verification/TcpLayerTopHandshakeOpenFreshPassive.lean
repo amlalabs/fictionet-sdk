@@ -282,6 +282,7 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         ecn_setup_syn_ack := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         urgent_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         alive_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        ack_owed_read := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ack_allowance_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ack_timer_unacked := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         syn_probe_unanswered := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -564,7 +565,7 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
             · refine ⟨by simp [hr'_tm, conn.Timers.NONE, hr'_kaa, hr'_uta],
                 fun _ => hr'_kow,
                 fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩,
-                fun h => by rw [hr'_idl] at h; cases h⟩
+                (fun h => by rw [hr'_idl] at h; cases h), KaOwedDue.of_no hr'_kow⟩
             · exact hnb.idle_deadlines_exact j rj hsj
           rtt_min_floor := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -687,7 +688,12 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
               dsimp only [s']; rw [hi_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact fun four => by rw [hr'_st] at four; exact False.elim four
-              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+            row_fresh_isn := fun j rj hsj => by
+              dsimp only [s']; rw [hi_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact FreshIsnClock.of_no_four fun four => by rw [hr'_st] at four; exact four
+              · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match

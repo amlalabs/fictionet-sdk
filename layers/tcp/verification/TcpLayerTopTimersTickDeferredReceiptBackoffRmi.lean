@@ -273,8 +273,8 @@ theorem deferred_backoff_rmi
     intro four
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
-    obtain ⟨c1, c2, c3⟩ := hm.alive_sync four
-    refine ⟨c1, fun hon => ?_, c3⟩
+    obtain ⟨c1, c2, c3, c4⟩ := hm.alive_sync four
+    refine ⟨c1, fun hon => ?_, c3, by rw [hwf.last_keep_alive]; exact c4⟩
     obtain ⟨d1, d2, d3⟩ := c2 hon
     exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩
   case ack_allowance_sync =>
@@ -287,6 +287,21 @@ theorem deferred_backoff_rmi
     rcases hwf.ack_owed_imp ha with ho | hf
     · exact a3 ho
     · exact Or.inl (le_trans (hm.ack_timer_unacked four hns hf) a1)
+  case ack_owed_read =>
+    simp only [Fld.holds, hwf.state]
+    intro four hns ha h0 hno
+    have hprotoEq : inc'.proto = inc.proto := hproto'
+    rw [hprotoEq] at h0 hno
+    rcases hwf.ack_owed_imp ha with ho | hf
+    · show ReadSinceAck (entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log)
+      rw [appendOwn_entries, entries_map_entry]
+      exact readSinceAck_append
+        (by rw [hentriesB]; exact TcpLayerTopTimersRtoRfc.rtoBackoffEntries_noAckSend _ _ _ _ _)
+        (hm.ack_owed_read four hns ho h0 hno)
+    · have h1 := hm.ack_timer_unacked four hns hf
+      have h2 := (hm.ack_allowance_sync four hns).1
+      have h0' : (ackAllowance inc.agreed inc.proto).1 = 0 := h0
+      omega
   case ack_timer_unacked =>
     exact ack_timer_unacked_backoff hm hwf.state
       (show row1.recv.unacknowledged = row.recv.unacknowledged by rw [hwf.recv])

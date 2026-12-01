@@ -148,16 +148,21 @@ fn open_pair() -> (Host, Host) {
     (a, b)
 }
 
-
 fn seq_of(out: &[u8]) -> u32 {
     u32::from_be_bytes([out[4], out[5], out[6], out[7]])
 }
 
 fn deliver(to: &mut Host, from_a: bool, seg: &[u8], now: u64) {
     let net = if from_a {
-        Network::V4 { source: A, destination: B }
+        Network::V4 {
+            source: A,
+            destination: B,
+        }
     } else {
-        Network::V4 { source: B, destination: A }
+        Network::V4 {
+            source: B,
+            destination: A,
+        }
     };
     let _ = to.take(&net, seg, Syns::Taken, now);
 }
@@ -184,7 +189,11 @@ fn go_back_n_resends_a_later_segment_before_its_own_rto() {
     a.tick(rto);
     let r = a.pull(&mut out, rto).expect("timeout resend");
     let resent = out[..r.0].to_vec();
-    eprintln!("timeout resend seq {} len {} at {rto}", seq_of(&resent), r.0);
+    eprintln!(
+        "timeout resend seq {} len {} at {rto}",
+        seq_of(&resent),
+        r.0
+    );
     assert_eq!(seq_of(&resent), s1);
     deliver(&mut b, true, &resent, rto);
     // The peer's ACK of segment 1 (immediately or at its delayed-ACK time).
@@ -198,12 +207,21 @@ fn go_back_n_resends_a_later_segment_before_its_own_rto() {
         assert!(t < rto + 1000, "no ACK from the peer");
     };
     deliver(&mut a, false, &ack, t);
-    eprintln!("ACK at {t}: SND.UNA {} SND.NXT {} SND.MAX {}",
-        a.rows[0].incarnation.send.una, a.rows[0].incarnation.send.next, a.rows[0].incarnation.send.max);
+    eprintln!(
+        "ACK at {t}: SND.UNA {} SND.NXT {} SND.MAX {}",
+        a.rows[0].incarnation.send.una,
+        a.rows[0].incarnation.send.next,
+        a.rows[0].incarnation.send.max
+    );
     let g = a.pull(&mut out, t).expect("go-back-N resend of segment 2");
     let again = seq_of(&out[..g.0]);
-    eprintln!("resend seq {again} at {t}; segment 2 last sent at 900, RTO then {}",
-        rto - 10);
+    eprintln!(
+        "resend seq {again} at {t}; segment 2 last sent at 900, RTO then {}",
+        rto - 10
+    );
     assert_eq!(again, s2);
-    assert!(t < 900 + 1000, "resent before its last send plus the minimum RTO");
+    assert!(
+        t < 900 + 1000,
+        "resent before its last send plus the minimum RTO"
+    );
 }

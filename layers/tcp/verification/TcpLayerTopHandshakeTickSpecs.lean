@@ -1,3 +1,4 @@
+import TcpLayerTopTimersBackoffIdle
 import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopInv
 import TcpLayerTopTimersRtoSpecs
@@ -696,6 +697,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               incarnation.rtt := rtt1,
               incarnation.ecn.reduced_until :=
                 TcpLayerTier1.waitingFirstReducedUntil c.send true,
+              incarnation.keep_alive_owed := conn.KeepAlive.No,
               incarnation.timers := { c.timers with
                 retransmit := core.num.U64.saturating_add now rto, idle := idleAt, wake := wakeAt },
               incarnation.keep_alive_at := keepAliveAt,
@@ -980,7 +982,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       let armed : conn.Conn B E := { R1x with
         incarnation.rtt := rtt1,
         incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true,
-        incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto } }
+        incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto },
+        incarnation.keep_alive_owed := conn.KeepAlive.No }
       obtain ⟨idleOn, hIdleOn⟩ := TcpLayerTopHandshakeRowSpecs.idle_on_spec bR bM eR eM armed
       obtain ⟨idleAt, wakeAt, hArm, hIdleAt, -⟩ :=
         TcpLayerTopCloseArriveSpec.arm_idle_general_spec bR bM eR eM armed
@@ -1006,7 +1009,18 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           simp only [lift, bind_ok]
           change (do
             let b ← alive.Conn.idle_on bR bM eR eM armed
-            if b then alive.Conn.arm_idle bR bM eR eM armed else ok armed) = ok finish
+            if b then do
+              let s1 ← alive.Conn.arm_idle bR bM eR eM armed
+              let b1 ← seq.reached s1.incarnation.keep_alive_at now
+              if b1 then do
+                let s2 ← alive.Conn.keep_alive_due bR bM eR eM s1 now
+                alive.Conn.arm_idle bR bM eR eM s2
+              else ok s1
+            else ok armed) = ok finish
+          rw [TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ineligible bR bM eR eM armed now rfl
+            (by
+              change ¬ (c.incarnation.state = _ ∨ c.incarnation.state = _ ∨ c.incarnation.state = _)
+              rcases hsyn with h | h <;> (change c.incarnation.state = _ at h; rw [h]) <;> simp)]
           rw [hIdleOn, bind_ok]
           cases idleOn <;> simp [finish, hArm]
       · refine ⟨rtt1, rto, hrtt1_eq, hrtt1_bnd, hrto_v, ?_⟩
@@ -1106,6 +1120,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           apply bind_ok_congr (a := (sc1, sc2))
           · exact hsc_eq
           try simp only [uncurry_apply_pair]
+          apply bind_ok_congr (a := TcpLayerTier1.flightBeyondProbe _)
+          · exact TcpLayerTier1.flight_beyond_probe_ok _
           apply bind_ok_congr (a := (c.incarnation.agreed, cg1, cwr1,
             { c.incarnation.cc with cubic := cb1 }, c.settings))
           · simp only [huna', not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
@@ -1119,6 +1135,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             apply bind_ok_congr (a := (cg1, { c.incarnation.cc with cubic := cb1 }))
             · exact hcg_eq
             try simp only [uncurry_apply_pair]
+            simp only [huna', not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
+              ↓reduceIte, bind_ok]
           try simp only [uncurry_apply_pair]
           apply bind_ok_congr (a := { pre1 with incarnation.cold_mask := m1 })
           · exact hm1
@@ -1497,7 +1515,8 @@ theorem tick_syn_spec {B E : Type}
            c'.settings = c.settings ∧
            c'.opened = c.opened ∧ c'.reopen = c.reopen ∧ c'.nagle = c.nagle ∧ c'.idle = c.idle ∧
            c'.ack_delay_ms = c.ack_delay_ms ∧ c'.keep_alive_ms = c.keep_alive_ms ∧
-           c'.user_timeout_ms = c.user_timeout_ms ∧ c'.keep_alive_owed = c.keep_alive_owed ∧
+           c'.user_timeout_ms = c.user_timeout_ms ∧
+           (c'.keep_alive_owed = c.keep_alive_owed ∨ c'.keep_alive_owed = conn.KeepAlive.No) ∧
            c'.probes_unanswered = c.probes_unanswered ∧ c'.probe_answered = c.probe_answered ∧
            c'.last_heard = c.last_heard ∧ c'.outstanding_since = c.outstanding_since ∧
            c'.tos = c.tos ∧ c'.hop_limit = c.hop_limit ∧ c'.challenge = c.challenge ∧
@@ -1891,7 +1910,7 @@ theorem tick_syn_spec {B E : Type}
                 rw [hs1_cg, hs1_cc]; exact hcg),
               hs1_set, hs1_op, hs1_reop, congrArg conn.Settings.nagle hs1_set, hs1_idl,
               congrArg conn.Settings.ack_delay_ms hs1_set, congrArg conn.Settings.keep_alive_ms hs1_set,
-              congrArg conn.Settings.user_timeout_ms hs1_set, hs1_ko, hs1_pu, hs1_pa, hs1_lh, hs1_os,
+              congrArg conn.Settings.user_timeout_ms hs1_set, Or.inr rfl, hs1_pu, hs1_pa, hs1_lh, hs1_os,
               congrArg conn.Settings.tos hs1_set, congrArg conn.Settings.hop_limit hs1_set, hs1_ch,
               congrArg conn.Settings.offer_timestamps hs1_set,
               (by show s1.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms; rw [hs1_rtr]),
@@ -1994,7 +2013,7 @@ theorem tick_syn_spec {B E : Type}
               f17.trans (congrArg conn.Settings.ack_delay_ms hs1_set),
               f42.trans (congrArg conn.Settings.keep_alive_ms hs1_set),
               f43.trans (congrArg conn.Settings.user_timeout_ms hs1_set),
-              f8.trans hs1_ko, f38.trans hs1_pu, f39.trans hs1_pa, f44.trans hs1_lh, f46.trans hs1_os,
+              Or.inl (f8.trans hs1_ko), f38.trans hs1_pu, f39.trans hs1_pa, f44.trans hs1_lh, f46.trans hs1_os,
               f55.trans (congrArg conn.Settings.tos hs1_set), f56.trans (congrArg conn.Settings.hop_limit hs1_set),
               f57.trans hs1_ch, f67.trans (congrArg conn.Settings.offer_timestamps hs1_set),
               f51.trans (congrArg conn.RetransLimits.r2_syn_ms hs1_rtr),
@@ -2216,7 +2235,7 @@ theorem tick_syn_spec {B E : Type}
               rw [hs1_cg, hs1_cc]; exact hcg),
             hs1_set, hs1_op, hs1_reop, congrArg conn.Settings.nagle hs1_set, hs1_idl,
             congrArg conn.Settings.ack_delay_ms hs1_set, congrArg conn.Settings.keep_alive_ms hs1_set,
-            congrArg conn.Settings.user_timeout_ms hs1_set, hs1_ko, hs1_pu, hs1_pa, hs1_lh, hs1_os,
+            congrArg conn.Settings.user_timeout_ms hs1_set, Or.inl hs1_ko, hs1_pu, hs1_pa, hs1_lh, hs1_os,
             congrArg conn.Settings.tos hs1_set, congrArg conn.Settings.hop_limit hs1_set, hs1_ch,
             congrArg conn.Settings.offer_timestamps hs1_set,
             congrArg conn.RetransLimits.r2_syn_ms hs2_rtr, congrArg conn.RetransLimits.una_since hs2_rtr,
@@ -2279,7 +2298,7 @@ theorem tick_syn_spec {B E : Type}
               rw [hs1_cg, hs1_cc]; exact hcg),
             hs1_set, hs1_op, hs1_reop, congrArg conn.Settings.nagle hs1_set, hs1_idl,
             congrArg conn.Settings.ack_delay_ms hs1_set, congrArg conn.Settings.keep_alive_ms hs1_set,
-            congrArg conn.Settings.user_timeout_ms hs1_set, hs1_ko, hs1_pu, hs1_pa, hs1_lh, hs1_os,
+            congrArg conn.Settings.user_timeout_ms hs1_set, Or.inl hs1_ko, hs1_pu, hs1_pa, hs1_lh, hs1_os,
             congrArg conn.Settings.tos hs1_set, congrArg conn.Settings.hop_limit hs1_set, hs1_ch,
             congrArg conn.Settings.offer_timestamps hs1_set,
             congrArg conn.RetransLimits.r2_syn_ms hs1_rtr, congrArg conn.RetransLimits.una_since hs1_rtr,

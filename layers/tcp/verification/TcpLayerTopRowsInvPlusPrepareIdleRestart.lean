@@ -83,7 +83,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       c2.cwnd.val ≤ row.incarnation.congestion.cwnd.val ∧
       c2.ssthresh = row.incarnation.congestion.ssthresh ∧
       (c2.cwnd.val = row.incarnation.congestion.cwnd.val ∨
-        c2.cwnd.val = initialWindow row.incarnation.congestion.mss.val) := by
+        c2.cwnd.val = initialWindow row.incarnation.congestion.mss.val) ∧
+      c2.repair = row.incarnation.congestion.repair := by
     unfold output.Conn.restart_after_idle at hRest
     obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists now row.incarnation.last_send
     obtain ⟨rto, hrto, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec
@@ -93,11 +94,11 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     cases halg : row.settings.algorithm with
     | Reno =>
       rw [halg] at hRest; dsimp only at hRest
-      obtain ⟨c2, hc2, hcw, hss', hmss', hrec, hrv, _, _, _⟩ :=
+      obtain ⟨c2, hc2, hcw, hss', hmss', hrec, hrv, _, hrep, _⟩ :=
         TcpLayerTopTimersEmitSent.idle_restart_spec row.incarnation.congestion idle rto hmss
       simp only [hc2, bind_ok, uncurry_apply_pair] at hRest
       obtain ⟨_, hre⟩ := Prod.mk.inj (ok_inj hRest)
-      refine ⟨c2, row.incarnation.cc, hre.symm, hmss', hrec, hrv, ?_, hss', ?_⟩
+      refine ⟨c2, row.incarnation.cc, hre.symm, hmss', hrec, hrv, ?_, hss', ?_, hrep⟩
       · rw [hcw]
         split
         · exact Nat.min_le_right _ _
@@ -111,12 +112,12 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         · exact Or.inl rfl
     | Cubic =>
       rw [halg] at hRest; dsimp only at hRest
-      obtain ⟨c2, cb2, hc2, hcw, hss', hmss', hrec, hrv, _, _, _⟩ :=
+      obtain ⟨c2, cb2, hc2, hcw, hss', hmss', hrec, hrv, _, hrep, _⟩ :=
         TcpLayerTopTimersEmitSent.cubic_idle_restart_spec
           row.incarnation.congestion row.incarnation.cc.cubic idle rto hmss
       simp only [hc2, bind_ok, uncurry_apply_pair] at hRest
       obtain ⟨_, hre⟩ := Prod.mk.inj (ok_inj hRest)
-      refine ⟨c2, { cubic := cb2 }, hre.symm, hmss', hrec, hrv, ?_, hss', ?_⟩
+      refine ⟨c2, { cubic := cb2 }, hre.symm, hmss', hrec, hrv, ?_, hss', ?_, hrep⟩
       · rw [hcw]
         split
         · exact Nat.min_le_right _ _
@@ -128,7 +129,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
           · exact Or.inr (Nat.min_eq_left hle)
           · exact Or.inl (Nat.min_eq_right hle)
         · exact Or.inl rfl
-  obtain ⟨c2, cc2, hrest_eq, hmss_eq, hrec_eq, hrv_eq, hcw_le, hss_eq, hcw_or⟩ := hshape
+  obtain ⟨c2, cc2, hrest_eq, hmss_eq, hrec_eq, hrv_eq, hcw_le, hss_eq, hcw_or, hrep_eq⟩ := hshape
   have hproto_eq : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [hent]; unfold proj; rw [List.filterMap_append]
@@ -195,6 +196,12 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (fun fc => TcpLayerTopRowRecovery.flightCover_of_same fc (by rw [hrest_eq]; exact id)
         (by rw [hrest_eq]) (by rw [hrest_eq]) hag ⟨es, hent⟩)
       (by rw [hrest_eq])
+      (fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (by rw [hrest_eq]; exact id)
+        (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]; exact hrec_eq)
+        (by rw [hrest_eq]; exact hrv_eq) (by rw [hrest_eq]; exact hrep_eq) (by rw [hrest_eq])
+        (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
+        (by rw [hrest_eq]) hag hent (fun e he => (hquiet e he).1)
+        (fun h => by rw [hrest_eq]; exact h))
   · refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.congestion, .cubic] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [hrest_eq, TcpLayerUser.connSynTimestampOffer])
       []

@@ -1158,13 +1158,13 @@ private theorem ep_round_check_preserves {B E : Type}
     (h : arrive.Conn.ep_round_check iR iM eR eM c covered = ok c') :
     c'.sacked = c.sacked ∧ c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.recv = c.incarnation.recv ∧ c'.incarnation.state = c.incarnation.state := by
   unfold arrive.Conn.ep_round_check at h
-  obtain ⟨smoothed, -, h⟩ := bind_ok_inv h
-  obtain ⟨srtt, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  cases hc : c.incarnation.congestion.repair <;> simp [hc] at h
-  all_goals
-    obtain ⟨deadline, -, h⟩ := bind_ok_inv h
-    split at h <;> obtain rfl := ok_inj h <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h <;> obtain rfl := ok_inj h <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `arrive.Conn.ingest_sack_blocks` preserves `SackBoardInv` (`RunsInv lw c.sacked
 c.incarnation.send.una.val c.incarnation.send.max.val`) and leaves `send`, `recv`, `state`, and the
