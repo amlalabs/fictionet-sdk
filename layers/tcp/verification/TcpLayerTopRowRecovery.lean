@@ -2078,7 +2078,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     rw [hpt] at hrp
     cases hrp
     rw [una, smax, recover]
-    exact ⟨rfl, by omega, Nat.le_refl _⟩
+    exact ⟨rfl, by omega, Or.inl (Nat.le_refl _)⟩
   · intro _ hidle
     rw [una, smax] at hidle
     exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt flight)
