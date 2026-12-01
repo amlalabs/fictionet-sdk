@@ -515,9 +515,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     const fn ep_holds_new(&self) -> bool {
         let spent =
             self.incarnation.send_cold.ep_seg_sent >= self.incarnation.send_cold.ep_seg_budget;
-        let repairing = matches!(self.incarnation.congestion.repair, Repair::Partial)
-            & matches!(self.incarnation.send_cold.ep_partial, PartialAck::Seen);
-        spent | repairing
+        spent | self.ep_repairing()
+    }
+
+    /// Without SACK, whether a partial ACK of this episode (RFC 6582 section
+    /// 3.2 step 3) showed the repair goes on: the rest of the round's budget
+    /// is kept for the repairs still owed.
+    const fn ep_repairing(&self) -> bool {
+        matches!(self.incarnation.congestion.repair, Repair::Partial)
+            & matches!(self.incarnation.send_cold.ep_partial, PartialAck::Seen)
     }
 
     /// Cold path of [`plan_new`](Self::plan_new) when `COLD_TX` or `COLD_IW`
@@ -595,8 +601,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             congestion::Recovery::Fast
         );
         let ep_capped = in_fast & self.ep_holds_new();
-        // A FIN without text may use one remaining segment in the round.
+        // A FIN without text may use one remaining segment in the round,
+        // except while partial ACKs are being repaired without SACK: the
+        // round's budget is kept for the repair still owed (RFC 5681 section
+        // 4.3, RFC 6582 section 3.2 step 3), as for text.
         let empty_fin_credit = (unsent == 0)
+            & !self.ep_repairing()
             & (self.incarnation.send_cold.ep_seg_sent < self.incarnation.send_cold.ep_seg_budget);
         if !ep_capped | empty_fin_credit {
             let text = if (unsent > 0) & (ts_room > 0) {

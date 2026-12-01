@@ -22,9 +22,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::ep_holds_new]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::ep_repairing]:
     Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.ep_holds_new
+def output.Conn.ep_repairing
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -40,7 +40,23 @@ def output.Conn.ep_holds_new
     match self.incarnation.send_cold.ep_partial with
     | conn.PartialAck.NotYet => ok false
     | conn.PartialAck.Seen => ok true
+  ok (b && b1)
+
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::ep_holds_new]:
+    Source: 'layers/tcp/src/output.rs' -/
+def output.Conn.ep_holds_new
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result Bool
+  := do
+  let b ←
+    output.Conn.ep_repairing coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   ok ((self.incarnation.send_cold.ep_seg_sent >=
-    self.incarnation.send_cold.ep_seg_budget) || (b && b1))
+    self.incarnation.send_cold.ep_seg_budget) || b)
 
 end fictionet_layer_tcp

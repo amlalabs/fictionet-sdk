@@ -19,7 +19,7 @@ public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_Planned
-public import FictionetLayerTcp.Groups.output_Conn_ep_holds_new
+public import FictionetLayerTcp.Groups.output_Conn_ep_repairing
 public import FictionetLayerTcp.Groups.output_Conn_sendable_counted
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -99,7 +99,22 @@ def output.Conn.plan_new_tx
                     { self.incarnation.congestion with recovery := r }
               }
         }
-    if (¬ (in_fast && b)) || ((unsent = 0#u64) &&
+    let b1 ←
+      output.Conn.ep_repairing coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  congestion :=
+                    { self.incarnation.congestion with recovery := r }
+              }
+        }
+    if (¬ (in_fast && b)) || (((unsent = 0#u64) && (¬ b1)) &&
       (self.incarnation.send_cold.ep_seg_sent <
       self.incarnation.send_cold.ep_seg_budget))
     then
@@ -140,13 +155,13 @@ def output.Conn.plan_new_tx
                       }
                 } unsent mss
           let raw ← seq.min64 sendable ts_room
-          let (r2, b1) ←
+          let (r2, b2) ←
             match self.incarnation.congestion.repair with
             | congestion.Repair.Partial =>
               ok (congestion.Repair.Partial, false)
             | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
           let (s1, i) ←
-            if in_fast && b1
+            if in_fast && b2
             then
               do
               let pipe_cwnd ←
@@ -202,8 +217,8 @@ def output.Conn.plan_new_tx
           ok (output.Planned.Segment { seq := s.next, text, flags := flags1 })
         else ok (output.Planned.Segment { seq := s.next, text, flags })
       else
-        let b1 ← seq.reached self.incarnation.timers.persist self.now
-        if (((((¬ (in_fast && b)) && b1) && (s.max = s.una)) && (unsent >
+        let b2 ← seq.reached self.incarnation.timers.persist self.now
+        if (((((¬ (in_fast && b)) && b2) && (s.max = s.una)) && (unsent >
           0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
         then
           let i ←
@@ -236,11 +251,11 @@ def output.Conn.plan_new_tx
             ok (output.Planned.Segment
               { seq := s.next, text := 1#u64, flags := i1 })
         else
-          let b2 ←
+          let b3 ←
             match self.incarnation.keep_alive_owed with
             | conn.KeepAlive.No => ok false
             | conn.KeepAlive.Owed => ok true
-          if (b2 && (s.max = s.una)) && (¬ self.incarnation.ack_owed)
+          if (b3 && (s.max = s.una)) && (¬ self.incarnation.ack_owed)
           then
             let i ← s.next - 1#u64
             ok (output.Planned.Segment
@@ -273,8 +288,8 @@ def output.Conn.plan_new_tx
               else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)
     else
-      let b1 ← seq.reached self.incarnation.timers.persist self.now
-      if (((((¬ (in_fast && b)) && b1) && (self.incarnation.send.max =
+      let b2 ← seq.reached self.incarnation.timers.persist self.now
+      if (((((¬ (in_fast && b)) && b2) && (self.incarnation.send.max =
         self.incarnation.send.una)) && (unsent > 0#u64)) && (mss > 0#u64)) &&
         (ts_room > 0#u64)
       then
@@ -303,11 +318,11 @@ def output.Conn.plan_new_tx
           ok (output.Planned.Segment
             { seq := self.incarnation.send.next, text := 1#u64, flags := i1 })
       else
-        let b2 ←
+        let b3 ←
           match self.incarnation.keep_alive_owed with
           | conn.KeepAlive.No => ok false
           | conn.KeepAlive.Owed => ok true
-        if (b2 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+        if (b3 && (self.incarnation.send.max = self.incarnation.send.una)) &&
           (¬ self.incarnation.ack_owed)
         then
           let i ← self.incarnation.send.next - 1#u64

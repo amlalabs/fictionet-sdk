@@ -667,7 +667,9 @@ private theorem plan_new_tx_empty_fin_nothing_cap (row : conn.Conn Bf Rn) (count
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 counted = ok .Nothing) :
     row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
+      (row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val ∨
+        (row.congestion.repair = congestion.Repair.Partial ∧
+          row.send_cold.ep_partial = conn.PartialAck.Seen))) := by
   unfold output.Conn.plan_new_tx at run
   split at run
   · exact Or.inl ‹_›
@@ -676,6 +678,7 @@ private theorem plan_new_tx_empty_fin_nothing_cap (row : conn.Conn Bf Rn) (count
     obtain ⟨⟨recovery, inFast⟩, state, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨hold, _, run⟩ := bind_ok_inv run
+    obtain ⟨rep, repRun, run⟩ := bind_ok_inv run
     split at run
     · have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
       simp only [zero, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
@@ -683,12 +686,20 @@ private theorem plan_new_tx_empty_fin_nothing_cap (row : conn.Conn Bf Rn) (count
         decide_true, Bool.true_and, Bool.false_or, lift] at run
       cases ok_inj run
     · rename_i denied
-      have budget : row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+      have budget : row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val ∨
+          (row.congestion.repair = congestion.Repair.Partial ∧
+            row.send_cold.ep_partial = conn.PartialAck.Seen) := by
         by_contra opposite
+        rw [not_or] at opposite
         have below : row.send_cold.ep_seg_sent < row.send_cold.ep_seg_budget := by
           change row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val
           omega
-        exact denied (by simp [below])
+        have notRep : rep = false := by
+          unfold output.Conn.ep_repairing at repRun
+          have hn := opposite.2
+          cases hr : row.congestion.repair <;> cases hp : row.send_cold.ep_partial <;>
+            simp_all [bind_ok]
+        exact denied (by simp [below, notRep])
       have fast : inFast = true := by
         cases flag : inFast
         · exact False.elim (denied (by simp [flag]))
@@ -711,7 +722,9 @@ private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok .Nothing) :
     row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
+      (row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val ∨
+        (row.congestion.repair = congestion.Repair.Partial ∧
+          row.send_cold.ep_partial = conn.PartialAck.Seen))) := by
   have noLimited {next : Result output.Planned}
       (run : (do
         let offered ← output.Conn.plan_limited_transmit
@@ -745,7 +758,9 @@ private theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
     row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
+      (row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val ∨
+        (row.congestion.repair = congestion.Repair.Partial ∧
+          row.send_cold.ep_partial = conn.PartialAck.Seen))) := by
   obtain ⟨u, hu, uv⟩ := TcpLayerTopTimersPlan.unsent_total
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
@@ -775,7 +790,9 @@ private theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
     row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
+      (row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val ∨
+        (row.congestion.repair = congestion.Repair.Partial ∧
+          row.send_cold.ep_partial = conn.PartialAck.Seen))) := by
   unfold output.Conn.plan_owed at run
   obtain ⟨planned, _, run⟩ := bind_ok_inv run
   cases planned with
@@ -794,7 +811,9 @@ private theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
     row.ecn.timer_hold = true ∨ (row.congestion.recovery = congestion.Recovery.Fast ∧
-      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val) := by
+      (row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val ∨
+        (row.congestion.repair = congestion.Repair.Partial ∧
+          row.send_cold.ep_partial = conn.PartialAck.Seen))) := by
   unfold output.Conn.plan_open at run
   split at run
   · rename_i initial
