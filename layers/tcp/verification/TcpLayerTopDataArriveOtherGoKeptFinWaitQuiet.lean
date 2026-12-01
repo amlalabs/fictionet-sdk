@@ -286,10 +286,10 @@ theorem fw1_kept_quiet_procRowOk
     by_cases hcut : eceCut c sg
     · exact TcpLayerTopDataArriveOtherGoEceCut.quiet_cut_step_and_latch_tail (m := m) (bytes := bytes)
         hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr ht hkf1 hiu hrfin hsyn hack
-        hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 hquietc hrecKept hcut
+        hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 (fun h ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩) hrecKept hcut
     · exact TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
         (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr ht
-        hkf1 hsyn hack hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 (fun h _ => hquietc h)
+        hkf1 hsyn hack hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k est2 (fun h _ ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩)
         hrecKept hcut
   have hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none u none false) rs := by
@@ -519,7 +519,7 @@ theorem fw1_kept_quiet_procRowOk
     exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_tail (u := u) (x := x) (m := m)
       (bufLaw laws)
       (runsLaw laws) env hmatch0 hseg hsyn hack hgo ht htk.send htk.congestion htk.ends
-      htk.send_cold htk.agreed htk.has_rx_ack_window htk.last_rx_ack_window hiu rfl hnoadv hquietc
+      htk.send_cold htk.agreed htk.has_rx_ack_window htk.last_rx_ack_window hiu rfl hnoadv (fun h ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩)
       hrecKept hsent (decide (eceCut c sg)) (fun hne hfr => hlatch0 _ hne hfr)
   have hsfin : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
       c.send.iss.val < at'.val ∧ at'.val < c.send.max.val := fun at' hs => by

@@ -283,7 +283,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
             (by show rxVerd c arv.segment = .accept; exact hverd) rfl
             (by show rxRcvNxt c = _; rw [h5recv]; rfl)
             (by show rxRcvWnd c = _; rw [h5recv]; rfl) rfl env.peer_syn (hsyncAll x)
-            (fun h => by rw [hu6] at h; cases h) stageMask
+            stageMask
             (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
             (by rw [stageRing, h5recv]; exact hroom) (by rw [h5recv]; exact env.next_lo)
             (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.wnd_le)
