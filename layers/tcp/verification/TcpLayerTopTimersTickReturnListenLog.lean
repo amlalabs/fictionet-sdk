@@ -212,6 +212,7 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
   exact { h0 with
     cong_sync := fun impossible => False.elim impossible
     cubic_sync := fun impossible => False.elim impossible
+    probe_at_sync := fun impossible => False.elim impossible
     retrans_sync := fun impossible => False.elim impossible }
 
 end

@@ -436,6 +436,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           simp [uc, tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
             lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT,
             conn.DEFAULT_CHALLENGE_INTERVAL_MS]
+        probe_at_sync := sorry
         retrans_sync := fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
         rto_sync := fun _ => by
           rw [hinc_log]; dsimp only [inc]

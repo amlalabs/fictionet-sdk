@@ -2068,6 +2068,90 @@ def UnackedRxLe (st : conn.State) (next edge : Nat) (a : Agreed) (p : List TcpPr
         TcpProtoSpec.acksRx a (p.take idx) rx t = false) →
       ∃ n, q.next = UInt32.ofNat n ∧ n ≤ next ∧ edge < n + 2 ^ 31
 
+/-- The persist-probe latch of `onlyZeroWindowProbeOutstanding`: some segment was sent
+as the one-octet probe at SND.UNA with nothing else outstanding into a zero effective
+window, and no ACK has moved SND.UNA since. -/
+def probeLatched (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event) : Bool :=
+  let zero q := TcpProtoSpec.adoptedZero a q
+  (TcpProtoSpec.withPrefix p).foldl (fun probe pe =>
+    let before := TcpProtoSpec.sndState a pe.1
+    match pe.2 with
+    | .sent x =>
+      probe || (zero pe.1 && before.synAcked && before.nxt == before.una &&
+        x.seg.firstDataSeq == before.una && x.seg.data.length == 1 && x.seg.segLen == 1)
+    | .received _ => probe && (TcpProtoSpec.sndStep a before pe).una == before.una
+    | .closed .. => false
+    | _ => probe) false
+
+private theorem withPrefix_snoc_latch (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event) :
+    TcpProtoSpec.withPrefix (p ++ [e]) = TcpProtoSpec.withPrefix p ++ [(p, e)] := by
+  have haux : ∀ acc xs, TcpProtoSpec.withPrefixAux acc (xs ++ [e]) =
+      TcpProtoSpec.withPrefixAux acc xs ++ [(acc ++ xs, e)] := by
+    intro acc xs; induction xs generalizing acc with
+    | nil => simp [TcpProtoSpec.withPrefixAux]
+    | cons u v ihv =>
+      simp only [List.cons_append, TcpProtoSpec.withPrefixAux, ihv (acc ++ [u]), List.append_assoc,
+        List.singleton_append, List.nil_append]
+  simpa [TcpProtoSpec.withPrefix] using haux [] p
+
+/-- The latch after one more event. -/
+theorem probeLatched_snoc (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (e : TcpProtoSpec.Event) :
+    probeLatched a (p ++ [e]) =
+      (let before := TcpProtoSpec.sndState a p
+       match e with
+       | .sent x =>
+         probeLatched a p || (TcpProtoSpec.adoptedZero a p && before.synAcked &&
+           before.nxt == before.una && x.seg.firstDataSeq == before.una &&
+           x.seg.data.length == 1 && x.seg.segLen == 1)
+       | .received _ =>
+         probeLatched a p && (TcpProtoSpec.sndStep a before (p, e)).una == before.una
+       | .closed .. => false
+       | _ => probeLatched a p) := by
+  unfold probeLatched
+  rw [withPrefix_snoc_latch, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- A send keeps the latch. -/
+theorem probeLatched_snoc_sent (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Tx) (h : probeLatched a p = true) :
+    probeLatched a (p ++ [.sent x]) = true := by
+  rw [probeLatched_snoc]; simp [h]
+
+/-- An arrival that leaves SND.UNA where it was keeps the latch. -/
+theorem probeLatched_snoc_received (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Rx) (h : probeLatched a p = true)
+    (huna : (TcpProtoSpec.sndState a (p ++ [.received x])).una = (TcpProtoSpec.sndState a p).una) :
+    probeLatched a (p ++ [.received x]) = true := by
+  have hs : TcpProtoSpec.sndState a (p ++ [.received x]) =
+      TcpProtoSpec.sndStep a (TcpProtoSpec.sndState a p) (p, .received x) := by
+    unfold TcpProtoSpec.sndState
+    rw [withPrefix_snoc_latch, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [hs] at huna
+  rw [probeLatched_snoc]; simp [h, huna]
+
+/-- A send of the one-octet probe at SND.UNA with nothing outstanding into a zero effective
+window sets the latch. -/
+theorem probeLatched_snoc_probe (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Tx) (hz : TcpProtoSpec.adoptedZero a p = true)
+    (hsa : (TcpProtoSpec.sndState a p).synAcked = true)
+    (hnx : (TcpProtoSpec.sndState a p).nxt = (TcpProtoSpec.sndState a p).una)
+    (hfd : x.seg.firstDataSeq = (TcpProtoSpec.sndState a p).una)
+    (hlen : x.seg.data.length = 1) (hsl : x.seg.segLen = 1) :
+    probeLatched a (p ++ [.sent x]) = true := by
+  rw [probeLatched_snoc]; simp [hz, hsa, hnx, hfd, hlen, hsl]
+
+/-- An event other than a send, an arrival or the close keeps the latch. -/
+theorem probeLatched_snoc_of (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (e : TcpProtoSpec.Event) (hs : ∀ x, e ≠ .sent x) (hr : ∀ x, e ≠ .received x)
+    (hc : ∀ t c, e ≠ .closed t c) :
+    probeLatched a (p ++ [e]) = probeLatched a p := by
+  rw [probeLatched_snoc]
+  cases e <;> simp_all
+
+theorem onlyZeroWindowProbeOutstanding_eq (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event) :
+    TcpProtoSpec.onlyZeroWindowProbeOutstanding a p =
+      ((TcpProtoSpec.adoptedZero a p && TcpProtoSpec.flightSize a p == 1) && probeLatched a p) := rfl
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2445,6 +2529,16 @@ structure RowMatchesInc {Bf Rn : Type}
           (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k)
             (UInt32.ofNat row.send.una.val)).1 = true ∧
         (entries inc.log)[k]? = some (.report t .excessiveRetransmission))
+  /-- No persist probe is recorded (`retrans.probe_at = FAR`) in LISTEN, or a recorded one
+  (set by `sent_zwp`) lies at or below SND.UNA, and while it names SND.UNA that octet is
+  outstanding and the specification's probe latch is set: it was sent as the one-octet probe
+  at SND.UNA with nothing else outstanding into a zero effective window, and SND.UNA has not
+  moved since. Outside TIME-WAIT, which sends no data. -/
+  probe_at_sync     : (HasFourTuple row.state ∨ row.state = .Listen) → row.state ≠ .TimeWait →
+    row.retrans.probe_at = seq.FAR ∨
+    (HasFourTuple row.state ∧ row.retrans.probe_at.val ≤ row.send.una.val ∧
+      (row.retrans.probe_at = row.send.una →
+        row.send.una.val < row.send.max.val ∧ probeLatched inc.agreed inc.proto = true))
   rto_sync          : HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
     rt.rto ≤ (row.rtt.rto.val : Rat) ∧
