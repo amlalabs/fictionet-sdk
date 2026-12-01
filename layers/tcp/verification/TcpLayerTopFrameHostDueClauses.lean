@@ -148,7 +148,7 @@ def NBClause.reads : NBClause → List Part
   | .idle_deadlines_exact =>
     [.keepAliveMs, .keepAliveOwed, .idle, .state, .sendMax, .sendUna, .sendIss, .keepAliveFrom,
       .probesUnanswered, .rtt, .probeAnswered, .userTimeoutMs, .sendWindow, .outstandingSince,
-      .lastHeard]
+      .lastHeard, .lastKeepAlive]
   | .rtt_min_floor => []
   | .timers_wake_eq => [.timersRetransmit, .timersAck]
 
@@ -274,9 +274,10 @@ theorem NBClause.frame (c : NBClause) {act act' : Prop} {clock clock' : U64}
     have e13 : row'.send.window = row.send.window := hr .sendWindow (by decide)
     have e14 : row'.outstanding_since = row.outstanding_since := hr .outstandingSince (by decide)
     have e15 : row'.last_heard = row.last_heard := hr .lastHeard (by decide)
+    have e16 : row'.last_keep_alive = row.last_keep_alive := hr .lastKeepAlive (by decide)
     have hk : keepAliveDeadline row' = keepAliveDeadline row := by
       unfold keepAliveDeadline
-      rw [e1, e2, e4, e5, e6, e7, e8, e9]
+      rw [e1, e2, e4, e5, e6, e7, e8, e9, e16]
     have hu : userTimeoutDeadline row' = userTimeoutDeadline row := by
       unfold userTimeoutDeadline
       rw [e4, e6, e10, e11, e12, e13, e5, e14, e1, e8, e15, e7, e9]

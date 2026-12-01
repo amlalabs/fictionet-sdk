@@ -1559,7 +1559,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                       show row0'.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
                       show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq], hr_max, hr_una,
                       show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
-                      show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto]; exact ek
+                      show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto,
+                      show row0'.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq]]; exact ek
                 · unfold userTimeoutDeadline at eu ⊢
                   rw [show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
                       show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],

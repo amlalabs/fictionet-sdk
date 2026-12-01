@@ -3459,10 +3459,13 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   then seq.FAR.val
   else
     let byIdle := min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val
-    if 0 < row.probes_unanswered.val then
+    let byProbe := if 0 < row.probes_unanswered.val then
       max byIdle
         (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
     else byIdle
+    -- Never sooner than an RTO after the last keep-alive (`last_keep_alive`, `FAR` before any).
+    if row.last_keep_alive = seq.FAR then byProbe
+    else max byProbe (min (row.last_keep_alive.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
 
 /-- Exact user-timeout deadline computed by `layers/tcp/src/alive.rs::user_timeout_deadline`. -/
 def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=

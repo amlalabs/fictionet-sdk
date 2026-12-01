@@ -169,7 +169,7 @@ theorem go_tail_keep {B E : Type}
     rcases stage_ts_any hc4a hc4b with h43e | ⟨hs, -, hc4n⟩
     · rw [h43e]
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
     · have hnext : c3.recv.next.val < seq.LIMIT.val := by
         rw [hc3eq]; show c2.recv.next.val < _; rw [h2recv]; exact env.next_lim
       obtain ⟨c4', hc4', hform⟩ :=
@@ -182,13 +182,13 @@ theorem go_tail_keep {B E : Type}
       | none =>
         intro hform; rw [hform]
         exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
       | some q0 =>
         rcases q0 with ⟨v, e⟩
         rintro ⟨pos, -, hform⟩
         rw [hform]
         split <;> exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
   -- The ECN steps.
   have h54 : c5.rtt_config = c4.rtt_config ∧ c5.timers = c4.timers ∧ c5.agreed = c4.agreed ∧
       IdleView c4 c5 ∧ ColdMaskSound c5 ∧ sender c5 = sender c4 := by
@@ -198,13 +198,13 @@ theorem go_tail_keep {B E : Type}
       rw [hc5r] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩, hmask, ?_⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hmask, ?_⟩
       dsimp only [sender, ackView]
       unfold tailEcn
       split <;> rfl
     · rw [h54e]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_⟩
       · unfold tailEcn
         split
         · exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece h43.2.2.2.2.1
@@ -250,7 +250,7 @@ theorem go_tail_keep {B E : Type}
           hrfin hsyn0 hbytes hk ht hc6 hu
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_,
+        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
@@ -270,7 +270,7 @@ theorem go_tail_keep {B E : Type}
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ := take
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_,
+        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
@@ -290,7 +290,7 @@ theorem go_tail_keep {B E : Type}
           reports := reps, incarnation.recv_cold := rc } := ⟨_, _, _, _, ushape⟩
       rw [timers.shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, timers.idle, timers.retransmit, rfl, rfl, rfl⟩,
+        rfl, rfl, rfl, timers.idle, timers.retransmit, rfl, rfl, rfl, rfl⟩,
         ?_, ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
@@ -303,7 +303,7 @@ theorem go_tail_keep {B E : Type}
           incarnation.recv_cold := rc
           incarnation.cold_mask := cm } := ⟨_, _, _, _, shape⟩
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
         rfl, rfl, Or.inr rfl⟩
     · -- A retained FIN and text off RCV.NXT: the frame of `arrive_text_open_bytes_marker`.
@@ -322,7 +322,7 @@ theorem go_tail_keep {B E : Type}
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ := take
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_,
+        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
         ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
@@ -336,7 +336,7 @@ theorem go_tail_keep {B E : Type}
   have v : IdleView c3 { c6 with incarnation.ack_owed := ao, owes := ow } :=
     ((h43.2.2.2.1.trans h54.2.2.2.1).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl⟩
+        rfl, rfl, rfl⟩
   have senderFinal : sender { c6 with incarnation.ack_owed := ao, owes := ow } = sender c2 :=
     senderText.trans (h54.2.2.2.2.2.trans (h43.2.2.2.2.2.trans senderHeard))
   obtain ⟨view, retained⟩ := Prod.mk.inj senderFinal

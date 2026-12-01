@@ -339,7 +339,7 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
     rcases h5 with ⟨e, h⟩ | ⟨e, cm, h, -⟩ <;> rw [h] <;>
       rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl⟩
+        rfl, rfl, rfl⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rcases h5 with ⟨e, h'⟩ | ⟨e, cm, h', -⟩ <;> rw [h'] <;>
       rcases h4 with h'' | ⟨v, t, h''⟩ <;> rw [h''] <;> rw [hc3e]
@@ -685,7 +685,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       have v : IdleView c5 c' := by
         rw [hc', h]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl⟩
+          rfl, rfl, rfl⟩
       refine Or.inl ⟨by rw [e]; exact h5rt, by rw [e]; exact h5ack, by rw [e]; exact h5tw,
         by rw [e]; exact h5per,
         by rw [e]; exact h5wake, by rw [ktwf, h]; exact k52.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -697,7 +697,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       have v : IdleView c5 c' := by
         rw [hc', h]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl⟩
+          rfl, rfl, rfl⟩
       refine Or.inl ⟨by rw [e]; exact h5rt, by rw [e]; exact h5ack, by rw [e]; exact h5tw,
         by rw [e]; exact h5per,
         by rw [e]; exact h5wake, by rw [ktwf, h]; exact k52.2.2.2.2.2.2.2.2.2.2.2.1,

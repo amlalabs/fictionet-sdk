@@ -932,7 +932,7 @@ theorem est_tail_alive_fields {B E : Type}
     rcases stage_ts_any hc4a hc4b with h43e | ⟨hs, -, hc4n⟩
     · rw [h43e]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · have hnext : c3.recv.next.val < seq.LIMIT.val := by
         rw [hc3eq]; show c2.recv.next.val < _; rw [h2recv]; exact env.next_lim
       obtain ⟨c4', hc4', hform⟩ :=
@@ -945,13 +945,13 @@ theorem est_tail_alive_fields {B E : Type}
       | none =>
         intro hform; rw [hform]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | some q0 =>
         rcases q0 with ⟨_, _⟩
         rintro ⟨_, -, hform⟩
         rw [hform]
         split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have v45 : IdleView c4 c5 := by
     rcases stage_ecn_any hc5a hc5b with ⟨-, hce1, hce2, hc5r⟩ | ⟨-, h54e⟩
     · obtain ⟨_, hm5, _, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
@@ -959,10 +959,10 @@ theorem est_tail_alive_fields {B E : Type}
       rw [hc5r] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [h54e]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hmin : min c.recv.edge.val
       (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
@@ -989,7 +989,7 @@ theorem est_tail_alive_fields {B E : Type}
   have v : IdleView c3 { c6 with incarnation.ack_owed := ao, owes := ow } :=
     ((v34.trans v45).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl⟩
+        rfl, rfl, rfl⟩
   refine ⟨h6st, v.idle.trans h3base.1, v.send.trans h3base.2.1,
     v.probe_answered.trans h3base.2.2, fun hoff => ?_, fun hon => ?_⟩
   · have hc32 : c3 = c2 := by

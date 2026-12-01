@@ -573,19 +573,28 @@ theorem arm_idle_spec {B E : Type}
        then ok seq.FAR
        else do
          let by_idle ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
-         if row.incarnation.probes_unanswered > 0#u8 then
+         let keep_alive1 ←
+           if row.incarnation.probes_unanswered > 0#u8 then do
+             let i ← conn.Conn.rto_ms bR bM eR eM { row with incarnation.state := row.incarnation.state }
+             let i1 ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
+             seq.max64 by_idle i1
+           else ok by_idle
+         if row.incarnation.last_keep_alive = seq.FAR then ok keep_alive1
+         else do
            let i ← conn.Conn.rto_ms bR bM eR eM { row with incarnation.state := row.incarnation.state }
-           let i1 ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
-           seq.max64 by_idle i1
-         else ok by_idle) = ok ka0 ∧
+           let i1 ← lift (core.num.U64.saturating_add row.incarnation.last_keep_alive i)
+           seq.max64 keep_alive1 i1) = ok ka0 ∧
       ka0.val =
         (if row.settings.keep_alive_ms = seq.FAR ∨ elig = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una
          then seq.FAR.val
          else
            let byIdle := min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
-           if 0 < row.incarnation.probes_unanswered.val then
+           let byProbe := if 0 < row.incarnation.probes_unanswered.val then
              max byIdle (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-           else byIdle) := by
+           else byIdle
+           if row.incarnation.last_keep_alive = seq.FAR then byProbe
+           else max byProbe
+             (min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)) := by
     by_cases hskip : row.settings.keep_alive_ms = seq.FAR ∨ elig = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una
     · have hcond : (((decide (row.settings.keep_alive_ms = seq.FAR) || decide (¬ elig = true)) ||
           (row.incarnation.send.max != row.incarnation.send.una)) = true) := by
@@ -603,6 +612,7 @@ theorem arm_idle_spec {B E : Type}
         · exact hskip (Or.inr (Or.inl (by cases elig <;> simp_all)))
         · exact hskip (Or.inr (Or.inr h3))
       simp only [hcond, hskip, ↓reduceIte, lift, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte]
       by_cases hp : 0 < row.incarnation.probes_unanswered.val
       · have hpgt : row.incarnation.probes_unanswered > 0#u8 := by simpa [uscalar_gt_iff] using hp
         simp only [hpgt, hp, ↓reduceIte]
@@ -612,11 +622,31 @@ theorem arm_idle_spec {B E : Type}
         obtain ⟨m, hm, hmv⟩ := seq_max64_spec
           (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
           (core.num.U64.saturating_add row.incarnation.keep_alive_from r)
-        refine ⟨m, hm, ?_⟩
-        rw [hmv, u64_sat_add_val, u64_sat_add_val, hrv]
+        simp only [lift, bind_ok]
+        rw [hm, bind_ok]
+        by_cases hl : row.incarnation.last_keep_alive = seq.FAR
+        · simp only [hl, ↓reduceIte]
+          refine ⟨m, rfl, ?_⟩
+          rw [hmv, u64_sat_add_val, u64_sat_add_val, hrv]
+        · simp only [hl, ↓reduceIte, lift, bind_ok]
+          obtain ⟨m2, hm2, hmv2⟩ := seq_max64_spec m
+            (core.num.U64.saturating_add row.incarnation.last_keep_alive r)
+          refine ⟨m2, hm2, ?_⟩
+          rw [hmv2, hmv, u64_sat_add_val, u64_sat_add_val, u64_sat_add_val, hrv]
       · have hpngt : ¬ (row.incarnation.probes_unanswered > 0#u8) := by simpa [uscalar_gt_iff] using hp
-        refine ⟨core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms,
-          by simp [hpngt], by simp [hp, u64_sat_add_val]⟩
+        simp only [hpngt, hp, ↓reduceIte, bind_ok]
+        by_cases hl : row.incarnation.last_keep_alive = seq.FAR
+        · simp only [hl, ↓reduceIte]
+          exact ⟨_, rfl, by simp [u64_sat_add_val]⟩
+        · simp only [hl, ↓reduceIte, lift, bind_ok]
+          rw [hrow_st]
+          obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
+          rw [hr, bind_ok]
+          obtain ⟨m2, hm2, hmv2⟩ := seq_max64_spec
+            (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
+            (core.num.U64.saturating_add row.incarnation.last_keep_alive r)
+          refine ⟨m2, hm2, ?_⟩
+          rw [hmv2, u64_sat_add_val, u64_sat_add_val, hrv]
   obtain ⟨ka0, hka0_eq, hka0_val⟩ := hka_pre
   set owed : Bool := match row.incarnation.keep_alive_owed with | .Owed => true | .No => false
   set ka : U64 := if owed then seq.FAR else ka0
@@ -644,11 +674,17 @@ theorem arm_idle_spec {B E : Type}
         then ok seq.FAR
         else do
           let by_idle ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
-          if row.incarnation.probes_unanswered > 0#u8 then
+          let keep_alive1 ←
+            if row.incarnation.probes_unanswered > 0#u8 then do
+              let i ← conn.Conn.rto_ms bR bM eR eM { row with incarnation.state := row.incarnation.state }
+              let i1 ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
+              seq.max64 by_idle i1
+            else ok by_idle
+          if row.incarnation.last_keep_alive = seq.FAR then ok keep_alive1
+          else do
             let i ← conn.Conn.rto_ms bR bM eR eM { row with incarnation.state := row.incarnation.state }
-            let i1 ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
-            seq.max64 by_idle i1
-          else ok by_idle
+            let i1 ← lift (core.num.U64.saturating_add row.incarnation.last_keep_alive i)
+            seq.max64 keep_alive1 i1
       let b1 ← match row.incarnation.keep_alive_owed with | .No => ok false | .Owed => ok true
       let ka_v ← if b1 = true then ok seq.FAR else ok ka0_v
       let ut_v ← alive.Conn.user_timeout_deadline bR bM eR eM { row with incarnation.state := row.incarnation.state, incarnation.keep_alive_at := ka_v }
@@ -712,13 +748,16 @@ private theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
     (hmax : row.incarnation.send.max = row.incarnation.send.una)
     (howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No) :
     keepAliveDeadline row =
-      if 0 < row.incarnation.probes_unanswered.val then
+      let byProbe := if 0 < row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val)
             (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-      else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val := by
+      else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
+      if row.incarnation.last_keep_alive = seq.FAR then byProbe
+      else max byProbe
+        (min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
   unfold keepAliveDeadline
   simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
-    conn.Conn.probes_unanswered, conn.Conn.keep_alive_from, conn.Conn.rtt]
+    conn.Conn.probes_unanswered, conn.Conn.keep_alive_from, conn.Conn.rtt, conn.Conn.last_keep_alive]
   rcases hst with hs | hs | hs <;> simp [hs, hms, hmax, howed]
 
 /-- After `arm_idle` on an `idle = .On` row satisfying `slot_wf` bounds, any armed
@@ -828,9 +867,9 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
     rw [hka_eq] at hlt'
     have hpos_ka : row.incarnation.keep_alive_from.val < ka.val := by
       rw [hka_val, hka_eq]
-      by_cases hp : 0 < row.incarnation.probes_unanswered.val
-      · simp only [hp, ↓reduceIte] at hlt' ⊢; omega
-      · simp only [hp, ↓reduceIte] at hlt' ⊢; omega
+      by_cases hp : 0 < row.incarnation.probes_unanswered.val <;>
+        by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
+        simp only [hp, hl, ↓reduceIte] at hlt' ⊢ <;> omega
     exact ⟨hne, hms, howed, hst, hmax, (hft_bounds hft).2.1, hpos_ka⟩
   have hut_info : ut.val < seq.FAR.val →
       ∃ t_arm, t_arm ≤ row.now.val ∧ t_arm < ut.val := by

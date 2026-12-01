@@ -682,6 +682,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           self5a.incarnation.opened, self5a.incarnation.isn,
           self5a.incarnation.probes_unanswered, self5a.incarnation.probe_answered,
           self5a.incarnation.last_heard, self5a.incarnation.keep_alive_from,
+          self5a.incarnation.last_keep_alive,
           self5a.incarnation.outstanding_since, self5a.incarnation.keep_alive_at,
           self5a.incarnation.user_timeout_at, self5a.incarnation.soft_error,
           rl2, self5a.incarnation.karn, self5a.incarnation.challenge,
@@ -949,6 +950,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           self5a.incarnation.opened, self5a.incarnation.isn,
           self5a.incarnation.probes_unanswered, self5a.incarnation.probe_answered,
           self5a.incarnation.last_heard, self5a.incarnation.keep_alive_from,
+          self5a.incarnation.last_keep_alive,
           self5a.incarnation.outstanding_since, self5a.incarnation.keep_alive_at,
           self5a.incarnation.user_timeout_at, self5a.incarnation.soft_error,
           { self5a.incarnation.retrans with
@@ -977,6 +979,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           self5b.incarnation.opened, self5b.incarnation.isn,
           self5b.incarnation.probes_unanswered, self5b.incarnation.probe_answered,
           self5b.incarnation.last_heard, self5b.incarnation.keep_alive_from,
+          self5b.incarnation.last_keep_alive,
           self5b.incarnation.outstanding_since, self5b.incarnation.keep_alive_at,
           self5b.incarnation.user_timeout_at, self5b.incarnation.soft_error,
           self5b.incarnation.retrans, self5b.incarnation.karn,

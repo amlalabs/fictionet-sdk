@@ -668,16 +668,34 @@ theorem arm_idle_spec_with_far {B E : Type}
         by_cases hpr : row.incarnation.probes_unanswered > 0#u8
         · have hprv : 0 < row.incarnation.probes_unanswered.val := hpr
           simp only [hpr, hprv, ↓reduceIte] at hka0 ⊢
-          obtain ⟨rto, hrto, hka0⟩ := bind_ok_inv hka0
-          have hm := max64_val _ _ ka0 hka0
+          obtain ⟨m, hinner, hka0⟩ := bind_ok_inv hka0
+          obtain ⟨rto, hrto, hm0⟩ := bind_ok_inv hinner
+          have hm := max64_val _ _ m hm0
           have hrto_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto hrto
-          rw [hm, sat_add_val, sat_add_val, hrto_v, hfu]
-          cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
+          by_cases hl : row.incarnation.last_keep_alive = seq.FAR
+          · simp only [hl, ↓reduceIte] at hka0 ⊢
+            obtain rfl := ok_inj hka0
+            rw [hm, sat_add_val, sat_add_val, hrto_v, hfu]
+            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
+          · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
+            obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
+            have hrto2_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
+            have hm2 := max64_val _ _ ka0 hka0
+            rw [hm2, hm, sat_add_val, sat_add_val, sat_add_val, hrto_v, hrto2_v, hfu]
+            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
         · have hprv : ¬ 0 < row.incarnation.probes_unanswered.val := hpr
-          simp only [hpr, hprv, ↓reduceIte] at hka0 ⊢
-          obtain rfl := ok_inj hka0
-          rw [sat_add_val, hfu]
-          cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
+          simp only [hpr, hprv, ↓reduceIte, bind_ok] at hka0 ⊢
+          by_cases hl : row.incarnation.last_keep_alive = seq.FAR
+          · simp only [hl, ↓reduceIte] at hka0 ⊢
+            obtain rfl := ok_inj hka0
+            rw [sat_add_val, hfu]
+            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
+          · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
+            obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
+            have hrto2_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
+            have hm2 := max64_val _ _ ka0 hka0
+            rw [hm2, sat_add_val, sat_add_val, hrto2_v, hfu]
+            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
   have hut_val : ut.val = utDeadline row := by
     have hu := user_timeout_deadline_val iR iM eR eM { row with incarnation.state := s, incarnation.keep_alive_at := ka1 } ut hut
     subst hs_eq
