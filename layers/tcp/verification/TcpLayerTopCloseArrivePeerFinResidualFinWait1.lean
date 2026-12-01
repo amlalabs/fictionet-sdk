@@ -1887,8 +1887,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           unfold pinReaction
           split
           · exact Or.inr (Or.inr ⟨_, rfl⟩)
-          · rw [ite_eq_right hadv]
-            exact Or.inr (Or.inl ⟨_, rfl⟩)) (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
+          · exact Or.inr (Or.inl ⟨_, rfl⟩)) (r := r_evs) (hrecv_move := ⟨hnext_ge_in, hedge_in⟩) hrel hR hRows hslot hopen hcs_nm hmatch0 env
     hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hrst hsyn hack (Or.inl hverd) hactOk hgo htk
     arv.ce (fun h0 => h0) (fun h0 _ _ => h0) samp hsamp_ok
     hrq (peerFin_crossingAckCompatible (mem := mem) (laws := laws) hRows hslot hopen hmatch0 env offers
