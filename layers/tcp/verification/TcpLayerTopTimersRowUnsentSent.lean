@@ -319,6 +319,7 @@ private theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
         probe_answered := c.incarnation.probe_answered,
         last_heard := c.incarnation.last_heard,
         keep_alive_from := c.incarnation.keep_alive_from,
+        last_keep_alive := c.incarnation.last_keep_alive,
         outstanding_since := c.incarnation.outstanding_since,
         keep_alive_at := c.incarnation.keep_alive_at,
         user_timeout_at := c.incarnation.user_timeout_at,
@@ -616,7 +617,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
     (b.plan.text = 0#u64 → self5a = self5) →
     ∃ (after : conn.Conn Bf Rn), (do
       let (s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a, i12, i13,
-        i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1, i20, i21, i22, i23,
+        i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1, i20, i21, lka, i22, i23,
         i24, o1, rl, kr, cl, es, sc, rc, c1, b4, rexA, s3, b5, b6, i25, b7, r3, i26, r4,
         rs, r5, r6, r7, r8, timer_changed1) ← do
         let (i49, s7, rl2, es2, b14) ←
@@ -714,7 +715,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                     send := s2, recv := r2, congestion := c, rtt := t,
                     rtt_config := tc_v, opened := o, isn := i18,
                     probes_unanswered := i19, probe_answered := a1,
-                    last_heard := i20, keep_alive_from := i21,
+                    last_heard := i20, keep_alive_from := i21, last_keep_alive := lka,
                     outstanding_since := i22, keep_alive_at := i23,
                     user_timeout_at := i24, soft_error := o1, retrans := rl,
                     karn := kr, challenge := cl, ecn := es, send_cold := sc,
@@ -742,7 +743,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                     send := s2, recv := r2, congestion := c, rtt := t,
                     rtt_config := tc_v, opened := o, isn := i18,
                     probes_unanswered := i19, probe_answered := a1,
-                    last_heard := i20, keep_alive_from := i21,
+                    last_heard := i20, keep_alive_from := i21, last_keep_alive := lka,
                     outstanding_since := i22, keep_alive_at := i23,
                     user_timeout_at := i24, soft_error := o1, retrans := rl,
                     karn := kr, challenge := cl, ecn := es, send_cold := sc,
@@ -769,7 +770,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                   send := s2, recv := r2, congestion := c, rtt := t,
                   rtt_config := tc_v, opened := o, isn := i18,
                   probes_unanswered := i19, probe_answered := a1,
-                  last_heard := i20, keep_alive_from := i21,
+                  last_heard := i20, keep_alive_from := i21, last_keep_alive := lka,
                   outstanding_since := i22, keep_alive_at := i23,
                   user_timeout_at := i24, soft_error := o1, retrans := rl,
                   karn := kr, challenge := cl, ecn := es, send_cold := sc,
@@ -796,7 +797,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                 send := s2, recv := r2, congestion := c, rtt := t,
                 rtt_config := tc_v, opened := o, isn := i18,
                 probes_unanswered := i19, probe_answered := a1,
-                last_heard := i20, keep_alive_from := i21,
+                last_heard := i20, keep_alive_from := i21, last_keep_alive := lka,
                 outstanding_since := i22, keep_alive_at := i23,
                 user_timeout_at := i24, soft_error := o1, retrans := rl,
                 karn := kr, challenge := cl, ecn := es, send_cold := sc,
@@ -1067,7 +1068,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
           recv_buffer := self5a.recv_buffer, early := self5a.early } : conn.Conn Bf Rn) = self5b :=
       (congrArg (fun (s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a,
           i12, i13, i14, i15, i16, i17, s2, r2, c, t, tc_v, o, i18, i19, a1,
-          i20, i21, i22, i23, i24, o1, rl, kr, cl, es, sc, rc, c1, b4, rexA,
+          i20, i21, lka, i22, i23, i24, o1, rl, kr, cl, es, sc, rc, c1, b4, rexA,
           s3, b5, b6, i25, b7, r3, i26, r4, rs, r5, r6, r7, r8, _b) =>
         ({
           incarnation := {
@@ -1078,7 +1079,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
             timers := { retransmit := i12, persist := i13, time_wait := i14, ack := i15, idle := i16, wake := i17 },
             send := s2, recv := r2, congestion := c, rtt := t, rtt_config := tc_v, opened := o,
             isn := i18, probes_unanswered := i19, probe_answered := a1, last_heard := i20,
-            keep_alive_from := i21, outstanding_since := i22, keep_alive_at := i23,
+            keep_alive_from := i21, last_keep_alive := lka, outstanding_since := i22, keep_alive_at := i23,
             user_timeout_at := i24, soft_error := o1, retrans := rl, karn := kr, challenge := cl,
             ecn := es, send_cold := sc, recv_cold := rc, cc := c1, tw_at_far := b4 },
           recovery_exit := rexA,

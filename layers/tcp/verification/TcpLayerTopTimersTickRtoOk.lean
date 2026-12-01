@@ -325,6 +325,7 @@ theorem ack_timer_unacked_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Ms
 theorem alive_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
     (advance : r.keep_alive_from.val ≤ row.keep_alive_from.val)
+    (lastKeep : row.last_keep_alive = r.last_keep_alive)
     (before : Fld.alive_sync.holds lwB lwE l' nm r inc') :
     Fld.alive_sync.holds lwB lwE l' nm row inc' := by
   have state : row.state = r.state := unchanged .state (by decide)
@@ -336,11 +337,11 @@ theorem alive_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {in
   simp only [Fld.holds, state, probes, idle, heard, window, answered]
   intro four
   obtain ⟨probeCount, times, probeAnswer⟩ := before four
-  refine ⟨probeCount, ?_, probeAnswer⟩
+  refine ⟨probeCount, ?_, probeAnswer.1, by rw [lastKeep]; exact probeAnswer.2⟩
   intro on
-  obtain ⟨lastHeard, keepFrom, lastKeep⟩ := times on
+  obtain ⟨lastHeard, keepFrom, lastKeepIn⟩ := times on
   exact ⟨lastHeard, fun x member => le_trans (keepFrom x member) advance,
-    fun t observed => le_trans (lastKeep t observed) advance⟩
+    fun t observed => le_trans (lastKeepIn t observed) advance⟩
 
 theorem ack_allowance_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
     (hrm : RowMatchesInc lwB lwE l nm r inc)
@@ -1889,7 +1890,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     subst o
     decide
   case alive_sync =>
-    refine alive_sync_backoff unchanged alive (oldOnNewLog ?_)
+    refine alive_sync_backoff unchanged alive hostFields.last_keep_alive_eq (oldOnNewLog ?_)
     intro o mem
     simp [Fld.logReads] at mem
     rcases mem with rfl | rfl <;> decide
@@ -2085,7 +2086,8 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     (row.idle = .Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR ∧
       row.keep_alive_owed = .No) ∧
     (row.idle = .On → row.keep_alive_at.val = keepAliveDeadline row ∧
-      row.user_timeout_at.val = userTimeoutDeadline row) := by
+      row.user_timeout_at.val = userTimeoutDeadline row) ∧
+    KaOwedDue row := by
   obtain ⟨four, prior, _, _, _, _, _, ⟨idle, _, owed, keepAt, userAt, timer⟩, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, fields, _, _, kept⟩ :=
     tick_rto_shape _ _ _ _ slot rfl branch run
@@ -2143,8 +2145,15 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   · simpa only [userAt, userMs, state, una, maxSent, keepMs, probes] using before.user_timeout_valid
   · simpa only [IdleEligibleOrUserTimeoutActive, timer, clock, idleEq, keepAt, userAt, keepMs, userMs,
       owed, state, una, maxSent, window, answered, iss, probes] using before.idle_positive_and_eligible
-  · simpa only [KaOwedDue, timer, keepAt, userAt, keepMs, owed, idleEq, keepDeadline, userDeadline] using
-      before.idle_deadlines_exact
+  · obtain ⟨e1, e2, e3, e4, -⟩ := before.idle_deadlines_exact
+    refine ⟨?_, ?_, ?_, ?_, fun _ hm => ?_⟩
+    · simpa only [timer, keepAt, userAt] using e1
+    · simpa only [keepMs, owed] using e2
+    · simpa only [idleEq, keepAt, userAt, owed] using e3
+    · simpa only [idleEq, keepAt, userAt, keepDeadline, userDeadline] using e4
+    · rw [maxSent, una] at hm
+      rw [hm] at outstanding
+      exact absurd outstanding (Nat.lt_irrefl _)
 
 /-- A function of either branch of a condition with the same value. -/
 theorem ite_apply_eq {α β : Type} (f : α → β) {c : Prop} {inst : Decidable c} {a b : α} {x : β}
