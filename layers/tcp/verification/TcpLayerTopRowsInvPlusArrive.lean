@@ -1961,6 +1961,9 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
       idle_positive_and_eligible := fun hne => by
         obtain ⟨helig, t_arm, ht1, ht2⟩ := hinv.idle_positive_and_eligible hne
         exact ⟨helig, t_arm, Nat.le_trans ht1 hnow_le, ht2⟩
+      idle_deadlines_exact := ⟨hinv.idle_deadlines_exact.1, hinv.idle_deadlines_exact.2.1,
+        hinv.idle_deadlines_exact.2.2.1, hinv.idle_deadlines_exact.2.2.2.1,
+        KaOwedDue.frame hinv.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl hnow_le⟩
       owed_conn_replies := fun inc ha => hinv.owed_conn_replies inc ((hact_iff inc).mp ha)
       active_open_syn_due := fun _ _ hss => by change row.state = .SynSent at hss; rw [hlis] at hss; cases hss
       ack_deadline_armed := fun inc idx rx ha => by
