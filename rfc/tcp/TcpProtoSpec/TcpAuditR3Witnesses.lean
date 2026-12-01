@@ -4225,6 +4225,7 @@ theorem fast_before_first_data_ack :
     newOctets agreed (proj fastPrefix) fifthData.seg = 4 := by
   decide +kernel
 
+set_option synthInstance.maxSize 512 in
 /-- Fast recovery permits new text within the unchanged byte windows. -/
 theorem fast_new_text_accepted : CwndBoundOk agreed fastTrace := by
   intro pe member
@@ -4234,6 +4235,7 @@ theorem fast_new_text_accepted : CwndBoundOk agreed fastTrace := by
   all_goals dsimp only
   all_goals decide +kernel
 
+set_option synthInstance.maxSize 512 in
 /-- With no ACK or recovery, a fifth new segment remains forbidden even
 though all five payload octets fit the byte windows. -/
 theorem fifth_without_recovery_rejected : ¬ CwndBoundOk agreed startupTrace := by

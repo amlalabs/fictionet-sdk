@@ -337,10 +337,11 @@ theorem rfc3042_2_states :
     sackAgreed (proj ((ltLog peerSack dupPlain).take 7)) = true ∧
     sackAgreed (proj ((ltLog peerPlain dupPlain).take 7)) = false ∧
     dupAcks ltAgreed ((ltLog peerSack dupPlain).take 7) = 1 ∧
-    newSackInfo (proj ((ltLog peerSack dupPlain).take 7)) = false ∧
-    newSackInfo (proj ((ltLog peerSack dupSack).take 7)) = true := by
+    newSackInfo ltAgreed (proj ((ltLog peerSack dupPlain).take 7)) = false ∧
+    newSackInfo ltAgreed (proj ((ltLog peerSack dupSack).take 7)) = true := by
   decide +kernel
 
+set_option synthInstance.maxSize 512 in
 /-- RFC 3042 §2: "If the connection is using selective acknowledgments
 [RFC2018], the data sender MUST NOT send new segments in response to
 duplicate ACKs that contain no new SACK information". The SACK connection's
@@ -360,6 +361,7 @@ theorem rfc3042_2_no_new_sack_rejected : ¬ CwndBoundOk ltAgreed (ltLog peerSack
   revert first
   decide +kernel
 
+set_option synthInstance.maxSize 512 in
 /-- Positive: the same duplicate ACK carrying a new SACK block allows the
 limited transmit. -/
 theorem rfc3042_2_new_sack_accepted : CwndBoundOk ltAgreed (ltLog peerSack dupSack) := by
@@ -369,6 +371,7 @@ theorem rfc3042_2_new_sack_accepted : CwndBoundOk ltAgreed (ltLog peerSack dupSa
   all_goals dsimp only
   all_goals decide +kernel
 
+set_option synthInstance.maxSize 512 in
 /-- Positive: without SACK (the peer's SYN had no SACK-Permitted), limited
 transmit on a plain duplicate ACK is allowed (RFC 5681 §3.2 step 1). -/
 theorem rfc5681_3_2_limited_without_sack_accepted : CwndBoundOk ltAgreed (ltLog peerPlain dupPlain) := by
@@ -384,6 +387,7 @@ private def ordinaryAfterDuplicate : List (Entry Unit) :=
     .received dupPlain rMore, .user 18 (.send [5, 6, 7, 8] false false),
     .sent { d2 with t := 18 } sMore]
 
+set_option synthInstance.maxSize 512 in
 /-- Data queued after a duplicate ACK can use ordinary space in cwnd.
 Only the send using the duplicate allowance contributes to Limited Transmit. -/
 theorem ordinarySendAfterDuplicateIsNotLimited :
@@ -405,6 +409,7 @@ private def twoLimitedSends : List (Entry Unit) :=
   ltLog peerPlain dupPlain ++ [.received { dupPlain with t := 19 } rMore,
     .sent (mkTx 20 1013 5001 fAck (data := [13, 14, 15, 16])) sMore]
 
+set_option synthInstance.maxSize 512 in
 /-- Two sends above cwnd can use the two duplicate ACKs. Another send
 would exceed cwnd plus two SMSS while the same ACK count is still in force. -/
 theorem limitedSendAllowanceHasByteLimit :

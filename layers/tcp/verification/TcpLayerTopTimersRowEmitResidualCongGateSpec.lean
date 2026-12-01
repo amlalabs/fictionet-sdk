@@ -109,6 +109,8 @@ private theorem plan_first_fin_at {B E : Type}
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨p, hp, h⟩ := bind_ok_inv h
     obtain ⟨i7, hi7, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
     split at h
     · cases (ok_inj h)
     · rename_i hne
