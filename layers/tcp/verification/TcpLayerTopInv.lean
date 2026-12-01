@@ -178,6 +178,11 @@ theorem room_span_mono {m u u' r : Nat} (hu : u ≤ u') (h : m - u + r ≤ 10737
     m - u' + r ≤ 1073741826 := by
   omega
 
+/-- CLOSE queues the FIN on a row whose FIN was not queued: the octet kept for it stays. -/
+theorem room_span_fin_queued {m u : Nat} {f : conn.Fin} (hf : f = .None)
+    (h : m - u + finRoom f ≤ 1073741826) : m - u + finRoom conn.Fin.Queued ≤ 1073741826 := by
+  subst hf; exact h
+
 /-- A flight one octet below the bound leaves room for the FIN's octet. -/
 theorem room_span_le {m u : Nat} (f : conn.Fin) (h : m - u ≤ 1073741825) :
     m - u + finRoom f ≤ 1073741826 := by
