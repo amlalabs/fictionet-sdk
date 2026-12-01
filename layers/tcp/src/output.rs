@@ -750,6 +750,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn plan_resend(&self) -> Option<Plan> {
+        // RFC 9293 section 3.8.3 (b): at R1, negative advice goes before each
+        // transmission of SND.UNA, and the advice is given at an expiry. Past
+        // R1, SND.UNA goes again only after an expiry has rewound SND.NXT to it.
+        if (self.incarnation.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS)
+            & (self.incarnation.send.next != self.incarnation.send.una)
+        {
+            return None;
+        }
         if matches!(self.incarnation.resend, Resend::Lost) {
             self.plan_lost()
         } else {
