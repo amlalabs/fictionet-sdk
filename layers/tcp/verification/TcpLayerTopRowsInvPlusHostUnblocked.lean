@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryFrame
 import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
@@ -39,20 +40,19 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (o : Bool) (c : U8) (rep : conn.Reports) (h : LastRecords lwE row L)
     (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (c.val &&& conn.COLD_LIMITED.val) ≠ 0) :
+      (c.val &&& conn.COLD_LIMITED.val) ≠ 0)
+    (iw : (c.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     LastRecords lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
   ⟨fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
-    ⟨{ h1 with
-          deferred_origin := fun f => { h1.deferred_origin f with },
-          flight_cover := TcpLayerTopRowRecovery.flightCover_of_same h1.flight_cover id rfl rfl rfl
-            ⟨[], (List.append_nil _).symm⟩
-          fast_gate := h1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-            (fun _ _ he => ⟨he, id⟩) limited
-          dup_idle := h1.dup_idle
-          go_back := h1.go_back
-          go_back_pending := h1.go_back_pending
-          resent_sync := h1.resent_sync.of_same id rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) },
+    ⟨TcpLayerTopRowRecovery.rowRecovery_frame_row h1 [.limitedBit, .iwBit]
+        (fun p hp => by cases p <;> first | rfl | exact ⟨rfl, rfl⟩ | simp at hp)
+        (fun f hf => by
+          cases f <;> simp [TcpLayerTopRowRecovery.RFld.reads] at hf
+          · exact h1.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+              (fun _ _ he => ⟨he, id⟩) limited
+          · exact h1.iw_count.of_same id rfl rfl rfl rfl rfl iw rfl rfl rfl rfl
+              (TcpLayerTopRowIwCount.IwLogKept.rfl inc)),
       -- `owes`, the cold mask and the reports are read by no row read.
       TcpLayerTopRowReads.RowReads.frame h2 [] (by parts_same) [] (by xparts_same)
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
@@ -66,9 +66,11 @@ private theorem lastRecords_walkRow {Bf Rn : Type}
     (h : LastRecords lwE row L) :
     LastRecords lwE (TcpLayerTopTimersDeferred.walkRow b row) L := by
   have hlim := TcpLayerTopTimersDeferred.walkRow_limited b row
+  have hiw := TcpLayerTopTimersDeferred.walkRow_iw b row
   obtain ⟨o, c, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-  rw [heq] at hlim ⊢
+  rw [heq] at hlim hiw ⊢
   exact lastRecords_with_owes_cold_reports o c row.reports h (fun h0 => by rw [← hlim] at h0; exact h0)
+    (by rw [← hiw])
 
 private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
