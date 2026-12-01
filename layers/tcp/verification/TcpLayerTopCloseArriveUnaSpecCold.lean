@@ -96,7 +96,7 @@ theorem active_karn_after_sample_iff {c : conn.Conn B E} {ack : U64} {active : B
 theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (una ack acked : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (huna_eq : c.incarnation.send.una = ack)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (una.val + 1) c.incarnation.send.max.val)
     (huna_le_ack : una.val ≤ ack.val) (hack_le_max : ack.val ≤ c.incarnation.send.max.val)
     (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic)
@@ -115,7 +115,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
           incarnation.cc := { c.incarnation.cc with cubic := cb } } ∧
       CongestionWf cg cb ∧
       (RttProofs.tcp rtt').Bounded ∧
-      TcpLayerSackInv.RunsInv lwE sk ack.val c.incarnation.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE sk (ack.val + 1) c.incarnation.send.max.val ∧
       (lwE.view sk.rows).length = (lwE.view c.sacked.rows).length ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       reop.from_tw = false ∧
@@ -426,7 +426,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
 theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (una ack acked : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (huna_eq : c.incarnation.send.una = ack)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (una.val + 1) c.incarnation.send.max.val)
     (huna_le_ack : una.val ≤ ack.val) (hack_le_max : ack.val ≤ c.incarnation.send.max.val)
     (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic)
@@ -445,7 +445,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
           incarnation.cc := { c.incarnation.cc with cubic := cb } } ∧
       CongestionWf cg cb ∧
       (RttProofs.tcp rtt').Bounded ∧
-      TcpLayerSackInv.RunsInv lwE sk ack.val c.incarnation.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE sk (ack.val + 1) c.incarnation.send.max.val ∧
       (lwE.view sk.rows).length = (lwE.view c.sacked.rows).length ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       reop.from_tw = false ∧
