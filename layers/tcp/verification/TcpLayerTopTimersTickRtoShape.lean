@@ -286,6 +286,11 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
     (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
     after.cc.cubic = row.cc.cubic ∧ rtoProbe row = true
   last_keep_alive_eq : after.last_keep_alive = row.last_keep_alive
+  /-- `retransmit_timeout` starts with `clear_limited_transmit`, and nothing after it writes
+  the credit: a credit owed only with `COLD_LIMITED` set is gone. -/
+  limited_zero : (row.send_cold.limited_credit ≠ 0#u8 →
+      (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
+    after.send_cold.limited_credit = 0#u8
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -715,6 +720,11 @@ theorem tick_rto_shape_with_estimate
       simp only [advice, ↓reduceIte] at afterRto <;>
       rw [hrow1, rtoEq, afterRto] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have limitedZero : (row.send_cold.limited_credit ≠ 0#u8 →
+      (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit rowI).send_cold.limited_credit = 0#u8 :=
+    fun hl => TcpLayerTopTimersTickRto.clearLimitedTransmit_credit_zero rowI
+      (by rw [idleMask, coldSame]; exact hl)
   refine ⟨finalEstimate, hft, rowI, row2, a', at', pt', wt', ⟨hk, idleFields⟩, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
   have before := idle_preserves_backoff_parts hk hle hlt
   have after : row1.karn.active = false ∧
@@ -762,7 +772,7 @@ theorem tick_rto_shape_with_estimate
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           Or.inl (tailPersist.elim id id), ?_, timeWait, f21,
           closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, lkaI⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, lkaI, limitedZero⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -803,7 +813,7 @@ theorem tick_rto_shape_with_estimate
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
           idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, lkaI⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, lkaI, limitedZero⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part

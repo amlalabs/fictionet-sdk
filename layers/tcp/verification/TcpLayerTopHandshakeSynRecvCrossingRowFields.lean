@@ -115,6 +115,8 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   /-- The crossing SYN,ACK leaves the congestion window as it was. -/
   cwnd_keep : k.ccwnd = row.congestion.cwnd
   ws_shift : WsOn row x → ∃ sc ∈ x.seg.wsValues, k.ss.val = effectiveShift sc
+  /-- The crossing SYN,ACK keeps the `COLD_LIMITED` bit (the marked row's, `refresh_cold_mask`). -/
+  limited : k.mask.val &&& conn.COLD_LIMITED.val = row.cold_mask.val &&& conn.COLD_LIMITED.val
 
 section
 variable {Bf Rn : Type}

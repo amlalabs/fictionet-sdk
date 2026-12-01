@@ -46,6 +46,7 @@ private theorem tw_mk_stay_gen {Bf Rn : Type}
     (hc1_times : c1.outstanding_since.val ≤ now1.val)
     (hcore : TwCoreW c1 c2)
     (hdef2 : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c1.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hlim2 : (c2.cold_mask.val &&& conn.COLD_LIMITED.val) = (c1.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hsound2 : ColdMaskSound c2)
     (hkao2 : c2.keep_alive_owed = conn.KeepAlive.No ∨ c2.keep_alive_owed = row.keep_alive_owed)
     (htimes2 : c2.keep_alive_from.val ≤ now1.val ∧ c2.last_heard.val ≤ now1.val)
@@ -144,6 +145,7 @@ private theorem tw_mk_stay_gen {Bf Rn : Type}
     ecn_ece_non_ce := he_ec_imp,
     ts_sync' := hts_s,
     cold_def_eq := hdef2.trans hc1_def,
+    cold_lim_eq := hlim2.trans hc1_pres.cold_limited,
     cold_sound := hsound2,
     owes_mono := fun h => how_m (hc1_step.owes_mono h),
     owed_ready := how_r,
@@ -258,7 +260,7 @@ theorem timeWait_silent_stay {Bf Rn : Type}
     simp [silent]
   have se : ticked.settings = row.settings := step.pres.settings
   have pre := tw_mk_stay_gen (x := x) step.pres step (step.pres.reset.trans reset) step.cold_def_eq
-    out' (TwCoreEq.refl ticked).toW rfl (step.cold_sound cold) idle'.2.2.2 ⟨from', heard'⟩
+    out' (TwCoreEq.refl ticked).toW rfl rfl (step.cold_sound cold) idle'.2.2.2 ⟨from', heard'⟩
     (by rw [step.pres.send, windowEq]; exact maxWindow)
     (by rwa [step.pres.send]) (by rwa [step.pres.challenge, se])
     (fun _ seen => by rw [step.pres.ecn_ece]; exact ece (eceKept ▸ seen))
@@ -319,6 +321,7 @@ private theorem tw_mk_stay {Bf Rn : Type}
     (hchw : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)) :
     TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) :=
   tw_mk_stay_gen hc1_pres hc1_step hc1_reset hc1_def hc1_times.2.1 hcore.toW
+    (by rw [hcore.cold_mask])
     (by rw [hcore.cold_mask])
     (coldMaskSound_of_fields_eq hc1_sound hcore.cold_mask hcore.tos hcore.hop_limit
       hcore.ecn_en (congrArg conn.Agreed.ecn hcore.agreed)
@@ -411,7 +414,8 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
            if ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false) then
              ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-               ColdMaskSound c5
+               ColdMaskSound c5 ∧
+               (cm5.val &&& conn.COLD_LIMITED.val) = (c4.cold_mask.val &&& conn.COLD_LIMITED.val)
            else c5 = { c4 with incarnation.ecn := es }) ∧
           arrive.Conn.arrive_text
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -523,7 +527,8 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
            if ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false) then
              ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-               ColdMaskSound c5
+               ColdMaskSound c5 ∧
+               (cm5.val &&& conn.COLD_LIMITED.val) = (c4.cold_mask.val &&& conn.COLD_LIMITED.val)
            else c5 = { c4 with incarnation.ecn := es }) ∧
           arrive.Conn.arrive_text
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -621,7 +626,8 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         c5.probes_unanswered = c4.probes_unanswered ∧ c5.last_heard = c4.last_heard ∧
         c5.keep_alive_from = c4.keep_alive_from ∧ c5.keep_alive_owed = c4.keep_alive_owed ∧
         c5.ecn.ece_owed = (if (ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
-          then true else es.ece_owed) := by
+          then true else es.ece_owed) ∧
+        (c5.cold_mask.val &&& conn.COLD_LIMITED.val) = (c1.cold_mask.val &&& conn.COLD_LIMITED.val) := by
       have hW45 : ∀ (cm : U8) (e : conn.EcnState), e.enabled = c4.ecn.enabled →
           e.reduced_until = c4.ecn.reduced_until → e.cwr_owed = c4.ecn.cwr_owed →
           e.timer_hold = c4.ecn.timer_hold →
@@ -651,13 +657,13 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
           by dsimp only; rw [hT.core.last_heard]; exact hc3_idle.2.2.2.2⟩
       by_cases hce_on : (ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
       · simp only [hce_on, ↓reduceIte] at hce_spec
-        obtain ⟨cm5, hc5_eq, hdef5, hsound5⟩ := hce_spec
+        obtain ⟨cm5, hc5_eq, hdef5, hsound5, hlim5⟩ := hce_spec
         subst hc5_eq
         obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16⟩ :=
           hrest cm5 { es with ece_owed := true } hes.1 hes.2.1 hes.2.2.1 hes.2.2.2
         exact ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16,
           by rw [hdef5, hcm4], hsound5, fun _ _ => rfl, fun _ => rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, ↓reduceIte]⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, ↓reduceIte], by rw [← hcm4]; exact hlim5⟩
       · simp only [hce_on, Bool.false_eq_true, ↓reduceIte] at hce_spec
         subst hce_spec
         obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16⟩ :=
@@ -665,7 +671,8 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         have hmono : es.ece_owed = true → c1.ecn.ece_owed = true := fun h => hc4_ece.symm.trans (hes_ece h)
         refine ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16,
           by exact hcm4 ▸ rfl, coldMaskSound_of_coreW env.hc1_sound r1 hcm4 hmono, ?_,
-          fun h => absurd h hce_on, rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, Bool.false_eq_true, ↓reduceIte]⟩
+          fun h => absurd h hce_on, rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, Bool.false_eq_true, ↓reduceIte],
+          by rw [← hcm4]⟩
         intro hce_f hece
         rw [eceOn_snoc_received] at hece
         dsimp only [twMkRx, Rx.seg, dgArrival] at hce_f hece
@@ -677,7 +684,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         · simp only [hcwr, ↓reduceIte] at hece; cases hece
     obtain ⟨hc5W, hc5_mw, hc5_ch, hc5_tsr, hc5_rc, hc5_las, hc5_ag, hc5_now, hc5_ao, hc5_tim, hc5_twf,
       hc5_kaa, hc5_uta, hc5_kao, hc5_kf, hc5_lh, hc5_def, hc5_sound, hc5_ece_imp, hc5_ce,
-      hc5_hr, hc5_lr, hc5_pr, hc5_lh', hc5_kf', hc5_ko', hc5_ece⟩ := hc5_all
+      hc5_hr, hc5_lr, hc5_pr, hc5_lh', hc5_kf', hc5_ko', hc5_ece, hc5_lim⟩ := hc5_all
     have hag4 : c4.agreed = row.agreed := hT.core.agreed.trans (hc3_ag.trans env.hc1_pres.agreed)
     have hc2_rx : ∀ c2' : conn.Conn Bf Rn, c2'.has_rx_ack_window = c5.has_rx_ack_window →
         c2'.last_rx_ack_window = c5.last_rx_ack_window →
@@ -797,7 +804,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
       have hW : TwCoreW c6 ({ c6 with owes := true, incarnation.ack_owed := ao7 } : conn.Conn Bf Rn) :=
         ((TwCoreEq.refl c6).with_owes_ack true ao7).toW
       exact tw_mk_stay_gen env.hc1_pres env.hc1_step env.hc1_reset env.hc1_def
-        env.hc1_times.2.1 (hc5W.trans hW) hc5_def
+        env.hc1_times.2.1 (hc5W.trans hW) hc5_def hc5_lim
         (coldMaskSound_of_coreW hc5_sound hW rfl id) hc5_kao ⟨hc5_kf, hc5_lh⟩
         (by dsimp only; rw [hc5_mw]; exact hmw_proc_eq)
         (by dsimp only; rw [hc5_mw]; exact hmw_proc_le)
@@ -836,7 +843,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
       have hW := (((TwCoreEq.refl c5).with_tw_fin hc5_st tm
         (decide (c5.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val))).with_owes_ack true true).toW
       exact tw_mk_stay_gen env.hc1_pres env.hc1_step env.hc1_reset env.hc1_def
-        env.hc1_times.2.1 (hc5W.trans hW) hc5_def
+        env.hc1_times.2.1 (hc5W.trans hW) hc5_def hc5_lim
         (coldMaskSound_of_coreW hc5_sound hW rfl id) hc5_kao ⟨hc5_kf, hc5_lh⟩
         (by dsimp only; rw [hc5_mw]; exact hmw_proc_eq)
         (by dsimp only; rw [hc5_mw]; exact hmw_proc_le)
@@ -904,7 +911,8 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
              if ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false) then
                ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                  (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-                 ColdMaskSound c5
+                 ColdMaskSound c5 ∧
+                 (cm5.val &&& conn.COLD_LIMITED.val) = (c4.cold_mask.val &&& conn.COLD_LIMITED.val)
              else c5 = { c4 with incarnation.ecn := es }) ∧
             arrive.Conn.arrive_text
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

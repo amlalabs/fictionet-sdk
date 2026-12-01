@@ -97,7 +97,8 @@ theorem agree_synSent_shape {B E : Type}
         karn := (agreeTs offer x stamps).2.2.1,
         recv_cold := (agreeTs offer x stamps).2.2.2,
         cold_mask := mask } } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (x.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      (mask.val &&& conn.COLD_DEFERRED.val) = (x.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (mask.val &&& conn.COLD_LIMITED.val) = (x.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) := by
   unfold arrive.Conn.agree at h
   obtain ⟨ours, hours, h⟩ := bind_ok_inv h
   obtain ⟨⟨i, i1, s⟩, hws, h⟩ := bind_ok_inv h
@@ -116,6 +117,7 @@ theorem agree_synSent_shape {B E : Type}
   obtain ⟨cg, hcg, h⟩ := bind_ok_inv h
   obtain ⟨cg1, hcg1, h⟩ := bind_ok_inv h
   obtain ⟨mask, hmask, hmaskd, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_stored_bits bR bM eR eM _
+  have hmaskl := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ mask hmask
   rw [hmask] at h
   obtain rfl := ok_inj h
   rw [hst] at hs3
@@ -179,7 +181,7 @@ theorem agree_synSent_shape {B E : Type}
       simp only [ok.injEq] at hb5 <;> subst hb5 <;>
       simp only [Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hcg1 <;>
       exact hcg1.symm
-  refine ⟨ours, i3, cg, mask, hours, ?_, hcg, ?_, hmaskd⟩
+  refine ⟨ours, i3, cg, mask, hours, ?_, hcg, ?_, hmaskd, hmaskl⟩
   · unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at hi3 ⊢
     exact hi3
   · rw [← hts1, ← hws']
@@ -237,6 +239,13 @@ private theorem or_iw_deferred (x : U8) :
   have h4 : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
   simp only [UScalar.val_or, h8, h4]
   rw [Nat.and_or_distrib_right, show (8 : Nat) &&& 4 = 0 by decide, Nat.or_zero]
+
+private theorem or_iw_limited (x : U8) :
+    ((x ||| conn.COLD_IW).val &&& conn.COLD_LIMITED.val) = (x.val &&& conn.COLD_LIMITED.val) := by
+  have h8 : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
+  have h16 : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+  simp only [UScalar.val_or, h8, h16]
+  rw [Nat.and_or_distrib_right, show (8 : Nat) &&& 16 = 0 by decide, Nat.or_zero]
 
 private theorem or_iw_iw (x : U8) :
     ((x ||| conn.COLD_IW).val &&& conn.COLD_IW.val) = conn.COLD_IW.val := by
@@ -513,6 +522,8 @@ structure SynAckRowFacts {B E : Type}
   cold_deferred : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val)
   cold_iw : (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
+  cold_limited : (row.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) =
+    (c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val)
   ack_owed : row.incarnation.ack_owed = true
   owes : row.owes = true
   changed : row.changed = true
@@ -711,11 +722,12 @@ theorem synAck_offered_rowFacts {B E : Type}
               recv_cold := { heardRow.incarnation.recv_cold with consumed := nxt } } } :
         conn.Conn B E).incarnation.state = .SynSent := k0.state.trans hst
   have hoffH := heard_offer bR bM eR eM _ _ _ hheard
-  obtain ⟨ours, smss, cg, m1, hours, hsmss, hcg, hAeq, hm1d⟩ :=
+  obtain ⟨ours, smss, cg, m1, hours, hsmss, hcg, hAeq, hm1d, hm1l⟩ :=
     agree_synSent_shape bR bM eR eM _ mss ws seg.stamps sack_perm shift _
       (TcpLayerUser.connSynTimestampOffer c) hPst (by exact hoffH) hagree
   rw [hAeq] at hmasked b_agreed
   obtain ⟨m2, hm2, hm2d, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_stored_bits bR bM eR eM _
+  have hm2l := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ m2 hm2
   rw [hm2] at hmasked
   obtain rfl := ok_inj hmasked
   subst hnext
@@ -725,6 +737,8 @@ theorem synAck_offered_rowFacts {B E : Type}
     syn_acked_shape bR bM eR eM _ seg _ hXmax hacked
   obtain ⟨edge, rfl⟩ := offer_window_shape bR bM eR eM _ _ hoffered
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hrefresh).2
+  have hml := (TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ m hrefresh).trans
+    (or_iw_limited _)
   have hdata : (RttProofs.tcp dataRtt).Bounded := by
     obtain ⟨rtt1, hbd1, hbdv⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec heardRow.incarnation.rtt)
     have hbd : fictionet_core.rtt.Tcp.begin_data heardRow.incarnation.rtt = ok dataRtt := hbd
@@ -787,6 +801,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         time_wait := rfl
         ack_timer := rfl
         cold_deferred := hmd.trans (hm2d.trans hm1d)
+        cold_limited := hml.trans (hm2l.trans hm1l)
         cold_iw := hmiw
         ack_owed := b_ackow
         owes := b_owes
@@ -865,6 +880,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         time_wait := rfl
         ack_timer := rfl
         cold_deferred := hmd.trans (hm2d.trans hm1d)
+        cold_limited := hml.trans (hm2l.trans hm1l)
         cold_iw := hmiw
         ack_owed := b_ackow
         owes := b_owes

@@ -106,6 +106,10 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   send_cold : row1.send_cold = { row.send_cold with
     limited_sent := marked.send_cold.limited_sent,
     limited_credit := marked.send_cold.limited_credit }
+  /-- `retransmit_timeout` clears the credit owed with its bit (`clear_limited_transmit`). -/
+  marked_credit_zero : (row.send_cold.limited_credit ≠ 0#u8 →
+      (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
+    marked.send_cold.limited_credit = 0#u8
   recv : row1.recv = row.recv
   recv_cold : row1.recv_cold = row.recv_cold
   send_buffer : row1.send_buffer = row.send_buffer

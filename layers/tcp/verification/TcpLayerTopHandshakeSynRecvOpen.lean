@@ -373,6 +373,58 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- `arrive_ack_with` on a `SYN-RECEIVED` row with an acceptable ACK of new data: the
+ordinary ACK handler on the row `ack_of_syn` leaves, whose cold mask keeps the deferred and
+Limited Transmit bits (`refresh_cold_mask`). -/
+theorem arrive_ack_syn_received_accept (c : conn.Conn B E) (sg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (hst : c.incarnation.state = .SynReceived)
+    (hR2 : c.incarnation.recv.next.val < 2 ^ 62) (hsh : c.incarnation.agreed.send_shift.val ≤ 14)
+    (ack : U64) (hack : seq.lift_seq c.incarnation.send.una sg.ack = ok ack)
+    (hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val)
+    (hin2 : ack.val ≤ c.incarnation.send.max.val)
+    (hlt : c.incarnation.send.una.val < ack.val) :
+    ∃ (w mw wl1 : U64) (cm : U8),
+      w.val = sg.window.val * 2 ^ c.incarnation.agreed.send_shift.val ∧
+      mw.val = max c.incarnation.send.max_window.val w.val ∧
+      seq.lift_seq c.incarnation.recv.next sg.seq = ok wl1 ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      cm.val &&& conn.COLD_LIMITED.val = c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val ∧
+      TcpLayerTopInv.ColdMaskSound (synAckedRow c w mw wl1 ack cm) ∧
+      arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
+        arrive.Conn.accept_ack iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len ack := by
+  obtain ⟨low, hlow, hlowv⟩ := ok_of_spec (sub0_spec c.incarnation.send.una c.incarnation.send.max_window)
+  obtain ⟨w, hw, hw_eq⟩ :=
+    TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.incarnation.agreed.send_shift hsh
+  obtain ⟨wl1, hwl1, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hR2)
+  have hrange : ((ack < low) || (ack > c.incarnation.send.max)) = false := by
+    have lower : ¬ ack < low := by
+      intro h
+      have : ack.val < low.val := h
+      omega
+    have upper : ¬ ack > c.incarnation.send.max := by
+      intro h
+      exact Nat.not_lt_of_ge hin2 h
+    simp [lower, upper]
+  obtain ⟨mw, cm, maxEq, hcm, hdef, hsound, heq⟩ :=
+    TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_syn_recv_accept_spec iR iM eR eM c sg
+      sack sack_len ack low w wl1 hack hlow hrange hst hlt hwl1 hw
+  have rowEq : synAckedRow c w mw wl1 ack cm =
+      { c with
+        incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1
+        changed := true
+        incarnation.cold_mask := cm
+        incarnation.send := { c.incarnation.send with window := w, max_window := mw, wl1 := wl1, wl2 := ack } } := by
+    unfold synAckedRow finNone
+    cases c.incarnation.send.fin <;> rfl
+  refine ⟨w, mw, wl1, cm, hw_eq, ?_, hwl1, hdef,
+    (by have l := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim iR iM eR eM _ _ hcm; exact l), ?_, ?_⟩
+  · rw [maxEq]; exact TcpLayerTopCloseArriveAckOfSynSpec.max_if_val w _
+  · rw [rowEq]; exact hsound
+  · rw [rowEq]; exact heq
+
+#print axioms arrive_ack_syn_received_accept
+
 /-- `arrive_ack_with` on a `SYN-RECEIVED` row. `ack` is SEG.ACK lifted near
 SND.UNA. -/
 theorem arrive_ack_syn_received_stage (c : conn.Conn B E) (sg : arrive.Seg)
@@ -418,33 +470,9 @@ theorem arrive_ack_syn_received_stage (c : conn.Conn B E) (sg : arrive.Seg)
     have hle' : ack ≤ c.incarnation.send.una := hle
     simp only [hc, Bool.false_eq_true, ↓reduceIte, hst, bind_ok, uncurry_apply_pair, hle',
       decide_true, Bool.and_self, rebind_state c hst]
-  · obtain ⟨w, hw, hw_eq⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.incarnation.agreed.send_shift hsh
-    obtain ⟨wl1, hwl1, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hR2)
-    have hrange : ((ack < low) || (ack > c.incarnation.send.max)) = false := by
-      have lower : ¬ ack < low := by
-        intro h
-        have : ack.val < low.val := h
-        omega
-      have upper : ¬ ack > c.incarnation.send.max := by
-        intro h
-        exact Nat.not_lt_of_ge hin2 h
-      simp [lower, upper]
-    obtain ⟨mw, cm, maxEq, _, hdef, hsound, heq⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_syn_recv_accept_spec iR iM eR eM c sg
-        sack sack_len ack low w wl1 hack hlow hrange hst hlt hwl1 hw
-    have rowEq : synAckedRow c w mw wl1 ack cm =
-        { c with
-          incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1
-          changed := true
-          incarnation.cold_mask := cm
-          incarnation.send := { c.incarnation.send with window := w, max_window := mw, wl1 := wl1, wl2 := ack } } := by
-      unfold synAckedRow finNone
-      cases c.incarnation.send.fin <;> rfl
-    refine ⟨w, mw, wl1, cm, hw_eq, ?_, hwl1, hdef, ?_, ?_⟩
-    · rw [maxEq]; exact TcpLayerTopCloseArriveAckOfSynSpec.max_if_val w _
-    · rw [rowEq]; exact hsound
-    · rw [rowEq]; exact heq
+  · obtain ⟨w, mw, wl1, cm, a1, a2, a3, a4, -, a5, a6⟩ :=
+      arrive_ack_syn_received_accept iR iM eR eM c sg sack sack_len hst hR2 hsh ack hack hin1 hin2 hlt
+    exact ⟨w, mw, wl1, cm, a1, a2, a3, a4, a5, a6⟩
 
 #print axioms arrive_ack_syn_received_stage
 

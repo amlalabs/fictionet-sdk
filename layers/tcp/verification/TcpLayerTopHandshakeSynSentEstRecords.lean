@@ -316,7 +316,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have heqA : after.send.una.val = after.send.max.val := by rw [hunaA, hmaxA]; omega
   -- the congestion state `opened` gives (RFC 5681 section 3.1, RFC 6582 section 3.2)
   have hsm : smss.val ≤ 65535 := by omega
-  obtain ⟨c0, hc0, hc0m, -, hc0s, hc0r, hc0rec, -, -, hc0cw⟩ :=
+  obtain ⟨c0, hc0, hc0m, -, hc0s, hc0r, hc0rec, hc0rep, -, hc0cw⟩ :=
     TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
       c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) hsm
   obtain rfl := TcpLayerArrive.ok_inj (h.opened.symm.trans hc0)
@@ -416,7 +416,25 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
-        flight_cover := ?_, dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        flight_cover := ?_, fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
+          (fun _ _ => by rw [hcgA.2, hmaxA]; omega)
+          (fun _ _ ho => by
+            have hsk : after.agreed.sack = TcpLayerTopHandshakeSynSentEstFacts.sackOf sack := by
+              show after.incarnation.agreed.sack = _
+              rw [h.agreed]
+              unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
+              split_ifs <;> rfl
+            have hrp : after.congestion.repair = TcpLayerTopHandshakeSynSentEstFacts.repairOf sack := by
+              show after.incarnation.congestion.repair = _
+              rw [h.congestion]
+              split <;> exact hc0rep
+            rw [hrp]
+            rw [hsk] at ho
+            cases sack <;> simp_all [TcpLayerTopHandshakeSynSentEstFacts.sackOf,
+              TcpLayerTopHandshakeSynSentEstFacts.repairOf])
+          (fun _ => (oldRec.fast_gate.limitedOk fourC).of_bit
+            (congrArg conn.SendCold.limited_credit h.send_cold) h.cold_limited)
+          (by rw [hrecA]; exact fun h0 => nomatch h0), dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
           rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
             TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet a')
               _ _ tailQ, TcpProtoSpec.dupAcks_snoc_received]

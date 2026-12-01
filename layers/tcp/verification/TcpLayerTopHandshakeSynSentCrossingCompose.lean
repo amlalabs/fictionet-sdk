@@ -137,7 +137,7 @@ theorem crossing_congestion_opened {B E : Type}
   have hc1 : c1' = c1 := ok_inj (hheard'.symm.trans hheard)
   rw [hc1] at hst1 hcg1
   obtain ⟨c2', ⟨ha, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hsm1460, -, -, -,
-      hmss, -, hrec, -, -, -, -⟩, -, hcw, -, hss⟩ :=
+      hmss, -, hrec, -, -, -, -⟩, -, hcw, -, hss, -⟩ :=
     TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM
       { c1 with
         incarnation :=
@@ -170,6 +170,98 @@ theorem crossing_congestion_opened {B E : Type}
     exact Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val hmss)) hsm1460
 
 #print axioms crossing_congestion_opened
+
+/-- **SACK agreed on the crossing row means repair by the scoreboard.** `agree` takes both
+from the peer's SACK-permitted option (`agree_sack_repair_sync`); the crossing's ECN setup
+changes only the ECN agreement. -/
+theorem crossing_sack_repair {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      ok (.None, after)) :
+    after.agreed.sack = .On → after.congestion.repair = .Sack := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      c mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift
+  rw [run] at harr
+  obtain rfl := (Prod.mk.inj (ok_inj harr)).2
+  have repair := TcpLayerTopHandshakeConnOps.agree_sack_repair_sync bR bM eR eM hshift hagree
+  show (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true then
+      ({ c2.agreed with ecn := .On } : conn.Agreed) else c2.agreed).sack = .On →
+    c2.congestion.repair = .Sack
+  split <;> exact repair
+
+#print axioms crossing_sack_repair
+
+/-- **The budget gate's row clauses across the crossing `<SYN>`** (RFC 9293 section
+3.10.7.3, fourth check). The crossing row is in SYN-RECEIVED with SND.NXT = ISS and
+`recover` = ISS (`opened`), so SND.NXT below SND.MAX means our SYN at ISS went and
+`recover` + 1 = SND.MAX; SACK agreed means SACK repair (`crossing_sack_repair`); the
+Limited Transmit credit and its mask bit are kept (`crossing_limited_kept`); and the
+crossing leaves no fast recovery (`crossing_congestion_opened`). -/
+theorem crossing_fastGate {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14)
+    (state : row.state = .SynSent) (unaIss : row.send.una = row.send.iss)
+    (issMax : row.send.iss.val ≤ row.send.max.val)
+    (maxOne : row.send.max.val ≤ row.send.iss.val + 1)
+    {inc inc' : Inc Msg} (old : TcpLayerTopRowRecovery.FastGate row inc)
+    (after : conn.Conn B E)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    TcpLayerTopRowRecovery.FastGate after inc' := by
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨-, -, oldL, -⟩ := old four
+  obtain ⟨after', selectedRun, -, -, -, -, -, -, -, -, -, -, -, maximum, -, nextAfter, -⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
+      { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
+      positive hshift
+  rw [run] at selectedRun
+  obtain rfl := (Prod.mk.inj (ok_inj selectedRun)).2
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, recover, _⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock
+      mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift state unaIss
+      after run
+  obtain ⟨-, recovery, -⟩ := crossing_congestion_opened bR bM eR eM { row with now := clock }
+    mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift after run
+  have notFast : after.congestion.recovery ≠ .Fast := by
+    intro h
+    change after.incarnation.congestion.recovery = .Fast at h
+    rw [recovery] at h
+    split at h <;> cases h
+  obtain ⟨credit, bit⟩ := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_limited_kept bR bM eR eM
+    row clock mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift after run
+  have sack := crossing_sack_repair bR bM eR eM { row with now := clock } mss ws sack_perm seg bytes
+    shift v noAck noRst synSet room positive hshift after run
+  intro _
+  refine ⟨fun ne => ?_, fun _ on => sack on, fun hc => ?_, fun f => absurd f notFast⟩
+  · have n : after.send.next.val = row.send.iss.val := congrArg UScalar.val nextAfter
+    have m : after.send.max.val = row.send.max.val := congrArg UScalar.val maximum
+    have r : after.congestion.recover.val = row.send.iss.val := congrArg UScalar.val recover
+    have ne' : after.send.next.val ≠ after.send.max.val := fun h => ne (UScalar.eq_of_val_eq h)
+    omega
+  · rw [bit]
+    exact oldL (by rw [← credit]; exact hc)
+
+#print axioms crossing_fastGate
 
 /-- What the crossing branch leaves of the agreement and of the receive side,
 against the SYN-SENT row (RFC 9293 section 3.7.1: our MSS for the network
@@ -2113,6 +2205,9 @@ theorem selected_crossing_recovery {B E : Type}
         (by
           show after.incarnation.send.iss.val ≤ after.incarnation.send.una.val
           rw [una, issAfter]; exact Nat.le_of_eq (congrArg UScalar.val unaIss).symm)
+      fast_gate := crossing_fastGate bR bM eR eM row clock mss ws sack seg bytes shift shiftValue
+        noAck noRst syn room positive shiftBound state unaIss (Nat.le_of_lt sent) maxOne
+        old.fast_gate after run
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_flight (by
         intro e
         have v : after.incarnation.send.una.val = after.incarnation.send.max.val :=
