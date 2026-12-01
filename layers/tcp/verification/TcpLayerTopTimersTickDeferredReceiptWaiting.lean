@@ -190,9 +190,7 @@ theorem waiting_backoff_idle_bounds
     dsimp only at hkaLt ⊢
     obtain ⟨h1, hkaLt⟩ := hite_lt hkaLt
     rw [ite_eq_right h1]
-    by_cases hp : 0 < after.probes_unanswered.val
-    · rw [ite_eq_left hp] at hkaLt ⊢; omega
-    · rw [ite_eq_right hp] at hkaLt ⊢; omega
+    split_ifs at hkaLt ⊢ <;> omega
   have hutPos : after.user_timeout_at ≠ seq.FAR → after.last_heard.val < after.user_timeout_at.val := by
     intro hutNe
     obtain ⟨hutMsNe, _, _, _, _⟩ := hutValid hutNe
@@ -256,6 +254,12 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   idle : row1.idle = row.idle
   keep_alive_ms : row1.keep_alive_ms = row.keep_alive_ms
   user_timeout_ms : row1.user_timeout_ms = row.user_timeout_ms
+  keep_alive_owed : row1.keep_alive_owed = conn.KeepAlive.No ∨
+    (row1.keep_alive_owed = conn.KeepAlive.Owed ∧ row1.idle = conn.Idle.On ∧
+      keepAliveDeadline ({ row1 with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+        conn.Conn Bf Rn) ≤ now.val ∧
+      keepAliveDeadline ({ row1 with incarnation.keep_alive_owed := conn.KeepAlive.No } :
+        conn.Conn Bf Rn) < seq.FAR.val)
   now : row1.now = now
   generation : row1.generation = row.generation
   ends : row1.ends = row.ends
@@ -300,7 +304,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   retrans : row1.retrans = marked.retrans
   cold_mask : row1.cold_mask = marked.cold_mask
   keep_alive_from : row1.keep_alive_from = rowI.keep_alive_from
-  keep_alive_owed : row1.keep_alive_owed = rowI.keep_alive_owed
+  last_keep_alive : row1.last_keep_alive = row.last_keep_alive
   timers_ack_cases : row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack
   ack_owed_imp : row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR
   ack_owed_mono : row.ack_owed = true → row1.ack_owed = true

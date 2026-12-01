@@ -112,7 +112,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 .incarnation
                 .keep_alive_from
                 .saturating_add(self.settings.keep_alive_ms);
-            if self.incarnation.probes_unanswered > 0 {
+            let by_probe = if self.incarnation.probes_unanswered > 0 {
                 max64(
                     by_idle,
                     self.incarnation
@@ -121,6 +121,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 )
             } else {
                 by_idle
+            };
+            // Never sooner than an RTO after the last keep-alive, whatever
+            // answered it or turned keep-alives off and on since.
+            if self.incarnation.last_keep_alive == FAR {
+                by_probe
+            } else {
+                max64(
+                    by_probe,
+                    self.incarnation
+                        .last_keep_alive
+                        .saturating_add(self.rto_ms()),
+                )
             }
         };
         let owed = self.incarnation.keep_alive_owed;
@@ -248,6 +260,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.probes_unanswered =
                 self.incarnation.probes_unanswered.saturating_add(1);
             self.incarnation.keep_alive_from = now;
+            self.incarnation.last_keep_alive = now;
         }
         let flags = plan.flags & (crate::arrive::SYN | crate::arrive::FIN);
         let occupies = (plan.text > 0) | (flags != 0);
@@ -334,7 +347,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The keep-alive timer expired at `now`: a keep-alive is owed when
     /// the connection is synchronized and nothing is outstanding, its FIN
     /// included; else the timer starts again.
-    const fn keep_alive_due(&mut self, now: u64) {
+    pub(crate) const fn keep_alive_due(&mut self, now: u64) {
         let eligible = matches!(
             self.incarnation.state,
             State::Established | State::CloseWait | State::FinWait2

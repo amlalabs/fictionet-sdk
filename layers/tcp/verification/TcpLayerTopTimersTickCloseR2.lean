@@ -357,7 +357,7 @@ theorem tick_row_r2_rel_with_timing_cs
           probesAnswered inc.agreed inc.proto = false := fun hsyn => by
         cases hpa : probesAnswered inc.agreed inc.proto
         · rfl
-        · obtain ⟨_, hpaY⟩ := ((hrmi.alive_sync hft).2.2 hnot_tw).mpr hpa
+        · obtain ⟨_, hpaY⟩ := ((hrmi.alive_sync hft).2.2.1 hnot_tw).mpr hpa
           rw [hrmi.syn_probe_unanswered hft hsyn] at hpaY
           cases hpaY
       have hFp : 0 < seq.FAR.val := by rw [TcpLayerTopTimersTickRow.seq_FAR_nat]; decide

@@ -250,6 +250,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     (htx_base : row'.tx_base_sum = row.tx_base_sum)
     (htx_max : row'.tx_max_len = row.tx_max_len)
     (hka_from : row'.keep_alive_from = row.keep_alive_from)
+    (hlast_ka : row'.last_keep_alive = row.last_keep_alive)
     (hout_since : row'.outstanding_since = row.outstanding_since)
     (hlast_heard : row'.last_heard = row.last_heard)
     (hoffer_ts : row'.offer_timestamps = row.offer_timestamps)
@@ -605,7 +606,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrwin hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
       hstate hends hbound hsend hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hagreed hnagle hretrans hut_ms hka_ms htos hhop
-      hopened hreopen hcong hcc hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hout_since
+      hopened hreopen hcong hcc hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hlast_ka hout_since
       hoffer_ts hecn_en hhas_rxw hlast_rxw hnow_ge hecn_cwr hecn_red hecn_hold hts_sync' hece_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n
@@ -984,15 +985,17 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
-        obtain ⟨h1, h1b, h2, h3⟩ := hNB.idle_deadlines_exact at_ row hslot
+        obtain ⟨h1, h1b, h2, h3, h4⟩ := hNB.idle_deadlines_exact at_ row hslot
         refine ⟨by rw [htimers, hka_at, hut_at]; exact h1,
           fun hka => by rw [hka_owed]; exact h1b (hka_ms ▸ hka),
           fun hoff => by rw [hka_at, hut_at, hka_owed]; exact h2 (hidle ▸ hoff),
-          fun hon => ?_⟩
+          fun hon => ?_,
+          KaOwedDue.frame h4 hka_owed (by rw [hsend]) (by rw [hsend]) hka_from hka_ms hlast_ka
+            (by rw [hrtt]) hnow_ge⟩
         obtain ⟨hka_eq, hut_eq⟩ := h3 (hidle ▸ hon)
         refine ⟨?_, ?_⟩
         · unfold keepAliveDeadline at hka_eq ⊢
-          rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt]; exact hka_eq
+          rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt, hlast_ka]; exact hka_eq
         · unfold userTimeoutDeadline at hut_eq ⊢
           rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt]; exact hut_eq
       · exact hNB.idle_deadlines_exact i r0 hs

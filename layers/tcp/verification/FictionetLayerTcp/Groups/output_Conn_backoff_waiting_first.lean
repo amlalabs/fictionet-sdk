@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_Answered
+public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -102,6 +103,7 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
+                keep_alive_owed := conn.KeepAlive.No,
                 timers := { self.incarnation.timers with retransmit := i2 },
                 rtt := t,
                 ecn := { self.incarnation.ecn with reduced_until := i }
@@ -109,21 +111,34 @@ def output.Conn.backoff_waiting_first
       }
   if b
   then
-    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                timers := { self.incarnation.timers with retransmit := i2 },
-                rtt := t,
-                ecn := { self.incarnation.ecn with reduced_until := i }
-            }
-      }
+    let self1 ←
+      alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  keep_alive_owed := conn.KeepAlive.No,
+                  timers := { self.incarnation.timers with retransmit := i2 },
+                  rtt := t,
+                  ecn := { self.incarnation.ecn with reduced_until := i }
+              }
+        }
+    let b1 ← seq.reached self1.incarnation.keep_alive_at now
+    if b1
+    then
+      let self2 ←
+        alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self1 now
+      alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self2
+    else ok self1
   else
     ok
       {
@@ -133,6 +148,7 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
+                keep_alive_owed := conn.KeepAlive.No,
                 timers := { self.incarnation.timers with retransmit := i2 },
                 rtt := t,
                 ecn := { self.incarnation.ecn with reduced_until := i }

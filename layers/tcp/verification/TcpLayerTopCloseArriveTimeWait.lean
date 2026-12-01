@@ -787,7 +787,8 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
     by_cases hp : x.d.action = .process
     · obtain ⟨hk0, hl0⟩ := keepAlive_snoc_process inc.agreed inc.proto x hp
       rw [hk0, hl0, TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
-      refine ⟨?_, fun hon => ?_, fun active => (active hstay.state).elim⟩
+      refine ⟨?_, fun hon => ?_, fun active => (active hstay.state).elim,
+        fun active => (active hstay.state).elim⟩
       · rcases hstay.alive with ⟨-, -, h0, -⟩ | ⟨hoff, h0, -⟩
         · rw [h0]; simp
         · rw [h0, hopen.probes_idle_off hp (hoff hp)]; simp
@@ -809,7 +810,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       rcases hstay.alive with ⟨h, -⟩ | ⟨-, hpr, hlh, hkf, -⟩
       · exact absurd h hp
       · rw [hpr, hlh, hkf, hstay.idle]
-        exact ⟨al1, al2, fun active => (active hstay.state).elim⟩
+        exact ⟨al1, al2, fun active => (active hstay.state).elim, fun active => (active hstay.state).elim⟩
   case ecn =>
     intro _
     obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, he10⟩ := hrmi.ecn_sync h4t
@@ -1488,7 +1489,11 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
         · obtain ⟨-, hka0, hoff0, -⟩ := hNb.idle_deadlines_exact j row hslot
           refine ⟨by rw [hstay.idle_far.1, hstay.idle_far.2.1, hstay.idle_far.2.2.1, Nat.min_self],
-            fun hms => ?_, fun hoff => ⟨hstay.idle_far.2.1, hstay.idle_far.2.2.1, ?_⟩, fun _ => ?_⟩
+            fun hms => ?_, fun hoff => ⟨hstay.idle_far.2.1, hstay.idle_far.2.2.1, ?_⟩, fun _ => ?_,
+            (fun ho _ => by
+              rcases hstay.idle_far.2.2.2 with h | h
+              · rw [h] at ho; cases ho
+              · rw [h, hrmi.tw_probe_clear htw] at ho; cases ho)⟩
           · rcases hstay.idle_far.2.2.2 with h | h
             · exact h
             · rw [h]; exact hka0 (by rw [← hstay.keep_alive_ms]; exact hms)
@@ -3028,7 +3033,7 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
     cases idle : row.idle
     · exact (witness.2.2.1 idle).2.1
     · apply UScalar.eq_of_val_eq
-      refine (witness.2.2.2 idle).2.trans ?_
+      refine (witness.2.2.2.1 idle).2.trans ?_
       unfold userTimeoutDeadline
       simp [htw]
   obtain ⟨issued, una, next, _, window, _⟩ := hrmi.snd_sync h4t hiss_lt

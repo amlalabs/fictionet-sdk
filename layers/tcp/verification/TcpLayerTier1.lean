@@ -383,7 +383,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.congestion c.incarnation.rtt
       c.incarnation.rtt_config c.incarnation.opened c.incarnation.isn
       c.incarnation.probes_unanswered c.incarnation.probe_answered
-      c.incarnation.last_heard c.incarnation.keep_alive_from
+      c.incarnation.last_heard c.incarnation.keep_alive_from c.incarnation.last_keep_alive
       c.incarnation.outstanding_since c.incarnation.keep_alive_at
       c.incarnation.user_timeout_at c.incarnation.soft_error
       c.incarnation.retrans c.incarnation.karn c.incarnation.challenge
@@ -916,6 +916,25 @@ theorem restore_time_wait_at_state {B E : Type}
     rw [← ok_inj run, state, restoredTimeWaitState,
       ite_eq_right (fun deadline => elapsed (dueIff.mpr ⟨rfl, deadline⟩))]
 
+/-- `keep_alive_due` updates only the keep-alive flag and its clock. -/
+theorem keep_alive_due_update {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (now : U64)
+    (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok after) :
+    ∃ owed kaFrom,
+      after = { row with incarnation := { row.incarnation with
+        keep_alive_owed := owed, keep_alive_from := kaFrom } } := by
+  unfold alive.Conn.keep_alive_due at run
+  obtain ⟨⟨state, _⟩, test, run⟩ := bind_ok_inv run
+  have same : state = row.incarnation.state := by
+    cases hs : row.incarnation.state <;> rw [hs] at test <;>
+      exact (Prod.mk.inj (ok_inj test)).1.symm
+  simp only [uncurry_apply_pair] at run
+  split at run
+  · exact ⟨.Owed, row.incarnation.keep_alive_from, by rw [← ok_inj run, same]⟩
+  · exact ⟨row.incarnation.keep_alive_owed, now, by rw [← ok_inj run, same]⟩
+
 /-- Rearming idle updates only the timer bundle and the two idle deadlines. -/
 theorem arm_idle_update {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1223,9 +1242,17 @@ theorem r1_r2_thresholds_rfc {B E : Type}
           c'.incarnation.retrans.r1_advised = b1 ∧
           c'.incarnation.retrans.negative_advice_owed = b2 ∧ c'.reports = rep := by
         split at h
-        · obtain ⟨_, _, _, updated⟩ := arm_idle_update iR iM eR eM _ _ h
-          rw [updated]
-          exact ⟨rfl, rfl, rfl, rfl⟩
+        · obtain ⟨_, h1, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, _, u1⟩ := arm_idle_update iR iM eR eM _ _ h1
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨_, h2, h⟩ := bind_ok_inv h
+            obtain ⟨_, _, u2⟩ := keep_alive_due_update iR iM eR eM _ _ _ h2
+            obtain ⟨_, _, _, u3⟩ := arm_idle_update iR iM eR eM _ _ h
+            rw [u3, u2, u1]
+            exact ⟨rfl, rfl, rfl, rfl⟩
+          · rw [← ok_inj h, u1]
+            exact ⟨rfl, rfl, rfl, rfl⟩
         · rw [← ok_inj h]
           exact ⟨rfl, rfl, rfl, rfl⟩
       rw [frame.1, frame.2.1, frame.2.2.1, frame.2.2.2]

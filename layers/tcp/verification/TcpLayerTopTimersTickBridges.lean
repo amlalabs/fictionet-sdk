@@ -282,7 +282,7 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
     · cases hpa : probesAnswered inc.agreed inc.proto with
       | false => rfl
       | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hnot_tw).mpr hpa
         have hiss_lt : row.send.iss.val < row.send.una.val := by
           have : row.send.una.val ≠ row.send.iss.val := fun h => hsyn (UScalar.eq_of_val_eq h)
           omega

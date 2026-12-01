@@ -1920,7 +1920,12 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           · exact hnb.idle_positive_and_eligible j r hsb hne
         idle_deadlines_exact := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hnb.idle_deadlines_exact at_ row hsb
+          · subst j; subst r
+            obtain ⟨d1, d2, d3, d4, d5⟩ := hnb.idle_deadlines_exact at_ row hsb
+            have hle := hR.clock_inv.row_now_le at_ row hsb
+            rw [h_cb] at hle
+            exact ⟨d1, d2, d3, d4,
+              KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl (by dsimp only [row2]; exact hle)⟩
           · exact hnb.idle_deadlines_exact j r hsb
         rtt_min_floor := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

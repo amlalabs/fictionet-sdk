@@ -558,7 +558,7 @@ theorem rowMatchesInc_noRoom
     intro _
     have h0 := lf .alive_sync (by decide) hft
     obtain ⟨a1, a2, -⟩ := h0
-    refine ⟨Nat.le_trans hprobes a1, fun hon => ?_, fun h => absurd cst h⟩
+    refine ⟨Nat.le_trans hprobes a1, fun hon => ?_, fun h => absurd cst h, fun h => absurd cst h⟩
     rw [same .idle] at hon
     obtain ⟨b1, b2, b3⟩ := a2 hon
     exact ⟨fun r hr => Nat.le_trans (b1 r hr) hlh, fun r hr => Nat.le_trans (b2 r hr) hkf,
@@ -1021,7 +1021,7 @@ theorem changedNotBefore_restore
     have hkd : keepAliveDeadline c = seq.FAR.val := by unfold keepAliveDeadline; simp [cst]
     have hut : userTimeoutDeadline c = seq.FAR.val := by unfold userTimeoutDeadline; simp [cst]
     refine ⟨by rw [idleT, kaAt, utAt, Nat.min_self], fun _ => kao, fun _ => ⟨kaAt, utAt, kao⟩,
-      fun _ => ⟨by rw [kaAt, hkd], by rw [utAt, hut]⟩⟩
+      fun _ => ⟨by rw [kaAt, hkd], by rw [utAt, hut]⟩, KaOwedDue.of_no kao⟩
   rtt_min_floor := by rw [rttConfig]; exact hNB.rtt_min_floor at_ row H.slot
   timers_wake_eq := by
     have hle : row.timers.time_wait.val ≤ seq.FAR.val := by
@@ -2725,7 +2725,7 @@ theorem time_wait_no_room {M Bf Rn Rw Ow : Type}
       simp [state]
     cases idle : row.idle
     · exact (deadlines.2.2.1 idle).2.1
-    · exact UScalar.eq_of_val_eq ((deadlines.2.2.2 idle).2.trans off)
+    · exact UScalar.eq_of_val_eq ((deadlines.2.2.2.1 idle).2.trans off)
   exact arrive_phase3_timeWait_noRoom mem laws config key now b rel selected.target state
     (Bool.eq_false_of_not_eq_true due)
     (by rw [timeout]; exact fun expired => Nat.lt_irrefl _ expired.1)

@@ -93,6 +93,7 @@ structure conn.Incarnation where
   probe_answered : conn.Answered
   last_heard : Std.U64
   keep_alive_from : Std.U64
+  last_keep_alive : Std.U64
   outstanding_since : Std.U64
   keep_alive_at : Std.U64
   user_timeout_at : Std.U64

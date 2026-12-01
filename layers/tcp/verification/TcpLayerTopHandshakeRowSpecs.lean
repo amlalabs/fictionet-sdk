@@ -1016,6 +1016,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
     c'.send_cold.active_ts_offer = c.send_cold.active_ts_offer
   active_cubic : c'.cc.cubic.epoch_active = true →
     c'.cc.cubic = c.cc.cubic ∧ c'.settings.algorithm = c.settings.algorithm
+  last_keep_alive : c'.last_keep_alive = c.last_keep_alive
 
 theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserves c c where
   state := rfl; generation := rfl; ends := rfl; bound := rfl; opened := rfl; reopen := rfl
@@ -1030,6 +1031,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   timers_settled := id; owes_mono := id; cold_deferred := rfl
   unsent_ts_offer := fun _ _ => rfl
   active_cubic := fun _ => ⟨rfl, rfl⟩
+  last_keep_alive := rfl
 
 theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
     (h12 : SettingPreserves c1 c2) (h23 : SettingPreserves c2 c3) :
@@ -1088,6 +1090,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
     obtain ⟨epoch, algo⟩ := h23.active_cubic active
     obtain ⟨earlier, prior⟩ := h12.active_cubic (by rwa [epoch] at active)
     exact ⟨epoch.trans earlier, algo.trans prior⟩
+  last_keep_alive := h23.last_keep_alive.trans h12.last_keep_alive
 
 private theorem setting_preserves_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

@@ -114,9 +114,9 @@ theorem TextShape.idle_fields {c y : conn.Conn B E} (h : TextShape c y) :
     y.probes_unanswered = c.probes_unanswered ∧ y.rtt = c.rtt ∧
     y.user_timeout_ms = c.user_timeout_ms ∧ y.probe_answered = c.probe_answered ∧
     y.outstanding_since = c.outstanding_since ∧ y.last_heard = c.last_heard ∧
-    y.idle = c.idle := by
+    y.idle = c.idle ∧ y.last_keep_alive = c.last_keep_alive := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The keep-alive deadline reads the same on an ESTABLISHED row and on an
 ESTABLISHED or CLOSE-WAIT row with the same fields (`alive.rs`: both states
@@ -125,10 +125,11 @@ theorem keepAliveDeadline_open {c d : conn.Conn B E}
     (hc : c.state = .Established) (hd : d.state = .Established ∨ d.state = .CloseWait)
     (owed : d.keep_alive_owed = c.keep_alive_owed) (ms : d.keep_alive_ms = c.keep_alive_ms)
     (send : d.send = c.send) (since : d.keep_alive_from = c.keep_alive_from)
-    (probes : d.probes_unanswered = c.probes_unanswered) (rtt : d.rtt = c.rtt) :
+    (probes : d.probes_unanswered = c.probes_unanswered) (rtt : d.rtt = c.rtt)
+    (lka : d.last_keep_alive = c.last_keep_alive) :
     keepAliveDeadline d = keepAliveDeadline c := by
   rcases hd with hd | hd <;>
-    simp only [keepAliveDeadline, hc, hd, owed, ms, send, since, probes, rtt]
+    simp only [keepAliveDeadline, hc, hd, owed, ms, send, since, probes, rtt, lka]
 
 /-- The user-timeout deadline reads the same likewise (`alive.rs`: neither
 state is inactive). -/
@@ -157,6 +158,7 @@ theorem arm_values {c c2 : conn.Conn B E} {idl : U64}
     (answered : c2.probe_answered = c.probe_answered)
     (outstanding : c2.outstanding_since = c.outstanding_since)
     (heard : c2.last_heard = c.last_heard)
+    (lka : c2.last_keep_alive = c.last_keep_alive)
     (hiss : c.send.iss.val ≤ c.send.una.val)
     (idleMin : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val)
     (idleOn : c.idle = .On → c.keep_alive_at.val = keepAliveDeadline c ∧
@@ -165,7 +167,7 @@ theorem arm_values {c c2 : conn.Conn B E} {idl : U64}
     keepAliveVal c2 = c.keep_alive_at ∧ userTimeoutVal c2 = c.user_timeout_at ∧
       idl = c.timers.idle := by
   have hka : keepAliveDeadline c2 = keepAliveDeadline c :=
-    keepAliveDeadline_open hc (Or.inr h2) owed ms send since probes rtt
+    keepAliveDeadline_open hc (Or.inr h2) owed ms send since probes rtt lka
   have hut : userTimeoutDeadline c2 = userTimeoutDeadline c :=
     userTimeoutDeadline_open hc (Or.inr h2) utms send answered outstanding ms probes heard since rtt
   obtain ⟨k1, k2⟩ := idleOn hon
@@ -214,10 +216,10 @@ theorem arrive_fin_keep (lwB : PoolProofs.Lawful iR iM) {c b n : conn.Conn B E}
       omega, rfl, rfl⟩, nextBound⟩
   · obtain ⟨idl, w, nshape, hidl, hw⟩ := on idle
     obtain ⟨f_owed, f_ms, f_send, f_since, f_probes, f_rtt, f_utms, f_ans, f_os, f_heard,
-      f_idle⟩ := TextShape.idle_fields shape
+      f_idle, f_lka⟩ := TextShape.idle_fields shape
     have hon : c.idle = .On := f_idle.symm.trans idle
     obtain ⟨eka, eut, eidl⟩ := arm_values hidl (c := c) hc rfl f_owed f_ms f_send f_since f_probes
-      f_rtt f_utms f_ans f_os f_heard hiss idleMin idleOn hon
+      f_rtt f_utms f_ans f_os f_heard f_lka hiss idleMin idleOn hon
     rw [nshape]
     exact ⟨⟨rfl, rfl, rfl, eidl.trans keep.idle.symm, Or.inl hw,
       eka.trans keep.keep_alive_at.symm, eut.trans keep.user_timeout_at.symm, rfl, up, by
@@ -671,6 +673,14 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   ------------------------------------------------------------------
   -- The idle timers of the row before the text (`heard`, `arm_idle`).
   obtain ⟨d_min, -, d_off, -⟩ := hNB.idle_deadlines_exact at_ row hslot
+  have hkaoO : offered.keep_alive_owed = conn.KeepAlive.No := by
+    cases hidr : row.idle with
+    | Off =>
+      obtain ⟨-, -, e_kao, -⟩ := hf.idle_off hidr
+      exact e_kao.trans (d_off hidr).2.2
+    | On =>
+      obtain ⟨-, -, e_kao, -⟩ := hf.idle_on hidr
+      exact e_kao
   have hidleO : (offered.keep_alive_from.val ≤ offered.now.val ∧
         offered.last_heard.val ≤ offered.now.val) ∧
       (offered.user_timeout_at ≠ seq.FAR →
@@ -742,19 +752,18 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
             dsimp only
             rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inl hk))]
           omega
-        have hkd : keepAliveDeadline offered =
-            min (offered.keep_alive_from.val + offered.keep_alive_ms.val) seq.FAR.val := by
+        have hkd : min (offered.keep_alive_from.val + offered.keep_alive_ms.val) seq.FAR.val ≤
+            keepAliveDeadline offered := by
           unfold keepAliveDeadline
           dsimp only
-          split_ifs with h1 h2
+          split_ifs with h1
           · exfalso
             rcases h1 with h | h | h | h
             · exact hkam h
             · simp [hO_st] at h
             · exact h (UScalar.eq_of_val_eq hum.symm)
             · simp [kao'] at h
-          · exfalso; omega
-          · rfl
+          all_goals omega
         have hkam1 : 1 ≤ offered.keep_alive_ms.val := by
           rcases o_kam with h | h
           · exact absurd (hO_kam.trans h) hkam
@@ -802,6 +811,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have e_kaf : after.keep_alive_from = offered.keep_alive_from := by subst hsh; rfl
   have e_lh : after.last_heard = offered.last_heard := by subst hsh; rfl
   have e_kao : after.keep_alive_owed = offered.keep_alive_owed := by subst hsh; rfl
+  have e_lka : after.last_keep_alive = offered.last_keep_alive := by subst hsh; rfl
   have e_probes : after.probes_unanswered = offered.probes_unanswered := by subst hsh; rfl
   have e_pans : after.probe_answered = offered.probe_answered := by subst hsh; rfl
   have e_kam : after.keep_alive_ms = offered.keep_alive_ms := by subst hsh; rfl
@@ -872,7 +882,7 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     rw [e_congestion, e_cc]; exact hcwfO
   -- The idle clauses carry over: the same deadlines, read the same in CLOSE-WAIT.
   have hka_dl : keepAliveDeadline after = keepAliveDeadline offered :=
-    keepAliveDeadline_open hO_st hA_st e_kao e_kam e_send e_kaf e_probes e_rtt
+    keepAliveDeadline_open hO_st hA_st e_kao e_kam e_send e_kaf e_probes e_rtt e_lka
   have hut_dl : userTimeoutDeadline after = userTimeoutDeadline offered :=
     userTimeoutDeadline_open hO_st hA_st e_utm e_send e_pans e_os e_kam e_probes e_lh e_kaf e_rtt
   obtain ⟨⟨i_kaf, i_lh⟩, i_ut, i_pos, i_min, i_owed, i_off, i_on⟩ := hidleO
@@ -1040,7 +1050,8 @@ theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         keep.user_timeout_at e_utm e_pans e_probes p1, t, by rw [aft.now]; exact p2, p3⟩
     idle_deadlines_exact := by
       refine ⟨by rw [keep.idle, keep.keep_alive_at, keep.user_timeout_at]; exact i_min,
-        fun h => by rw [e_kao]; exact i_owed (e_kam.symm.trans h), fun h => ?_, fun h => ?_⟩
+        fun h => by rw [e_kao]; exact i_owed (e_kam.symm.trans h), fun h => ?_, fun h => ?_,
+        KaOwedDue.of_no (e_kao.trans hkaoO)⟩
       · rw [keep.keep_alive_at, keep.user_timeout_at, e_kao]
         exact i_off (e_idle.symm.trans h)
       · rw [keep.keep_alive_at, keep.user_timeout_at, hka_dl, hut_dl]

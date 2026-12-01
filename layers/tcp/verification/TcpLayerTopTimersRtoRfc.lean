@@ -1153,7 +1153,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
     · cases hpa : probesAnswered inc.agreed inc.proto with
       | false => rfl
       | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hnot_tw).mpr hpa
         exact absurd ⟨hs, hw, hp⟩ hr2_hit.2.2.2
   have heo := earliestOutstanding_of_row hrm hft hiss (Nat.le_of_lt hmax) hdiff
   rw [ite_eq_left hmax] at heo

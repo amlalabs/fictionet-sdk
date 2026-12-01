@@ -417,12 +417,15 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.recv_buf_bytes hft hne
               recv_early_bytes := fun hft hne => by rw [hproto_eq]; exact hmatch0.recv_early_bytes hft hne }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs (hr_isn := rfl) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl) (hr_lka := rfl)
+              hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at rfl
               rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl
-              (hnb.idle_deadlines_exact nm.row row hslot)
+              (by
+                obtain ⟨d1, d2, d3, d4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
+                exact ⟨d1, d2, d3, d4⟩)
               (hnb.rtt_min_floor nm.row row hslot)
               (Nat.le_refl _)
               (fun x => Or.inl x)
@@ -876,7 +879,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   show row1.idle = row.idle from by rw [hrow'_eq],
                   show row1.last_heard = row.last_heard from by rw [hrow'_eq],
                   show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
-                  show row1.probe_answered = row.probe_answered from by rw [hrow'_eq]]
+                  show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
+                  show row1.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq]]
                 exact hmatch0.alive_sync (hr_state ▸ hft)
               rx_urgent_sync := fun hft hne hfin => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
@@ -1094,7 +1098,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hbyte_eq]
                 exact hmatch0.recv_early_bytes hft0 hne0 r_run hr_mem p hp_lo hp_hi }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) (hr_ka_owed := by rw [hrow'_eq])
+              (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
@@ -1119,7 +1124,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
               (by rw [hr_send]) hr_rto
               (by
-                obtain ⟨e1, e2, e3, e4⟩ := hnb.idle_deadlines_exact nm.row row hslot
+                obtain ⟨e1, e2, e3, e4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
                 refine ⟨by rw [hr_timers, show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
                     show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq]]; exact e1,
                   (fun far => by
@@ -1138,7 +1143,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                       show row1.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
                       show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq], hr_send,
                       show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
-                      show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto]; exact ek
+                      show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto,
+                      show row1.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq]]; exact ek
                 · unfold userTimeoutDeadline at eu ⊢
                   rw [show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
                       show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],

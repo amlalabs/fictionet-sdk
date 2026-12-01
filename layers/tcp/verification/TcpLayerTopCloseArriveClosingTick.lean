@@ -265,7 +265,7 @@ private theorem waiting_settles (marked X row2 : conn.Conn B E) (now : U64)
     have e9' : marked.incarnation.outstanding_since = X.incarnation.outstanding_since := e9
     rw [e5', e6', e7, e8', e9'] at h
     exact h
-  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ka, ut, idl, wk, harm, hrow⟩
+  rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, ka, ut, idl, wk, -, harm, hrow⟩
   · refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar⟩
     intro h; rw [← e3] at h; exact h
   · have hiss : HasFourTuple (backed marked deadline rtt).incarnation.state →

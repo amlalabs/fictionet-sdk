@@ -138,7 +138,7 @@ private theorem sent_static_tup {B E : Type}
       U64 × conn.Ends × U64 × Usize × conn.Agreed × U64 × U64 × U64 × U64 × U64 × U64 ×
       conn.Sending × conn.Receiving × congestion.Congestion × fictionet_core.rtt.Tcp ×
       fictionet_core.rtt.TcpConfig × conn.Opened × conn.Isn × U8 × conn.Answered × U64 ×
-      U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
+      U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
       conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState × conn.SendCold ×
       conn.RecvCold × conn.Cc × Bool × Option conn.RecoveryExit × conn.Settings × Bool × Bool × U64 × conn.Bound × conn.Reset ×
       U64 × conn.Reports × conn.ReopenState × assemble.Runs E × ring.Ring B × ring.Ring B ×
@@ -151,7 +151,7 @@ private theorem sent_static_tup {B E : Type}
       let rto ← conn.Conn.rto_ms iR iM eR eM self5
       let (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
         «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41,
-        a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, rexB,
+        a3, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, rexB,
         s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16,
         timer_changed2) ←
         if plan.text > 0#u64 then do
@@ -183,7 +183,7 @@ private theorem sent_static_tup {B E : Type}
             self6.incarnation.rtt_config, self6.incarnation.opened,
             self6.incarnation.isn, self6.incarnation.probes_unanswered,
             self6.incarnation.probe_answered, self6.incarnation.last_heard,
-            self6.incarnation.keep_alive_from, self6.incarnation.outstanding_since,
+            self6.incarnation.keep_alive_from, self6.incarnation.last_keep_alive, self6.incarnation.outstanding_since,
             self6.incarnation.keep_alive_at, self6.incarnation.user_timeout_at,
             self6.incarnation.soft_error, self6.incarnation.retrans,
             self6.incarnation.karn, self6.incarnation.challenge,
@@ -210,6 +210,7 @@ private theorem sent_static_tup {B E : Type}
             self5.incarnation.opened, self5.incarnation.isn,
             self5.incarnation.probes_unanswered, self5.incarnation.probe_answered,
             self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
+            self5.incarnation.last_keep_alive,
             self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
             self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
             self5.incarnation.retrans, self5.incarnation.karn,
@@ -256,7 +257,7 @@ private theorem sent_static_tup {B E : Type}
           ok (i50, s5, rl1, es1, b15)
       ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
         i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, tc1, o2, i40, i41, a3,
-        i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, rexB, s6,
+        i42, i43, iLka, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, rexB, s6,
         b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, b14)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
@@ -275,6 +276,7 @@ private theorem sent_static_tup {B E : Type}
         self5.incarnation.opened, self5.incarnation.isn,
         self5.incarnation.probes_unanswered, self5.incarnation.probe_answered,
         self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
+        self5.incarnation.last_keep_alive,
         self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
         self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
         self5.incarnation.retrans, self5.incarnation.karn,
@@ -301,6 +303,7 @@ private theorem sent_static_tup {B E : Type}
         self5b.incarnation.opened, self5b.incarnation.isn,
         self5b.incarnation.probes_unanswered, self5b.incarnation.probe_answered,
         self5b.incarnation.last_heard, self5b.incarnation.keep_alive_from,
+        self5b.incarnation.last_keep_alive,
         self5b.incarnation.outstanding_since, self5b.incarnation.keep_alive_at,
         self5b.incarnation.user_timeout_at, self5b.incarnation.soft_error,
         self5b.incarnation.retrans, self5b.incarnation.karn,
@@ -330,6 +333,7 @@ private theorem sent_static_tup {B E : Type}
           self5a.incarnation.opened, self5a.incarnation.isn,
           self5a.incarnation.probes_unanswered, self5a.incarnation.probe_answered,
           self5a.incarnation.last_heard, self5a.incarnation.keep_alive_from,
+          self5a.incarnation.last_keep_alive,
           self5a.incarnation.outstanding_since, self5a.incarnation.keep_alive_at,
           self5a.incarnation.user_timeout_at, self5a.incarnation.soft_error,
           self5a.incarnation.retrans, self5a.incarnation.karn,

@@ -141,7 +141,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
       idle_positive_and_eligible := fun h => absurd (by rw [htimers, hN5]) h
       idle_deadlines_exact := by
         refine ⟨by rw [htimers, hN5, hka_at, hut_at]; simp, fun _ => hkao,
-          fun _ => ⟨hka_at, hut_at, hkao⟩, fun _ => ⟨?_, ?_⟩⟩
+          fun _ => ⟨hka_at, hut_at, hkao⟩, fun _ => ⟨?_, ?_⟩, KaOwedDue.of_no hkao⟩
         · rw [hka_at]; unfold keepAliveDeadline; simp [hst]
         · rw [hut_at]; unfold userTimeoutDeadline; simp [hst]
       rtt_min_floor := by rw [hrtt_cfg]; exact h0.rtt_min_floor

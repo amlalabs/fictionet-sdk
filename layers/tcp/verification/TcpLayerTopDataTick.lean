@@ -2,6 +2,7 @@ import TcpLayerTopDataArriveAck
 import TcpLayerTopHandshakeConnSpecs
 import TcpLayerTopAssembly
 import TcpLayerTopTimersRtoSpecs
+import TcpLayerTopTimersBackoffIdle
 
 /-! # Per-function `*_spec` lemmas for congestion timeout, `idle_due`, `retransmit_timeout`, `tick`, and `row_would_owe_reset`
 
@@ -423,7 +424,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
            (c'.incarnation.resend = .First ∧ c.incarnation.send.una ≠ c.incarnation.send.iss ∧
              c.incarnation.send.window = 0#u64))) ∧
          c'.incarnation.idle = c.incarnation.idle ∧
-         c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
+         (c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
+           c.incarnation.send.max = c.incarnation.send.una) ∧
          (c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∨
            (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
              c'.incarnation.keep_alive_at.val = keepAliveDeadline c')) ∧
@@ -554,37 +556,52 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           reports := r
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss))
           incarnation.timers.retransmit := core.num.U64.saturating_add now rto
-          incarnation.rtt := t_rtt }
-      have rearm : ∃ ka ut idle wake : U64,
+          incarnation.rtt := t_rtt
+          incarnation.keep_alive_owed := conn.KeepAlive.No }
+      have rearm : ∃ (ko : conn.KeepAlive) (ka ut idle wake : U64),
           (do
             let active ← alive.Conn.idle_on bR bM eR eM backed
-            if active then alive.Conn.arm_idle bR bM eR eM backed else ok backed) =
+            if active then do
+              let s1 ← alive.Conn.arm_idle bR bM eR eM backed
+              let b1 ← seq.reached s1.incarnation.keep_alive_at now
+              if b1 then do
+                let s2 ← alive.Conn.keep_alive_due bR bM eR eM s1 now
+                alive.Conn.arm_idle bR bM eR eM s2
+              else ok s1
+            else ok backed) =
             ok { backed with
+              incarnation.keep_alive_owed := ko
               incarnation.keep_alive_at := ka
               incarnation.user_timeout_at := ut
               incarnation.timers.idle := idle
               incarnation.timers.wake := wake } ∧
           ((ka = c.incarnation.keep_alive_at ∧ ut = c.incarnation.user_timeout_at ∧
               idle = c.incarnation.timers.idle) ∨
-            (c.incarnation.idle = .On ∧ ka.val = keepAliveDeadline backed ∧
+            (c.incarnation.idle = .On ∧
+              ka.val = keepAliveDeadline { backed with incarnation.keep_alive_owed := ko } ∧
               ((c.incarnation.probe_answered = .Yes →
                   c.incarnation.send.iss.val ≤ c.incarnation.send.una.val) →
                 ut.val = userTimeoutDeadline backed) ∧ idle.val = min ka.val ut.val)) := by
         rw [alive_idle_on_spec, bind_ok]
-        change (∃ ka ut idle wake,
-          (if (match c.incarnation.idle with | .Off => false | .On => true) then
-            alive.Conn.arm_idle bR bM eR eM backed else ok backed) = _ ∧ _)
         cases mode : c.incarnation.idle with
         | Off =>
-          refine ⟨c.incarnation.keep_alive_at, c.incarnation.user_timeout_at,
-            c.incarnation.timers.idle, c.incarnation.timers.wake, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+          refine ⟨conn.KeepAlive.No, c.incarnation.keep_alive_at, c.incarnation.user_timeout_at,
+            c.incarnation.timers.idle, c.incarnation.timers.wake, ?_, Or.inl ⟨rfl, rfl, rfl⟩⟩
+          rfl
         | On =>
-          obtain ⟨ka, ut, idle, wake, arm, deadline, _, _, keepAlive, userTimeout⟩ :=
-            TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM backed
-          exact ⟨ka, ut, idle, wake, arm, Or.inr ⟨rfl, keepAlive, userTimeout, deadline⟩⟩
-      obtain ⟨ka, ut, idle, wake, arm, deadlines⟩ := rearm
+          obtain ⟨after, tail⟩ :=
+            TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ok bR bM eR eM backed now
+          obtain ⟨ko, -, arm⟩ :=
+            TcpLayerTopTimersBackoffIdle.backoff_idle_tail bR bM eR eM backed after now rfl tail
+          obtain ⟨ka, ut, idle, wake, arm', deadline, _, _, keepAlive, userTimeout⟩ :=
+            TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM
+              { backed with incarnation.keep_alive_owed := ko }
+          refine ⟨ko, ka, ut, idle, wake, ?_, Or.inr ⟨rfl, keepAlive, userTimeout, deadline⟩⟩
+          exact (ite_eq_left rfl).trans (tail.trans (arm.symm.trans arm'))
+      obtain ⟨ko, ka, ut, idle, wake, arm, deadlines⟩ := rearm
       let after : conn.Conn B E :=
         { backed with
+          incarnation.keep_alive_owed := ko
           incarnation.keep_alive_at := ka
           incarnation.user_timeout_at := ut
           incarnation.timers.idle := idle
@@ -611,7 +628,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         · exact Or.inr ⟨hmu, enabled, rearmed⟩
       refine ⟨after, arm, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h,
         Or.inr rfl, hrtt_cfg, ht_rtt_b, rfl, rfl, rfl, Or.inr ⟨rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd hmu h, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd hmu h, rfl, Or.inr hmu,
         kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inl rfl,
         Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl, rfl, idleFrame,
         fun h => absurd hmu h, fun _ => rfl⟩⟩
@@ -715,7 +732,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       exact ⟨by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => hr4,
-        by rw [hs2eq], by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
+        by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
         by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact hcg_rec, by rw [hs2eq]; exact hcg_cw,
         fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, by rw [hs2eq], by rw [hs2eq],
@@ -804,7 +821,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
     h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33⟩
   · exact Or.inl ⟨hcl, hpend⟩
   · exact Or.inr ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16 hflight,
-      h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27.imp_right (fun h => h.2), h28, h29, h30, h31, h32, h33.1 hflight⟩
+      h17, h18.resolve_right hflight, h19, h20, h21, h22, h23, h24, h25, h26, h27.imp_right (fun h => h.2), h28, h29, h30, h31, h32, h33.1 hflight⟩
 
 private theorem conn_time_wait_due_ok {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

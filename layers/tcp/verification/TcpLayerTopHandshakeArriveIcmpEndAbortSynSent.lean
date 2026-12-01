@@ -770,7 +770,8 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         · refine ⟨by simp [row2, synSentAbortedRow, conn.Timers.NONE], fun _ => rfl,
             fun _ => ⟨rfl, rfl, rfl⟩,
             fun _ => ⟨by simp [row2, synSentAbortedRow, keepAliveDeadline],
-              by simp [row2, synSentAbortedRow, userTimeoutDeadline]⟩⟩
+              by simp [row2, synSentAbortedRow, userTimeoutDeadline]⟩,
+            KaOwedDue.of_no rfl⟩
         · exact hnb.idle_deadlines_exact j rj hsj
       rtt_min_floor := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

@@ -255,6 +255,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
     (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
     after.cc.cubic = row.cc.cubic ∧
       (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = true
+  last_keep_alive_eq : after.last_keep_alive = row.last_keep_alive
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -411,7 +412,7 @@ theorem tick_rto_shape_with_estimate
       (row.idle = conn.Idle.On →
         row.keep_alive_at.val = keepAliveDeadline row ∧
         row.user_timeout_at.val = userTimeoutDeadline row) := by
-    obtain ⟨e1, _, e3, e4⟩ := h.idle_deadlines_exact
+    obtain ⟨e1, _, e3, e4, -⟩ := h.idle_deadlines_exact
     exact ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
   have hspec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => a2)
     (by omega) (span_of_room a6) a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
@@ -433,6 +434,7 @@ theorem tick_rto_shape_with_estimate
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
+  have lkaI := TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hk
   obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, f17, timeWait, f19, f20, f21⟩ :=
     idleKept_fields hk
   have ⟨sameAdvice, expiryCount, settings⟩ :
@@ -672,7 +674,7 @@ theorem tick_rto_shape_with_estimate
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           Or.inl (tailPersist.elim id id), ?_, timeWait, f21,
           closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, lkaI⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -713,7 +715,7 @@ theorem tick_rto_shape_with_estimate
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
           idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, lkaI⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part
@@ -833,7 +835,7 @@ theorem tick_unheld_retransmit_shape
       (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
       (row.idle = conn.Idle.On →
         row.keep_alive_at.val = keepAliveDeadline row ∧ row.user_timeout_at.val = userTimeoutDeadline row) := by
-    obtain ⟨exactAt, _, off, on⟩ := inv.idle_deadlines_exact
+    obtain ⟨exactAt, _, off, on, -⟩ := inv.idle_deadlines_exact
     exact ⟨exactAt, fun w => ⟨(off w).1, (off w).2.1⟩, on⟩
   have spec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => iss)
     (by omega) (span_of_room flight) cwnd.1 inv.rtt_min_floor.2 cfg bounded floor cap idleWf
@@ -900,7 +902,7 @@ theorem retransmit_waiting_fields
     dsimp only at due'
     rw [ite_eq_left due'] at wait
     obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
-    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
       rw [shape] <;>
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         ⟨fun _ => Or.inr due, fun _ => rfl⟩, ?_, wf, doubled, short, rearm⟩ <;>
@@ -915,7 +917,7 @@ theorem retransmit_waiting_fields
     dsimp only at due'
     rw [ite_eq_right due'] at wait
     obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
-    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
       rw [shape] <;>
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         ⟨Or.inl, fun advice => advice.elim id (fun impossible => (due impossible).elim)⟩,

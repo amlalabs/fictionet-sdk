@@ -100,7 +100,9 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
             ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
           exact (hm.retrans_sync hft hlt).2.1 hon)
-        (hnb.idle_deadlines_exact nm.row row hslot)
+        (by
+          obtain ⟨d1, d2, d3, d4, d5⟩ := hnb.idle_deadlines_exact nm.row row hslot
+          exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl hnow_ge⟩)
         (hnb.user_timeout_valid nm.row row hslot)
         (fun hne =>
           let ⟨he, ta, hta, hlt'⟩ := hnb.idle_positive_and_eligible nm.row row hslot hne

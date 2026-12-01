@@ -422,9 +422,12 @@ private theorem ka_body_eq {B E : Type} (c : conn.Conn B E) (eligible owed : Boo
       then seq.FAR.val
       else
         let byIdle := min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val
-        if 0 < c.incarnation.probes_unanswered.val then
+        let byProbe := if 0 < c.incarnation.probes_unanswered.val then
           max byIdle (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-        else byIdle := by
+        else byIdle
+        if c.incarnation.last_keep_alive = seq.FAR then byProbe
+        else max byProbe
+          (min (c.incarnation.last_keep_alive.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
   have hel_eq : eligible = (match c.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) := by
     cases hst : c.incarnation.state <;> cases eligible <;> simp_all
   have how_eq : owed = (match c.incarnation.keep_alive_owed with | .Owed => true | .No => false) := by
@@ -458,12 +461,20 @@ theorem arm_idle_spec {B E : Type}
             else
               do
               let by_idle ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
-              if c.incarnation.probes_unanswered > 0#u8
-              then
+              let keep_alive1 ←
+                if c.incarnation.probes_unanswered > 0#u8
+                then
+                  do
+                  let i ← conn.Conn.rto_ms bR bM eR eM { c with incarnation.state := s }
+                  let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
+                  seq.max64 by_idle i1
+                else ok by_idle
+              if c.incarnation.last_keep_alive = seq.FAR
+              then ok keep_alive1
+              else
                 let i ← conn.Conn.rto_ms bR bM eR eM { c with incarnation.state := s }
-                let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
-                seq.max64 by_idle i1
-              else ok by_idle
+                let i1 ← lift (core.num.U64.saturating_add c.incarnation.last_keep_alive i)
+                seq.max64 keep_alive1 i1
           let b ← match c.incarnation.keep_alive_owed with
             | conn.KeepAlive.No => ok false
             | conn.KeepAlive.Owed => ok true
@@ -488,12 +499,20 @@ theorem arm_idle_spec {B E : Type}
          else
            do
            let by_idle ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
-           if c.incarnation.probes_unanswered > 0#u8
-           then
+           let keep_alive1 ←
+             if c.incarnation.probes_unanswered > 0#u8
+             then
+               do
+               let i ← conn.Conn.rto_ms bR bM eR eM { c with incarnation.state := s }
+               let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
+               seq.max64 by_idle i1
+             else ok by_idle
+           if c.incarnation.last_keep_alive = seq.FAR
+           then ok keep_alive1
+           else
              let i ← conn.Conn.rto_ms bR bM eR eM { c with incarnation.state := s }
-             let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
-             seq.max64 by_idle i1
-           else ok by_idle) = ok ka0 ∧
+             let i1 ← lift (core.num.U64.saturating_add c.incarnation.last_keep_alive i)
+             seq.max64 keep_alive1 i1) = ok ka0 ∧
         (eligible = false → ka0 = seq.FAR) ∧
         (c.incarnation.keep_alive_owed = .No → ka0.val = keepAliveDeadline c) := by
       by_cases hc : (((c.settings.keep_alive_ms = seq.FAR) || (¬ eligible)) || (c.incarnation.send.max != c.incarnation.send.una)) = true
@@ -517,16 +536,39 @@ theorem arm_idle_spec {B E : Type}
           obtain ⟨m, hm64, hmv⟩ := max64_spec
             (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
             (core.num.U64.saturating_add c.incarnation.keep_alive_from rto)
-          rw [hm64]
-          refine ⟨m, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
+          rw [hm64, bind_ok]
           have hp0 : 0 < c.incarnation.probes_unanswered.val := hp
-          rw [ka_body_eq c eligible false hel_iff (by simp [hno]), hmv, sat_add_u64_val_far, sat_add_u64_val_far, hrtov]
-          simp [hnc.1, hnc.2.1, hnc.2.2, hp0]
-        · simp only [hp, ↓reduceIte]
-          refine ⟨_, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
+          by_cases hl : c.incarnation.last_keep_alive = seq.FAR
+          · simp only [hl, ↓reduceIte]
+            refine ⟨m, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
+            rw [ka_body_eq c eligible false hel_iff (by simp [hno]), hmv, sat_add_u64_val_far, sat_add_u64_val_far, hrtov]
+            simp [hnc.1, hnc.2.1, hnc.2.2, hp0, hl]
+          · simp only [hl, ↓reduceIte, lift, bind_ok]
+            obtain ⟨m2, hm2, hmv2⟩ := max64_spec m
+              (core.num.U64.saturating_add c.incarnation.last_keep_alive rto)
+            rw [hm2]
+            refine ⟨m2, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
+            rw [ka_body_eq c eligible false hel_iff (by simp [hno]), hmv2, hmv, sat_add_u64_val_far,
+              sat_add_u64_val_far, sat_add_u64_val_far, hrtov]
+            simp [hnc.1, hnc.2.1, hnc.2.2, hp0, hl]
+        · simp only [hp, ↓reduceIte, bind_ok]
           have hp0 : ¬ (0 < c.incarnation.probes_unanswered.val) := hp
-          rw [ka_body_eq c eligible false hel_iff (by simp [hno]), sat_add_u64_val_far]
-          simp [hnc.1, hnc.2.1, hnc.2.2, hp0]
+          by_cases hl : c.incarnation.last_keep_alive = seq.FAR
+          · simp only [hl, ↓reduceIte]
+            refine ⟨_, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
+            rw [ka_body_eq c eligible false hel_iff (by simp [hno]), sat_add_u64_val_far]
+            simp [hnc.1, hnc.2.1, hnc.2.2, hp0, hl]
+          · simp only [hl, ↓reduceIte, lift, bind_ok]
+            obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM { c with incarnation.state := s }
+            rw [hrto, bind_ok]
+            obtain ⟨m2, hm2, hmv2⟩ := max64_spec
+              (core.num.U64.saturating_add c.incarnation.keep_alive_from c.settings.keep_alive_ms)
+              (core.num.U64.saturating_add c.incarnation.last_keep_alive rto)
+            rw [hm2]
+            refine ⟨m2, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
+            rw [ka_body_eq c eligible false hel_iff (by simp [hno]), hmv2, sat_add_u64_val_far,
+              sat_add_u64_val_far, hrtov]
+            simp [hnc.1, hnc.2.1, hnc.2.2, hp0, hl]
     obtain ⟨ka0, hka0, hka0_el, hka0_dl⟩ := hka0_ex
     have hka_owed : ∃ b, (match c.incarnation.keep_alive_owed with
         | conn.KeepAlive.No => ok false

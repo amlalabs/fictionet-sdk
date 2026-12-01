@@ -457,7 +457,7 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
         sent.incarnation.send_cold.ep_last_at = old.incarnation.send_cold.ep_last_at) := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked tupleRun
     remainder _cold1 _karn keep
   refine ⟨end1, hend, ?_⟩
