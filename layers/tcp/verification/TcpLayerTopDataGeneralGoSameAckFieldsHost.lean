@@ -4,6 +4,7 @@ import TcpLayerTopDataGeneralGoSameAckFieldsSlice
 import TcpLayerTopDataGeneralGoSameAckFieldsOwed
 import TcpLayerTopDataGeneralGoHostSlot
 import TcpLayerTopStreamClosedClose
+import TcpLayerTopStreamClosedRxCut
 
 /-! # TcpLayerTopDataGeneralGoSameAckFields: the same-ACK host step with the reaction the run records -/
 
@@ -481,7 +482,45 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
         decide_eq_true oldSynAcked]
       rfl
     by_cases hcut : eceCut c sg
-    · exact sorry
+    · -- the cut: the record within the cut (`same_ack_cut_cong`) and `.cwndReduced`, the cut
+      -- moving `reduced_until` (`same_ack_ecn_row`)
+      obtain ⟨cutView, _, _, _, _, _, _⟩ :=
+        go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+          timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+          hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+      simp only [ackView, Prod.mk.injEq] at cutView
+      have hc'c2 : c'.congestion = c2.congestion := cutView.2.2.2.2.1
+      obtain ⟨-, lifted, unadv, -⟩ :=
+        TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
+      obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.same_ack_cut_cong (runsLaw laws)
+        env.sacked (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong env.state hgo lifted
+        unadv hcut
+      rw [← hc'c2] at bm bcw bss
+      have hru : c'.ecn.reduced_until ≠ c.ecn.reduced_until := by
+        subst hx
+        obtain ⟨-, -, -, -, -, -, hcutE, -⟩ :=
+          same_ack_ecn_row
+            (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
+              (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
+            (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+            timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
+            (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv
+        have h1 := (hcutE hcut).2.1
+        have hg := hcut.2
+        unfold TcpLayerTopDataGeneralGoSameAckFields.eceGuard at hg
+        simp only [not_or, Nat.not_lt, Nat.not_le] at hg
+        intro he
+        rw [he] at h1
+        omega
+      have hrs : TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
+          (decide (eceCut c sg)) = [Entry.congestion c.now.val
+            ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩,
+            Entry.wire (.cwndReduced c.now.val)] := by
+        rw [decide_eq_true hcut, TcpLayerTopEceCutReaction.quietReaction_of_ru_ne hru]
+        rfl
+      rw [hrs]
+      exact TcpLayerTopStreamClosedRxCut.sc_rx_pair_cut hmatch0 hft hne hestL oldSynAcked
+        env.una_le_max env.flight_le (t1 := 0) none bm bcw bss
     · have hxs : x.seg = arv.segment := by rw [hx]; rfl
       refine hmatch0.stream_closed.rx_append (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hne)
         (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg oldSynAcked hcut
@@ -861,7 +900,15 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
           decide_eq_true oldSynAcked]
         rfl
       by_cases hcut : eceCut c sg
-      · exact sorry
+      · -- the cut: the loss reaction's record within the cut, then `.cwndReduced`
+        -- (`sc_same_ack_cut`)
+        obtain ⟨cutView, _, _, _, _, _, _⟩ :=
+          go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+            timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
+            hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+        simp only [ackView, Prod.mk.injEq] at cutView
+        exact TcpLayerTopStreamClosedRxCut.sc_same_ack_cut env hmatch0 hft hne hestL hseg
+          (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo cutView.2.2.2.2.1 hcut none
       · exact TcpLayerTopStreamClosedRx.sc_rx_lossSuffix hmatch0 hft hne rfl none
           (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg oldSynAcked
             hcut (by rw [hx]; rfl) _)) (by
