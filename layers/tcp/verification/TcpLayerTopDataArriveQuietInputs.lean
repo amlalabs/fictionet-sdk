@@ -22,6 +22,7 @@ import TcpLayerTopTimersTickRtoRmiLog
 import TcpLayerTopChallengeWire
 import TcpLayerTopCloseArriveUnaIssOffers
 import TcpLayerTopRowsInvPlus
+import TcpLayerTopStreamClosedRx
 
 /-! # Discharged Go inputs and `RowsInvPlus` producers for quiet open-data arrivals
 
@@ -1950,7 +1951,49 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       view.2.2.2.2.1 view.2.2.2.2.2.1 hAlgorithm (by rw [view.2.1, iss2]) hc'una huna'
   have hres := hfinish (fun f => by
     rw [hes_eq]
-    exact adv_open_fields (hsc := sorry) (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
+    have hnew : acksNew inc.agreed inc.proto x = true := by
+      unfold acksNew
+      rw [env.snd_una, huna', ← TcpProtoSpec.SerialEquivalence.lt32_eq]
+      simp only [TcpProtoSpec.Before.lt32,
+        TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv)
+          (by have := env.flight_le; omega),
+        Bool.and_eq_true, decide_eq_true_eq]
+      have := env.flight_le
+      constructor <;> omega
+    have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws)
+        (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
+          advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
+        (slotRecordId at_ c') c'
+        (procInc inc (Entry.received x m :: (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv]))) := by
+      show StreamClosed (network inc.pair) inc.agreed
+        (entries (procInc inc (Entry.received x m ::
+          (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv]))).log)
+      rw [TcpLayerTopDataGeneralGoLog.procInc_entries, show headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv] =
+        burstEs x.t optRtt optUrg (some cv) false by simpa using hes_eq.symm]
+      have hne : c.state ≠ .TimeWait := fun h => by
+        rw [hest] at h; cases h
+      have hnsr : c.state ≠ .SynReceived := fun h => by
+        rw [hest] at h; cases h
+      refine TcpLayerTopStreamClosedRx.sc_rx_burst hmatch0 hft hne
+        (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg hiu hncut rfl _)
+        (Or.inr ?_)
+      obtain ⟨⟨pc0, hpc0, hpcw, -, -⟩, -, -, -, -, hfast, -⟩ := hmatch0.cong_sync hft hestL
+      by_cases hf : c.congestion.recovery = .Fast
+      · right
+        exact TcpLayerTopStreamClosedRx.deflation_of_recovery
+          (TcpLayerTopStreamClosedRx.headEs_noCong _ _ _) hnew (hfast.mp hf)
+      · left
+        intro pc hpc
+        rw [hpc0] at hpc
+        cases hpc
+        rw [hpcw]
+        show c.congestion.cwnd.val ≤ c'.congestion.cwnd.val
+        rw [view.2.2.2.2.1]
+        exact TcpLayerTopStreamClosedRx.adv_noCut_cwnd_ge (runsLaw laws) env.sacked
+          (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong hnsr hne env.next_lim
+          env.send_shift hgo hlift hadv hhi hf (fun h2 => hno_ent ⟨h2, fun h => hf h.1⟩) env.cold
+          hncut (hrec.2.1.cwnd_le_largest hft).1
+    exact adv_open_fields (hsc := hsc) (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
@@ -2970,7 +3013,17 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             (Or.inl hverd) hbytes hak oldSynAcked hthird).1
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
             env hmatch0 (Or.inl hest) oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.2.1 fast
-      exact open_fields (hsc := sorry) haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+        show StreamClosed (network inc.pair) inc.agreed
+          (entries (procInc inc (Entry.received x m :: rs)).log)
+        rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+        have hne : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
+        by_cases hcut : eceCut c sg
+        · exact sorry
+        · exact TcpLayerTopStreamClosedRx.sc_rx_lossSuffix hmatch0 hft hne rfl none
+            (TcpLayerTopStreamClosedRx.rxClosed_noCut hmatch0 hft hestL rfl rfl rfl hseg oldSynAcked
+              hcut rfl _)
+      exact open_fields (hsc := hsc) haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
