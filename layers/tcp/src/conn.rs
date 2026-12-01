@@ -943,6 +943,10 @@ pub struct Incarnation {
     /// The later of `last_heard` and when the last keep-alive went: the
     /// next keep-alive is due an interval after it.
     pub keep_alive_from: u64,
+    /// When the last keep-alive went, `FAR` before any: kept through
+    /// arrivals and SETTING calls, so a keep-alive goes at least an RTO
+    /// after the one before it (RFC 9293 section 3.8.4).
+    pub last_keep_alive: u64,
     /// A time no earlier than the first transmission of the oldest
     /// position outstanding: the user timeout runs from it.
     pub outstanding_since: u64,
@@ -1171,6 +1175,7 @@ impl Incarnation {
         probe_answered: Answered::No,
         last_heard: 0,
         keep_alive_from: 0,
+        last_keep_alive: FAR,
         outstanding_since: 0,
         keep_alive_at: FAR,
         user_timeout_at: FAR,
