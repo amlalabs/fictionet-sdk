@@ -39,6 +39,7 @@ public import FictionetLayerTcp.Groups.conn_Sending_data_end
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.congestion_timeout
 public import FictionetLayerTcp.Groups.congestion_cubic_timeout
+public import FictionetLayerTcp.Groups.conn_Incarnation_flight_beyond_probe
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -385,9 +386,44 @@ def output.Conn.retransmit_timeout
         else
           ok (self1.incarnation.send_cold.prev_loss_start,
             self1.incarnation.send_cold.prev_loss_end)
-      let (a, c, b4, c1, s2) ←
-        if (¬ (self1.incarnation.send.una = self1.incarnation.send.iss)) &&
-          (self1.incarnation.send.window = 0#u64)
+      let b4 ←
+        conn.Incarnation.flight_beyond_probe
+          {
+            self1.incarnation
+              with
+              cold_mask := i1,
+              congestion :=
+                { self1.incarnation.congestion with recovery := r3 },
+              retrans :=
+                {
+                  self1.incarnation.retrans
+                    with
+                    retransmissions := i,
+                    r1_advised := b1,
+                    negative_advice_owed := b2
+                },
+              karn := { self1.incarnation.karn with active := false },
+              ecn :=
+                {
+                  self1.incarnation.ecn
+                    with
+                    reduced_until := self1.incarnation.send.max,
+                    timer_hold := false
+                },
+              send_cold :=
+                {
+                  self1.incarnation.send_cold
+                    with
+                    prev_loss_start := i2,
+                    prev_loss_end := i3,
+                    sack_resent := 0#u64,
+                    ep_seg_budget := 0#u64,
+                    ep_seg_sent := 0#u64
+                }
+          }
+      let (a, c, b5, c1, s2) ←
+        if ((¬ (self1.incarnation.send.una = self1.incarnation.send.iss)) &&
+          (self1.incarnation.send.window = 0#u64)) && (¬ b4)
         then
           do
           let i4 ← seq.sub0 self1.incarnation.send.max 1#u64
@@ -401,11 +437,11 @@ def output.Conn.retransmit_timeout
             }, self1.incarnation.ecn.cwr_owed, self1.incarnation.cc, s1)
         else
           do
-          let (e, b5) ←
+          let (e, b6) ←
             match self1.incarnation.agreed.ecn with
             | conn.Ecn.Off => ok (conn.Ecn.Off, false)
             | conn.Ecn.On => ok (conn.Ecn.On, true)
-          let b6 ← if b5
+          let b7 ← if b6
                      then ok true
                      else ok self1.incarnation.ecn.cwr_owed
           let flight ←
@@ -430,7 +466,12 @@ def output.Conn.retransmit_timeout
                   (self1.incarnation.send.una <
                   self1.incarnation.send_cold.timer_resent_end)
               ok (c4, ({ cubic := cb } : conn.Cc))
-          ok ({ self1.incarnation.agreed with ecn := e }, c2, b6, c3, s1)
+          let c4 ←
+            if (¬ (self1.incarnation.send.una = self1.incarnation.send.iss))
+              && (self1.incarnation.send.window = 0#u64)
+            then ok { c2 with recovery := congestion.Recovery.None }
+            else ok c2
+          ok ({ self1.incarnation.agreed with ecn := e }, c4, b7, c3, s1)
       let self2 ←
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -458,7 +499,7 @@ def output.Conn.retransmit_timeout
                       {
                         self1.incarnation.ecn
                           with
-                          cwr_owed := b4,
+                          cwr_owed := b5,
                           reduced_until := self1.incarnation.send.max,
                           timer_hold := false
                       },

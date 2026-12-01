@@ -669,6 +669,10 @@ pub struct RetransLimits {
     /// Whether at least one zero-window probe has been sent in this incarnation
     /// (`probesAnswered`).
     pub probe_seen: bool,
+    /// SND.UNA when the octet there was first sent as a one-octet persist
+    /// probe with nothing else outstanding (RFC 9293 section 3.8.6.1), or
+    /// `FAR`. Once SND.UNA moves on it no longer names the oldest octet.
+    pub probe_at: u64,
     /// Negative advice owed to IP (RFC 9293 section 3.8.3 (b)).
     pub negative_advice_owed: bool,
 }
@@ -683,6 +687,7 @@ impl RetransLimits {
         first_handoff: FirstHandoff::None,
         r1_advised: false,
         probe_seen: false,
+        probe_at: FAR,
         negative_advice_owed: false,
     };
 }
@@ -1134,6 +1139,17 @@ impl Receiving {
 }
 
 impl Incarnation {
+    /// Whether more than a persist probe's octet is in flight: anything
+    /// outstanding beyond the one octet at SND.UNA first sent as a probe.
+    pub(crate) const fn flight_beyond_probe(&self) -> bool {
+        let probe = if self.retrans.probe_at == self.send.una {
+            1
+        } else {
+            0
+        };
+        sub0(self.send.max, self.send.una) > probe
+    }
+
     pub(crate) const EMPTY: Self = Self {
         state: State::Closed,
         ack_owed: false,
