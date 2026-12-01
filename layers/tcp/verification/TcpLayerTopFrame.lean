@@ -437,6 +437,21 @@ theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.La
       fun p hp => hrow p (Fld.untouched_row ht p hp)
     exact f.row_frame hrow' (f.log_frame hm hb hlog' (rowMatchesInc_field hm f))
 
+/-- The frame theorem for a log extended in place by one event of its own:
+`{ inc with own := inc.own ++ [e] }` (`TcpLayerTopRecoverable.extendLast inc e`), the log
+`Inc.appendOwn inc [e]`. The step proves the touched fields against `Inc.appendOwn inc [e]`. -/
+theorem rowMatchesInc_frame_extendLast {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {e : Ev Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' [e])
+    (hrest : ∀ f : Fld, f.Touched changed kept = true →
+      f.holds lwB lwE l' nm row' (Inc.appendOwn inc [e])) :
+    RowMatchesInc lwB lwE l' nm row' { inc with own := inc.own ++ [e] } :=
+  rowMatchesInc_frame hm hb changed hrow kept hlog hrest
+
 /-- `ack_owed_read` on a log whose last protocol event is an arrival: the arrival leaves ACK
 credit (RFC 5681 section 4.2). -/
 theorem ackOwedRead_of_received {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
