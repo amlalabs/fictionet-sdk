@@ -255,6 +255,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
     (row.cc.cubic.epoch_active = true → row.settings.algorithm = .Cubic) →
     after.cc.cubic = row.cc.cubic ∧
       (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = true
+  last_keep_alive_eq : after.last_keep_alive = row.last_keep_alive
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -291,6 +292,13 @@ theorem idleKept_more {B E : Type} {row row' : conn.Conn B E} {now : U64}
 /-- `idle_due` keeps the ISN state. -/
 theorem idleKept_isn {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) : row'.isn = row.isn := by
+  rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+  · rfl
+  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+
+/-- `idle_due` keeps the time of the last keep-alive. -/
+theorem idleKept_last_keep_alive {B E : Type} {row row' : conn.Conn B E} {now : U64}
+    (h : IdleKept row row' now) : row'.last_keep_alive = row.last_keep_alive := by
   rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
   · rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
@@ -672,7 +680,7 @@ theorem tick_rto_shape_with_estimate
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           Or.inl (tailPersist.elim id id), ?_, timeWait, f21,
           closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, idleKept_last_keep_alive hk⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -713,7 +721,7 @@ theorem tick_rto_shape_with_estimate
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
           idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, resendCases, expiryCount,
-          congrArg (·.first_handoff) f7, idleIsn, cubicProbe⟩
+          congrArg (·.first_handoff) f7, idleIsn, cubicProbe, idleKept_last_keep_alive hk⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part
