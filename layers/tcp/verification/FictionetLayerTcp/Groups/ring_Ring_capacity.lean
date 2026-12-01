@@ -91,7 +91,7 @@ def conn.Conn.window_offered
       then
         conn.Conn.window_offered_near_limit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self kept room
+          coreconvertAsMutESliceRunInst self room
       else ok room
     else ok kept
 

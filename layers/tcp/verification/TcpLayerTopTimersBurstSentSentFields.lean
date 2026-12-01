@@ -207,6 +207,18 @@ theorem offered_fields {B E : Type}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h; rfl
 
+theorem offered_syn_fields {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (f : U16)
+    (h : arrive.Conn.offered_syn iR iM eR eM c f = ok c') :
+    c' = { c with incarnation.recv := c'.incarnation.recv } := by
+  unfold arrive.Conn.offered_syn at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain rfl := ok_inj h; rfl
+
 theorem burst_fields_congr {B E : Type} (now : U64) (a b : conn.Conn B E)
     (h1 : a.incarnation.probe_answered = b.incarnation.probe_answered) (h2 : a.reset = b.reset)
     (h3 : a.incarnation.state = b.incarnation.state) (h4 : a.incarnation.cold_mask = b.incarnation.cold_mask)

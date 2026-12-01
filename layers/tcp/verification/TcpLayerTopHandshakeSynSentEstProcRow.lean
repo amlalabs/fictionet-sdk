@@ -192,7 +192,7 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
     simp only [bind_ok] at hr
     rw [← ok_inj hr, UScalar.cast_val_eq, ← Slice.len_val, ← hrmv.1]
     exact Nat.mod_le _ _
-  have key : w = kept ∨ w = room := by
+  have key : w = kept ∨ w = room ∨ w.val ≤ room.val := by
     split at h
     · exact Or.inl (ok_inj h).symm
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -203,17 +203,61 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
         split at h
         · unfold conn.Conn.window_offered_near_limit at h
           obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
+          obtain ⟨b, hb, h⟩ := bind_ok_inv h
+          obtain ⟨sm, hsm, h⟩ := bind_ok_inv h
+          obtain ⟨l, hl, h⟩ := bind_ok_inv h
           split at h
-          · exact Or.inr (ok_inj h).symm
-          · exact Or.inl (ok_inj h).symm
-        · exact Or.inr (ok_inj h).symm
+          · exact Or.inr (Or.inl (ok_inj h).symm)
+          · rename_i hcap
+            have hfin := h
+            clear h
+            right; right
+            have hbv : b.val ≤ room.val := by
+              unfold seq.min64 at hb
+              split at hb
+              · cases ok_inj hb; exact Nat.le_refl _
+              · rename_i hlt; cases ok_inj hb; have : ¬ room.val < _ := hlt; omega
+            simp only [lift] at hsm
+            cases ok_inj hsm
+            have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+            have h1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+            obtain ⟨l', hl', hl'v⟩ := TcpLayerAcceptable.ok_of_spec
+              (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) h1)
+            rw [hl'] at hl
+            have hll : l' = l := ok_inj hl
+            subst hll
+            have hcapv : ¬ (core.num.U64.saturating_add c.incarnation.recv.next b).val < l'.val := hcap
+            rw [core.num.U64.saturating_add_val_eq] at hcapv
+            obtain ⟨e, he, hfin⟩ := bind_ok_inv hfin
+            have h2 : (2#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+            obtain ⟨e', he', he'v⟩ := TcpLayerAcceptable.ok_of_spec
+              (UScalar.sub_spec (x := seq.LIMIT) (y := 2#u64) h2)
+            rw [he'] at he
+            have hee : e' = e := ok_inj he
+            subst hee
+            have hone : (1#u64 : U64).val = 1 := rfl
+            have htwo : (2#u64 : U64).val = 2 := rfl
+            by_cases hle : c.incarnation.recv.next.val ≤ e'.val
+            · obtain ⟨w', hw', hw'v⟩ := TcpLayerAcceptable.ok_of_spec
+                (UScalar.sub_spec (x := e') (y := c.incarnation.recv.next) hle)
+              rw [hw'] at hfin
+              have hww : w' = w := ok_inj hfin
+              subst hww
+              have hmax : UScalar.max .U64 = 18446744073709551615 := by
+                simp only [UScalar.max, UScalarTy.numBits]; decide
+              rw [hmax] at hcapv
+              omega
+            · exfalso
+              have hs := UScalar.sub_equiv e' c.incarnation.recv.next
+              rw [hfin] at hs
+              obtain ⟨h1, -⟩ := hs
+              omega
+        · exact Or.inr (Or.inl (ok_inj h).symm)
       · exact Or.inl (ok_inj h).symm
-  rcases key with rfl | rfl
+  rcases key with rfl | rfl | hle
   · rw [hkv]; exact Nat.le_max_left _ _
   · exact le_trans hrv (Nat.le_max_right _ _)
+  · exact le_trans (hle.trans hrv) (Nat.le_max_right _ _)
 
 #print axioms window_offered_le
 

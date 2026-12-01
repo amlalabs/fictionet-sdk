@@ -773,6 +773,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       exact hack_arm hne
     case syn_probe_unanswered => intro _ hui; exact hprobe_syn hui
     case tw_una_max => exact fun htw => ⟨htw_um' htw, htw_kao' htw⟩
+    case syn_sent_edge => exact fun h => absurd h hnss'
     case tw_retransmit_clear => exact htw_rt'
     case settings_reads => exact hsr'
     case retrans_sync => exact openF.retrans_sync

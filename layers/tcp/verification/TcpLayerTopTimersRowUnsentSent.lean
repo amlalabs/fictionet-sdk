@@ -1611,22 +1611,11 @@ private theorem sent_step4_total {Bf Rn : Type}
       hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
       hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now, hcm3⟩
 
-private theorem sent_step5_offer_window_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem)
-    (row : conn.Conn Bf Rn) (b : output.Built) (syn_fin : U8)
-    (hsyn_fin : syn_fin = b.plan.flags &&& (arrive.SYN ||| arrive.FIN))
+private theorem sent_step5_offered_syn_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (row : conn.Conn Bf Rn) (b : output.Built)
     (i1_s5 i2_s5 i4 : U64) (self4 : conn.Conn Bf Rn)
-    (hack : ((b.plan.flags &&& arrive.ACK) != 0#u8) = true)
-    (hsyn_f : ((syn_fin &&& arrive.SYN) != 0#u8) = true)
-    (hsend_mss : ((b.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (b.plan.flags &&& arrive.SYN) ≠ 0#u8) →
-      row.agreed.send_mss.val ≤ 65535)
-    (hrecv_le : row.recv_buffer.len.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length)
-    (hrsh : row.agreed.receive_shift.val ≤ 14)
-    (hedge_next : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hnxt_lt : row.recv.next.val < seq.LIMIT.val - 1)
-    (hs4_ag : self4.incarnation.agreed = row.incarnation.agreed)
     (hs4_rcv : self4.incarnation.recv = row.incarnation.recv)
-    (hs4_rb : self4.recv_buffer = row.recv_buffer)
     (hcm_b5 : ColdMaskSound { self4 with
       incarnation := { self4.incarnation with
         ack_owed := false,
@@ -1634,7 +1623,7 @@ private theorem sent_step5_offer_window_total {M Bf Rn Rw Ow : Type} {mem : memo
         timers := { self4.incarnation.timers with ack := i4 },
         send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
         recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } }) :
-    ∃ edge' : U64, arrive.Conn.offer_window mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    ∃ edge' : U64, arrive.Conn.offered_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1644,7 +1633,7 @@ private theorem sent_step5_offer_window_total {M Bf Rn Rw Ow : Type} {mem : memo
           last_ack_sent := self4.incarnation.recv.next,
           timers := { self4.incarnation.timers with ack := i4 },
           send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
-          recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } } =
+          recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } } b.window =
       ok { self4 with
         incarnation := { self4.incarnation with
           ack_owed := false,
@@ -1670,21 +1659,8 @@ private theorem sent_step5_offer_window_total {M Bf Rn Rw Ow : Type} {mem : memo
       timers := { self4.incarnation.timers with ack := i4 },
       send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
       recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } }
-  have hsmss : row.agreed.send_mss.val ≤ 65535 := by
-    apply hsend_mss
-    constructor
-    · simpa [bne_iff_ne] using hack
-    · exact syn_of_syn_fin_syn b.plan.flags (by simpa [hsyn_fin, bne_iff_ne] using hsyn_f)
-  have hpow_lim : 65535 * 2 ^ 14 = 1073725440 := by decide
-  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
-  have hu64max : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
-  obtain ⟨edge', hoff, -, -, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM
-    (bufLaw laws) base5 (by simpa [base5, hs4_rb] using hrecv_le) (by simpa [base5, hs4_ag] using hrsh)
-    (by have hsmss' : row.incarnation.agreed.send_mss.val ≤ 65535 := hsmss
-        have hedge' : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824 := hedge_next
-        simp [base5, conn.Conn.agreed, conn.Conn.recv, hs4_rcv, hs4_ag]; omega)
-    (by have hnxt' : row.incarnation.recv.next.val < seq.LIMIT.val - 1 := hnxt_lt
-        simp [base5, conn.Conn.recv, hs4_rcv]; omega)
+  obtain ⟨edge', hoff, -⟩ := TcpLayerTopTimersEmitSent.offered_syn_spec bR bM eR eM
+    base5 b.window (by simpa [base5, hs4_rcv] using hnxt_lt)
   dsimp only [bR, bM, eR, eM] at hoff
   exact ⟨edge', hoff, coldMaskSound_of hcm_b5 rfl (by unfold coldTx; rfl) (fun h => by unfold coldRx at h ⊢; exact h)⟩
 
@@ -1744,15 +1720,9 @@ private theorem sent_step5_offered_total {M Bf Rn Rw Ow : Type} {mem : memory.Me
   exact ⟨edge', hoff, coldMaskSound_of hcm_b5 rfl (by unfold coldTx; rfl) (fun h => by unfold coldRx at h ⊢; exact h)⟩
 
 private theorem sent_step5_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem)
     (row : conn.Conn Bf Rn) (b : output.Built) (syn_fin : U8)
-    (hsyn_fin : syn_fin = b.plan.flags &&& (arrive.SYN ||| arrive.FIN))
     (idle : Bool) (i1_s5 i2_s5 : U64) (self4 : conn.Conn Bf Rn)
-    (hsend_mss : ((b.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (b.plan.flags &&& arrive.SYN) ≠ 0#u8) →
-      row.agreed.send_mss.val ≤ 65535)
-    (hrecv_le : row.recv_buffer.len.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length)
     (hrsh : row.agreed.receive_shift.val ≤ 14)
-    (hedge_next : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hnxt_lt : row.recv.next.val < seq.LIMIT.val - 1)
     (h4_rest :
       HasFourTuple self4.incarnation.state ∧
@@ -1789,7 +1759,7 @@ private theorem sent_step5_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         then ok (seq.FAR, true) else ok (self4.incarnation.timers.ack, idle)
       let i5 ← lift (syn_fin &&& arrive.SYN)
       let c ← if i5 != 0#u8 then
-          arrive.Conn.offer_window
+          arrive.Conn.offered_syn
             mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1799,7 +1769,7 @@ private theorem sent_step5_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
               last_ack_sent := self4.incarnation.recv.next,
               timers := { self4.incarnation.timers with ack := i4 },
               send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
-              recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } }
+              recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } } b.window
         else
           arrive.Conn.offered
             mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1860,9 +1830,8 @@ private theorem sent_step5_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       (by unfold coldTx; simp [base5])
       (fun h => by unfold coldRx at h ⊢; exact h)
     by_cases hsyn_f : ((syn_fin &&& arrive.SYN) != 0#u8) = true
-    · obtain ⟨edge', hoff, hcm_e⟩ := sent_step5_offer_window_total laws row b syn_fin hsyn_fin
-        i1_s5 i2_s5 i4 self4 hack hsyn_f hsend_mss hrecv_le hrsh hedge_next hnxt_lt
-        hs4_ag hs4_rcv hs4_rb hcm_b5
+    · obtain ⟨edge', hoff, hcm_e⟩ := sent_step5_offered_syn_total (mem := mem) row b
+        i1_s5 i2_s5 i4 self4 hnxt_lt hs4_rcv hcm_b5
       dsimp only [base5]
       simp only [hsyn_f, ↓reduceIte, hoff, bind_ok]
       exact ⟨_, tc1, rfl, hs4_ft, hs4_iss, hs4_una, hs4_wnd, hs4_ag, hs4_mss, hs4_rec, hs4_rtt,
@@ -1894,12 +1863,8 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
     (htxt_le : b.plan.text.val ≤ 65535)
     (hmss : row.incarnation.congestion.mss.val ≤ 65535)
-    (hsend_mss : ((b.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (b.plan.flags &&& arrive.SYN) ≠ 0#u8) →
-      row.agreed.send_mss.val ≤ 65535)
     (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
-    (hrecv_le : row.recv_buffer.len.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length)
     (hrsh : row.agreed.receive_shift.val ≤ 14)
-    (hedge_next : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hnxt_lt : row.recv.next.val < seq.LIMIT.val - 1) :
     ∃ after, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1995,8 +1960,8 @@ theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     by_cases hc : end1 > self4.incarnation.send.max <;>
       simp only [i2_s5, hc, ↓reduceIte]
   rw [hi1_ok, bind_ok, hi2_ok, bind_ok]
-  have hstep5 := sent_step5_total laws row b syn_fin rfl idle i1_s5 i2_s5 self4
-    hsend_mss hrecv_le hrsh hedge_next hnxt_lt h4_rest
+  have hstep5 := sent_step5_total (mem := mem) row b syn_fin idle i1_s5 i2_s5 self4
+    hrsh hnxt_lt h4_rest
   obtain ⟨self5, tc1, hs5_eq, hs5_ft, hs5_iss, hs5_una, _, hs5_ag, hs5_mss, _, _, _, _,
     hs5_id, _, _, _, _, _, _, _, _, _, _, hcm5⟩ := hstep5
   have hs5_eq' := hs5_eq
