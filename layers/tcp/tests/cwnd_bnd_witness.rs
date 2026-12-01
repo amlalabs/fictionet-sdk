@@ -71,3 +71,75 @@ fn limited_transmit_after_a_duplicate_ack_without_new_sack_information() {
     assert_eq!(r3.send.max, r2.send.max + text_len(sent[0]) as u64);
     assert!(r2.send.max - u >= r2.congestion.cwnd);
 }
+
+/// Without SACK, partial ACKs of less than one SMSS each deflate cwnd by the
+/// octets acknowledged with nothing added back (RFC 6582 section 3.2 step 3),
+/// so cwnd falls below one segment while fast recovery goes on; the
+/// retransmission of the first unacknowledged segment (`plan_first`) has no
+/// cwnd check and sends octets at offsets at or past cwnd from SND.UNA.
+#[test]
+fn newreno_partial_ack_resend_past_a_deflated_cwnd() {
+    let o = Opts {
+        sack: false,
+        ..Opts::PLAIN
+    };
+    let (mut a, b) = pair(o, 5151);
+    assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::Off));
+    let bseq = b.rows[0].incarnation.send.next;
+    let mss = a.rows[0].incarnation.congestion.mss;
+    let mut now = 10;
+    // Grow cwnd to at least 10 segments.
+    for _ in 0..40 {
+        let r = a.rows[0].incarnation;
+        if r.congestion.cwnd >= 10 * mss {
+            break;
+        }
+        let k = (r.congestion.cwnd / mss) as usize;
+        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        let _ = drain(&mut a, now);
+        let max = a.rows[0].incarnation.send.max;
+        now += 40;
+        let mut at = a.rows[0].incarnation.send.una;
+        while at < max {
+            at = (at + mss).min(max);
+            b_ack(&mut a, bseq, at, &[], now);
+            let _ = drain(&mut a, now);
+        }
+        now += 1;
+    }
+    let r = a.rows[0].incarnation;
+    assert!(r.congestion.cwnd >= 10 * mss, "cwnd {}", r.congestion.cwnd);
+    a.rows[0].send(&vec![2u8; 10 * mss as usize]).unwrap();
+    let out0 = drain(&mut a, now);
+    assert_eq!(out0.len(), 10);
+    let u = a.rows[0].incarnation.send.una;
+    now += 40;
+    for _ in 0..3 {
+        b_ack(&mut a, bseq, u, &[], now);
+    }
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    let _ = drain(&mut a, now);
+    let mut found = None;
+    let mut una = u;
+    for _ in 0..30 {
+        now += 1;
+        una += mss - 1;
+        b_ack(&mut a, bseq, una, &[], now);
+        let r = a.rows[0].incarnation;
+        if r.congestion.recovery != Recovery::Fast {
+            break;
+        }
+        let out = drain(&mut a, now);
+        for s in out.iter().filter(|s| text_len(s) > 0) {
+            let seq = witness_common::seq_of(s);
+            if seq == r.send.una as u32 && text_len(s) as u64 > r.congestion.cwnd {
+                found = Some((r.congestion.cwnd, text_len(s)));
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let (cwnd, text) = found.expect("a resend at SND.UNA longer than cwnd");
+    assert!(cwnd < text as u64);
+}
