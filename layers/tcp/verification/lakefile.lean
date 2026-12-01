@@ -959,6 +959,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualReopens,
     `TcpLayerTopTimersRowEmitResidualRowEcn,
     `TcpLayerTopStreamEceHold,
+    `TcpLayerTopStreamClosed,
     `TcpLayerTopTimersRowEmitResidualRowFlags,
     `TcpLayerTopTimersRowEmitResidualRtoFields,
     `TcpLayerTopTimersRowEmitResidualSentPostSpec,

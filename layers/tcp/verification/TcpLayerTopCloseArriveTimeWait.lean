@@ -615,6 +615,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       syn_ack_ts_offer := fun _ h _ _ _ _ => by
         exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
         have := congrArg UScalar.val h; omega
+      stream_closed := sorry
       unacked_rx_le := by
         rw [hproto']
         exact TcpLayerTopInv.unackedRxLe_append hrmi.unacked_rx_le (fun _ => h4t)

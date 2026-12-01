@@ -298,6 +298,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       syn_unacked_syn_acks := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       syn_ack_ts_offer := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
+      stream_closed := sorry
       unacked_rx_le := by
         intro _
         refine ⟨fun hss => ?_, fun idx rx q hlt hidx hneeds _ hno => ?_⟩

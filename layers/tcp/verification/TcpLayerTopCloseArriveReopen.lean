@@ -1409,6 +1409,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     omega
   refine
     { in_names := by rw [hid_eq]; exact hnm_in'
+      stream_closed := sorry
       unacked_rx_le := by
         rw [hproto_eq]
         exact unackedRxLe_first_syn (p := []) (fun _ h => by cases h) rfl hrcv_new
