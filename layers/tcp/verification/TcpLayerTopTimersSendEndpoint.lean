@@ -162,6 +162,7 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
       established a (proj (tr.take i)) = true →
       (congestionNow (tr.take i)).isSome = true →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
+      onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
       streamSend a (proj tr) x.seg = true → x.seg.data ≠ [] →
       ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c) ∧
         c.cwnd ≤ c.smss ∧
@@ -231,6 +232,8 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
   cwndRed_new_tim :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
+      earliestOutstanding a (proj (tr.take i)) ≠ none →
+      onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
       isProbe a (proj tr) x.seg = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
@@ -508,12 +511,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     · exact forall_prefixes_snoc hKeepAlive hobl.keepAlive_new
     -- CongestionRecordsOk
     · refine ⟨forall_prefixes_snoc hCongRec.1 trivial,
-        fun i ti hi hest hcs heo j y n hij hj hss hdata => ?_,
+        fun i ti hi hest hcs heo hprobe j y n hij hj hss hdata => ?_,
         fun i r m' hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
         fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti)
         rw [List.getElem?_append_left hilt] at hi
-        rw [List.take_append_of_le_length (by omega)] at hest hcs heo
+        rw [List.take_append_of_le_length (by omega)] at hest hcs heo hprobe
         have hj_le : j < tr.length + 1 := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
         by_cases hjeq : j = tr.length
@@ -523,14 +526,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           obtain ⟨rfl, rfl⟩ := hj
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hss
           obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-            hobl.congRec_new_tim i ti hilt hi hest hcs heo hss hdata
+            hobl.congRec_new_tim i ti hilt hi hest hcs heo hprobe hss hdata
           exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)], hcwnd,
             fun hnr0 => by rw [List.take_append_of_le_length (by omega)] at hnr0 ⊢; exact hss2 hnr0⟩
         · have hjlt : j < tr.length := by omega
           rw [List.getElem?_append_left hjlt] at hj
           rw [List.take_append_of_le_length (by omega)] at hss
           obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-            hCongRec.2.1 i ti hi hest hcs heo j y n hij hj hss hdata
+            hCongRec.2.1 i ti hi hest hcs heo hprobe j y n hij hj hss hdata
           exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)], hcwnd,
             fun hnr0 => by rw [List.take_append_of_le_length (by omega)] at hnr0 ⊢; exact hss2 hnr0⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_recv r m')
@@ -657,7 +660,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           by rwa [List.take_append_of_le_length (by omega)]⟩
     -- CwndReducedOk
     · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j y n hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect j y n hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect heo hprobe j y n hij hj hnsyn hnd hnp => ?_,
         fun i r m' pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_cong ti cv)
@@ -682,7 +685,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti)
         rw [List.getElem?_append_left hilt] at hi
-        rw [List.take_append_of_le_length (by omega)] at hest hect
+        rw [List.take_append_of_le_length (by omega)] at hest hect heo hprobe
         have hj_le : j < tr.length + 1 := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
         by_cases hjeq : j = tr.length
@@ -692,13 +695,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           obtain ⟨rfl, rfl⟩ := hj
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hnd hnp
           obtain ⟨k, tk, hik, hkj, hk⟩ :=
-            hobl.cwndRed_new_tim i ti hilt hi hest hect hnsyn hnd hnp
+            hobl.cwndRed_new_tim i ti hilt hi hest hect heo hprobe hnsyn hnd hnp
           exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
         · have hjlt : j < tr.length := by omega
           rw [List.getElem?_append_left hjlt] at hj
           rw [List.take_append_of_le_length (by omega)] at hnd hnp
           obtain ⟨k, tk, hik, hkj, hk⟩ :=
-            hCwndRed.2.1 i ti hi hest hect j y n hij hj hnsyn hnd hnp
+            hCwndRed.2.1 i ti hi hest hect heo hprobe j y n hij hj hnsyn hnd hnp
           exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_recv r m')
         rw [List.getElem?_append_left hilt] at hi

@@ -601,7 +601,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         by rwa [List.take_append_of_le_length (by omega)]⟩
     -- CwndReducedOk
     · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j y n hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect j y n hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight hprobe j y n hij hj hnsyn hnd hnp => ?_,
         fun i r m' pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent y n)
@@ -614,9 +614,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent y n)
         have hilt : i < tr.length := by omega
         rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hest hect
+        rw [List.take_append_of_le_length (by omega)] at hest hect hflight hprobe
         rw [List.take_append_of_le_length (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect j y n hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j y n hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent s n)
         have hilt : i < tr.length := by omega

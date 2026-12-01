@@ -967,13 +967,13 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hpr
       obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.1 i t0 c pc hi hcn hcw hdef hect j s n hij hj' hsyn hnew hpr
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
-    · intro i t0 hi hest hect j s n hij hj hsyn hnew hpr
+    · intro i t0 hi hest hect hflight hprobe j s n hij hj hsyn hnew hpr
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (cwr_ne_sent t s n)
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect
+      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hect hflight hprobe
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hnew hpr
-      obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.2.1 i t0 hi hest hect j s n hij hj' hsyn hnew hpr
+      obtain ⟨k, t', hk1, hk2, hk⟩ := hCwndRed.2.1 i t0 hi hest hect hflight hprobe j s n hij hj' hsyn hnew hpr
       exact ⟨k, t', hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
     · intro i x m pc hi hact hece hest hecn hect hcn hcw hred j s n hij hj hsyn hnew hpr
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (cwr_ne_sent t s n)

@@ -354,16 +354,16 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     intro hka; rw [hka_false] at hka; cases hka
   -- CongestionRecordsOk
   · refine ⟨forall_prefixes_snoc hCongRec.1 trivial,
-      fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
+      fun i ti hi hest hcs heo hprobe j x m hij hj hss hdata => ?_,
       fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
       fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
     · by_cases hjlt : j < tr.length
       · have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr _ (by omega)] at hest hcs heo
+        rw [take_snoc_le tr _ (by omega)] at hest hcs heo hprobe
         rw [take_snoc_le tr _ (by omega)] at hss
         obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-          hCongRec.2.1 i ti hi hest hcs heo j x m hij hj hss hdata
+          hCongRec.2.1 i ti hi hest hcs heo hprobe j x m hij hj hss hdata
         exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_snoc_lt (by omega)], hcwnd,
           fun hnr0 => by rw [take_snoc_le tr _ (by omega)] at hnr0 ⊢; exact hss2 hnr0⟩
       · have hjeq : j = tr.length := by
@@ -481,7 +481,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       exact absurd htxf.2.2.2.2.2.2.2.2 hne_data
   -- CwndReducedOk
   · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-      fun i ti hi hest hect j x m hij hj hnsyn hnd hnp => ?_,
+      fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
       fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
       fun i ti hi => ?_⟩
     · by_cases hjlt : j < tr.length
@@ -501,9 +501,9 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     · by_cases hjlt : j < tr.length
       · have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr _ (by omega)] at hest hect
+        rw [take_snoc_le tr _ (by omega)] at hest hect hflight hprobe
         rw [take_snoc_le tr _ (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect j x m hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
       · have hjeq : j = tr.length := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
@@ -1334,16 +1334,16 @@ private theorem endpoint_snoc_close_early_core
   · exact forall_prefixes_snoc hKeepA (by rcases he_kind with rfl | rfl | rfl <;> trivial)
   -- CongestionRecordsOk
   · refine ⟨forall_prefixes_snoc hCongRec.1 (by rcases he_kind with rfl | rfl | rfl <;> trivial),
-      fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
+      fun i ti hi hest hcs heo hprobe j x m hij hj hss hdata => ?_,
       fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
       fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent x m).symm
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hest hcs heo
+      rw [take_snoc_le tr e (by omega)] at hest hcs heo hprobe
       rw [take_snoc_le tr e (by omega)] at hss
       obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-        hCongRec.2.1 i ti hi hest hcs heo j x m hij hj hss hdata
+        hCongRec.2.1 i ti hi hest hcs heo hprobe j x m hij hj hss hdata
       exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_snoc_lt (by omega)], hcwnd,
         fun hnr0 => by rw [take_snoc_le tr e (by omega)] at hnr0 ⊢; exact hss2 hnr0⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent s n).symm
@@ -1425,7 +1425,7 @@ private theorem endpoint_snoc_close_early_core
       by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
   -- CwndReducedOk
   · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-      fun i ti hi hest hect j x m hij hj hnsyn hnd hnp => ?_,
+      fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
       fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
       fun i ti hi => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent x m).symm
@@ -1438,9 +1438,9 @@ private theorem endpoint_snoc_close_early_core
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent x m).symm
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hest hect
+      rw [take_snoc_le tr e (by omega)] at hest hect hflight hprobe
       rw [take_snoc_le tr e (by omega)] at hnd hnp
-      obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect j x m hij hj hnsyn hnd hnp
+      obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
       exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent s n).symm
       have hilt : i < tr.length := by omega
