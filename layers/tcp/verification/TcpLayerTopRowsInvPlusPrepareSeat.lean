@@ -35,7 +35,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
   AwaitedFresh SynRecvMaxLe)
@@ -218,20 +218,17 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           exact ⟨(fun hd => nomatch hd), fun _ => (hrec0.handoff_sync four0 huna_max0).2 hNoHandoff⟩
         syn_resent_timeout := fun hss => by
           rw [hSeatNowEq] at hss ⊢; exact hrec0.syn_resent_timeout hss
-        karn_before := by
-          unfold KarnBefore
-          rw [hSeatNowEq]; dsimp only
-          intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2
+        karn_unsampled := fun _ off i s n his hss hso hlen hne => by
+          rw [hSeatNowEq] at off
+          obtain ⟨act, -⟩ := hrec0.karn_unsampled four0 off i s n his hss hso hlen hne
+          refine ⟨by rw [hSeatNowEq]; exact act, fun y hy1 hy2 => ?_⟩
+          rw [hSeatNowEq] at hy1 hy2
+          dsimp only at hy1 hy2
           omega
         rto_est_sync := fun _ => by
           rw [hSeatNowEq]; exact hrec0.rto_est_sync four0
         last_send_sync := fun _ => by
           rw [hSeatNowEq]; exact hrec0.last_send_sync four0
-        karn_after := by
-          unfold KarnAfter
-          rw [hSeatNowEq]; dsimp only
-          intro _ _ _ j sk nk hj ht time once marker i seg more hji hs stream onceSend y hy₁ hy₂
-          omega
         deferred_origin := fun _ => by
           have old := hrec0.deferred_origin four0
           subst hSeatNowEq

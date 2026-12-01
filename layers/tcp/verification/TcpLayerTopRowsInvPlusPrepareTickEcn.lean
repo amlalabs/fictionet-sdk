@@ -35,7 +35,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
   AwaitedFresh SynRecvMaxLe)
@@ -315,8 +315,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               rw [hinc'_proto] at hsyns
               rw [g_cong]
               exact hrec0.syn_resent_timeout (g_st ▸ hss) hsyns
-            karn_before :=
-              TcpLayerTopRowRecovery.karnBefore_snoc hrec0.karn_before
+            karn_unsampled :=
+              TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
                 (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
                 (congrArg (·.una) g_send) (congrArg (·.max) g_send)
                 hinc'_ag hinc'_ent (fun _ _ h => by cases h)
@@ -329,10 +329,6 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               rw [hinc'_proto] at ht0
               rw [g_ls]
               exact hrec0.last_send_sync hft t0 ht0
-            karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
-              (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
-              (congrArg (·.una) g_send) (congrArg (·.max) g_send)
-              hinc'_ag hinc'_ent (fun _ _ h => by cases h)
             deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
               (by rw [g_ret]; exact noHandoff) g_tret
               (by

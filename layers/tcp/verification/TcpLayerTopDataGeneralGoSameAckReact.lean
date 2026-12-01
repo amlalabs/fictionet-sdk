@@ -1079,7 +1079,9 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
-    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc)
+    (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
@@ -1152,6 +1154,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (fun k => absurd k hnoKept) hfin (Or.inl hverd) hurgp hnoadv (fun h _ => hce_back h) hbytes
     hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch hfresh rs (fun e he => ⟨quietReact_reaction (hrs e he), hrt e he⟩) hstep
+    hsettle
   have noFinKept : keptPeerFin c6 = none := by
     rw [← hkept]
     exact TcpLayerTopDataGeneralGoHost.slot_keeps_no_fin hRows hslot hmatch0 env hseg hrst hsyn hack
