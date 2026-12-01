@@ -321,7 +321,7 @@ theorem endNext_queue (H : EndNextStep mem laws config key s s' cs l now at_ row
   obtain ⟨prs, hprs, hnodup_prs, hpend_iff, hprs_iff⟩ := hq.pending_reports_match
   refine ⟨⟨ost, by rw [howed_l']; exact host, by rw [H.owed_len]; exact hlen_ost,
       fun k hk => by rw [H.owed, H.owed_start]; exact hrep_ost k (by rw [← H.owed_len]; exact hk),
-      hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro nm0 entry hmem
     obtain ⟨i, r0, ends0, seq0, tos0, hop0, tsp0, tsv0, tse0, hsi, hrid, hrst0, hom⟩ := hab_fwd nm0 entry hmem
     rcases endNext_slot_fwd H i r0 hsi with ⟨rfl, rfl⟩ | ⟨_, hsi'⟩
@@ -342,6 +342,11 @@ theorem endNext_queue (H : EndNextStep mem laws config key s s' cs l now at_ row
     · rw [hrec']
       exact List.mem_append_left _ (hq.deferred_row_logged i row H.slot hne_cl (H.deferred_bit hdef_ne))
     · exact List.mem_append_left _ (hq.deferred_row_logged i r0 hsi0 hne0 hdef_ne)
+  · intro i r0 hsi hne0 hdef_ne
+    rw [H.deferred_at]
+    rcases endNext_slot_rel H i r0 hsi with ⟨rfl, rfl⟩ | ⟨_, hsi0⟩
+    · exact H.tw_live hdef_ne
+    · exact hq.deferred_tw_live i r0 hsi0 hne0 hdef_ne
   · intro hdo; rw [H.owed_len]; exact hq.deferred_owed_imp (by rw [← H.deferred_mask]; exact hdo)
   · rw [H.deferred_mask]; exact hq.deferred_mask_bits
   · intro hdm0; rw [H.deferred_at]; exact hq.deferred_at_far (by rw [← H.deferred_mask]; exact hdm0)

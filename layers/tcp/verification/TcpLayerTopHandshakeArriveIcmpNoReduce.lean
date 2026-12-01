@@ -1106,7 +1106,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
         by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
     · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect j x m hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
         fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
@@ -1119,9 +1119,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr e (by omega)] at hest hect
+        rw [take_snoc_le tr e (by omega)] at hest hect hflight hprobe
         rw [take_snoc_le tr e (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect j x m hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
         have hilt : i < tr.length := by omega
@@ -2443,7 +2443,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
     seqInFlight_of_lift_seq (by rw [hiss_eq]; rfl) huna_eq hnxt_eq hqseq
       (by have := hf_i.1; have := hf_i.2.1; omega)
       (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
-      hf_i.2.2.2.2.2.1 hlift huna_le hpos_lt
+      (span_of_room hf_i.2.2.2.2.2.1) hlift huna_le hpos_lt
   have hsoft_false : ie.soft = false := by
     obtain ⟨checked, checkedRun, checkedTags⟩ := errored_message_spec e
     have checkedEq : checked = msg := ok_inj (checkedRun.symm.trans hmsg)
@@ -2754,7 +2754,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           exact wndOf_scaled_step_mono (min_le_min (le_refl _) hsm) hopen
       retrans_sync := fun hft0 hlt => by
         obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
-        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt hf_i.2.2.2.2.2.1
+        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.2.2.2.2.2.1)
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_snoc_icmp _ _ _ _ _ hout]; exact r1,
           r2,
@@ -2886,6 +2886,11 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact List.mem_append_left _ (hQ.deferred_row_logged at_ row hslot hne hcd)
         · exact List.mem_append_left _ (hQ.deferred_row_logged j rj hsj hne hcd)
+      deferred_tw_live := fun j rj hsj hne hcd => by
+        rw [hf_da]
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · deferred_tw (hQ.deferred_tw_live at_ row hslot hne hcd)
+        · deferred_tw (hQ.deferred_tw_live j rj hsj hne hcd)
       deferred_owed_imp := fun hne => by rw [hf_ol]; exact hQ.deferred_owed_imp (by rwa [← hf_dm])
       deferred_mask_bits := by rw [hf_dm]; exact hQ.deferred_mask_bits
       deferred_at_far := fun hz => by rw [hf_da]; exact hQ.deferred_at_far (by rwa [← hf_dm])

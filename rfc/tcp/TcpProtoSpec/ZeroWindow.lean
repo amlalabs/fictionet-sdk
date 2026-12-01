@@ -40,6 +40,19 @@ def recvMore : RecvMore := { localAddress := .v4 0x0a000001#32, ipOptions := [] 
 /-- The log of the open, the same for both runs. -/
 def opened : List Event := [.sent openSyn, .received zeroSynAck, .sent openAck]
 
+/-- A lone octet first sent as a persist probe is exempt from a loss cut.
+The same octet first sent in an open window still counts as outstanding data
+when the window later closes. -/
+theorem probe_expiry_distinguishes_the_original_send :
+    let segment := (probeAt 4000)
+    let openSynAck := rx 10 (wire rp lp 5000 1001 18 65535 mss1460 []) [.mss 1460] 5001
+    let closes := rx 4001 (wire rp lp 5001 1001 16 0 [] []) [] 5001
+    let shrunk := [.sent openSyn, .received openSynAck, .sent openAck, .sent segment, .received closes]
+    onlyZeroWindowProbeOutstanding agreed (opened ++ [.sent segment]) = true ∧
+    (peerAckWindow agreed shrunk).map Prod.snd = some 0 ∧ flightSize agreed shrunk = 1 ∧
+    onlyZeroWindowProbeOutstanding agreed shrunk = false := by
+  decide +kernel
+
 /-- Open, then SEND of five octets at 20 ms, then nothing but the
 retransmission timer, every second. -/
 def silentRun : Nat → Entry Unit

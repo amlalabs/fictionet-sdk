@@ -145,7 +145,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
   exact
     { iss := fun _ => a2
       una := Nat.le_trans a3 a4
-      diff := a6
+      diff := (span_of_room a6)
       mss := a26.1
       cfg := hinv.rtt_min_floor.2
       valid := a17
@@ -334,7 +334,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    rowI clk (Nat.le_of_lt hltI) (by rw [f10]; exact a6)
+    rowI clk (Nat.le_of_lt hltI) (by rw [f10]; exact (span_of_room a6))
     (by rw [f19]; exact a26.1) (by rw [f21]; exact hinv.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
@@ -588,7 +588,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       obtain ⟨_, _, _, _, _, fl0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cw0, _⟩ :=
         hfr0 hft
       exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest hcong
-        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 fl0
+        (old.2.1.cwnd_le_largest hft).1 (old.2.1.cwnd_le_largest hft).2 cw0.1 (span_of_room fl0)
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
         (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))
@@ -855,7 +855,9 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
               DueInv mem laws installed cs' (l ++ evs) ∧
               (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
-            (recordsFit := fun cs' => cs' = records) hRel hslot update
+            (recordsFit := fun cs' => cs' = records)
+            (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hstSs]; intro h0; cases h0))
+            hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
             fields.reset_eq hlive (Or.inl hstate)

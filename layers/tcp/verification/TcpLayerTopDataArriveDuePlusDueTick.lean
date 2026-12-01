@@ -318,11 +318,11 @@ theorem open_data_due_tick_plus
           have htimed := TcpLayerTopTimersTickShared.ev_time_le_of_recReads (steppedReads.1 nm hnamed)
             (fun ev found ta eq => holdTimes _ (TcpLayerTopRecoverable.mem_subLog found) ta eq)
             inc hmember
-          have hresent := resent_by_timer_of_range hrm0 hft hiss hout hflight hres
+          have hresent := resent_by_timer_of_range hrm0 hft hiss hout (span_of_room hflight) hres
           have hepisode : established inc.agreed inc.proto = true → row.congestion.recovery = .Fast →
               row.send.max.val + max row.send_cold.loss_flight.val 1 -
                 (row.congestion.recover.val + 1) < 2147483648 := fun opened fast =>
-            TcpLayerTopDataCong.episode_span_of_saved_flight hrm0 hft opened hflight
+            TcpLayerTopDataCong.episode_span_of_saved_flight hrm0 hft opened (span_of_room hflight)
               (saved_flight_from_log hrm0 hvalid hft opened fast) fast
           have hhist : established inc.agreed inc.proto = true → rowAvoidanceHistory row1 afterInc := by
             intro opened
@@ -393,7 +393,13 @@ theorem open_data_due_tick_plus
                 DueInv mem laws installed cs' ((l ++ clockEvents) ++ evs) ∧
                 (∀ n, n ≠ nm → cs' n = cs n) ∧ cs' = records := by
             refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
-              (recordsFit := fun cs' => cs' = records) steppedRel steppedSlot hup
+              (recordsFit := fun cs' => cs' = records)
+              (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
+                rw [hst1]; intro htw
+                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+                  _, _, _, _, _, hmW, _⟩ := wfF hft
+                exact (Nat.ne_of_lt hretDue.2) (congrArg UScalar.val (hmW.tw_retransmit_clear htw))))
+              steppedRel steppedSlot hup
               TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
               fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
               fields.reset_eq hlive (Or.inl hst1)
@@ -722,7 +728,7 @@ theorem open_data_due_tick_plus
         row clocked.clock
         (fun _ => (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1)
         (by have := inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft; exact this.2.2.1.trans this.2.2.2.1)
-        (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1
+        (span_of_room (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.1)
         (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
         inv.rtt_min_floor.2
         (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1

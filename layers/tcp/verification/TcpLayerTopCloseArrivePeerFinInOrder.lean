@@ -1,14 +1,17 @@
 import TcpLayerTopCloseArrivePeerFinInputs
 import TcpLayerTopCloseArrivePeerFinQueue
 import TcpLayerTopHandshakeSynRecvGoTail
+import TcpLayerTopCloseArriveFinTakeKept
 
 /-! # A peer FIN taken in order, with or without text (`TcpLayerTopCloseArrivePeerFinInOrder`)
 
 RFC 9293 section 3.10.7.4. On an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row that
-has not taken the peer's FIN and keeps none, an acceptable segment with FIN
-whose text reaches RCV.NXT and fits below the window's edge is taken whole
-(seventh check), then its FIN at the new RCV.NXT (eighth check). This is case
-(A) of `TcpLayerTopCloseArriveFinTake.arrive_text_fin_board`; the processed
+has not taken the peer's FIN and keeps none, or keeps one at or after the
+segment's (`KeptDirect`), an acceptable segment with FIN whose text reaches
+RCV.NXT and fits below the window's edge is taken whole (seventh check), then
+its FIN at the new RCV.NXT (eighth check). This is case (A) of
+`TcpLayerTopCloseArriveFinTake.arrive_text_fin_board`, and on a row keeping a
+FIN `TcpLayerTopCloseArriveFinTakeKept.arrive_text_fin_taken_kept`; the processed
 row has taken the peer's FIN (`c'.recv.fin = true`), which selects it: in (B)
 and (C) the row is the FIN-free one, which has not.
 
@@ -53,7 +56,7 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -95,10 +98,11 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
       c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧ ColdMaskSound c5 ∧
       c5.send = c2.send ∧ c5.now = c.now ∧ c5.reports = c.reports ∧ FinTailKeep c2 c5 ∧
       -- the text stage: the FIN-free run `c0`, the text taken whole to `y`
-      arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      (¬ TcpLayerArrive.KeptFin c → arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 (finFree sg) bytes = ok c0 ∧
-      ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c0 (finFree sg) bytes ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 (finFree sg) bytes = ok c0) ∧
+      (¬ TcpLayerArrive.KeptFin c →
+        ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c0 (finFree sg) bytes) ∧
       y.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
       y.recv.next.val < c.recv.edge.val ∧ y.recv.edge = c.recv.edge ∧ y.recv.fin = false ∧
       y.state = c2.state ∧ TextFrame c5 y ∧ FinTakeKeep c5 y ∧
@@ -106,7 +110,8 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) (runsLaw laws) c5 sg bytes
         (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val) y.recv.next.val y.recv_buffer ∧
-      ((y.recv = c0.recv ∧ y.timers = c0.timers) ∨
+      ((¬ TcpLayerArrive.KeptFin c ∧ y.recv = c0.recv ∧ y.timers = c0.timers) ∨
+        (y.recv.unacknowledged = c.recv.unacknowledged ∧ y.timers = c5.timers) ∨
         (0 < y.recv.unacknowledged.val ∧
           y.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1)) ∧
       -- the FIN step
@@ -152,11 +157,21 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
   have hverdG : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c arv.segment := Or.inl hverd
-  obtain ⟨-, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, h5st, h5recv, h5buf, h5early, h5fin, hcms5,
-    hrun6, hrun0, hpost0, -, hcase, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+  -- A row keeping a FIN holds text (`kept_fin_backed`).
+  have hne0 : TcpLayerArrive.KeptFin c → ¬ c.early.len = 0#usize := by
+    intro hk h0
+    obtain ⟨r, hr, -⟩ := hmatch0.kept_fin_backed hft (by
+      unfold keptPeerFin
+      rw [ite_eq_left ⟨hfresh, hk.1, hk.2⟩]
+      rfl)
+    rw [h0, TcpLayerTopDataRunsMem.boardOf_zero] at hr
+    cases hr
+  obtain ⟨-, c3, c4, c5, c0, c6, y, a1, a2, a3, a4, a5, h5st, h5recv, h5buf, h5early, h5fin, hcms5,
+    hrun6, hrun0, hpost0, hyfin, hynext, hylt, hyedge, hyfresh, hyst, -, -, hyT, hyB, hyK, hyU, -,
+    hfinal⟩ :=
+    TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
       env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
-      hrst hsyn hack hfin hverdG hfresh hnoKept hbytes hgo hrun h2st' h2recv hcms2
+      hrst hsyn hack hfin hverdG hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2 htaken
   have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
   obtain ⟨u, -, hc'eq⟩ : ∃ u : U64, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -166,35 +181,6 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
     · exact h
     · rw [hin] at h; cases h
   have hc'shape : c' = { c6 with owes := c'.owes } := by rw [hc'eq]
-  have h6fin : c6.recv.fin = true := by rw [hc'eq] at htaken; exact htaken
-  -- (B) and (C) leave the FIN-free row's receive side, which has not taken the FIN.
-  have hf0 : c0.recv.fin = false := by
-    have hp := hpost0
-    dsimp only [ArriveTextOpenPost] at hp
-    obtain ⟨heq0, -⟩ := hp
-    rw [heq0, h5recv]; exact hfresh
-  obtain ⟨y, hyfin, hynext, hylt, hyedge, hyfresh, hyst, -, -, hyT, hyB, hyK, hyU⟩ :
-      ∃ y, arrive.Conn.arrive_fin mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst y = ok c6 ∧
-      y.recv.next.val = TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ∧
-      y.recv.next.val < c5.recv.edge.val ∧
-      y.recv.edge = c5.recv.edge ∧ y.recv.fin = false ∧ y.state = c5.state ∧
-      c6.recv.fin = true ∧ c6.early.len = 0#usize ∧ TextFrame c5 y ∧
-      TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) (runsLaw laws) c5 sg bytes
-        (TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val) y.recv.next.val y.recv_buffer ∧
-      FinTakeKeep c5 y ∧
-      ((y.recv = c0.recv ∧ y.timers = c0.timers) ∨
-        (0 < y.recv.unacknowledged.val ∧
-          y.recv.unacknowledged.val ≤ c5.recv.unacknowledged.val + 1)) := by
-    rcases hcase with hA | ⟨-, -, rfl⟩ | ⟨-, -, held⟩
-    · exact hA
-    · simp only at h6fin; rw [hf0] at h6fin; cases h6fin
-    · obtain ⟨-, -, -, -, -, -, hf, -, -⟩ :=
-        TcpLayerTopCloseArriveFinTake.finHeldBoard_frame _ _ _ _ (runsLaw laws) held
-      rw [hf, hf0] at h6fin; cases h6fin
   rw [h5recv] at hynext hylt hyedge hyB hyU
   obtain ⟨hc5shape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
@@ -356,7 +342,7 @@ theorem peerFin_in_order_urgent {M Bf Rn Rw Ow : Type}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)

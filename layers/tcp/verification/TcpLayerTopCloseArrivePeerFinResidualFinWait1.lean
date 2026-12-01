@@ -305,7 +305,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   obtain ⟨issCycle, -, -, -, maxLimit, span, -, -, shift, -, -, -, -, -, -, -, rttConfig, rtt,
     -, -, -, -, -, -, -, congestion, -⟩ := hConnected hft
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    apply span.trans_lt
+    apply (span_of_room span).trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   have hcong := (hrec.2.1.fw1_syn_cong (Or.inl hfw1) hui).1
@@ -366,7 +366,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hfw1 : c.state = .FinWait1)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)

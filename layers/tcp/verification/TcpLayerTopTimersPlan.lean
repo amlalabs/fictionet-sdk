@@ -1532,7 +1532,7 @@ theorem plan_held_buffer_positive {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
     obtain ⟨_, _, _, _, _, _, sack, _, _, _, _, _, _, _, _, bounds⟩ := wf
     obtain ⟨_, _, lower, upper, maximum, span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, _⟩ := bounds four
     exact plan_open_held_buffer_positive _ _ _ _ (runsLaw laws) row sack congestion.1 maximum
-      (lower.trans upper) span run
+      (lower.trans upper) (span_of_room span) run
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at held
   unfold output.Conn.plan at held
   cases state : row.incarnation.state with
@@ -1640,7 +1640,7 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte]
         rw [hwith]
         obtain ⟨o, ho⟩ := plan_lost_total _ _ _ _ (runsLaw laws) row hsack hmss
-          h4w.2.2.2.2.1 h4w.2.2.2.2.2.1
+          h4w.2.2.2.2.1 (span_of_room h4w.2.2.2.2.2.1)
         rw [ho, bind_ok]
         cases o with
         | some p =>

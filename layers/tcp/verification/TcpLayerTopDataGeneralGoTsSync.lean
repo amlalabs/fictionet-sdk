@@ -26,6 +26,7 @@ import TcpLayerTopDataGeneralGoTextZero
 import TcpLayerTopDataGeneralGoTextBounds
 import TcpLayerTopDataGeneralGoText
 import TcpLayerTopDataGeneralGoTsFrame
+import TcpLayerTopCloseArrivePeerFinKeptJoin
 
 /-! # TcpLayerTopDataGeneralGo: ts_sync on the slice -/
 
@@ -314,7 +315,8 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
       ok textPosition)
     (inOrder : textPosition.val ≤ c.recv.next.val)
     (newText : c.recv.next.val - textPosition.val < sg.text.val)
-    (hfin0 : (sg.flags &&& arrive.FIN) = 0#u8)
+    (finOk : (sg.flags &&& arrive.FIN) = 0#u8 ∨
+      TcpLayerTopCloseArrivePeerFinKeptJoin.FinPastKept iR iM lwB c sg textPosition)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (reaches : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
       held.2 = c.recv_cold.early_fin.val ∧
@@ -368,12 +370,14 @@ theorem go_text_stage_joins_retained_fin (lwB : PoolProofs.Lawful iR iM)
     exact kept
   obtain ⟨beforeFin, afterFin, final, arrived, finish, atFin, _, _, _, consumed, next, received,
     sameRing, empty, finalEdge, finalIrs, closes, shapeBefore, shapeFinal⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
-      c5 sg bytes position textPosition c.recv.next.val (Or.inl h5st) mask
+    TcpLayerTopCloseArrivePeerFinKeptJoin.arrive_text_reaches_backed_fin_past iR iM eR eM lwB lwE
+      c5 sg bytes position textPosition (Or.inl h5st) mask
       (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv, stageRing]; exact hruns)
       keptC5 (by rw [h5recv]; exact hedge) (by rw [h5recv]; exact hrfin)
       (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
-      (by rw [h5recv]; exact newText) hfin0 hbytes
+      (by rw [h5recv]; exact newText)
+      (finOk.imp id (fun ⟨f1, f2, f3, f4, f5⟩ => ⟨f1, f2, by rw [stageFin]; exact f3,
+        by rw [h5recv, stageRing]; exact f4, f5⟩)) hbytes
       (by rw [stageRuns, h5recv, stageRing, stageFin]; exact reaches)
   rw [hc6] at arrived
   obtain rfl := TcpLayerArrive.ok_inj arrived
@@ -465,7 +469,7 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     -- the slice
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (m : RecvMore) :
     Fld.holds lwB lwE l' nm' c'
@@ -556,12 +560,8 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   rw [hmin] at hruns
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
-  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 ∨
-      (c6.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ sg.text.val < 2 ^ 62) := by
-    rcases hfin with h | ⟨hu, hk⟩
-    · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact h))
-    · refine Or.inr ⟨?_, hk, Nat.lt_of_le_of_lt hseg.text_le (by decide)⟩
-      rw [← TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ]; exact hu
+  have hfin0 := TcpLayerTopDataGeneralGo.fin0_any hseg hfin
+    (TcpLayerTopDataGeneralGo.go_tail_recv htail htailZ)
   obtain ⟨heq, hn_ge, -⟩ :=
     TcpLayerTopDataGeneralGo.go_text_stage_any lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
       ((go_stage_rx_any lwB lwE env hest hgo hkf1 hc3 hc4a hc4b hc5a hc5b).2.2.2.2.2.1)

@@ -66,7 +66,7 @@ theorem offerRow_rto_of_not_owes
   have active : ActiveRowInc mem laws s cs l i row inc := ⟨slot, notClosed, latest, matched⟩
   have heo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val) := by
     rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four hIssUna
-      (Nat.le_of_lt unaLtMax) hDiff, ite_eq_left unaLtMax]
+      (Nat.le_of_lt unaLtMax) (span_of_room hDiff), ite_eq_left unaLtMax]
   obtain ⟨_, rtoBound⟩ := due.unacked_rto_armed i row inc _ active heo
   rcases rtoBound with readyOrDef | finite | sat
   · rcases readyOrDef with owes | deferred

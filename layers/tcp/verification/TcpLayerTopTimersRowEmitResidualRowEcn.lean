@@ -795,7 +795,7 @@ theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
     apply TcpLayerTopTimersRowEmitActive.newOctets_of_sentBefore four matched noRst seqEq textEq
     · intro syn
       exact (flags.syn_at_iss (synBit.symm.trans syn)).2.1
-    · exact prepared_text_starts_in_stream ready matched trace.1 events span sendOk seqEq textEq synBit noRst flight
+    · exact prepared_text_starts_in_stream ready matched trace.1 events span sendOk seqEq textEq synBit noRst (span_of_room flight)
     · intro _
       exact ready.plan_facts.seq_le_max
     · intro positive

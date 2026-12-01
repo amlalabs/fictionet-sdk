@@ -649,7 +649,7 @@ theorem deferred_backoff_step_plus
     rcases hready.idle with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
     · exact b21.trans hle
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> [exact b21.trans hle; exact b21.trans hle; exact le_refl _]
-  have hbounds : HasFourTuple row.state → RowBounds row := fun _ => ⟨hiss, h3.trans h4, h6⟩
+  have hbounds : HasFourTuple row.state → RowBounds row := fun _ => ⟨hiss, h3.trans h4, (span_of_room h6)⟩
   have hrttMark : marked.rtt = row.rtt := by
     have hreadyRtt : ready.rtt = row.rtt := by
       rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
@@ -1113,6 +1113,8 @@ theorem deferred_backoff_step_plus
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (recordsFit := fun records => records = cs')
+    (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
+      hwf.tw_at_far)
     hRel hslot hup TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
     hwf.generation hwf.ends hwf.bound hwf.reset hlive (Or.inl hwf.state)
     (fun _ hb => ⟨hlive, by

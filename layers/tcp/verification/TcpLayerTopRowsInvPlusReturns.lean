@@ -756,7 +756,7 @@ theorem runPre_of_slotInv {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   exact
     { iss := fun _ => a2
       una := Nat.le_trans a3 a4
-      diff := a6
+      diff := (span_of_room a6)
       mss := a26.1
       cfg := hinv.rtt_min_floor.2
       valid := a17
