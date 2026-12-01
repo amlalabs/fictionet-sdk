@@ -276,7 +276,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   -- the walk
   obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt,
       ⟨e1agr, e1iss⟩, hecev, hcall, hskip, hframe, s2una, s2max, s2has, s2last, s2agr, hdup0, hnodup0, hk30, heldMono,
-      hentryE⟩ :=
+      hentryE, -⟩ :=
     same_ack_ecn_walk lwE env.sacked hlim env.cong (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) hgo lifted unadvanced
   have hk3 : EcnKeep s3 c2 ∨ EcnEntry s3 c2 := (hk30.imp_left (Or.imp_left And.left)).resolve_right fun hcl => by
     exact absurd hcl.1 (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest)
