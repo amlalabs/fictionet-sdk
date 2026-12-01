@@ -162,9 +162,10 @@ theorem new_tx_gate (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
         c.incarnation.send_cold.ep_seg_budget) ||
         ((match c.incarnation.congestion.repair with | .Partial => true | .Sack => false) &&
          (match c.incarnation.send_cold.ep_partial with | .NotYet => false | .Seen => true))) := by
-      unfold output.Conn.ep_holds_new at hhold
+      unfold output.Conn.ep_holds_new output.Conn.ep_repairing at hhold
       cases hrp : c.incarnation.congestion.repair <;> cases hpa : c.incarnation.send_cold.ep_partial <;>
         simp only [hrp, hpa, bind_ok] at hhold <;> exact (ok_inj hhold).symm
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
     split at h
     · rename_i hgo
       right; left
