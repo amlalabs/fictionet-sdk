@@ -644,7 +644,8 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
     have hrec : ∀ (r : congestion.Recovery) (in_fast : Bool),
         ∃ p, (do
           let hold ← output.Conn.ep_holds_new iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } }
-          (if (¬ (in_fast && hold)) || ((unsent = 0#u64) &&
+          let rep ← output.Conn.ep_repairing iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } }
+          (if (¬ (in_fast && hold)) || (((unsent = 0#u64) && (¬ rep)) &&
               (row.incarnation.send_cold.ep_seg_sent < row.incarnation.send_cold.ep_seg_budget)) then
           do
             let (s, r1, text) ←
@@ -720,9 +721,13 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
       intro r in_fast
       obtain ⟨hold, hhold⟩ : ∃ h, output.Conn.ep_holds_new iR iM eR eM
           { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h := by
-        unfold output.Conn.ep_holds_new
+        unfold output.Conn.ep_holds_new output.Conn.ep_repairing
         cases row.incarnation.congestion.repair <;> cases row.incarnation.send_cold.ep_partial <;> simp
-      rw [hhold, bind_ok]
+      obtain ⟨rep, hrep⟩ : ∃ h, output.Conn.ep_repairing iR iM eR eM
+          { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h := by
+        unfold output.Conn.ep_repairing
+        cases row.incarnation.congestion.repair <;> cases row.incarnation.send_cold.ep_partial <;> simp
+      rw [hhold, bind_ok, hrep, bind_ok]
       split
       · have htxt : ∃ (r1 : congestion.Repair) (text : U64),
             (if (unsent > 0#u64) && (tsr > 0#u64) then
@@ -1360,6 +1365,7 @@ private theorem plan_new_tx_zero_not_held (row : conn.Conn B E) (counted : Bool)
     obtain ⟨⟨recovery, fast⟩, _, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain ⟨hold, _, run⟩ := bind_ok_inv run
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
     have falseZero : ¬ ((0#u64 : U64) > 0#u64) := by decide
     simp only [falseZero, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, bind_ok, uncurry_apply_pair] at run
@@ -1783,6 +1789,7 @@ private theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : 
           rw [hp'] at ht
           obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
     obtain ⟨hold, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨⟨s, r1, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       obtain ⟨fin, _, h⟩ := bind_ok_inv h
@@ -2288,6 +2295,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
         obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
         obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         obtain ⟨hold, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
         · obtain ⟨⟨s, r1, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
