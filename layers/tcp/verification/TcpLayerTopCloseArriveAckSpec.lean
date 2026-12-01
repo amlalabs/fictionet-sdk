@@ -634,14 +634,18 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
         obtain ⟨added, next, hadd, hnextinv, hcap⟩ :=
           runs_add_total eR eM lwE runs left right _ _ hruns hlo hhi
         have hnew : ∃ isNew : Bool,
-            (if inspect then if learned then ok false else do
-              let (lo, hi) ← assemble.Runs.first_hole eR eM runs left right
-              ok (lo < hi)
-            else ok false) = ok isNew := by
+            (if inspect then if learned then ok (runs, false) else do
+              let i1 ← seq.max64 left runs.dropped
+              let (lo, hi) ← assemble.Runs.first_hole eR eM runs i1 right
+              ok (runs, lo < hi)
+            else ok (runs, false)) = ok (runs, isNew) := by
           cases inspect <;> cases learned <;> try exact ⟨false, rfl⟩
-          obtain ⟨lo, hi, hhole⟩ := runs_first_hole_total eR eM lwE runs left right hruns.1
+          have hmax : ∃ m, seq.max64 left runs.dropped = ok m := by
+            unfold seq.max64; split <;> exact ⟨_, rfl⟩
+          obtain ⟨m, hm⟩ := hmax
+          obtain ⟨lo, hi, hhole⟩ := runs_first_hole_total eR eM lwE runs m right hruns.1
           exact ⟨decide (lo < hi), by simp only [Bool.true_eq, ↓reduceIte, Bool.false_eq_true,
-            hhole, bind_ok, uncurry_apply_pair]⟩
+            hm, hhole, bind_ok, uncurry_apply_pair]⟩
         obtain ⟨isNew, hisNew⟩ := hnew
         obtain ⟨runs', covered', learned', hrec, hruns', hcap'⟩ :=
           ih j' next
