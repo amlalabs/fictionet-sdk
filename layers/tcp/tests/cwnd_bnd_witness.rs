@@ -1,9 +1,5 @@
-//! Witness for `EmitStreamOblResidual.cwndBnd_new` (RFC 5681 section 3.2
-//! step 1, RFC 3042): with SACK agreed, a first duplicate ACK with new SACK
-//! information gives one Limited Transmit credit; a second duplicate ACK with
-//! no new SACK information keeps it. The pull after the second sends new data
-//! at SND.MAX with the flight already at cwnd, while the last ACK received
-//! carried no new SACK information.
+//! Native checks for `EmitStreamOblResidual.cwndBnd_new` (RFC 5681
+//! section 3.2 step 1, RFC 3042, RFC 6675 section 2, RFC 6582 section 3.2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 mod witness_common;
@@ -38,6 +34,9 @@ fn b_ack(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], now: u64) {
     let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
 }
 
+/// With SACK agreed, a first duplicate ACK with new SACK information gives
+/// one Limited Transmit credit; a second duplicate ACK with no new SACK
+/// information ends it, so the next pull sends no new data.
 #[test]
 fn limited_transmit_after_a_duplicate_ack_without_new_sack_information() {
     let (mut a, b) = pair(Opts::PLAIN, 4242);
@@ -57,19 +56,19 @@ fn limited_transmit_after_a_duplicate_ack_without_new_sack_information() {
     let r1 = a.rows[0].incarnation;
     assert_eq!(r1.congestion.duplicate_acks, 1);
     assert_eq!(r1.send_cold.limited_credit, 1);
-    // Duplicate ACK 2, before any pull: the same block, nothing new.
+    // Duplicate ACK 2, before any pull: the same block, nothing new. Under
+    // SACK it neither gives nor keeps the Limited Transmit credit ("a sender
+    // using SACK MUST NOT send new data unless the incoming duplicate
+    // acknowledgment contains new SACK information").
     b_ack(&mut a, bseq, u, &[(u + mss, u + 2 * mss)], now + 1);
     let r2 = a.rows[0].incarnation;
     assert_eq!(r2.congestion.duplicate_acks, 2);
     assert_eq!(r2.congestion.recovery, Recovery::None);
-    assert_eq!(r2.send_cold.limited_credit, 1, "the credit is kept");
+    assert_eq!(r2.send_cold.limited_credit, 0, "the credit ends");
     let out = drain(&mut a, now + 1);
-    let sent: Vec<_> = out.iter().filter(|s| text_len(s) > 0).collect();
-    assert_eq!(sent.len(), 1, "one Limited Transmit segment");
     let r3 = a.rows[0].incarnation;
-    // New octets at SND.MAX, at or past SND.UNA + cwnd.
-    assert_eq!(r3.send.max, r2.send.max + text_len(sent[0]) as u64);
-    assert!(r2.send.max - u >= r2.congestion.cwnd);
+    assert_eq!(r3.send.max, r2.send.max, "no new data");
+    assert!(out.iter().all(|s| text_len(s) == 0));
 }
 
 /// Without SACK, partial ACKs of less than one SMSS each deflate cwnd by the

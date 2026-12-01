@@ -2084,6 +2084,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.incarnation.send_cold.limited_credit += 1;
             self.incarnation.cold_mask |= COLD_LIMITED;
+        } else if !(matches!(self.incarnation.agreed.sack, Sack::Off) | new_sack) {
+            // Under SACK a duplicate ACK without new SACK information neither
+            // gives nor keeps Limited Transmit credit (RFC 6675 section 2,
+            // RFC 5681 section 3.2 step 1).
+            self.incarnation.send_cold.limited_credit = 0;
         }
         if matches!(resend, Resend::First) {
             self.clear_limited_transmit();
