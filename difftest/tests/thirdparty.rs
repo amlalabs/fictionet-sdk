@@ -366,87 +366,186 @@ fn lwip_write_after_the_window_grows_from_one_octet_does_not_abort() {
 }
 
 /// LW-1 with lwIP's assertions compiled out (`--features lwip-noassert`):
-/// the same window of 1 that grows to 100, then the second write, then the
-/// peer opens its window to 4096 and acknowledges each data segment as it
-/// arrives. What lwIP sends is printed; the test asserts the stream: every
-/// octet of both writes (1,000 ones, then 10 twos) arrives once, in order,
-/// no segment longer than the MSS (1460) or past the window the peer offered.
+/// the SYN,ACK offers window 1 and MSS 1460, lwIP takes a 1,000-octet
+/// write, an ACK opens the window to 100 (`mss_local` becomes 50, below the
+/// 1,000-octet segment queued), then a second write of `second` octets: the
+/// place where `tcp_write` asserts `mss_local is too small`. Then the peer
+/// offers `window` and acknowledges everything that arrives, for up to 200
+/// rounds of 300 ms. Every IP packet lwIP sends is printed. Gives the
+/// problems seen: a TCP segment over the MSS, an IP fragment, octets past
+/// the window, a gap, octets resent with other content, and the stream not
+/// both writes in order.
 #[cfg(feature = "lwip-noassert")]
-#[test]
-#[ignore = "lwIP LW-1 with LWIP_NOASSERT: what lwIP sends past the assertion"]
-fn lwip_noassert_write_after_the_window_grows_from_one_octet_sends_the_stream() {
-    let mut rig = lwip_connect(4096, 16384);
-    let mut sent = rig.send_with(
-        PEER_ISN,
-        rig.iss + 1,
-        flag::SYN | flag::ACK,
-        1,
-        0,
-        vec![2, 4, 0x05, 0xb4],
-    );
-    assert_eq!(rig.host.tcp_state(rig.socket), TcpState::Established);
-    assert_eq!(rig.host.tcp_send(rig.socket, &[1; 1000]), 1000);
-    sent.extend(rig.run(rig.now + 1000));
-    sent.extend(rig.send(PEER_ISN + 1, rig.iss + 1, flag::ACK, 100, 0));
-    let more = rig.host.tcp_send(rig.socket, &[2; 10]);
-    eprintln!("second write took {more}");
-    sent.extend(rig.run(rig.now + 1000));
-    // The peer's right edge so far, to check each segment against.
-    let mut acked = rig.iss + 1;
-    let mut stream: Vec<u8> = Vec::new();
-    let mut problems = Vec::new();
+fn lwip_noassert_lw1(second: usize, window: u16) -> Vec<String> {
+    let mut rig = lwip_connect(4096, 65535);
     let iss = rig.iss;
-    let mut take = |segs: &[Tcp], acked: u32, window: u32, stream: &mut Vec<u8>| {
-        for t in segs {
-            eprintln!(
-                "lwIP: flags {:#04x} seq {} (rel {}) len {} ack {} win {}",
-                t.flags,
-                t.seq,
-                t.seq.wrapping_sub(iss + 1),
-                t.payload.len(),
-                t.ack,
-                t.window
-            );
-            if t.payload.is_empty() {
-                continue;
+    let mut problems = Vec::new();
+    let mut stream: Vec<u8> = Vec::new();
+    let mut acked = iss.wrapping_add(1);
+    let mut right_edge = 1usize;
+    // Polls lwIP up to `until`, answering ARP; checks and prints each packet.
+    let mut step = |rig: &mut Rig, until: i64, acked: u32, right_edge: usize, stream: &mut Vec<u8>| {
+        loop {
+            let mut again = false;
+            let mut out = Vec::new();
+            rig.host.poll(rig.now, &mut out);
+            for f in out {
+                let Some(frame) = wire::parse(&f) else { continue };
+                match frame.packet {
+                    Packet::Arp { op: 1, .. } => {
+                        rig.host.receive(wire::build_arp_reply(
+                            GUEST_MAC,
+                            GUEST_V4,
+                            SUBJECT_MAC,
+                            [10, 0, 0, 1],
+                        ));
+                        again = true;
+                    }
+                    Packet::Ip(ip) => {
+                        if let Some((offset, more, id)) = ip.fragment {
+                            eprintln!(
+                                "{} us lwIP: IP fragment offset {offset} more {more} id {id} total_len {} frame {}",
+                                rig.now,
+                                ip.total_len,
+                                f.len()
+                            );
+                            problems.push(format!(
+                                "IP fragment (offset {offset}, more {more}, {} octets)",
+                                ip.total_len
+                            ));
+                            if offset != 0 {
+                                continue;
+                            }
+                        }
+                        let Transport::Tcp(t) = ip.transport else { continue };
+                        let start = t.seq.wrapping_sub(iss.wrapping_add(1)) as usize;
+                        let end = start + t.payload.len();
+                        eprintln!(
+                            "{} us lwIP: flags {:#04x} rel seq {start} len {} ip total_len {} frame {} (acked {}, right edge {right_edge})",
+                            rig.now,
+                            t.flags,
+                            t.payload.len(),
+                            ip.total_len,
+                            f.len(),
+                            acked.wrapping_sub(iss.wrapping_add(1)),
+                        );
+                        if t.payload.is_empty() || ip.fragment.is_some() {
+                            continue;
+                        }
+                        if t.payload.len() > 1460 {
+                            problems.push(format!(
+                                "TCP segment of {} octets over MSS 1460 (rel seq {start})",
+                                t.payload.len()
+                            ));
+                        }
+                        if end > right_edge && t.payload.len() > 1 {
+                            problems.push(format!("octets {start}..{end} past the right edge {right_edge}"));
+                        }
+                        if start > stream.len() {
+                            problems.push(format!("gap: segment at {start}, stream at {}", stream.len()));
+                            continue;
+                        }
+                        let overlap = end.min(stream.len());
+                        if start < overlap && stream[start..overlap] != t.payload[..overlap - start] {
+                            problems.push(format!("octets {start}..{overlap} resent with other content"));
+                        }
+                        if end > stream.len() {
+                            let fresh = t.payload[stream.len() - start..].to_vec();
+                            stream.extend_from_slice(&fresh);
+                        }
+                    }
+                    _ => {}
+                }
             }
-            let start = t.seq.wrapping_sub(iss + 1) as usize;
-            let end = start + t.payload.len();
-            if t.payload.len() > 1460 {
-                problems.push(format!("segment of {} octets over MSS 1460", t.payload.len()));
-            }
-            let edge = acked.wrapping_sub(iss + 1) as usize + window as usize;
-            if end > edge && !(window == 0 && t.payload.len() == 1) {
-                problems.push(format!("octets {start}..{end} past the right edge {edge}"));
-            }
-            if start <= stream.len() && end > stream.len() {
-                let fresh = &t.payload[stream.len() - start..];
-                stream.extend_from_slice(fresh);
-            } else if start > stream.len() {
-                problems.push(format!("gap: segment at {start}, stream at {}", stream.len()));
-            }
-            // Octets resent must match what was sent before.
-            let overlap = end.min(stream.len());
-            if start < overlap && stream[start..overlap] != t.payload[..overlap - start] {
-                problems.push(format!("octets {start}..{overlap} resent with other content"));
+            match rig.host.poll_at(rig.now) {
+                _ if again => {}
+                Some(t) if t <= rig.now => {}
+                Some(t) if t <= until => rig.now = t,
+                _ => break,
             }
         }
+        rig.now = until.max(rig.now);
     };
-    take(&sent, acked, 100, &mut stream);
+    let deliver = |rig: &mut Rig, ack: u32, flags: u8, win: u16, options: Vec<u8>| {
+        let segment = Segment {
+            sport: PEER_PORT,
+            dport: PORT,
+            seq: if flags & flag::SYN != 0 { PEER_ISN } else { PEER_ISN + 1 },
+            ack,
+            flags,
+            window: win,
+            options,
+            payload: Vec::new(),
+            ..Segment::default()
+        };
+        rig.host
+            .receive(wire::build_tcp4((GUEST_MAC, SUBJECT_MAC), GUEST_V4, [10, 0, 0, 1], &segment));
+    };
+    deliver(&mut rig, acked, flag::SYN | flag::ACK, 1, vec![2, 4, 0x05, 0xb4]);
+    let until = rig.now;
+    step(&mut rig, until, acked, right_edge, &mut stream);
+    assert_eq!(rig.host.tcp_state(rig.socket), TcpState::Established);
+    assert_eq!(rig.host.tcp_send(rig.socket, &[1; 1000]), 1000);
+    let until = rig.now + 1000;
+    step(&mut rig, until, acked, right_edge, &mut stream);
+    right_edge = 100;
+    deliver(&mut rig, acked, flag::ACK, 100, Vec::new());
+    let until = rig.now;
+    step(&mut rig, until, acked, right_edge, &mut stream);
+    let payload: Vec<u8> = (0..second).map(|i| 2 + (i % 200) as u8).collect();
+    let more = rig.host.tcp_send(rig.socket, &payload);
+    eprintln!("second write of {second} took {more}");
+    let until = rig.now + 1000;
+    step(&mut rig, until, acked, right_edge, &mut stream);
     for _ in 0..200 {
-        let window: u32 = 4096;
-        let rel_ack = stream.len() as u32;
-        acked = rig.iss + 1 + rel_ack;
-        let mut out = rig.send(PEER_ISN + 1, acked, flag::ACK, window as u16, 0);
-        out.extend(rig.run(rig.now + 300_000));
-        take(&out, acked, window, &mut stream);
-        if stream.len() >= 1010 && out.iter().all(|t| t.payload.is_empty()) {
+        acked = iss.wrapping_add(1).wrapping_add(stream.len() as u32);
+        right_edge = stream.len() + window as usize;
+        deliver(&mut rig, acked, flag::ACK, window, Vec::new());
+        let before = stream.len();
+        let until = rig.now + 300_000;
+        step(&mut rig, until, acked, right_edge, &mut stream);
+        if stream.len() >= 1000 + more && stream.len() == before {
             break;
         }
     }
     let mut want = vec![1u8; 1000];
-    want.extend_from_slice(&[2; 10][..more]);
+    want.extend_from_slice(&payload[..more]);
     eprintln!("stream {} octets, want {}", stream.len(), want.len());
-    assert!(problems.is_empty(), "lwIP's segments: {problems:?}");
-    assert_eq!(stream, want, "the stream the peer reads");
+    if stream != want {
+        problems.push(format!(
+            "stream of {} octets, want {} (first difference at {:?})",
+            stream.len(),
+            want.len(),
+            stream.iter().zip(&want).position(|(a, b)| a != b)
+        ));
+    }
+    problems.dedup();
+    problems
+}
+
+/// LW-1, a second write of 10 octets, then a window of 4096.
+#[cfg(feature = "lwip-noassert")]
+#[test]
+#[ignore = "lwIP LW-1 with LWIP_NOASSERT: what lwIP sends past the assertion"]
+fn lwip_noassert_lw1_ten_octets_then_window_4096() {
+    let problems = lwip_noassert_lw1(10, 4096);
+    assert!(problems.is_empty(), "lwIP: {problems:?}");
+}
+
+/// LW-1, a second write of 8,000 octets, then a window of 65535.
+#[cfg(feature = "lwip-noassert")]
+#[test]
+#[ignore = "lwIP LW-1 with LWIP_NOASSERT: what lwIP sends past the assertion"]
+fn lwip_noassert_lw1_8000_octets_then_window_65535() {
+    let problems = lwip_noassert_lw1(8000, 65535);
+    assert!(problems.is_empty(), "lwIP: {problems:?}");
+}
+
+/// LW-1, a second write of 8,000 octets, then a window of 4096.
+#[cfg(feature = "lwip-noassert")]
+#[test]
+#[ignore = "lwIP LW-1 with LWIP_NOASSERT: what lwIP sends past the assertion"]
+fn lwip_noassert_lw1_8000_octets_then_window_4096() {
+    let problems = lwip_noassert_lw1(8000, 4096);
+    assert!(problems.is_empty(), "lwIP: {problems:?}");
 }
