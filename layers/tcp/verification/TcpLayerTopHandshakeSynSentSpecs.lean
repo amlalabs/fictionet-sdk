@@ -199,7 +199,9 @@ theorem syn_acked_initial_count_spec {B E : Type}
         (RttProofs.tcp dataRtt).estimate = (RttProofs.tcp c.rtt).estimate ∧
         (RttProofs.tcp dataRtt).Bounded ∧
         arrive.Conn.sample_from_ack bR bM eR eM { c with incarnation.rtt := dataRtt } seg.stamps c.send.una =
-          ok { c with incarnation.rtt := c'.rtt, incarnation.min_rtt_sample := c'.incarnation.min_rtt_sample,
+          ok { c with
+            incarnation.rtt := c'.rtt
+            incarnation.min_rtt_sample := c'.incarnation.min_rtt_sample
             incarnation.karn := sampledKarn } := by
   unfold arrive.Conn.syn_acked
   obtain ⟨rtt1, hbd, hbdv⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.rtt)
@@ -305,7 +307,9 @@ theorem syn_acked_initial_count_spec {B E : Type}
       fun h => by rw [h2_rtt]; exact h2_rlt h, htw⟩, h2_iw, h2_count, rtt1, karn2, rfl, hbdv, ?_, hrb1, ?_⟩
     · rw [hbdv]; rfl
     · change arrive.Conn.sample_from_ack bR bM eR eM { c with incarnation.rtt := rtt1 } seg.stamps c.send.una =
-        ok { c with incarnation.rtt := c2.rtt, incarnation.min_rtt_sample := c2.incarnation.min_rtt_sample,
+        ok { c with
+          incarnation.rtt := c2.rtt
+          incarnation.min_rtt_sample := c2.incarnation.min_rtt_sample
           incarnation.karn := karn2 }
       rw [h2_rtt, h2_min]
       exact hs1
@@ -355,7 +359,9 @@ theorem syn_acked_with_estimator_spec {B E : Type}
         (RttProofs.tcp dataRtt).estimate = (RttProofs.tcp c.rtt).estimate ∧
         (RttProofs.tcp dataRtt).Bounded ∧
         arrive.Conn.sample_from_ack bR bM eR eM { c with incarnation.rtt := dataRtt } seg.stamps c.send.una =
-          ok { c with incarnation.rtt := c'.rtt, incarnation.min_rtt_sample := c'.incarnation.min_rtt_sample,
+          ok { c with
+            incarnation.rtt := c'.rtt
+            incarnation.min_rtt_sample := c'.incarnation.min_rtt_sample
             incarnation.karn := sampledKarn } := by
   obtain ⟨row, facts, _, _, estimator⟩ :=
     syn_acked_initial_count_spec bR bM eR eM c seg hvalid hbnd
