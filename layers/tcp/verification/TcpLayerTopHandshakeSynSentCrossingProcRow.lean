@@ -282,7 +282,7 @@ theorem crossing_native {B E : Type}
         (min after.timers.ack.val
           (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val))) ∧
       after.keep_alive_owed = .No ∧ after.keep_alive_from = clock ∧ after.last_heard = clock) ∧
-    after.send_cold.rxt = row.send_cold.rxt := by
+    after.send_cold.rxt = row.send_cold.rxt ∧ after.incarnation.resend = row.incarnation.resend := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, hheard, hagree, hrun, hsound⟩ :=
     crossing_spec_sound bR bM eR eM { row with now := clock } mss ws sack_perm seg bytes shift v
       noAck noRst synSet room positive hshift
@@ -339,7 +339,7 @@ theorem crossing_native {B E : Type}
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
       fun _ => ⟨by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
         by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩, fun h => ?_,
-      by subst hafter; rfl⟩
+      by subst hafter; rfl, by subst hafter; rfl⟩
     have h' : row.incarnation.idle = .On := h
     rw [hid] at h'
     cases h'
@@ -385,7 +385,7 @@ theorem crossing_native {B E : Type}
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
       fun h => ?_, fun _ => ⟨by subst hafter; exact hka, hutD, hidle, hwake,
-        by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩, by subst hafter; rfl⟩
+        by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩, by subst hafter; rfl, by subst hafter; rfl⟩
     have h' : row.incarnation.idle = .Off := h
     rw [hid] at h'
     cases h'
