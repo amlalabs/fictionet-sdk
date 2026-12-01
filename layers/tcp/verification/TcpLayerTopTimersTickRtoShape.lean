@@ -296,13 +296,6 @@ theorem idleKept_isn {B E : Type} {row row' : conn.Conn B E} {now : U64}
   · rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
-/-- `idle_due` keeps the time of the last keep-alive. -/
-theorem idleKept_last_keep_alive {B E : Type} {row row' : conn.Conn B E} {now : U64}
-    (h : IdleKept row row' now) : row'.last_keep_alive = row.last_keep_alive := by
-  rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
-  · rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
-
 /-- `RtoR2Hit` reads only fields `idle_due` keeps. -/
 theorem rtoR2Hit_idleKept {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) : RtoR2Hit row' now ↔ RtoR2Hit row now := by
@@ -441,7 +434,7 @@ theorem tick_rto_shape_with_estimate
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  have lkaI := idleKept_last_keep_alive hk
+  have lkaI := TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hk
   obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, f17, timeWait, f19, f20, f21⟩ :=
     idleKept_fields hk
   have ⟨sameAdvice, expiryCount, settings⟩ :

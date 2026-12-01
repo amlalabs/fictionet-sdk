@@ -149,7 +149,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         c'.keep_alive_owed = conn.KeepAlive.No) ∧
       (c'.idle = conn.Idle.On →
         c'.keep_alive_at.val = keepAliveDeadline c' ∧
-        c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+        c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+      KaOwedDue c') ∧
     c'.timers.wake.val =
       min c'.timers.retransmit.val
         (min c'.timers.ack.val
@@ -436,7 +437,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             c'.keep_alive_owed = conn.KeepAlive.No) ∧
           (c'.idle = conn.Idle.On →
             c'.keep_alive_at.val = keepAliveDeadline c' ∧
-            c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+            c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+          KaOwedDue c') ∧
         c'.keep_alive_from.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val := by
       cases hid0 : c.idle with
       | Off =>
@@ -462,7 +464,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         refine ⟨fun hne => absurd ut' hne, fun hne => absurd hfar_idle hne,
           ⟨by rw [hfar_idle, ka', ut', Nat.min_self], fun _ => kao',
             fun _ => ⟨ka', ut', kao'⟩,
-            fun hon' => by rw [kIdleC, hid0] at hon'; cases hon'⟩,
+            fun hon' => by rw [kIdleC, hid0] at hon'; cases hon', KaOwedDue.of_no kao'⟩,
           by rw [kKaf5, e_kaf, hkaf2, kNow]; exact old_kaf,
           by rw [kLh5, e_lh, hlh2, kNow]; exact old_lh⟩
       | On =>
@@ -514,7 +516,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         exact ⟨hcl'.ut_valid, hcl'.idle_pos,
           ⟨hcl'.idle_min, fun _ => kKao5.trans e_kao,
             (fun hoff' => by rw [kIdleC, hid0] at hoff'; cases hoff'),
-            fun _ => ⟨hcl'.ka_exact, hcl'.ut_exact⟩⟩,
+            fun _ => ⟨hcl'.ka_exact, hcl'.ut_exact⟩, KaOwedDue.of_no (kKao5.trans e_kao)⟩,
           by rw [kKaf5, e_kaf, kNow, c2Now], by rw [kLh5, e_lh, kNow, c2Now]⟩
     refine ⟨?rto, ?persistFloor, ?persistWake, ?twOnly, hidle_cl.1, hidle_cl.2.1,
       hidle_cl.2.2.1, ?wake, by rw [kReopen5, reopen52, hcr.2.2.2.1]; exact r_ftw,

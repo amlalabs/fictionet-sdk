@@ -572,6 +572,14 @@ theorem deferred_backoff_step_plus
       · obtain ⟨rfl, rfl⟩ := hack
         exact ⟨Or.inr hackRowRto.1, fun h0 => Or.inl (hackRowRto.2.1 ▸ h0),
           fun h0 => hackRowRto.2.1.trans h0⟩
+    have hlkaM : marked.last_keep_alive = row.last_keep_alive := by
+      have hm : marked.last_keep_alive = ready.last_keep_alive := by
+        by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+          simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;> (try rfl)
+      have hr : ready.last_keep_alive = rowI.last_keep_alive := by
+        rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rfl
+      rw [hm, hr]
+      exact TcpLayerTopTimersTickCalmIdle.idleKept_last_keep_alive hready.idle
     rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hrow1Eq] <;>
       exact {
         state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
@@ -585,7 +593,7 @@ theorem deferred_backoff_step_plus
         nagle := m38, has_rx_ack_window := m39, last_rx_ack_window := m40, ts_recent := m41,
         last_ack_sent := m42, timers_retransmit := rfl, timers_time_wait := m44, owes := m47,
         reports := rfl, retrans := rfl, cold_mask := rfl, keep_alive_from := m48,
-        keep_alive_owed := by first | exact Or.inl rfl | (cases ko <;> first | exact Or.inl rfl | exact Or.inr ⟨rfl, hon, hko.mp rfl⟩), timers_ack_cases := hack_cases.1, ack_owed_imp := hack_cases.2.1,
+        last_keep_alive := hlkaM, keep_alive_owed := by first | exact Or.inl rfl | (cases ko <;> first | exact Or.inl rfl | exact Or.inr ⟨rfl, hon, hko.mp rfl⟩), timers_ack_cases := hack_cases.1, ack_owed_imp := hack_cases.2.1,
         ack_owed_mono := hack_cases.2.2,
         timers_persist_cases := hpers.imp id (fun h0 => h0.trans hackRowRto.2.2),
         timers_wake_eq := hwake }

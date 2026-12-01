@@ -323,14 +323,14 @@ theorem changedNotBefore_after_emit {M Bf Rn Rw Ow : Type}
         s'.built hsent ready.rto_ge ho
       have hlka := TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built
         hsent ready.rto_ge
-      rw [if_neg hnka] at hlka
+      rw [ite_eq_right hnka] at hlka
       have hkaf : row'.incarnation.keep_alive_from = row.incarnation.keep_alive_from := by
         rw [hpost.keep_alive_from_eq]
         cases hi : row.incarnation.idle with
         | Off => rfl
         | On =>
           dsimp only
-          rw [if_neg (fun h => hnka ⟨hi, h⟩)]
+          rw [ite_eq_right (fun h => hnka ⟨hi, h⟩)]
       have hmax : row.send.max = row.send.una := by
         have h1 := hcur.max_val
         have h2 := hcur.una
