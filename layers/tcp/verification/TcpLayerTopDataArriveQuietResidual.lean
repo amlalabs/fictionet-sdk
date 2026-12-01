@@ -2594,20 +2594,14 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     obtain ⟨-, -, -, hnf, -, -⟩ := issAck hui
     have huiv := congrArg UScalar.val hui
     exact same_ack_no_eceCut_not_fast_quietReaction_nil_tail (x := x) (bufLaw laws)
-<<<<<<< HEAD
       (runsLaw laws) c.now.val env hseg hgo hest hkf1 hnoadv vsend vcong tagr tecn sameTimer
       est2' hncut (fun _ h => by have := h.2.2.2.1; omega) hrecKept hnf
-  obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1) (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
-=======
-      (runsLaw laws) c.now.val env hseg hgo hest hkf1 hfin hnoadv vsend vcong tagr tecn sameTimer
-      est2' hncut (fun _ h => by have := h.2.2.2; omega) hrecKept hnf
   obtain ⟨u, hu, hout, hcont⟩ := est_same_ack_procOut_react (s' := s') (hreads := hrec.2.1)
     (hsettle := fun _ cleared act => by
       have hka := TcpLayerTopDataGeneralGoReact.same_ack_karn_active_quiet (bufLaw laws)
         (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv hquietc
       rw [hka, act] at cleared
       cases cleared) (contained := hrec.1.rto_est_sync) (x := x) (rs := rs)
->>>>>>> b5f584aba2
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
     hnet hloc hdst hsrc hret hingress hrst hsyn hack hfin hest hkf1 hrfin hgeometry
     history hverd hnoadv hgo

@@ -1946,11 +1946,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
           peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
             hok hfour'
         exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
-<<<<<<< HEAD
-          (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs
-=======
-          (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs rfl
->>>>>>> b5f584aba2
+          (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs rfl
           hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) [] sample hs) hcompat
           hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
           hrep_none hurg_set hok hest
@@ -1969,14 +1965,8 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
           obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
             peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
               hok hfour'
-<<<<<<< HEAD
           exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] none none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong
-            emitCwndRed rs hrq
-=======
-          have hrep_none := peerFin_reports_clause_of_eq hrep'
-          exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] none none none optCong
             emitCwndRed rs hrtt_none.symm hrq
->>>>>>> b5f584aba2
             (fun sample hs => by cases hs) hcompat hurg_ok hurg_new hreact hrs hstep
             hgen hends hncl' hnl' hnow' hdef' hadv' hrep_none hurg_set hok hest
         · have hold_est : c.state = .Established → ack.val < c.send.una.val := by
@@ -1996,11 +1986,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual) :
             peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
               hok hfour'
           exact finish arv.ce (fun h0 => h0) (fun h0 _ _ => h0) [] (sampOf c sg.stamps ack tv)
-<<<<<<< HEAD
-            (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs
-=======
-            (rttOf c sg.stamps ack tv) none optCong emitCwndRed rs rfl
->>>>>>> b5f584aba2
+            (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed rs rfl
             hrq (fun sample hs => hsamp bts (arv.ce && ecnOn c) [] sample hs) hcompat
             hurg_ok hurg_new hreact hrs hstep hgen hends hncl' hnl' hnow' hdef' hadv'
             hrep_none hurg_set hok hest
