@@ -397,7 +397,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (by rw [hunaMax]; exact Nat.lt_irrefl _)
     · omega
   have hSack1 : RowSackCong (runsLaw laws) row1 inc' :=
-    RowSackCong.of_empty hsacked_empty
+    RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hsend]; have := congrArg UScalar.val hunaMax; omega)) hsacked_empty
       (fun _ => by
         rw [hag, hent]
         exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)

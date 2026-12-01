@@ -341,7 +341,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
-    TcpLayerTopRowSack.RowSackCong.of_empty (by change row'.sacked.len.val = 0; rw [hr'_sl]; rfl)
+    TcpLayerTopRowSack.RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))) (by change row'.sacked.len.val = 0; rw [hr'_sl]; rfl)
       (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
         change sackAgreed inc.proto = false
         rw [hproto]

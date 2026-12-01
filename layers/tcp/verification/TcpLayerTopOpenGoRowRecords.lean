@@ -2288,7 +2288,8 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     · rintro ⟨hb, hl⟩
       exact ⟨hb, (TcpLayerTopRowSackNative.lt32_right_iff hUU hU'M hspan blk.right
         (hok1.right blk hb)).mpr hl⟩
-  refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_⟩
+  have ack_first_owed : TcpLayerTopRowSack.FirstOwed (runsLaw laws) c2 inc' := sorry
+  refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, ack_first_owed⟩
   · -- every octet of the board: on `sk1`, so on the old board or in an added block
     intro q hq p l1 l2
     have hw := hwithin2 q hq

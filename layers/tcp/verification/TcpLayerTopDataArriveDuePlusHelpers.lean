@@ -152,7 +152,8 @@ theorem rowSackCong_of_una_eq_max {Bf Rn : Type}
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
     (huna : row.send.una = row.send.max)
     (hlen : row'.sacked.len = row.sacked.len)
-    (hist : HasFourTuple row'.state → sackedBlocksSinceRto inc'.agreed (entries inc'.log) = []) :
+    (hist : HasFourTuple row'.state → sackedBlocksSinceRto inc'.agreed (entries inc'.log) = [])
+    (first : TcpLayerTopRowSack.FirstOwed lwE row' inc') :
     RowSackCong lwE row' inc' := by
   have hlen0 : row.sacked.len.val = 0 := by
     have hruns : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.una.val := by
@@ -160,7 +161,7 @@ theorem rowSackCong_of_una_eq_max {Bf Rn : Type}
         TcpLayerSackInv.runsInv_mono hsack (Nat.le_succ _) (Nat.le_refl _)
       rwa [← huna] at h'
     exact TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns
-  exact RowSackCong.of_empty (by rw [hlen, hlen0]) hist
+  exact RowSackCong.of_empty (by rw [hlen, hlen0]) hist first
 
 /-- Appending `.timerExpired t` preserves `(rtoAfter p a tr).estimate`. -/
 theorem rtoAfter_estimate_snoc_timer (p : RtoProfile) (a : Agreed)

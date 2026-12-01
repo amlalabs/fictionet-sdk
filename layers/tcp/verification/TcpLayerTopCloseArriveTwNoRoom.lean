@@ -2000,7 +2000,7 @@ theorem rowRecords_tw_noRoom
       (fun t => absurd ((old.1.resent_sync (TcpLayerTopRowReads.four_of_timeWait htw)).2.2.2.2 t)
         (by rw [huna_max]; exact Nat.lt_irrefl _)),
    RowPathCong.of_idle (fun _ => R.state),
-   RowSackCong.of_empty (by rw [R.sacked]; rfl) (fun _ => by
+   RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [R.send]; have := congrArg UScalar.val huna_max; omega)) (by rw [R.sacked]; rfl) (fun _ => by
      show sackedBlocksSinceRto inc.agreed (entries (rstInc inc x m tx more).log) = []
      rw [rstInc_entries, TcpLayerTopRowSack.sackedBlocks_append inc.agreed _ _
        (fun e he t h => by

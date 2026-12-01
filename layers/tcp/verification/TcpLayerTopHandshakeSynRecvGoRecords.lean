@@ -228,6 +228,7 @@ theorem synRecv_go_rowSackCong
     rwa [← heq] at h'
   exact TcpLayerTopRowSack.RowSackCong.of_empty
     (TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns') hhist
+    (TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (congrArg UScalar.val heq).symm))
 
 #print axioms synRecv_go_rowSackCong
 

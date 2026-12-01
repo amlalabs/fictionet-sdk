@@ -813,6 +813,7 @@ lean_lib LayerTcp where
     `TcpLayerTopRowRecoveryKarnOnce,
     `TcpLayerTopRowSack,
     `TcpLayerTopRowSackFirst,
+    `TcpLayerTopRowSackFirstEmit,
     `TcpLayerTopRowSackMerge,
     `TcpLayerTopRowSackNative,
     `TcpLayerTopRowSynUnacked,
