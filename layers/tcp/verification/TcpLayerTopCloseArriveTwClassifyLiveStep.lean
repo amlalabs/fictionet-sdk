@@ -155,7 +155,7 @@ private theorem tick_timeWait_live_step {B E : Type}
     have htp2 : TwPreserved c s2 now1 :=
       ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl⟩
     set b4 := if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then true else c.incarnation.ack_owed
     set i1 := if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then seq.FAR else c.incarnation.timers.ack
     have hb4i1 : (if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then ok (true, seq.FAR)
@@ -189,7 +189,7 @@ private theorem tick_timeWait_live_step {B E : Type}
           htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
           htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
           htp2.probe_answered, (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive,
-          htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send⟩
+          htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send, htp2.isn⟩
         owes_mono := fun _ => rfl
         ack_owed_mono := fun h => by
           show b4 = true; dsimp only [b4]; split <;> [rfl; exact h]
@@ -219,7 +219,7 @@ private theorem tick_timeWait_live_step {B E : Type}
     exact ⟨{ c with now := now1 }, rfl,
       { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl⟩
         owes_mono := id
         ack_owed_mono := id
         retx_eq_or_far := Or.inl rfl
@@ -353,7 +353,7 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       exact ⟨{ row with now := now1 }, rfl,
         { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl⟩
           owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hwake0,
@@ -513,7 +513,7 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
       exact ⟨{ row1 with now := now1 }, rfl,
         { pres := ⟨hst1.pres.state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl⟩
           owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hst1.wake_eq,

@@ -519,8 +519,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
-  -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
-  send_ceiling : row.send.max.val < end1.val → end1.val < seq.LIMIT.val
   -- 5. Irreducible `ValidTraceUntimed` core:
   hsend :
     let tx : Tx :=

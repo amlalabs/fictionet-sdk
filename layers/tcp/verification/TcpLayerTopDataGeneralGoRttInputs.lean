@@ -479,7 +479,7 @@ theorem karn_covered_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val := by
   intro off cleared wasActive
-  obtain ⟨frame, -, -, -, -, marker, stamps⟩ :=
+  obtain ⟨frame, -, -, -, -, marker, stamps, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom
       hle hedge hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   obtain ⟨ackMax, -, -, -, -, -, -, -, agreed, -⟩ :=

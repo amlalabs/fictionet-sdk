@@ -204,6 +204,7 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   una_gt : c.send.una.val < c'.send.una.val
   una_le : c'.send.una.val ≤ c'.send.max.val
   fin : c'.send.fin = c.send.fin
+  isn : c'.incarnation.isn = c.incarnation.isn
   now : c'.now = c.now
   ends : c'.ends = c.ends
   agreed : c'.agreed = c.agreed
@@ -348,7 +349,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, hnagle2,
-    hidle2, -, -, -, -, hopened2, -, -, -, -, hkam2, hutm2, -, -, -, hgen2, htos2, hhop2, -, -, -,
+    hidle2, -, -, -, -, hopened2, hisn2, -, -, -, hkam2, hutm2, -, -, -, hgen2, htos2, hhop2, -, -, -,
     -, hset2, -, -, hps2, hnao2, -, -, -, -, -, -, -, hhas2, hlast2, afterAck⟩ := core
   dsimp only at afterAck
   -- The ACK stage keeps our FIN, and leaves FIN-WAIT-2 only from FIN-WAIT-1.
@@ -497,6 +498,9 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       iss := hiss', max := hmax', una_gt := by rw [huna']; exact hadv
       una_le := by rw [huna', hmax']; exact hle
       fin := by rw [hsend]; exact hfin2.1
+      isn := by
+        rw [show c'.incarnation.isn = c2.incarnation.isn by rw [hc', frame, hc5s]]
+        exact hisn2
       now := kNow.trans hnow2, ends := kEnds.trans hends2, agreed := kAgr.trans hagr2
       nagle := kNagle.trans hnagle2, idle := kIdle.trans hidle2
       opened := kOpened.trans hopened2, keep_alive_ms := kKam.trans hkam2
@@ -4223,6 +4227,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
+    (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -4290,7 +4295,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
       c'.send.una.val ≤ c'.send.next.val ∧
       c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧
-      c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
+      (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val) ∧
       c'.send.window.val ≤ 1073741824 ∧
       c'.send.max_window.val ≤ 1073725440 ∧
       c'.agreed.send_shift.val ≤ 14 ∧
@@ -4350,7 +4355,19 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     by rw [r_ad]; exact w_ad, by rw [r_ch, k.settings]; exact w_ch, t_kam, t_utm, t_iff,
     fun h => absurd h hncl', fun h => absurd h hnl', fun _ => ?_⟩
   have hfrk : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
-  refine ⟨by rw [k.iss]; exact o_ci, by omega, r_un, r_nm, by rw [k.max]; exact o_ml, by omega,
+  have hceil : sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val := by
+    have hse := o_span.2
+    rw [isnRoom_congr k.isn]
+    have hl := synRecv_go_send_len state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin
+      hnoKept hbytes hgo hrun (by
+        have := k.una_le; have := congrArg UScalar.val k.max
+        unfold textStart; omega)
+    have hule := k.una_le
+    unfold sendEnd textStart at hse ⊢
+    rw [k.fin, k.iss]
+    rcases hfin0 with h | h <;> rw [h] at hse ⊢ <;> dsimp only at hse ⊢ <;> omega
+  refine ⟨by rw [k.iss]; exact o_ci, by omega, r_un, r_nm, by rw [k.max]; exact o_ml,
+    ⟨by have := o_span.1; omega, hceil⟩,
     r_win, r_mw, by rw [k.agreed]; exact o_ss, by rw [k.agreed]; exact o_rs,
     by rw [r_irs]; exact o_cirs, by rw [r_irs]; omega, r_nedge,
     by rw [r_edge]; omega, by rw [r_edge, k.agreed]; omega, by rw [r_edge]; exact o_el,
@@ -4577,7 +4594,7 @@ theorem synRecv_go_procRowOk
       receive_shift_sync := r_rs
       pre_sync_clean := r_pre
       send_max_le_buf := fun _ => hsmb'
-      slot_wf := synRecv_go_slot_wf state wf hui hfin0 hlo hwnd hruns hroom hnot hseg hrst
+      slot_wf := synRecv_go_slot_wf state wf hui hfin0 (old_reads.synrecv_max state) hlo hwnd hruns hroom hnot hseg hrst
         hsyn hack hverd hrfin hnoKept hbytes hgo hrun t_kam t_utm t_iff t_rlo t_rhi t_kaf t_us t_os
         t_lh t_ps hrm
       rto_floor := t_rto

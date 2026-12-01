@@ -84,9 +84,10 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     ackView c' = ackView c2 ∧ c'.rtt = c2.rtt ∧ c'.now = c2.now ∧
       c'.timers.retransmit = c2.timers.retransmit ∧
       TcpLayerTopDataGeneralGoTakesText.AckMove c.state c2.state ∧
-      c'.karn = c2.karn ∧ c'.agreed.stamps = c2.agreed.stamps := by
+      c'.karn = c2.karn ∧ c'.agreed.stamps = c2.agreed.stamps ∧
+      c'.incarnation.isn = c2.incarnation.isn := by
   let view := fun x : conn.Conn B E =>
-    (ackView x, x.rtt, x.now, x.timers.retransmit, x.state, x.karn, x.agreed.stamps)
+    (ackView x, x.rtt, x.now, x.timers.retransmit, x.state, x.karn, x.agreed.stamps, x.incarnation.isn)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -185,8 +186,9 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     have state : c6.state = c5.state := by rw [heq]
     have karn : c6.karn = c5.karn := by rw [heq]
     have stamps : c6.agreed.stamps = c5.agreed.stamps := by rw [heq]
+    have isn : c6.incarnation.isn = c5.incarnation.isn := by rw [heq]
     dsimp only [view]
-    rw [base, rtt, now, retransmit, state, karn, stamps]
+    rw [base, rtt, now, retransmit, state, karn, stamps, isn]
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
@@ -201,8 +203,9 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
   obtain ⟨now, rest⟩ := Prod.mk.inj rest
   obtain ⟨retransmit, rest⟩ := Prod.mk.inj rest
   obtain ⟨state, rest⟩ := Prod.mk.inj rest
-  obtain ⟨karn, stamps⟩ := Prod.mk.inj rest
-  exact ⟨base, rtt, now, retransmit, h6st.trans_eq state.symm, karn, stamps⟩
+  obtain ⟨karn, rest⟩ := Prod.mk.inj rest
+  obtain ⟨stamps, isn⟩ := Prod.mk.inj rest
+  exact ⟨base, rtt, now, retransmit, h6st.trans_eq state.symm, karn, stamps, isn⟩
 
 #print axioms go_slice_ack_view_with_retransmit
 
