@@ -371,6 +371,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         rx_urgent_floor := fun _ hns => False.elim (hns hr'_st)
         agreed_sync := fun _ hns => False.elim (hns hr'_st)
         syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
+        syn_ack_ts_offer := syn_ack_ts_offer_of_peer_none (by rw [hinc_proto]; rfl)
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
         crossing_offers := fun _ _ hcr => by rw [hinc_proto] at hcr; exact absurd hcr (by decide)
         ts_sync := fun _ hon => by rw [hr'_stamps_off] at hon; cases hon
@@ -446,7 +447,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           simp [outstanding, sndState, withPrefix, withPrefixAux, SndState.init] at hout
         karn_sync := fun _ =>
           ⟨(fun h => by rw [hr'_karn] at h; cases h),
-           (fun _ _ _ _ _ _ _ _ _ y h1 h2 _ => by rw [hr'_una] at h1; rw [hr'_max] at h2; omega)⟩
+           (fun _ _ _ _ _ _ _ _ _ y h1 h2 _ => by rw [hr'_una] at h1; rw [hr'_max] at h2; omega),
+           (fun h => by rw [hr'_karn] at h; cases h)⟩
         sent_before := fun _ y h1 h2 => by rw [hr'_sbl] at h2; simp at h2; omega
         written_eq := fun _ => by
           rw [hinc_log]

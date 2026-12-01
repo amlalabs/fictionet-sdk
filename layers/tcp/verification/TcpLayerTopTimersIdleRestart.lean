@@ -2463,8 +2463,9 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
     dsimp only [Fld.holds] at h ⊢
     simp only [appendOwn_agreed, appendOwn_entries, entries] at h ⊢
-    obtain ⟨k1, k2⟩ := h hft
-    refine ⟨fun ha => ?_, fun hst hna i s n hi hget hss honce y hy1 hy2 hocc => ?_⟩
+    obtain ⟨k1, k2, k3⟩ := h hft
+    refine ⟨fun ha => ?_, fun hst hna i s n hi hget hss honce y hy1 hy2 hocc => ?_,
+      fun hk3a => k3 hk3a⟩
     · obtain ⟨h1, h2, i, s, n, hi, hget, hs_at, hss, honce, hocc⟩ := k1 ha
       refine ⟨h1, h2, i, s, n, by simp; omega, by rwa [List.getElem?_append_left hi], hs_at,
         by rwa [List.take_append_of_le_length (Nat.le_of_lt hi)],

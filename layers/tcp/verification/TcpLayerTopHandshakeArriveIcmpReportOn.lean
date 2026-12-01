@@ -304,6 +304,7 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
       syn_sent_edge := hrm.syn_sent_edge
       syn_ack_ts_stamps := by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
+      syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm rfl rfl rfl rfl (by rw [hinc'_proto]) (by rw [hinc'_proto]) ⟨_, hinc'_ent⟩
       syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
       in_names := (hnames_iff nm).mpr hrm.in_names
       settings_reads := by
@@ -485,9 +486,10 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rw [hinc'_proto] at he hout
         exact hrm.last_send_rto hft0 he y t0 r0 hout hls
       karn_sync := fun hft0 => by
-        obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
+        obtain ⟨k1, k2, k3⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
-        refine ⟨fun ha => ?_, fun hoff hnf i0 s0 n0 hi0 hget hss honce y hy1 hy2 hocc => ?_⟩
+        refine ⟨fun ha => ?_, fun hoff hnf i0 s0 n0 hi0 hget hss honce y hy1 hy2 hocc => ?_,
+          fun hk3a => k3 hk3a⟩
         · obtain ⟨h1, h2, i0, s0, n0, hi0, hget, hs_at, hss, honce, hocc⟩ := k1 ha
           exact ⟨h1, h2, i0, s0, n0, by simp; omega, by rwa [getElem?_append2_lt hi0], hs_at,
             by rwa [take_append2_le _ _ _ (by omega)],

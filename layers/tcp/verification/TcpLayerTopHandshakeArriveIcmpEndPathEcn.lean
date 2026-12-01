@@ -291,11 +291,12 @@ theorem path_reduction_karn_sync {B E : Type}
         (TcpLayerTopRowRecovery.sentOnce_snoc_iff (quiet entry (by simp)) oldIndex)
   simp only [TcpLayerTopFrame.Fld.holds, state, karn, una, max, stamps, log, agreement]
   intro four
-  obtain ⟨active, inactive⟩ := matched.karn_sync four
+  obtain ⟨active, inactive, active3⟩ := matched.karn_sync four
   have once (i : Nat) (oldIndex : i < (entries old.log).length)
       (send : Tx) :=
     sentOnceKept (entries old.log) suffix noSends i oldIndex send
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_,
+    fun hk3a => active3 hk3a⟩
   · intro enabled
     obtain ⟨una, max, i, send, more, before, read, time, stream, single, occupies⟩ :=
       active enabled
