@@ -141,6 +141,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   owes : row1.owes = true
   reports : row1.reports = marked.reports
   retrans : row1.retrans = marked.retrans
+  probe_at : row1.retrans.probe_at = row.retrans.probe_at
   cold_mask : row1.cold_mask = marked.cold_mask
   keep_alive_from : row1.keep_alive_from = rowI.keep_alive_from
   last_keep_alive : row1.last_keep_alive = row.last_keep_alive
@@ -380,7 +381,7 @@ theorem waiting_rowMatchesInc
           hwf.outstanding_since, hwf.tw_at_far, hwf.ack_delay_ms, hwf.challenge,
           hwf.tx_base_sum, hwf.tx_max_len, hwf.tos, hwf.hop_limit, hwf.nagle,
           hwf.has_rx_ack_window, hwf.last_rx_ack_window, hwf.ts_recent, hwf.last_ack_sent,
-          hwf.timers_time_wait, hwf.now, hle, and_self] }
+          hwf.timers_time_wait, hwf.now, hwf.probe_at, hle, and_self] }
   rw [hpair]
   refine rowMatchesInc_frame hm hbounds waitingChangedParts hpartsSame backoffKept hkept ?_
   frame_rest

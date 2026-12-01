@@ -535,6 +535,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · refine Or.inr (Or.inr ?_)
           unfold OfferOpens at hopen ⊢
           exact wndOf_scaled_step_mono (min_le_min (le_refl _) hsm) hopen
+      probe_at_sync := by rw [hinc'_proto]; exact hrm.probe_at_sync
       retrans_sync := fun hft0 hlt => by
         dsimp only [row'] at hlt
         have hiss_lt : row.send.iss.val < row.send.max.val := by
