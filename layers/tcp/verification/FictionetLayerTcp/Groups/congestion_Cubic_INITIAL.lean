@@ -142,6 +142,7 @@ def user.Conn.start_sending
                   },
                 congestion := c,
                 rtt := t,
+                min_rtt_sample := none,
                 rtt_config := tc,
                 isn := conn.Isn.Due,
                 soft_error := none,
