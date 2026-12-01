@@ -154,7 +154,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
       rw [hr1v, hcntAfter] at h3
       exact h3.trans (Nat.min_le_left _ _)
     have hpaIff : (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-        probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2 hntw
+        probesAnswered inc.agreed inc.proto = true := (hrm.alive_sync hft).2.2.1 hntw
     have hnoPa : probesAnswered inc.agreed inc.proto = false := by
       cases hp : probesAnswered inc.agreed inc.proto with
       | false => rfl

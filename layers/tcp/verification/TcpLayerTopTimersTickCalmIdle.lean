@@ -252,7 +252,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     rcases hr1 with rfl | ⟨hkr, hkr2, ⟨_, _, rfl⟩ | rfl⟩
     · exact h.idle_deadlines_exact.2.1 hms
     · exfalso
-      have hka_eq := (h.idle_deadlines_exact.2.2.2 hon).1
+      have hka_eq := (h.idle_deadlines_exact.2.2.2.1 hon).1
       rw [hka_eq] at hkr2
       unfold keepAliveDeadline at hkr2
       have hms' : row.keep_alive_ms = seq.FAR := hms

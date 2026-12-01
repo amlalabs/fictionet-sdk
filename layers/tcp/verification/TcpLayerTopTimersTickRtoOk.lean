@@ -1601,7 +1601,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     intro syn
     cases answered : probesAnswered inc.agreed inc.proto
     · rfl
-    · have present := (((hrm.alive_sync four).2.2 noTimeWait).mpr answered).2
+    · have present := (((hrm.alive_sync four).2.2.1 noTimeWait).mpr answered).2
       rw [hrm.syn_probe_unanswered four syn] at present
       cases present
   have timeoutNotExpired : userTimeoutExpiredAt inc.agreed (entries inc.log) clk.val = false := by
@@ -1609,7 +1609,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     · exact TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_probes_answered _ _ _ answered
     refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached clk hrm four
       noTimeWait issUna (unaNext.trans nextMax) (span_of_room flight) idleOff
-      (fun on => (slot.idle_deadlines_exact.2.2.2 on).2)
+      (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
       (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
     intro atFar configured pending sumAtFar
     apply noIdleClose.2
@@ -1622,7 +1622,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       · omega
     refine ⟨atFar, limit, four, noTimeWait, ?_, pending, ?_⟩
     · intro ⟨zero, yes, _⟩
-      exact answered (((hrm.alive_sync four).2.2 noTimeWait).mp ⟨zero, yes⟩)
+      exact answered (((hrm.alive_sync four).2.2.1 noTimeWait).mp ⟨zero, yes⟩)
     · rw [atFar]
       omega
   have values : rtoZwp r = false → established inc.agreed inc.proto = true →

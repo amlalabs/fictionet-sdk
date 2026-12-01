@@ -730,7 +730,7 @@ theorem open_data_due_tick_plus
         (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
         (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
         ⟨inv.idle_deadlines_exact.1, fun hoff => ⟨(inv.idle_deadlines_exact.2.2.1 hoff).1,
-          (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2⟩
+          (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2.1⟩
       have hbumped_now' : (if row.now.val < clocked.clock.val then clocked.clock else row.now) =
           clocked.clock := by
         split
@@ -746,7 +746,7 @@ theorem open_data_due_tick_plus
         ({ ({ row with now := clocked.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
         clocked.clock (fun _ => (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1)
         ⟨inv.idle_deadlines_exact.1, fun hoff => ⟨(inv.idle_deadlines_exact.2.2.1 hoff).1,
-          (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2⟩ hnoIdle
+          (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2.1⟩ hnoIdle
       have hpairI : (clI, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
       have hclI : clI = false := (Prod.mk.inj hpairI).1
       have hrI : rowI = rI' := (Prod.mk.inj hpairI).2
@@ -757,7 +757,7 @@ theorem open_data_due_tick_plus
         ({ ({ row with now := clocked.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
         rowI clocked.clock (fun _ => (inv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1)
         ⟨inv.idle_deadlines_exact.1, fun hoff => ⟨(inv.idle_deadlines_exact.2.2.1 hoff).1,
-          (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2⟩ hI'
+          (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2.1⟩ hI'
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, f15, _, _, _, _, _, _⟩ := idleKept_fields hk
       obtain ⟨row2, hstep, a', at', pt', wt', hack_s, _, _, hrow1_tail⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ clocked.clock.val ∧
