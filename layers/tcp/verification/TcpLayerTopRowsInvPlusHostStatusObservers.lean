@@ -569,10 +569,12 @@ theorem rmi_snoc_status_or_setting
           by rw [hop, hpres.opened]; exact hrm.settings_sync.2.2.2.2.2.2.2.2.2⟩
       settings_reads := by rw [hent]; exact hreads_new
       alive_sync := fun hft => by
-        obtain ⟨a1, a2, a3, -⟩ := hrm.alive_sync (hst ▸ hft)
+        obtain ⟨a1, a2, a3, a4⟩ := hrm.alive_sync (hst ▸ hft)
         rw [hproto]
         refine ⟨Nat.le_trans hstep.probes_le a1, fun hon => ⟨?_, ?_, ?_⟩,
-          fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst ▸ live)⟩
+          fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst ▸ live),
+          fun live t0 ht0 => (congrArg UScalar.val hpres.last_keep_alive).trans
+            (a4 (hst ▸ live) t0 ht0)⟩
         · intro r hr
           rcases hstep.last_heard_ok hon with hle | ⟨hon0, heq⟩
           · exact Nat.le_trans (hmem_proto_time (.received r) (TcpLayerTopHandshakeStatusSet.mem_rxs_event (List.mem_filter.mp hr).1)) hle

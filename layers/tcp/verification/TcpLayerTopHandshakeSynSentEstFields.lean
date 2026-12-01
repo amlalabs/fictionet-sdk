@@ -1267,7 +1267,8 @@ theorem synAck_alive_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have hk0 := keepAlivesUnanswered_noProc_zero inc.agreed hnp
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
   intro _
-  refine ⟨?_, fun hon => ?_, fun _ => ?_⟩
+  refine ⟨?_, fun hon => ?_, fun _ => ?_,
+    fun _ t0 h0 => by rw [lastKeepAliveTime_snoc_proc _ _ _ hact] at h0; cases h0⟩
   · rw [keepAlivesUnanswered_snoc_proc _ _ _ hact]
     show row.incarnation.probes_unanswered.val ≤ 0
     cases hi : c.incarnation.idle with

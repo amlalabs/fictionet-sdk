@@ -949,7 +949,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.recv_buf_bytes hft hne
               recv_early_bytes := fun hft hne => by rw [hproto_eq]; exact hmatch0.recv_early_bytes hft hne }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) (hr_ka_owed := by rw [hrow'_eq])
+              (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
@@ -961,7 +962,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               (fun x => by rw [hrow'_eq]; exact x)
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq])
-              (by rw [hrow'_eq]; exact hnb.idle_deadlines_exact nm.row row hslot)
+              (by
+                rw [hrow'_eq]
+                obtain ⟨d1, d2, d3, d4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
+                exact ⟨d1, d2, d3, d4⟩)
               (by rw [hrow'_eq]; exact hnb.rtt_min_floor nm.row row hslot)
               (by rw [hrow'_eq])
               (fun x => Or.inl (by rw [hrow'_eq] at x; exact x))
@@ -1357,7 +1361,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     show row0'.last_heard = row.last_heard from by rw [hrow'_eq],
                     show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
                     show row0'.send.window = row.send.window from by rw [hrow'_eq],
-                    show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq]]
+                    show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],
+                    show row0'.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq]]
                 exact hmatch0.alive_sync hft
               ack_allowance_sync := fun _ hne => by
                 dsimp only [OfferOpens]
@@ -1521,7 +1526,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               recv_early_bytes := fun _ hne => by
                 rw [hproto_eq, hr_recv, hr_rbuf, hr_early]; exact hmatch0.recv_early_bytes hft (hr_state ▸ hne) }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) (hr_ka_owed := by rw [hrow'_eq])
+              (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
