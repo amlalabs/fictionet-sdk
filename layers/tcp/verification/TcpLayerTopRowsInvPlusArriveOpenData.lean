@@ -542,7 +542,8 @@ theorem arrive_process_step_records_of_out
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')) :
+    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -554,6 +555,12 @@ theorem arrive_process_step_records_of_out
     rw [hs'_clk, hrel.clock_inv.clock_eq]
     rfl
   refine arrive_process_step_records (cs' := Function.update cs (slotRecordId at_ row) (init ++ [inc']))
+    (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
+      (by
+        have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
+          (key := key) l now
+        rw [← hrel.clock_inv.clock_eq] at h2
+        exact h2) hss)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal
     (fun hnone e he r hqr => by
       obtain ⟨n, hsome, _⟩ := hout.rest_reports e he r hqr
@@ -1259,6 +1266,7 @@ theorem arrive_nonProcess_step_records
       ecn_hold_clock := (hrel.clock_inv.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl
         (by rw [hs'_clk]; omega) }
   exact arrive_process_step_records (rest := []) (urg := none) (cs' := cs') (inc' := inc') (row' := row')
+    (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne hne_st.2.1)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
     (fun _ he => by cases he) (fun _ _ he => by cases he) (fun _ h0 => by cases h0)
     (by simp [cs', nm]) (fun n hne0 => by simp [cs', nm, hne0]) hR' rfl hsyns' hack'
@@ -1771,7 +1779,7 @@ theorem openData_classified_step_records
           exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout
     obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_process_step_records_of_out hrel hR hRows hNB hDue
       hslot h4t0 hcs_eq hmatch hb_read hout hrec_go hclk_s' rfl rfl rfl rfl rfl hrep_s'
-      rfl rfl rfl ecount hother' hat'
+      rfl rfl rfl ecount hother' hat' (Or.inl hne0.2.2.2.2)
     rw [hL] at hAt' hOT'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inr ⟨hout.not_closed, hout.not_listen⟩,
       hRel', hAt', hOT', hStep'⟩

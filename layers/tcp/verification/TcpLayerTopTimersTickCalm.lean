@@ -158,6 +158,81 @@ theorem slotInv_tick_calm
   exact ⟨hT, g1, g2, g3, g4, g5, g6, congrArg conn.RetransLimits.negative_advice_owed g7,
     by rw [g8], fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s)⟩
 
+
+/-- A calm tick keeps the 2 MSL deadline and `tw_at_far`. -/
+theorem tick_calm_tw_keep
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
+    (h : SlotInv laws config key cs l clk ro ao i row)
+    (hft : HasFourTuple row.state)
+    (hnow : now = clk)
+    (hcalm : TickCalm row now)
+    (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
+    row1.timers.time_wait = row.timers.time_wait ∧ row1.tw_at_far = row.tw_at_far := by
+  subst hnow
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := h.slot_wf
+  obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
+    _, a26, _⟩ := hfr hft
+  have hle : row.now.val ≤ now.val := h.row_now_le
+  have hnow' : (if row.now.val < now.val then now else row.now) = now := by
+    split
+    · rfl
+    · rename_i hn
+      exact UScalar.eq_of_val_eq (by omega)
+  have hidle : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+      (row.idle = conn.Idle.Off →
+        row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
+      (row.idle = conn.Idle.On →
+        row.keep_alive_at.val = keepAliveDeadline row ∧
+        row.user_timeout_at.val = userTimeoutDeadline row) := by
+    obtain ⟨e1, _, e3, e4⟩ := h.idle_deadlines_exact
+    exact ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
+  have hspec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => a2)
+    (by omega) (TcpLayerTopInv.span_of_room a6) a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
+  dsimp only at hspec
+  rw [hnow'] at hspec
+  obtain ⟨row', htick, hearly, _, hwake⟩ := hspec
+  rw [hrun] at htick
+  have hr1 : row1 = row' := ok_inj htick
+  subst hr1
+  by_cases hw : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
+  swap
+  · have heq := hearly ⟨hw, hcalm.1⟩
+    subst heq
+    exact ⟨rfl, rfl⟩
+  obtain ⟨hut, hfar, hret⟩ := hcalm.2 hw
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.1⟩
+  obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
+    ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
+    (fun _ => a2) hidle ⟨hut, hfar⟩
+  have hpair : (closed, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
+  have hcl : closed = false := (Prod.mk.inj hpair).1
+  have hrI : rowI = rI' := (Prod.mk.inj hpair).2
+  subst hcl
+  subst hrI
+  obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
+    ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
+    (fun _ => a2) hidle hI'
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, f15, _, _, f18, _, _, _⟩ :=
+    idleKept_fields hk
+  have hfarI : rowI.tw_at_far = row.tw_at_far := by
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have g15 : rowI.timers.retransmit = row.timers.retransmit := f15
+  obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
+  subst hrow1
+  have noRto : ¬ (rowI.timers.retransmit.val ≤ now.val ∧
+      rowI.timers.retransmit.val < seq.FAR.val) := by
+    rw [g15]
+    exact hret
+  have hstep' : row2 = rowI := by
+    rw [ite_eq_right_of_eq_false _ _ (eq_false noRto)] at hstep
+    exact hstep
+  subst hstep'
+  exact ⟨f18, hfarI⟩
 end
 
 #print axioms slotInv_tick_calm

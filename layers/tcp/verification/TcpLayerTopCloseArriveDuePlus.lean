@@ -1353,7 +1353,12 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
                 DueInv mem laws installed cs' (l ++ evs) ∧
                 (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
             refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
-              (recordsFit := fun cs' => cs' = records) hRel hslot update
+              (recordsFit := fun cs' => cs' = records)
+              (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
+                rw [hstate]; intro htw
+                exact (Nat.ne_of_lt hbranch.2.2.2.1.2)
+                  (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
+              hRel hslot update
               TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
               fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
               fields.reset_eq hlive (Or.inl hstate)
@@ -2424,7 +2429,7 @@ theorem peerFinKeptPlus_of_goPlus
             ceHon q samp).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1 reads1
+    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne hopen1).2.2.2.2) rel1 reads1
       rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
       (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
       rfl rfl rfl ecount' hother' hat'

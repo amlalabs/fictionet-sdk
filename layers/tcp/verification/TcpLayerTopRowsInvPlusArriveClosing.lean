@@ -604,7 +604,9 @@ theorem closing_due_kept_plus
               ceHon q samp).input m)) := by
         rw [hb_eq]
         exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-      obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1 reads1
+      obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out
+        (hss := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
+        rel1 reads1
         rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
         (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
         rfl rfl rfl ecount' hother' hat'
@@ -628,6 +630,7 @@ theorem closing_due_kept_plus
       rw [hL1] at atS' onS'
       refine ⟨finish (TcpTopRel mem laws config key) afterP esP htake relA atS' onS', fun goRecords => ?_⟩
       obtain ⟨relS'', -, -, stepS'⟩ := TcpLayerTopRowsInvPlusArriveOpenData.arrive_process_step_records_of_out
+        (hss := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
         rel1 reads1 rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
         (fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net) (decoded := decoded)
           rel1 reads1 rows1 nb1 due1 curSlot (IsCloseOrOpenState.of_closing state1) hcs_eq hmatch oldRec

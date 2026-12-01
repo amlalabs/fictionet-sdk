@@ -72,6 +72,10 @@ theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (by rw [hrep]) (by unfold rowPendingReports; rw [hrep]) hdef
     (fun inc hm => hrmi inc (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
     (fun _ => slotInv_host newSlot hup.clock raiseFlags_ro raiseFlags_ao)
+    (fun _ hd _ _ => by
+      obtain ⟨htw1, hfar1⟩ := TcpLayerTopTimersTickCalm.tick_calm_tw_keep _ _ _ _
+        (slotInv_now_bump oldSlot hle hclk) hft hnow.symm hcalm hrun
+      exact TcpLayerTopInv.DeferredTwLive.frame hd hst htw1 hfar1)
 
 end
 

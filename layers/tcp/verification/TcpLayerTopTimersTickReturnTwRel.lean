@@ -164,7 +164,7 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
     simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨es, hrel, hat, hown, suffix, post⟩ := TcpLayerTopTimersTickReturnTwClose.return_tw_close_step_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2
-      hno hk' savedRead hnoProbe hmask' restoredMask hd hcl1 hrt hsyn_pa
+      hno hk' savedRead hnoProbe restoredMask hd hcl1 hrt hsyn_pa
     simp only [fresh] at suffix
     obtain ⟨postCs, postReads, postRows, postNb, postDue, sameOther, timing⟩ := post
     refine ⟨es, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inr hfacts.2.2, hslot', ?_, Or.inr suffix,
@@ -185,7 +185,7 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨⟨hrel, hat, hown, post⟩, timing⟩ :=
       TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime_records hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2 hno hk'
-      savedRead hnoProbe hmask' restoredMask hrt hsyn_pa
+      savedRead hnoProbe (fun h0 => by rw [hmask'] at h0; exact h0) restoredMask (fun _ => hd) hrt hsyn_pa
     obtain ⟨postCs, postReads, postRows, postNb, postDue, sameOther, lastLog⟩ := post
     refine ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inl hfacts.2.2, hslot', ?_, Or.inl (by rw [fresh]),
       postCs, postReads, postRows, postNb, postDue, sameOther, fun _ => lastLog, timing⟩

@@ -1,5 +1,6 @@
 import TcpLayerTopTimersProgress
 import TcpLayerTopTimersReset
+import TcpLayerTopTimersRowTwLive
 
 /-! # Phase 4: `timerRowDeferred` discharge (`TcpLayerTopTimersRowDeferred`)
 
@@ -819,8 +820,10 @@ theorem timerRowDeferred_live
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
   intro m r
   obtain ⟨hdef_at, row, hslot, hlive, hclk_le, _⟩ := prepare_row_deferred_facts rel prep selected
+  obtain ⟨heffc, htw⟩ := TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected
   obtain ⟨s'', es', hdef, hRel'', hAt, hOn, _, _, _⟩ :=
     TcpLayerTopTimersReset.deferred_row_rel now at_ row rel' selected hslot hlive hclk_le hdef_at
+      (by rw [heffc]; exact htw row hslot)
   exact ⟨s'', es', hdef, hRel'', hAt, hOn⟩
 
 end Main
