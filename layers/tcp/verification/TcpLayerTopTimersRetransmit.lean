@@ -476,7 +476,8 @@ def WaitingBackoff {B E : Type}
     deadline.val = min (now.val + rtt.rto.val) seq.FAR.val ∧
     let backed := { marked with
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
-      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
+      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
+      incarnation.keep_alive_owed := conn.KeepAlive.No }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
     (marked.incarnation.idle = .On ∧ ∃ ka ut idle wake,
       alive.Conn.arm_idle bR bM eR eM backed = ok after ∧
@@ -521,7 +522,8 @@ private theorem retransmit_rto_waiting {B E : Type}
   let backed : conn.Conn B E :=
     { marked with
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)),
-      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
+      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt,
+      incarnation.keep_alive_owed := conn.KeepAlive.No }
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
     rfl

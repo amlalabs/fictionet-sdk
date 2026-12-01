@@ -1346,7 +1346,8 @@ private theorem retransmit_timeout_burst {B E : Type}
         reports := reportsNow }
       let deadline := core.num.U64.saturating_add now rto
       let backed : conn.Conn B E :=
-        { marked with incarnation.rtt := estimate, incarnation.timers.retransmit := deadline }
+        { marked with incarnation.rtt := estimate, incarnation.timers.retransmit := deadline,
+          incarnation.keep_alive_owed := conn.KeepAlive.No }
       have floor := expiry_floor hcfg hbnd hmin expired
       have positive := rto_ms_pos iR iM eR eM _ rto floor readRto
       have retry := timerReached_sat_add_pos now rto positive
