@@ -663,7 +663,8 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         have hk0 := hrmi.karn_sync h4t
         rw [hstay.karn, hstay.send_una, hstay.send_max]
         refine ⟨fun ha => by have h1 := (hk0.1 ha).1; have h2 := (hk0.1 ha).2.1; rw [huna_max] at h1; omega,
-          fun _ _ _ _ _ _ _ _ _ y hge hlt => by rw [huna_max] at hge; omega⟩
+          fun _ _ _ _ _ _ _ _ _ y hge hlt => by rw [huna_max] at hge; omega,
+          fun ha => by have h1 := (hk0.1 ha).1; have h2 := (hk0.1 ha).2.1; rw [huna_max] at h1; omega⟩
       sent_before := fun _ y h1 h2 => by
         rw [htext_eq] at h1 h2
         rw [hstay.send_buf_len, hstay.send_una] at h2

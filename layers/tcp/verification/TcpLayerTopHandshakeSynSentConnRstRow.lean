@@ -489,8 +489,9 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         rw [hproto, hest2] at establishedNow
         cases establishedNow
       karn_sync := fun h => by
-        obtain ⟨hk1, hk2⟩ := hm.karn_sync h
-        refine ⟨fun hact' => ?_, fun hoff hna => ?_⟩
+        obtain ⟨hk1, hk2, hk3⟩ := hm.karn_sync h
+        refine ⟨fun hact' => ?_, fun hoff hna => ?_,
+          fun hk3a => hk3 hk3a⟩
         · dsimp only
           rw [hent]
           obtain ⟨h1, h2, i, s, n, hi, hget, ht, hss', hso, hocc⟩ := hk1 hact'

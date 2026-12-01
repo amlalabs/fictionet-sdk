@@ -1765,7 +1765,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         exact False.elim (active (by simp [conn.Timers.NONE]))
       karn_sync := fun _ => by
         rw [hrf.karn]
-        constructor
+        refine ⟨?_, ?_, ?_⟩
         · intro active
           simp [conn.KarnRtt.OFF] at active
         · intro _ _
@@ -1776,6 +1776,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           rcases reopenCarried_entry inc.log y_syn m member with setting | impossible
           · cases setting
           · cases impossible
+        · intro active
+          simp [conn.KarnRtt.OFF] at active
       sent_before := fun _ y hy1 hy2 => by
         unfold textStart at hy1 hy2
         rw [hrf.send_una, hrf.send_iss] at hy1 hy2

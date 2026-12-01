@@ -350,7 +350,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     simpa [inc', TcpLayerTopDataProcBurst.optEntry] using h0
   · -- `karn_sync`
     intro _
-    obtain ⟨hk1, hk2⟩ := hmatch0.karn_sync hft
+    obtain ⟨hk1, hk2, hk3⟩ := hmatch0.karn_sync hft
     rw [hkarn', huna', hmax', hagr']
     have hlen_old : (entries inc.log).length ≤ (entries inc'.log).length := by rw [hlog]; simp
     have hget_old : ∀ i, i < (entries inc.log).length →
@@ -370,7 +370,8 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
         change es[j]? = some (.sent s0 n0) at heq
         have hmem := List.mem_of_getElem? heq
         rcases hes _ hmem with ⟨_, _, h0⟩ | ⟨_, _, h0⟩ | ⟨_, _, h0⟩ | ⟨_, h0⟩ | ⟨_, _, h0⟩ <;> cases h0
-    refine ⟨fun hact => ?_, fun hoff hinact i s0 n0 hilt hget hss hso y hlo hhi hocc => ?_⟩
+    refine ⟨fun hact => ?_, fun hoff hinact i s0 n0 hilt hget hss hso y hlo hhi hocc => ?_,
+      fun hk3a => hk3 hk3a⟩
     · obtain ⟨h1, h2, i, s0, n0, hi, hget, ht, hss, hso, hocc⟩ := hk1 hact
       refine ⟨h1, h2, i, s0, n0, Nat.lt_of_lt_of_le hi hlen_old, by rw [hget_old i hi]; exact hget,
         ht, by rw [htake_old i (Nat.le_of_lt hi)]; exact hss, ?_, hocc⟩
