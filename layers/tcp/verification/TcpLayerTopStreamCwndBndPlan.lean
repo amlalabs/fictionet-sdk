@@ -184,15 +184,15 @@ variable {B E : Type}
 /-- `plan_first`'s segment: the one-octet resend at SND.UNA into a zero window outside recovery,
 or a segment from SND.UNA or past it that ends by SND.UNA + SND.WND (RFC 9293 section 3.8.6.2.1). -/
 theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) (htext : 0 < pl.text.val)
-    (hmax : c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val < UScalar.max .U64) :
+    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) (htext : 0 < pl.text.val) :
     (c.incarnation.send.window = 0#u64 ∧ c.incarnation.send.next = c.incarnation.send.una ∧
       c.incarnation.congestion.recovery = .None ∧ pl.seq = c.incarnation.send.una ∧
       pl.text.val = 1) ∨
     (c.incarnation.send.una.val ≤ pl.seq.val ∧
       pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val ∧
       (c.incarnation.send.una.val < pl.seq.val →
-        pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val)) := by
+        min (UScalar.max .U64) (pl.seq.val + pl.text.val) ≤
+          min (UScalar.max .U64) (c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val))) := by
   unfold output.Conn.plan_first at h
   obtain ⟨⟨r0, b0⟩, hr0, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -239,7 +239,8 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
       obtain rfl := Option.some.inj (ok_inj h)
       obtain ⟨hseq, htxt⟩ := TcpLayerSegmentOut.plan_again_fields iR iM eR eM c start i1 p hp
       have hcw : c.incarnation.send.una.val < start.val →
-          start.val + p.text.val ≤ c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val := by
+          min (UScalar.max .U64) (start.val + p.text.val) ≤
+            min (UScalar.max .U64) (c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val) := by
         intro hlt
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, not_or, not_and] at hc
         have hgt : ¬ (i9.val < i8.val) := hc.2 (show c.incarnation.send.una < start from hlt)
@@ -268,10 +269,10 @@ theorem plan_first_room (c : conn.Conn B E) (pl : output.Plan)
 /-- `plan_lost`'s segment ends within cwnd and the send window from SND.UNA (RFC 5681 section 2,
 RFC 9293 section 3.8.6.2.1). -/
 theorem plan_lost_room (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl))
-    (hmax : c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val < UScalar.max .U64) :
+    (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl)) :
     c.incarnation.send.una.val ≤ pl.seq.val ∧
-    pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val ∧
+    min (UScalar.max .U64) (pl.seq.val + pl.text.val) ≤
+      min (UScalar.max .U64) (c.incarnation.send.una.val + c.incarnation.congestion.cwnd.val) ∧
     pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val := by
   unfold output.Conn.plan_lost at h
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
