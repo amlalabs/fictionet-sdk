@@ -231,7 +231,7 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       reducedThisWindow a (tr.take i) = false →
       ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
       0 < newOctets a (proj tr) x.seg →
-      ∃ k t, i < k ∧ k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
+      ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)
   ecnResp_new :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
