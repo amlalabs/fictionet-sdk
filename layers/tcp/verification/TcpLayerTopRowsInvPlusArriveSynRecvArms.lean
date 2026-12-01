@@ -163,7 +163,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
     (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2)
-    (fun hst => tsSync_unsent hm hsr uenv.syns _ eff.val hle hst) ?hece hextra
+    (fun hst => tsSync_unsent hm hsr uenv.syns _ eff.val hle hst) ?hece hextra hrow.limited
   case hece =>
     show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
     rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
@@ -414,7 +414,7 @@ theorem synRecv_arm_nonProc_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     hrow.challenge_le
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
-    (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts ?hece hextra
+    (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts ?hece hextra hrow.limited
   case hts =>
     -- Timestamps: the row's timestamp fields are unchanged and its clock did not go back.
     intro hst tc htc
