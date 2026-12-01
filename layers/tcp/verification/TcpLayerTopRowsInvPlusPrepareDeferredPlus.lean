@@ -341,6 +341,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have m_fh : marked.retrans.first_handoff = .Deferred := hFh_armed
     have m_isn : marked.isn = row.isn := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
+    have m_res : marked.incarnation.resend = row.incarnation.resend := by
+      rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have m_ls : marked.incarnation.last_send = row.incarnation.last_send := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have m_sack : marked.sacked = row.sacked := by
@@ -461,7 +463,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           parts_by [hmarked_state, m_ka, m_pu, m_ag, hmarked_send, m_now, m_tack, m_recv, m_rc,
             m_sc, m_open, m_cong, m_pa, hmarked_reopen, m_ack_owed, m_la, m_buf, m_rtt,
             TcpLayerUser.connSynTimestampOffer, m_ot])
-        [.firstHandoff] (by xparts_by [m_chal, m_ps, m_isn, m_sc, m_ecn, m_per])
+        [.firstHandoff] (by xparts_by [m_chal, m_ps, m_isn, m_sc, m_ecn, m_per, m_res])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
           rcases List.mem_cons.mp ho with rfl | ho

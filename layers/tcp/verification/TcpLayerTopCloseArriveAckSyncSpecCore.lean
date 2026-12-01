@@ -230,7 +230,11 @@ theorem accept_ack_stage_core
         (¬ c.send.una.val < ack.val → r.sacked = sk1) ∧
         (c.send.una.val < ack.val →
           assemble.Runs.prune_below eR eM sk1 ack = ok r.sacked ∨
-            (r.sacked = sk1 ∧ sk1.len.val = 0)))) := by
+            (r.sacked = sk1 ∧ sk1.len.val = 0)))) ∧
+      (¬ c.send.una.val < ack.val → r.congestion.recovery ≠ .Fast →
+        r.incarnation.resend = c.incarnation.resend ∧
+          r.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
+          r.congestion.recovery = c.congestion.recovery) := by
     have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
     have hw_lt : seg.window.val < 65536 := by
       have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
@@ -1000,6 +1004,48 @@ theorem accept_ack_stage_core
         change ret5.una_since = acked.retrans.una_since ∧
           ret5.retransmissions = acked.retrans.retransmissions at same
         rwa [kept] at same
+    have resendFrame (hnadv : ¬ c.send.una.val < ack.val)
+        (notFast : self6.congestion.recovery ≠ .Fast) :
+        self6.incarnation.resend = c.incarnation.resend ∧
+          self6.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
+          self6.congestion.recovery = c.congestion.recovery := by
+      change resend3 = c.incarnation.resend ∧ sc3.timer_resent_end = c.send_cold.timer_resent_end ∧
+        cg3.recovery = c.congestion.recovery
+      change cg3.recovery ≠ .Fast at notFast
+      rcases ack_sack_stage_outcome iR iM eR eM lwE _ _ _ _ _ ackedMask h3_sk
+          ackedFloor ackedCeiling ackedCongestion recoveryRun with same | entered
+      · have e1 : resend3 = acked.incarnation.resend :=
+          congrArg (fun x : conn.Conn B E => x.incarnation.resend) same
+        have e2 : cg3 = acked.incarnation.congestion :=
+          congrArg (fun x : conn.Conn B E => x.incarnation.congestion) same
+        have e3 : sc3 = acked.incarnation.send_cold :=
+          congrArg (fun x : conn.Conn B E => x.incarnation.send_cold) same
+        rw [e2] at notFast
+        rw [e1, e3, e2]
+        by_cases hd : duplicateAckTest self2 seg ack = true
+        · have run := (h3_dupRun hnadv).1 hd
+          have hlt_m : self2.send.una.val < self2.send.max.val := by
+            have guard := hd
+            simp only [duplicateAckTest, Bool.and_eq_true, decide_eq_true_eq] at guard
+            exact guard.1.2
+          obtain ⟨cmD, rsD, cgD, kaD, ecnD, scD, cbD, dupRun, -, -, -, -, -, -, -, -, -, -, -, -,
+              fresh, -, -, -, keptRec, -, frame⟩ :=
+            TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window
+              ece_on learned hcms2 hsk1_inv (by change seq.CYCLE.val ≤ c.send.una.val; omega)
+              hlt_m hmax_lim hwf2
+          rw [dupRun] at run
+          obtain rfl := TcpLayerArrive.ok_inj run
+          have notGuard : ¬ DuplicateFirstGuard self2 seg.window := by
+            intro g
+            exact notFast (fresh g).2.2.2.2.1
+          have notFast2 : self2.congestion.recovery ≠ .Fast := by
+            intro f
+            exact notFast ((keptRec notGuard).2.trans f)
+          obtain ⟨f1, f2⟩ := frame notGuard notFast2
+          exact ⟨f1, f2, (keptRec notGuard).2.trans h2_frame.2.2.1⟩
+        · rw [(h3_dupRun hnadv).2 hd]
+          exact ⟨rfl, rfl, h2_frame.2.2.1⟩
+      · exact absurd entered.2.2.2.2.2.2.1 notFast
     exact ⟨step, c', self6, ⟨hrun_all, h3_st, h3_now, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
       basePersist, ⟨baseTw, h3_twf, baseWake⟩, sameAck,
       (fun hnadv => ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, rfl, h2_frame,
@@ -1022,7 +1068,7 @@ theorem accept_ack_stage_core
       ⟨fun held => timerHoldKept.trans (h3_hold.trans (h2_mono held)),
         fun zero => h5_probe (Or.inr zero), stageRearm, stageStop,
         ⟨mw', sk1, hmw_val, h1_src.imp id (fun ⟨b, c1, run, eq⟩ => ⟨b, learned, c1, run, eq⟩),
-          h3_skkeep, h3_prune⟩⟩⟩
+          h3_skkeep, h3_prune⟩⟩, resendFrame⟩
 
 end SyncAck
 

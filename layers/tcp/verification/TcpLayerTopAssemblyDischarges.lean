@@ -44,8 +44,8 @@ import TcpLayerTopTimersIdleRestart
 import TcpLayerTopTimersRowUnsentCond
 import TcpLayerTopRowsInvPlusArriveClosing
 import TcpLayerTopOpenGoRowRecords
-import TcpLayerTopRowsInvPlusArriveSynRecvJoin
 import TcpLayerTopRowEmitRecordsReads
+import TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
 /-! # Canonical `TcpTopInvPlus` Assembly & Discharged Top Theorem (`TcpLayerTopAssemblyDischarges`)
 

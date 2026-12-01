@@ -1188,7 +1188,7 @@ theorem arrive_synSent_crossing_taken_plus
         matched state sent maxBound una traceOld
     have hR2 : RowReads after (crossingInc inc a' x m) :=
       TcpLayerTopHandshakeSynSentCrossingCompose.selected_crossing_row_reads (a := a') (more := m)
-        matched state sent oldRec.2.1 maxEq hreopen_false noProc hfin0
+        matched state sent oldRec.2.1 maxEq una hreopen_false noProc hfin0
         (fun o member => ourSyns_initial_of_noProc _ _ _ _ eventsOld noProc o member)
         (oldRec.1.syn_resent_timeout state)
         oldClock decode segment header rfl noAck noRst synSet room positive shiftBound arrival
@@ -1421,6 +1421,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
               d.idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover
+          dup_idle := fx.recovery.dup_idle
           resent_sync := fx.recovery.resent_sync },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }
   have matchedC := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock

@@ -214,6 +214,34 @@ theorem after_ack_sender_frame (c : conn.Conn B E)
         · rw [(other isWait isClosing isLast).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rw [(normal fin).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- `after_ack` keeps the resend owed, the congestion state and the send state's cold part. -/
+theorem after_ack_resend_frame (c : conn.Conn B E)
+    {step : arrive.Step} {final : conn.Conn B E}
+    (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final)) :
+    final.incarnation.resend = c.incarnation.resend ∧
+      final.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
+      final.congestion = c.congestion := by
+  obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
+  rw [run] at eq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
+  by_cases fin : (match c.send.fin with | .Sent at' => c.send.una.val > at'.val | _ => false)
+  · obtain ⟨wait, closing, last, other⟩ := finished fin
+    by_cases isWait : c.state = .FinWait1
+    · obtain ⟨_, off, on⟩ := wait isWait
+      cases idle : c.idle with
+      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl⟩
+      | On =>
+        obtain ⟨idl, w, same, _, _⟩ := on idle
+        rw [same]; exact ⟨rfl, rfl, rfl⟩
+    · by_cases isClosing : c.state = .Closing
+      · obtain ⟨_, tm, same, _⟩ := closing isClosing
+        rw [same]; exact ⟨rfl, rfl, rfl⟩
+      · by_cases isLast : c.state = .LastAck
+        · obtain ⟨_, same⟩ := last isLast
+          rw [same]; exact ⟨rfl, rfl, rfl⟩
+        · rw [(other isWait isClosing isLast).2]; exact ⟨rfl, rfl, rfl⟩
+  · rw [(normal fin).2]; exact ⟨rfl, rfl, rfl⟩
+
 end SyncAck
 
 end TcpLayerTopCloseArriveAckSyncSpec
