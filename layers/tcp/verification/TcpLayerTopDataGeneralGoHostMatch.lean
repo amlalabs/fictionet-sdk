@@ -134,7 +134,7 @@ private theorem goSlice_fld_exhaust (f : Fld)
     (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) (hcubic : f ≠ .cubic_sync)
     (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
     (h65 : f ≠ .syn_unacked_syn_acks) (h66 : f ≠ .syn_ack_ts_stamps) (h67 : f ≠ .syn_sent_edge)
-    (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) :
+    (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) (h70 : f ≠ .ack_owed_read) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)
@@ -806,11 +806,17 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     intro state
     rw [t_st] at state
     rcases hest with e | e | e <;> rw [e] at state <;> cases state
+  by_cases haor : f = .ack_owed_read
+  · subst f
+    intro _ _ _ h0 _
+    rw [hagreed, hproto] at h0
+    have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
+    omega
   exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor).elim
 
 #print axioms go_slice_match_fields
 

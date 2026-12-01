@@ -2295,7 +2295,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -2391,6 +2391,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ecn_setup_syn_ack hnp hinit hact hecn
   · exact hAlive
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_allowance_sync hunack
+  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_owed_read
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_timer_unacked hackt
   · simp only [TcpLayerTopFrame.Fld.holds]
     intro _ hlt; rw [hunaEqMax'] at hlt; exact (Nat.lt_irrefl _ hlt).elim

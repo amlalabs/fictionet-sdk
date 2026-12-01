@@ -200,6 +200,7 @@ def Fld.rowReads : Fld → List Part
     [.state, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom, .sendWindow, .probeAnswered]
   | .ack_allowance_sync =>
     [.state, .recvUnack, .ackOwed, .recvBuffer, .recvEdge, .recvNext, .agreed]
+  | .ack_owed_read => [.state, .ackOwed]
   | .ack_timer_unacked => [.state, .timersAck, .recvUnack]
   | .syn_probe_unanswered => [.state, .sendUna, .sendIss, .probeAnswered]
   | .tw_una_max => [.state, .sendUna, .sendMax, .keepAliveOwed]
@@ -282,6 +283,35 @@ private theorem ecnSync_row_frame {lwB : PoolProofs.Lawful bR bM}
     implies_true] at hs
   simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
 
+private theorem ackAllowance_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ack_allowance_sync) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ack_allowance_sync) :
+    Fld.holds lwB lwE l nm row' inc .ack_allowance_sync := by
+  have e1 : row'.state = row.state := hs .state (by decide)
+  have e2 : row'.recv.unacknowledged = row.recv.unacknowledged := hs .recvUnack (by decide)
+  have e3 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
+  have e4 : row'.recv_buffer = row.recv_buffer := hs .recvBuffer (by decide)
+  have e5 : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
+  have e6 : row'.recv.next = row.recv.next := hs .recvNext (by decide)
+  have e7 : row'.agreed = row.agreed := hs .agreed (by decide)
+  dsimp only [Fld.holds, OfferOpens] at h ⊢
+  rw [e1, e2, e3, e4, e5, e6, e7]
+  exact h
+
+private theorem ackOwedRead_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ack_owed_read) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ack_owed_read) :
+    Fld.holds lwB lwE l nm row' inc .ack_owed_read := by
+  have e1 : row'.state = row.state := hs .state (by decide)
+  have e2 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
+  dsimp only [Fld.holds] at h ⊢
+  rw [e1, e2]
+  exact h
+
 /-- A field holds for `row'` against the same log when it holds for `row` and
 `row'` keeps every part the field reads. -/
 theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -340,6 +370,8 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     rw [e1, e2, e3]
     exact h
   case ts_sync => exact tsSync_row_frame hs h
+  case ack_allowance_sync => exact ackAllowance_row_frame hs h
+  case ack_owed_read => exact ackOwedRead_row_frame hs h
   case ecn_sync => exact ecnSync_row_frame hs h
   case cubic_sync =>
     have kept : row'.state = row.state ∧ row'.cc.cubic = row.cc.cubic ∧
@@ -495,6 +527,7 @@ inductive Obs where
   | names | awaits | live | owed | obl | bytesSent | phase | calls | syns | stateFlags
   | snd | streams | rcv | sentAcks | ts | rxProc | alive | rto | stall | pfx
   | congF | cubicCa | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
+  | ackSince
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -609,6 +642,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (∀ e ∈ inc'.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
   | .ackAllowance => ackAllowance a' inc'.proto = ackAllowance inc.agreed inc.proto
+  | .ackSince => ReadSinceAck (entries inc.log) → ReadSinceAck (entries inc'.log)
   | .listenLog => ∀ b port, ListenLog l nm inc b port → ListenLog l' nm inc' b port
   | .listenCarried => listenCarried a' inc'.log = listenCarried inc.agreed inc.log
   | .settingsRead =>
@@ -667,6 +701,7 @@ def Fld.logReads : Fld → List Obs
   | .urgent_sync => [.streams, .snd]
   | .alive_sync => [.alive, .rxProc]
   | .ack_allowance_sync => [.ackAllowance, .owed]
+  | .ack_owed_read => [.ackAllowance, .owed, .ackSince]
   | .retrans_sync => [.stall, .pfx, .calls]
   | .rto_sync | .retrans_timer_ge_lastSend => [.rto]
   | .last_send_rto => [.rto, .syns, .snd]

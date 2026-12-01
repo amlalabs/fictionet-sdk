@@ -259,6 +259,12 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     · have hz := (hm.ack_allowance_sync hft hne_ss).2.1 hb
       rw [hz]; exact ⟨by decide, (fun h => by cases h), fun _ => Or.inl (by decide)⟩
     · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
+  case ack_owed_read =>
+    dsimp only [Fld.holds, appendOwn_agreed]
+    intro _ _ _ h0
+    rw [hp2, TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet (hq := hqr)] at h0
+    have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
+    omega
 
 #print axioms rowMatchesInc_connRst_synRecv
 
