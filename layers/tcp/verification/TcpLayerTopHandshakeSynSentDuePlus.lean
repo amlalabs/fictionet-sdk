@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryRto
 import TcpLayerTopHandshakeSynSentDue
 import TcpLayerTopHandshakeSynSentProcess
 import TcpLayerTopHandshakeSynSentCompose
@@ -479,7 +480,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       unfold TcpLayerTopRowRecovery.lastTextSendAt
       have hproj : proj (entries afterInc.log) = proj (entries inc.log) := hproto_eq
       rw [hproj]
-    exact old.1.backoff (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
+    exact old.1.of_rto fields (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (by rw [hnext_rto, huna]; simp_all) (fun _ => htimeout)
       (fun oldEst _ => containsAfter (oldEst hft))

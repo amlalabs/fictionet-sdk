@@ -199,7 +199,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
          after.ecn = TcpLayerArrive.sackEntryEcn before.agreed.ecn before.ecn before.send.max)) := by
   let old := row.incarnation
   obtain ⟨edge, edgeRun, _⟩ := runs_lost_edge_total eR eM lwE row.sacked old.send.una.val old.send.max.val
-    board ceiling old.congestion.mss congestionOk.1
+    (TcpLayerSackInv.runsInv_mono board (Nat.le_succ _) (Nat.le_refl _)) ceiling old.congestion.mss congestionOk.1
   let stops := old.congestion.recovery ≠ .None ∨ old.send.una.val - 1 < old.congestion.recover.val ∨
     old.send.max.val ≤ old.send.una.val ∨ edge.val ≤ old.send.una.val
   by_cases stopped : stops

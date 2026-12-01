@@ -46,6 +46,33 @@ def BoardCovered (board : List (Nat × Nat)) (a : Agreed) (tr : List (Entry Msg)
     ∃ b ∈ sackedBlocksSinceRto a tr, le32 b.left (UInt32.ofNat p) = true ∧
       lt32 (UInt32.ofNat p) b.right = true
 
+/-- A pending resend of the first unacknowledged segment (`resend = First`) with data
+outstanding past ISS. In fast recovery (RFC 5681 section 3.2 step 3, RFC 6582 section 3.2
+step 3, RFC 6675 section 5) the spec's loss episode is open, SND.UNA was not resent in it,
+HighRxt is at or below SND.UNA, and the loss evidence holds: three duplicate ACKs, an
+acceptable ACK during the episode that moved SND.UNA to where it is (the partial ACK), or
+SND.UNA below the scoreboard's lost edge (`Runs::lost_edge`: SND.UNA is lost on the board,
+RFC 6675 section 4 `IsLost`). Outside fast recovery the go-back the retransmission timer
+owes starts at SND.UNA (SND.NXT <= SND.UNA). -/
+def FirstOwed {Bf Rn : Type}
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.resend = .First →
+    row.send.iss.val < row.send.una.val → row.send.una.val < row.send.max.val →
+    (row.congestion.recovery = .Fast ∧
+      (lossEpisode inc.agreed (entries inc.log)).1.isSome = true ∧
+      episodeRetransmitted inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = false ∧
+      row.send_cold.rxt.val ≤ row.send.una.val ∧
+      (3 ≤ dupAcks inc.agreed (entries inc.log) ∨
+        (∃ j r m', j < (entries inc.log).length ∧ (entries inc.log)[j]? = some (.received r m') ∧
+          (lossEpisode inc.agreed ((entries inc.log).take j)).1.isSome = true ∧
+          acksNew inc.agreed (proj ((entries inc.log).take j)) r = true ∧
+          (sndState inc.agreed (proj ((entries inc.log).take (j + 1)))).una =
+            (sndState inc.agreed (proj (entries inc.log))).una) ∨
+        ∃ edge, assemble.Runs.lost_edge eR eM row.sacked row.congestion.mss = ok edge ∧
+          row.send.una.val < edge.val)) ∨
+    (row.congestion.recovery ≠ .Fast ∧ row.send.next.val ≤ row.send.una.val)
+
 /-- The scoreboard of the live row `row` against its incarnation `inc`. -/
 structure RowSackCong {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

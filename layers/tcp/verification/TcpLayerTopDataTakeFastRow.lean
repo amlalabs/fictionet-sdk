@@ -556,7 +556,7 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
     (lwE : PoolProofs.Lawful memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst)
     (hcms : TcpLayerTopInv.ColdMaskSound row) (hsend_buf : TcpLayerTopInv.RingWf lwB row.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ row.send.iss.val) (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (hmax_lim : row.send.max.val < seq.LIMIT.val)
     (hflight : row.send.max.val - row.send.una.val ≤ 1073741826)

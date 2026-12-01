@@ -2075,6 +2075,20 @@ theorem crossing_karn_unsampled {B E : Type} {row after : conn.Conn B E} {inc : 
 
 #print axioms crossing_karn_unsampled
 
+/-- Before any processed segment the agreed options do not change which positions the loss
+episode resent. -/
+theorem episodeRetransmitted_noProc (a a' : Agreed) {tr : List (Entry Msg)}
+    (h : NoProc (proj tr)) (y : UInt32) :
+    episodeRetransmitted a tr y = episodeRetransmitted a' tr y := by
+  unfold episodeRetransmitted
+  apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
+  intro acc pe hpe
+  have hq := TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefixes h hpe
+  rw [TcpLayerTopHandshakeSynSentAgreedCongFns.lossEpisode_eqA a a' hq]
+  cases pe.2 <;> simp only [retransmits,
+    TcpLayerTopHandshakeSynSentAgreedCongFns.streamSend_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a a' _ hq]
+
 /-- Recovery records for the selected sent SYN after processing the peer's
 crossing SYN. The old row's recover value is the seated ISS. -/
 theorem selected_crossing_recovery {B E : Type}
@@ -2102,21 +2116,23 @@ theorem selected_crossing_recovery {B E : Type}
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
       seg bytes shift = ok (.None, after))
     (retransmitKept : after.timers.retransmit = row.timers.retransmit)
-    (oursInit : ∀ s ∈ ourSyns inc.proto, s.isInitialSyn = true) :
+    (oursInit : ∀ s ∈ ourSyns inc.proto, s.isInitialSyn = true)
+    (notFast : row.congestion.recovery ≠ .Fast) :
     TcpLayerTopRowRecovery.RowRecovery after (crossingInc inc a x more) := by
   let result := crossingInc inc a x more
   have four : HasFourTuple row.state := by rw [state]; trivial
   have send := TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matched state sent maxOne unaIss
   have notEstablished := TcpLayerTopHandshakeSynSentCrossingFields.not_established_crossing
     (a' := a) send noProc action ackOff initial
-  obtain ⟨after', selectedRun, stateAfter, _, _, _, _, _, _, _, _, issAfter, una, maximum, _,
+  obtain ⟨after', selectedRun, stateAfter, _, _, _, _, _, _, _, _, issAfter, una, maximum, finAfter,
       nextAfter, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift shiftValue noAck noRst syn room
       positive shiftBound
   rw [run] at selectedRun
   obtain rfl := (Prod.mk.inj (ok_inj selectedRun)).2
-  obtain ⟨_, _, _, _, _, rtt, _, retrans, _, _, _, _, _, _, _, _, _, _, _, recover, _⟩ :=
+  obtain ⟨_, _, _, _, _, rtt, _, retrans, _, _, _, _, _, _, _, _, _, _, _, recover, _, _,
+      rxtAfter, resendAfter⟩ :=
     TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock
       mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound state unaIss after run
   obtain ⟨position, stall, timeouts, rtoPoint⟩ := crossing_retry_log
@@ -2211,6 +2227,34 @@ theorem selected_crossing_recovery {B E : Type}
       rto_est_sync := estimate
       last_send_sync := lastSend
       deferred_origin := fun _ => deferred
+      rxt_high := fun _ hep z lo hi hz => by
+        change (lossEpisode a (entries (crossingInc inc a x more).log)).1.isSome = true at hep
+        change episodeRetransmitted a (entries (crossingInc inc a x more).log)
+          (UInt32.ofNat z) = true at hz
+        rw [crossingInc_entries] at hep hz
+        obtain ⟨hep0, hz0⟩ := TcpLayerTopRowRecovery.episodeRetransmitted_snoc_nosent
+          (fun _ _ h => by cases h) hz
+        have np : NoProc (proj (entries inc.log)) := noProc
+        rw [TcpLayerTopHandshakeSynSentAgreedCongFns.lossEpisode_eqA a inc.agreed np] at hep0
+        rw [episodeRetransmitted_noProc a inc.agreed np] at hz0
+        change after.incarnation.send.una.val ≤ z at lo
+        change z < after.incarnation.send.max.val at hi
+        rw [una] at lo
+        rw [maximum] at hi
+        rcases old.rxt_high four hep0 z lo hi hz0 with l | ⟨p, hp, pz, e⟩
+        · left
+          change z < after.incarnation.send_cold.rxt.val
+          rw [show after.incarnation.send_cold.rxt = row.send_cold.rxt from rxtAfter]; exact l
+        · right
+          refine ⟨p, ?_, pz, ?_⟩
+          · change after.incarnation.send.fin = _; rw [finAfter]; exact hp
+          · change z = after.incarnation.send.una.val ∨ z = after.incarnation.send_cold.rxt.val
+            rw [una, show after.incarnation.send_cold.rxt = row.send_cold.rxt from rxtAfter]
+            exact e
+      lost_owed := fun _ _ l => by
+        change after.incarnation.resend = _ at l
+        rw [resendAfter] at l
+        exact absurd (old.lost_owed four (by rw [unaIss]; exact sent) l) notFast
       una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [una])
         (by rw [maximum]) (by rw [retrans]) (by rw [retrans]) retransmitKept
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_syn_only

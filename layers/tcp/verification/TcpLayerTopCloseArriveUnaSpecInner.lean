@@ -52,7 +52,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -113,7 +113,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       c'.settings.algorithm = c.settings.algorithm ∧ c'.offer_timestamps = c.offer_timestamps ∧
       c'.reopen.from_tw = false ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
       c'.reopen.saved.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) ∧
-      TcpLayerSackInv.RunsInv lwE c'.sacked ack.val c.incarnation.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE c'.sacked (ack.val + 1) c.incarnation.send.max.val ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       c'.incarnation.send_cold.urgent = c.incarnation.send_cold.urgent ∧
       c'.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∧ c'.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
@@ -325,7 +325,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       self1.settings.algorithm = c.settings.algorithm ∧ self1.offer_timestamps = c.offer_timestamps ∧
       self1.reopen.from_tw = false ∧ self1.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
       self1.reopen.saved.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) ∧
-      TcpLayerSackInv.RunsInv lwE self1.sacked ack.val c.incarnation.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE self1.sacked (ack.val + 1) c.incarnation.send.max.val ∧
       (lwE.view self1.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       self1.incarnation.send_cold.urgent = c.incarnation.send_cold.urgent ∧ self1.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∧
       self1.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
@@ -384,7 +384,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       have hftw0 : c.reopen.from_tw = false := hcrx.1.1.1.1.1.2
       have hnot_fast : (match c.incarnation.congestion.recovery with | .Fast => true | _ => false) = false :=
         hcrx.1.1.1.1.1.1.1.2
-      have hsk_inv : TcpLayerSackInv.RunsInv lwE c.sacked ack.val c.incarnation.send.max.val :=
+      have hsk_inv : TcpLayerSackInv.RunsInv lwE c.sacked (ack.val + 1) c.incarnation.send.max.val :=
         ⟨hsacked.len_le, hsacked.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, hsk0] at hx⟩
       obtain ⟨rtt', minRtt, ka, hsamp, hbd', on, off, observed⟩ :=
         sample_from_ack_observation_spec iR iM eR eM c1 stamps ack hvalid hbound_t
@@ -803,7 +803,7 @@ theorem advance_una_inner_keeps_recovery_point (lwB : PoolProofs.Lawful iR iM) (
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -833,7 +833,7 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -891,7 +891,7 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       c'.settings.algorithm = c.settings.algorithm ∧ c'.offer_timestamps = c.offer_timestamps ∧
       c'.reopen.from_tw = false ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
       c'.reopen.saved.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) ∧
-      TcpLayerSackInv.RunsInv lwE c'.sacked ack.val c.incarnation.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE c'.sacked (ack.val + 1) c.incarnation.send.max.val ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       c'.incarnation.send_cold.urgent = c.incarnation.send_cold.urgent ∧
       c'.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∧ c'.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
@@ -908,7 +908,7 @@ theorem advance_una_inner_retransmit_armed (lwB : PoolProofs.Lawful iR iM) (lwE 
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -941,7 +941,7 @@ theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : 
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -974,7 +974,7 @@ theorem advance_una_inner_full_ack_ece_deadline (lwB : PoolProofs.Lawful iR iM) 
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -1003,7 +1003,7 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -1067,7 +1067,7 @@ theorem advance_una_inner_karn_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -1095,7 +1095,7 @@ theorem advance_una_inner_syn_observation (lwB : PoolProofs.Lawful iR iM) (lwE :
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
@@ -1139,7 +1139,7 @@ theorem advance_una_inner_timer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
     (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
