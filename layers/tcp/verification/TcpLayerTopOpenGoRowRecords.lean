@@ -2269,7 +2269,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     · have u2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
       rw [nadvEq adv, u2]
       exact ⟨Nat.le_refl _, fun p hp => hp, fun q hq => Or.inl hq, fun q hq _ => hq,
-        fun q hq => (hinv1.within q hq).1⟩
+        fun q hq => Nat.le_of_succ_le (hinv1.within q hq).1⟩
   obtain ⟨hD2, hsub2, hfate2, hkeep2, hwithin2⟩ := stage2
   -- the history after the step: the old history and the added blocks ending past `U'`
   have hmem : ∀ blk, blk ∈ sackedBlocksSinceRto inc'.agreed (entries inc'.log) ↔
