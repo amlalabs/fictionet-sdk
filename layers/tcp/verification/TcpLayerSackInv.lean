@@ -322,22 +322,32 @@ theorem remove_ok {rows rows' : Slice assemble.Run} {len i count left : Usize}
     obtain ⟨hlen', hlow, hhigh⟩ := remove_loop_len len.val (by omega) hloop
     exact ⟨(sub_ok len count len1 hlen1).2, hlen', hlow, hhigh⟩
 
-theorem prune_below_loop_ok {rows : Slice assemble.Run} {len drop d : Usize} {ack : U64}
+/-- The loop of `assemble.prune_below`: it passes every run that starts at or
+below `ack` and stops at the first that starts above it. Of the runs passed,
+each ends at or below `ack`, or is the last one passed and its end is the
+`cut` the loop answers. -/
+theorem prune_below_loop_ok {rows : Slice assemble.Run} {len drop d : Usize} {ack cut c : U64}
+    {lo hi : Nat} (hok : SliceRunsOk rows.val len.val lo hi)
     (fuel : Nat) (hfuel : len.val - drop.val ≤ fuel) (hd_le : drop.val ≤ len.val)
     (hprev : ∀ m, m < drop.val → ∀ (hl : m < rows.val.length),
-      (rows.val[m]'hl).«end».val ≤ ack.val)
-    (h : assemble.prune_below_loop rows len ack drop = ok d) :
+      (rows.val[m]'hl).start.val ≤ ack.val ∧
+      ((rows.val[m]'hl).«end».val ≤ ack.val ∨
+        (m + 1 = drop.val ∧ (rows.val[m]'hl).«end» = cut)))
+    (h : assemble.prune_below_loop rows len ack drop cut = ok (d, c)) :
     drop.val ≤ d.val ∧ d.val ≤ len.val ∧
-    (∀ m, m < d.val → ∀ (hl : m < rows.val.length), (rows.val[m]'hl).«end».val ≤ ack.val) ∧
+    (∀ m, m < d.val → ∀ (hl : m < rows.val.length),
+      (rows.val[m]'hl).start.val ≤ ack.val ∧
+      ((rows.val[m]'hl).«end».val ≤ ack.val ∨
+        (m + 1 = d.val ∧ (rows.val[m]'hl).«end» = c))) ∧
     (d.val < len.val → ∀ (hl : d.val < rows.val.length),
-      ack.val < (rows.val[d.val]'hl).«end».val) := by
-  induction fuel generalizing drop with
+      ack.val < (rows.val[d.val]'hl).start.val) := by
+  induction fuel generalizing drop cut with
   | zero =>
     unfold assemble.prune_below_loop at h
     have hge : ¬ (drop < len) := fun hlt => by
       have : drop.val < len.val := hlt; omega
     simp only [hge, ↓reduceIte] at h
-    obtain rfl := ok_inj h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨Nat.le_refl _, hd_le, hprev, fun hlt _ => by omega⟩
   | succ fuel ih =>
     unfold assemble.prune_below_loop at h
@@ -346,138 +356,160 @@ theorem prune_below_loop_ok {rows : Slice assemble.Run} {len drop d : Usize} {ac
       have hltv : drop.val < len.val := hlt
       obtain ⟨r, hr, h⟩ := bind_ok_inv h
       obtain ⟨hd_rlt, hd_get⟩ := slice_index_get rows drop r hr
-      have hr_eq : rows.val[drop.val]'hd_rlt = r := by
-        have := List.getElem?_eq_getElem hd_rlt
+      have hr_eq : ∀ (hl : drop.val < rows.val.length), rows.val[drop.val]'hl = r := by
+        intro hl
+        have := List.getElem?_eq_getElem hl
         rw [this] at hd_get; exact Option.some.inj hd_get
       split at h
       · rename_i hle
-        have hlev : r.«end».val ≤ ack.val := hle
+        have hlev : r.start.val ≤ ack.val := hle
+        obtain ⟨cut1, hcut1, h⟩ := bind_ok_inv h
         obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
         have hd1v : d1.val = drop.val + 1 := add_ok drop 1#usize d1 hd1
+        have hcase : r.«end».val ≤ ack.val ∨ r.«end» = cut1 := by
+          split at hcut1
+          · exact Or.inr (ok_inj hcut1)
+          · rename_i hng
+            have : ¬ (ack.val < r.«end».val) := hng
+            exact Or.inl (by omega)
         have hprev' : ∀ m, m < d1.val → ∀ (hl : m < rows.val.length),
-            (rows.val[m]'hl).«end».val ≤ ack.val := by
+            (rows.val[m]'hl).start.val ≤ ack.val ∧
+            ((rows.val[m]'hl).«end».val ≤ ack.val ∨
+              (m + 1 = d1.val ∧ (rows.val[m]'hl).«end» = cut1)) := by
           intro m hm hl
           by_cases hmd : m < drop.val
-          · exact hprev m hmd hl
+          · obtain ⟨hs, -⟩ := hprev m hmd hl
+            refine ⟨hs, Or.inl ?_⟩
+            have hgap := sliceRunsOk_lt_of_lt hok (i := m) (j := drop.val) hmd hltv
+            rw [hr_eq] at hgap
+            exact Nat.le_of_lt (Nat.lt_of_lt_of_le hgap hlev)
           · have hmeq : m = drop.val := by omega
-            subst hmeq; rw [hr_eq]; exact hlev
-        obtain ⟨h1, h2, h3, h4⟩ := ih (drop := d1) (by omega) (by omega) hprev' h
+            subst hmeq
+            rw [hr_eq hl]
+            exact ⟨hlev, hcase.imp id (fun e => ⟨hd1v.symm, e⟩)⟩
+        obtain ⟨h1, h2, h3, h4⟩ := ih (drop := d1) (cut := cut1) (by omega) (by omega) hprev' h
         exact ⟨by omega, h2, h3, h4⟩
       · rename_i hgt
-        have hgtv : ack.val < r.«end».val := by
-          have : ¬ (r.«end».val ≤ ack.val) := hgt; omega
-        obtain rfl := ok_inj h
-        exact ⟨Nat.le_refl _, hd_le, hprev, fun _ hl => by rw [hr_eq]; exact hgtv⟩
+        have hgtv : ack.val < r.start.val := by
+          have : ¬ (r.start.val ≤ ack.val) := hgt; omega
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+        exact ⟨Nat.le_refl _, hd_le, hprev, fun _ hl => by rw [hr_eq hl]; exact hgtv⟩
     · rename_i hge
       have hgev : ¬ (drop.val < len.val) := hge
-      obtain rfl := ok_inj h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       exact ⟨Nat.le_refl _, hd_le, hprev, fun hlt _ => by omega⟩
 
-theorem assemble_prune_below_inv {rows rows' : Slice assemble.Run} {len left : Usize}
-    {ack : U64} {lo hi : Nat}
-    (hok : SliceRunsOk rows.val len.val lo hi)
-    (h : assemble.prune_below rows len ack = ok (left, rows')) :
-    rows'.val.length = rows.val.length ∧
-    SliceRunsOk rows'.val left.val (max lo ack.val) hi := by
+/-- `assemble.prune_below` keeps the length of the rows. -/
+theorem prune_below_len {rows rows' : Slice assemble.Run} {len left : Usize} {ack cut : U64}
+    (h : assemble.prune_below rows len ack = ok ((left, cut), rows')) :
+    rows'.val.length = rows.val.length := by
   unfold assemble.prune_below at h
-  obtain ⟨drop, hloop, h⟩ := bind_ok_inv h
-  obtain ⟨-, hdrop_le, -, hdrop_gt⟩ :=
-    prune_below_loop_ok len.val (by simp) (Nat.zero_le _) (fun _ hm _ => by simp at hm) hloop
+  obtain ⟨⟨drop, c⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨left1, rows1⟩, hrem, h⟩ := bind_ok_inv h
+  obtain ⟨-, hlen1, -, -⟩ := remove_ok hrem
+  have he := ok_inj h
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨-, rfl⟩ := he
+  exact hlen1
+
+/-- **`assemble.prune_below`, what it does.** It drops the first `drop` runs,
+each starting at or below `ack` and ending at or below it or at the `cut` it
+answers, and keeps the rest as they were, the first of them starting above
+`ack`. -/
+theorem prune_below_shape {rows rows' : Slice assemble.Run} {len left : Usize}
+    {ack cut : U64} {lo hi : Nat}
+    (hok : SliceRunsOk rows.val len.val lo hi)
+    (h : assemble.prune_below rows len ack = ok ((left, cut), rows')) :
+    ∃ drop : Nat, drop ≤ len.val ∧ left.val = len.val - drop ∧
+      rows'.val.length = rows.val.length ∧
+      (∀ j (hj : j + drop < len.val) (hl' : j < rows'.val.length),
+        rows'.val[j]'hl' = rows.val[j + drop]'(Nat.lt_of_lt_of_le hj hok.le_len)) ∧
+      (∀ m, m < drop → ∀ (hl : m < rows.val.length),
+        (rows.val[m]'hl).start.val ≤ ack.val ∧
+        ((rows.val[m]'hl).«end».val ≤ ack.val ∨ (rows.val[m]'hl).«end» = cut)) ∧
+      (drop < len.val → ∀ (hl : drop < rows.val.length),
+        ack.val < (rows.val[drop]'hl).start.val) := by
+  unfold assemble.prune_below at h
+  obtain ⟨⟨drop, c⟩, hloop, h⟩ := bind_ok_inv h
+  obtain ⟨-, hdrop_le, hdropped, hdrop_gt⟩ :=
+    prune_below_loop_ok hok len.val (by simp) (Nat.zero_le _) (fun _ hm _ => by simp at hm) hloop
   obtain ⟨⟨left1, rows1⟩, hrem, h⟩ := bind_ok_inv h
   obtain ⟨hleft1, hlen1, -, hs1⟩ := remove_ok hrem
-  have hs1' : ∀ j (hj : j < left1.val),
-      rows1.val[j]'(by have := hok.le_len; omega) =
-        rows.val[j + drop.val]'(by have := hok.le_len; omega) := fun j hj =>
-    hs1 j (Nat.zero_le _) (by omega) (by have := hok.le_len; omega) (by have := hok.le_len; omega)
-  have hok1 : SliceRunsOk rows1.val left1.val lo hi := by
-    refine ⟨by have := hok.le_len; omega, ?_, ?_⟩
-    · intro j hj
-      rw [hs1' j hj]
-      exact hok.bounds (j + drop.val) (by omega)
-    · intro j hj
-      rw [hs1' j (by omega), hs1' (j + 1) hj]
-      have := hok.apart (j + drop.val) (by omega)
-      simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using this
-  have hgt_ack : ∀ j (hj : j < left1.val),
-      ack.val < (rows1.val[j]'(by have := hok1.le_len; omega)).«end».val := by
-    intro j hj
-    rw [hs1' j hj]
-    by_cases hj0 : j = 0
-    · subst hj0
-      simpa using hdrop_gt (by omega) (by have := hok.le_len; omega)
-    · have h0 := hdrop_gt (by omega) (by have := hok.le_len; omega)
-      have hlt := sliceRunsOk_lt_of_lt hok (i := drop.val) (j := j + drop.val) (by omega) (by omega)
-      have hb := (hok.bounds (j + drop.val) (by omega)).2.1
-      omega
-  have htail_ge_ack : ∀ j (hj : 0 < j) (hjl : j < left1.val),
-      ack.val < (rows1.val[j]'(by have := hok1.le_len; omega)).start.val := by
-    intro j hj hjl
-    have h0 := hgt_ack 0 (by omega)
-    have hlt := sliceRunsOk_lt_of_lt hok1 (i := 0) (j := j) hj hjl
-    omega
-  change (if left1 > 0#usize then _ else _) = _ at h
+  have he := ok_inj h
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := he
+  refine ⟨drop.val, hdrop_le, hleft1, hlen1, fun j hj hl' => ?_, fun m hm hl => ?_, hdrop_gt⟩
+  · exact hs1 j (Nat.zero_le _) hj hl' (Nat.lt_of_lt_of_le hj hok.le_len)
+  · obtain ⟨hs, he⟩ := hdropped m hm hl
+    exact ⟨hs, he.imp id (fun e => e.2)⟩
+
+/-- Every run `prune_below` keeps starts above `ack`. -/
+theorem prune_below_kept_above {rows rows' : Slice assemble.Run} {len left : Usize}
+    {ack cut : U64} {lo hi : Nat}
+    (hok : SliceRunsOk rows.val len.val lo hi)
+    (h : assemble.prune_below rows len ack = ok ((left, cut), rows')) :
+    ∀ j, j < left.val → ∀ (hl' : j < rows'.val.length),
+      ack.val < (rows'.val[j]'hl').start.val := by
+  obtain ⟨drop, hdrop_le, hleft, hlen, hkeep, -, hgt⟩ := prune_below_shape hok h
+  intro j hj hl'
+  rw [hkeep j (by omega) hl']
+  have h0 := hgt (by omega) (by have := hok.le_len; omega)
+  by_cases hj0 : j = 0
+  · subst hj0; simpa using h0
+  · have hlt := sliceRunsOk_lt_of_lt hok (i := drop) (j := j + drop) (by omega) (by omega)
+    have hb := (hok.bounds drop (by omega)).2.1
+    exact Nat.lt_trans h0 (Nat.lt_trans hb hlt)
+
+theorem assemble_prune_below_inv {rows rows' : Slice assemble.Run} {len left : Usize}
+    {ack cut : U64} {lo hi : Nat}
+    (hok : SliceRunsOk rows.val len.val lo hi)
+    (h : assemble.prune_below rows len ack = ok ((left, cut), rows')) :
+    rows'.val.length = rows.val.length ∧
+    SliceRunsOk rows'.val left.val (max lo ack.val) hi := by
+  obtain ⟨drop, hdrop_le, hleft, hlen, hkeep, -, -⟩ := prune_below_shape hok h
+  have habove := prune_below_kept_above hok h
+  refine ⟨hlen, ⟨by have := hok.le_len; omega, fun j hj => ?_, fun j hj => ?_⟩⟩
+  · have hb := hok.bounds (j + drop) (by omega)
+    have ha := habove j hj (by have := hok.le_len; omega)
+    rw [hkeep j (by omega)] at ha ⊢
+    exact ⟨Nat.max_le.mpr ⟨hb.1, Nat.le_of_lt ha⟩, hb.2.1, hb.2.2⟩
+  · rw [hkeep j (by omega), hkeep (j + 1) (by omega)]
+    have := hok.apart (j + drop) (by omega)
+    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using this
+
+/-- `Runs::prune_below`, field by field: the rows and count `prune_below`
+answers, and the dropped marker raised to the `cut` it answers. -/
+theorem runs_prune_below_result {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) {r r' : assemble.Runs E} {ack : U64}
+    (h : assemble.Runs.prune_below eR eM r ack = ok r') :
+    ∃ left cut s1, assemble.prune_below (lw.view r.rows) r.len ack = ok ((left, cut), s1) ∧
+      r'.len = left ∧ lw.view r'.rows = s1 ∧
+      r'.dropped.val = max r.dropped.val cut.val := by
+  unfold assemble.Runs.prune_below at h
+  obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
+  rw [hmut, bind_ok] at h
+  obtain ⟨⟨⟨left, cut⟩, s1⟩, hp, h⟩ := bind_ok_inv h
+  have hlen_eq : s1.length = (lw.view r.rows).length := by
+    simpa [Slice.length] using prune_below_len hp
+  have hv : lw.view (back s1) = s1 := hback s1 hlen_eq
+  refine ⟨left, cut, s1, hp, ?_⟩
+  change (if cut > r.dropped then ok ({ rows := back s1, len := left, dropped := cut } :
+      assemble.Runs E) else ok { rows := back s1, len := left, dropped := r.dropped }) = ok r' at h
   split at h
-  · rename_i hpos
-    have hposv : 0 < left1.val := hpos
-    obtain ⟨r, hr, h⟩ := bind_ok_inv h
-    obtain ⟨h0_lt, h0_get⟩ := slice_index_get rows1 0#usize r hr
-    have hr_eq : rows1.val[0]'h0_lt = r := by
-      have := List.getElem?_eq_getElem h0_lt
-      rw [this] at h0_get; exact Option.some.inj h0_get
-    split at h
-    · rename_i hlt0
-      have hlt0v : r.start.val < ack.val := hlt0
-      obtain ⟨⟨r1, back⟩, hmut, h⟩ := bind_ok_inv h
-      unfold Slice.index_mut_usize at hmut
-      obtain ⟨x, hx, hmut⟩ := bind_ok_inv hmut
-      rw [hr] at hx
-      obtain rfl := ok_inj hx
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmut)
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      have hval : (Slice.set rows1 0#usize { r with start := ack }).val =
-          rows1.val.set 0 { r with start := ack } := Slice.set_val_eq _ _ _
-      have hlen2 : (Slice.set rows1 0#usize { r with start := ack }).val.length = rows.val.length := by
-        simp [hval, hlen1]
-      refine ⟨hlen2, ⟨by have := hok1.le_len; simp [hval]; omega, ?_, ?_⟩⟩
-      · intro j hj
-        by_cases hj0 : j = 0
-        · subst hj0
-          have hb0 := hok1.bounds 0 hposv
-          have hga := hgt_ack 0 hposv
-          rw [hr_eq] at hb0 hga
-          simp only [hval, List.getElem_set_self]
-          exact ⟨by omega, hga, hb0.2.2⟩
-        · have hb := hok1.bounds j hj
-          have hta := htail_ge_ack j (by omega) hj
-          simp only [hval, List.getElem_set_ne (by omega : 0 ≠ j)]
-          exact ⟨by omega, hb.2.1, hb.2.2⟩
-      · intro j hj
-        by_cases hj0 : j = 0
-        · subst hj0
-          have ha := hok1.apart 0 hj
-          rw [hr_eq] at ha
-          simp only [hval, List.getElem_set_self, List.getElem_set_ne (by omega : 0 ≠ 1)]
-          exact ha
-        · have ha := hok1.apart j hj
-          simp only [hval, List.getElem_set_ne (by omega : 0 ≠ j),
-            List.getElem_set_ne (by omega : 0 ≠ j + 1)]
-          exact ha
-    · rename_i hge0
-      have hge0v : ack.val ≤ r.start.val := by
-        have : ¬ (r.start.val < ack.val) := hge0; omega
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨hlen1, ⟨hok1.le_len, ?_, hok1.apart⟩⟩
-      intro j hj
-      have hb := hok1.bounds j hj
-      by_cases hj0 : j = 0
-      · subst hj0; rw [hr_eq] at hb ⊢; exact ⟨by omega, hb.2.1, hb.2.2⟩
-      · have hta := htail_ge_ack j (by omega) hj
-        exact ⟨by omega, hb.2.1, hb.2.2⟩
-  · rename_i hzero
-    have hzv : left1.val = 0 := by
-      have : ¬ (0 < left1.val) := hzero; omega
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨hlen1, ⟨by omega, fun j hj => by omega, fun j hj => by omega⟩⟩
+  · rename_i hgt
+    have hgtv : r.dropped.val < cut.val := hgt
+    obtain rfl := ok_inj h
+    refine ⟨rfl, hv, ?_⟩
+    show cut.val = max r.dropped.val cut.val
+    rw [Nat.max_def]; split <;> omega
+  · rename_i hng
+    have hngv : ¬ (r.dropped.val < cut.val) := hng
+    obtain rfl := ok_inj h
+    refine ⟨rfl, hv, ?_⟩
+    show r.dropped.val = max r.dropped.val cut.val
+    rw [Nat.max_def]; split <;> omega
 
 theorem runs_prune_below_inv {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -487,19 +519,14 @@ theorem runs_prune_below_inv {E : Type}
     (h : assemble.Runs.prune_below eR eM r ack = ok r') :
     RunsInv lw r' (max lo ack.val) hi ∧
     (lw.view r'.rows).length = (lw.view r.rows).length := by
-  unfold assemble.Runs.prune_below at h
-  obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
-  rw [hmut, bind_ok] at h
-  obtain ⟨⟨left, s1⟩, hp, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
+  obtain ⟨left, cut, s1, hp, hlen, hv, -⟩ := runs_prune_below_result lw h
   obtain ⟨hlen_eq, hok'⟩ := assemble_prune_below_inv (runsInv_to_sliceRunsOk hinv) hp
   have hlen_eq' : s1.length = (lw.view r.rows).length := by
     simpa [Slice.length] using hlen_eq
-  have hv : lw.view (back s1) = s1 := hback s1 hlen_eq'
   refine ⟨?_, by rw [hv]; exact hlen_eq'⟩
-  have hok_view : SliceRunsOk (lw.view (back s1)).val left.val (max lo ack.val) hi := by
-    rw [hv]; exact hok'
-  exact sliceRunsOk_to_runsInv (r := { r with rows := back s1, len := left }) hok_view
+  have hok_view : SliceRunsOk (lw.view r'.rows).val r'.len.val (max lo ack.val) hi := by
+    rw [hv, hlen]; exact hok'
+  exact sliceRunsOk_to_runsInv (r := r') hok_view
 
 /-! ## `assemble.add_at` and `assemble.Runs.add` preserve `RunsInv` -/
 
