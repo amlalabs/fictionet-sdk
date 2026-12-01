@@ -251,6 +251,9 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
     cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer] <;>
       exact False.elim (unchanged (by decide))
   frame_rest
+  case ack_owed_read =>
+    exact ackOwedRead_of_kept hrm bounds rfl rfl (kept _ (by decide)) (kept _ (by decide))
+      (by simp [entries, AckSend, release])
   case listen_sync =>
     intro listens
     change row.state = .Listen at listens

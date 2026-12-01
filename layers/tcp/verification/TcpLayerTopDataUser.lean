@@ -513,6 +513,7 @@ theorem user_consume_spec {B E : Type}
       (c.owes = true → c'.owes = true) ∧
       (c.incarnation.ack_owed = true → c'.incarnation.ack_owed = true) ∧
       (c.incarnation.ack_owed = false → c'.incarnation.ack_owed = true →
+        0 < min count.val c.recv_buffer.len.val ∧
         c.incarnation.recv.edge.val - c.incarnation.recv.next.val <
           wndScaled
             (wndOf ((lw.view c.recv_buffer.storage).length - c'.recv_buffer.len.val)
@@ -521,6 +522,17 @@ theorem user_consume_spec {B E : Type}
               (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val))
             c.incarnation.agreed.receive_shift.val) := by
   unfold user.Conn.consume
+  obtain ⟨freed, hfr, hfv⟩ : ∃ freed : Usize,
+      (if count < c.recv_buffer.len then ok count else ok c.recv_buffer.len : Result Usize) =
+        ok freed ∧ freed.val = min count.val c.recv_buffer.len.val := by
+    by_cases hcl : count < c.recv_buffer.len
+    · refine ⟨count, by simp [hcl], ?_⟩
+      have : count.val < c.recv_buffer.len.val := hcl
+      omega
+    · refine ⟨c.recv_buffer.len, by simp [hcl], ?_⟩
+      have : ¬ count.val < c.recv_buffer.len.val := hcl
+      omega
+  rw [hfr, bind_ok]
   have hbuf_step : ∃ r,
       (if (count >= c.recv_buffer.len) && (c.early.len = 0#usize) then
         ring.Ring.clear bR bM c.recv_buffer
@@ -589,6 +601,16 @@ theorem user_consume_spec {B E : Type}
       c.incarnation.state = .FinWait2 := by
     rw [← hc1_st]
     cases state : c1.incarnation.state <;> simp [state] at hsync ⊢
+  by_cases hfz : freed > 0#usize
+  swap
+  · simp only [hfz, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
+      by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
+      fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
+      fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
+  simp only [hfz, ↓reduceIte]
+  have hfreed_pos : 0 < min count.val c.recv_buffer.len.val := by
+    rw [← hfv]; exact hfz
   have hsh := hsh receives
   have hoff_le : off.val ≤ 1073741824 := by rw [hoffv, hc1_recv]; exact hw
   have h64 : UScalar.max .U64 = 2 ^ 64 - 1 := by
@@ -635,12 +657,12 @@ theorem user_consume_spec {B E : Type}
       refine ⟨{ c1 with owes := true, incarnation.ack_owed := true }, rfl, by rw [hc1eq],
         by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
         by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
-        fun _ => rfl, fun _ => rfl, fun _ _ => by
+        fun _ => rfl, fun _ => rfl, fun _ _ => ⟨hfreed_pos, by
           dsimp only
           rw [hc1_buffer]
           have hsc_eq : sc.val = wndScaled next.val c.incarnation.agreed.receive_shift.val := hsc_val
           rw [hsc_eq, hnextv] at hsc_gt
-          simpa only [hc1_buffer, hc1_recv, hc1_sh, hc1_mss, c0, hst_r] using hsc_gt⟩
+          simpa only [hc1_buffer, hc1_recv, hc1_sh, hc1_mss, c0, hst_r] using hsc_gt⟩⟩
     · simp only [hgt, ↓reduceIte]
       refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
         by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
@@ -1194,6 +1216,7 @@ theorem user_consume_urgent_and_cold {B E : Type}
     c'.incarnation.recv_cold.ts_recent_at = c.incarnation.recv_cold.ts_recent_at ∧
     c'.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
   unfold user.Conn.consume at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   have hr_props : RingWf lw r ∧
       (0 < c.early.len.val → 0 < (lw.view c.recv_buffer.storage).length →
@@ -1258,13 +1281,15 @@ theorem user_consume_urgent_and_cold {B E : Type}
   simp only [uncurry_apply_pair] at h
   have hc'_eq : c' = { c1 with owes := c'.owes, incarnation.ack_owed := c'.incarnation.ack_owed } := by
     split at h
-    · obtain ⟨i2, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h <;> (obtain rfl := ok_inj h; rfl)
+    · split at h
+      · obtain ⟨i2, -, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨_, -, h⟩ := bind_ok_inv h
+          obtain ⟨_, -, h⟩ := bind_ok_inv h
+          obtain ⟨_, -, h⟩ := bind_ok_inv h
+          obtain ⟨_, -, h⟩ := bind_ok_inv h
+          split at h <;> (obtain rfl := ok_inj h; rfl)
+        · obtain rfl := ok_inj h; rfl
       · obtain rfl := ok_inj h; rfl
     · obtain rfl := ok_inj h; rfl
   have hcm' : ColdMaskSound c' := by

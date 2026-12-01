@@ -152,6 +152,7 @@ theorem rmi_reports {Bf Rn : Type}
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
+  ack_owed_read := h.ack_owed_read
   ack_allowance_sync := h.ack_allowance_sync
   ack_timer_unacked := h.ack_timer_unacked
   syn_probe_unanswered := h.syn_probe_unanswered

@@ -282,6 +282,7 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         ecn_setup_syn_ack := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         urgent_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         alive_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        ack_owed_read := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ack_allowance_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ack_timer_unacked := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         syn_probe_unanswered := fun hft => by rw [hr'_st] at hft; exact False.elim hft

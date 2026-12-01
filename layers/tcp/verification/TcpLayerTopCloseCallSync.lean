@@ -824,6 +824,12 @@ theorem call_close_sync
         obtain ⟨count, clocks, answered⟩ := hm.alive_sync hft_r
         have live : r.state ≠ .TimeWait := by rcases hsync_st with h | h | h <;> simp [h]
         exact ⟨count, clocks, fun _ => answered live⟩
+      ack_owed_read := fun _ _ hao h0 hno => by
+        rw [hinc1_proto, ackAllowance_snoc_closeRequested] at h0
+        rw [hinc1_proto, owedReplies_snoc_closeRequested] at hno
+        rw [hr1_eq'] at hao
+        rw [hinc1_ent]
+        exact readSinceAck_append (by simp [AckSend]) (hm.ack_owed_read hft_r hr_ne_ss hao h0 hno)
       ack_allowance_sync := fun _ _ => by
         rw [hinc1_proto, ackAllowance_snoc_closeRequested, owedReplies_snoc_closeRequested, hr1_eq']
         exact hm.ack_allowance_sync hft_r hr_ne_ss

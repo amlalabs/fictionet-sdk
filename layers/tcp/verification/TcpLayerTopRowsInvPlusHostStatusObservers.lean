@@ -587,6 +587,11 @@ theorem rmi_snoc_status_or_setting
           · obtain ⟨x, hx, hxt⟩ := TcpLayerTopHandshakeStatusSet.lastKeepAliveTime_mem ht0
             rw [← hxt]; exact Nat.le_trans (hmem_proto_time (.sent x) hx) hle
           · rw [heq]; exact (a2 hon0).2.2 t0 ht0
+      ack_owed_read := fun hft hns hao h0 hno => by
+        rw [hpres.ack_owed] at hao
+        rw [hproto] at h0 hno
+        rw [hent]
+        exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read (hst ▸ hft) (hst ▸ hns) hao h0 hno)
       ack_allowance_sync := fun hft hns => by
         dsimp only [OfferOpens]
         rw [hproto, hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]

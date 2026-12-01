@@ -68,6 +68,13 @@ theorem rmi_tick_tail {Bf Rn : Type}
     · left
       have := hpos hft hns
       omega
+  case ack_owed_read =>
+    intro hft hns hao h0 hno
+    rcases hack_new hao with hold | hpos
+    · exact hrm.ack_owed_read hft hns hold h0 hno
+    · have := hpos hft hns
+      have hun := (hrm.ack_allowance_sync hft hns).1
+      omega
   case ack_timer_unacked =>
     intro hft hns hne
     rcases hack_t with h | h

@@ -1209,6 +1209,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case urgent_sync => exact named.urgent_sync
   case alive_sync => exact named.alive_sync
   case ack_allowance_sync => exact aa
+  case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
   case ack_timer_unacked =>
     exact close_go_ack_timer_unacked (l' := l ++ r) (nm' := nm) (x := x) (m := m) (es := es) lwB lwE
       env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun

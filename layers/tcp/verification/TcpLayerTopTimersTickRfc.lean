@@ -141,6 +141,13 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
     · left
       have hpos := hrm.ack_timer_unacked hft hns hne
       omega
+  case ack_owed_read =>
+    intro hft hns hao h0 hno
+    rcases hack_imp hao with hold | hne
+    · exact hrm.ack_owed_read hft hns hold h0 hno
+    · have hpos := hrm.ack_timer_unacked hft hns hne
+      have hun := (hrm.ack_allowance_sync hft hns).1
+      omega
   case ack_timer_unacked =>
     intro hft hns hne
     rcases hack_t with h | h
@@ -235,7 +242,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
       urgent_sync := hrm.urgent_sync
       alive_sync := hrm.alive_sync
-      ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
+      ack_allowance_sync := hrm.ack_allowance_sync, ack_owed_read := hrm.ack_owed_read, ack_timer_unacked := hrm.ack_timer_unacked,
       syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear, tw_retransmit_clear := fun _ => rfl,
       settings_reads := hrm.settings_reads
       retrans_sync := hrm.retrans_sync
