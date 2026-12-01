@@ -589,7 +589,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     -- No position the segment takes reaches `LIMIT`: it ends by the end of the send sequence
     -- space (`sendEnd`), the queue's end plus the FIN's octet, which `slot_wf` keeps below it.
     have hLim : end1.val < seq.LIMIT.val := by
-      have hse : sendEnd row + 3 ≤ seq.LIMIT.val := f_max_span.2
+      have hse : sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val := f_max_span.2
       suffices h : end1.val ≤ sendEnd row by omega
       have hterm : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
           (match row.incarnation.send.fin with

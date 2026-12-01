@@ -1956,7 +1956,7 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
     refine ⟨by rw [hrf.send_iss], by rw [hrf.send_iss, hrf.send_una], by rw [hrf.send_una, hrf.send_next],
       by rw [hrf.send_next, hrf.send_max], by rw [hrf.send_max, hcyc, hlim]; omega,
       ⟨by rw [hrf.send_max, hrf.send_una, hrf.send_fin]; simp only [finRoom]; omega,
-        by unfold sendEnd textStart; rw [hrf.send_iss, hrf.send_una, hrf.send_buffer, hrf.send_fin]
+        by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [hrf.send_iss, hrf.send_una, hrf.send_buffer, hrf.send_fin]
            simp [seq.CYCLE, seq.LIMIT]⟩, by rw [hrf.send_window]; omega,
       by rw [hrf.send_max_window]; omega,
       hsndsh_le, hrf.agreed_recv_shift_le,

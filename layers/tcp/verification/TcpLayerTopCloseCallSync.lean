@@ -26,6 +26,59 @@ section main
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- `SlotWf` across CLOSE queuing our FIN on a synchronized row: every clause carries over from
+`r`, the FIN's octet stays counted (`Fin::None` to `Fin::Queued`), and the times move up to `X`.
+(Split out of `call_close_sync` to keep it within the default heartbeats.) -/
+theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
+    {r r1 : conn.Conn Bf Rn} {X : U64} {tm1 : conn.Timers} {ka1 ut1 : U64} {inc1 : Inc Msg}
+    (hwfI : SlotWf laws config cs l i r) (hft_r : HasFourTuple r.state)
+    (hr1_eq' : r1 = { r with
+          now := X,
+          owes := true,
+          changed := true,
+          incarnation := { r.incarnation with
+            cold_mask := TcpLayerTopCloseSpec.closeIwMask r,
+            state := TcpLayerTopCloseSpec.finQueuedState r.state,
+            send := { r.send with fin := conn.Fin.Queued },
+            timers := tm1,
+            keep_alive_at := ka1,
+            user_timeout_at := ut1 } })
+    (hfin_none : r.send.fin = conn.Fin.None)
+    (hst1_ne_cl : r1.state ≠ .Closed)
+    (hst1_cases : r1.state = .SynReceived ∨ r1.state = .FinWait1 ∨ r1.state = .CloseWait)
+    (hXge : r.now.val ≤ X.val) (hgen1 : r1.generation = r.generation)
+    (hlast1 : (cs' (slotRecordId i r1)).getLast? = some inc1)
+    (hrmi_r1 : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i r1) r1 inc1) :
+    SlotWf laws config cs' l' i r1 := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, _, _, a16⟩ := hwfI
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b14b, b15, b16, b17, b18,
+    b19, b20, b20b, b21, b22, b23, b24, _, b26, b27, _, _, _, hgen_pos⟩ := a16 hft_r
+  refine ⟨by rw [hr1_eq']; exact a1, by rw [hr1_eq']; exact a2, by rw [hr1_eq']; exact a3,
+    by rw [hr1_eq']; exact a4, by rw [hr1_eq']; exact a5, by rw [hr1_eq']; exact a6,
+    by rw [hr1_eq']; exact a7, by rw [hr1_eq']; exact a8, by rw [hr1_eq']; exact a9,
+    by rw [hr1_eq']; exact a10, by rw [hr1_eq']; exact a11, by rw [hr1_eq']; exact a12,
+    by rw [hr1_eq']; exact a13, fun hcl => absurd hcl hst1_ne_cl,
+    (fun hlis => by rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hlis; cases hlis)),
+    fun _ => ⟨by rw [hr1_eq']; exact b1, by rw [hr1_eq']; exact b2, by rw [hr1_eq']; exact b3,
+      by rw [hr1_eq']; exact b4, by rw [hr1_eq']; exact b5,
+      ⟨by rw [hr1_eq']; exact room_span_fin_queued hfin_none b6.1,
+        by rw [sendEnd_fin_queued hfin_none (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']), isnRoom_congr (by rw [hr1_eq'])]; exact b6.2⟩,
+      by rw [hr1_eq']; exact b7, by rw [hr1_eq']; exact b8, by rw [hr1_eq']; exact b9,
+      by rw [hr1_eq']; exact b10, by rw [hr1_eq']; exact b11, by rw [hr1_eq']; exact b12,
+      by rw [hr1_eq']; exact b13, by rw [hr1_eq']; exact b14, by rw [hr1_eq']; exact b14b,
+      by rw [hr1_eq']; exact b15, by rw [hr1_eq']; exact b16, by rw [hr1_eq']; exact b17,
+      by rw [hr1_eq']; exact b18, by rw [hr1_eq']; exact b19,
+      by rw [hr1_eq']; exact Nat.le_trans b20 hXge,
+      by rw [hr1_eq']; exact Nat.le_trans b20b hXge,
+      by rw [hr1_eq']; exact Nat.le_trans b21 hXge,
+      by rw [hr1_eq']; exact Nat.le_trans b22 hXge,
+      by rw [hr1_eq']; exact b23, by rw [hr1_eq']; exact b24,
+      (fun at' h0 => by rw [hr1_eq'] at h0; cases h0),
+      by rw [hr1_eq']; exact b26,
+      by rw [hr1_eq']; exact b27.imp id (fun h0 => Nat.le_trans h0 hXge),
+      inc1, hlast1,
+      hrmi_r1, by rw [hgen1]; exact hgen_pos⟩⟩
+
 theorem call_close_sync
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
@@ -893,35 +946,10 @@ theorem call_close_sync
       recv_early_bytes := fun _ _ => by
         rw [hinc1_proto, recvOctets_snoc_closeRequested, acceptedBytes_snoc_closeRequested, hr1_eq']
         exact hm.recv_early_bytes hft_r hr_ne_ss }
-  have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 := by
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, _, _, a16⟩ := hwfI
-    obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b14b, b15, b16, b17, b18,
-      b19, b20, b20b, b21, b22, b23, b24, _, b26, b27, _, _, _, hgen_pos⟩ := a16 hft_r
-    refine ⟨by rw [hr1_eq']; exact a1, by rw [hr1_eq']; exact a2, by rw [hr1_eq']; exact a3,
-      by rw [hr1_eq']; exact a4, by rw [hr1_eq']; exact a5, by rw [hr1_eq']; exact a6,
-      by rw [hr1_eq']; exact a7, by rw [hr1_eq']; exact a8, by rw [hr1_eq']; exact a9,
-      by rw [hr1_eq']; exact a10, by rw [hr1_eq']; exact a11, by rw [hr1_eq']; exact a12,
-      by rw [hr1_eq']; exact a13, fun hcl => absurd hcl hst1_ne_cl,
-      (fun hlis => by rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hlis; cases hlis)),
-      fun _ => ⟨by rw [hr1_eq']; exact b1, by rw [hr1_eq']; exact b2, by rw [hr1_eq']; exact b3,
-        by rw [hr1_eq']; exact b4, by rw [hr1_eq']; exact b5,
-        ⟨by rw [hr1_eq']; exact room_span_fin_queued hfin_none b6.1,
-          by rw [sendEnd_fin_queued hfin_none (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])]; exact b6.2⟩,
-        by rw [hr1_eq']; exact b7, by rw [hr1_eq']; exact b8, by rw [hr1_eq']; exact b9,
-        by rw [hr1_eq']; exact b10, by rw [hr1_eq']; exact b11, by rw [hr1_eq']; exact b12,
-        by rw [hr1_eq']; exact b13, by rw [hr1_eq']; exact b14, by rw [hr1_eq']; exact b14b,
-        by rw [hr1_eq']; exact b15, by rw [hr1_eq']; exact b16, by rw [hr1_eq']; exact b17,
-        by rw [hr1_eq']; exact b18, by rw [hr1_eq']; exact b19,
-        by rw [hr1_eq']; exact Nat.le_trans b20 hX.1,
-        by rw [hr1_eq']; exact Nat.le_trans b20b hX.1,
-        by rw [hr1_eq']; exact Nat.le_trans b21 hX.1,
-        by rw [hr1_eq']; exact Nat.le_trans b22 hX.1,
-        by rw [hr1_eq']; exact b23, by rw [hr1_eq']; exact b24,
-        (fun at' h0 => by rw [hr1_eq'] at h0; cases h0),
-        by rw [hr1_eq']; exact b26,
-        by rw [hr1_eq']; exact b27.imp id (fun h0 => Nat.le_trans h0 hX.1),
-        inc1, by rw [show slotRecordId nm.row r1 = nmId from by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1], hcs'_nm]; simp,
-        hrmi_r1, by rw [hgen1]; exact hgen_pos⟩⟩
+  have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 :=
+    slotWf_close_queued hwfI hft_r hr1_eq' hfin_none hst1_ne_cl hst1_cases hX.1 hgen1
+      (by rw [show slotRecordId nm.row r1 = nmId from by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1], hcs'_nm]; simp)
+      hrmi_r1
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,

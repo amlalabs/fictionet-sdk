@@ -139,7 +139,7 @@ theorem offer_tail_single_pass_plus
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok true := by
       simpa [hSeats] using synSpec
-    obtain ⟨_, start, seated, hSeatRun, _, hStartLo, hStartHi, _, hSeatLt, hSeatEq⟩ :=
+    obtain ⟨iss1, start, seated, hSeatRun, hStartEq, hStartLo, hStartHi, _, hSeatLt, hSeatEq⟩ :=
       TcpLayerTopTimersEmitRow.seat_syn_iss_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -178,7 +178,12 @@ theorem offer_tail_single_pass_plus
     have invSeated : TcpLayerTopTimersTickSlot.SlotInv laws config key cs (l ++ es) (effNow s now)
         (stepped s now).reports_owed (stepped s now).advice_owed i seatedNow :=
       TcpLayerTopTimersOfferRow.slotInv_seat_syn_iss nextReads inv owes hSeats.2.1 hSeats.2.2
-        hStartLo hStartHi (by rw [nextClock]) hRed
+        hStartLo hStartHi hSeats.1
+        (by
+          have hi : iss1.val < 4294967296 := by have := iss1.hBounds; simpa using this
+          have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+          omega)
+        (by rw [nextClock]) hRed
         (fun inc hl => ((nextRows.reads nextSlot hl).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2.1)
         hUrgBase hSeatLt hPassive hSeatNowEq
     have four : HasFourTuple seatedNow.state := by

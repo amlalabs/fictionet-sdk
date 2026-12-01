@@ -1188,7 +1188,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   by rw [hr_send]; exact unaNext,
                   by rw [hr_send]; exact nextMax,
                   by rw [hr_send]; exact maxLimit,
-                  by rw [hr_send, sendEnd_congr hr_send hr_sbuf]; exact flight,
+                  by rw [hr_send, sendEnd_congr hr_send hr_sbuf, isnRoom_congr (by rw [hrow'_eq])]; exact flight,
                   by rw [hr_send]; exact window,
                   by rw [hr_send]; exact maxWindow,
                   by rw [hr_agreed]; exact sendShift,
