@@ -967,7 +967,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 have same : row1.settings = row.settings := by rw [hrow'_eq]
                 rw [hent_eq, e1, e2, e3, same]
                 exact hmatch0.settings_reads
-              probe_at_sync := probeAt_keep hmatch0.probe_at_sync hr_state (by rw [hrow'_eq]) (by rw [hr_send])
+              probe_at_sync := TcpLayerTopFrame.probeAt_keep hmatch0.probe_at_sync hr_state (by rw [hrow'_eq]) (by rw [hr_send])
                 (by rw [hr_send]) (fun hl => by rw [hproto_eq]; exact hl)
               retrans_sync := fun hft hlt => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
