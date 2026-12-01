@@ -139,3 +139,100 @@ fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
     assert!(out.iter().any(|s| witness_common::text_len(s) == mss as usize));
     assert_eq!(r.congestion.cwnd, mss, "its octets reach cwnd past SND.UNA");
 }
+
+fn b_ack_w(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], window: u16, now: u64) {
+    let r = a.rows[0].incarnation;
+    let mut options = Summary::absent();
+    for (i, &(l, rr)) in sack.iter().enumerate() {
+        options.sack[i] = SackBlock {
+            left: wire(l),
+            right: wire(rr),
+        };
+    }
+    options.sack_len = sack.len() as u8;
+    let out = Outgoing {
+        source_port: r.ends.remote_port,
+        destination_port: r.ends.local_port,
+        sequence: wire(seq),
+        acknowledgment: wire(ack),
+        flags: F_ACK,
+        window,
+        urgent: 0,
+        options,
+    };
+    let n = segment::header_len(&B_TO_A, &out, 0, 0).expect("header");
+    let mut buf = vec![0u8; n];
+    assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
+    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
+}
+
+/// The full-scoreboard gap of ruling FALSE #5 option (1): a valid block
+/// that arrives when the scoreboard has no place left is dropped natively
+/// (`Runs::add`) but held by the spec (`sackedBlocksSinceRto`). Once an ACK
+/// of new data frees places, a duplicate ACK that repeats it adds it
+/// natively as new SACK information and gives a Limited Transmit credit,
+/// while the spec's held-since-RTO `newSackInfo` finds it within a held
+/// block.
+#[test]
+fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
+    let (mut a, b) = pair(Opts::PLAIN, 5353);
+    assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
+    let bseq = b.rows[0].incarnation.send.next;
+    let mss = a.rows[0].incarnation.congestion.mss;
+    let cap = a.rows[0].sacked.rows.len() as u64;
+    let now = 10;
+    a.rows[0].send(&vec![7u8; mss as usize]).unwrap();
+    let _ = drain(&mut a, now);
+    let u = a.rows[0].incarnation.send.una;
+    let t = a.rows[0].incarnation.timers.retransmit;
+    a.tick(t);
+    let _ = drain(&mut a, t);
+    show("timeout", &a);
+    a.rows[0].send(&vec![8u8; 8 * mss as usize]).unwrap();
+    let _ = drain(&mut a, t);
+    show("queued", &a);
+    // One-octet blocks at u + 100 + 2k, four per ACK; the window alternates
+    // so none is a duplicate ACK.
+    // Ten low blocks (the ACK below frees their places), the rest above it.
+    let blocks: Vec<(u64, u64)> = (0..cap + 4)
+        .map(|k| {
+            let at = if k < 10 { u + 100 + 2 * k } else { u + 800 + 2 * k };
+            (at, at + 1)
+        })
+        .collect();
+    assert!(blocks.last().unwrap().1 <= u + mss);
+    let mut w = 60000u16;
+    for chunk in blocks.chunks(4) {
+        w ^= 1;
+        b_ack_w(&mut a, bseq, u, chunk, w, t + 1);
+    }
+    let sb = &a.rows[0].sacked;
+    eprintln!("cap {cap} len {} dropped {}", sb.len, sb.dropped);
+    assert!(sb.dropped > 0, "the scoreboard dropped a block");
+    show("filled", &a);
+    let x = *blocks.last().unwrap();
+    // An ACK of new data past the ten low runs frees their places; half an
+    // SMSS acknowledged in slow start leaves room for one segment, which
+    // fills cwnd.
+    let ack = u + mss / 2;
+    w ^= 1;
+    b_ack_w(&mut a, bseq, ack, &[], w, t + 2);
+    show("advanced", &a);
+    let _ = drain(&mut a, t + 2);
+    show("pulled", &a);
+    let r = a.rows[0].incarnation;
+    assert_eq!(r.send.next, r.send.max);
+    assert!(r.send.max - r.send.una >= r.congestion.cwnd, "flight at cwnd");
+    // The duplicate ACK repeats the dropped block.
+    b_ack_w(&mut a, bseq, ack, &[x], w, t + 3);
+    show("dup", &a);
+    let r = a.rows[0].incarnation;
+    assert_eq!(r.congestion.duplicate_acks, 1);
+    assert_eq!(r.send_cold.limited_credit, 1, "credit from a dropped block");
+    let before = r.send.max;
+    let _ = drain(&mut a, t + 3);
+    show("lt", &a);
+    let r2 = a.rows[0].incarnation;
+    assert!(r2.send.max > before, "a Limited Transmit segment past cwnd");
+    assert!(before - r.send.una >= r.congestion.cwnd);
+}
