@@ -30,12 +30,12 @@ advancing/same/old ACK, `FinWait2 → TimeWait`, and `FinWait1 → Closing / Tim
    - `peerFin_slot_rows`, `peerFin_send_window`, `peerFin_send_max_le_buf_and_fin_wf`:
      discharges all 13 ACK-stage `slot_wf` clauses, send window bound, `send_max_le_buf`,
      and `fin_wf` directly from `FinTailKeep c2 c'` and `arrive_ack_with`.
-   - `peerFin_closeWait_dup_timers`, `peerFin_bare_in_order_timers`: discharges
+   - `peerFin_closeWait_dup_timers`, `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_timers`: discharges
      `ColdMaskSound c'`, all 10 `NotBeforeInv` timer clauses (`rto_floor`, `persist_floor`,
      `persist_at_una`, `time_wait_exact`/`time_wait_only`, `user_timeout_valid`,
      `idle_positive_and_eligible`, `idle_deadlines_exact`, `timers_wake_eq`), `from_tw_clear`,
      and all 9 `slot_wf` timer/clock clauses.
-   - `peerFin_ts_sync`, `peerFin_closeWait_dup_recv_fields`, `peerFin_bare_recv_fields`,
+   - `peerFin_ts_sync`, `peerFin_closeWait_dup_recv_fields`, `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_recv_fields`,
      `peerFin_log_and_send_fields`, `PeerFinOpenFields`, `peerFin_rowMatchesInc`,
      `peerFin_procRowOk_of_open`: discharges all 34 outer `ProcRowOk` fields (including
      `gen_mono`, `ack_deadline_armed` via `c'.ack_owed = true ∧ c'.owes = true`,
@@ -70,7 +70,7 @@ advancing/same/old ACK, `FinWait2 → TimeWait`, and `FinWait1 → Closing / Tim
    - **`CloseWait` duplicate `<FIN>`** (`peerFin_closeWait_dup_procRowOk`):
      discharges all 34 outer `ProcRowOk` fields plus unconditional `owed_sync` and
      50/59 `RowMatchesInc` fields (54/59 + `AdvReactionOk` on non-advancing ACK).
-   - **`FinWait1` bare in-order `<FIN>`** (`peerFin_finWait1_bare_state_sync`):
+   - **`FinWait1` bare in-order `<FIN>`** (`TcpLayerTopCloseArrivePeerFinInOrder.peerFin_finWait1_in_order_state_sync`):
      discharges `FinWait1 → Closing` and `FinWait1 → TimeWait` (`StateSyncAt`, `TwEntered`,
      `TwExactAt`) via `finWait1_fin_closing` and `finWait1_fin_timeWait`.
 4. **Minimal `PeerFinGoLeafResidual` & drop-in `peerFin_arrival_plus_of_leaf`**:

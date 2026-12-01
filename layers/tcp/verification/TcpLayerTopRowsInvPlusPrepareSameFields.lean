@@ -35,7 +35,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe)
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
 open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
   OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
   AwaitedFresh SynRecvMaxLe)
@@ -96,7 +96,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrto : TcpLayerTopRowReads.RtoArmed r0 → TcpLayerTopRowReads.RtoArmed r1)
     (hhold : r0.ecn.timer_hold = false → r1.ecn.timer_hold = false := by exact id)
     (hsynTimers : TcpLayerTopRowReads.SynTimersQuiet r0 → TcpLayerTopRowReads.SynTimersQuiet r1 := by
-      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl)
+    (hresend : r1.incarnation.resend = r0.incarnation.resend ∨ r1.incarnation.resend = .No := by
+      first | exact Or.inl rfl | exact Or.inr rfl) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -114,27 +116,23 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           rw [hsend, hret]; rw [hsend] at heq; exact hrec0.handoff_sync (hft.mp hf) heq
         syn_resent_timeout := fun hss => by
           rw [hcong]; rw [hstate] at hss; exact hrec0.syn_resent_timeout hss
-        karn_before := by
-          unfold KarnBefore at *
-          intro hf hstamps ha
+        karn_unsampled := by
+          unfold KarnUnsampled at *
+          intro hf hstamps
           rw [hag] at hstamps
-          rw [hkarn] at ha
           rw [hkarn, hsend]
-          exact hrec0.karn_before (hft.mp hf) hstamps ha
+          exact hrec0.karn_unsampled (hft.mp hf) hstamps
         rto_est_sync := by
           unfold RtoEst at *
           intro hf; rw [hrtt]; exact hrec0.rto_est_sync (hft.mp hf)
         last_send_sync := by
           unfold LastSendLe at *
           intro hf; rw [hls]; exact hrec0.last_send_sync (hft.mp hf)
-        karn_after := by
-          unfold KarnAfter
-          rw [hstate, hag, hkarn, hsend]
-          exact hrec0.karn_after
         deferred_origin := fun hf => horigin (hrec0.deferred_origin (hft.mp hf))
         una_since_far := hsince hrec0.una_since_far
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover hft.mp hsend
           (by rw [hscold]) rfl ⟨[], (List.append_nil _).symm⟩
+        dup_idle := fun hf hu => by rw [hsend] at hu; exact hrec0.dup_idle (hft.mp hf) hu
         resent_sync := hrec0.resent_sync.of_same hft.mp (by rw [hsend]) (by rw [hsend]) (by rw [hsend])
           (by rw [hscold]) (by rw [hcong]) (fun _ => rfl) (fun _ => rfl) }
   · refine TcpLayerTopRowReads.RowReads.frame hrd0
@@ -142,10 +140,21 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       (by
         parts_by [hstate, hnow, hsend, hcong, hscold, hret, hrtt, hag, hkams, hpu, hrecv, hrcold,
           hpa, hopen, hftw, hlastAck, hoffer, hbuf])
-      [.ecnHold, .persist] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
+      [.ecnHold, .persist, .resend] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest
+    case timer_resend_cursor =>
+      intro f t
+      rw [hcong] at t
+      obtain ⟨noRes, cur⟩ := hrd0.timer_resend_cursor (hft.mp f) t
+      refine ⟨?_, fun lt => ?_⟩
+      · rcases hresend with e | e
+        · rw [e]; exact noRes
+        · exact e
+      · rw [hsend] at lt
+        rw [hsend, hscold]
+        exact cur lt
     case iss_guard =>
       intro st hu
       rw [hstate] at st

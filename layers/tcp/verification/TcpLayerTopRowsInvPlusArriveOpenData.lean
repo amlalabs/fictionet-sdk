@@ -682,7 +682,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
              rw [hag, hlog, hcnt_eq _ hpos]; exact hcnt⟩
       syn_resent_timeout := TcpLayerTopRowRecovery.synResentTimeout_of_same old id rfl
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
-      karn_before := TcpLayerTopRowRecovery.karnBefore_snoc old.karn_before id rfl rfl rfl rfl hag hlog
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc old.karn_unsampled id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h)
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
         (by
@@ -694,8 +694,6 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
           rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
-      karn_after := karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
-        (fun _ _ h => by cases h)
       deferred_origin := fun four =>
         { unheld_deferred := (old.deferred_origin four).unheld_deferred
           flight_no_handoff := (old.deferred_origin four).flight_no_handoff
@@ -710,6 +708,10 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
+      dup_idle := fun hf hu => by
+        rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact old.dup_idle hf hu
       resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl Iff.rfl hag
         (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
         (fun _ => by rw [hsnd]) hno_ack }

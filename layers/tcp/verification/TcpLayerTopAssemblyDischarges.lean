@@ -36,6 +36,7 @@ import TcpLayerTopDataArriveOtherGoZeroWindow
 import TcpLayerTopDataArriveOtherGoFinWait
 import TcpLayerTopDataArriveOtherGoEceCut
 import TcpLayerTopDataArriveOtherGoEntry
+import TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
@@ -43,8 +44,9 @@ import TcpLayerTopTimersIdleRestart
 import TcpLayerTopTimersRowUnsentCond
 import TcpLayerTopRowsInvPlusArriveClosing
 import TcpLayerTopOpenGoRowRecords
-import TcpLayerTopRowsInvPlusArriveSynRecvJoin
 import TcpLayerTopRowEmitRecordsReads
+import TcpLayerTopRowEmitRecordsRecovery
+import TcpLayerTopRowsInvPlusArriveSynRecvJoin
 
 /-! # Canonical `TcpTopInvPlus` Assembly & Discharged Top Theorem (`TcpLayerTopAssemblyDischarges`)
 
@@ -419,68 +421,12 @@ section Phase4MinimalHz
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Minimal `RowEmitPlusResidual` extending `TcpLayerTopTimersRowEmitResidual.RowEmitMinimalResidual`
-with only `RowRecovery` preservation across `output.Conn.sent` (`RowReads` is proved by
-`TcpLayerTopRowEmitRecords.emit_reads_after`; `RowPathCong`, `RowSackCong`, and `ReopenKept` are
-discharged by `sent_preserves_path_and_cmss` and `recordsInv_after_emit_of_sent`). -/
+/-- `RowEmitPlusResidual` from `TcpLayerTopTimersRowEmitResidual.RowEmitMinimalResidual` alone: the
+changed row's `RowRecovery` (`TcpLayerTopRowEmitRecords.emit_recovery`) and `RowReads`
+(`TcpLayerTopRowEmitRecords.emit_reads_after`) across `output.Conn.sent` are proved. -/
 structure RowEmitMinimalPlusResidual (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   minimal : RowEmitMinimalResidual mem laws config key
-  records_after :
-    ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {at_ : Usize}
-      {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-      {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-      {out out' : Slice U8} {seg : TcpProtoSpec.Segment},
-      let nm := slotRecordId at_ row
-      let net := rowNet row.ends.network
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s' cs l →
-      NotBeforeInv mem laws s' cs l →
-      DueInv mem laws s' cs l →
-      SlotSome mem s' at_ row →
-      SlotSome mem s'' at_ row' →
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows →
-      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) →
-      s''.clock = s'.clock →
-      s''.reports_owed = s'.reports_owed →
-      s''.advice_owed = s'.advice_owed →
-      PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len →
-      TcpLayerSegmentFin.FinOk row s'.built.plan →
-      TcpLayerSegmentFin.PlanTextSpan row s'.built.plan →
-      row.now = s'.clock →
-      output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out') →
-      output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok row' →
-      SentCorePreserved row row' →
-      cs nm = init ++ [inc] →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
-      TcpProtoSpec.Encodes net seg (tcpOcts out'.val) →
-      seg.header.seq = UInt32.ofNat s'.built.plan.seq.val →
-      (seg.header.flags.ack = true → seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val) →
-      seg.data.length = s'.built.plan.text.val →
-      seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
-      seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
-      let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
-      let tx : Tx :=
-        { t := s'.clock.val
-          seg := seg
-          bytes := tcpOcts out'.val
-          ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
-          dontFragment := true
-          loc := loc }
-      let more := rowSendMore row inc.pair
-      RowRecovery row inc → RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)])
 
 /-- Build `TcpLayerTopRowsInvPlusPrepare.RowEmitPlusResidual` directly from
 `RowEmitMinimalPlusResidual` via `TcpLayerTopTimersRowEmitResidual.rowEmitStep_of_minimal`
@@ -499,8 +445,7 @@ theorem rowEmitPlusResidual_of_minimal
       hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
     exact
       { toRowEmitStepResidual := C.hbase
-        recovery_after := res.records_after hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
-          ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+        recovery_after := fun hrec => TcpLayerTopRowEmitRecords.emit_recovery C hrec
         reads_after := TcpLayerTopRowEmitRecords.emit_reads_after C }
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_` with
@@ -1804,7 +1749,8 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
         TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
         TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
-        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds)
+        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
+          TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet)
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf)
       heldExpiry hTickDefPlus)
     hp4Hz

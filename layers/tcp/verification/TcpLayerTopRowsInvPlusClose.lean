@@ -931,7 +931,9 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
     (hreact : ∀ e ∈ es, Reaction e)
     (hresentEnd : c'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
-    (hrecovery : c'.congestion.recovery ≠ .Timeout) :
+    (hrecovery : c'.congestion.recovery ≠ .Timeout)
+    (hstamps : c'.agreed.stamps = row.agreed.stamps)
+    (hsample : row.agreed.stamps = .Off → row.karn.active = true → ∃ t r, Entry.rtt t r ∈ es) :
     RowRecovery c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hlog' : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
@@ -1066,11 +1068,30 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
         rw [hhandoff]
         exact ⟨(fun h => by cases h), fun _ => hdef'⟩
       syn_resent_timeout := fun hss => absurd hss (by rw [htw]; exact conn.State.noConfusion)
-      karn_before := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
-        rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
-      karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
-        rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
+      karn_unsampled := by
+        have notSent : ∀ e ∈ Entry.received x m :: es, ∀ z m', e ≠ .sent z m' := by
+          intro e he z m' h'
+          rcases List.mem_cons.mp he with rfl | h
+          · cases h'
+          · rcases hreact e h with hq | ⟨_, _, rfl⟩
+            · exact hq.not_sent z m' h'
+            · cases h'
+        by_cases hk : row.agreed.stamps = .Off ∧ row.karn.active = true
+        · obtain ⟨t, r, hm⟩ := hsample hk.1 hk.2
+          exact karnUnsampled_of_settle hlog notSent
+            ⟨_, List.mem_cons_of_mem _ hm, Or.inl ⟨t, r, rfl⟩⟩
+        · exact karnUnsampled_of_old_idle old.karn_unsampled (fun _ => h4t) hstamps
+            (fun _ off => by
+              cases h : row.karn.active
+              · rfl
+              · exact absurd ⟨off, h⟩ hk)
+            hag hlog notSent
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
+      dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+        rw [hag, hlog', TcpLayerTopRowRecovery.append_reaction_of_snoc (dupAcks inc.agreed)
+          (TcpLayerTopRowRecovery.dupAcks_snoc_reaction inc.agreed) _ es hreact,
+          TcpProtoSpec.dupAcks_snoc_received, hack_new]
+        simp)
       resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
         (by rw [hresentEnd, hsmax]; exact (old.resent_sync h4t).2.1)
         (by rw [hresentEnd, hsmax, hiss]; exact (old.resent_sync h4t).2.2.1)
@@ -1145,7 +1166,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hiss : c'.send.iss = row.send.iss) (hfin : c'.send.fin = row.send.fin)
     (hsmax : c'.send.max = row.send.max)
     (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c')
-    (hfrl : FastRecoverLtRu c') :
+    (hfrl : FastRecoverLtRu c') (hrecovery : c'.congestion.recovery ≠ .Timeout) :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hcl]; exact conn.State.noConfusion
@@ -1206,6 +1227,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     exact hshift old.shift_off
   case rto_armed =>
     exact rtoArmed_of_una_eq_max huna_max
+  case timer_resend_cursor =>
+    exact timeoutResendCursor_of_not_timeout hrecovery
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside
@@ -1262,14 +1285,16 @@ theorem rowRecords_closing_to_timeWait
     (hrecovery : c'.congestion.recovery ≠ .Timeout)
     (hfin : c'.send.fin = row.send.fin)
     (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hmss : MssPos c')
-    (hfrl : FastRecoverLtRu c') :
+    (hfrl : FastRecoverLtRu c')
+    (hstamps : c'.agreed.stamps = row.agreed.stamps)
+    (hsample : row.agreed.stamps = .Off → row.karn.active = true → ∃ t r, Entry.rtt t r ∈ es) :
     RowRecords lwE c' inc' :=
   ⟨rowRecovery_closing_to_timeWait old.1 hcl htw hiss hsmax huna_max' hadv hflight
       hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact
-      hresentEnd hrecovery,
+      hresentEnd hrecovery hstamps hsample,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
-      (huna_max'.trans hsmax.symm) hiss hfin hsmax hfast hcwnd hmss hfrl,
+      (huna_max'.trans hsmax.symm) hiss hfin hsmax hfast hcwnd hmss hfrl hrecovery,
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
       (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩

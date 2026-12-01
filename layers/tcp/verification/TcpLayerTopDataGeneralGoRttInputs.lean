@@ -140,6 +140,54 @@ theorem w_rtt_native_of {c : conn.Conn B E} {stamps : Option (U32 × U32)} {ack 
   obtain rfl := TcpLayerArrive.ok_inj htv'
   exact rttOf_of_advancing hadv
 
+/-- **The settle fact of a step whose RTT reaction is the run's own** (RFC 6298 section 3,
+Karn's algorithm): when the processed row `c'` advanced SND.UNA to the lifted ACK `ack` past the
+end of the segment an active marker times, with Timestamps off, the run took Karn's sample
+(`arrive.rs` `sample_karn`), so the receive's RTT reaction `rttOf` is a sample. The timed send
+went no later than the row's clock (`karn_sync`, the log's times). -/
+theorem settle_of_rttOf {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
+    {stamps : Option (U32 × U32)} {ack : U64} {tv : U32} {optRtt : Option Nat}
+    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
+    (hstamps : c'.agreed.stamps = c.agreed.stamps)
+    (huna : c.send.una.val < c'.send.una.val → c'.send.una = ack)
+    (hrtt : optRtt = rttOf c stamps ack tv) :
+    c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
+      ∃ r, optRtt = some r := by
+  intro hoff _ hact adv hcov
+  have e := huna adv
+  rw [e] at adv hcov
+  have hoffc : c.agreed.stamps = .Off := by rw [← hstamps]; exact hoff
+  obtain ⟨-, -, i, s0, n0, -, hent, hst, -⟩ := (hmatch0.karn_sync hft).1 hact
+  have hsent : c.karn.sent_at.val ≤ c.now.val := by
+    rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
+  rw [hrtt, rttOf_of_advancing adv]
+  simp only [ackRttSample, hoffc, hact, hcov, hsent, and_self, ↓reduceIte, Option.map_some]
+  exact ⟨_, rfl⟩
+
+/-- The old log's entries are no later than the row's clock (the host's times, `clock_inv`). -/
+theorem entries_time_le_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now) :
+    ∀ y ∈ entries inc.log, y.time ≤ c.now.val := by
+  have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+    intro ev hev te hte
+    have h1 := hrel.clock_inv.host_time_le ev hev te hte
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+    rw [hnow]; omega
+  exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
+    (by rw [hcs_nm]; simp)
+
 private theorem ofNat32_lifted (base s : Nat) (hge : 4294967296 ≤ base) (hs : s < 4294967296) :
     UInt32.ofNat (lifted base s) = UInt32.ofNat s := by
   apply UInt32.toNat.inj
@@ -497,16 +545,16 @@ private theorem lt_of_lt32_ofNat {a b U : Nat} (ha : U ≤ a) (hb : U ≤ b)
 one RTT measurement per RTT (unless that is not possible per Karn's algorithm)"): on an
 advancing ACK, a once-sent stream segment whose sampling Karn permits (the ACK covers all of
 it, no loss, RTO or retransmission since) has a sample after it in the log, or the run
-samples now. With the marker idle, `RowMatchesInc.karn_sync` gives the earlier sample; with
-it timing a segment, a segment sent before the timed one has it by
-`RowRecovery.karn_before`, and the timed segment or one sent after it (`KarnAfter`) is
-covered, so the marker is covered and the run samples (`hsample`, from `rttOf`). -/
+samples now. A segment with no settling entry after it (`RowRecovery.karn_unsampled`) was
+sent while the marker times a segment, and occupies the marker's last octet or only
+positions from the marker's end on; the ACK covers it, so the marker is covered and the run
+samples (`hsample`, from `rttOf`). -/
 theorem once_rtt_karn
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt : Option Nat} {ack : Nat}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
-    (hafter : TcpLayerTopRowRecovery.KarnAfter c inc) (four : HasFourTuple c.state) (off : c.agreed.stamps = .Off)
+    (four : HasFourTuple c.state) (off : c.agreed.stamps = .Off)
     (hts : tsOkNow inc.agreed (proj (entries inc.log) ++ [Event.received x]) = false)
     (hU : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed (proj (entries inc.log))).nxt = UInt32.ofNat c.send.max.val)
@@ -544,40 +592,12 @@ theorem once_rtt_karn
     intro zN hz1 hz2 hz
     have w : lt32 (UInt32.ofNat zN) (UInt32.ofNat ack) = true := whole s n hs _ hz
     exact lt_of_lt32_ofNat (U := c.send.una.val) hz1 (Nat.le_of_lt adv) (by omega) (by omega) w
-  by_cases act : c.karn.active = true
-  · obtain ⟨unaM, mMax, iT, sT, nT, hiT, hsT, htT, -, hsoT, hoccT⟩ := (hm.karn_sync four).1 act
-    rcases Nat.lt_trichotomy i iT with lt | eq | gt
-    · rcases hrec.karn_before four off act iT sT nT hiT hsT htT hsoT hoccT i s n lt hs hss hso
-        yN h1 h2 hocc with rtt | ev
-      · exact Or.inl rtt
-      · obtain ⟨k, e, hik, hk, hke, hmm⟩ := ev
-        have g := gap k e hik hk (by rw [List.getElem?_append_left hk]; exact hke)
-        rw [List.take_append_of_le_length (Nat.le_of_lt hk)] at g
-        exfalso
-        cases e with
-        | lossDetected => exact g
-        | timerExpired => exact g
-        | sent z _ =>
-          dsimp only at g hmm
-          obtain ⟨y', hy'⟩ := hmm
-          rw [g y'] at hy'
-          cases hy'
-        | _ => exact hmm
-    · subst eq
-      rw [hs] at hsT
-      obtain ⟨rfl, rfl⟩ : s = sT ∧ n = nT := by
-        simp only [Option.some.injEq, Entry.sent.injEq] at hsT; exact hsT
-      have hcov := covered _ (by omega) (by omega) hoccT
-      exact Or.inr (hsample act (by omega))
-    · have hge := hafter four off act iT sT nT hiT hsT htT hsoT hoccT i s n gt hs hss hso yN h1 h2
-        hocc
-      have hcov := covered yN h1 h2 hocc
-      exact Or.inr (hsample act (by omega))
-  · rcases (hm.karn_sync four).2 off (by simpa using act) i s n hi hs hss hso yN h1 h2 hocc with
-      rtt | ev
+  have settledOrSample : TcpLayerTopRowRecovery.KarnEv inc.agreed (entries inc.log) i →
+      (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
+        ∃ r, optRtt = some r := by
+    rintro (rtt | ⟨k, e, hik, hk, hke, hmm⟩)
     · exact Or.inl rtt
-    · obtain ⟨k, e, hik, hk, hke, hmm⟩ := ev
-      have g := gap k e hik hk (by rw [List.getElem?_append_left hk]; exact hke)
+    · have g := gap k e hik hk (by rw [List.getElem?_append_left hk]; exact hke)
       rw [List.take_append_of_le_length (Nat.le_of_lt hk)] at g
       exfalso
       cases e with
@@ -589,6 +609,27 @@ theorem once_rtt_karn
         rw [g y'] at hy'
         cases hy'
       | _ => exact hmm
+  by_cases settled : TcpLayerTopRowRecovery.KarnEv inc.agreed (entries inc.log) i
+  · exact settledOrSample settled
+  · have hlen : 0 < s.seg.segLen := by
+      by_contra h0
+      have h0' : s.seg.segLen = 0 := by omega
+      unfold occupies inRange32 at hocc
+      rw [h0'] at hocc
+      revert hocc
+      cases SerialArithmetic.distance SerialArithmetic.tcpBits s.seg.header.seq.toNat
+        (UInt32.ofNat yN).toNat with
+      | none => simp
+      | some d => simp
+    obtain ⟨act, below⟩ := hrec.karn_unsampled four off i s n hs hss hso hlen settled
+    obtain ⟨unaM, mMax, -⟩ := (hm.karn_sync four).1 act
+    refine Or.inr (hsample act ?_)
+    rcases Nat.lt_or_ge yN c.karn.seq.val with lt | ge
+    · have hoccT := below yN h1 h2 hocc lt
+      have hcov := covered (c.karn.seq.val - 1) (by omega) (by omega) hoccT
+      omega
+    · have hcov := covered yN h1 h2 hocc
+      omega
 
 #print axioms once_rtt_karn
 
@@ -734,7 +775,7 @@ theorem once_rtt_open
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt : Option Nat} {ack : Nat}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
-    (hafter : TcpLayerTopRowRecovery.KarnAfter c inc) (four : HasFourTuple c.state)
+    (four : HasFourTuple c.state)
     (tsNow : tsOkNow inc.agreed inc.proto = rxTsOn c)
     (tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received x]) = tsOkNow inc.agreed inc.proto)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
@@ -760,7 +801,7 @@ theorem once_rtt_open
   | Off =>
     have hts : tsOkNow inc.agreed (inc.proto ++ [.received x]) = false := by
       rw [tsAfter, tsNow]; simp [rxTsOn, hst]
-    exact once_rtt_karn hm hrec hafter four hst hts hU hN hle flight adv ackMax postUna
+    exact once_rtt_karn hm hrec four hst hts hU hN hle flight adv ackMax postUna
       (hsample hst)
   | On =>
     have hts : tsOkNow inc.agreed inc.proto = true := by rw [tsNow]; simp [rxTsOn, hst]
@@ -775,8 +816,7 @@ theorem once_rtt_open
 
 
 /-- **`honce` of `adv_reaction_rest_open`** for the run's own sample `rttOf c sg.stamps ack tv`,
-from the row's invariants and its log alone: `once_rtt_open` with `hafter` the row's
-`RowRecovery.karn_after`, `hsample` from `karn_sample_of_covered` and `hecho` from
+from the row's invariants and its log alone: `once_rtt_open` with `hsample` from `karn_sample_of_covered` and `hecho` from
 `echo_rtt_open`. -/
 theorem honce_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
@@ -812,7 +852,7 @@ theorem honce_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
       RttSamplingPossible inc.agreed (entries inc.log ++ [.received x m]) i (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, rttOf c sg.stamps ack tv = some r :=
-  once_rtt_open hm hrec hrec.karn_after four tsNow tsAfter hU hN hle flight hadv ackMax postUna
+  once_rtt_open hm hrec four tsNow tsAfter hU hN hle flight hadv ackMax postUna
     (karn_sample_of_covered hm four hadv htime)
     (echo_rtt_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) (m := m) htr tsNow decode clock
       offset ports tsval hadv)

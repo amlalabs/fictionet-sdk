@@ -826,7 +826,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
-    rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
     id rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
@@ -3519,10 +3519,16 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     hhandoff
     hdef
     (by rw [hproto']; exact Nat.zero_le 1)
-    (TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn)
+    (TcpLayerTopRowRecovery.karnUnsampled_of_no_sends (by
+      rw [hlog']
+      intro e he z m' h'
+      rcases List.mem_append.mp he with h | h
+      · exact (hquiet0 e h).not_sent z m' h'
+      · simp only [List.mem_singleton] at h
+        subst h
+        cases h'))
     hrtoEst
     hlastSend
-    (TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn)
     (TcpLayerTopRowRecovery.DeferredOriginRowInv.of_clear hhandoff
       (Or.inl (by change row'.timers.retransmit = seq.FAR; exact hret))
       (by
@@ -3547,6 +3553,18 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (by change row'.send_cold.timer_resent_end.val = 0; rw [hsc0]; simp [conn.SendCold.EMPTY])
       (by rw [hlog']; exact TcpLayerTopRowRecovery.timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by change row'.congestion.recovery ≠ .Timeout; rw [hrecov0]; exact fun h0 => nomatch h0))
+    (TcpLayerTopRowRecovery.dupIdle_of_zero (by
+      have hdup0 : dupAcks inc'.agreed tr0 = 0 := by
+        have h := TcpLayerTopRowRecovery.append_reaction_of_snoc (dupAcks inc'.agreed)
+          (TcpLayerTopRowRecovery.dupAcks_snoc_reaction inc'.agreed) [] tr0
+          (fun e he => Or.inl (hquiet0 e he))
+        rw [List.nil_append] at h
+        rw [h]; rfl
+      have hno_dup : isDuplicateAck inc'.agreed (proj tr0) rx = false := by
+        unfold isDuplicateAck; rw [hpre_proj]
+        simp [sndState, SndState.init, withPrefix, withPrefixAux]
+      rw [hlog', TcpProtoSpec.dupAcks_snoc_received inc'.agreed tr0 rx more, hno_ack, hno_dup, hdup0]
+      rfl))
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -3613,6 +3631,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact fastRecoverLtRu_of_not_fast (by rw [congRecovery]; intro h; cases h)
   case fast_una_le =>
     exact fastUnaLe_of_not_fast (by rw [congRecovery]; intro h; cases h)
+  case timer_resend_cursor =>
+    exact timeoutResendCursor_of_not_timeout (by rw [congRecovery]; intro h; cases h)
   case cwnd_le_largest =>
     exact cwndLeLargest_of_iw (Nat.le_of_eq congWindow) accCongWf.1 (by rw [congSs]; decide)
   case iss_guard =>
@@ -4052,9 +4072,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         exact ⟨o, ho, hseq, htime, hpos, hcnt⟩
       syn_resent_timeout := TcpLayerTopRowRecovery.synResentTimeout_of_same old id rfl
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
-      karn_before := TcpLayerTopRowRecovery.karnBefore_snoc old.karn_before id rfl rfl rfl rfl hag hlog
-        (fun _ _ h => by cases h)
-      karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc old.karn_unsampled id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h)
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
         (by rw [hag, hlog]; exact rtoAfter_estimate_snoc _ _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h))
@@ -4068,6 +4086,10 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
         ⟨_, hlog⟩
+      dup_idle := fun hf hu => by
+        rw [hag, hlog, dupAcks_snoc_received, hno_ack, hno_dup]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact old.dup_idle hf hu
       resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl Iff.rfl hag
         (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
         (fun _ => by rw [hsnd]) hno_ack }

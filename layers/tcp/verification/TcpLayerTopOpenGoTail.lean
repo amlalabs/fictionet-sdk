@@ -1,5 +1,5 @@
 import TcpLayerTopHandshakeSynRecvGoTail
-import TcpLayerTopCloseArriveClosingGoStep
+import TcpLayerTopCloseArriveClosingGoKeep
 
 /-! # The receive tail of a processed open row (`TcpLayerTopOpenGoTail`)
 
