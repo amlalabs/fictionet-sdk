@@ -123,7 +123,11 @@ fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
     a.rows[0].send(&vec![8u8; 4 * mss as usize]).unwrap();
     let held = drain(&mut a, t);
     show("queued", &a);
-    assert_eq!(a.rows[0].incarnation.send.max, u + mss, "cwnd holds new data");
+    assert_eq!(
+        a.rows[0].incarnation.send.max,
+        u + mss,
+        "cwnd holds new data"
+    );
     assert!(held.iter().all(|s| witness_common::text_len(s) == 0));
     // The same block again.
     b_ack(&mut a, bseq, u, &[block], t + 1);
@@ -136,7 +140,10 @@ fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
     let r2 = a.rows[0].incarnation;
     assert_eq!(r2.send.una, u);
     assert_eq!(r2.send.max, u + 2 * mss, "a Limited Transmit segment");
-    assert!(out.iter().any(|s| witness_common::text_len(s) == mss as usize));
+    assert!(
+        out.iter()
+            .any(|s| witness_common::text_len(s) == mss as usize)
+    );
     assert_eq!(r.congestion.cwnd, mss, "its octets reach cwnd past SND.UNA");
 }
 
@@ -196,7 +203,11 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
     // Ten low blocks (the ACK below frees their places), the rest above it.
     let blocks: Vec<(u64, u64)> = (0..cap + 4)
         .map(|k| {
-            let at = if k < 10 { u + 100 + 2 * k } else { u + 800 + 2 * k };
+            let at = if k < 10 {
+                u + 100 + 2 * k
+            } else {
+                u + 800 + 2 * k
+            };
             (at, at + 1)
         })
         .collect();
@@ -222,7 +233,10 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
     show("pulled", &a);
     let r = a.rows[0].incarnation;
     assert_eq!(r.send.next, r.send.max);
-    assert!(r.send.max - r.send.una >= r.congestion.cwnd, "flight at cwnd");
+    assert!(
+        r.send.max - r.send.una >= r.congestion.cwnd,
+        "flight at cwnd"
+    );
     // The duplicate ACK repeats the dropped block. Natively it cannot tell
     // whether the block was reported before (the scoreboard had no place
     // for it), so it is no new SACK information: no credit, no new data.
@@ -230,9 +244,15 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
     show("dup", &a);
     let r = a.rows[0].incarnation;
     assert_eq!(r.congestion.duplicate_acks, 1);
-    assert_eq!(r.send_cold.limited_credit, 0, "no credit from a dropped block");
+    assert_eq!(
+        r.send_cold.limited_credit, 0,
+        "no credit from a dropped block"
+    );
     let before = r.send.max;
     let _ = drain(&mut a, t + 3);
     show("lt", &a);
-    assert_eq!(a.rows[0].incarnation.send.max, before, "no Limited Transmit segment");
+    assert_eq!(
+        a.rows[0].incarnation.send.max, before,
+        "no Limited Transmit segment"
+    );
 }
