@@ -6115,14 +6115,18 @@ def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
 
 /-- A sent segment is the reply `r` after the log `p`, with every field the
 RFC fixes. For `.ack`, any segment carrying `ACK` with `ack >= rcvNxt`
-(`RcvNxtOk`), `SYN` and `RST` clear delivers the owed acknowledgment
-(RFC 1122 §4.2.3.2, RFC 9293 §3.8.6.3) — including a piggybacked data/PSH/FIN
-segment, a retransmission, or a keep-alive probe, each governed by its own
-`SendRules` (`SendSequenceOk`, `DataWindowOk`, `KeepAliveOk`, `SendUrgentOk`). -/
+(`RcvNxtOk`) and `RST` clear delivers the owed acknowledgment. This
+includes piggybacked acknowledgments, retransmissions, and keep-alive
+probes (RFC 1122 §4.2.3.2, RFC 9293 §3.8.6.3). In SYN-RECEIVED, a
+retransmitted SYN-ACK at ISS also delivers the owed acknowledgment when
+its acknowledgment number equals RCV.NXT (RFC 9293 §3.10.7.4). -/
 def ReplyOk (a : Agreed) (p : List Event) (s : Segment) : Reply → Prop
   | .ack rcvNxt =>
-    s.header.flags.ack = true ∧ s.header.flags.syn = false ∧ s.header.flags.rst = false ∧
-    le32 rcvNxt s.header.ack = true ∧ RcvNxtOk a p s.header.ack ∧
+    s.header.flags.ack = true ∧
+    (s.header.flags.syn = false ∨
+      (phase a p = .synReceived ∧ (sndState a p).iss = some s.header.seq ∧
+        s.header.ack = rcvNxt ∧ s.header.flags.fin = false ∧ s.data = [])) ∧
+    s.header.flags.rst = false ∧ le32 rcvNxt s.header.ack = true ∧ RcvNxtOk a p s.header.ack ∧
     ((sndState a p).iss = none → s.header.flags.fin = false ∧ s.data = [])
   | .ackData =>
     s.header.flags.ack = true ∧ s.header.flags.syn = false ∧ s.header.flags.rst = false ∧

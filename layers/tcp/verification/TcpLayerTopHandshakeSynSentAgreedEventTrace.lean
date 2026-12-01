@@ -100,7 +100,7 @@ theorem recvOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : L
 
 theorem replyOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment)
     (r : Reply) : ReplyOk a p s r = ReplyOk a' p s r := by
-  cases r <;> simp only [ReplyOk, sndState_agreed_noProc a a' p h, rcvNxtOk_true a h,
+  cases r <;> simp only [ReplyOk, phase_agreed a a' h, sndState_agreed_noProc a a' p h, rcvNxtOk_true a h,
     rcvNxtOk_true a' h]
 
 theorem dataWindowOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :

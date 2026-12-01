@@ -3929,6 +3929,18 @@ theorem v21_reply_ack_bad_seq_ack_neg :
 #print axioms v21_start_action_neg
 #print axioms v21_owed_rst_out_of_order_pos
 #print axioms v21_owed_rst_unmatched_neg
+/-- A retransmitted SYN-ACK at ISS can answer the owed ACK during
+SYN-RECEIVED. The exception requires the original sequence number and
+does not apply to an established connection. -/
+theorem reply_ack_syn_received_retransmission :
+    let syn := mkRx 1 1000 0 fSyn 0
+    let synAck := mkTx 2 5000 1001 fSynAck
+    let awaitingAck : List Event := [.received syn, .sent synAck]
+    ReplyOk agreed awaitingAck synAck.seg (.ack 1001) ∧
+    ¬ ReplyOk agreed awaitingAck (mkTx 3 5001 1001 fSynAck).seg (.ack 1001) ∧
+    ¬ ReplyOk agreed v21EstabPre synAck.seg (.ack 1001) := by
+  decide +kernel
+
 #print axioms v21_reply_ack_piggyback_pos
 #print axioms v21_reply_ack_bad_seq_ack_neg
 #print axioms h2_u3_r2_clamped_above_r1_pos
