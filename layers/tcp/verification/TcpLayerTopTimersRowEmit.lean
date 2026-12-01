@@ -1663,7 +1663,7 @@ private theorem sent_cold_core {B E : Type}
     have hsc1_u : sc1.urgent = sc0.urgent ∧ sc1.urgent_active = sc0.urgent_active ∧
         sc1.active_ts_offer = sc0.active_ts_offer ∧ sc1.crossing = sc0.crossing := by
       split at hsc1
-      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
       · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨i4, _, ht⟩ := bind_ok_inv ht

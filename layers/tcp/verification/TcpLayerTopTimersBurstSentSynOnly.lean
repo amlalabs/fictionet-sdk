@@ -93,7 +93,9 @@ private theorem sent_cold_syn_fields {B E : Type}
     obtain ⟨sc1, hsc1, run⟩ := bind_ok_inv run
     have hsc1_f : sc1.ts_bytes = timed.ts_bytes ∧ sc1.ts_bytes_at = timed.ts_bytes_at ∧
         sc1.prev_loss_end = timed.prev_loss_end := by
-      split at hsc1 <;> (obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl⟩)
+      split at hsc1 <;> first
+        | (obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl⟩)
+        | (obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl⟩)
     have ts1 : sc1.ts_bytes = c.incarnation.send_cold.ts_bytes := by
       rw [hsc1_f.1, t1, sc2, hts]
     have at1 : sc1.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at := by
