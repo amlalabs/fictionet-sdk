@@ -1800,7 +1800,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]; exact id) (fun _ => by rw [hshape]) (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]; exact hcmle) (by rw [hshape]; exact hcpos) hag hlog
         (fun e he => TcpLayerTopRowSackFirst.Calm.of_quiet (quiet e he))
-        (TcpLayerTopRowRecovery.sndState_append_quiet _ _ _ quiet))
+        (congrArg (·.una) (TcpLayerTopRowRecovery.sndState_append_quiet _ _ _ quiet)))
 
 private theorem outstanding_una_of_snd_sync {a : Agreed} {p : List Event} {iss una max : U64}
     (hiss : (sndState a p).iss = some (UInt32.ofNat iss.val))
