@@ -1416,12 +1416,18 @@ theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow : Type}
     (hrec_new : RowRecovery row inc →
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
-      RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
+      RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (hfirst : row'.resend = .First →
+      row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
+      row'.congestion.recovery = row.congestion.recovery ∧
+      row'.congestion.mss = row.congestion.mss ∧
+      row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
+      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
     RecordsInv laws s'' cs' :=
   recordsInv_after_emit H hold hcore hmax hpost.path_mss_eq
     (congrArg congestion.Congestion.mss hpost.congestion_eq)
     hrec_new hrd_new
-    (reopenKept_after_emit hcore hpost)
+    (reopenKept_after_emit hcore hpost) hfirst
 
 end ValidSentAndMinimalResidual
 

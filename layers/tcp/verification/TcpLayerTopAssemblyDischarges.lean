@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveDuePlusTop
+import TcpLayerTopRowSackFirstEmit
 import TcpLayerTopPhases
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusHostPullUp
@@ -944,6 +945,9 @@ theorem timer_row_unsent_plus_of_minimal
         show row.incarnation.send.max.val ≤ after.incarnation.send.max.val
         rw [cursor.max_val]
         exact Nat.le_max_right _ _) nextBounds
+      (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row after s'.built seg
+        inc.agreed _ hsent ready0.rto_ge ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)
+      (fun hto hf => sorry)
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState ((l ++ es) ++ [ev]) = some ost := by
     unfold owedState at host0 ⊢

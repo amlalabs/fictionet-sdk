@@ -741,6 +741,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
           TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
         exact hnil')
+      (TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq heqA.symm))
   exact ⟨recovery, reads, path, sackA⟩
 
 end

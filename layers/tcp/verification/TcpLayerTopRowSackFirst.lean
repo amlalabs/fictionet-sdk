@@ -313,4 +313,90 @@ theorem _root_.TcpLayerTopRowSack.FirstOwed.frame_drop {Bf Rn : Type}
 
 #print axioms TcpLayerTopRowSack.FirstOwed.frame_drop
 
+/-- A send without SYN keeps SND.UNA. -/
+theorem sndState_una_snoc_sent_noSyn (a : Agreed) (p : List Event) (tx : Tx)
+    (hns : tx.seg.isSyn = false) :
+    (sndState a (p ++ [.sent tx])).una = (sndState a p).una := by
+  rw [TcpLayerTopTimersSendRfc.sndState_snoc_sent]
+  unfold sndStep; dsimp only
+  split
+  · rfl
+  · cases hi : (sndState a p).iss with
+    | some _ => rfl
+    | none => simp [hns]
+
+/-- **Across a send that leaves the first resend owed.** The send resent no outstanding
+position (an empty ACK, `Conn::resend_waits`) and carried no SYN; the row keeps SND.UNA, ISS,
+SND.NXT, HighRxt, the scoreboard, the recovery state and SMSS. -/
+theorem _root_.TcpLayerTopRowSack.FirstOwed.after_sent {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {tx : Tx} {more : SendMore}
+    (h : FirstOwed lwE row inc)
+    (st : HasFourTuple row'.state → HasFourTuple row.state)
+    (hU : row'.send.una = row.send.una) (hI : row'.send.iss = row.send.iss)
+    (hS : row'.sacked = row.sacked)
+    (hkept : row'.resend = .First →
+      row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
+      row'.congestion.recovery = row.congestion.recovery ∧
+      row'.congestion.mss = row.congestion.mss ∧
+      row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
+      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
+    (hag : inc'.agreed = inc.agreed)
+    (hent : entries inc'.log = entries inc.log ++ [.sent tx more]) : FirstOwed lwE row' inc' := by
+  intro four hf hiss hmax
+  obtain ⟨hres, hR, hrec, hmss, hN, hMx, hns, hnr⟩ := hkept hf
+  rw [hU, hI] at hiss
+  rw [hU, hMx] at hmax
+  have hp : proj (entries inc.log ++ [.sent tx more]) = proj (entries inc.log) ++ [.sent tx] := by
+    unfold proj; simp [List.filterMap_append, Entry.event?]
+  have hu := sndState_una_snoc_sent_noSyn inc.agreed (proj (entries inc.log)) tx hns
+  rcases h (st four) hres hiss hmax with ⟨fast, hep, hfresh, hrxt, hev⟩ | ⟨nfast, hnxt⟩
+  · have hep' : lossEpisode inc.agreed (entries inc.log ++ [.sent tx more]) =
+        lossEpisode inc.agreed (entries inc.log) := by
+      unfold lossEpisode
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      unfold lossEpisode at hep
+      generalize (prefixes (entries inc.log)).foldl _ _ = acc at hep ⊢
+      rcases acc with ⟨_ | e, w⟩
+      · cases hep
+      · rfl
+    refine Or.inl ⟨by rw [hrec]; exact fast, by rw [hag, hent, hep']; exact hep, ?_,
+      by rw [hR, hU]; exact hrxt, ?_⟩
+    · rw [hag, hent, hU]
+      unfold episodeRetransmitted
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hnone : (lossEpisode inc.agreed (entries inc.log)).1.isNone = false := by
+        cases h' : (lossEpisode inc.agreed (entries inc.log)).1 with
+        | none => rw [h'] at hep; cases hep
+        | some _ => rfl
+      simp only [hnone, Bool.false_eq_true, ↓reduceIte]
+      unfold episodeRetransmitted at hfresh
+      rw [hfresh, hnr]; rfl
+    · rw [hag, hent, hS, hmss, hU]
+      rcases hev with hd | hpa | he
+      · refine Or.inl ?_
+        rw [TcpLayerTopRowRecovery.dupAcks_snoc_nonrx _ _ _ (fun _ _ h => by cases h)
+          (fun _ h => by cases h)]
+        exact hd
+      · exact Or.inr (Or.inl (partial_append (by rw [hp, hu]) hpa))
+      · exact Or.inr (Or.inr he)
+  · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
+    rw [hU, hN]
+    exact hnxt
+
+#print axioms TcpLayerTopRowSack.FirstOwed.after_sent
+
+/-- A segment occupying no sequence space resends nothing. -/
+theorem retransmits_of_segLen_zero {a : Agreed} {p : List Event} {s : Segment} (y : UInt32)
+    (h : s.segLen = 0) : retransmits a p s y = false := by
+  unfold retransmits occupies
+  rw [h]
+  have h0 : TcpProtoSpec.inRange32 s.header.seq 0 y = false := by
+    unfold TcpProtoSpec.inRange32
+    generalize SerialArithmetic.distance _ _ _ = o
+    cases o <;> simp
+  rw [h0]
+  simp
+
 end TcpLayerTopRowSackFirst
