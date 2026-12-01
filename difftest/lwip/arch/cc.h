@@ -17,11 +17,12 @@
  * assertion is printed with lwIP's clock and the run goes on, as with
  * LWIP_NOASSERT (lwIP's assertion conditions have no side effects). */
 unsigned int sys_now(void);
-#define LWIP_PLATFORM_ASSERT(x)                                              \
-  do {                                                                       \
-    fprintf(stderr,                                                          \
-            "lwIP assertion \"%s\" failed at %s:%d at %u ms (continuing)\n", \
-            x, __FILE__, __LINE__, sys_now());                               \
+extern const char *lwip_difftest_where;
+#define LWIP_PLATFORM_ASSERT(x)                                               \
+  do {                                                                        \
+    fprintf(stderr,                                                           \
+            "lwIP assertion \"%s\" failed at %s:%d at %u ms in %s (continuing)\n", \
+            x, __FILE__, __LINE__, sys_now(), lwip_difftest_where);           \
   } while (0)
 #else
 #define LWIP_PLATFORM_ASSERT(x)                                              \
