@@ -1473,7 +1473,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       idle_deadlines_exact := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, idle, keepAliveDeadline, userTimeoutDeadline] using hnb.idle_deadlines_exact j r0 hs0
+          simpa only [KaOwedDue, frame, deferRow, conn.Conn.retrans, conn.Conn.timers, idle, keepAliveDeadline, userTimeoutDeadline] using hnb.idle_deadlines_exact j r0 hs0
       rtt_min_floor := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>
@@ -2372,7 +2372,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.idle_deadlines_exact j r0 hs0
-        · simpa [r2, hclosed, TcpLayerTopInv.keepAliveDeadline, TcpLayerTopInv.userTimeoutDeadline] using
+        · simpa [KaOwedDue, r2, hclosed, TcpLayerTopInv.keepAliveDeadline, TcpLayerTopInv.userTimeoutDeadline] using
             hnb.idle_deadlines_exact j r0 hs0
       rtt_min_floor := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
