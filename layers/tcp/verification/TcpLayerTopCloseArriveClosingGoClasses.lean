@@ -586,7 +586,7 @@ theorem optCwnd_quiet (b : Bool) (t : Nat) :
 /-- **The reaction of an advancing ACK with a congestion record** closes every entry when the
 record is followed by `.cwndReduced` (`emit`), does not lower cwnd (`hle`), or is the deflation
 at the end of fast recovery (`hdef`). -/
-theorem adv_es_closed (H : CTX) (cv : CongestionVars) (emit : Bool)
+theorem adv_es_closed (_H : CTX) (cv : CongestionVars) (emit : Bool)
     (hcv : emit = true ∨ (∀ pc, congestionNow (entries inc.log) = some pc → pc.cwnd ≤ cv.cwnd) ∨
       isRecoveryDeflation inc.agreed (entries inc.log ++ Entry.received X m ::
         TcpLayerTopDataGeneralGoAdvCong.headEs (X).t (rttOf c sg.stamps ack tv) none) = true) :

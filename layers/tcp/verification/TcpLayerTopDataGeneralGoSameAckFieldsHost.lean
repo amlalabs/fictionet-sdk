@@ -490,7 +490,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
           hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
       simp only [ackView, Prod.mk.injEq] at cutView
       have hc'c2 : c'.congestion = c2.congestion := cutView.2.2.2.2.1
-      obtain ⟨pos, lifted, unadv, -⟩ :=
+      obtain ⟨_, lifted, unadv, -⟩ :=
         TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
       obtain ⟨bm, bcw, bss⟩ := TcpLayerTopStreamClosedRxCut.same_ack_cut_cong (runsLaw laws)
         env.sacked (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong env.state hgo lifted
