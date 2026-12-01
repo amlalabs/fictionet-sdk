@@ -458,9 +458,13 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (opened : row'.opened = row.opened := by rfl)
     (persist : row'.timers.persist = row.timers.persist := by rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
+    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc' := by
+      exact fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (fun f => state ▸ f)
+        (by rw [state]) (by rw [send]) (by rw [send]) congestion (by rw [agreedRow]) rfl rfl rfl rfl
+        rfl agreed log quiet) :
     RowRecords lwE row' inc' :=
-  rowRecords_of_append_finAckOwed
+  rowRecords_of_append_finAckOwed (fastGate := fastGate)
     (unheld := fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o state hold)
     (synTimers := fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o state ackTimer persist probes) h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnUnsampled
@@ -543,7 +547,12 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (opened : row'.opened = row.opened := by rfl)
     (persist : row'.timers.persist = row.timers.persist := by rfl)
     (cursor : TcpLayerTopRowReads.TimeoutResendCursor row → TcpLayerTopRowReads.TimeoutResendCursor row' := by
-      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o rfl rfl rfl rfl rfl)
+    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc' := by
+      exact fun o => TcpLayerTopRowRecovery.FastGate.append_quiet o (fun f => state ▸ f)
+        (by rw [state]) (by rw [send]) (by rw [send]) congestion (by rw [agreedRow]) rfl rfl rfl rfl
+        rfl agreed log (fun x hx => by
+          rw [List.mem_singleton] at hx; subst hx; exact quiet_of_dataUser he)) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -554,7 +563,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     rw [List.mem_singleton] at hx
     subst hx
     exact quiet_of_dataUser he
-  refine rowRecords_of_append (cursor := cursor) h state send congestion retrans sendCold agreedRow ends ka probes
+  refine rowRecords_of_append (cursor := cursor) (fastGate := fastGate) h state send congestion retrans sendCold agreedRow ends ka probes
     (by rw [ecn]) clock challenge (synSent h.2.1.syn_sent) (by rw [retrans]) answered
     (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto, agreed])
     (fun old => TcpLayerTopRowReads.crossingTaken_of_same old state
