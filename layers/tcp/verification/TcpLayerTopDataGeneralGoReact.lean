@@ -1436,7 +1436,7 @@ theorem same_ack_karn_active_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hquiet : arv.segment.header.ack = UInt32.ofNat c.send.una.val →
       c.send.iss.val < c.send.una.val →
       ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
-        DuplicateFirstGuard c sg.window))
+        DuplicateFirstGuard c sg.window ∧ (sg.flags &&& arrive.FIN != 0#u8) = false))
     : c'.karn.active = c.karn.active := by
   obtain ⟨hk', -, -⟩ := same_ack_tail_karn lwB lwE env hm hwf hruns hroom hle hedge hseg hrst
     hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
@@ -1450,11 +1450,12 @@ theorem same_ack_karn_active_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     · left
       intro checks
       simp only [Bool.and_eq_true, decide_eq_true_eq] at checks
-      obtain ⟨⟨⟨⟨ackEq, empty⟩, _⟩, flight⟩, issLt⟩ := checks
+      obtain ⟨⟨⟨⟨ackEq, empty⟩, nofin⟩, flight⟩, issLt⟩ := checks
       rw [hbu] at ackEq
       rw [hbu, hbm] at flight
       rw [hbu, hbi] at issLt
-      exact hquiet (same.mpr ackEq) issLt ⟨empty, flight, hiff.mp guard⟩
+      exact hquiet (same.mpr ackEq) issLt ⟨empty, flight, hiff.mp guard, by
+        revert nofin; cases (sg.flags &&& arrive.FIN != 0#u8) <;> simp⟩
     · exact Or.inr guard
   obtain ⟨-, -, hactive, -, -⟩ := hout
   have hka : c'.karn.active = c.karn.active := by rw [hk', hactive hnot, hbk]
