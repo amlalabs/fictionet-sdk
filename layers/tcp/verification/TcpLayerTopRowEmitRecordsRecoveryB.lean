@@ -185,7 +185,7 @@ theorem sent_quiet_retrans (now : U64) (old sent : conn.Conn B E) (built : outpu
     sent.incarnation.retrans = old.incarnation.retrans := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have quiet : end1 = built.plan.seq := by
@@ -211,7 +211,7 @@ theorem sent_handoff_cleared (now : U64) (old sent : conn.Conn B E) (built : out
     sent.incarnation.retrans.first_handoff = .None := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle' tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState hend occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have hne : end1 ≠ built.plan.seq := occupied.mpr occ
@@ -450,7 +450,7 @@ theorem sent_noText_fields (now : U64) (old sent : conn.Conn B E) (built : outpu
     sent.incarnation.send_cold.prev_loss_end = old.incarnation.send_cold.prev_loss_end := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
@@ -599,7 +599,7 @@ theorem sent_probe_seen_text (now : U64) (old sent : conn.Conn B E) (built : out
           0 < built.plan.text.val then true else old.incarnation.retrans.probe_seen) := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
@@ -669,7 +669,7 @@ theorem sent_probe_seen_noText (now : U64) (old sent : conn.Conn B E) (built : o
     sent.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have seen5 : self5.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by

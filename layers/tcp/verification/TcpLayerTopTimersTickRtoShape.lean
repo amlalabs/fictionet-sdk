@@ -900,7 +900,7 @@ theorem retransmit_waiting_fields
     dsimp only at due'
     rw [ite_eq_left due'] at wait
     obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
-    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
       rw [shape] <;>
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         ⟨fun _ => Or.inr due, fun _ => rfl⟩, ?_, wf, doubled, short, rearm⟩ <;>
@@ -915,7 +915,7 @@ theorem retransmit_waiting_fields
     dsimp only at due'
     rw [ite_eq_right due'] at wait
     obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
-    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, _, _, shape⟩ <;>
       rw [shape] <;>
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         ⟨Or.inl, fun advice => advice.elim id (fun impossible => (due impossible).elim)⟩,

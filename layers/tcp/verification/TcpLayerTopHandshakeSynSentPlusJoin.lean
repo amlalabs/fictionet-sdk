@@ -4467,7 +4467,7 @@ private theorem synSent_deferred_retry_waiting_fields {M Bf Rn Rw Ow : Type}
     dsimp only at wait
     split at wait <;>
       (obtain ⟨_, _, _, _, _, _, _, _, _, shape⟩ := wait
-       rcases shape with ⟨_, hshape⟩ | ⟨_, _, _, _, _, _, hshape⟩ <;>
+       rcases shape with ⟨_, hshape⟩ | ⟨_, _, _, _, _, _, _, _, hshape⟩ <;>
          (rw [hshape]; refine ⟨by dsimp only; split <;> rfl,
            by dsimp only [conn.Conn.ends]; split <;> rfl⟩))
   have state' : rtoRow.state = .SynSent := rSt.trans (f1.trans state)

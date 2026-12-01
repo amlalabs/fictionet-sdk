@@ -451,7 +451,7 @@ theorem sent_last_send {B E : Type}
       if built.plan.text > 0#u64 then now else old.incarnation.last_send := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun remainder _hs1cold
   rw [sent_after_tuple_last_send iR iM eR eM (tupToConn tuple) sent built.plan
     _ _ _ _ _ _ remainder]
@@ -529,7 +529,7 @@ theorem sent_keeps_armed_retry {B E : Type}
       sent.incarnation.retrans.retransmissions = old.incarnation.retrans.retransmissions := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun remainder _hs1cold
   have armed5 : self5.incarnation.timers.retransmit ≠ seq.FAR := by
     rw [shape5, shape4, shape3, shape2, shape1]
@@ -561,7 +561,7 @@ theorem sent_starts_wire_retry {B E : Type}
       sent.incarnation.retrans.retransmissions = 0#u8 := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end occupied _next _max _acked _unacked tupleRun remainder _hs1cold
   have unarmed5 : self5.incarnation.timers.retransmit = seq.FAR := by
     rw [shape5, shape4, shape3, shape2, shape1]
