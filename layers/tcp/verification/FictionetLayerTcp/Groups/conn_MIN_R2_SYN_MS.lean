@@ -73,6 +73,7 @@ def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
     first_handoff := conn.FirstHandoff.None,
     r1_advised := false,
     probe_seen := false,
+    probe_at := seq.FAR,
     negative_advice_owed := false
   }
 
