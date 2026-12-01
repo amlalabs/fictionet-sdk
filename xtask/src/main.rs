@@ -5,8 +5,7 @@
 //! writes the review document of the top theorems, `cargo xtask lemmas` searches
 //! the declarations of the built Lean modules, `cargo xtask difftest` runs the
 //! differential tests of the TCP/IP stack, `cargo xtask clause-traces`
-//! records the clause checker's traces of real runs, and the `ci-` commands
-//! run the merge queue.
+//! records the clause checker's traces of real runs.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::env;
@@ -24,7 +23,6 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-mod ci;
 mod clause_traces;
 mod difftest;
 mod lemmas;
@@ -35,12 +33,6 @@ mod rfc_quotes;
 mod split;
 
 fn main() -> ExitCode {
-    if env::args()
-        .nth(1)
-        .is_some_and(|name| name.starts_with("ci-"))
-    {
-        return ci::main();
-    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -338,12 +330,6 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         any quote in the wrong section, not found, without a document or text, or unreadable.\n\
         --verbose also lists the passing quotes and the inline passages not checked.\n\
         --sections <text> prints the section headings found in rfc/texts/<text>.\n\
-        \n\
-        cargo xtask ci-server\n\
-        cargo xtask ci-submit <branch-or-commit> [targets...] [--no-wait]\n\
-        cargo xtask ci-status\n\
-        cargo xtask ci-release <request> | ci-cancel <request>\n\
-        See xtask/README.md for the persistent merge queue.\n\
         \n\
         cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [network] [kdf] [core-examples] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
         Translate core, codec, simd, network, crypto/kdf, core-examples, and every crate under interfaces/, protocols/ and\n\
@@ -3142,15 +3128,6 @@ mod tests {
     fn workspace_fixture(test: &str) -> io::Result<PathBuf> {
         let root = scratch(test)?;
         fs::create_dir_all(root.join("engines"))?;
-        // The SDK's own pinned Aeneas and Charon, built on first use there.
-        let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        ensure_translators(&sdk)?;
-        fs::copy(sdk.join("lakefile.lean"), root.join("lakefile.lean"))?;
-        fs::create_dir_all(root.join(".lake/packages"))?;
-        std::os::unix::fs::symlink(
-            aeneas_checkout(&sdk).canonicalize()?,
-            aeneas_checkout(&root),
-        )?;
         write(
             &root.join("Cargo.toml"),
             "[workspace]\nmembers = [\"core\", \"codec\", \"simd\", \"protocols/consumer\"]\nresolver = \"3\"\n",
@@ -3294,6 +3271,15 @@ mod tests {
     #[test]
     fn an_exported_macro_change_rejects_a_stale_consumer_translation() -> io::Result<()> {
         let root = workspace_fixture("macro-consumer")?;
+        // The SDK's own pinned Aeneas and Charon, built on first use there.
+        let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        ensure_translators(&sdk)?;
+        fs::copy(sdk.join("lakefile.lean"), root.join("lakefile.lean"))?;
+        fs::create_dir_all(root.join(".lake/packages"))?;
+        std::os::unix::fs::symlink(
+            aeneas_checkout(&sdk).canonicalize()?,
+            aeneas_checkout(&root),
+        )?;
         let build = root.join("build");
         fs::create_dir_all(&build)?;
         let selected = || {
@@ -4060,7 +4046,7 @@ mod tests {
                 &format!("import Lake\nopen Lake DSL\n{config}"),
             )?;
             fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
-            root_workspace(&root, &toolchain)?;
+            root_workspace(root, &toolchain)?;
             write(
                 &root.join(folder).join(format!("{source}.lean")),
                 "def value : Nat := 0\n",
