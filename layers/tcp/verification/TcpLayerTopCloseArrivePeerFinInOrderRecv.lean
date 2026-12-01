@@ -58,7 +58,7 @@ theorem in_order_tail
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -93,7 +93,8 @@ theorem in_order_tail
       TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) (runsLaw laws) c5 sg bytes
-        (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val) y.recv.next.val y.recv_buffer := by
+        (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val) y.recv.next.val y.recv_buffer ∧
+      (TcpLayerArrive.KeptFin c → c6.early.rows = c5.early.rows) := by
   have hopen : IsOpenDataState c.state := by
     rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen
@@ -110,11 +111,21 @@ theorem in_order_tail
     · exact Or.inr (Or.inr e)
     · rcases hst with e' | e' | e' <;> rw [e'] at e <;> cases e
   have hverdG : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c arv.segment := Or.inl hverd
-  obtain ⟨-, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, h5st, h5recv, h5buf, h5early, h5fin, hcms5,
-    hrun6, -, hpost0, -, hcase, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+  -- A row keeping a FIN holds text (`kept_fin_backed`).
+  have hne0 : TcpLayerArrive.KeptFin c → ¬ c.early.len = 0#usize := by
+    intro hk h0
+    obtain ⟨r, hr, -⟩ := hmatch0.kept_fin_backed hft (by
+      unfold keptPeerFin
+      rw [ite_eq_left ⟨hfresh, hk.1, hk.2⟩]
+      rfl)
+    rw [h0, TcpLayerTopDataRunsMem.boardOf_zero] at hr
+    cases hr
+  obtain ⟨-, c3, c4, c5, c0, c6, y, a1, a2, a3, a4, a5, h5st, h5recv, h5buf, h5early, h5fin, hcms5,
+    hrun6, -, -, hyfin, hynext, hylt, hyedge, hyfresh, hyst, hc6f, hc6l, hyT, hyB, -, -, hkrows,
+    hfinal⟩ :=
+    TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
       env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
-      hrst hsyn hack hfin hverdG hfresh hnoKept hbytes hgo hrun h2st' h2recv hcms2
+      hrst hsyn hack hfin hverdG hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2 htaken
   have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
   have hc'eq : ∃ u : Bool, c' = { c6 with owes := u } := by
     rcases hfinal with ⟨-, u, -, h⟩ | ⟨h, -⟩
@@ -122,34 +133,6 @@ theorem in_order_tail
     · rw [hin] at h; cases h
   obtain ⟨u, hc'u⟩ := hc'eq
   have hc'shape : c' = { c6 with owes := c'.owes } := by rw [hc'u]
-  have h6fin : c6.recv.fin = true := by rw [hc'u] at htaken; exact htaken
-  have hf0 : c0.recv.fin = false := by
-    have hp := hpost0
-    dsimp only [ArriveTextOpenPost] at hp
-    obtain ⟨heq0, -⟩ := hp
-    rw [heq0, h5recv]; exact hfresh
-  obtain ⟨y, hyfin, hynext, hylt, hyedge, hyfresh, hyst, hc6f, hc6l, hyT, hyB, -, -⟩ :
-      ∃ y, arrive.Conn.arrive_fin mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst y = ok c6 ∧
-      y.recv.next.val = TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ∧
-      y.recv.next.val < c5.recv.edge.val ∧
-      y.recv.edge = c5.recv.edge ∧ y.recv.fin = false ∧ y.state = c5.state ∧
-      c6.recv.fin = true ∧ c6.early.len = 0#usize ∧ TextFrame c5 y ∧
-      TcpLayerTopCloseArriveTextSpec.FinTextReceiveBytes mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) (runsLaw laws) c5 sg bytes
-        (TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val) y.recv.next.val y.recv_buffer ∧
-      FinTakeKeep c5 y ∧
-      ((y.recv = c0.recv ∧ y.timers = c0.timers) ∨
-        (0 < y.recv.unacknowledged.val ∧
-          y.recv.unacknowledged.val ≤ c5.recv.unacknowledged.val + 1)) := by
-    rcases hcase with hA | ⟨-, -, rfl⟩ | ⟨-, -, held⟩
-    · exact hA
-    · simp only at h6fin; rw [hf0] at h6fin; cases h6fin
-    · obtain ⟨-, -, -, -, -, -, hf, -, -⟩ :=
-        TcpLayerTopCloseArriveFinTake.finHeldBoard_frame _ _ _ _ (runsLaw laws) held
-      rw [hf, hf0] at h6fin; cases h6fin
   rw [h5recv] at hynext hylt hyedge hyB
   obtain ⟨-, hcold5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
@@ -157,7 +140,7 @@ theorem in_order_tail
   have hu5 : c5.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled := by rw [hcold5, cold2]
   have hcons5 : c5.recv_cold.consumed = c.recv_cold.consumed := by rw [hcold5, cold2]
   exact ⟨c5, c6, y, h5st, h5recv, h5buf, h5early, h5fin, hu5, hcons5, hcms5, h2st', hrun6,
-    hc'shape, hyfin, hynext, hylt, hyedge, hyfresh, hyst.trans h5st, hc6f, hc6l, hyT, hyB⟩
+    hc'shape, hyfin, hynext, hylt, hyedge, hyfresh, hyst.trans h5st, hc6f, hc6l, hyT, hyB, hkrows⟩
 
 /-- **The five receive fields of the processed row after a peer FIN taken in order** (text or
 none): `rcv_sync`, `recv_buf_bytes`, `recv_early_bytes`,
@@ -175,7 +158,7 @@ theorem peerFin_in_order_recv_fields
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -216,7 +199,7 @@ theorem peerFin_in_order_recv_fields
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨c5, c6, y, h5st, h5recv, h5buf, h5early, h5fin, hu5, hcons5, hcms5, h2st', hrun6,
-    hc', -, -, -, -, -, -, hc6f, hc6l, -, -⟩ :=
+    hc', hyfin, hynext, hylt, hyedge, hyfresh, hyst, hc6f, hc6l, hyT, hyB, -⟩ :=
     in_order_tail hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin hverd
       hbytes hgo hrun htaken
   have hcg := TcpLayerTopDataGeneralGo.rx_clauses_congr (bufLaw laws) (runsLaw laws) h5recv hu5
@@ -226,11 +209,19 @@ theorem peerFin_in_order_recv_fields
       (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hmatch0.recv_buf_bytes hft hnss)
   have hearly5 : RecvEarlyAt (bufLaw laws) (runsLaw laws) c5 inc.agreed inc.proto :=
     hcg.2.2.mpr (hmatch0.recv_early_bytes hft hnss)
-  have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
-    change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
-      c5.recv_cold.early_fin.val < c5.recv.edge.val)
-    rw [h5recv, h5fin]
-    exact hnoKept
+  -- The row keeps no FIN, or one at or after the segment's.
+  have hdirect5 : ¬ TcpLayerArrive.KeptFin c5 ∨
+      TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ≤
+        c5.recv_cold.early_fin.val := by
+    rcases hnoKept with h | ⟨-, h⟩
+    · left
+      change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+        c5.recv_cold.early_fin.val < c5.recv.edge.val)
+      rw [h5recv, h5fin]
+      exact h
+    · right
+      rw [h5recv, h5fin]
+      exact h
   have hmin : min c.recv.edge.val
       (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
@@ -243,15 +234,16 @@ theorem peerFin_in_order_recv_fields
     rw [hk6, hc6l, TcpLayerTopDataRunsMem.boardOf_zero]; rfl
   have hstate5 : c5.state = .Established ∨ c5.state = .FinWait1 ∨ c5.state = .FinWait2 := by
     rw [h5st]; exact h2st'
-  obtain ⟨-, hrcv6, hbuf6, hearly6⟩ :=
-    TcpLayerTopDataGeneralGoTextFin.text_fin_accept (bufLaw laws) (runsLaw laws)
-      (c := c5) (x := x) hstate5 (by rw [h5recv]; exact hfresh) hseg
-      hbytes hdata hsyn hfin hverd rfl (by rw [h5recv]; rfl) (by rw [h5recv]; rfl) hq6
-      env.peer_syn hready hcms5
-      (by rw [h5buf]; exact hwf.1) (by rw [h5early, h5recv]; exact hruns)
-      (by rw [h5buf, h5recv]; exact hroom) (by rw [h5recv]; exact env.next_lo)
-      (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.wnd_le) (by rw [h5recv]; exact hedge')
-      (by rw [h5early, h5recv]; exact hnot) hrcv5 hbuf5 hearly5 noKept5 hrun6
+  obtain ⟨hrcv6, hbuf6, hearly6⟩ :=
+    TcpLayerTopDataGeneralGoTextFin.text_fin_taken (bufLaw laws) (runsLaw laws)
+      (c := c5) (c' := c6) (X := y) (x := x) (by rw [h5recv]; exact hfresh) hseg
+      hdata hsyn hfin hverd rfl (by rw [h5recv]; rfl) (by rw [h5recv]; rfl) hq6
+      env.peer_syn hready (by rw [h5early, h5recv]; exact hruns)
+      (by rw [h5recv]; exact env.next_lo) (by rw [h5recv]; exact hle)
+      (by rw [h5recv]; exact env.wnd_le) (by rw [h5recv]; exact hedge') hrcv5 hbuf5 hearly5
+      hdirect5 hyfin
+      (by rw [h5recv]; exact hynext) (by rw [h5recv]; exact hylt) (by rw [h5recv]; exact hyedge)
+      hyfresh (by rw [hyst]; exact h2st') hc6f hc6l hyT (by rw [h5recv]; exact hyB)
   have hws := cwndOnly_proj hes
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es :=
     proto_procInc inc x m es
@@ -306,7 +298,7 @@ theorem peerFin_in_order_ring
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -346,7 +338,7 @@ theorem peerFin_in_order_ring
     -, -, -, -, -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   obtain ⟨c5, c6, y, h5st, h5recv, h5buf, h5early, h5fin, -, -, hcms5, h2st', hrun6,
-    hc', hyfin, hynext, hylt, hyedge, hyfresh, hyst, -, hc6l, hyT, hyB⟩ :=
+    hc', hyfin, hynext, hylt, hyedge, hyfresh, hyst, -, hc6l, hyT, hyB, hkrows⟩ :=
     in_order_tail hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin hverd
       hbytes hgo hrun htaken
   have hyopen : y.state = .Established ∨ y.state = .FinWait1 ∨ y.state = .FinWait2 := by
@@ -368,34 +360,38 @@ theorem peerFin_in_order_ring
   have hmin : min c.recv.edge.val
       (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
-  obtain ⟨c6', hrun6', -, -, -, -, -, hrowsLen, -, -, -, -⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_frame_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) (runsLaw laws) c5 sg bytes (by rw [h5st]; exact h2st')
-      (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.1)
-      (by rw [h5early, h5recv, h5buf]; exact hwf.2.2.2.2.2.2.2.1)
-      (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.next_lim)
-      (by rw [h5recv]; exact hedge') hbytes
-      (fun pos hpos => by
-        obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
-          (TcpLayerAcceptable.lift_seq_spec c5.recv.next sg.seq
-            (by rw [h5recv]; have := env.next_lim; unfold seq.LIMIT at this; simpa using this))
-        rw [hpos] at hp
-        obtain rfl := TcpLayerArrive.ok_inj hp
-        rw [hpv]
-        unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-        rw [UScalarTy.Usize_numBits_eq]
-        have := env.next_lo
-        rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> split <;> omega)
-      (by
-        change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
-          c5.recv_cold.early_fin.val < c5.recv.edge.val)
-        rw [h5recv, h5fin]; exact hnoKept)
-      (Nat.lt_of_le_of_lt hseg.text_le (by decide))
-  obtain rfl := TcpLayerArrive.ok_inj (hrun6'.symm.trans hrun6)
-  have hrows6 : ((runsLaw laws).view c6'.early.rows).length =
-      ((runsLaw laws).view c.early.rows).length := by rw [hrowsLen, h5early]
+  -- the run table keeps its size across the text stage
+  have hrows6 : ((runsLaw laws).view c6.early.rows).length =
+      ((runsLaw laws).view c.early.rows).length := by
+    by_cases hk : TcpLayerArrive.KeptFin c
+    · rw [hkrows hk, h5early]
+    · obtain ⟨c6', hrun6', -, -, -, -, -, hrowsLen, -, -, -, -⟩ :=
+        TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_frame_spec
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          (bufLaw laws) (runsLaw laws) c5 sg bytes (by rw [h5st]; exact h2st')
+          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.1)
+          (by rw [h5early, h5recv, h5buf]; exact hwf.2.2.2.2.2.2.2.1)
+          (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.next_lim)
+          (by rw [h5recv]; exact hedge') hbytes
+          (fun pos hpos => by
+            obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
+              (TcpLayerAcceptable.lift_seq_spec c5.recv.next sg.seq
+                (by rw [h5recv]; have := env.next_lim; unfold seq.LIMIT at this; simpa using this))
+            rw [hpos] at hp
+            obtain rfl := TcpLayerArrive.ok_inj hp
+            rw [hpv]
+            unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
+            rw [UScalarTy.Usize_numBits_eq]
+            have := env.next_lo
+            rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> split <;> omega)
+          (by
+            change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+              c5.recv_cold.early_fin.val < c5.recv.edge.val)
+            rw [h5recv, h5fin]; exact hk)
+          (Nat.lt_of_le_of_lt hseg.text_le (by decide))
+      obtain rfl := TcpLayerArrive.ok_inj (hrun6'.symm.trans hrun6)
+      rw [hrowsLen, h5early]
   have hlenc : c'.early.len = 0#usize := by rw [hc']; exact hc6l
   have hbufc : c'.recv_buffer = y.recv_buffer := by rw [hc']; exact hbuf1
   have hnextc : c'.recv.next.val = y.recv.next.val + 1 := by rw [hc']; exact hn1
@@ -408,7 +404,7 @@ theorem peerFin_in_order_ring
   · rw [hbufc, hlenY]; exact w_rc
   · rw [hbufc, hlenY, hedgec, hnextc, hblenY]
     omega
-  · rw [hc']; change config.runs.val ≤ ((runsLaw laws).view c6'.early.rows).length
+  · rw [hc']; change config.runs.val ≤ ((runsLaw laws).view c6.early.rows).length
     rw [hrows6]; exact w_early_cap
   · refine ⟨by rw [hlenc]; exact Nat.zero_le _, ?_, fun _ hx => ?_⟩
     · simp [TcpLayerSackInv.boardOf, hlenc, TcpProtoSpec.SackRecovery.Apart]

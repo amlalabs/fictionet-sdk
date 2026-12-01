@@ -573,9 +573,10 @@ theorem fin_in_order_open (a : Agreed) (p : List Event) (r : Rx)
     (hrs : receiveState a p = some rs)
     (hrn : rs.next = UInt32.ofNat nxt)
     (hrfd : rs.finDone = false)
-    (hrfin : rs.fin = none)
+    (hrfin : ∀ f, rs.fin = some f → ∃ k, f = UInt32.ofNat k ∧
+      lifted nxt r.seg.header.seq.toNat + r.seg.data.length ≤ k ∧ k < edge)
     (hb0_win : ∀ seg ∈ b0, nxt ≤ seg.1 ∧ seg.2 ≤ edge)
-    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0)
+    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0 ∨ rs.fin = some y)
     (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
     (hwnd : r.d.rcvWnd = edge - nxt)
     (hnxt_ge : 4294967296 ≤ nxt)
@@ -598,14 +599,19 @@ theorem fin_in_order_open (a : Agreed) (p : List Event) (r : Rx)
   have hsl : r.seg.segLen = r.seg.data.length + 1 := by simp [Segment.segLen, hnosyn, hfin]
   have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
     ofNat32_lifted_eq nxt r.seg.header.seq hnxt_ge
-  generalize lifted nxt r.seg.header.seq.toNat = pos at hadd hpos_mod hfin_lo hfin_hi hcov ⊢
+  generalize lifted nxt r.seg.header.seq.toNat = pos at hadd hpos_mod hfin_lo hfin_hi hcov hrfin ⊢
   have hat : rs.next + UInt32.ofNat (pos + r.seg.data.length - nxt) =
       UInt32.ofNat (pos + r.seg.data.length) := by
     rw [hrn, ofNat32_add_eq, Nat.add_sub_cancel' hfin_lo]
   have hpos_in : ∀ q, max pos nxt ≤ q → q ≤ pos + r.seg.data.length →
       UInt32.ofNat q ∈ receivePositions a p r := fun q h1 h2 =>
     (hadd _).mpr ⟨q, h1, Nat.lt_min.mpr ⟨by rw [hsl]; omega, by omega⟩, rfl⟩
-  refine ⟨hrs, hrfin, hrfd, htak, hfin, hest, by omega, ?_, ?_, ?_⟩
+  refine ⟨hrs, ?_, hrfd, htak, hfin, hest, by omega, ?_, ?_, ?_⟩
+  · -- A FIN retained before is at or after this one.
+    intro f hf
+    obtain ⟨k, rfl, hk1, hk2⟩ := hrfin f hf
+    rw [hat]
+    exact TcpLayerTopDataProcPos.le32_ofNat_true hk1 (by omega)
   · rw [hat, hsl, Nat.add_sub_cancel, ← hpos_mod, ofNat32_add_eq]
   · rw [hat]
     exact List.contains_iff_mem.mpr (hpos_in _ (Nat.max_le.mpr ⟨Nat.le_add_right _ _, hfin_lo⟩)
@@ -613,8 +619,8 @@ theorem fin_in_order_open (a : Agreed) (p : List Event) (r : Rx)
   · intro i hi
     rw [hrn, ofNat32_add_eq]
     rcases hcov (nxt + i) (Nat.le_add_right _ _) (by omega) with hin | hlo
-    · exact List.mem_append_left _ ((hq0 _).mpr
-        ((mem_boardSeqs_iff hb0_win (by omega) (by omega) (by omega)).mpr hin))
+    · exact List.mem_append_left _ ((hq0 _).mpr (Or.inl
+        ((mem_boardSeqs_iff hb0_win (by omega) (by omega) (by omega)).mpr hin)))
     · exact List.mem_append_right _ (hpos_in _ hlo (by omega))
 
 /-- **The receive state after an open-row FIN taken in order**: RCV.NXT moves
@@ -632,9 +638,10 @@ theorem receiveArrival_open_fin_taken (a : Agreed) (p : List Event) (r : Rx)
     (hrs : receiveState a p = some rs)
     (hrn : rs.next = UInt32.ofNat nxt)
     (hrfd : rs.finDone = false)
-    (hrfin : rs.fin = none)
+    (hrfin : ∀ f, rs.fin = some f → ∃ k, f = UInt32.ofNat k ∧
+      lifted nxt r.seg.header.seq.toNat + r.seg.data.length ≤ k ∧ k < edge)
     (hb0_win : ∀ seg ∈ b0, nxt ≤ seg.1 ∧ seg.2 ≤ edge)
-    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0)
+    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0 ∨ rs.fin = some y)
     (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
     (hwnd : r.d.rcvWnd = edge - nxt)
     (hnxt_ge : 4294967296 ≤ nxt)
@@ -702,9 +709,10 @@ theorem recvOctets_and_acceptedBytes_snoc_process_fin_taken (a : Agreed) (p : Li
     (hrs : receiveState a p = some rs)
     (hrn : rs.next = UInt32.ofNat nxt)
     (hrfd : rs.finDone = false)
-    (hrfin : rs.fin = none)
+    (hrfin : ∀ f, rs.fin = some f → ∃ k, f = UInt32.ofNat k ∧
+      lifted nxt r.seg.header.seq.toNat + r.seg.data.length ≤ k ∧ k < edge)
     (hb0_win : ∀ seg ∈ b0, nxt ≤ seg.1 ∧ seg.2 ≤ edge)
-    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0)
+    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0 ∨ rs.fin = some y)
     (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
     (hwnd : r.d.rcvWnd = edge - nxt)
     (hnxt_ge : 4294967296 ≤ nxt)
@@ -751,8 +759,18 @@ theorem recvOctets_and_acceptedBytes_snoc_process_fin_taken (a : Agreed) (p : Li
   have boardAt : ∀ q, nxt ≤ q → q < edge →
       (q < lifted nxt r.seg.header.seq.toNat + r.seg.data.length ∨ inBoard [] q) →
       (UInt32.ofNat q ∈ rs.queued ↔ inBoard b0 q) := by
-    intro q lo hi _
+    intro q lo hi hscope
+    have hq : q < lifted nxt r.seg.header.seq.toNat + r.seg.data.length := by
+      rcases hscope with h | ⟨run, absent, -⟩
+      · exact h
+      · cases absent
     rw [hq0, mem_boardSeqs_iff hb0_win (by omega) lo hi]
+    -- A FIN retained before is at or after this one, so not at `q`.
+    refine ⟨fun h => h.elim id (fun hf => ?_), Or.inl⟩
+    obtain ⟨k, hk, hk1, hk2⟩ := hrfin _ hf
+    have hmod : q % 4294967296 = k % 4294967296 := by
+      have := congrArg UInt32.toNat hk; simpa [TcpLayerArrive.ofNat32] using this
+    omega
   have bytes := TcpLayerTopDataProcRfc.recvOctets_and_acceptedBytes_snoc_process_text a p r rs b0 []
     irs nxt (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) edge oldByte true
     (fin' := some (UInt32.ofNat (lifted nxt r.seg.header.seq.toNat + r.seg.data.length)))
