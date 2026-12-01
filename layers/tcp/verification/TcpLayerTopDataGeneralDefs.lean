@@ -119,6 +119,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
       { owed_match := by xfer hq.owed_match
         deferred_rows_sync := by xfer hq.deferred_rows_sync
         deferred_row_logged := by xfer hq.deferred_row_logged
+        deferred_tw_live := by xfer hq.deferred_tw_live
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far

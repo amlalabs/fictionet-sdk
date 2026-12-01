@@ -2592,7 +2592,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
     refine
       { owed_match := ⟨ost, by rw [howed_l']; exact host, hlen, hk1, hnd, ?_, ?_⟩
         deferred_rows_sync := ?_
-        deferred_row_logged := ?_
+        deferred_row_logged := ?_, deferred_tw_live := ?_
         deferred_owed_imp := hQ.deferred_owed_imp
         deferred_mask_bits := hQ.deferred_mask_bits
         deferred_at_far := hQ.deferred_at_far
@@ -2620,6 +2620,10 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · exact absurd hrf.cold_def0 hdef'
       · exact List.mem_append_left _ (hQ.deferred_row_logged j r' hsl0 hst' hdef')
+    · intro j r' hsl' hst' hdef'
+      rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+      · exact absurd hrf.cold_def0 hdef'
+      · deferred_tw (hQ.deferred_tw_live j r' hsl0 hst' hdef')
     · intro hro j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · rw [hrep_pend_c']; exact hQ.reports_owed_sound hro j row hslot

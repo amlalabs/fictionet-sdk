@@ -938,6 +938,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       cold := hcold,
       now_le := hn',
       deferred_bit := fun h => absurd hcm h,
+      tw_live := fun h => absurd hcm h,
       rx_storage := rfl, rtt_config := rfl, from_tw := hrs.1,
       ends_eq := fun h => absurd h hnft,
       retrans_wf := hRows.retrans_limits_wf at_ row hslot,
