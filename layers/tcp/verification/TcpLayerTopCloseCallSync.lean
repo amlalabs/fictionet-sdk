@@ -806,7 +806,7 @@ theorem call_close_sync
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0
         have hsnd0 := hm.snd_sync hft_r hiss_lt
         have hout0 : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat r.send.una.val) = true :=
-          outstanding_una_of_lt (by rw [hsnd0.1]; rfl) hsnd0.2.1 hsnd0.2.2.1 hlt0 b6_span
+          outstanding_una_of_lt (by rw [hsnd0.1]; rfl) hsnd0.2.1 hsnd0.2.2.1 hlt0 (span_of_room b6_span)
         obtain ⟨r1s, r2s, r3s, r4s⟩ := hm.retrans_sync hft_r hlt0
         have huna1 : r1.send.una = r.send.una := by rw [hr1_eq']
         have hag1 : inc1.agreed = inc.agreed := rfl
@@ -904,7 +904,8 @@ theorem call_close_sync
       by rw [hr1_eq']; exact a13, fun hcl => absurd hcl hst1_ne_cl,
       (fun hlis => by rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hlis; cases hlis)),
       fun _ => ⟨by rw [hr1_eq']; exact b1, by rw [hr1_eq']; exact b2, by rw [hr1_eq']; exact b3,
-        by rw [hr1_eq']; exact b4, by rw [hr1_eq']; exact b5, by rw [hr1_eq']; exact b6,
+        by rw [hr1_eq']; exact b4, by rw [hr1_eq']; exact b5,
+        by rw [hr1_eq']; exact room_span_fin_queued hfin_none b6,
         by rw [hr1_eq']; exact b7, by rw [hr1_eq']; exact b8, by rw [hr1_eq']; exact b9,
         by rw [hr1_eq']; exact b10, by rw [hr1_eq']; exact b11, by rw [hr1_eq']; exact b12,
         by rw [hr1_eq']; exact b13, by rw [hr1_eq']; exact b14, by rw [hr1_eq']; exact b14b,
@@ -1527,7 +1528,10 @@ theorem call_close_sync
         ⟨nm.row, r1, hslotI', hst1_ne_cl,
           by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1],
           by rw [← show slotRecordId nm.row r1 = slotRecordId nm.row r from by unfold slotRecordId; rw [hgen1]]; exact hrmi_r1⟩⟩)
-    simp [es]
+    intro e he t0 err heq
+    simp only [es, List.mem_singleton] at he
+    subst he
+    cases heq
 
 end main
 

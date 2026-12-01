@@ -517,8 +517,7 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
   -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
-  send_ceiling : row.send.max.val < end1.val →
-    end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826
+  send_ceiling : row.send.max.val < end1.val → end1.val < seq.LIMIT.val
   unacked_rx_le :
     (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
     ∀ idx rx q, idx < inc.proto.length →

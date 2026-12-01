@@ -414,7 +414,7 @@ theorem fastRow_of_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       iss_una := hiss_una
       una_max := by omega
       max_lim := hmax_lim
-      flight := hflight
+      flight := span_of_room hflight
       send_shift := hsh
       next_lim := by omega
       cong := hcong

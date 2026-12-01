@@ -160,6 +160,35 @@ while the initial SYN is unacknowledged, `una` once synchronized). -/
 def textStart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   max row.send.una.val (row.send.iss.val + 1)
 
+/-- The octet our FIN still takes past SND.MAX: 1 until the FIN has gone (`Fin::Sent`), then 0.
+`RowsInv.slot_wf` keeps SND.MAX - SND.UNA plus it within 2^30 + 2, so the FIN sent last at
+SND.MAX still ends within 2^30 + 2 of SND.UNA. -/
+def finRoom : conn.Fin → Nat
+  | .Sent _ => 0
+  | _ => 1
+
+theorem finRoom_le_one (f : conn.Fin) : finRoom f ≤ 1 := by
+  cases f <;> simp [finRoom]
+
+/-- The flight bound of `RowsInv.slot_wf` without the FIN's octet. -/
+theorem span_of_room {m u f : Nat} (h : m - u + f ≤ 1073741826) : m - u ≤ 1073741826 := by
+  omega
+
+/-- The flight bound survives SND.UNA rising. -/
+theorem room_span_mono {m u u' r : Nat} (hu : u ≤ u') (h : m - u + r ≤ 1073741826) :
+    m - u' + r ≤ 1073741826 := by
+  omega
+
+/-- CLOSE queues the FIN on a row whose FIN was not queued: the octet kept for it stays. -/
+theorem room_span_fin_queued {m u : Nat} {f : conn.Fin} (hf : f = .None)
+    (h : m - u + finRoom f ≤ 1073741826) : m - u + finRoom conn.Fin.Queued ≤ 1073741826 := by
+  subst hf; exact h
+
+/-- A flight one octet below the bound leaves room for the FIN's octet. -/
+theorem room_span_le {m u : Nat} (f : conn.Fin) (h : m - u ≤ 1073741825) :
+    m - u + finRoom f ≤ 1073741826 := by
+  have := finRoom_le_one f; omega
+
 /-- Whether `row`'s `State` has a full 4-tuple (`Ends`). -/
 def HasFourTuple : conn.State → Prop
   | .Closed | .Listen => False
@@ -3364,7 +3393,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row.send.una.val ≤ row.send.next.val ∧
       row.send.next.val ≤ row.send.max.val ∧
       row.send.max.val < seq.LIMIT.val ∧
-      row.send.max.val - row.send.una.val ≤ 1073741826 ∧
+      row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
       row.send.window.val ≤ 1073741824 ∧
       row.send.max_window.val ≤ 1073725440 ∧
       row.agreed.send_shift.val ≤ 14 ∧

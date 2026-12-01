@@ -2443,7 +2443,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
     seqInFlight_of_lift_seq (by rw [hiss_eq]; rfl) huna_eq hnxt_eq hqseq
       (by have := hf_i.1; have := hf_i.2.1; omega)
       (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
-      hf_i.2.2.2.2.2.1 hlift huna_le hpos_lt
+      (span_of_room hf_i.2.2.2.2.2.1) hlift huna_le hpos_lt
   have hsoft_false : ie.soft = false := by
     obtain ⟨checked, checkedRun, checkedTags⟩ := errored_message_spec e
     have checkedEq : checked = msg := ok_inj (checkedRun.symm.trans hmsg)
@@ -2754,7 +2754,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           exact wndOf_scaled_step_mono (min_le_min (le_refl _) hsm) hopen
       retrans_sync := fun hft0 hlt => by
         obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
-        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt hf_i.2.2.2.2.2.1
+        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.2.2.2.2.2.1)
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_snoc_icmp _ _ _ _ _ hout]; exact r1,
           r2,

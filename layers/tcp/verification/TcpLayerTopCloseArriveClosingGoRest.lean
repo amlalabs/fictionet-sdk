@@ -1719,7 +1719,10 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         fun h => absurd h hnl', fun _ => ⟨by rw [k.iss]; exact o_ci,
           by have := k.una_ge; have hi := congrArg UScalar.val k.iss; omega,
           g_un, g_nm, by rw [k.max]; exact o_ml,
-          by have := k.una_ge; have hx := congrArg UScalar.val k.max; omega,
+          by
+            have := k.una_ge; have hx := congrArg UScalar.val k.max
+            have hfr : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
+            omega,
           close_go_window hRows hslot env hst hrfin hseg hrst hsyn hack hverd hgo hrun,
           g_mw, by rw [k.agreed]; exact o_ss,
           by rw [k.agreed]; exact o_rs, by rw [k.recv]; exact o_cirs, by rw [k.recv]; exact o_in,

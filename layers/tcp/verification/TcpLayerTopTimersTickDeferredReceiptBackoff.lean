@@ -355,7 +355,7 @@ theorem deferred_backoff_branch
         · exact b21.trans hle
         · exact le_refl _
     have hbounds : HasFourTuple row.state → RowBounds row := fun _ =>
-      ⟨hiss, h3.trans h4, h6⟩
+      ⟨hiss, h3.trans h4, (span_of_room h6)⟩
     have hmarkedRtt : marked.rtt = row.rtt := by
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.rtt
     have hmarkedSend : marked.send = row.send := by

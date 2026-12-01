@@ -293,7 +293,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨_, issUna, unaNext, nextMax, _, flight, _, _, _, _, _, _, _, _, _, _, cfgValid,
     rttBounded, rtoLo, rtoHi, _, _, _, _, _, cwWf, _⟩ := wf four
   have resent := TcpLayerTopTimersTickRtoOk.resent_by_timer_of_range matched four issUna
-    branch.2.2.2.2.1 flight range
+    branch.2.2.2.2.1 (span_of_room flight) range
   have afterRange : TcpLayerTopTimersTickRtoOk.TimerResentRange row after :=
     TcpLayerTopTimersTickRtoOk.timer_resent_range_backoff range
       (kept .sendUna (by decide)) (kept .sendMax (by decide)) loss.1 s.clock.val
@@ -315,7 +315,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   have episodeSpan : established inc.agreed inc.proto = true → r.congestion.recovery = .Fast →
       r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648 := by
     intro opened fast
-    exact TcpLayerTopDataCong.episode_span_of_saved_flight matched four opened flight
+    exact TcpLayerTopDataCong.episode_span_of_saved_flight matched four opened (span_of_room flight)
       (saved_flight_from_log_local matched valid four opened fast) fast
   have historyAfter : established inc.agreed inc.proto = true →
       rowAvoidanceHistory row after := by
@@ -448,7 +448,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         obtain ⟨x, _, rfl⟩ := List.mem_map.1 found
         cases x <;> simp [TcpLayerTopTimersTickCloseLog.closeEv] at sameEv)).2.2
   obtain ⟨hrow_ls, hrow_pmss, hrow_cross, hrow_pseen, hrow_fh, hrow_lfs⟩ :=
-    tick_rto_extra_preserved hk hrto_run hrow_eq branch.2.2.2.2.1 flight cwWf.1
+    tick_rto_extra_preserved hk hrto_run hrow_eq branch.2.2.2.2.1 (span_of_room flight) cwWf.1
       slot.rtt_min_floor.2 cfgValid rttBounded rtoLo rtoHi branch.2.2.2.2.2
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
   have hRecInstalled : RecordsInv laws installed records := by
@@ -460,7 +460,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     have hisMax : row.send.max = r.send.max := kept .sendMax (by decide)
     have hout_eo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val) := by
       rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna
-        (unaNext.trans nextMax) flight, ite_eq_left branch.2.2.2.2.1]
+        (unaNext.trans nextMax) (span_of_room flight), ite_eq_left branch.2.2.2.2.1]
     have hnxt_eq : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat r.send.max.val :=
       (matched.snd_sync four (Nat.lt_of_le_of_lt issUna branch.2.2.2.2.1)).2.2.1
     have hpos_max : 0 < r.send.max.val := Nat.lt_of_le_of_lt (Nat.zero_le _) branch.2.2.2.2.1
@@ -727,7 +727,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       case cwnd_le_largest =>
         have o := hrd0.cwnd_le_largest
         exact fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.le_largest congestion
-          (o four).1 (o four).2 cwWf.1 flight
+          (o four).1 (o four).2 cwWf.1 (span_of_room flight)
       case syn_sent_timeout =>
         -- RFC 5681 section 3.1 / RFC 6298 section 5.5: the RTO at SND.UNA = ISS sets one SMSS
         intro _ _ hu
