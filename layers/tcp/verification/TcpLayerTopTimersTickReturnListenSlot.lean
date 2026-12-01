@@ -175,7 +175,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     rw [hearly]; exact a5
   · show config.runs.val ≤ ((runsLaw laws).view X.sacked.rows).length
     rw [hsacked]; exact a6
-  · show TcpLayerSackInv.RunsInv (runsLaw laws) X.sacked X.send.una.val X.send.max.val
+  · show TcpLayerSackInv.RunsInv (runsLaw laws) X.sacked (X.send.una.val + 1) X.send.max.val
     rw [hsacked, hsend]; exact a7
   · show X.ack_delay_ms.val ≤ 200
     rw [hackd]; exact a9

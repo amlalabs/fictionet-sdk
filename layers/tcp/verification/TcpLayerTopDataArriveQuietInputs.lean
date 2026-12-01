@@ -169,12 +169,8 @@ theorem ce_and_ecnOn_eq {B E : Type} (c : conn.Conn B E) {ce arvCe : Bool}
 theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now' : U64} (h : RowRecovery row inc) :
     RowRecovery { row with now := now' } inc :=
-  ⟨h.newreno_sync, h.limited_sync, h.retrans_origin_sync, h.rto_sync, h.handoff_sync,
-    h.syn_resent_timeout, h.karn_unsampled, h.rto_est_sync, h.last_send_sync, (fun f => ⟨(h.deferred_origin f).unheld_deferred, (h.deferred_origin f).flight_no_handoff,
-      (h.deferred_origin f).non_live_no_handoff, (h.deferred_origin f).fin_acked_no_handoff,
-      (h.deferred_origin f).syn_prefix_sync,
-      (h.deferred_origin f).idle_probe_sync⟩), h.una_since_far,
-    h.flight_cover, h.resent_sync, h.dup_idle, h.fast_gate, h.go_back, h.go_back_pending⟩
+  TcpLayerTopRowRecovery.rowRecovery_frame h [] (by rr_parts_by []) TcpLayerTopRowRecovery.RFld.all
+    (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f) (by rr_fields)
 
 /-- Moving a row's clock forward preserves `RowPathCong` against the same incarnation. -/
 theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -549,7 +545,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hcms : ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
@@ -597,7 +593,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.send.iss = c.send.iss ∧
       self1.rtt = c.rtt ∧ self1.rtt_config = c.rtt_config ∧ self1.cc = c.cc ∧
       self1.state = c.state ∧ self1.send_buffer = c.send_buffer ∧ ColdMaskSound self1 ∧
-      TcpLayerSackInv.RunsInv lwE self1.sacked self1.send.una.val self1.send.max.val := by
+      TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val := by
     split at h1
     · obtain ⟨⟨_, _⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨_, _, _, _, hrun, hinv, -, -, hsound⟩ :=

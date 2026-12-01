@@ -1,3 +1,4 @@
+import TcpLayerTopAckStageRetx
 import TcpLayerTopRowsInvPlusArriveOpenData
 import TcpLayerTopRowRecoveryAck
 import TcpLayerTopRowRecoveryAckGate
@@ -2190,7 +2191,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
     ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft⟩
   -- the ingest: the scoreboard `sk1` against the old history and the added blocks
-  have stage1 : TcpLayerSackInv.RunsInv (runsLaw laws) sk1 c.send.una.val c.send.max.val ∧
+  have stage1 : TcpLayerSackInv.RunsInv (runsLaw laws) sk1 (c.send.una.val + 1) c.send.max.val ∧
       TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val sk1.dropped.val
         (TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len)
         (sackedBlocksSinceRto inc.agreed (entries inc.log) ++ added) ∧
@@ -2220,7 +2221,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       exact ⟨henv.sacked, hok, fun p hp => Or.inl hp⟩
     · have on : c.agreed.sack = conn.Sack.On := by
         cases hs : c.agreed.sack <;> first | rfl | (rw [hs] at rd; simp at rd)
-      have hinvRow : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked row.send.una.val
+      have hinvRow : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked (row.send.una.val + 1)
           row.send.max.val := by
         rw [rowSacked, rowUna, rowMax]; exact henv.sacked
       have hokRow : TcpLayerTopRowSackNative.HistOk row.send.una.val row.send.max.val
@@ -2271,7 +2272,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     · have u2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
       rw [nadvEq adv, u2]
       exact ⟨Nat.le_refl _, fun p hp => hp, fun q hq => Or.inl hq, fun q hq _ => hq,
-        fun q hq => (hinv1.within q hq).1⟩
+        fun q hq => Nat.le_of_succ_le (hinv1.within q hq).1⟩
   obtain ⟨hD2, hsub2, hfate2, hkeep2, hwithin2⟩ := stage2
   -- the history after the step: the old history and the added blocks ending past `U'`
   have hmem : ∀ blk, blk ∈ sackedBlocksSinceRto inc'.agreed (entries inc'.log) ↔
@@ -3557,6 +3558,121 @@ theorem ack_goBackPending (segment : SegRel sg arv.segment)
       TcpLayerTopRowRecovery.proj_snoc_received, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
     exact hs
 
+omit hrel hNB hDue hrun in
+/-- `RowRecovery.rxt_high` of `c2` against `inc'`. The ACK stage adds no send; HighRxt is kept
+(`AckSackStage.retx`), and SND.UNA does not go down, SND.MAX and our FIN are kept; or the stage
+started a new loss episode (`recover` moved, HighRxt = SND.UNA) or the row was outside fast
+recovery: then no episode is open before the reactions (`ack_cases`, `cong_sync`), so nothing is
+resent in the episode after them. -/
+theorem ack_rxtHigh (hcong : c'.congestion = c2.congestion)
+    (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopRowRecovery.RxtHigh c2 inc' := by
+  have react : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
+  have hagreed := go_agreed henv hout
+  have nosent : ∀ e ∈ Entry.received x m :: es, ∀ s n, e ≠ .sent s n := by
+    intro e he z n h
+    rcases List.mem_cons.mp he with rfl | he
+    · cases h
+    · rcases react e he with q | ⟨t, y, rfl⟩
+      · exact q.not_sent z n h
+      · cases h
+  obtain ⟨ack, lifted, hi, r, stage, after, una2⟩ := ack_stage_after henv hack
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have unaPos : 0 < c.send.una.val := by
+    have := henv.iss_lo; have := henv.iss_le_una
+    have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
+    omega
+  obtain ⟨rxtCases, -⟩ := TcpLayerTopAckStageRetx.AckSackStage.retx _ _ _ _ stage henv.cong.1 unaPos
+  obtain ⟨-, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  obtain ⟨_, _, _, _, smax⟩ :=
+    ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  have fin2 := ack_fin henv hack
+  have four := hst.four
+  -- no position is resent in the episode after the reactions when none was open before them
+  have closedOld : (lossEpisode inc.agreed (entries inc.log)).1 = none →
+      TcpLayerTopRowRecovery.RxtHigh c2 inc' := fun none => by
+    apply TcpLayerTopRowRecovery.RxtHigh.of_noEp'
+    intro z
+    rw [hagreed, hlog]
+    exact TcpLayerTopRowRecovery.episodeRetransmitted_false_of_closed none (by simp) nosent
+  have closedRx : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none →
+      (∃ t y, Entry.lossDetected t y ∈ es) → TcpLayerTopRowRecovery.RxtHigh c2 inc' :=
+    fun none ⟨t, y, hy⟩ => by
+      apply TcpLayerTopRowRecovery.RxtHigh.of_noEp'
+      intro z
+      rw [hagreed, hlog, show entries inc.log ++ Entry.received x m :: es =
+        (entries inc.log ++ [Entry.received x m]) ++ es by simp]
+      exact TcpLayerTopRowRecovery.episodeRetransmitted_false_of_closed none
+        (List.ne_nil_of_mem hy) (fun e he => nosent e (List.mem_cons_of_mem _ he))
+  rcases rxtCases with kept | notFast | moved
+  · -- HighRxt kept: the old clause, read through the log frame
+    have rxt2 : c2.send_cold.rxt = c.send_cold.rxt := by rw [a3]; exact kept
+    intro hf hep z lo hi' hz
+    rw [hagreed, hlog] at hz
+    rw [hagreed, hlog] at hep
+    obtain ⟨hz0, hne⟩ := TcpLayerTopRowRecovery.episodeRetransmitted_append_nosent nosent hz
+    have hep0 := hne (by simp)
+    have lo0 : c.send.una.val ≤ z := Nat.le_trans unaLe lo
+    have hi0 : z < c.send.max.val := by rw [← smax]; exact hi'
+    rcases hrec.1.rxt_high four hep0 z lo0 hi0 hz0 with l | ⟨p, hp, pz, e⟩
+    · exact Or.inl (by rw [rxt2]; exact l)
+    · refine Or.inr ⟨p, by rw [fin2]; exact hp, pz, ?_⟩
+      rcases e with e | e
+      · left; omega
+      · right; rw [rxt2]; exact e
+  · -- outside fast recovery before: no episode open (`cong_sync`; before establishment none)
+    apply closedOld
+    by_cases est : established inc.agreed inc.proto = true
+    · obtain ⟨_, _, _, _, _, fastIff, _, _⟩ := hm.cong_sync four est
+      cases h : (lossEpisode inc.agreed (entries inc.log)).1 with
+      | none => rfl
+      | some ep => exact absurd (fastIff.mpr (Or.inr (by rw [h]; rfl))) notFast
+    · obtain ⟨net, records⟩ := congestionRecords_of_hostReads (inc := inc) hR hm.in_names
+        (by rw [hcs]; simp)
+      exact TcpLayerTopDataGeneralGoReactInputs.lossEpisode_none_before_establishment records
+        (Bool.eq_false_iff.mpr est) hm.no_pending_obl
+  · -- `recover` moved: the stage entered a new episode (`ack_cases` (AE), (E))
+    have moved2 : c2.congestion.recover ≠ c.congestion.recover := by rw [a5]; exact moved
+    rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
+        hcong segment notSyn ackFlag with
+      ⟨-, -, -, recover, -⟩ | ⟨-, -, -, recover, -⟩ | ⟨-, -, -, -, -, -, none, loss, -⟩ |
+      ⟨-, entry, -⟩
+    · exact absurd recover moved2
+    · exact absurd recover moved2
+    · exact closedRx none loss
+    · rcases entry with enters | ⟨none, loss, -⟩
+      · apply closedOld
+        unfold entersFastRecovery at enters
+        simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at enters
+        exact enters.1.2
+      · exact closedRx none loss
+
+omit hrel hNB hDue hrun hout es hlog hes in
+/-- `RowRecovery.lost_owed` of `c2`: a `Lost` resend stays owed only in fast recovery across the
+ACK stage (`AckSackStage.retx`); before it SND.UNA < SND.MAX, as after it. -/
+theorem ack_lostFast (segment : SegRel sg arv.segment)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopRowRecovery.LostFast c2 := by
+  obtain ⟨ack, lifted, hi, r, stage, after, una2⟩ := ack_stage_after henv hack
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have unaPos : 0 < c.send.una.val := by
+    have := henv.iss_lo; have := henv.iss_le_una
+    have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
+    omega
+  obtain ⟨-, lostImp⟩ := TcpLayerTopAckStageRetx.AckSackStage.retx _ _ _ _ stage henv.cong.1 unaPos
+  obtain ⟨-, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  obtain ⟨_, _, _, _, smax⟩ :=
+    ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  intro _ lt l
+  have lt0 : c.send.una.val < c.send.max.val := by
+    have : c2.send.max.val = c.send.max.val := congrArg UScalar.val smax
+    omega
+  have old : TcpLayerTopAckStageRetx.LostP c := hrec.1.lost_owed hst.four lt0
+  have l' : r.incarnation.resend = .Lost := by rw [← a2]; exact l
+  rw [a5]
+  exact lostImp old l'
+
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
 theorem ack_recovery (k : TailKeep c2 c')
@@ -3576,7 +3692,10 @@ theorem ack_recovery (k : TailKeep c2 c')
       ackFlag, ack_fastGate hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment
       ackFlag,
     ack_goBack hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
-    ack_goBackPending hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag⟩
+    ack_goBackPending hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes segment ackFlag,
+    ack_rxtHigh hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment notSyn
+      ackFlag,
+    ack_lostFast hR hRows hslot hst hcs hm hrec henv hack x hx segment ackFlag⟩
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/

@@ -968,7 +968,7 @@ branch, with the duplicate stage's values on the returned row. -/
 theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val)
     (hwf : TcpLayerTopInv.CongestionWf c.congestion c.cc.cubic)
     (hcms : TcpLayerTopInv.ColdMaskSound c)
@@ -1038,7 +1038,7 @@ recovery). Read from `same_ack_quiet_cong`. -/
 theorem same_ack_round_cold (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val)
     (hwf : TcpLayerTopInv.CongestionWf c.congestion c.cc.cubic)
     (hcms : TcpLayerTopInv.ColdMaskSound c)
@@ -2356,7 +2356,7 @@ Read from the translated `arrive_ack_with`. -/
 theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val)
     (hwf : TcpLayerTopInv.CongestionWf c.congestion c.cc.cubic)
     (hcms : TcpLayerTopInv.ColdMaskSound c)
@@ -2429,7 +2429,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       self1.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       self1.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
       TcpLayerTopInv.ColdMaskSound self1 ∧
-      TcpLayerSackInv.RunsInv lwE self1.sacked self1.send.una.val self1.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val ∧
       ColdFrame c self1 := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
@@ -2485,7 +2485,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       self2.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       self2.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
       TcpLayerTopInv.ColdMaskSound self2 ∧
-      TcpLayerSackInv.RunsInv lwE self2.sacked self2.send.una.val self2.send.max.val ∧
+      TcpLayerSackInv.RunsInv lwE self2.sacked (self2.send.una.val + 1) self2.send.max.val ∧
       TcpLayerTopInv.CongestionWf self2.congestion self2.cc.cubic ∧
       (self2.congestion.round_end = c.congestion.round_end ∨
         self2.congestion.round_end = c.send.max) ∧ ColdFrame c self2 := by

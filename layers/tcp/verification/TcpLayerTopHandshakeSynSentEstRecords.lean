@@ -420,12 +420,12 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
             TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
           simp [hacksE])
         (by rw [hrecA]; exact fun h0 => nomatch h0)
-    refine
-      { newreno_sync := ?_, limited_sync := ?_, retrans_origin_sync := ?_, rto_sync := ?_,
+    refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq heqA.symm)
+      { newreno_sync := ?_, limited_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
         last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
-        flight_cover := ?_, fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
           (fun _ _ => by rw [hcgA.2, hmaxA]; omega)
           (fun _ _ ho => by
             have hsk : after.agreed.sack = TcpLayerTopHandshakeSynSentEstFacts.sackOf sack := by
@@ -443,8 +443,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
               TcpLayerTopHandshakeSynSentEstFacts.repairOf])
           (fun _ => (oldRec.fast_gate.limitedOk fourC).of_bit
             (congrArg conn.SendCold.limited_credit h.send_cold) h.cold_limited)
-          (by rw [hrecA]; exact fun h0 => nomatch h0), go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq heqA.symm),
-        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_full hfullA, dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
+          (by rw [hrecA]; exact fun h0 => nomatch h0),
+        dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
           rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
             TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet a')
               _ _ tailQ, TcpProtoSpec.dupAcks_snoc_received]
@@ -464,8 +464,6 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       unfold limitedSent
       rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
       simp [hacksE]
-    · intro _ hlt
-      omega
     · intro _ _ rp hrp
       rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
         TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
@@ -554,9 +552,6 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       rw [TcpLayerTopRowRecovery.proj_snoc_received, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
         at ht
       exact ht
-    · intro _ k hlo hhi
-      exfalso
-      omega
   -- RowReads
   have reads : TcpLayerTopRowReads.RowReads after (synAckInc inc a' x m rtt cg urg) := by
     refine TcpLayerTopRowReads.RowReads.of_states [.Established] (TcpLayerTopRowReads.state_mem_single hstA) ?_
