@@ -623,6 +623,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       (fun _ => by
         rw [hagreed, hentries]
         exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
+      (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hsend]; have := congrArg UScalar.val huna; omega))
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across a legacy ECN timer-hold release on any `IsCloseOrOpenState` row.** -/
@@ -985,6 +986,11 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun _ => by
         rw [hagreed, hentries]
         exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
+      (by
+        rcases fields.resend_none with hno | ⟨-, hnone⟩
+        · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; decide)
+        · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; decide) (Nat.le_of_eq ?_)
+          rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui])
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.** -/

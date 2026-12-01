@@ -73,6 +73,40 @@ def FirstOwed {Bf Rn : Type}
           row.send.una.val < edge.val)) ∨
     (row.congestion.recovery ≠ .Fast ∧ row.send.next.val ≤ row.send.una.val)
 
+/-- A row owing no first resend holds the rule. -/
+theorem FirstOwed.of_not_first {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.resend ≠ .First) : FirstOwed eR eM row inc :=
+  fun _ hf => absurd hf h
+
+/-- A row outside fast recovery whose go-back starts at SND.UNA holds the rule. -/
+theorem FirstOwed.of_go_back {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (hrec : row.congestion.recovery ≠ .Fast)
+    (hnxt : row.send.next.val ≤ row.send.una.val) : FirstOwed eR eM row inc :=
+  fun _ _ _ _ => Or.inr ⟨hrec, hnxt⟩
+
+/-- A row with nothing outstanding (SND.MAX at or below SND.UNA) holds the rule. -/
+theorem FirstOwed.of_none_out {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.send.max.val ≤ row.send.una.val) :
+    FirstOwed eR eM row inc :=
+  fun _ _ _ hlt => absurd hlt (Nat.not_lt.mpr h)
+
+/-- A row at SND.UNA = ISS (the SYN unacknowledged) holds the rule. -/
+theorem FirstOwed.of_una_iss {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.send.una.val ≤ row.send.iss.val) :
+    FirstOwed eR eM row inc :=
+  fun _ _ hlt => absurd hlt (Nat.not_lt.mpr h)
+
+/-- A row without a four-tuple holds the rule. -/
+theorem FirstOwed.of_idle {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : ¬ HasFourTuple row.state) :
+    FirstOwed eR eM row inc :=
+  fun four => (h four).elim
+
 /-- The scoreboard of the live row `row` against its incarnation `inc`. -/
 structure RowSackCong {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -103,6 +137,8 @@ structure RowSackCong {Bf Rn : Type}
         p < row.send.una.val + seqOff row.send.una.val blk.right →
         ∃ q ∈ boardOf (lwE.view row.sacked.rows) row.sacked.len, q.1 ≤ p ∧ p < q.2) ∨
       row.send.una.val + seqOff row.send.una.val blk.right ≤ row.sacked.dropped.val
+  /-- The pending-First rule (`FirstOwed`). -/
+  first_owed : FirstOwed eR eM row inc
 
 /-- Entries with no retransmission timeout and no processed arrival leave the
 history as it is (`sackHistStep` changes it only on those). -/
@@ -188,7 +224,9 @@ theorem RowSackCong.of_same_hist {Bf Rn : Type}
       sackedBlocksSinceRto inc'.agreed (entries inc'.log) =
         sackedBlocksSinceRto inc.agreed (entries inc.log))
     (hU : row'.send.una = row.send.una) (hM : row.send.max.val ≤ row'.send.max.val)
-    (hD : row'.sacked.dropped = row.sacked.dropped) : RowSackCong lwE row' inc' where
+    (hD : row'.sacked.dropped = row.sacked.dropped)
+    (first : FirstOwed eR eM row' inc') : RowSackCong lwE row' inc' where
+  first_owed := first
   sack_board := fun four => by
     rw [board]
     intro r hr p lo hi
@@ -223,7 +261,9 @@ theorem RowSackCong.of_hist_nil {Bf Rn : Type}
       boardOf (lwE.view row.sacked.rows) row.sacked.len)
     (hnil : HasFourTuple row.state → sackedBlocksSinceRto inc.agreed (entries inc.log) = [])
     (hnil' : HasFourTuple row'.state →
-      sackedBlocksSinceRto inc'.agreed (entries inc'.log) = []) : RowSackCong lwE row' inc' where
+      sackedBlocksSinceRto inc'.agreed (entries inc'.log) = [])
+    (first : FirstOwed eR eM row' inc') : RowSackCong lwE row' inc' where
+  first_owed := first
   sack_board := fun four => by
     rw [board]
     intro r hr p lo hi
@@ -256,13 +296,14 @@ theorem RowSackCong.of_append {Bf Rn : Type}
     (hq : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t)
     (hr : ∀ e ∈ es, ∀ x m, e ≠ .received x m)
     (hU : row'.send.una = row.send.una) (hM : row.send.max.val ≤ row'.send.max.val)
-    (hD : row'.sacked.dropped = row.sacked.dropped) : RowSackCong lwE row' inc' :=
+    (hD : row'.sacked.dropped = row.sacked.dropped)
+    (first : FirstOwed eR eM row' inc') : RowSackCong lwE row' inc' :=
   h.of_same_hist st board
     (fun _ => by
       rw [hent, hag]
       exact sackedBlocks_append inc.agreed (entries inc.log) es hq
         (fun e he x m heq => absurd heq (hr e he x m)))
-    hU hM hD
+    hU hM hD first
 
 /-- A row whose board is empty and whose history is empty (a new connection,
 a retransmission timeout) holds the clause. -/
@@ -270,8 +311,10 @@ theorem RowSackCong.of_empty {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (empty : row.sacked.len.val = 0)
-    (hist : HasFourTuple row.state → sackedBlocksSinceRto inc.agreed (entries inc.log) = []) :
+    (hist : HasFourTuple row.state → sackedBlocksSinceRto inc.agreed (entries inc.log) = [])
+    (first : FirstOwed eR eM row inc) :
     RowSackCong lwE row inc where
+  first_owed := first
   sack_board := fun _ => by
     have : boardOf (lwE.view row.sacked.rows) row.sacked.len = [] := by
       simp [boardOf, empty]
@@ -447,6 +490,7 @@ theorem RowSackCong.of_idle {Bf Rn : Type}
   sack_right := fun four => (h four).elim
   sack_above := fun four => (h four).elim
   sack_hist := fun four => (h four).elim
+  first_owed := fun four => (h four).elim
 
 #print axioms sackedBlocks_append
 #print axioms RowSackCong.of_append

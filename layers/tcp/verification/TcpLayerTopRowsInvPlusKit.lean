@@ -2,6 +2,7 @@ import TcpLayerTopRowsInvPlus
 import TcpLayerTopCloseFrame
 import TcpLayerTopRowReadsFrame
 
+import TcpLayerTopRowSackFirst
 /-! # Kits for the row records of a changed row
 
 Producers of `RowRecords` and `LastRecords` for a row a step rewrites: the
@@ -411,10 +412,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
           (by unfold ourSyns; rw [htx]) hrx
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
-  · exact sack.of_append (fun four => state ▸ four) board agreed log
-      (fun e he => (quiet e he).2.1)
-      (fun e he x m hrx => by rcases (quiet e he).1 with h0 | ⟨_, h0⟩ <;> rw [hrx] at h0 <;> cases h0)
-      (by rw [send]) (by rw [send]) dropped
+  · exact sack.of_quiet (fun four => state ▸ four) agreed log quiet send (by first | rfl | simp_all) (by first | rfl | simp_all) (by first | rfl | simp_all) (by first | rfl | simp_all) (by first | rfl | simp_all)
 
 theorem rowRecords_of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

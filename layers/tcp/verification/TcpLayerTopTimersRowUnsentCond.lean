@@ -1743,7 +1743,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
              rw [mode] at next
              exact small (.inr ⟨next, synAck⟩)),
    ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
-   ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist⟩⟩
+   ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist, h.2.2.2.first_owed⟩⟩
 
 /-- Full `RecordsInv` preservation across a single-slot `Layer.unsent` `SlotStep`
 `row' = unsentAfterSent after`,

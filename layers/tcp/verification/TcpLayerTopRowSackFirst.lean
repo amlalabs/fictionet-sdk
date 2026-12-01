@@ -81,30 +81,10 @@ theorem partial_append {a : Agreed} {tr es : List (Entry Msg)}
   · rw [t1]; exact hack
   · rw [t2, hsnd]; exact hu
 
-/-- A row owing no first resend holds the rule. -/
-theorem FirstOwed.of_not_first {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.resend ≠ .First) : FirstOwed eR eM row inc :=
-  fun _ hf => absurd hf h
-
-/-- A row outside fast recovery whose go-back starts at SND.UNA holds the rule. -/
-theorem FirstOwed.of_go_back {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg} (hrec : row.congestion.recovery ≠ .Fast)
-    (hnxt : row.send.next.val ≤ row.send.una.val) : FirstOwed eR eM row inc :=
-  fun _ _ _ _ => Or.inr ⟨hrec, hnxt⟩
-
-/-- A row without a four-tuple holds the rule. -/
-theorem FirstOwed.of_idle {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : ¬ HasFourTuple row.state) :
-    FirstOwed eR eM row inc :=
-  fun four => (h four).elim
-
 /-- **Frame.** A step that keeps every field the rule reads (it may clear the resend owed,
 and outside fast recovery may lower SND.NXT, and may raise SND.MAX only past an already
 outstanding SND.UNA) and appends quiet entries keeps the rule. -/
-theorem FirstOwed.frame {Bf Rn : Type}
+theorem _root_.TcpLayerTopRowSack.FirstOwed.frame {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {es : List (Entry Msg)}
     (h : FirstOwed eR eM row inc)
@@ -137,6 +117,28 @@ theorem FirstOwed.frame {Bf Rn : Type}
     exact Nat.le_trans (hN nfast) hnxt
 
 #print axioms episodeRetransmitted_append_quiet
-#print axioms FirstOwed.frame
+#print axioms TcpLayerTopRowSack.FirstOwed.frame
+
+/-- **Frame for the whole record.** A step that keeps the scoreboard and the send sequence
+variables and every field `FirstOwed` reads, and appends quiet entries, keeps `RowSackCong`. -/
+theorem _root_.TcpLayerTopRowSack.RowSackCong.of_quiet {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {es : List (Entry Msg)}
+    (h : TcpLayerTopRowSack.RowSackCong lwE row inc)
+    (st : HasFourTuple row'.state → HasFourTuple row.state)
+    (hag : inc'.agreed = inc.agreed) (hent : entries inc'.log = entries inc.log ++ es)
+    (q : ∀ e ∈ es, Quiet e)
+    (hsend : row'.send = row.send) (hS : row'.sacked = row.sacked)
+    (hres : row'.resend = row.resend) (hrec : row'.congestion.recovery = row.congestion.recovery)
+    (hR : row'.send_cold.rxt = row.send_cold.rxt) (hmss : row'.congestion.mss = row.congestion.mss) :
+    TcpLayerTopRowSack.RowSackCong lwE row' inc' :=
+  h.of_append st (by rw [hS]) hag hent (fun e he => (q e he).2.1)
+    (fun e he x m hrx => by rcases (q e he).1 with h0 | ⟨_, h0⟩ <;> rw [hrx] at h0 <;> cases h0)
+    (by rw [hsend]) (by rw [hsend]) (by rw [hS])
+    (h.first_owed.frame st (by rw [hres]; exact id) hrec (by rw [hsend]) (by rw [hsend])
+      (fun hm => by rw [hsend] at hm; exact hm) (fun _ => by rw [hsend]) hR hS hmss hag hent q)
+
+#print axioms TcpLayerTopRowSack.RowSackCong.of_quiet
 
 end TcpLayerTopRowSackFirst
