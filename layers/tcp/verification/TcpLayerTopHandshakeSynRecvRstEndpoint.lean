@@ -129,24 +129,7 @@ theorem r1Ok_snoc_nonStream (cfg : EndpointConfig) (a : Agreed) (tr : List (Entr
           (by rwa [List.take_append_of_le_length (by omega)])
     obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ :=
       hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-    refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, fun hron => ?_⟩
-    rw [List.take_append_of_le_length (by omega)] at hron
-    obtain ⟨k2, t2, hsame, hreach2, hk2⟩ := hrep hron
-    have hk2lt : k2 < tr.length := Nat.lt_trans (hsame.elim (·.1) (·.1)) hjlt
-    let appended := tr ++ [Entry.sent x m]
-    have takeJ : tr.take j = appended.take j :=
-      (List.take_append_of_le_length (l₁ := tr) (l₂ := [Entry.sent x m])
-        (Nat.le_of_lt hjlt)).symm
-    have stall : sameR1Stall a appended y k2 j :=
-      sameR1Stall_of_take_eq a tr appended y k2 j takeJ hsame
-    have hit : reached a (appended.take k2) y t2
-        (thresholds cfg a (appended.take k2) y).1 = true := by
-      have takeK : appended.take k2 = tr.take k2 :=
-        List.take_append_of_le_length (Nat.le_of_lt hk2lt)
-      rwa [takeK]
-    have report : appended[k2]? = some (.report t2 .excessiveRetransmission) :=
-      (List.getElem?_append_left hk2lt).trans hk2
-    exact ⟨k2, t2, stall, hit, report⟩
+    refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, r1Report_of_take_eq (List.take_append_of_le_length (l₁ := tr) (l₂ := [Entry.sent x m]) (Nat.le_of_lt hjlt)).symm hrep⟩
 
 /-- The seventh `LossRecoveryOk` rule (RFC 6675 / RFC 9293 rate of repairs
 per round trip) survives appending a `.sent` entry that is no stream send. -/

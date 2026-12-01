@@ -243,6 +243,10 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
           change row'.send_cold.limited_credit = 0#u8; exact hr'_lc))
         (by change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; nofun)
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_full (Nat.le_of_eq (by
+        change row'.send.max.val = row'.send.next.val; rw [hr'_nxt, hr'_max]))
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_full (Nat.le_of_eq (by
+        change row'.send.max.val = row'.send.next.val; rw [hr'_nxt, hr'_max]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hent]; rfl)
       resent_sync := TcpLayerTopRowRecovery.ResentSync.of_fresh (Nat.le_of_eq (by
           change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))

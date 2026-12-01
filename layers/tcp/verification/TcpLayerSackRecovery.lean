@@ -425,6 +425,31 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
   simpa only [zero, nextSeg1OkKept_zero] using
     plan_lost_kept rB mB rE mE lw c pl h hap hin hmss0 hmss
 
+/-- `plan_lost` answers a segment only with a SACKed run on the board: `NextSeg` rule (1) needs
+an octet below the highest SACKed one. -/
+theorem plan_lost_board_ne_nil (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_lost rB mB rE mE c = ok (some pl))
+    (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
+    (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val) :
+    board⟦lw.view c.sacked.rows, c.sacked.len⟧ ≠ [] := by
+  intro hnil
+  unfold output.Conn.plan_lost at h
+  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
+  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
+  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
+  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · cases ok_inj h
+  · rename_i hlt
+    have hltv : hs.val < he.val := by
+      have : ¬ (he.val ≤ hs.val) := hlt
+      omega
+    obtain ⟨hR, -, -⟩ := hN.1 hltv
+    have hhigh := (rule1Kept_iff.mp hR).2.2.2.2.1
+    rw [hnil] at hhigh
+    simp [highestSacked] at hhigh
+
 /-- A missing plan either has no eligible octet under the filtered
 criterion or the first candidate fails the send-window checks. -/
 theorem plan_lost_none_kept (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
