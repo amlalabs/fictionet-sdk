@@ -846,7 +846,7 @@ theorem lost_hypothesis_holds (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) :
     revert hs
     simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 861810883643983776)
+  (pin := 15623909954274858416)
 
 #rfc_acceptance TcpLayerSegmentOut.segment_written_rfc
   (witness := by
@@ -1331,7 +1331,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 17736065376907285947)
+  (pin := 9801698120679772506)
 
 /-! ## Host API, ingress dispatch, and reset egress (`TcpLayerCalls`) -/
 
@@ -4734,7 +4734,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 1203477011423296411)
+  (pin := 4609223882927736132)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

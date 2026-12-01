@@ -86,7 +86,7 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
     (optRtt optUrg : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool) : Prop :=
   (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
     streamSend a (proj (tr.take i)) s.seg = true →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
     (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
       match tr[k]?, congestionNow (tr.take k) with
@@ -97,7 +97,7 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
     repairs a (tr.take i) rx0 = true →
     ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
     streamSend a (proj (tr.take i')) s.seg = true →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
     (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
@@ -119,7 +119,7 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
       tr3[j]? = some (.received x0 m0) →
       reactionEnd tr3 j = tr3.length →
       streamSend a (proj (tr3.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
       (((List.range (tr3.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr3.length))).map fun k =>
         match (tr3 ++ [Entry.congestion x.t c])[k]?,
@@ -141,7 +141,7 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
       streamSend a (proj (tr3.take i')) s.seg = true →
       ∀ x' m', tr3[j]? = some (.received x' m') →
       reactionEnd tr3 j = tr3.length →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
         (match e' with
@@ -844,7 +844,7 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
@@ -1215,7 +1215,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
@@ -1421,7 +1421,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     -- the ACK `arrive_ack_with` selects advances SND.UNA
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hadv : c.send.una.val < ack.val)

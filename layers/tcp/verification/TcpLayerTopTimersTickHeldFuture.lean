@@ -313,7 +313,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
     · unfold rowPreviousLoss at prev ⊢
       rw [lossEq]
       exact prev
-    · intro i tx more hi hget hsend y hlo hhi hocc
+    · intro i tx more hi hget hsend y hlo hhi hocc _
       exact False.elim (noOutstanding (lt_of_le_of_lt hlo hhi))
     · exact rowRepairHistory_append [release] repair logEq agb (Nat.le_refl _) (Nat.le_refl _)
         (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id

@@ -25,6 +25,7 @@ lean_lib LayerTcp where
   roots := #[
     `FictionetLayerTcp,
     `TcpLayerAcceptable,
+    `TcpLayerAckStay,
     `TcpLayerArrive,
     `TcpLayerCalls,
     `TcpLayerCloseFin,
@@ -1053,4 +1054,6 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersWake,
     `TcpLayerTopTimersWakeStep,
     `TcpLayerUser,
+    `TcpLayerTopDataGeneralGoTextKeptFinOff,
+    `TcpLayerTopCloseArrivePeerFinOtherUnkept
   ]

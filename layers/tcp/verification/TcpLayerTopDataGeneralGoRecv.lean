@@ -52,6 +52,186 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- **The receive side after a FIN with no text at RCV.NXT on a kept row** (`KeptFin`): the FIN-free
+run's row `c0` (`ArriveTextOpenPost`, `KeptOffNextPost`), then `hold_fin` at the FIN's place with the
+ACK bit set to `ao` (`TcpLayerTopDataGeneralGoTextKeptFinOff.arrive_text_kept_fin_off`): the row
+keeps the old FIN, none, or the segment's FIN below the old one with every held position below it
+(RFC 9293 section 3.10.7.4); the receive-side clauses follow from
+`TcpLayerTopDataGeneralGoTextOffNext.receive_off_next_kept_fin_fin`. -/
+theorem receive_kept_fin_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c0 final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
+    (hseg : SegRel sg x.seg)
+    (hdata : ∀ i, i < sg.text.val →
+      x.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (noSyn : x.seg.header.flags.syn = false) (withFin : x.seg.header.flags.fin = true)
+    (verdict : x.d.verdict = .accept) (action : x.d.action = .process)
+    (rxNext : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (receiveWindow : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (peer : (peerSyn p).isSome = true)
+    (establishedAfter : (established a (p ++ [.received x]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
+    (oldFin : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
+    (liftable : 4294967296 ≤ c.recv.next.val)
+    (span : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (edgeBound : c.recv.edge.val < seq.LIMIT.val)
+    (queueHistory : ∀ before r after, p = before ++ .received r :: after → ReceiveQueueOk a before r)
+    (sync : RcvSyncAt lwE c a p) (buffer : RecvBufAt lwB c a p dl) (early : RecvEarlyAt lwB lwE c a p)
+    (runs : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (notAtNext : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    (backing : ∃ run ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      run.2 = c.recv_cold.early_fin.val)
+    (offNext : c.recv.next.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val ∨ TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≤ c.recv.next.val)
+    (finNotNext : TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≠ c.recv.next.val)
+    (outputQueue : x.d.queued = boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) ++
+      (keptPeerFin final).toList)
+    (post0 : ArriveTextOpenPost lwB lwE c c0 (TcpLayerTopCloseArriveFinTake.finFree sg) bytes)
+    (koff0 : KeptOffNextPost lwE c c0 (TcpLayerTopCloseArriveFinTake.finFree sg))
+    (ao : Bool) (finU : U64) (hfinv : finU.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val)
+    (hhold : arrive.Conn.hold_fin iR iM eR eM { c0 with incarnation.ack_owed := ao } finU = ok final)
+    (urgent : final.recv_cold.urgent_signaled = true →
+      final.recv_cold.consumed.val = final.recv.irs.val + 1 + dl) :
+    RcvSyncAt lwE final a (p ++ [.received x]) ∧
+    RecvBufAt lwB final a (p ++ [.received x]) dl ∧ RecvEarlyAt lwB lwE final a (p ++ [.received x]) := by
+  obtain ⟨n0, -, -, marker0, newBelow0, -⟩ := koff0 kept
+  have hpost := post0
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
+  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
+  obtain ⟨-, -, -, -, -, -, hlen', hruns', -, -, -, -, -, -, -, -, -, -, hb1sub, hold, -,
+    hb1bytes⟩ := htake
+  have edge0 : c0.recv.edge = c.recv.edge := by rw [heq]
+  have fin0 : c0.recv.fin = c.recv.fin := by rw [heq]
+  have irs0 : c0.recv.irs = c.recv.irs := by rw [heq]
+  have len0 : c0.recv_buffer.len = c.recv_buffer.len := by
+    apply UScalar.eq_of_val_eq
+    rw [hlen', n0]
+    simp
+  have runs0 : RunsInv lwE c0.early c.recv.next.val c.recv.edge.val := by rw [← n0]; exact hruns'
+  have oldCap := TcpLayerTopDataGeneralGoTextOffNext.kept_board_below lwB lwE oldFin kept span
+    queueHistory sync early runs backing
+  have heldCap : ∀ q, inBoard (boardOf (lwE.view c0.early.rows) c0.early.len) q →
+      q < c.recv_cold.early_fin.val := by
+    intro q h
+    by_cases old : inBoard (boardOf (lwE.view c.early.rows) c.early.len) q
+    · exact oldCap q old
+    · exact newBelow0 q h old
+  have hlenY : c0.early.len.val ≤ (lwE.view c0.early.rows).length := runs0.len_le
+  obtain ⟨final', hhold', hcases⟩ := TcpLayerTier1.hold_fin_exact iR iM lwE
+    { c0 with incarnation.ack_owed := ao } finU hlenY
+  rw [hhold] at hhold'
+  obtain rfl := TcpLayerArrive.ok_inj hhold'
+  have hfar : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  have kf1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
+  have kf2 : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
+  have n0v : c0.recv.next.val = c.recv.next.val := by rw [n0]
+  have e0v : c0.recv.edge.val = c.recv.edge.val := by rw [edge0]
+  -- What every case shares: the receive variables, the ring and the board's origin.
+  have common : ∀ (rows : E) (len : Usize),
+      (∀ q, inBoard (boardOf (lwE.view rows) len) q →
+        inBoard (boardOf (lwE.view c0.early.rows) c0.early.len) q) →
+      final.recv_buffer = c0.recv_buffer → final.recv = c0.recv → final.early.rows = rows →
+      final.early.len = len →
+      (∀ q, inBoard (boardOf (lwE.view final.early.rows) final.early.len) q →
+        inBoard (boardOf (lwE.view c.early.rows) c.early.len) q ∨
+          (max (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val) c.recv.next.val ≤ q ∧ q < min (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val)) ∧
+      (∀ q, inBoard (boardOf (lwE.view final.early.rows) final.early.len) q →
+        ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) q → q < c.recv_cold.early_fin.val) ∧
+      (∀ k, k < c.recv_buffer.len.val →
+        ringByteAt lwB final.recv_buffer k = ringByteAt lwB c.recv_buffer k) ∧
+      (∀ q, inBoard (boardOf (lwE.view final.early.rows) final.early.len) q →
+        ringByteAt lwB final.recv_buffer (final.recv_buffer.len.val + (q - final.recv.next.val)) =
+          if inBoard (boardOf (lwE.view c.early.rows) c.early.len) q then
+            ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val))
+          else UInt8.ofNat (bytes.val.getD (sg.at.val + (q - TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val)) 0#u8).val) := by
+    intro rows len sub hb hr hrows hlen
+    rw [hrows, hlen]
+    refine ⟨fun q h => hb1sub q (sub q h), fun q h hn => newBelow0 q (sub q h) hn, ?_, ?_⟩
+    · intro k hk; rw [hb]; exact hold k hk
+    · intro q h
+      rw [hb, hr]
+      exact hb1bytes q (sub q h)
+  have call := fun (h1 : final.recv.next = c.recv.next) (h2 : final.recv.edge = c.recv.edge)
+      (h3 : final.recv.irs = c.recv.irs) (h4 : final.recv.fin = c.recv.fin)
+      (h5 : final.recv_buffer.len = c.recv_buffer.len)
+      (h6 : RunsInv lwE final.early c.recv.next.val c.recv.edge.val) =>
+    TcpLayerTopDataGeneralGoTextOffNext.receive_off_next_kept_fin_fin lwB lwE hseg hdata
+      noSyn withFin verdict action rxNext receiveWindow peer establishedAfter oldFin kept liftable
+      span edgeBound queueHistory sync buffer early runs notAtNext backing offNext outputQueue
+      h1 h2 h3 h4 h5 h6 finNotNext
+  rcases hcases with ⟨hY, reason⟩ |
+    ⟨hlo, hhi, hnk, index, run, hidx, hget, hend, hbefore,
+      ⟨hstart, tbl, n, hn, hview, hc3⟩ | ⟨hstart, mask, -, hc3⟩⟩
+  · -- the FIN ignored: the FIN-free row up to its ACK bit
+    subst hY
+    obtain ⟨hf1, hf2, hf3, hf4⟩ := common c0.early.rows c0.early.len (fun _ h => h) rfl rfl rfl rfl
+    refine call n0 edge0 irs0 fin0 len0 runs0 ?_ ?_ hf1 hf2 hf3 hf4 urgent
+    · rcases marker0 with h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+    · intro h1 h2 q hq
+      rw [hfinv] at reason
+      change TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≤ c0.recv.next.val ∨ c0.recv.edge.val ≤ TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∨
+        (c0.recv.next.val ≤ c0.recv_cold.early_fin.val ∧
+          c0.recv_cold.early_fin.val ≤ TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) ∨
+        (∀ k (h : k < (lwE.view c0.early.rows).length), k < c0.early.len.val →
+          ((lwE.view c0.early.rows).val[k]'h).«end».val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) at reason
+      rcases reason with r | r | ⟨-, r⟩ | r
+      · omega
+      · omega
+      · rcases marker0 with h | h
+        · rw [h] at r; omega
+        · rw [h] at r; omega
+      · exact TcpLayerTopDataGeneralGoTextFin.inBoard_below (l := (lwE.view c0.early.rows).val)
+          (len := c0.early.len.val) r hq
+  · -- the FIN kept at the run reaching it, the run cut there
+    subst hc3
+    have sub : ∀ q, inBoard (boardOf (lwE.view tbl) n) q →
+        inBoard (boardOf (lwE.view c0.early.rows) c0.early.len) q ∧ q < finU.val := by
+      intro q hq
+      exact TcpLayerTopDataGeneralGoTextFin.inBoard_cut (l := (lwE.view c0.early.rows).val)
+        (len := c0.early.len.val) hidx hlenY hget rfl hview hend hbefore hn hq
+    obtain ⟨hf1, hf2, hf3, hf4⟩ := common tbl n (fun q h => (sub q h).1) rfl rfl rfl rfl
+    have runsF := (runsInv_cut lwE hidx hget hstart hend hn hview runs0).1
+    -- the run reaching the FIN lies below the old FIN
+    have hil : index.val < (lwE.view c0.early.rows).val.length := by
+      change index.val < (lwE.view c0.early.rows).length
+      have h1 := runs0.len_le
+      have h2 : index.val < c0.early.len.val := hidx
+      omega
+    have hrunEq : (lwE.view c0.early.rows).val[index.val]'hil = run := by
+      rw [List.getElem?_eq_getElem hil] at hget
+      exact Option.some.inj hget
+    have runIn : inBoard (boardOf (lwE.view c0.early.rows) c0.early.len) (run.«end».val - 1) := by
+      refine ⟨_, TcpLayerTopDataGeneralGoTextFin.getElem_mem_take_map (len := c0.early.len.val) hil
+        hidx, ?_, ?_⟩ <;> rw [hrunEq] <;> dsimp only <;> omega
+    have runBelow := heldCap _ runIn
+    refine call n0 edge0 irs0 fin0 len0 runsF ?_ ?_ hf1 hf2 hf3 hf4 urgent
+    · by_cases hlt : TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val < c.recv_cold.early_fin.val
+      · exact Or.inr (Or.inr ⟨hfinv, by rw [← hfinv]; change c0.recv.next.val < finU.val at hlo; omega, hlt⟩)
+      · left
+        apply UScalar.eq_of_val_eq
+        show finU.val = _
+        omega
+    · intro h1 h2 q hq
+      have := (sub q hq).2
+      omega
+  · -- the runs from the FIN dropped, no FIN kept
+    subst hc3
+    have hlen0' : index.val ≤ c0.early.len.val := Nat.le_of_lt hidx
+    have sub : ∀ q, inBoard (boardOf (lwE.view c0.early.rows) index) q →
+        inBoard (boardOf (lwE.view c0.early.rows) c0.early.len) q ∧ q < finU.val := by
+      intro q hq
+      exact TcpLayerTopDataGeneralGoTextFin.inBoard_prefix (l := (lwE.view c0.early.rows).val)
+        (len := c0.early.len.val) hidx hbefore hq
+    obtain ⟨hf1, hf2, hf3, hf4⟩ := common c0.early.rows index (fun q h => (sub q h).1) rfl rfl rfl rfl
+    refine call n0 edge0 irs0 fin0 len0 (runsInv_prefix lwE index hlen0' runs0)
+      (Or.inr (Or.inl rfl)) ?_ hf1 hf2 hf3 hf4 urgent
+    intro h1 h2 q hq
+    have := (sub q hq).2
+    omega
+
+#print axioms receive_kept_fin_hold
+
 /-- The slice of `GoStep` on an ESTABLISHED row before the peer's FIN, for
 every receive geometry the tail keeps ESTABLISHED (`TailGeometry`): a
 segment without RST, SYN or FIN, with ACK, acceptable (`rxVerd` is
@@ -97,7 +277,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     (hgeometry : TailGeometry lwB lwE c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : rxVerd c arv.segment = .accept)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : rxVerd c arv.segment = .accept)
     -- the segment's octets
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -224,8 +404,6 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     · rw [hcl hc]
     · obtain ⟨u, -, h⟩ := hncl hc
       rw [h]
-  have hfinK0 : TcpLayerArrive.KeptFin c → (sg.flags &&& arrive.FIN) = 0#u8 := fun k =>
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin.false_of_kept k)
   have stageMask := go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs))
     (hc5a hA) hc5b
   obtain ⟨frame6, -, -, -, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -, mark6⟩ := go_text_stage_any lwB lwE hm hest h5recv
@@ -250,6 +428,122 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     have irs6 : c6.recv.irs = c5.recv.irs := by
       have h := congrArg (fun r : conn.Conn B E => r.recv.irs) frame6
       simpa using h
+    by_cases hkf : TcpLayerArrive.KeptFin c ∧ arv.segment.header.flags.fin = true
+    · -- A FIN the run leaves untaken on a row keeping one: no text at RCV.NXT, the FIN-free run
+      -- then `hold_fin` (`TcpLayerTopDataGeneralGoTextKeptFinOff.arrive_text_kept_fin_off`).
+      obtain ⟨kept, hfT⟩ := hkf
+      have hu6 : c6.recv.fin = false := by
+        rcases hfin with h | h
+        · rw [hfT] at h; cases h
+        · rw [← hrecv6]; exact h.1
+      have hoffS : sg.text.val = 0 ∨ c.recv.next.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val ∨
+          TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≤ c.recv.next.val := by
+        rcases hfin with h | ⟨-, h | h⟩
+        · rw [hfT] at h; cases h
+        · exact absurd kept h
+        · rw [← hseg.seq_toNat, hseg.text]; exact h
+      have keptC5 : TcpLayerArrive.KeptFin c5 := by
+        change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+          c5.recv_cold.early_fin.val < c5.recv.edge.val
+        rw [h5recv, stageFin]
+        exact kept
+      have fresh5 : c5.recv.fin = false := by rw [h5recv]; exact hrfin
+      have ring5 : RingWf lwB c5.recv_buffer := by rw [stageRing]; exact hwf
+      have hfinF : (Flags.ofNat sg.flags.val).fin = true := by rw [← hfl]; exact hfT
+      have hoffS5 : sg.text.val = 0 ∨ c5.recv.next.val < TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val ∨
+          TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ≤ c5.recv.next.val := by rw [h5recv]; exact hoffS
+      have hruns5 : RunsInv lwE c5.early c5.recv.next.val c5.recv.edge.val := by
+        rw [stageRuns, h5recv]; exact hruns
+      have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
+          (lwB.view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
+        rw [stageRing, h5recv]; exact hroom
+      have hnot5 : ¬ inBoard (boardOf (lwE.view c5.early.rows) c5.early.len) c5.recv.next.val := by
+        rw [stageRuns, h5recv]; exact hnot
+      have htextLt : sg.text.val < 2 ^ 62 := Nat.lt_of_le_of_lt hseg.text_le (by omega)
+      obtain ⟨c0, h0, post0, koff0, -, hne, ao, finU, -, hfinv, hhold⟩ :=
+        TcpLayerTopDataGeneralGoTextKeptFinOff.arrive_text_kept_fin_off lwB lwE c5 c6 sg bytes
+          (h5st.takesText hest) fresh5 hfinF hsyn' stageMask ring5 hruns5 hroom5
+          (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge) hnot5 hbytes htextLt keptC5
+          hoffS5 hc6 hu6
+      obtain ⟨c0', h0', -, -, -, frame0, -, st0, -, rc0, -, -, rp0, us0⟩ :=
+        TcpLayerTopDataGeneralGoTextKeptFinOff.arrive_text_kept_untaken_twin lwB lwE c5 c6 sg bytes
+          (h5st.takesText hest) fresh5 hfinF hsyn' stageMask ring5 hruns5 hroom5
+          (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge) hnot5 hbytes htextLt keptC5
+          hoffS5 hc6 hu6
+      obtain rfl := TcpLayerArrive.ok_inj (h0.symm.trans h0')
+      have offNext5 : c5.recv.next.val < TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val ∨ TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ≤ c5.recv.next.val := by
+        rcases hoffS5 with h | h
+        · rw [h] at hne ⊢; omega
+        · exact h
+      have queueHistory : ∀ before r after,
+          inc.proto = before ++ .received r :: after → ReceiveQueueOk inc.agreed before r := by
+        intro before r after historySplit
+        have seen : (before, Event.received r) ∈ withPrefix inc.proto := by
+          rw [historySplit, show before ++ .received r :: after = (before ++ [.received r]) ++ after by simp]
+          apply TcpProtoSpec.SendStream.withPrefix_append_mem
+          rw [TcpLayerTopDataRfcRx.withPrefix_snoc]
+          exact List.mem_append_right _ List.mem_cons_self
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := history kept
+        have valid : RecvOk traceNet (cfgOf secret) inc.agreed before r :=
+          (events _ seen).2.2.2.2.2.2
+        exact valid.2.2.2.2.2.1
+      obtain ⟨backingRun, backingMember, backingEnd⟩ :=
+        hm.kept_fin_backed hft (isSome_of_keptFin hrfin kept)
+      have backing5 : ∃ run ∈ boardOf (lwE.view c5.early.rows) c5.early.len,
+          run.2 = c5.recv_cold.early_fin.val :=
+        ⟨backingRun, by rw [stageRuns]; exact backingMember, by rw [stageFin]; exact backingEnd⟩
+      -- The consumed count: the FIN-free run's, which `hold_fin` keeps.
+      have hpost0 := post0
+      dsimp only [ArriveTextOpenPost] at hpost0
+      obtain ⟨heq0, -, hcons1, hcons2, hsig, -, -, -⟩ := hpost0
+      have irs0 : c0.recv.irs = c5.recv.irs := by rw [heq0]
+      have bufCount := hbuf5.1
+      have bufCursor := hbuf5.2.1
+      have bufSignal := hbuf5.2.2.1
+      have consumed0 : c0.recv_cold.urgent_signaled = true →
+          c0.recv_cold.consumed.val = c0.recv.irs.val + 1 + (receivedStream (entries inc.log)).length := by
+        intro hs
+        rw [irs0]
+        cases hu : (((TcpLayerTopCloseArriveFinTake.finFree sg).flags &&& arrive.URG) != 0#u8)
+        · have hc := hcons2 hu
+          rw [hsig, hu] at hs
+          simp only [Bool.false_and, Bool.false_or] at hs
+          rw [hc]
+          exact bufSignal hs fresh5
+        · rw [hcons1 hu]
+          rw [fresh5] at bufCursor
+          simp only [Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] at bufCursor
+          omega
+      have consumedAt : c6.recv_cold.urgent_signaled = true →
+          c6.recv_cold.consumed.val = c6.recv.irs.val + 1 + (receivedStream (entries inc.log)).length := by
+        intro hs
+        have hcons6 : c6.recv_cold.consumed = c0.recv_cold.consumed := by rw [frame0]
+        rw [hcons6, rc0]
+        exact consumed0 (by rw [← us0]; exact hs)
+      intro x
+      have hq := TcpLayerTopDataGeneralGoTextFin.text_kept_fin_queue lwB lwE (c := c5) (c' := c6)
+        (x := x) (h5st.takesText hest) fresh5 hseg hbytes hsyn hfT
+        (by show rxVerd c arv.segment = .accept; exact hverd) rfl
+        (by show rxRcvNxt c = _; rw [h5recv]; rfl)
+        (by show rxRcvWnd c = _; rw [h5recv]; rfl) rfl env.peer_syn queueHistory stageMask ring5
+        hruns5 hroom5 (by rw [h5recv]; exact env.next_lo) (by rw [h5recv]; exact hle)
+        (by rw [h5recv]; exact env.wnd_le) (by rw [h5recv]; exact hedge) hnot5 hrcv5 hearly5 keptC5
+        backing5 hc6
+      obtain ⟨sync, buffer, early⟩ := receive_kept_fin_hold lwB lwE (c := c5) (c0 := c0)
+        (final := c6) (x := x) hseg hdata hsyn hfT
+        (by show rxVerd c arv.segment = .accept; exact hverd) rfl
+        (by show rxRcvNxt c = _; rw [h5recv]; rfl)
+        (by show rxRcvWnd c = _; rw [h5recv]; rfl) env.peer_syn (hsyncAll x) fresh5 keptC5
+        (by rw [h5recv]; exact env.next_lo) (by rw [h5recv]; exact env.wnd_le)
+        (by rw [h5recv]; exact hedge) queueHistory hrcv5 hbuf5 hearly5 hruns5 hnot5 backing5
+        offNext5 hne rfl post0 koff0 ao finU hfinv hhold consumedAt
+      exact ⟨hq, sync, buffer, early, fun h _ => absurd kept h,
+        urgentPost_of_twin (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open post0) st0 rc0 us0
+          rp0⟩
+    have hfinKf : TcpLayerArrive.KeptFin c → arv.segment.header.flags.fin = false :=
+      fun k => Bool.eq_false_iff.mpr (fun h => hkf ⟨k, h⟩)
+    have hfinK0 : TcpLayerArrive.KeptFin c → (sg.flags &&& arrive.FIN) = 0#u8 := fun k =>
+      and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfinKf k)
     rcases hgeometry with hnoKept | ⟨kept, position, textPosition, liftedStart, textStart,
       inOrder, hasText, cap⟩ | third | fourth
     · -- No retained FIN: the text stage takes the text in order and holds the rest.
@@ -407,7 +701,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         exact native
       obtain ⟨queueOk, sync, buffer, early⟩ :=
         TcpLayerTopDataGeneralGoTextOpen.pending_fin_receive_queue lwB lwE (bts := bts) env hm
-          (history kept) hest hsyncP hseg hdata hsyn (hfin.false_of_kept kept) hverd hrfin kept hroom textLiftedNat
+          (history kept) hest hsyncP hseg hdata hsyn (hfinKf kept) hverd hrfin kept hroom textLiftedNat
           hrunsMin fin6 (by rw [stageFin] at short; exact short) nativeC
           (by rw [cold6, ufin, stageFin]) consumedAt (ce && ecnOn c) samp
       exact ⟨queueOk, sync, buffer, early, fun h _ => absurd kept h,
@@ -443,10 +737,10 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         (now := c.now.val) (bts := bts) (ceHonored := ce && ecnOn c)
         (queue := boardSeqs (boardOf (lwE.view c5.early.rows) c5.early.len) ++
           [UInt32.ofNat c.recv_cold.early_fin.val])
-        (sample := samp) (a := inc.agreed) (p := inc.proto) hverd empty hsyn (hfin.false_of_kept kept)
+        (sample := samp) (a := inc.agreed) (p := inc.proto) hverd empty hsyn (hfinKf kept)
       obtain ⟨queueOk, sync, early, -, buffer⟩ :=
         TcpLayerTopDataGeneralGoTextOpen.retained_fin_queue_without_new_positions env hm hest
-          (history kept) hrfin kept hruns h5recv stageRing stageRuns stageFin accepted (hfin.false_of_kept kept)
+          (history kept) hrfin kept hruns h5recv stageRing stageRuns stageFin accepted (hfinKf kept)
           noPositions rfl
           (fun y => by
             show y ∈ _ ++ [_] ↔ _
@@ -551,7 +845,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
       intro x
       obtain ⟨queueOk, sync, buffer, early⟩ :=
         TcpLayerTopDataGeneralGoTextOffNext.receive_off_next_kept_fin lwB lwE (c := c5) (final := c6)
-          (x := x) (sg := sg) hseg hdata hsyn (hfin.false_of_kept kept)
+          (x := x) (sg := sg) hseg hdata hsyn (hfinKf kept)
           (by show rxVerd c arv.segment = .accept; exact hverd) rfl
           (by show rxRcvNxt c = _; rw [h5recv]; rfl)
           (by show rxRcvWnd c = _; rw [h5recv]; rfl) env.peer_syn (hsyncAll x) fresh5 keptC5
@@ -634,7 +928,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hgeometry : TailGeometry lwB lwE c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : AcceptOrZeroWindow c arv.segment ce)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : AcceptOrZeroWindow c arv.segment ce)
     -- the segment's octets
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -763,7 +1057,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by simpa using hff))
   obtain ⟨frame6, ge6, le6, edge6, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -, mark6⟩ :=
     go_text_stage_any lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
-      stageMask hwf hruns hroom hle hedge hrfin hsyn0 hfinZ hbytes hgeometry hc6
+      stageMask hwf hruns hroom hle hedge hrfin hsyn0 (hfinZ.imp_right Or.inl) hbytes hgeometry hc6
   have noFinKept6 : keptPeerFin c6 = none :=
     (keptPeerFin_none_iff c6).mpr (fun h => by
       have := h.2.2; rw [edge6] at this; have := h.2.1; omega)
@@ -1084,7 +1378,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (c6.state = .Closed → c' = c6) ∧
       (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
-  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin :=
+  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, hc6, hkeep, hwindow, hx, hrep, hcl, hncl⟩ :=

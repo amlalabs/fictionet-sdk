@@ -85,8 +85,8 @@ theorem endpointTraceUntimed_snoc_nonProcess {Secret Message : Type}
     hchallenge hend htime hValid' hlocal hretRoute hno_abort
     (fun _ hp => absurd hp hne)
     (fun _ _ hp => absurd hp hne)
-    (fun _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
+    (fun _ _ _ hi _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
+    (fun _ _ _ _ _ _ _ _ _ _ hi _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
 
 theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
