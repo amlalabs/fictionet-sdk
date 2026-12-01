@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentDropRow
 import TcpLayerTopHandshakeConnRstStep
 import TcpLayerTopHandshakeSynRecvRstObsEnd
@@ -430,7 +431,14 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         · exact absurd (show row.state = .Closing from h) (by rw [hss]; intro h0; cases h0)
       syn_unacked_syn_acks := fun _ _ hns => absurd hss hns
       syn_ack_ts_offer := fun _ _ hns => absurd hss hns
-      stream_closed := sorry
+      stream_closed := hm.stream_closed.append_eq rfl (by rw [hent, List.append_assoc])
+        (by
+          intro e he
+          rcases List.mem_cons.1 he with rfl | he
+          · exact hne
+          rcases List.mem_cons.1 he with rfl | he
+          · trivial
+          exact absurd he List.not_mem_nil)
       unacked_rx_le := unackedRxLe_quiet hm.unacked_rx_le (fun h => h) (fun h => h)
         (fun h => absurd hss h) [.received x, .sent tx] (hproto.trans (by simp))
         (fun r hr => by

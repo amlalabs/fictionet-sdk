@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopFrame
 import TcpLayerTopDataRfc
 import TcpLayerTopHandshakeSynRecvRstObs
@@ -156,7 +157,7 @@ structure RxQuiet (a : Agreed) (p : List Event) (x : Rx) : Prop where
 
 /-- The groups an arrival of `RxQuiet` keeps. -/
 def rxKept : List Obs :=
-  [.live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
+  [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
     .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead]
 
 theorem RxQuiet.ne_process {a : Agreed} {p : List Event} {x : Rx} (hx : RxQuiet a p x) :
@@ -222,8 +223,9 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received _ x m
   have hrecv := receiveState_snoc_rxQuiet hx
   intro o ho
-  cases o <;> simp [rxKept] at ho <;>
-    simp only [Obs.Kept, keptOf, hp, appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
+  cases o <;> simp [rxKept] at ho
+  case closures => exact TcpLayerTopStreamClosed.closures_kept_one hne
+  all_goals simp only [Obs.Kept, keptOf, hp, appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
   case settingsRead =>
     exact settingsReads_append_noSettings _ _ _ _ _ _ (by simp [Entry.setting])
   case live =>
@@ -380,7 +382,7 @@ structure TxQuiet (a : Agreed) (p : List Event) (x : Tx) : Prop where
 
 /-- The groups a reset of `TxQuiet` keeps. -/
 def txKept : List Obs :=
-  [.live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
+  [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
     .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead]
 
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
@@ -400,8 +402,9 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   have hrr := TcpLayerTopHandshakeSynRecvRstObsEnd.retrans_rto_snoc_quiet (a := inc.agreed)
     (tr := entries inc.log) (x := x) (m := m) (hq := hq) (p := tcpEndpointConfig.rto)
   intro o ho
-  cases o <;> simp [txKept] at ho <;>
-    simp only [Obs.Kept, keptOf, hp, appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
+  cases o <;> simp [txKept] at ho
+  case closures => exact TcpLayerTopStreamClosed.closures_kept_one trivial
+  all_goals simp only [Obs.Kept, keptOf, hp, appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
   case settingsRead =>
     exact settingsReads_append_noSettings _ _ _ _ _ _ (by simp [Entry.setting])
   case live =>

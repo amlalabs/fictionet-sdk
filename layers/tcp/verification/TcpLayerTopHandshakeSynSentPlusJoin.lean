@@ -2276,7 +2276,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -2444,6 +2444,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       exact hnp y (List.mem_filterMap.mpr ⟨_, hy, rfl⟩)
     · exact hstampsX
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_unacked_rx_le hnp hrcv hst'
+  · sorry
 
 private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

@@ -2078,7 +2078,8 @@ later data segment finds every response already recorded (`SentEndpointObl`'s `c
 * `pmtu`: a path-MTU reduction that leaves the sender unable to send a segment of the recorded
   SMSS is followed by a congestion record (RFC 1191 section 6.4, RFC 5681 section 2);
 * `ecn`: a processed ECN-Echo in ESTABLISHED, ECN on and no reduction this window, is followed
-  by the halving record (RFC 3168 section 6.1.2);
+  by the halving record (RFC 3168 section 6.1.2), outside TIME-WAIT (where no data send can
+  follow: the native answers no ECN-Echo there);
 * `cwndCong`, `cwndEce`: once ECT was sent, a cut of cwnd (not the deflation at the end of fast
   recovery), and a processed ECN-Echo at cwnd <= SMSS, are followed by `.cwndReduced`
   (RFC 3168 sections 6.1.1, 6.1.2). -/
@@ -2095,6 +2096,7 @@ structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Ms
     ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c)
   ecn : ∀ i r m' pc, tr[i]? = some (.received r m') → r.d.action = .process →
     r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
+    timeWait a (proj (tr.take i)) = false →
     ecnMayMark (proj (tr.take i)) = true → congestionNow (tr.take i) = some pc →
     reducedThisWindow a (tr.take i) = false →
     ∃ k t c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t c) ∧
@@ -2107,6 +2109,7 @@ structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Ms
     ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
   cwndEce : ∀ i r m' pc, tr[i]? = some (.received r m') → r.d.action = .process →
     r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
+    timeWait a (proj (tr.take i)) = false →
     ecnMayMark (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
     congestionNow (tr.take i) = some pc →
     pc.cwnd ≤ pc.smss → reducedThisWindow a (tr.take i) = false →

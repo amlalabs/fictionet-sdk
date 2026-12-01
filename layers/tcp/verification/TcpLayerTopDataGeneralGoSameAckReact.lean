@@ -957,7 +957,8 @@ theorem procInc_cons_split (inc : Inc Msg) (e : Entry Msg) (es : List (Entry Msg
 groups `react_kept` keeps. -/
 theorem reads_kept (f : Fld) (h1 : f ≠ .cong_sync) (h2 : f ≠ .ecn_sync) (h3 : f ≠ .karn_sync)
     (h4 : f ≠ .retrans_sync) (h5 : f ≠ .listen_sync) (h6 : f ≠ .syn_recv_listen_carried)
-    (h7 : f ≠ .no_pending_obl) (hcubic : f ≠ .cubic_sync) : ∀ o ∈ f.logReads, o ∈ reactKept := by
+    (h7 : f ≠ .no_pending_obl) (hcubic : f ≠ .cubic_sync) (hsc : f ≠ .stream_closed) :
+    ∀ o ∈ f.logReads, o ∈ reactKept := by
   cases f <;> first | contradiction | decide
 
 open TcpLayerTopDataGeneralGoHost
@@ -1286,9 +1287,12 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     by_cases hcubic : f = .cubic_sync
     · subst f
       apply hfields <;> intro impossible <;> cases impossible
+    by_cases hsc : f = .stream_closed
+    · subst f
+      sorry
     rw [hsplit, hl1]
-    exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic o hor))
-      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic)
+    exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc o hor))
+      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc)
   -- `gen_mono`: the arrival and the reaction are the record's own events
   have h_gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
       g.val ≤ c'.generation.val := by

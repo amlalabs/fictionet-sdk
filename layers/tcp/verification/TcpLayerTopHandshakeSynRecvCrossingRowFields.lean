@@ -150,7 +150,7 @@ theorem crossingNeeds_eq :
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .ack_owed_read, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
-        .unacked_rx_le] := by
+        .unacked_rx_le, .stream_closed] := by
   decide
 
 end
@@ -790,7 +790,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -839,6 +839,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
           simp [isNonProcessReply_ne_process L.nonProc]))
       ⟨_, crossingInc_entries inc a' x m⟩
   · exact f_unacked_rx_le L hm
+  · sorry
 
 end
 

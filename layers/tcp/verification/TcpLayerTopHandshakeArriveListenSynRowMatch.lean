@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeListenSynTrace
 import TcpLayerCalls
 import TcpLayerTopTimersEmitRow
@@ -595,7 +596,15 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
          fun hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest⟩
       our_syns_ws := fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
       syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
-      stream_closed := sorry
+      stream_closed := StreamClosed.of_noCongEntries (by
+        rw [hlog']
+        intro e he
+        rcases List.mem_append.1 he with h | h
+        · have hok := hent_ok e h
+          cases e <;> first
+            | exact (show False from hok).elim
+            | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩
+        · rw [List.mem_singleton] at h; subst h; simp)
       unacked_rx_le := by
         rw [hproto']
         intro _

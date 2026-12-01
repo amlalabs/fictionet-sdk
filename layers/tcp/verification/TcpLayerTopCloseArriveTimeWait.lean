@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopCloseArriveTwClassifyClassify
 import TcpLayerTopCloseArriveReopen
 import TcpLayerTopDataArriveRfcCoreNonProcess
@@ -615,7 +616,18 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       syn_ack_ts_offer := fun _ h _ _ _ _ => by
         exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
         have := congrArg UScalar.val h; omega
-      stream_closed := sorry
+      stream_closed := by
+        show StreamClosed (network inc.pair) inc.agreed (entries inc'.log)
+        rw [hent']
+        refine hrmi.stream_closed.append_ok ?_
+        intro j e hj
+        rcases j with _ | j <;> simp at hj
+        subst hj
+        right; right; right
+        exact TcpLayerTopStreamClosed.rxClosed_of_timeWait
+          (by rw [TcpLayerTopStreamClosed.take_len_add]; simpa using
+            acksNew_tw_false hiss_some huna_nxt_p hnsyn_i)
+          (by rw [TcpLayerTopStreamClosed.take_len_add, List.take_zero, List.append_nil]; exact htw_proto)
       unacked_rx_le := by
         rw [hproto']
         exact TcpLayerTopInv.unackedRxLe_append hrmi.unacked_rx_le (fun _ => h4t)

@@ -1,3 +1,4 @@
+import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeIcmpSpecsHostReads
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopHandshakeArriveIcmpHelpers
@@ -343,7 +344,20 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       syn_sent_edge := fun hss => absurd hss hnot_ss
       syn_ack_ts_stamps := by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
       syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm rfl rfl rfl rfl (by rw [hinc'_proto]) (by rw [hinc'_proto]) ⟨_, hinc'_ent⟩
-      stream_closed := sorry
+      stream_closed := by
+        show StreamClosed (network inc'.pair) inc'.agreed (entries inc'.log)
+        rw [hinc'_ent]
+        refine hrm.stream_closed.append_ok ?_
+        intro j e hj
+        rcases j with _ | _ | j <;> simp at hj
+        · subst hj; right; left; trivial
+        · subst hj; right; right; left
+          refine TcpLayerTopStreamClosed.congClosed_of_noCut (pc0 := pc) ?_ (le_refl _)
+          rw [TcpLayerTopStreamClosed.take_len_add]
+          simp only [List.take_succ_cons, List.take_zero]
+          rw [TcpLayerTopStreamClosed.congestionNow_snoc_quiet' _ _ (by intro _ _ h; cases h)
+            (by intro _ _ h; cases h)]
+          exact hpc_now
       unacked_rx_le := unackedRxLe_congr hrm.unacked_rx_le rfl rfl rfl rfl hinc'_proto
       syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
       path_room := by rw [hinc'_proto]; exact hrm.path_room
