@@ -292,10 +292,7 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
     let p := proj tr
     ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
       (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
-  first_syn_isn :
-    x.seg.header.flags.syn = true → (sndState a (proj tr)).iss = none →
-      x.seg.header.seq = UInt32.ofNat (lcfg.isnClock x.t +
-        lcfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort)
+  first_syn_isn : IsnFormulaOk net lcfg a (proj tr) x
 
 /-- **Per-arm `SentEndpointObl` producer**:
 * on non-stream sends (`streamSend = false`, covering pure ACK and keep-alive), calls

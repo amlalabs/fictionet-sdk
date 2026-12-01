@@ -1074,12 +1074,13 @@ theorem emit_isn_non_first_syn (net : Network) (lcfg : LocalConfig)
   · rw [hiss_none] at hsome; cases hsome
 
 /-- Unconditional discharge of `SentEndpointObl.isn_new` (`IsnFormulaOk`) for a fresh
-(non-reopened) first `<SYN>` whose `iss` was seated at `s'.clock` (`seat_syn_iss_spec`). -/
+(non-reopened) first `<SYN>` whose recorded selection clock matches `seat_syn_iss_spec`. -/
 theorem emit_isn_seated_at_clock (rb : Usize) (key : Std.Array U8 32#usize)
     (ends : conn.Ends) (a : Agreed) (p : List Event) (tx : Tx) (start clock : U64)
     (hsrc : tx.seg.header.srcPort = UInt16.ofNat ends.local_port.val)
     (hdst : tx.seg.header.dstPort = UInt16.ofNat ends.remote_port.val)
-    (hxt : tx.t = clock.val)
+    (hchosen : tx.isnChosenAt.getD tx.t = clock.val)
+    (htime : clock.val ≤ tx.t)
     (hseq : tx.seg.header.seq = UInt32.ofNat start.val)
     (hseat : UInt32.ofNat start.val =
       UInt32.ofNat (250 * clock.val +
@@ -1088,7 +1089,8 @@ theorem emit_isn_seated_at_clock (rb : Usize) (key : Std.Array U8 32#usize)
           (UInt16.ofNat ends.remote_port.val))) :
     IsnFormulaOk (rowNet ends.network) (tcpLocalConfigOf rb key) a p tx := by
   intro _ _
-  rw [hseq, hseat, hsrc, hdst, hxt]
+  refine ⟨by rwa [hchosen], ?_⟩
+  rw [hseq, hseat, hsrc, hdst, hchosen]
   rfl
 
 /-- Unconditional discharge of `SentEndpointObl.sendUrg_new` whenever
