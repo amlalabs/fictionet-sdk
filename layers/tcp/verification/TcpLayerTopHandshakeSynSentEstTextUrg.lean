@@ -975,6 +975,8 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
         exfalso
         have key := hkarnIdle hr
         change after.incarnation.agreed.stamps = .Off at off
+        have hagI : after.incarnation.agreed = offered.incarnation.agreed := hagK
+        rw [hagI] at off
         rw [hf.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps] at off
         dsimp only at off
         split at off
@@ -1651,6 +1653,8 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
         exfalso
         have key := hkarnIdle hr
         change after.incarnation.agreed.stamps = .Off at off
+        have hagI : after.incarnation.agreed = offered.incarnation.agreed := hagK
+        rw [hagI] at off
         rw [hf.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps] at off
         dsimp only at off
         split at off
