@@ -245,7 +245,11 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
           change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
         (by change row'.send_cold.timer_resent_end.val = 0; rw [hr'_tre]; rfl)
         (by rw [hent]; rfl)
-        (by change row'.congestion.recovery ≠ .Timeout; rw [hr'_recovery]; exact fun h0 => nomatch h0) }
+        (by change row'.congestion.recovery ≠ .Timeout; rw [hr'_recovery]; exact fun h0 => nomatch h0)
+      iw_count := TcpLayerTopRowIwCount.IwCount.of_not_est (by
+        rw [hproto]; simp [established, peerSyn, rxs])
+      lt_credit := TcpLayerTopRowIwCount.LtCredit.of_not_est (by
+        rw [hproto]; simp [established, peerSyn, rxs]) }
   have hreads : TcpLayerTopRowReads.RowReads row_ts inc := by
     -- The opened row is in SYN-SENT: only the clauses SYN-SENT leaves to prove.
     refine TcpLayerTopRowReads.RowReads.of_states [.SynSent]
