@@ -1321,7 +1321,7 @@ theorem call_close_sync
               | Off =>
                 have hr1_s := (hest_sp hfin_none hst).2.1 hi
                 rw [hr1_s]
-                exact ⟨hmin0, hka_far0, fun _ => hoff0 hi, fun h => by rw [hi] at h; cases h,
+                exact ⟨hmin0, hka_far0, fun _ => hoff0 hi, (fun h => by rw [hi] at h; cases h),
                   KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
               | On =>
                 obtain ⟨w, _, hr1_s⟩ := (hest_sp hfin_none hst).2.2 hi
@@ -1335,7 +1335,7 @@ theorem call_close_sync
                   have hb := (TcpLayerTopCloseSpec.finWait1UserTimeout r).hBounds
                   change _ < 2 ^ 64 at hb; omega
                 refine ⟨by dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at]; omega,
-                  hka_far0, (fun h => by rw [hi] at h; cases h), fun _ => ⟨?_, ?_⟩,
+                  hka_far0, (fun h => by rw [hi] at h; cases h), (fun _ => ⟨?_, ?_⟩),
                   KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
                 · unfold keepAliveDeadline; simp
                 · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le

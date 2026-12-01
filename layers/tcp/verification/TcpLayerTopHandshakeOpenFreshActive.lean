@@ -744,7 +744,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                 simp [hr'_ti, hr'_kaa, hr'_uta],
                 fun _ => hr'_kow,
                 fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩,
-                fun h => by rw [hr'_idl] at h; cases h⟩
+                (fun h => by rw [hr'_idl] at h; cases h), KaOwedDue.of_no hr'_kow⟩
             · exact hnb0.idle_deadlines_exact j rj hsj
           rtt_min_floor := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
