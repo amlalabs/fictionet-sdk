@@ -335,7 +335,7 @@ theorem ack_stage_spec
       incarnation.congestion := cg2, incarnation.ecn := ecn2,
       incarnation.cc.cubic := cb2 } : conn.Conn B E))
     (hsend_buf : RingWf lwB c.send_buffer)
-    (hsk1_inv : TcpLayerSackInv.RunsInv lwE sk1 c.send.una.val c.send.max.val)
+    (hsk1_inv : TcpLayerSackInv.RunsInv lwE sk1 (c.send.una.val + 1) c.send.max.val)
     (hsk1_cap : (lwE.view sk1.rows).length = (lwE.view c.sacked.rows).length)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val)

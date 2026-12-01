@@ -269,7 +269,7 @@ theorem accept_ack_stage_core
             let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM c0 sack sack_len inspectNew
             ok (next, found)
          else ok (c0, false)) = ok (row, learned) ∧
-        TcpLayerSackInv.RunsInv lwE sk1 c.send.una.val c.send.max.val ∧
+        TcpLayerSackInv.RunsInv lwE sk1 (c.send.una.val + 1) c.send.max.val ∧
         (lwE.view sk1.rows).length = (lwE.view c.sacked.rows).length ∧
         (cm1.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         ColdMaskSound row ∧

@@ -2188,7 +2188,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       (sackedBlocksSinceRto inc.agreed (entries inc.log)) :=
     ⟨hsc.sack_right hft, hsc.sack_above hft, hsc.sack_hist hft⟩
   -- the ingest: the scoreboard `sk1` against the old history and the added blocks
-  have stage1 : TcpLayerSackInv.RunsInv (runsLaw laws) sk1 c.send.una.val c.send.max.val ∧
+  have stage1 : TcpLayerSackInv.RunsInv (runsLaw laws) sk1 (c.send.una.val + 1) c.send.max.val ∧
       TcpLayerTopRowSackNative.HistOk c.send.una.val c.send.max.val sk1.dropped.val
         (TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len)
         (sackedBlocksSinceRto inc.agreed (entries inc.log) ++ added) ∧
