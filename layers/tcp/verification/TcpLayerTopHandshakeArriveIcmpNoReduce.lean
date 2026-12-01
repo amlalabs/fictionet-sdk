@@ -2593,6 +2593,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
       crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
       syn_sent_edge := hrm.syn_sent_edge
       syn_ack_ts_stamps := by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
+      syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm rfl rfl rfl rfl (by rw [hinc'_proto]) (by rw [hinc'_proto]) ⟨_, hinc'_ent⟩
       syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
       in_names := (hnames_iff nm).mpr hrm.in_names
       settings_reads := by

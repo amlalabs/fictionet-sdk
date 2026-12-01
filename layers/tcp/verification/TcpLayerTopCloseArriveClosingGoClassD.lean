@@ -130,7 +130,7 @@ theorem enters_false (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     simp only [Bool.and_eq_true, beq_iff_eq] at test
     have hak := test.1.2.trans H.env.snd_una
     have iff := TcpLayerTopDataGeneralGoReactCong.same_ack_dup_iff (bufLaw laws) (runsLaw laws)
-      H.env H.match0 hft hseg hiu rfl H.ackf H.syn hfinb hak
+      H.env H.match0 hft hseg hiu rfl H.ackf H.syn hak
     obtain ⟨text, noFin, flight, has, lastW⟩ := iff.mp hdup
     exact hnf2 (close_go_third_fast H hiu H.lift ⟨hwire.mp hak, text, noFin, flight,
       ⟨has, lastW, hcnf, hcd, by show c.congestion.recover.val < c.send.una.val - 1; omega⟩⟩)

@@ -194,8 +194,9 @@ theorem peerFin_in_order_recv_fields
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true)
     (samp : Option UInt32)
-    (hready : established inc.agreed
-      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp)]) = true)
+    (hready : (established inc.agreed
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp)]) ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
     (hes : ∀ e ∈ es, ReactEntry e) :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     let inc' := procInc inc (Entry.received x m :: es)

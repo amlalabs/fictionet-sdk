@@ -321,6 +321,20 @@ theorem and_zero_of_flag {f b : U8} {v : Bool} (hh : arrive.has f b = ok v) (hv 
     simp [hne] at hp
   exact UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact h0)
 
+/-- A bit `arrive.has` reads as set is nonzero in the flag octet. -/
+theorem ne_zero_of_flag {f b : U8} {v : Bool} (hh : arrive.has f b = ok v) (hv : v = true) :
+    ((f &&& b) != 0#u8) = true := by
+  obtain ⟨r, hr, hp⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerArrive.has_spec f b)
+  rw [hh] at hr
+  have hvr : v = r := TcpLayerArrive.ok_inj hr
+  rw [← hvr, hv] at hp
+  have h0 : f.val &&& b.val ≠ 0 := by simpa using hp.symm
+  simp only [bne_iff_ne, ne_eq]
+  intro e
+  apply h0
+  have := congrArg UScalar.val e
+  simpa [UScalar.val_and] using this
+
 #print axioms sentAcks_advance
 #print axioms queued_iff_board_or_fin
 #print axioms queued_iff_board

@@ -72,7 +72,7 @@ variable {Bf Rn : Type}
 all but `retrans_sync` (it also reads the row's send bounds) and `agreed_sync`
 (it reads the Agreed itself). -/
 def Fld.swapFrames : Fld → Bool
-  | .retrans_sync | .agreed_sync => false
+  | .retrans_sync | .agreed_sync | .syn_ack_ts_offer => false
   | _ => true
 
 /-- A field of `swapFrames` holds for the same row against any log `inc'` of the
@@ -161,6 +161,7 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     exact ⟨rs, by rw [kr.1]; exact hrs, hn, hfd, hfn, by rw [kr.2.1]; exact hpf, t1, t2, hq⟩
   case retrans_sync => exact absurd hf (by decide)
   case agreed_sync => exact absurd hf (by decide)
+  case syn_ack_ts_offer => exact absurd hf (by decide)
   all_goals
     simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Obs.KeptTo, keptOf, List.not_mem_nil, IsEmpty.forall_iff, implies_true] at hk
@@ -211,6 +212,17 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
       simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
         forall_eq, Obs.Kept, keptOf] at hk
       simpa only [Fld.holds, appendOwn_agreed, hk] using h
+    case syn_ack_ts_offer =>
+      have ks := hk .syns (by decide)
+      simp only [Obs.Kept, keptOf] at ks
+      obtain ⟨e1, e2, -⟩ := ks
+      dsimp only [Fld.holds] at h ⊢
+      intro hft hu hns hsyn syn hpi
+      rw [appendOwn_start, appendOwn_agreed]
+      rw [e1] at hsyn
+      rw [peerInitialSyn_of_peerSyns_eq e2] at hpi
+      obtain ⟨pre, e, hf, hv⟩ := h hft hu hns hsyn syn hpi
+      exact ⟨pre, e, by rw [appendOwn_entries]; exact synTaken_find_append hf, hv⟩
     all_goals exact absurd hs (by decide)
 
 end
@@ -465,7 +477,7 @@ def Fld.all : List Fld :=
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
-    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge]
+    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
@@ -491,7 +503,7 @@ def Fld.offIn : Fld → conn.State → Bool
 /-- Field `f` says nothing once our SYN is acknowledged. -/
 def Fld.offAcked : Fld → Bool
   | .unsent_syn_no_syns | .syn_unacked_no_text | .syn_unacked_fin_sent | .syn_ack_peer_sync | .ecn_setup_syn_ack
-  | .syn_probe_unanswered | .syn_unacked_syn_acks => true
+  | .syn_probe_unanswered | .syn_unacked_syn_acks | .syn_ack_ts_offer => true
   | _ => false
 
 /-- The states in which every state test of a `stateBlind` field agrees. -/
@@ -589,6 +601,7 @@ theorem Fld.offAcked_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   case syn_unacked_no_text => intro _ he; exact absurd he hne
   case syn_unacked_fin_sent => intro _ he; exact absurd he hne
   case syn_unacked_syn_acks => intro _ he; exact absurd he hne
+  case syn_ack_ts_offer => intro _ he; exact absurd he hne
   case syn_ack_peer_sync => intro _ _ he; exact absurd he hne
   case ecn_setup_syn_ack => intro _ _ he; exact absurd he hne
   case syn_probe_unanswered => intro _ he; exact absurd he hne

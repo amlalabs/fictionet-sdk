@@ -695,15 +695,15 @@ theorem peerFin_adv_cong_sync_pinned
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
-    (hft' : HasFourTuple c'.state) :
+    (hft' : HasFourTuple c'.state) (optUrg : Option Nat) :
     let x := openRx c c.now.val bts arv .process ceHon [] samp
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
-      (procInc inc (Entry.received x m :: (burstEs x.t optRtt none (pinCong c c2 c' ack)
+      (procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg (pinCong c c2 c' ack)
         (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val))) := by
   intro x
   have hany := peerFin_est_bare_adv_cong_sync_any (l' := l') (nm' := nm') (m := m)
     (t := c.now.val) (optRtt := optRtt) (reduced := pinEntryRed c c2 sg) (bts := bts)
-    (ceHon := ceHon) (samp := samp) (q := []) (optUrg := none)
+    (ceHon := ceHon) (samp := samp) (q := []) (optUrg := optUrg)
     hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu hseg hsyn hack hgo hlift hadv htk.send
     htk.congestion htk.send_cold htk.agreed htk.ends htk.has_rx_ack_window htk.last_rx_ack_window hft'
   by_cases hent : advEntered c c2 ack
@@ -748,10 +748,10 @@ theorem peerFin_est_bare_nonAdv_cong_sync
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hnadv : ¬ c.send.una.val < ack.val) :
+    (hnadv : ¬ c.send.una.val < ack.val) (optUrg : Option Nat) :
     let x := openRx c c.now.val bts arv .process ceHon [] none
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
-      (procInc inc (Entry.received x m :: (burstEs x.t none none none false ++
+      (procInc inc (Entry.received x m :: (burstEs x.t none optUrg none false ++
         pinReaction c c2 c' ack sg c.now.val))) := by
   intro x
   have hle : ack.val ≤ c.send.una.val := Nat.not_lt.mp hnadv
@@ -760,8 +760,7 @@ theorem peerFin_est_bare_nonAdv_cong_sync
     rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
   obtain ⟨hE, hNE⟩ := peerFin_nonAdv_entered env hrec.2.1.fast_una_le hfin_u8 hgo hlift hle
-  have hb : burstEs x.t none none none false = [] := rfl
-  rw [hb, List.nil_append]
+  rw [burstEs_urg_eq]
   by_cases hadv : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
   · -- The SACK entry: its loss suffix.
     obtain ⟨hentered, hua⟩ := hE hadv
@@ -796,7 +795,8 @@ theorem peerFin_est_bare_nonAdv_cong_sync
         c.last_rx_ack_window = sg.window) := by
       intro h; rw [hfin_u8] at h; exact Bool.noConfusion h.2.1
     exact TcpLayerTopDataGeneralGoSameAckEntry.same_ack_entry_cong_sync (bufLaw laws) (runsLaw laws)
-      (ur := []) env hmatch0 hrec.1 hiu hgo hseg rfl hack hak
+      (ur := TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+      env hmatch0 hrec.1 hiu hgo hseg rfl hack hak
       (fun h => hnodup ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩)
       (iff_of_false (by rw [peerFin_isDuplicateAck_false inc.agreed inc.proto x hfin]; decide)
         hnodup) hentered huna
@@ -808,7 +808,7 @@ theorem peerFin_est_bare_nonAdv_cong_sync
         rw [hseg.window, UInt16.toNat_ofNat']
         have hb : sg.window.val < 65536 := sg.window.hBounds
         exact (Nat.mod_eq_of_lt hb).symm)
-      (Or.inl rfl)
+      (optEntry_urgent x.t optUrg)
   · -- No SACK entry: the quiet reaction, the recovery state kept.
     have hq : pinReaction c c2 c' ack sg c.now.val =
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val
@@ -816,7 +816,7 @@ theorem peerFin_est_bare_nonAdv_cong_sync
       unfold pinReaction; rw [ite_eq_right hadv, ite_eq_right hnadv]
     rw [hq]
     exact peerFin_est_bare_same_ack_cong_sync hmatch0 env hiu hseg hack hfin hgo htk hlift hle
-      (hNE hadv) _
+      (hNE hadv) _ _ (optEntry_urgent x.t optUrg)
 
 /-- **`Fld.cong_sync` of a bare peer `<FIN>` at the pinned witnesses, advancing or not**, in any
 open-data state past our SYN, for any receive tail that keeps the ACK check's send and
@@ -845,26 +845,27 @@ theorem peerFin_cong_sync_pinned
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
-    (hft' : HasFourTuple c'.state) :
+    (hft' : HasFourTuple c'.state) (optUrg : Option Nat) :
     let x := openRx c c.now.val bts arv .process ceHon [] (sampOf c sg.stamps ack tv)
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
-      (procInc inc (Entry.received x m :: (burstEs x.t (rttOf c sg.stamps ack tv) none
+      (procInc inc (Entry.received x m :: (burstEs x.t (rttOf c sg.stamps ack tv) optUrg
         (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val))) := by
   intro x
   by_cases hadv : c.send.una.val < ack.val
   · exact peerFin_adv_cong_sync_pinned (l' := l') (nm' := nm') (m := m) (bts := bts)
       (ceHon := ceHon) hR hcs_nm hmatch0 hrec env hopen hiu hseg hsyn hack hgo hlift hadv htk hft'
+      optUrg
   · have hsn : sampOf c sg.stamps ack tv = none := by simp [sampOf, hadv]
     have hrn : rttOf c sg.stamps ack tv = none := by simp [rttOf, hadv]
     obtain ⟨hpc, hpr⟩ :=
       (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.2 hadv
     show Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon []
-        (sampOf c sg.stamps ack tv)) m :: (burstEs c.now.val (rttOf c sg.stamps ack tv) none
+        (sampOf c sg.stamps ack tv)) m :: (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg
         (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val)))
     rw [hsn, hrn, hpc, hpr]
     exact peerFin_est_bare_nonAdv_cong_sync (l' := l') (nm' := nm') (m := m) (bts := bts)
-      (ceHon := ceHon) hmatch0 hrec env hiu hseg hack hfin hgo htk hlift hadv
+      (ceHon := ceHon) hmatch0 hrec env hiu hseg hack hfin hgo htk hlift hadv optUrg
 
 #print axioms cong_sync_snoc_cwndReduced
 

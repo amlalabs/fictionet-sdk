@@ -595,6 +595,33 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
          fun hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest⟩
       our_syns_ws := fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
       syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+      syn_ack_ts_offer := fun _ _ _ _ syn hpi => by
+        rw [hproto'] at hpi
+        have hsyn_eq : syn = seg := by
+          simp only [peerInitialSyn, rxs, List.filterMap_cons, List.filterMap_nil, Event.rx?,
+            List.find?_cons, List.find?_nil] at hpi
+          split at hpi
+          · cases hpi; exact harr_arr.1
+          · cases hpi
+        subst syn
+        have hseg : rx.seg = arr.arrival.segment := rfl
+        refine ⟨entries inc.log, .received rx more, ?_, ?_⟩
+        · rw [hlog']
+          refine synTaken_find_snoc_of_proj_nil hproto0 ?_
+          simp only [synTakenPe, hseg, harr_arr.1, Segment.isInitialSyn, hsyn, hack]
+          rfl
+        · have hs := accept_syn_stamps mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) _ _ _ _ _ _ _ _ hlis hacc
+          have hoff : row.settings.offer_timestamps =
+              tsOfferSetting inc'.agreed (entries inc.log) inc'.start.isReopened := by
+            rw [hrm.settings_reads.1]; rfl
+          have hts : sg.stamps.isSome = !seg.tsValues.isEmpty := by
+            rw [optionChoice_isEmpty hts_oc, hsg_stamps]
+            cases decoded.options.timestamps <;> rfl
+          change _ = (row.settings.offer_timestamps && sg.stamps.isSome) at hs
+          rw [hoff, hts] at hs
+          cases hst : row'.agreed.stamps <;> rw [hst] at hs <;> exact hs
       crossing_offers := fun _ _ hcr => by
         rw [hproto'] at hcr
         simp [crossingSyns, ourSyns, txs, Event.tx?] at hcr

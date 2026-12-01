@@ -36,58 +36,70 @@ theorem same_ack_dup_iff (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hseg : SegRel sg x.seg) (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
-    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hsyn : x.seg.header.flags.syn = false)
     (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val) :
     isDuplicateAck inc.agreed inc.proto x = true ↔
       (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
         c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
         c.last_rx_ack_window = sg.window) := by
-  constructor
-  · intro hd
-    have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
-      rw [(hm.snd_sync hft (by have := env.una_le_max; omega)).1]; rfl
-    have hsa : (sndState inc.agreed inc.proto).synAcked = true := by
-      rw [(hm.snd_sync hft (by have := env.una_le_max; omega)).2.2.2.1]
-      exact decide_eq_true hiu
-    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsa hsyn hfin] at hd
-    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hd
-    obtain ⟨⟨⟨hne, hempty⟩, -⟩, hwin⟩ := hd
-    have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-    have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-      TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-        (by rw [← hfl]; exact hfin)
-    have hwin' := (hm.rx_ack_window_sync hft).trans hwin
-    refine ⟨?_, by simp [hfin0], ?_, ?_, ?_⟩
-    · apply UScalar.eq_of_val_eq
-      rw [hseg.text]
-      simp only [List.isEmpty_iff] at hempty
-      rw [hempty]; rfl
-    · by_contra hlt
-      apply hne
-      have hu : c.send.una.val = c.send.max.val := by have := env.una_le_max; omega
-      rw [env.snd_una, env.snd_nxt, hu]
-    · cases hh : c.has_rx_ack_window
-      · rw [hh] at hwin'; simp at hwin'
-      · rfl
-    · cases hh : c.has_rx_ack_window
-      · rw [hh] at hwin'; simp at hwin'
-      · rw [hh] at hwin'
-        simp only [ite_true, Option.some.injEq] at hwin'
-        rw [hseg.window] at hwin'
-        have h2 := congrArg UInt16.toNat hwin'
-        rw [UInt16.toNat_ofNat', UInt16.toNat_ofNat'] at h2
-        have hb1 : c.last_rx_ack_window.val < 65536 := c.last_rx_ack_window.hBounds
-        have hb2 : sg.window.val < 65536 := sg.window.hBounds
-        apply UScalar.eq_of_val_eq
-        omega
-  · rintro ⟨ht, -, hfl, hhas, hlast⟩
-    have hempty : x.seg.data.isEmpty = true := by
-      have h := hseg.text
-      rw [ht] at h
-      simp only [List.isEmpty_iff]
-      exact List.eq_nil_of_length_eq_zero h.symm
-    exact same_ack_isDuplicateAck lwB lwE env hm hft hiu hfl hact
-      hack hsyn hfin hempty hak hhas (by rw [hseg.window, hlast])
+  cases hfin : x.seg.header.flags.fin
+  · constructor
+    · intro hd
+      have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
+        rw [(hm.snd_sync hft (by have := env.una_le_max; omega)).1]; rfl
+      have hsa : (sndState inc.agreed inc.proto).synAcked = true := by
+        rw [(hm.snd_sync hft (by have := env.una_le_max; omega)).2.2.2.1]
+        exact decide_eq_true hiu
+      rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsa hsyn hfin] at hd
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hd
+      obtain ⟨⟨⟨hne, hempty⟩, -⟩, hwin⟩ := hd
+      have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+      have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
+        TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
+          (by rw [← hfl]; exact hfin)
+      have hwin' := (hm.rx_ack_window_sync hft).trans hwin
+      refine ⟨?_, by simp [hfin0], ?_, ?_, ?_⟩
+      · apply UScalar.eq_of_val_eq
+        rw [hseg.text]
+        simp only [List.isEmpty_iff] at hempty
+        rw [hempty]; rfl
+      · by_contra hlt
+        apply hne
+        have hu : c.send.una.val = c.send.max.val := by have := env.una_le_max; omega
+        rw [env.snd_una, env.snd_nxt, hu]
+      · cases hh : c.has_rx_ack_window
+        · rw [hh] at hwin'; simp at hwin'
+        · rfl
+      · cases hh : c.has_rx_ack_window
+        · rw [hh] at hwin'; simp at hwin'
+        · rw [hh] at hwin'
+          simp only [ite_true, Option.some.injEq] at hwin'
+          rw [hseg.window] at hwin'
+          have h2 := congrArg UInt16.toNat hwin'
+          rw [UInt16.toNat_ofNat', UInt16.toNat_ofNat'] at h2
+          have hb1 : c.last_rx_ack_window.val < 65536 := c.last_rx_ack_window.hBounds
+          have hb2 : sg.window.val < 65536 := sg.window.hBounds
+          apply UScalar.eq_of_val_eq
+          omega
+    · rintro ⟨ht, -, hfl, hhas, hlast⟩
+      have hempty : x.seg.data.isEmpty = true := by
+        have h := hseg.text
+        rw [ht] at h
+        simp only [List.isEmpty_iff]
+        exact List.eq_nil_of_length_eq_zero h.symm
+      exact same_ack_isDuplicateAck lwB lwE env hm hft hiu hfl hact
+        hack hsyn hfin hempty hak hhas (by rw [hseg.window, hlast])
+  · constructor
+    · intro hd
+      exfalso
+      unfold isDuplicateAck at hd
+      simp [hfin] at hd
+    · rintro ⟨-, h, -⟩
+      exfalso
+      have := TcpLayerTopDataGeneralGoTextSpec.ne_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
+        (by rw [← hseg.flags]; exact hfin)
+      rw [this] at h
+      cases h
 open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopCloseArriveUnaSpec
   TcpLayerTopCloseArriveCcSpec TcpLayerTopRowRecovery in
 
@@ -142,7 +154,7 @@ theorem duplicate_entry_iff_log (lwB : PoolProofs.Lawful iR iM)
     change x.seg.header.ack = (sndState inc.agreed inc.proto).una at equal
     rw [env.snd_una] at equal
     obtain ⟨empty, _, flight, heard, window⟩ :=
-      (same_ack_dup_iff lwB lwE env hm four segment acked processed ackFlag notSyn noFin equal).mp duplicate
+      (same_ack_dup_iff lwB lwE env hm four segment acked processed ackFlag notSyn equal).mp duplicate
     obtain ⟨_, _, _, countLarge, countSync, fast, inRecoveryEpisode, _⟩ :=
       hm.cong_sync four (establishedRow acked)
     have nativeCount : c.congestion.duplicate_acks.val = 2 := by

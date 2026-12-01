@@ -261,6 +261,7 @@ lean_lib LayerTcp where
     `TcpLayerTopDataArriveOtherGoEntry,
     `TcpLayerTopDataArriveOtherGoFw1IssAdv,
     `TcpLayerTopDataArriveOtherGoFw1FinAcked,
+    `TcpLayerTopCloseArrivePeerFinUntaken,
     `TcpLayerTopDataArriveOtherGoFw1IssQuiet,
     `TcpLayerTopAdvReactionPinned,
     `TcpLayerTopCloseArriveLastAckRow,
@@ -1046,5 +1047,7 @@ lean_lib LayerTcp where
     `TcpLayerTopDataGeneralGoSendAgreed,
     `TcpLayerTopOpenGoSettle,
     `TcpLayerTopRowEmitRecordsRecovery,
-    `TcpLayerTopRowRecoveryKarnOnce
+    `TcpLayerTopRowRecoveryKarnOnce,
+    `TcpLayerTopTimersRowEmitResidualAckAllow,
+    `TcpLayerTopTimersRowEmitResidualHackAllow
   ]

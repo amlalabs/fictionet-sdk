@@ -327,6 +327,7 @@ structure CloseGoLogFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   syn_unacked_fin_sent : Fld.syn_unacked_fin_sent.holds lwB lwE l nm row inc
   syn_ack_ts_stamps : Fld.syn_ack_ts_stamps.holds lwB lwE l nm row inc
   syn_sent_edge : Fld.syn_sent_edge.holds lwB lwE l nm row inc
+  syn_ack_ts_offer : Fld.syn_ack_ts_offer.holds lwB lwE l nm row inc
   syn_ack_peer_sync : Fld.syn_ack_peer_sync.holds lwB lwE l nm row inc
   rx_urgent_sync : Fld.rx_urgent_sync.holds lwB lwE l nm row inc
   rx_urgent_floor : Fld.rx_urgent_floor.holds lwB lwE l nm row inc
@@ -445,6 +446,8 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       syn_recv_listen_carried := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
       early_fin_below_edge := fun _ h => (by rw [hrfin'] at h; cases h),
       syn_sent_edge := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
+      syn_ack_ts_offer := TcpLayerTopInv.syn_ack_ts_offer_of_ourSyns_ne
+        (by rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours]; exact hsyns),
       syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_live hm hft
         (by rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h') (by rw [k.agreed])
         (by rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours]),

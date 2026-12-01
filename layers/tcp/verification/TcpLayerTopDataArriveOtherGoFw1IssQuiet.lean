@@ -98,12 +98,12 @@ theorem otherGoFw1IssQuietStep_holds : OtherGoFw1IssQuietStep := by
   subst hbts
   obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-    hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin.untaken
     ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0
     (fun _ past => absurd past (by omega)) hrecKept hsent hncut hs_le hc_le
     (fun u _ =>
       same_ack_retrans_sync_iss hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun0 ht hkf1
-        hrfin geom hfin hverd hbytes hnoadv rfl rfl rfl
+        hrfin geom hfin.untaken hverd hbytes hnoadv rfl rfl rfl
         (fun e he => quietEntry_react (urgent_quiet_entries _ u _
           (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he)) hui)
   exact ⟨ce0 && ecnOn c, _, none, _, _, u, hout'⟩

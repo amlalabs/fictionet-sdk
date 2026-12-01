@@ -495,6 +495,8 @@ theorem rmi_snoc_status_or_setting
       syn_sent_edge := fun hss => by
         rw [hpres.recv]; exact hrm.syn_sent_edge (hst ▸ hss)
       syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_same hrm hst (by rw [hpres.agreed]) (by rw [hproto])
+      syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm hst (by rw [hpres.agreed]) (by rw [hpres.send])
+        (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto]) ⟨_, hent⟩
       syn_unacked_fin_sent := fun hft hu hfw => by rw [hpres.send]; exact hrm.syn_unacked_fin_sent (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hfw)
       syn_unacked_no_text := fun hft hu hfw => by rw [hpres.send_buffer]; exact hrm.syn_unacked_no_text (hst ▸ hft) (hpres.send ▸ hu) (hst ▸ hfw)
       syn_ack_peer_sync := fun hft hst' hu => by rw [hproto, hpres.recv]; exact hrm.syn_ack_peer_sync (hst ▸ hft) (hst ▸ hst') (hpres.send ▸ hu)
