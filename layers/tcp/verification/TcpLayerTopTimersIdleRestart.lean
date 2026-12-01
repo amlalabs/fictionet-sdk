@@ -261,6 +261,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
       obtain ⟨ts_room, _, htx⟩ := bind_ok_inv htx
       obtain ⟨⟨r, in_fast⟩, _, htx⟩ := bind_ok_inv htx
       obtain ⟨b, _, htx⟩ := bind_ok_inv htx
+      obtain ⟨_, _, htx⟩ := bind_ok_inv htx
       split at htx
       · simp only [hf0, show ¬(0#u64 > 0#u64) by decide, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htx
         obtain ⟨⟨s, r1, text⟩, htr, htx⟩ := bind_ok_inv htx
