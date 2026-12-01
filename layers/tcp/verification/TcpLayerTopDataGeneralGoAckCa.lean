@@ -79,7 +79,7 @@ theorem hca_rx_of_cong_sync {Bf Rn : Type}
     let a := inc.agreed
     ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
       (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
@@ -88,13 +88,15 @@ theorem hca_rx_of_cong_sync {Bf Rn : Type}
             caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1) := by
   intro tr a i s n hi hs hss hy
-  obtain ⟨y, hocc, hout, -⟩ := hy
+  obtain ⟨y, hocc, hstay, -⟩ := hy
   obtain ⟨-, huna, hnxt⟩ := snd_una_nxt hm hft hsyn
-  have hout' : outstanding (sndState inc.agreed inc.proto) y = true := hout
+  have hout' : outstanding (sndState inc.agreed inc.proto) y = true := by
+    have h := hstay tr.length hi (Nat.le_refl _)
+    rwa [List.take_of_length_le (Nat.le_refl _)] at h
   obtain ⟨yN, h1, h2, hyN⟩ := outstanding_nat _ _ _ y huna hnxt hle hspan hout'
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hca, -⟩ := hm.cong_sync hft hest
   have hocc' : occupies s.seg (UInt32.ofNat yN) = true := by rw [hyN]; exact hocc
-  have hcs := hca i s n hi hs hss yN h1 h2 hocc'
+  have hcs := hca i s n hi hs hss yN h1 h2 hocc' (by rw [hyN]; exact hstay)
   simp only [] at hcs
   have hfilt : (List.range tr.length).filter (fun k => decide (i < k)) =
       (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length - 1)) := by

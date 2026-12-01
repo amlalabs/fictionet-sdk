@@ -1,3 +1,4 @@
+import TcpLayerAckStay
 import TcpLayerTopCloseUserRfc
 
 /-! # Pure `TcpProtoSpec` endpoint-trace preservation for matched ICMP events
@@ -547,7 +548,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       have hilt : i < tr.length := by omega
       rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hjlt] at hj
       rw [take_append2_le tr e1 e2 (by omega)] at hss
-      rw [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_congr (tr := tr) (fun k hk => take_append2_le tr e1 e2 (by omega))] at hout
       have hre_eq := reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt
       have hre_le := reactionEnd_le_length tr hjlt
       have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -881,7 +882,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hi'lt] at hi'; rw [getElem?_append2_lt hjlt] at hj
         rw [take_append2_le tr e1 e2 (by omega)] at hrep
         rw [take_append2_le tr e1 e2 (by omega)] at hss
-        rw [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_congr (tr := tr) (fun k hk => take_append2_le tr e1 e2 (by omega))] at hout
         have hre_eq := reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt
         have hre_le := reactionEnd_le_length tr hjlt
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by

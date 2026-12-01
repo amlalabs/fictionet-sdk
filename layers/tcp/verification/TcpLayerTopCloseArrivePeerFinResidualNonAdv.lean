@@ -125,8 +125,8 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
       omega
     omega
   refine ⟨?_, ?_, (fun _ h => by cases h), (fun _ h => by cases h), (fun h => by cases h), ?_, ?_⟩
-  · intro _ _ _ _ _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y hout hlt)
-  · intro _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y hout hlt)
+  · intro _ _ _ hi _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y (by have h := hout _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hlt)
+  · intro _ _ _ _ _ _ _ _ _ _ hi _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y (by have h := hout _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hlt)
   · intro hrep
     exfalso
     unfold repairs at hrep

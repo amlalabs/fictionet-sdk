@@ -1,4 +1,5 @@
 import TcpLayerTopDataRfc
+import TcpLayerAckStay
 import TcpLayerTopChallengeCount
 
 /-! # Frozen RFC trace snoc preservation lemmas for incoming `.received x m`
@@ -225,7 +226,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       x.d.action = .process → x.d.activeOpen = openedActively tr)
     (hca_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
       (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
@@ -236,7 +237,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       repairs a (tr.take i) rx0 = true →
       ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
       streamSend a (proj (tr.take i')) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with
@@ -391,7 +392,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       have hlti : i < tr.length := by omega
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
-      rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
+      rw [TcpLayerAckStay.ackStay_append hltj] at hocc
       have hre_eq := reactionEnd_snoc_nonReaction tr e j hltj hnr
       have hre_le := reactionEnd_le_length tr j hltj
       have hre_pos : 0 < reactionEnd tr j := Nat.lt_of_le_of_lt (Nat.zero_le _) (reactionEnd_gt tr j)
@@ -417,10 +418,15 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         obtain ⟨rfl, rfl⟩ := hj
         rw [getElem?_snoc_lt hij] at hi
         rw [take_snoc_of_le (Nat.le_of_lt hij)] at hss
-        rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hocc
+        obtain ⟨y0, hy0o, hy0s, hy0l⟩ := hocc
         have htake_all : (tr ++ [e]).take (tr.length + 1) = tr ++ [e] := by
           rw [List.take_of_length_le (by simp)]
-        rw [htake_all, proj_snoc_received] at hocc
+        rw [htake_all, proj_snoc_received] at hy0l
+        have hocc : ∃ y, occupies s.seg y = true ∧
+            (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
+            lt32 y _ = true :=
+          ⟨y0, hy0o, fun k hk1 hk2 => by
+            have h := hy0s k hk1 hk2; rwa [take_snoc_of_le hk2] at h, hy0l⟩
         dsimp only
         rw [reactionEnd_snoc_at_end]
         have hsub : tr.length + 1 - 1 = tr.length := by omega
@@ -745,7 +751,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         rw [getElem?_snoc_lt hlti'] at hi'
         rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
         rw [take_snoc_of_le (Nat.le_of_lt hlti')] at hss
-        rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
+        rw [TcpLayerAckStay.ackStay_append hltj] at hocc
         have hre_eq := reactionEnd_snoc_nonReaction tr e j hltj hnr
         have hre_le := reactionEnd_le_length tr j hltj
         have hre_pos : 0 < reactionEnd tr j := Nat.lt_of_le_of_lt (Nat.zero_le _) (reactionEnd_gt tr j)
@@ -790,10 +796,15 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
           rw [getElem?_snoc_lt hi'j] at hi'
           rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
           rw [take_snoc_of_le (Nat.le_of_lt hi'j)] at hss
-          rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hocc
+          obtain ⟨y0, hy0o, hy0s, hy0l⟩ := hocc
           have htake_all : (tr ++ [e]).take (tr.length + 1) = tr ++ [e] := by
             rw [List.take_of_length_le (by simp)]
-          rw [htake_all, proj_snoc_received] at hocc
+          rw [htake_all, proj_snoc_received] at hy0l
+          have hocc : ∃ y, occupies s.seg y = true ∧
+              (∀ k, i' < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
+              lt32 y _ = true :=
+            ⟨y0, hy0o, fun k hk1 hk2 => by
+              have h := hy0s k hk1 hk2; rwa [take_snoc_of_le hk2] at h, hy0l⟩
           rw [reactionEnd_snoc_at_end] at hmid ⊢
           have hsub : tr.length + 1 - 1 = tr.length := by omega
           rw [hsub] at hmid ⊢

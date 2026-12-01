@@ -25,6 +25,7 @@ lean_lib LayerTcp where
   roots := #[
     `FictionetLayerTcp,
     `TcpLayerAcceptable,
+    `TcpLayerAckStay,
     `TcpLayerArrive,
     `TcpLayerCalls,
     `TcpLayerCloseFin,

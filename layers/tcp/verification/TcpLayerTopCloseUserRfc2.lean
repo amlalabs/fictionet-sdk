@@ -1,4 +1,5 @@
 import TcpLayerTopCloseUserRfc
+import TcpLayerAckStay
 
 /-! # Pure `TcpProtoSpec` snoc lemmas for ABORT `<RST>`, early `CLOSE`, and `RecReads` pair match (Phase 3)
 
@@ -407,7 +408,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     have hilt : i < tr.length := by omega
     rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr _ (by omega)] at hss
-    rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
+    rw [TcpLayerAckStay.ackStay_append hjlt] at hout
     have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
     have hre_eq' := hre_eq j hjpre
     have hre_le := reactionEnd_le_length tr hjlt
@@ -736,7 +737,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hi'lt] at hi'; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr _ (by omega)] at hrep
       rw [take_snoc_le tr _ (by omega)] at hss
-      rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
       have hipre := hlt_pre i (.received x m) hilt hi (by intro h; cases h)
       have hjpre := hlt_pre j (.received x' m') hjlt hj (by intro h; cases h)
       have hre_eq' := hre_eq j hjpre
@@ -1368,7 +1369,7 @@ private theorem endpoint_snoc_close_early_core
     have hilt : i < tr.length := by omega
     rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr e (by omega)] at hss
-    rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
+    rw [TcpLayerAckStay.ackStay_append hjlt] at hout
     have hre_eq := hre_pres j hjlt (fun _ h => by rw [hj] at h; cases h)
     have hre_le := reactionEnd_le_length tr hjlt
     have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -1634,7 +1635,7 @@ private theorem endpoint_snoc_close_early_core
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hi'lt] at hi'; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hrep
       rw [take_snoc_le tr e (by omega)] at hss
-      rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
       have hre_eq := hre_pres j hjlt (fun _ h => by rw [hj] at h; cases h)
       have hre_le := reactionEnd_le_length tr hjlt
       have hhi_lt : reactionEnd tr j - 1 < tr.length := by

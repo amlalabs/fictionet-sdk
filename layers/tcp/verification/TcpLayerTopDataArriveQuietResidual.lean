@@ -1022,14 +1022,19 @@ theorem adv_record_ca_cubic {B E : Type}
   have htakeI : tr3.take i = tr.take i := by
     rw [htr3, List.take_append_of_le_length (Nat.le_of_lt hi)]
   rw [htakeI] at hss
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  rw [htakeJ] at hout
+  obtain ⟨y, hocc, hstay3, -⟩ := hy
+  have hstay : ∀ k, i < k → k ≤ tr.length →
+      outstanding (sndState inc.agreed (proj (tr.take k))) y = true := fun k hk1 hk2 => by
+    have h := hstay3 k hk1 hk2
+    rwa [htr3, List.take_append_of_le_length hk2] at h
+  have hout := hstay tr.length hi (Nat.le_refl _)
+  rw [List.take_of_length_le (Nat.le_refl _)] at hout
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨⟨pc, hpc, hpcw, -, -⟩, -, -, -, -, -, -, -, -, -, -, -, avoid, -⟩ :=
     hm.cong_sync hft hestL
   have hA := adv_avoid_quiet c inc nw x m x.t optRtt optUrg pc hpc hpcw (hcw.imp_right Or.inl) hre avoid
-    hi hget hss h1 h2 hocc
+    hi hget hss h1 h2 hocc hstay
   dsimp only at hA
   have hS := le_of_round_cases hA
   rw [List.length_append, List.length_singleton, Nat.add_sub_cancel] at hS
@@ -1119,8 +1124,13 @@ theorem record_repair_cubic {B E : Type}
     intro hre' pc' hpc'
     exact h (by rw [htr3, repairHist_reactionEnd_append _ _ _ (by omega)]; exact hre') pc'
       (by rw [htr3, List.take_append_of_le_length (by omega)]; exact hpc')
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  rw [htakeJ] at hout
+  obtain ⟨y, hocc, hstay3, -⟩ := hy
+  have hstay : ∀ k, i' < k → k ≤ tr.length →
+      outstanding (sndState inc.agreed (proj (tr.take k))) y = true := fun k hk1 hk2 => by
+    have h := hstay3 k hk1 hk2
+    rwa [htr3, List.take_append_of_le_length hk2] at h
+  have hout := hstay tr.length hi'L (Nat.le_refl _)
+  rw [List.take_of_length_le (Nat.le_refl _)] at hout
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨⟨pc, hpc, hpcw, -, -⟩, -, -, -, -, -, -, -, -, -, -, -, -, rep⟩ :=
@@ -1128,7 +1138,7 @@ theorem record_repair_cubic {B E : Type}
   unfold rowRepairHistory at rep
   dsimp only at rep
   obtain ⟨-, hsum⟩ := rep i x0 m0 hiL hgetr hrep' hprem'
-  have old := hsum i' s n hii' hi'L hget' hss' yN h1 h2 hocc
+  have old := hsum i' s n hii' hi'L hget' hss' yN h1 h2 hocc hstay
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
   have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by

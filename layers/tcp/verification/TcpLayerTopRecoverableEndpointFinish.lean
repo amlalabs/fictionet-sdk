@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import TcpLayerAckStay
 import RfcFormTcpUniq
 import TcpProtoSpec.ResetProgress
 import TcpProtoSpec.WireRoundTrip
@@ -331,7 +332,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
     have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
     rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr e (by omega)] at hss
-    rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
+    rw [TcpLayerAckStay.ackStay_append hjlt] at hout
     have hre_eq := reactionEnd_snoc_nonReaction tr e hnr hjlt
     have hre_le := reactionEnd_le_length tr hjlt
     have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -542,7 +543,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
       have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt (by omega)] at hi'; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hrep; rw [take_snoc_le tr e (by omega)] at hss
-      rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
       have hre_eq := reactionEnd_snoc_nonReaction tr e hnr hjlt
       have hre_le := reactionEnd_le_length tr hjlt
       have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -975,7 +976,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       have hjlt0 := hne_last (.received x m) (by simp) j hj
       rw [take_snoc_le tr1 rpt (by omega)] at hss
-      rw [take_snoc_le tr1 rpt (by omega), take_snoc_le tr1 rpt (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append hjlt] at hout
       have hre1 := hre_eq j hjlt0
       have hle1 := hre_le j hjlt0
       have hhi_lt : reactionEnd tr1 j - 1 < tr1.length := by omega
@@ -1207,7 +1208,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
         have hilt0 := hne_last (.received x m) (by simp) i hi
         have hjlt0 := hne_last (.received x' m') (by simp) j hj
         rw [take_snoc_le tr1 rpt (by omega)] at hrep; rw [take_snoc_le tr1 rpt (by omega)] at hss
-        rw [take_snoc_le tr1 rpt (by omega), take_snoc_le tr1 rpt (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
         have hre1 := hre_eq j hjlt0
         have hle1 := hre_le j hjlt0
         have hhi_lt : reactionEnd tr1 j - 1 < tr1.length := by omega
@@ -1883,7 +1884,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x n').symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss
-      rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
+      rw [TcpLayerAckStay.ackStay_append hjlt] at hout
       have hre_eq := reactionEnd_snoc_nonReaction tr e hnr hjlt
       have hre_le := reactionEnd_le_length tr hjlt
       have hhi_lt : reactionEnd tr j - 1 < tr.length := by
@@ -2174,7 +2175,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x n').symm
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt (by omega)] at hi'; rw [getElem?_snoc_lt hjlt] at hj
         rw [take_snoc_le tr e (by omega)] at hrep; rw [take_snoc_le tr e (by omega)] at hss
-        rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
+        rw [TcpLayerAckStay.ackStay_append (by omega)] at hout
         have hre_eq := reactionEnd_snoc_nonReaction tr e hnr hjlt
         have hre_le := reactionEnd_le_length tr hjlt
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by

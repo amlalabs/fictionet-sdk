@@ -4298,7 +4298,10 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
       (entries inc.log)[i]? = some (.sent s n) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       ∀ y, row.send.una.val ≤ y → y < row'.send.max.val →
-        occupies s.seg (UInt32.ofNat y) = true → y < row.send.max.val)
+        occupies s.seg (UInt32.ofNat y) = true →
+        (∀ k, i < k → k ≤ (entries inc.log).length →
+          outstanding (sndState inc.agreed (proj ((entries inc.log).take k))) (UInt32.ofNat y) = true) →
+        y < row.send.max.val)
     (hround_step : established inc.agreed inc.proto = true →
       ∀ ep, (lossEpisode inc.agreed (entries inc.log)).1 = some ep →
         row'.send_cold.loss_flight = row.send_cold.loss_flight ∧
@@ -4393,7 +4396,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     unfold rowAvoidanceHistory
     rw [hent2, hag2, hcong_eq, huna']
     dsimp only
-    intro i s n hi hget hss y hy1 hy2 hocc
+    intro i s n hi hget hss y hy1 hy2 hocc hstay
     have hlenA : (entries inc.log ++ [Entry.sent tx more]).length = (entries inc.log).length + 1 := by simp
     have hz : ∀ k, (entries inc.log).length ≤ k → k < (entries inc.log).length + 1 →
         (match (entries inc.log ++ [Entry.sent tx more])[k]?,
@@ -4410,7 +4413,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     · rw [List.getElem?_append_left hiL] at hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hss
       by_cases hy_old : y < row.send.max.val
-      · obtain ⟨o1, o2⟩ := hhist0.2.1 i s n hiL hget hss y hy1 hy_old hocc
+      · obtain ⟨o1, o2⟩ := hhist0.2.1 i s n hiL hget hss y hy1 hy_old hocc (stay_of_prefix (by simp) hstay)
         let F : Nat → Nat := fun k =>
           match (entries inc.log ++ [Entry.sent tx more])[k]?,
               congestionNow ((entries inc.log ++ [Entry.sent tx more]).take k) with
@@ -4443,7 +4446,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
               maxSmssInRange (entries inc.log ++ [Entry.sent tx more]) i ((entries inc.log).length + 1 - 1))
         rw [heq]
         exact ⟨o1, fun h => Nat.le_trans (o2 h) hM⟩
-      · exact absurd (hprior_occ_lt_max i s n hiL hget hss y hy1 hy2 hocc) hy_old
+      · exact absurd (hprior_occ_lt_max i s n hiL hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)) hy_old
     · have hi_eq : i = (entries inc.log).length := by simp at hi; omega
       subst hi_eq
       let F : Nat → Nat := fun k =>
@@ -4534,7 +4537,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
         · rw [h'] at e; cases e
         · rw [h'] at e; cases e
     refine ⟨fun hntw => hss0 (fun h => hntw (htw_iff.mpr h)), ?_⟩
-    intro i' s n hii' hi' hget2 hss2 y hy1 hy2 hocc
+    intro i' s n hii' hi' hget2 hss2 y hy1 hy2 hocc hstay
     have hlenA : (entries inc.log ++ [Entry.sent tx more]).length = (entries inc.log).length + 1 := by simp
     have hz : ∀ k, (entries inc.log).length ≤ k → k < (entries inc.log).length + 1 →
         (match (entries inc.log ++ [Entry.sent tx more])[k]?,
@@ -4548,8 +4551,8 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     by_cases hi'L : i' < (entries inc.log).length
     · rw [List.getElem?_append_left hi'L] at hget2
       rw [List.take_append_of_le_length (Nat.le_of_lt hi'L)] at hss2
-      have hy_old := hprior_occ_lt_max i' s n hi'L hget2 hss2 y hy1 hy2 hocc
-      obtain ⟨o1, o2⟩ := hsum0 i' s n hii' hi'L hget2 hss2 y hy1 hy_old hocc
+      have hy_old := hprior_occ_lt_max i' s n hi'L hget2 hss2 y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
+      obtain ⟨o1, o2⟩ := hsum0 i' s n hii' hi'L hget2 hss2 y hy1 hy_old hocc (stay_of_prefix (by simp) hstay)
       let F : Nat → Nat := fun k =>
         match (entries inc.log ++ [Entry.sent tx more])[k]?,
             congestionNow ((entries inc.log ++ [Entry.sent tx more]).take k) with

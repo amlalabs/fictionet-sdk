@@ -436,6 +436,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           streamSend last'.agreed (proj (tr'.take i)) s.seg = true →
           ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
             occupies s.seg (UInt32.ofNat y) = true →
+            (∀ k, i < k → k ≤ tr'.length →
+              outstanding (sndState last'.agreed (proj (tr'.take k))) (UInt32.ofNat y) = true) →
             let caSum := (((List.range tr'.length).filter (fun k => i < k ∧ k ≤ tr'.length - 1)).map
               fun k => match tr'[k]?, congestionNow (tr'.take k) with
                 | some (.congestion _ c), some pc =>
@@ -578,7 +580,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       by rw [hrto_rec]; exact c9,
       c10, c11,
       by rw [hex.2.2.2.2.2.2.2.1]; exact c12,
-      fun i s n hlti hi hss y hy1 hy2 hocc => ?_, hrepair⟩
+      fun i s n hlti hi hss y hy1 hy2 hocc hstay => ?_, hrepair⟩
     · rw [hex.2.2.2.2.2.2.2.1] at hep
       obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := c8 ep hep
       exact ⟨e1, e2, e3, e4, e5, round_part_append (es := [e])
@@ -645,7 +647,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
            rw [List.mem_filter, List.mem_range] at hk; rw [List.getElem?_append_left hk.1])
       dsimp only
       rw [hca_eq, hmax_eq]
-      exact c13 i s n hlti' hi hss y hy1 hy2 hocc
+      exact c13 i s n hlti' hi hss y hy1 hy2 hocc (stay_of_prefix ⟨[e], rfl⟩ hstay)
   · intro hft
     have hft0 : HasFourTuple row.state := hst ▸ hft
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync hft0
