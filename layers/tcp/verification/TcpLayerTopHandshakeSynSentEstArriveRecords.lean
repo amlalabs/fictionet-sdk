@@ -153,7 +153,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit)
     (finTaken : row'.state = .CloseWait → row'.recv.fin = true)
     (notTimeout : row.congestion.recovery ≠ .Timeout)
-    (resend : row'.incarnation.resend = row.incarnation.resend) :
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (limBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -198,7 +200,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         ⟨fun e => absurd e notSS, fun e => absurd e notSS0⟩ (by rw [send]) (by rw [send])
         (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) (by rw [agreed]) resend
         (by rw [sendCold]) (by rw [sendCold]) (by rw [sendCold]) (by rw [sendCold]) rfl
-        (List.append_nil _).symm (fun _ hm => nomatch hm))
+        (List.append_nil _).symm (fun _ hm => nomatch hm) limBit)
   · -- The row is in ESTABLISHED or CLOSE-WAIT: only the clauses those states leave to prove.
     refine TcpLayerTopRowReads.RowReads.of_states [.Established, .CloseWait] (by
       rcases st' with e | e <;> rw [e] <;> simp) ?_

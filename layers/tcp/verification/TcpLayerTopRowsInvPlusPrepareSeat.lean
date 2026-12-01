@@ -254,6 +254,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             have hrep' : seatedNow.congestion.repair = row.congestion.repair := by rw [hSeatNowEq]
             rw [hrep']
             exact (hrec0.fast_gate four0).2.1 (by rw [← hst']; exact hs) (by rw [← hag']; exact ho))
+          (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_kept (hrec0.fast_gate four0).2.2.1
+            (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]))
           (by
             have hrv : seatedNow.congestion.recovery = row.congestion.recovery := by rw [hSeatNowEq]
             rw [hrv]

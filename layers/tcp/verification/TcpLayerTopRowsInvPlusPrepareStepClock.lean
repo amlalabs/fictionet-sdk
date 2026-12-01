@@ -444,9 +444,11 @@ theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
     {eR : core.convert.AsRef Rn' (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn' (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf' Rn'} {inc : Inc Msg}
-    (o : Bool) (c : U8) (h : RowRecords lwE row inc) :
+    (o : Bool) (c : U8) (h : RowRecords lwE row inc)
+    (hlim : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (c.val &&& conn.COLD_LIMITED.val) ≠ 0) :
     RowRecords lwE { row with owes := o, incarnation.cold_mask := c } inc :=
-  TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (es := []) h rfl rfl rfl rfl
+  TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (es := []) (limitedEq := hlim) h rfl rfl rfl rfl
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
@@ -461,9 +463,10 @@ theorem walkRow_rowRecords {Bf' Rn' : Type}
     {lwE : PoolProofs.Lawful eR eM} (b : Bool) (row : conn.Conn Bf' Rn') {inc : Inc Msg}
     (h : RowRecords lwE row inc) :
     RowRecords lwE (TcpLayerTopTimersDeferred.walkRow b row) inc := by
+  have hlim := TcpLayerTopTimersDeferred.walkRow_limited b row
   obtain ⟨o, c, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-  rw [heq]
-  exact rowRecords_of_owes_cold o c h
+  rw [heq] at hlim ⊢
+  exact rowRecords_of_owes_cold o c h (fun h0 => by rw [← hlim] at h0; exact h0)
 
 /-- `TcpLayerTopTimersDeferred.walkRow` preserves `LastRecords`. -/
 theorem walkRow_lastRecords {Bf' Rn' : Type}
@@ -472,9 +475,11 @@ theorem walkRow_lastRecords {Bf' Rn' : Type}
     {lwE : PoolProofs.Lawful eR eM} (b : Bool) (row : conn.Conn Bf' Rn') {L : List (Inc Msg)}
     (h : LastRecords lwE row L) :
     LastRecords lwE (TcpLayerTopTimersDeferred.walkRow b row) L := by
+  have hlim := TcpLayerTopTimersDeferred.walkRow_limited b row
   obtain ⟨o, c, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-  rw [heq]
-  exact h.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr => rowRecords_of_owes_cold o c hr)
+  rw [heq] at hlim ⊢
+  exact h.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr => rowRecords_of_owes_cold o c hr
+    (fun h0 => by rw [← hlim] at h0; exact h0))
 
 /-- `Tcp.clear_deferred` preserves `RecordsInv` unconditionally at the same witness `cs`. -/
 theorem recordsInv_clear_deferred {s : Tcp M Bf Rn Rw Ow} {t' : Rw} {b : Bool}

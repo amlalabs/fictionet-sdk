@@ -58,32 +58,12 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
       { h3 with }, { h4 with }⟩,
    SavedEst.of_kept h.saved (ReopenKept.of_same rfl rfl)⟩
 
-/-- The host's walk keeps the `COLD_LIMITED` bit: it clears only `COLD_DEFERRED`. -/
-theorem walkRow_limited {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
-    ((TcpLayerTopTimersDeferred.walkRow b r).cold_mask.val &&& conn.COLD_LIMITED.val) =
-      (r.cold_mask.val &&& conn.COLD_LIMITED.val) := by
-  unfold TcpLayerTopTimersDeferred.walkRow TcpLayerTopTimersDeferred.clrRow
-  split
-  · split
-    · change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_LIMITED.val) =
-        (r.cold_mask.val &&& conn.COLD_LIMITED.val)
-      rw [← UScalar.val_and, ← UScalar.val_and]
-      have hbv : ((r.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_LIMITED).bv =
-          (r.cold_mask &&& conn.COLD_LIMITED).bv := by
-        rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
-        have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_LIMITED.bv = conn.COLD_LIMITED.bv := by
-          unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
-        rw [h1]
-      exact congrArg BitVec.toNat hbv
-    · rfl
-  · rfl
-
 private theorem lastRecords_walkRow {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {b : Bool} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : LastRecords lwE row L) :
     LastRecords lwE (TcpLayerTopTimersDeferred.walkRow b row) L := by
-  have hlim := walkRow_limited b row
+  have hlim := TcpLayerTopTimersDeferred.walkRow_limited b row
   obtain ⟨o, c, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
   rw [heq] at hlim ⊢
   exact lastRecords_with_owes_cold_reports o c row.reports h (fun h0 => by rw [← hlim] at h0; exact h0)

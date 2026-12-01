@@ -397,7 +397,8 @@ theorem rowRecords_of_held_future
       incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } })
     (hdef : row.retrans.first_handoff = .Deferred)
     (hret : row.timers.retransmit ≠ seq.FAR)
-    (hheld : row.ecn.timer_hold = true) :
+    (hheld : row.ecn.timer_hold = true)
+    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val)) :
     RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) ∧
       ReopenKept row row1 := by
   let release : Entry Msg := .ecnHoldReleased now.val
@@ -575,6 +576,11 @@ theorem rowRecords_of_held_future
   have hrec' : RowRecords lwE row1 inc' :=
     rowRecords_of_append_finAckOwed (es := [release]) (dropped := by rw [hsacked])
       (resendEq := hres1) (creditEq := by rw [hsendCold]) (budgetEq := by rw [hsendCold])
+      (limitedEq := fun h h0 => h (by
+        have e := hmaskLim.symm.trans (show mask.val &&& conn.COLD_LIMITED.val = 0 by
+          rw [hrow1, hready] at h0; exact h0)
+        obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        rw [hrI] at e; exact e))
       (sentEq := by rw [hsendCold]) (partialEq := by rw [hsendCold])
       (isnDue := fun o => TcpLayerTopRowReads.isnDuePassive_of_same o hstate (by rw [hsend])
         (by rw [hsend]) hisn hopened hftw)
@@ -773,6 +779,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       incarnation.ecn.timer_hold := false,
       incarnation.timers.retransmit := deadline,
       incarnation.cold_mask := mask } := ok_inj (hr2.symm.trans hm)
+  have hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val) :=
+    have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ mask hm; h
   have k1 : r2.state = row.state := by rw [hr2eq]; exact f1
   have k2 : r2.generation = row.generation := by rw [hr2eq]; exact f2
   have k3 : r2.ends = row.ends := by rw [hr2eq]; exact f3
@@ -1030,7 +1038,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         held.2 (fun hfar => by
           have hlt := held.1.2.2.2.1.2
           rw [hfar] at hlt
-          exact Nat.lt_irrefl _ hlt)).1)
+          exact Nat.lt_irrefl _ hlt) hmaskLim).1)
   exact ⟨rel', by simpa only [hnow] using atClock, own, timed rel' reads' rows',
     ⟨cs', reads', rows', nb', due', other, hrec_step⟩, g2, g3, g1⟩
 

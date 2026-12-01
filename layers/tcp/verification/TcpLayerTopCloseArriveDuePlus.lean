@@ -409,7 +409,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       else a' = r2.ack_owed ∧ at' = r2.timers.ack)
     (hrow1 : row1 = { r2 with
       incarnation.ack_owed := a',
-      incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } }) :
+      incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } })
+    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val)) :
     RowRecords lwE row1 (extendLast inc (.entry (.timerExpired now.val))) := by
   let afterInc := extendLast inc (.entry (.timerExpired now.val))
   have hentries : entries afterInc.log = entries inc.log ++ [.timerExpired now.val] :=
@@ -459,7 +460,19 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsc]) (by rw [hcong])
         (Nat.le_of_eq (by rw [huna])) heo hagreed hentries (fun _ h => by cases h),
       TcpLayerTopRowRecovery.dupIdle_of_zero (by
-        rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])⟩
+        rw [hagreed, hentries, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero]),
+      TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.1.fast_gate (fun _ => hco.four)
+        (by rw [hstate]) (by rw [hsend]) (by rw [hsend]) (by rw [hcong]) (by rw [hcong])
+        (by rw [hag])
+        (fun hl => hl.of_bit (by rw [hsc]) (by
+          obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+          rw [hrow1, hr2]
+          refine hmaskLim.trans ?_
+          rw [hrI]))
+        (by
+          rw [hcong]
+          exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hco.four
+            hsynSent (congrArg UScalar.val huna))⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
@@ -640,11 +653,12 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
       else a' = r2.ack_owed ∧ at' = r2.timers.ack)
     (hrow1 : row1 = { r2 with
       incarnation.ack_owed := a',
-      incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } }) :
+      incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } })
+    (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val)) :
     LastRecords lwE row1 (pre ++ [extendLast inc (.entry (.timerExpired now.val))]) :=
   LastRecords.snoc
     (rowRecords_close_open_ecn_release matched old hco hiss huna hsynSent hnoHandoff hsackInv
-      hle_now hk hr2 hack_s hrow1)
+      hle_now hk hr2 hack_s hrow1 hmaskLim)
     (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
 
 /-- **`RowRecovery` across an RTO backoff on any non-`SYN-SENT` row** (covers both
@@ -1454,6 +1468,9 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
                 incarnation.timers := { rowI.timers with retransmit := seq.FAR },
                 incarnation.ecn := TcpLayerTier1.releasedEcn rowI } :=
               ok_inj (hr2_call.symm.trans hmask)
+            have hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) =
+                (rowI.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+              have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hmask; exact h
             have hstate1 : row1.state = row.state := by
               rw [hrow1_eq, hr2_eq]
               exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).1
@@ -1476,7 +1493,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
                     cases hs : row.state <;> rw [hs] at h <;> simp_all
                   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
                   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))) hlast matched0)
-                marker hsackInv hle_now hk hr2_eq hack_s hrow1_eq
+                marker hsackInv hle_now hk hr2_eq hack_s hrow1_eq hmaskLim
             have hrec' : RecordsInv laws after cs' := by
               intro j r' hslot'
               by_cases hji : j = slot
