@@ -1427,9 +1427,17 @@ theorem retransmit_timeout_clears_sack_rfc
       simp only [lift, bind_ok] at h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       split at h
-      · obtain ⟨_, _, _, updated⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h
-        rw [updated]
-        exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+      · obtain ⟨_, h1, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, _, u1⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h1
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨_, h2, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, u2⟩ := TcpLayerTier1.keep_alive_due_update iR iM eR eM _ _ _ h2
+          obtain ⟨_, _, _, u3⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h
+          rw [u3, u2, u1]
+          exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+        · rw [← ok_inj h, u1]
+          exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
       · rw [← ok_inj h]
         exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
     · simp only [waiting, ite_false] at h

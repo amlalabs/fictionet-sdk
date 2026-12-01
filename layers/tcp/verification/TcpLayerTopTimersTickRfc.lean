@@ -98,9 +98,9 @@ theorem rmi_idle_false {Bf Rn : Type}
       frame_rest
       case alive_sync =>
         intro hft
-        obtain ⟨probes, alive, answered⟩ := hrm.alive_sync hft
+        obtain ⟨probes, alive, answered, lka⟩ := hrm.alive_sync hft
         have clock := le_trans (hka_le hft) hnow_ge
-        refine ⟨probes, fun enabled => ?_, answered⟩
+        refine ⟨probes, fun enabled => ?_, answered, lka⟩
         obtain ⟨heard, retry, probe⟩ := alive enabled
         exact ⟨heard, fun r hr => le_trans (retry r hr) clock,
           fun t ht => le_trans (probe t ht) clock⟩

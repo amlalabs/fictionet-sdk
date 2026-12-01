@@ -776,7 +776,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     (run : output.Conn.backoff_waiting_first iR iM eR eM row now syn = ok after) :
     BurstRowWf lwE clock after ∧ ((after.state = .Closed ∨ after.state = .Listen) → after.timers = conn.Timers.NONE) ∧
       rowMssBudget after = rowMssBudget row := by
-  obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, idle, checksum, loss⟩ := wf.ft tuple
+  obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, _, checksum, loss⟩ := wf.ft tuple
   unfold output.Conn.backoff_waiting_first at run
   rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok] at run
   obtain ⟨rtt, expiry, run⟩ := bind_ok_inv run
@@ -786,7 +786,8 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     { row with
       incarnation.rtt := rtt
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
-      incarnation.timers.retransmit := core.num.U64.saturating_add now rto }
+      incarnation.timers.retransmit := core.num.U64.saturating_add now rto
+      incarnation.keep_alive_owed := conn.KeepAlive.No }
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
   have rttRead : RttProofs.tcp rtt =
@@ -817,17 +818,26 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     change (RttProofs.tcp rtt).rto ≤ cap
     rw [rttNext, ceiling]
     exact min_le_of_right_le (min_le_left _ _)
-  have shape : ∃ (timers : conn.Timers) (ka ut : U64),
+  have shape : ∃ (ko : conn.KeepAlive) (timers : conn.Timers) (ka ut : U64),
       after = { pending with
+        incarnation.keep_alive_owed := ko
         incarnation.timers := timers
         incarnation.keep_alive_at := ka
         incarnation.user_timeout_at := ut } ∧
       timers.idle.val = min ka.val ut.val ∧
-      (row.idle = .Off → ka = seq.FAR ∧ ut = seq.FAR) ∧
-      ka.val = keepAliveDeadline pending ∧ ut.val = userTimeoutDeadline pending := by
+      (row.idle = .Off → ka = seq.FAR ∧ ut = seq.FAR ∧ ko = conn.KeepAlive.No) ∧
+      ka.val = keepAliveDeadline { pending with incarnation.keep_alive_owed := ko } ∧
+      ut.val = userTimeoutDeadline pending := by
     change (do
       let active ← alive.Conn.idle_on iR iM eR eM pending
-      if active then alive.Conn.arm_idle iR iM eR eM pending else ok pending) = ok after at run
+      if active then do
+        let s1 ← alive.Conn.arm_idle iR iM eR eM pending
+        let b1 ← seq.reached s1.incarnation.keep_alive_at now
+        if b1 then do
+          let s2 ← alive.Conn.keep_alive_due iR iM eR eM s1 now
+          alive.Conn.arm_idle iR iM eR eM s2
+        else ok s1
+      else ok pending) = ok after at run
     by_cases off : row.idle = .Off
     · have inactive : alive.Conn.idle_on iR iM eR eM pending = ok false := by
         change (match row.idle with | .Off => ok false | .On => ok true) = _
@@ -836,8 +846,8 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
       obtain rfl := ok_inj run
       obtain ⟨kaFar, utFar⟩ := wf.idle_exact.2.1 off
       obtain ⟨kaOff, utOff⟩ := wf.idle_off_iff.1 off
-      refine ⟨pending.timers, pending.keep_alive_at, pending.user_timeout_at, rfl,
-        wf.idle_exact.1, (fun _ => ⟨kaFar, utFar⟩), ?_, ?_⟩
+      refine ⟨conn.KeepAlive.No, pending.timers, pending.keep_alive_at, pending.user_timeout_at, rfl,
+        wf.idle_exact.1, (fun _ => ⟨kaFar, utFar, rfl⟩), ?_, ?_⟩
       · change row.keep_alive_at.val = _
         rw [kaFar]
         simp [keepAliveDeadline, pending, conn.Conn.keep_alive_ms, kaOff]
@@ -852,15 +862,19 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
         change (match row.idle with | .Off => ok false | .On => ok true) = _
         rw [on]
       rw [active, bind_ok] at run
+      obtain ⟨ko, -, armRun⟩ :=
+        TcpLayerTopTimersBackoffIdle.backoff_idle_tail iR iM eR eM pending after now rfl run
       obtain ⟨ka, ut, idleClock, wake, result, kaRead, utRead, idleRead, _⟩ :=
-        TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM pending (fun _ => iss)
-      have final := ok_inj (run.symm.trans result)
-      exact ⟨{ pending.timers with idle := idleClock, wake }, ka, ut,
+        TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM
+          { pending with incarnation.keep_alive_owed := ko } (fun _ => iss)
+      have final := ok_inj (armRun.symm.trans result)
+      exact ⟨ko, { pending.timers with idle := idleClock, wake }, ka, ut,
         final, idleRead, fun h => (off h).elim, kaRead, utRead⟩
-  obtain ⟨timers, ka, ut, shape, idleRead, disabled, kaRead, utRead⟩ := shape
+  obtain ⟨ko, timers, ka, ut, shape, idleRead, disabled, kaRead, utRead⟩ := shape
   subst shape
   let armed : conn.Conn B E :=
     { pending with
+      incarnation.keep_alive_owed := ko
       incarnation.timers := timers
       incarnation.keep_alive_at := ka
       incarnation.user_timeout_at := ut }
@@ -871,11 +885,20 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     rintro (st | st) <;> simp [HasFourTuple, st] at tuple
   have idleOk : IdleDeadlineOk armed := by
     have snd : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := fun _ => iss
-    refine ⟨idleRead, ?_, ?_, idle.2.2.2⟩
+    refine ⟨idleRead, ?_, ?_, ?_⟩
     · rw [kaDeadline_eq_keepAliveDeadline]
       exact le_of_eq kaRead
     · rw [utDeadline_eq_userTimeoutDeadline armed snd]
       exact le_of_eq utRead
+    · intro _ ho
+      change row.incarnation.idle = .On
+      cases hi : row.incarnation.idle with
+      | Off =>
+        have hno := (disabled hi).2.2
+        change ko = conn.KeepAlive.Owed at ho
+        rw [hno] at ho
+        cases ho
+      | On => rfl
   refine ⟨{
     ka_ms_ok := wf.ka_ms_ok
     ut_ms_ok := wf.ut_ms_ok
@@ -884,7 +907,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     closed_wake := fun h => (active (Or.inl h)).elim
     listen_wake := fun h => (active (Or.inr h)).elim
     reopen_tw := wf.reopen_tw
-    idle_exact := ⟨idleRead, disabled, fun _ => ⟨kaRead, utRead⟩⟩
+    idle_exact := ⟨idleRead, fun h => ⟨(disabled h).1, (disabled h).2.1⟩, fun _ => ⟨kaRead, utRead⟩⟩
     ft := fun _ => ⟨cold, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩
     now_le := wf.now_le

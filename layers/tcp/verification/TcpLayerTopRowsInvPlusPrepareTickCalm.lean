@@ -94,7 +94,7 @@ theorem rowRecords_tick_calm
       (row.idle = conn.Idle.On →
         row.keep_alive_at.val = keepAliveDeadline row ∧
         row.user_timeout_at.val = userTimeoutDeadline row) := by
-    obtain ⟨e1, _, e3, e4⟩ := hsi.idle_deadlines_exact
+    obtain ⟨e1, _, e3, e4, -⟩ := hsi.idle_deadlines_exact
     exact ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
   have hspec := TcpLayerTopTimersTickRto.output_tick_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

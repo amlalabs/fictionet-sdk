@@ -1066,7 +1066,7 @@ theorem arrive_nonProcess_step_records
       (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl (Nat.le_refl _) rfl rfl rfl hts_sync' hece_sync'
+      rfl rfl rfl rfl rfl (Nat.le_refl _) rfl rfl rfl hts_sync' hece_sync'
   -- 3. `ProcRowOk` on `row'` (`s'`, `l ++ [ev]`):
   have hact0 : ActiveRowInc mem laws s cs l at_ row inc :=
     ⟨hslot, hne_st.1, by rw [hcs_nm]; simp, hmatch0⟩

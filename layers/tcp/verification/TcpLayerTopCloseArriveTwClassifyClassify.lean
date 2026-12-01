@@ -1214,11 +1214,11 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
   have hrow_kaa : row.keep_alive_at = seq.FAR := by
     cases hid : row.idle
     · exact (hid_ex.2.2.1 hid).1
-    · exact UScalar.eq_of_val_eq ((hid_ex.2.2.2 hid).1.trans hkd)
+    · exact UScalar.eq_of_val_eq ((hid_ex.2.2.2.1 hid).1.trans hkd)
   have hrow_uta : row.user_timeout_at = seq.FAR := by
     cases hid : row.idle
     · exact (hid_ex.2.2.1 hid).2.1
-    · exact UScalar.eq_of_val_eq ((hid_ex.2.2.2 hid).2.trans hud)
+    · exact UScalar.eq_of_val_eq ((hid_ex.2.2.2.1 hid).2.trans hud)
   have hrow_idle : row.timers.idle = seq.FAR :=
     UScalar.eq_of_val_eq (by rw [hid_ex.1, hrow_kaa, hrow_uta, Nat.min_self])
   have hc1_idle : row2.timers.idle = seq.FAR ∧ row2.keep_alive_at = seq.FAR ∧

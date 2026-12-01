@@ -119,7 +119,8 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
     (row'.idle = conn.Idle.Off →
       row'.keep_alive_at = seq.FAR ∧ row'.user_timeout_at = seq.FAR ∧ row'.keep_alive_owed = conn.KeepAlive.No) ∧
     (row'.idle = conn.Idle.On →
-      row'.keep_alive_at.val = keepAliveDeadline row' ∧ row'.user_timeout_at.val = userTimeoutDeadline row')
+      row'.keep_alive_at.val = keepAliveDeadline row' ∧ row'.user_timeout_at.val = userTimeoutDeadline row') ∧
+    KaOwedDue row'
   ut_valid        : row'.user_timeout_at ≠ seq.FAR →
     row'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row'.state ∧
     (row'.send.una.val < row'.send.max.val ∨ (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val))

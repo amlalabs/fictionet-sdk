@@ -1279,7 +1279,8 @@ theorem idleClauses_of_rearm {B E : Type} (c' : conn.Conn B E)
       refine ⟨hms, hst_ok, hmx, ?_⟩
       rw [hka_val]
       unfold keepAliveDeadline
-      rcases hst_ok with h0 | h0 | h0 <;> (simp [h0, hkao, hms, hmx, hkaf, hpr0]; omega)
+      rcases hst_ok with h0 | h0 | h0 <;>
+        (simp [h0, hkao, hms, hmx, hkaf, hpr0]; first | omega | (split_ifs <;> omega))
   have hlt_ut : c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧
       ¬ (c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes ∧

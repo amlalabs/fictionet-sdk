@@ -194,7 +194,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hinv.slot_wf
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
-  obtain ⟨e1, _, e3, e4⟩ := hinv.idle_deadlines_exact
+  obtain ⟨e1, _, e3, e4, -⟩ := hinv.idle_deadlines_exact
   exact
     { iss := fun _ => a2
       una := Nat.le_trans a3 a4
@@ -2358,7 +2358,7 @@ theorem peerFinKeptPlus_of_goPlus
       rows := rows_final
       reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).reports.pending ||
         after1.reports_owed }
-    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (x := xN) (m := m)
+    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := afterN) (now := now1) (b := b)
       rel1 reads1 rows1 nb1 due1 curSlot h4t1 (open_data_state_ne hopen1).2.1
       (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm (hnc xN rfl)

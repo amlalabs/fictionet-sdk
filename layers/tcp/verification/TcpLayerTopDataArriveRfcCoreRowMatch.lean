@@ -76,6 +76,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hlast_heard : row'.last_heard = row.last_heard)
     (hka_from : row'.keep_alive_from = row.keep_alive_from)
     (hka_owed : row'.keep_alive_owed = row.keep_alive_owed)
+    (hlast_ka : row'.last_keep_alive = row.last_keep_alive)
     (hout_since : row'.outstanding_since = row.outstanding_since)
     (hoffer_ts : row'.offer_timestamps = row.offer_timestamps)
     (hecn_en : row'.ecn.enabled = row.ecn.enabled)
@@ -490,7 +491,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
             rxs_process_snoc_nonProcess _ _ hne,
             lastKeepAliveTime_snoc_nonProcess _ _ _ hne,
             probesAnswered_snoc_nonProcess _ _ _ hne,
-            hprobes, hidle, hlast_heard, hka_from, hsend, hprobe_ans, hstate]
+            hprobes, hidle, hlast_heard, hka_from, hsend, hprobe_ans, hstate, hlast_ka]
         exact hm.alive_sync hft
       ack_owed_read := fun _ _ _ h0 _ => by
         rw [hproto_eq] at h0

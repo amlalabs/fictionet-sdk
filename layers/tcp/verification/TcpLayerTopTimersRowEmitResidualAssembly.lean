@@ -156,6 +156,64 @@ private theorem ourSyns_nil_of_none (xs : List Tx)
   unfold Segment.isSyn at hsyn
   cases hk : y.seg.header.flags.ack <;> simp_all
 
+/-- `keepAliveForm`'s parts: SYN acknowledged, SND.UNA = SND.NXT, SEG.SEQ = SND.NXT - 1. -/
+private theorem keepAliveForm_parts {st : SndState} {sg : Segment}
+    (h : keepAliveForm st sg = true) :
+    st.synAcked = true ∧ st.una = st.nxt ∧ sg.header.seq = st.nxt - 1 := by
+  unfold keepAliveForm at h
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨h.1.1.1.1.1.1.1.1, h.1.1.1.1.1.1.1.2, h.1.2⟩
+
+/-- A segment of keep-alive form (RFC 9293 section 3.8.4) that the row emits is the native
+keep-alive plan (`plan_new`): SEG.SEQ = SND.NXT - 1 with SND.MAX = SND.UNA, no text, a bare ACK. -/
+theorem emit_keepAlive_plan {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {pl : output.Plan} {seg : Segment}
+    (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hc3 : (row.incarnation.send.una.val ≤ pl.seq.val ∧
+      (row.incarnation.send.next.val ≤ pl.seq.val ∨ 0 < pl.text.val ∨
+        (pl.flags &&& arrive.FIN) ≠ 0#u8)) ∨
+      (pl.seq.val + 1 = row.incarnation.send.next.val ∧
+        row.incarnation.send.max = row.incarnation.send.una ∧
+        pl.text.val = 0 ∧ pl.flags = arrive.ACK))
+    (hseq : seg.header.seq = UInt32.ofNat pl.seq.val)
+    (hle : pl.seq.val ≤ row.incarnation.send.max.val)
+    (hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (_huna_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (_hnxt_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val +
+      finRoom row.incarnation.send.fin ≤ 1073741826)
+    (hka : keepAliveForm (sndState inc.agreed inc.proto) seg = true) :
+    pl.seq.val + 1 = row.incarnation.send.next.val ∧ row.incarnation.send.max = row.incarnation.send.una ∧
+      pl.text.val = 0 ∧ pl.flags = arrive.ACK := by
+  have a_iss : row.send.iss.val = row.incarnation.send.iss.val := rfl
+  have a_una : row.send.una.val = row.incarnation.send.una.val := rfl
+  have a_max : row.send.max.val = row.incarnation.send.max.val := rfl
+  obtain ⟨hsa, hun, hsq⟩ := keepAliveForm_parts hka
+  rcases hc3 with ⟨hge, _⟩ | h
+  · exfalso
+    by_cases hm : row.send.iss.val < row.send.max.val
+    · obtain ⟨_, hsu, hsn, _⟩ := hrm0.snd_sync hft hm
+      rw [hsu, hsn] at hun
+      have hu := congrArg UInt32.toNat hun
+      rw [TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32] at hu
+      have hmu : row.incarnation.send.max.val = row.incarnation.send.una.val := by omega
+      rw [hseq, hsn] at hsq
+      have hq := congrArg UInt32.toNat hsq
+      rw [TcpLayerArrive.ofNat32, UInt32.toNat_sub, TcpLayerArrive.ofNat32] at hq
+      have h1v : (1 : UInt32).toNat = 1 := rfl
+      rw [h1v] at hq
+      omega
+    · have hmi : row.send.max.val = row.send.iss.val := by omega
+      have hnil := (hrm0.unsent_syn_no_syns hft hmi).1
+      rw [TcpProtoSpec.sndState_synAcked_false_of_ourSyns_nil _ _ hnil] at hsa
+      cases hsa
+  · exact h
+
 /-- **Build `RowEmitStepResidual` from `RowEmitMinimalStep`**, composing `SentPost`, `PostSlot`,
 `rowMatchesInc_after_emit_of_minimal` (`rowMatchesInc_frame`), `syn_ack_ts_after_emit`,
 `reopens_ok_after_emit`, `valid_sent_of_minimal`, and `sent_obl_of_minimal`! -/
@@ -835,11 +893,67 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     obtain ⟨hns, hts⟩ := hrm0.syn_ack_ts_stamps hft first.seg (find_synAck_ourSyns _ first hf)
     obtain ⟨_, _, _, htsOk, _⟩ := hrm0.agreed_sync hft hns
     rw [htsOk]; exact hts
+  -- RFC 9293 section 3.8.4 (MUST-26, MUST-29) at a keep-alive the row emits: keep-alives are on,
+  -- an interval has passed since the last processed arrival, and an RTO since the last keep-alive.
+  have hka_ok : keepAliveForm (sndState inc.agreed inc.proto) seg = true →
+      (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true ∧
+      (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process)).getLast? = some r →
+        r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ s'.clock.val) ∧
+      ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
+        (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+          (s'.clock.val : Rat) := by
+    intro hka1
+    obtain ⟨hk1, hmu, htext0, hfl⟩ := emit_keepAlive_plan hft hrm0 hseq_ka hseq
+      ready.plan_facts.seq_le_max f_iss_una f_una_nxt f_nxt_max f_max_span.1 hka1
+    have htext : s'.built.plan.text = 0#u64 := UScalar.eq_of_val_eq (by rw [htext0]; rfl)
+    have hfin0 : (s'.built.plan.flags &&& arrive.FIN) = 0#u8 := by
+      rw [hfl]
+      apply UScalar.eq_of_val_eq
+      rw [UScalar.val_and]
+      simp [arrive.ACK, arrive.FIN]
+    obtain ⟨hown, hntw⟩ := ready.plan_facts.ka_exact (by omega) htext hfin0
+    obtain ⟨_, hms_far, hoff, _, hdue⟩ := hNB.idle_deadlines_exact at_ row hslot
+    have hms : row.keep_alive_ms ≠ seq.FAR := fun h => by
+      have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := hms_far h
+      rw [hno] at hown; cases hown
+    have hon : row.idle = conn.Idle.On := by
+      cases hi : row.incarnation.idle with
+      | On => exact hi
+      | Off =>
+        have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := (hoff hi).2.2
+        rw [hno] at hown; cases hown
+    obtain ⟨d1, d2, d3⟩ := hdue hown hmu
+    obtain ⟨_, _, _, _, s5, s6, _⟩ := hrm0.settings_sync
+    obtain ⟨_, hal2, _, hal4⟩ := hrm0.alive_sync hft
+    obtain ⟨_, hkf_rx, hkf_t⟩ := hal2 hon
+    have hnow_v : row.now.val = s'.clock.val := by rw [hnow]
+    refine ⟨?_, ?_, ?_⟩
+    · rw [s5]; exact bne_iff_ne.mpr hms
+    · intro r hr
+      have hmem := List.mem_of_getLast? hr
+      rw [s6 hms]
+      have := hkf_rx r hmem
+      omega
+    · intro tk htk
+      have hlk := hal4 hntw tk htk
+      have hrto_r : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+          (row.incarnation.rtt.rto.val : Rat) := (hrm0.rto_sync hft).1
+      by_cases hfar : row.last_keep_alive = seq.FAR
+      · exfalso
+        have := hkf_t tk htk
+        rw [hfar] at hlk
+        omega
+      · have h3 := d3 hfar
+        have h4 : ((row.last_keep_alive.val : Nat) : Rat) + (row.incarnation.rtt.rto.val : Rat) ≤
+            (s'.clock.val : Rat) := by
+          rw [← hnow_v]; exact_mod_cast h3
+        rw [← hlk]
+        linarith
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
-      hfin_cursor hmin.hka hwu_emit hurg_active hmin.hstream_obl
+      hfin_cursor hka_ok hwu_emit hurg_active hmin.hstream_obl
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
@@ -1149,6 +1263,12 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       hmin.touched_res
       (emit_karn_sync hR hcs_nm hRows hslot ready hfinOk hspan hsent hcore hcur hff hrm0 rfl hno_rst
         hseq hdlen hsyn hfin hencs)
+      (fun ho => by
+        cases hi : row.incarnation.idle with
+        | On => exact hi
+        | Off =>
+          have hno := ((hNB.idle_deadlines_exact at_ row hslot).2.2.1 hi).2.2
+          rw [hno] at ho; cases ho)
   exact
     { no_rst_bit := hff.no_rst
       valid_sent := hvalid_sent

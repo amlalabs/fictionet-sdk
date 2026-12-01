@@ -424,7 +424,10 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         alive_sync := fun _ =>
           ⟨by rw [hr'_prb]; exact Nat.zero_le _,
            (fun h => by rw [hr'_idl] at h; cases h),
-           fun _ => by rw [hinc_proto, hr'_pa]; simp [probesAnswered, withPrefix, withPrefixAux]⟩
+           fun _ => by rw [hinc_proto, hr'_pa]; simp [probesAnswered, withPrefix, withPrefixAux],
+           fun _ t0 ht0 => by
+             rw [hinc_proto] at ht0
+             simp [lastKeepAliveTime, withPrefix, withPrefixAux, keepAliveForm] at ht0⟩
         ack_owed_read := fun _ hns => False.elim (hns hr'_st)
         ack_allowance_sync := fun _ hns => False.elim (hns hr'_st)
         ack_timer_unacked := fun _ hns => False.elim (hns hr'_st)
@@ -745,7 +748,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                 simp [hr'_ti, hr'_kaa, hr'_uta],
                 fun _ => hr'_kow,
                 fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩,
-                fun h => by rw [hr'_idl] at h; cases h⟩
+                (fun h => by rw [hr'_idl] at h; cases h), KaOwedDue.of_no hr'_kow⟩
             · exact hnb0.idle_deadlines_exact j rj hsj
           rtt_min_floor := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

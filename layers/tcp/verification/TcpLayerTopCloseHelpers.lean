@@ -1466,12 +1466,13 @@ theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
       row.keep_alive_owed = conn.KeepAlive.No) ∧
     (row.idle = conn.Idle.On →
       row.keep_alive_at.val = keepAliveDeadline row ∧
-      row.user_timeout_at.val = userTimeoutDeadline row) := by
+      row.user_timeout_at.val = userTimeoutDeadline row) ∧
+    KaOwedDue row := by
   refine ⟨by rw [htim, hka, hut]; simp [conn.Timers.NONE],
     fun _ => how,
     fun _ => ⟨hka, hut, how⟩,
     fun _ => ⟨by unfold keepAliveDeadline; simp [hst, hka],
-      by unfold userTimeoutDeadline; simp [hst, hut]⟩⟩
+      by unfold userTimeoutDeadline; simp [hst, hut]⟩, KaOwedDue.of_no how⟩
 
 theorem connRtoU64_val_eq {Bf Rn : Type} (c : conn.Conn Bf Rn) :
     (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
