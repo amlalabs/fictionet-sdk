@@ -1266,6 +1266,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             row.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent.saturating_add(1);
             row.send_cold.ep_last_seq = plan.seq;
             row.send_cold.ep_last_at = now;
+            row.send_cold.ep_last_retransmitted = plan.seq < prev_max;
         }
         if (row.send_cold.prev_loss_end != 0)
             & !matches!(row.congestion.recovery, congestion::Recovery::Fast)

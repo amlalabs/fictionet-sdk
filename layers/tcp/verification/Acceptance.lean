@@ -177,7 +177,7 @@ theorem ack_decodes : TcpProtoSpec.decode (TcpProtoSpec.Network.ipv4 (UScalar.bv
 
 def defRetrans : conn.RetransLimits :=
   { r2_syn_ms := 0#u64, una_since := 0#u64, retry_since := 0#u64,
-    probe_since := 0#u64, retransmissions := 0#u8, first_handoff := .None,
+    probe_since := 0#u64, probe_at := 0#u64, retransmissions := 0#u8, first_handoff := .None,
     r1_advised := false, probe_seen := false, negative_advice_owed := false }
 def defKarn : conn.KarnRtt := { seq := 0#u64, sent_at := 0#u64, active := false }
 def defIcmpRep : conn.IcmpReport := { active := false, ipv6 := false, kind := 0#u8, code := 0#u8 }
@@ -276,6 +276,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
           recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+      min_rtt_sample := none
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
       opened := .Active
       isn := .Seated
@@ -526,6 +527,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
           recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
+      min_rtt_sample := none
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
       opened := .Active
       isn := .Seated

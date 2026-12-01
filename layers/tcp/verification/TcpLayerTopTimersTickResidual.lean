@@ -150,6 +150,7 @@ private def sampleConn
         recv := conn.Receiving.EMPTY
         congestion := sampleCongestion
         rtt := sampleRtt
+        min_rtt_sample := none
         rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
         opened := conn.Opened.Active
         isn := conn.Isn.Seated

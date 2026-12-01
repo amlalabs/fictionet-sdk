@@ -403,7 +403,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv.next c.incarnation.recv.edge
       c.incarnation.recv.irs c.incarnation.recv.urgent
       c.incarnation.recv.unacknowledged c.incarnation.recv.fin
-      c.incarnation.congestion c.incarnation.rtt
+      c.incarnation.congestion c.incarnation.rtt c.incarnation.min_rtt_sample
       c.incarnation.rtt_config c.incarnation.opened c.incarnation.isn
       c.incarnation.probes_unanswered c.incarnation.probe_answered
       c.incarnation.last_heard c.incarnation.keep_alive_from c.incarnation.last_keep_alive
@@ -1369,6 +1369,9 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
     · have hge_v : c.incarnation.karn.sent_at.val ≤ c.now.val := by
         have : ¬ (c.now.val < c.incarnation.karn.sent_at.val) := hlt; omega
       rw [ite_eq_right hlt] at h_karn
+      unfold arrive.Conn.observe_rtt at h_karn
+      obtain ⟨_, -, h_karn⟩ := bind_ok_inv h_karn
+      obtain ⟨_, -, h_karn⟩ := bind_ok_inv h_karn
       obtain ⟨t, ht, h_karn⟩ := bind_ok_inv h_karn
       have hc := ok_inj h_karn
       subst hc
@@ -1389,6 +1392,9 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
     by_cases hlt : c.now < c.incarnation.karn.sent_at
     · rw [ite_eq_left hlt] at h_karn; have hc := ok_inj h_karn; subst hc; exact ⟨rfl, rfl⟩
     · rw [ite_eq_right hlt] at h_karn
+      unfold arrive.Conn.observe_rtt at h_karn
+      obtain ⟨_, -, h_karn⟩ := bind_ok_inv h_karn
+      obtain ⟨_, -, h_karn⟩ := bind_ok_inv h_karn
       obtain ⟨t, _, h_karn⟩ := bind_ok_inv h_karn
       have hc := ok_inj h_karn; subst hc; exact ⟨rfl, rfl⟩
   · intro hoff hor

@@ -491,6 +491,8 @@ pub struct SendCold {
     /// When the last segment went: with SACK, when the segments sent then are
     /// lost, the round ends at the first ACK a smoothed RTT after it.
     pub ep_last_at: u64,
+    /// Whether the last round segment retransmitted sequence space.
+    pub ep_last_retransmitted: bool,
     /// End of contiguous timer retransmissions that can still cover SND.UNA.
     /// The value is zero before any retransmission has been emitted.
     pub timer_resent_end: u64,
@@ -536,6 +538,7 @@ impl SendCold {
         iw_sent: 0,
         ep_last_seq: 0,
         ep_last_at: 0,
+        ep_last_retransmitted: false,
         timer_resent_end: 0,
         ep_partial: PartialAck::NotYet,
         path_mss: FAR,
@@ -935,6 +938,8 @@ pub struct Incarnation {
     pub congestion: Congestion,
     /// RTT (RFC 6298).
     pub rtt: Estimator,
+    /// Smallest RTT sample taken in the current incarnation.
+    pub min_rtt_sample: Option<u64>,
     /// Its settings.
     pub rtt_config: TcpConfig,
     /// How it was opened.
@@ -1187,6 +1192,7 @@ impl Incarnation {
         recv: Receiving::EMPTY,
         congestion: Congestion::new(DEFAULT_MSS_V4),
         rtt: Estimator::new(&TcpConfig::DEFAULT),
+        min_rtt_sample: None,
         rtt_config: TcpConfig::DEFAULT,
         opened: Opened::Active,
         isn: Isn::Seated,

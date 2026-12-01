@@ -130,6 +130,8 @@ private theorem sample_preserves {B E : Type} (iR : core.convert.AsRef B (Slice 
   split at h
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem sample_from_ack_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -147,6 +149,8 @@ private theorem sample_from_ack_preserves {B E : Type} (iR : core.convert.AsRef 
       split at h
       · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
     · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
   · simp only [↓reduceIte] at h

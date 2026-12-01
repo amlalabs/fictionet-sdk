@@ -484,7 +484,7 @@ def sentColdTail
     then
       do
       let count ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
-      ok { sc with ep_seg_sent := count, ep_last_seq := plan.seq, ep_last_at := now }
+      ok { sc with ep_seg_sent := count, ep_last_seq := plan.seq, ep_last_at := now, ep_last_retransmitted := (plan.seq < prev_max) }
     else ok sc
   let b3 ←
     match r with
@@ -821,7 +821,8 @@ private theorem sent_cold_tail_spec {B E : Type}
     then { timed with
       ep_seg_sent := core.num.U64.saturating_add timed.ep_seg_sent 1#u64,
       ep_last_seq := plan.seq,
-      ep_last_at := now }
+      ep_last_at := now,
+      ep_last_retransmitted := (plan.seq < prev_max) }
     else timed
   apply bind_exists_of_ok sc (by
     by_cases hc : (rec2Fast && decide (endSeq > plan.seq)) = true
