@@ -1388,7 +1388,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 have same : row0'.settings = row.settings := by rw [hrow'_eq]
                 rw [hent_eq, e1, e2, e3, same]
                 exact hmatch0.settings_reads
-              probe_at_sync := probeAt_keep hmatch0.probe_at_sync hr_state (by rw [hrow'_eq]) hr_una
+              probe_at_sync := TcpLayerTopFrame.probeAt_keep hmatch0.probe_at_sync hr_state (by rw [hrow'_eq]) hr_una
                 (by rw [hr_max]) (fun hl => by rw [hproto_eq]; exact hl)
               retrans_sync := fun _ hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_una, hr_max] at hlt; exact hlt

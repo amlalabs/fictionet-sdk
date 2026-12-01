@@ -535,7 +535,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         exact crossingOffers_of_same hm.crossing_offers hstate (by rw [hagreed])
           (established_snoc_nonProcess _ _ _ hne) (crossingSyns_snoc_nonProcess _ _ hne) hset
           (ourSyns_snoc_received _ _) (peerSyns_snoc_nonProcess _ _ hne hnc)
-      probe_at_sync := probeAt_keep hm.probe_at_sync hstate (by rw [hretrans]) (by rw [hsend])
+      probe_at_sync := TcpLayerTopFrame.probeAt_keep hm.probe_at_sync hstate (by rw [hretrans]) (by rw [hsend])
         (by rw [hsend]) (fun hl => by
           rw [hproto_eq]
           exact probeLatched_snoc_received _ _ x hl (by rw [sndState_snoc_nonProcess _ _ _ hne]))

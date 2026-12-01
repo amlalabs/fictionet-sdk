@@ -449,7 +449,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_text_ack_timer_unacked hackt'
   · exact fr _ (by decide) (synAck_retrans_sync hunamax)
-  · exact fr _ (by decide) (probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
+  · exact fr _ (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
       (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
       (by rw [huna, hackv, huna0]; omega) (by rw [h.state]; intro h0; cases h0))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
@@ -878,7 +878,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_text_ack_timer_unacked hackt'
   · exact fr _ (by decide) (synAck_retrans_sync hunamax)
-  · exact fr _ (by decide) (probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
+  · exact fr _ (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
       (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
       (by rw [huna, hackv, huna0]; omega) (by rw [h.state]; intro h0; cases h0))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
@@ -1283,7 +1283,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_text_ack_timer_unacked hackt'
   · exact frs _ (by decide) (by decide) (synAck_retrans_sync hunamax)
-  · exact frs _ (by decide) (by decide) (probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
+  · exact frs _ (by decide) (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
       (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
       (by rw [huna, hackv, huna0]; omega) (by rw [h.state]; intro h0; cases h0))
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
@@ -1644,7 +1644,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_text_ack_timer_unacked hackt'
   · exact fr _ (by decide) (synAck_retrans_sync hunamax)
-  · exact fr _ (by decide) (probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
+  · exact fr _ (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
       (TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide))
       (by rw [huna, hackv, huna0]; omega) (by rw [h.state]; intro h0; cases h0))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
