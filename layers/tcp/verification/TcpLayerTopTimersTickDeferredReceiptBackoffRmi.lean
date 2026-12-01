@@ -273,8 +273,8 @@ theorem deferred_backoff_rmi
     intro four
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
-    obtain ⟨c1, c2, c3, -⟩ := hm.alive_sync four
-    refine ⟨c1, fun hon => ?_, c3⟩
+    obtain ⟨c1, c2, c3, c4⟩ := hm.alive_sync four
+    refine ⟨c1, fun hon => ?_, c3, by rw [hwf.last_keep_alive]; exact c4⟩
     obtain ⟨d1, d2, d3⟩ := c2 hon
     exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩
   case ack_allowance_sync =>

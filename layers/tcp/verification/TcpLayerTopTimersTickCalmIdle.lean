@@ -370,4 +370,11 @@ end
 #print axioms slotInv_owes_true
 #print axioms slotInv_idle_kept
 
+/-- `idle_due` keeps the time of the last keep-alive. -/
+theorem idleKept_last_keep_alive {B E : Type} {row row' : conn.Conn B E} {now : U64}
+    (h : IdleKept row row' now) : row'.last_keep_alive = row.last_keep_alive := by
+  rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+  · rfl
+  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+
 end TcpLayerTopTimersTickCalmIdle

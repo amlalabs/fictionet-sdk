@@ -384,7 +384,7 @@ theorem sent_keep_alive_owed {B E : Type}
   revert howed
   apply sent_walk_prefix iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
-    hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq _ _ _ _ hs2_ka hs2_idle _ _ _ _ _ _ _ _ _ _ _ _ tupleRun remainder _
+    hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq _ _ _ _ hs2_ka hs2_idle _ _ _ _ _ _ _ _ _ _ _ tupleRun remainder _
   have hrto5 : 1000 ≤ self5.incarnation.rtt.rto.val := by
     rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto
   obtain ⟨_, _, _, hto, _⟩ :=

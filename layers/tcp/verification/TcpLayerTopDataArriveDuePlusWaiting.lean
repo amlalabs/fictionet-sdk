@@ -139,6 +139,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   retrans : row1.retrans = marked.retrans
   cold_mask : row1.cold_mask = marked.cold_mask
   keep_alive_from : row1.keep_alive_from = rowI.keep_alive_from
+  last_keep_alive : row1.last_keep_alive = row.last_keep_alive
   timers_ack_cases : row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack
   ack_owed_imp : row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR
   ack_owed_mono : row.ack_owed = true → row1.ack_owed = true
