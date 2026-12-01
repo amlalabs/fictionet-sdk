@@ -649,9 +649,10 @@ theorem deferred_data_ecn_hold_no_r2_close_rejected :
 /-- A retransmission timeout while the stall's first segment (SND.UNA = 1002) is held by the
 layer below counts that segment as transmitted (RFC 6582 section 3.2 step 4): NewReno's
 `recover` end moves to one past its first position, so no fast retransmit or SACK recovery
-starts until SND.UNA passes it. -/
+starts until SND.UNA passes it. Before the expiry no end stands (the ACK of 1002 passed the
+SYN's). -/
 theorem held_expiry_moves_newreno_end :
-    newRenoRecoveryEnd agreed deferredDataWithEce = some 1002 ∧
+    newRenoRecoveryEnd agreed deferredDataWithEce = none ∧
     newRenoRecoveryEnd agreed (deferredDataWithEce ++ [.timerExpired 2001]) = some 1003 := by
   decide +kernel
 
