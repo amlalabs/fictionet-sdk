@@ -367,7 +367,8 @@ theorem waiting_rowMatchesInc
       simpa only [appendOwn_agreed, appendOwn_start, appendOwn_entries, entries_map_entry,
         hwb_def] using hno')
   let waitingChangedParts : List Part :=
-    [.keepAliveFrom, .keepAliveOwed, .ecnState, .retransState, .timersRetransmit, .rtt, .ackOwed, .timersAck]
+    [.keepAliveFrom, .keepAliveOwed, .ecnState, .retransState, .timersRetransmit, .rtt, .ackOwed, .timersAck,
+    .congestion]
   have hpartsSame : ∀ part, part ∉ waitingChangedParts → part.Same row row1 := by
     intro part hnot
     cases part <;>

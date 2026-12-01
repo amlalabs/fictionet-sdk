@@ -211,7 +211,8 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
     have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
     have r : row'.congestion.recover = row.congestion.recover := e .recover (by simp [RFld.reads])
-    simpa only [RFld.holds, s, i, u, m, r] using h
+    have v : row'.congestion.recovery = row.congestion.recovery := e .recovery (by simp [RFld.reads])
+    simpa only [RFld.holds, s, i, u, m, r, v] using h
   | limited_sync =>
     have s : row'.state = row.state := e .state (by simp [RFld.reads])
     have l : row'.send_cold.limited_sent = row.send_cold.limited_sent :=
