@@ -314,7 +314,7 @@ theorem rowRecords_open_ecn_release
           simp only [List.mem_singleton] at he; subst he
           exact ⟨(by intro h; cases h), (by intro h; cases h)⟩)
     have hsack1 : RowSackCong (runsLaw laws) row1 inc' :=
-      rowSackCong_of_una_eq_max hinv.slot_wf.2.2.2.2.2.2.1 huna
+      rowSackCong_of_una_eq_max (first := sorry) hinv.slot_wf.2.2.2.2.2.2.1 huna
         (by rw [hrow1, hr2eq, skEq])
         (fun _ => by
           rw [hagreed, hentries]

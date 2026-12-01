@@ -1468,7 +1468,7 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
     (hcore : SentCorePreserved row row')
     (hmax : row.send.max.val ≤ row'.send.max.val) :
     RowSackCong lwE row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
-  hs.of_append (fun four => hcore.hasFourTuple_iff.mp four)
+  hs.of_append (first := sorry) (fun four => hcore.hasFourTuple_iff.mp four)
     (by rw [hcore.sacked_eq])
     rfl
     (by rw [appendOwn_entries])

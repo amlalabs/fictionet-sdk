@@ -3387,7 +3387,7 @@ theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  exact RowSackCong.of_empty (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
+  exact RowSackCong.of_empty (first := sorry) (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
     (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
       change sackAgreed inc'.proto = false
       rw [hproto']

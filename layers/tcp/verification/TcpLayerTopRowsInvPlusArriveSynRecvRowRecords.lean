@@ -471,6 +471,7 @@ theorem synRecvGo_rowSackCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     rwa [← heq] at h'
   refine TcpLayerTopRowSack.RowSackCong.of_empty
     (TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns') (fun _ => ?_)
+    (TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (congrArg UScalar.val heq).symm))
   -- the history
   obtain ⟨es, hlog, hes⟩ := hout.burst
   have hackv : ack.val = row.send.iss.val + 1 := by omega

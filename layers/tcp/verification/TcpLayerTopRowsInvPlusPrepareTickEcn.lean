@@ -498,7 +498,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
         refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
                  sack_right := fun _ blk hb => ?_
                  sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
-                 sack_hist := fun _ blk hb => ?_ }
+                 sack_hist := fun _ blk hb => ?_
+             first_owed := sorry }
         · rw [g_sack] at hrn
           obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
           exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
