@@ -649,11 +649,12 @@ theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
   intro hft
   have hS := L.same_entries
   obtain ⟨hst, -, -, hka, -⟩ := F.ts_keep
-  obtain ⟨hk1, hk2⟩ := hm.karn_sync hft
+  obtain ⟨hk1, hk2, hk3⟩ := hm.karn_sync hft
   have hkact : (finalRow row eff k).karn.active = row.karn.active := hka
   have hstamps : (finalRow row eff k).agreed.stamps = row.agreed.stamps := hst
   rw [hkact, hstamps]
-  refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_⟩
+  refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_,
+    fun hk3a => hk3 hk3a⟩
   · obtain ⟨h1, h2, i, s, n, hilt, hi, ht, hss, hso, hocc⟩ := hk1 hact_k
     have hso' := (TcpLayerTopAgreedSameRttRules.sentOnce_same _ _ hS i s).mp hso
     refine ⟨h1, h2, i, s, n, by simp; omega, by rw [getElem?_snoc_lt hilt]; exact hi, ht,

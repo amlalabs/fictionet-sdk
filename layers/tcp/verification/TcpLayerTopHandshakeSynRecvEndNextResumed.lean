@@ -333,7 +333,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         rw [s23, s24, UInt32.sub_self] at hout
         simp [TcpLayerAcceptable.inRange32_eq] at hout
       karn_sync := fun _ => by
-        refine ⟨?_, ?_⟩
+        refine ⟨?_, ?_, ?_⟩
         · intro h
           change sv.karn.active = true at h
           rw [savedKarn] at h
@@ -342,6 +342,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           dsimp only
           intro i s n _ _ _ _ y hy1 hy2
           exact (noOutstanding y hy1 hy2).elim
+        · intro h
+          change sv.karn.active = true at h
+          rw [savedKarn] at h
+          cases h
       sent_before := fun _ y hy1 hy2 => ?_
       written_eq := fun _ => ?_
       send_buf_bytes := fun _ => ?_

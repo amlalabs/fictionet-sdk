@@ -3828,10 +3828,11 @@ theorem synRecv_go_karn_sync {bR : core.convert.AsRef B (Slice U8)} {bM : core.c
   have hmu := congrArg UScalar.val heq
   dsimp only [Fld.holds]
   intro _
-  refine ⟨fun h => ?_, fun _ _ => ?_⟩
+  refine ⟨fun h => ?_, fun _ _ => ?_, fun h => ?_⟩
   · rw [hoff] at h; cases h
   · intro i s n _ _ _ _ y hy1 hy2 _
     omega
+  · rw [hoff] at h; cases h
 
 #print axioms synRecv_go_karn_sync
 

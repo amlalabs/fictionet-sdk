@@ -2223,7 +2223,8 @@ structure RowMatchesInc {Bf Rn : Type}
             match e with
             | .lossDetected _ _ | .timerExpired _ => True
             | .sent z _ => ∃ y', retransmits inc.agreed (proj (tr.take k)) z.seg y' = true
-            | _ => False))
+            | _ => False)) ∧
+    (row.karn.active = true → row.agreed.stamps = .Off)
   sent_before       : HasFourTuple row.state →
     ∀ y : Nat, textStart row ≤ y →
       y < min (textStart row + row.send_buffer.len.val) (row.send.una.val + 2147483648) →
