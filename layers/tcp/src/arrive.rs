@@ -1711,11 +1711,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 if ack > prev_recover {
                     // ECE keeps cwnd from growing to ssthresh (RFC 6582
                     // section 3.2 step 3); RFC 3168 section 6.1.2 bounds it
-                    // below by one SMSS.
+                    // below by one SMSS, and ssthresh does not rise.
                     congestion.recovery = Recovery::None;
-                    let capped = max64(
-                        min64(congestion.cwnd, congestion.ssthresh),
-                        congestion.mss,
+                    let capped = min64(
+                        max64(congestion.cwnd, congestion.mss),
+                        congestion.ssthresh,
                     );
                     congestion.cwnd = capped;
                     congestion.ssthresh = capped;
