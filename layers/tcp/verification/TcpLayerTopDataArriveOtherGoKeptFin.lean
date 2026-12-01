@@ -20,7 +20,7 @@ native receive path takes the stored FIN when the in-order text reaches its
 backing run). The segment itself carries no FIN.
 
 `otherGoKeptJoinAdv` proves the `KeptJoinSlice`
-arm of `DataQuietGoLeafResidual.other_go` (advancing ACK without SACK entry
+arm of `dataQuietGoPlusStep_of_arms` (advancing ACK without SACK entry
 or ECN-Echo cut, URG clear, outside fast recovery, Reno or CUBIC without
 growth past slow start), through
 `TcpLayerTopDataArriveQuietResidual.other_go_procOut_of_procRowOk`:
