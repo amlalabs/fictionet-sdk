@@ -275,7 +275,10 @@ def output.Conn.sent_cold
             {
               sc
                 with
-                ep_seg_sent := i9, ep_last_seq := plan.seq, ep_last_at := now
+                ep_seg_sent := i9,
+                ep_last_seq := plan.seq,
+                ep_last_at := now,
+                ep_last_retransmitted := (plan.seq < prev_max)
             }
         else ok sc
       let b3 ←
@@ -465,7 +468,10 @@ def output.Conn.sent_cold
           {
             sc
               with
-              ep_seg_sent := i7, ep_last_seq := plan.seq, ep_last_at := now
+              ep_seg_sent := i7,
+              ep_last_seq := plan.seq,
+              ep_last_at := now,
+              ep_last_retransmitted := (plan.seq < prev_max)
           }
       else ok sc
     let b3 ←

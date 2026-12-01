@@ -39,10 +39,13 @@ def conn.RetransLimits.Insts.CoreCmpPartialEqRetransLimits.eq
             then
               if self.probe_seen = other.probe_seen
               then
-                if self.negative_advice_owed = other.negative_advice_owed
+                if self.probe_at = other.probe_at
                 then
-                  conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff.eq
-                    self.first_handoff other.first_handoff
+                  if self.negative_advice_owed = other.negative_advice_owed
+                  then
+                    conn.FirstHandoff.Insts.CoreCmpPartialEqFirstHandoff.eq
+                      self.first_handoff other.first_handoff
+                  else ok false
                 else ok false
               else ok false
             else ok false
