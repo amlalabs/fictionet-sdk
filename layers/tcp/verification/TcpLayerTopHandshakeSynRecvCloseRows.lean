@@ -305,7 +305,7 @@ theorem close_notBefore (H : CloseStep mem laws config key s s' cs l now at_ row
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · refine ⟨by rw [H.timers, H.keep_alive_at, H.user_timeout_at]; unfold conn.Timers.NONE; simp,
         fun _ => H.keep_alive_owed, fun _ => ⟨H.keep_alive_at, H.user_timeout_at, H.keep_alive_owed⟩,
-        fun _ => ⟨?_, ?_⟩⟩
+        fun _ => ⟨?_, ?_⟩, KaOwedDue.of_no H.keep_alive_owed⟩
       · unfold keepAliveDeadline; rw [H.keep_alive_at, H.closed]; simp
       · unfold userTimeoutDeadline; rw [H.user_timeout_at, H.closed]; simp
     · exact hNB.idle_deadlines_exact i r0 hs
