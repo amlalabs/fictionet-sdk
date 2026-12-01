@@ -113,12 +113,12 @@ private theorem onlyZeroWindowProbeOutstanding_take (a a' : Agreed)
   have ht := TcpLayerTopAgreedSameUserCommon.same_take h i
   unfold onlyZeroWindowProbeOutstanding
   dsimp only
-  rw [peerAckWindow_agreed a a' ht, flightSize_eqA a a' ht]
+  rw [TcpLayerTopAgreedSameRttFns.adoptedZero_same a a' ht, flightSize_eqA a a' ht]
   congr 1
   apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
   intro acc pe hpe
   have hp := same_fst_of_mem_withPrefix ht hpe
-  simp only [sndState_agreed_same a a' _ hp, peerAckWindow_agreed a a' hp,
+  simp only [sndState_agreed_same a a' _ hp, TcpLayerTopAgreedSameRttFns.adoptedZero_same a a' hp,
     sndStep_eqA a a' pe hp]
 
 theorem congestionRecordsOk_agreed (lcfg : LocalConfig) (p : RtoProfile) (net : Network) (a a' : Agreed)
