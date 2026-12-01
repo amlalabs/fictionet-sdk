@@ -464,6 +464,7 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rw [hinc'_ent]
         exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read hft0 hns hao h0 hno)
       ack_allowance_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.ack_allowance_sync hft0 hns
+      probe_at_sync := by rw [hinc'_proto]; exact hrm.probe_at_sync
       retrans_sync := fun hft0 hlt => by
         have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.2.2.2.2.2.1)
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt

@@ -702,6 +702,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
           (by simp [Entry.setting])
         rw [hent', e1, e2, e3, hstay.settings]
         exact hrmi.settings_reads
+      probe_at_sync := fun _ hne => absurd hstay.state hne
       retrans_sync := fun _ hlt => by
         rw [hstay.send_una, hstay.send_max, huna_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
       rto_sync := fun _ => by

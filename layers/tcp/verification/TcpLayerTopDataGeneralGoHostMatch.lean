@@ -15,6 +15,7 @@ import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopDataGeneralGoHostSlot
 import TcpLayerTopDataGeneralGoHostSameAckFields
 import TcpLayerTopDataGeneralGoSameAckFieldsTail
+import TcpLayerTopDataGeneralGoAdvTail
 
 /-! # TcpLayerTopDataGeneralGoHost: the RowMatchesInc fields of the slice -/
 
@@ -93,7 +94,8 @@ theorem goSlice_parts_same {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
     (st : c'.state = c.state) (ends : c'.ends = c.ends) (now : c'.now = c.now)
     (agr : c'.agreed = c.agreed) (iss : c'.send.iss = c.send.iss) (max : c'.send.max = c.send.max)
     (fin : c'.send.fin = c.send.fin) (settings : c'.settings = c.settings)
-    (repair : c'.congestion.repair = c.congestion.repair) :
+    (repair : c'.congestion.repair = c.congestion.repair)
+    (probeAt : c'.retrans.probe_at = c.retrans.probe_at) :
     ∀ p, p ∉ goSliceChanged → p.Same c c' := by
   intro p hp
   cases p
@@ -101,7 +103,7 @@ theorem goSlice_parts_same {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
     | exact (hp (by decide)).elim
     | exact ⟨by rw [settings], by rw [settings], by rw [settings]⟩
     | simp only [TcpLayerTopFrame.Part.Same, st, ends, now, agr, iss, max, fin, settings, repair,
-        Nat.le_refl]
+        probeAt, Nat.le_refl]
 
 #print axioms goSlice_parts_same
 
@@ -134,7 +136,7 @@ private theorem goSlice_fld_exhaust (f : Fld)
     (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) (hcubic : f ≠ .cubic_sync)
     (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
     (h65 : f ≠ .syn_unacked_syn_acks) (h66 : f ≠ .syn_ack_ts_stamps) (h67 : f ≠ .syn_sent_edge)
-    (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) (h70 : f ≠ .ack_owed_read) (h71 : f ≠ .stream_closed) :
+    (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) (h70 : f ≠ .ack_owed_read) (h71 : f ≠ .stream_closed) (h72 : f ≠ .probe_at_sync) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)
@@ -332,6 +334,16 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     exact stage.repair
   -- RCV.UP and the urgent signal of the processed row against the log after the arrival
   -- (`go_slice_text_urgent`, with or without URG)
+  have finalProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
+    have hwf := hRows.slot_wf at_ c hslot
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
+      -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    obtain ⟨-, -, -, -, -, -, -, -, -, t_retrans, -⟩ :=
+      TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
+        hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
+        hkf1 hrfin hgeometry hfin hverd hbytes
+    rw [t_retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have urgentAfter :
       TcpLayerTopDataGeneralGoTextSpec.RxUrgentAt c' inc.agreed (inc.proto ++ [.received x])
         (receivedStream (entries inc.log)).length ∧
@@ -390,7 +402,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [hid, hinc']
     exact holds_of_untouched f hmatch0 (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot)
       goSliceChanged (goSlice_parts_same t_st t_ends t_now t_agr t_iss t_max
-        t_fin_eq finalSettings finalRepair) goSliceKept hlog htouched
+        t_fin_eq finalSettings finalRepair finalProbeAt) goSliceKept hlog htouched
   by_cases hr : f = .no_owed_rst
   · subst f
     change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
@@ -812,11 +824,18 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [hagreed, hproto] at h0
     have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
     omega
+  by_cases hpat : f = .probe_at_sync
+  · subst f
+    change ProbeAtSync c' inc'.agreed inc'.proto
+    rw [hproto, hagreed]
+    exact TcpLayerTopFrame.probeAt_keep hmatch0.probe_at_sync t_st finalProbeAt t_una
+      (le_of_eq (by rw [t_max]))
+      (fun h => TcpLayerTopInv.probeLatched_snoc_received _ _ _ h hsame_una)
   exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat).elim
 
 #print axioms go_slice_match_fields
 

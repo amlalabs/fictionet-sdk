@@ -337,6 +337,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         exact ⟨offer.trans (congrArg Settings.timestamps (hSettings {})).symm,
           limit.trans (congrArg Settings.challengeLimit hCurrent).symm,
           interval.trans (congrArg Settings.challengeIntervalMs hCurrent).symm⟩
+      probe_at_sync := fun _ hne => absurd hRst hne
       retrans_sync := fun _ h => absurd h (by change ¬ sv.send.una.val < sv.send.max.val; rw [savedUna]; omega)
       rto_sync := fun _ => by rw [hA, hRto]; exact ⟨s70, s71⟩
       retrans_timer_ge_lastSend := fun _ h => by

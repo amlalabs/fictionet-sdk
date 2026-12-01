@@ -148,7 +148,7 @@ theorem crossingNeeds_eq :
         .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
-        .ack_allowance_sync, .ack_owed_read, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
+        .ack_allowance_sync, .ack_owed_read, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers, .probe_at_sync,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
         .unacked_rx_le, .stream_closed] := by
   decide
@@ -791,7 +791,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -819,6 +819,11 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_ack_allowance_sync L hm
   · exact f_ack_owed_read
   · exact f_retrans_sync L hm (Nat.le_of_eq (by rw [F.una])) hspan
+  · have hk : (finalRow row eff k).retrans.probe_at = row.retrans.probe_at :=
+      finalRow_parts row eff k F.now .probeAt (by decide)
+    have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync
+      (Or.inr (show row.state = .SynReceived from F.state))
+    exact TcpLayerTopFrame.probeAt_far (hk.trans hfar)
   · exact f_last_send_rto L hest
   · exact f_karn_sync L hm F
   · exact f_crossing_offers L hm F hest
