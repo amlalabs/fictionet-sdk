@@ -1946,11 +1946,14 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
   case karn_sync =>
     intro hft
     obtain ⟨ka, _⟩ := hm.karn_sync hft
-    refine ⟨?_, fun _ _ _ _ _ _ _ _ _ y hy1 hy2 => by exact (Nat.not_lt.mpr hy1 hy2).elim⟩
-    intro hact
-    obtain ⟨h1, h2, _⟩ := ka hact
-    have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
-    omega
+    have noAct : row.karn.active = true → False := by
+      intro hact
+      obtain ⟨h1, h2, _⟩ := ka hact
+      have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
+      omega
+    exact ⟨fun hact => (noAct hact).elim,
+      fun _ _ _ _ _ _ _ _ _ y hy1 hy2 => by exact (Nat.not_lt.mpr hy1 hy2).elim,
+      fun hact => (noAct hact).elim⟩
   case sent_before =>
     intro _ y hy1 _
     rw [hTextAfter] at hy1

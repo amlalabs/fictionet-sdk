@@ -857,7 +857,10 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
     (htr_res : EmitTouchedResidual (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
-      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (hkarn : Fld.holds (bufLaw laws) (runsLaw laws)
+      (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
+      (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .karn_sync) :
     RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
@@ -1582,7 +1585,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
           · simp
         · simp
       rw [kaf]; rfl
-  case karn_sync => exact htr_res.karn_sync
+  case karn_sync => exact hkarn
   -- Unconditionally untouched fields (contradict `htf`):
   case in_names | not_ended | not_awaiting_rst | not_pending_abort | no_abort_call
      | no_pending_obl | settings_reads | settings_sync | path_room =>

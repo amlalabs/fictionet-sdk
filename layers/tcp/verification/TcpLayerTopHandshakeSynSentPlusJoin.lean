@@ -3680,7 +3680,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     rowSeat nativeClock oldClockSeat decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
     roomSeat positive shiftBound after arrival
-  obtain ⟨hoffN, honN, hlasN, hkarnN, hkactN, hkoffN, htsN, hecnAN, hecnSN⟩ :=
+  obtain ⟨hoffN, honN, hlasN, hkarnN, hkactN, hkoffN, htsN, hecnAN, hecnSN, hkonN⟩ :=
     TcpLayerTopHandshakeSynSentCrossingSync.crossing_sync_native
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -3956,7 +3956,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     hpa
   have hKarn := TcpLayerTopHandshakeSynSentCrossingSync.crossing_karn_sync
     (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
-    matchedSeat sb.state_eq noProc unaAfter maxAfter hkarnN hkactN hkoffN stampsOffSeat
+    matchedSeat sb.state_eq noProc unaAfter maxAfter hkarnN hkactN hkoffN stampsOffSeat hkonN
   have openCall : (entries inc.log).any Entry.openCall = true := by
     have hcl := (matchedSeat.live_sync fourSeat).1
     unfold connectionLive at hcl

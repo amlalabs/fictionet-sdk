@@ -395,7 +395,7 @@ theorem karn_sync_backoff {row : conn.Conn Bf Rn}
       (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry]
   intro _
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, fun h => by rw [active] at h; cases h⟩
   · intro h
     rw [active] at h
     cases h

@@ -1349,7 +1349,8 @@ theorem synAck_karn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     Fld.karn_sync.holds lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _
-  refine ⟨fun ha => (by rw [hk] at ha; cases ha), fun _ _ => ?_⟩
+  refine ⟨fun ha => (by rw [hk] at ha; cases ha), fun _ _ => ?_,
+    fun ha => (by rw [hk] at ha; cases ha)⟩
   intro _ _ _ _ _ _ _ y hy hlt _
   rw [heq] at hy
   exact absurd (Nat.lt_of_le_of_lt hy hlt) (Nat.lt_irrefl _)

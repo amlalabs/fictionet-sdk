@@ -447,7 +447,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           simp [outstanding, sndState, withPrefix, withPrefixAux, SndState.init] at hout
         karn_sync := fun _ =>
           ⟨(fun h => by rw [hr'_karn] at h; cases h),
-           (fun _ _ _ _ _ _ _ _ _ y h1 h2 _ => by rw [hr'_una] at h1; rw [hr'_max] at h2; omega)⟩
+           (fun _ _ _ _ _ _ _ _ _ y h1 h2 _ => by rw [hr'_una] at h1; rw [hr'_max] at h2; omega),
+           (fun h => by rw [hr'_karn] at h; cases h)⟩
         sent_before := fun _ y h1 h2 => by rw [hr'_sbl] at h2; simp at h2; omega
         written_eq := fun _ => by
           rw [hinc_log]

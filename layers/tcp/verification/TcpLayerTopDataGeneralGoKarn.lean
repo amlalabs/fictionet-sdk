@@ -168,8 +168,8 @@ theorem advancing_ack_karn_received (lwB : PoolProofs.Lawful iR iM)
   have before : Fld.karn_sync.holds lwB lwE l nm row inc := by
     dsimp only [Fld.holds]
     intro _
-    obtain ⟨activeBefore, inactiveBefore⟩ := matched.karn_sync four
-    constructor
+    obtain ⟨activeBefore, inactiveBefore, onBefore⟩ := matched.karn_sync four
+    refine ⟨?_, ?_, ?_⟩
     · intro active
       have ⟨wasActive, beyond, _⟩ := native.2.2 (by rw [← marker]; exact active)
       obtain ⟨_, upper, i, sent, more, index, entry, time, stream, once, occupies⟩ :=
@@ -182,6 +182,9 @@ theorem advancing_ack_karn_received (lwB : PoolProofs.Lawful iR iM)
       exact inactiveBefore (stamps ▸ ts) (inactive ts stopped) i sent more index entry stream once y
         (by rw [una] at lower; exact advancing.trans lower)
         (by rw [maxSeq] at upper; exact upper) occupies
+    · intro active
+      have ⟨wasActive, _, _⟩ := native.2.2 (by rw [← marker]; exact active)
+      exact stamps ▸ onBefore wasActive
   have kept : FieldKept .karn_sync nm l l' inc (procInc inc [.received x m]) :=
     rxQuiet_karn (nm := nm) (l := l) (l' := l') (inc := inc) (x := x) (m := m)
   have received := kept B E iR iM eR eM lwB lwE row before
@@ -204,7 +207,7 @@ theorem karn_cleared_by_rtt_reaction (lwB : PoolProofs.Lawful iR iM)
     Fld.karn_sync.holds lwB lwE l nm row (procInc inc (.received x m :: es)) := by
   dsimp only [Fld.holds]
   intro _
-  constructor
+  refine ⟨?_, ?_, fun active => by rw [cleared] at active; cases active⟩
   · rw [cleared]
     intro active
     cases active
@@ -258,7 +261,7 @@ theorem go_slice_third_duplicate_karn_field (lwB : PoolProofs.Lawful iR iM)
   have hclear' : row.karn.active = false := by rw [hrow, hclear]
   dsimp only [Fld.holds]
   intro _
-  constructor
+  refine ⟨?_, ?_, fun h => by rw [hclear'] at h; cases h⟩
   · intro h
     rw [hclear'] at h
     cases h

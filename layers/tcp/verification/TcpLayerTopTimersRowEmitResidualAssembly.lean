@@ -24,6 +24,7 @@ import TcpLayerTopTimersRowEmitResidualMinimalDefs
 import TcpLayerTopTimersRowEmitResidualUrgent
 import TcpLayerTopTimersRowEmitResidualAgreed
 import TcpLayerTopTimersRowEmitResidualHackAllow
+import TcpLayerTopTimersRowEmitResidualKarn
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -942,6 +943,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
       hmin.touched_res
+      (emit_karn_sync hR hcs_nm hRows hslot ready hfinOk hspan hsent hcore hcur hff hrm0 rfl hno_rst
+        hseq hdlen hsyn hfin hencs)
   exact
     { no_rst_bit := hff.no_rst
       valid_sent := hvalid_sent

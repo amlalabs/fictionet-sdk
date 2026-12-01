@@ -558,9 +558,10 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [hent_eq, hrr.2.2.2.1]
         exact hm.last_send_rto hft he y t0 r0 hout hls
       karn_sync := fun _ => by
-        obtain ⟨hk1, hk2⟩ := hm.karn_sync hft
+        obtain ⟨hk1, hk2, hk3⟩ := hm.karn_sync hft
         rw [hkarn, hsend, hagreed, hent_eq]
-        refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_⟩
+        refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_,
+          fun hk3a => hk3 hk3a⟩
         · obtain ⟨h1, h2, i, s, n, hilt, hi, ht, hss, hso, hocc⟩ := hk1 hact_k
           refine ⟨h1, h2, i, s, n, by simp; omega, by rw [getElem?_snoc_lt hilt]; exact hi, ht,
             by rw [take_snoc_of_le (Nat.le_of_lt hilt)]; exact hss, ?_, hocc⟩

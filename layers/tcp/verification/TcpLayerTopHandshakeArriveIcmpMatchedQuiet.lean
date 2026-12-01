@@ -490,9 +490,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hinc'_proto] at he hout
         exact hrm.last_send_rto hft0 he y t0 r0 hout hls
       karn_sync := fun hft0 => by
-        obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
+        obtain ⟨k1, k2, k3⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
-        refine ⟨fun ha => ?_, fun hoff hnf i0 s0 n0 hi0 hget hss honce y hy1 hy2 hocc => ?_⟩
+        refine ⟨fun ha => ?_, fun hoff hnf i0 s0 n0 hi0 hget hss honce y hy1 hy2 hocc => ?_,
+          fun hk3a => k3 hk3a⟩
         · obtain ⟨h1, h2, i0, s0, n0, hi0, hget, hs_at, hss, honce, hocc⟩ := k1 ha
           exact ⟨h1, h2, i0, s0, n0, by simp; omega, by rwa [getElem?_snoc_lt hi0], hs_at,
             by rwa [take_snoc_le _ _ (by omega)],
