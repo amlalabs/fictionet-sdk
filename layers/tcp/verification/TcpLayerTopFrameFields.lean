@@ -463,11 +463,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
           (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k)
             (UInt32.ofNat row.send.una.val)).1 = true ∧
         (entries inc.log)[k]? = some (.report t .excessiveRetransmission))
-  | .probe_at_sync => (HasFourTuple row.state ∨ row.state = .Listen) → row.state ≠ .TimeWait →
-    row.retrans.probe_at = seq.FAR ∨
-    (HasFourTuple row.state ∧ row.retrans.probe_at.val ≤ row.send.una.val ∧
-      (row.retrans.probe_at = row.send.una →
-        row.send.una.val < row.send.max.val ∧ probeLatched inc.agreed inc.proto = true))
+  | .probe_at_sync => ProbeAtSync row inc.agreed inc.proto
   | .rto_sync => HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
     rt.rto ≤ (row.rtt.rto.val : Rat) ∧

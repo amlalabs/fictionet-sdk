@@ -109,6 +109,7 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
   case probe_at_sync =>
     have k := hk .probeLatch (by decide)
     simp only [Obs.KeptTo, keptOf] at k
+    dsimp only [Fld.holds, ProbeAtSync] at h ⊢
     intro hft hntw
     rcases h hft hntw with h0 | ⟨h1, h2, h3⟩
     · exact Or.inl h0
@@ -600,7 +601,7 @@ theorem Fld.off_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     intro hft
     cases hs : row.state <;> rw [hs] at h hft <;> simp [Fld.offIn] at h <;> simp [HasFourTuple] at hft
   case probe_at_sync =>
-    dsimp only [Fld.holds]
+    dsimp only [Fld.holds, ProbeAtSync]
     intro hft hntw
     cases hs : row.state <;> rw [hs] at h hft hntw <;> simp [Fld.offIn] at h <;>
       simp [HasFourTuple] at hft hntw
@@ -635,28 +636,28 @@ variable {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
 /-- `probe_at_sync` read off a live row outside TIME-WAIT. -/
-theorem probeAt_of_live {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : Fld.probe_at_sync.holds lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+theorem probeAt_of_live {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait) :
     row.retrans.probe_at = seq.FAR ∨
     (row.retrans.probe_at.val ≤ row.send.una.val ∧
       (row.retrans.probe_at = row.send.una →
-        row.send.una.val < row.send.max.val ∧ probeLatched inc.agreed inc.proto = true)) := by
+        row.send.una.val < row.send.max.val ∧ probeLatched a q = true)) := by
+  unfold ProbeAtSync at *
   rcases h (Or.inl hft) hntw with h0 | ⟨-, h1, h2⟩
   · exact Or.inl h0
   · exact Or.inr ⟨h1, h2⟩
 
 /-- `probe_at_sync` for a live row outside TIME-WAIT from the probe position's facts. -/
-theorem probeAt_holds {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+theorem probeAt_holds {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
     (h : HasFourTuple row.state → row.state ≠ .TimeWait →
       row.retrans.probe_at = seq.FAR ∨
       (row.retrans.probe_at.val ≤ row.send.una.val ∧
         (row.retrans.probe_at = row.send.una →
-          row.send.una.val < row.send.max.val ∧ probeLatched inc.agreed inc.proto = true)))
+          row.send.una.val < row.send.max.val ∧ probeLatched a q = true)))
     (hfar : row.state = .Listen → row.retrans.probe_at = seq.FAR) :
-    Fld.probe_at_sync.holds lwB lwE l nm row inc := by
+    ProbeAtSync row a q := by
+  unfold ProbeAtSync at *
   intro hft hntw
   rcases hft with hft | hl
   · rcases h hft hntw with h0 | ⟨h1, h2⟩
@@ -665,14 +666,14 @@ theorem probeAt_holds {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful e
   · exact Or.inl (hfar hl)
 
 /-- After SND.UNA moved up, a recorded probe no longer names it. -/
-theorem probeAt_advance {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : Fld.probe_at_sync.holds lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+theorem probeAt_advance {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hpa : row'.retrans.probe_at = row.retrans.probe_at)
     (hadv : row.send.una.val < row'.send.una.val)
     (hst : row'.state ≠ .Listen) :
-    Fld.probe_at_sync.holds lwB lwE l' nm' row' inc' := by
+    ProbeAtSync row' a' q' := by
+  unfold ProbeAtSync at *
   refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
   rw [hpa]
   rcases probeAt_of_live h hft hntw with h0 | ⟨h1, -⟩
@@ -683,15 +684,15 @@ theorem probeAt_advance {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
 
 /-- A row whose SND.UNA and SND.MAX are kept and whose recorded probe is kept, against a log
 that keeps the latch. -/
-theorem probeAt_same {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : Fld.probe_at_sync.holds lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+theorem probeAt_same {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hpa : row'.retrans.probe_at = row.retrans.probe_at)
     (huna : row'.send.una = row.send.una) (hmax : row.send.max.val ≤ row'.send.max.val)
     (hst : row'.state ≠ .Listen)
-    (hlatch : probeLatched inc.agreed inc.proto = true → probeLatched inc'.agreed inc'.proto = true) :
-    Fld.probe_at_sync.holds lwB lwE l' nm' row' inc' := by
+    (hlatch : probeLatched a q = true → probeLatched a' q' = true) :
+    ProbeAtSync row' a' q' := by
+  unfold ProbeAtSync at *
   refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
   rw [hpa, huna]
   rcases probeAt_of_live h hft hntw with h0 | ⟨h1, h2⟩
@@ -699,21 +700,20 @@ theorem probeAt_same {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR
   · exact Or.inr ⟨h1, fun he => ⟨by have := (h2 he).1; omega, hlatch (h2 he).2⟩⟩
 
 /-- Nothing is recorded: `probe_at = FAR`. -/
-theorem probeAt_far {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.retrans.probe_at = seq.FAR) : Fld.probe_at_sync.holds lwB lwE l nm row inc :=
+theorem probeAt_far {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : row.retrans.probe_at = seq.FAR) : ProbeAtSync row a q :=
   fun _ _ => Or.inl h
 
 /-- A row in the same state whose SND.UNA and recorded probe are kept and whose SND.MAX does
 not fall, against a log that keeps the latch. -/
-theorem probeAt_keep {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : Fld.probe_at_sync.holds lwB lwE l nm row inc)
+theorem probeAt_keep {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {q q' : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q)
     (hst : row'.state = row.state)
     (hpa : row'.retrans.probe_at = row.retrans.probe_at)
     (huna : row'.send.una = row.send.una) (hmax : row.send.max.val ≤ row'.send.max.val)
-    (hlatch : probeLatched inc.agreed inc.proto = true → probeLatched inc'.agreed inc'.proto = true) :
-    Fld.probe_at_sync.holds lwB lwE l' nm' row' inc' := by
+    (hlatch : probeLatched a q = true → probeLatched a' q' = true) :
+    ProbeAtSync row' a' q' := by
+  unfold ProbeAtSync at *
   intro hft hntw
   rw [hst] at hft hntw
   rw [hpa, huna, hst]
@@ -722,13 +722,13 @@ theorem probeAt_keep {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR
   · exact Or.inr ⟨h1, h2, fun he => ⟨by have := (h3 he).1; omega, hlatch (h3 he).2⟩⟩
 
 /-- A move between states with a four-tuple and the same TIME-WAIT test keeps the field. -/
-theorem probeAt_stateMove {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+theorem probeAt_stateMove {row row' : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
     (hft : HasFourTuple row'.state = HasFourTuple row.state)
     (htw : (row'.state = .TimeWait) = (row.state = .TimeWait)) (hl : row'.state ≠ .Listen)
     (hs : ∀ p ∈ Fld.probe_at_sync.rowReads, p ≠ .state → p.Same row row')
-    (h : Fld.probe_at_sync.holds lwB lwE l nm row inc) :
-    Fld.probe_at_sync.holds lwB lwE l nm row' inc := by
+    (h : ProbeAtSync row a q) :
+    ProbeAtSync row' a q := by
+  unfold ProbeAtSync at *
   have e2 : row'.send.una = row.send.una := hs .sendUna (by decide) (by decide)
   have e3 : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
   have e4 : row'.retrans.probe_at = row.retrans.probe_at := hs .probeAt (by decide) (by decide)
@@ -1047,6 +1047,7 @@ theorem Fld.state_frame_intoTw (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     intro _ hne
     exact absurd e2 hne
   case probe_at_sync =>
+    dsimp only [Fld.holds, ProbeAtSync]
     intro _ hne
     exact absurd e2 hne
   case snd_sync =>

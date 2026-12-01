@@ -2152,6 +2152,18 @@ theorem onlyZeroWindowProbeOutstanding_eq (a : TcpProtoSpec.Agreed) (p : List Tc
     TcpProtoSpec.onlyZeroWindowProbeOutstanding a p =
       ((TcpProtoSpec.adoptedZero a p && TcpProtoSpec.flightSize a p == 1) && probeLatched a p) := rfl
 
+/-- `RowMatchesInc.probe_at_sync`: no persist probe is recorded (`retrans.probe_at = FAR`) in
+LISTEN, or a recorded one (set by `sent_zwp`) lies at or below SND.UNA, and while it names
+SND.UNA that octet is outstanding and the specification's probe latch is set. Outside
+TIME-WAIT, which sends no data. -/
+def ProbeAtSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (a : TcpProtoSpec.Agreed)
+    (p : List TcpProtoSpec.Event) : Prop :=
+  (HasFourTuple row.state ∨ row.state = .Listen) → row.state ≠ .TimeWait →
+    row.retrans.probe_at = seq.FAR ∨
+    (HasFourTuple row.state ∧ row.retrans.probe_at.val ≤ row.send.una.val ∧
+      (row.retrans.probe_at = row.send.una →
+        row.send.una.val < row.send.max.val ∧ probeLatched a p = true))
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2534,11 +2546,7 @@ structure RowMatchesInc {Bf Rn : Type}
   outstanding and the specification's probe latch is set: it was sent as the one-octet probe
   at SND.UNA with nothing else outstanding into a zero effective window, and SND.UNA has not
   moved since. Outside TIME-WAIT, which sends no data. -/
-  probe_at_sync     : (HasFourTuple row.state ∨ row.state = .Listen) → row.state ≠ .TimeWait →
-    row.retrans.probe_at = seq.FAR ∨
-    (HasFourTuple row.state ∧ row.retrans.probe_at.val ≤ row.send.una.val ∧
-      (row.retrans.probe_at = row.send.una →
-        row.send.una.val < row.send.max.val ∧ probeLatched inc.agreed inc.proto = true))
+  probe_at_sync     : ProbeAtSync row inc.agreed inc.proto
   rto_sync          : HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)
     rt.rto ≤ (row.rtt.rto.val : Rat) ∧
