@@ -2009,7 +2009,7 @@ theorem selected_crossing_recovery {B E : Type}
       positive shiftBound
   rw [run] at selectedRun
   obtain rfl := (Prod.mk.inj (ok_inj selectedRun)).2
-  obtain ⟨_, _, _, _, _, rtt, _, retrans, _, _, _, _, _, _, _, _, _, _, recover, _⟩ :=
+  obtain ⟨_, _, _, _, _, rtt, _, retrans, _, _, _, _, _, _, _, _, _, _, _, recover, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock
       mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound state unaIss after run
   obtain ⟨position, stall, timeouts, rtoPoint⟩ := crossing_retry_log

@@ -172,6 +172,7 @@ private theorem tw_mk_stay_gen {Bf Rn : Type}
     ecn_ece := hecn2.imp id (Or.imp id (fun ⟨h0, h1, h2⟩ =>
       ⟨h0, h1, h2.trans hc1_pres.ecn_ece⟩)),
     last_send := hcore.last_send.trans hc1_pres.last_send,
+    isn := hcore.isn.trans hc1_pres.isn,
     challenge_write := hchw }
 
 /-- The ordinary slot observations suffice for a stale receive that leaves the
@@ -472,7 +473,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         simp [hbeq]
     refine env.hfinish_stay .replyAck (Or.inr (Or.inl rfl)) (Or.inl hnsyn_seg) (fun h => by cases h) hact_ok ?_ (fun h => absurd h (by decide))
     subst hc2_eq; subst hc2a_eq
-    exact env.hmk_stay .replyAck ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact env.hmk_stay .replyAck ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       (by rw [env.hmw_non_proc .replyAck (by decide)]; dsimp only; rw [env.hc1_pres.send])
       (by dsimp only; rw [env.hc1_pres.send]; exact env.hmaxw_le)
       (by dsimp only; rw [env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
@@ -560,7 +561,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
     obtain rfl := Result.ok_injective hheard
     subst hc2a_eq
     have hc3W : TwCoreW c1 c3' := by
-      rcases hc3_form with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rcases hc3_form with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hc3_f : c3'.agreed = c1.agreed ∧ c3'.recv = c1.recv ∧ c3'.ts_recent = c1.ts_recent ∧
         c3'.recv_cold = c1.recv_cold ∧ c3'.last_ack_sent = c1.last_ack_sent ∧ c3'.now = c1.now ∧
         c3'.send.max_window = maxw' ∧ c3'.challenge = c1.challenge ∧ c3'.ecn = c1.ecn ∧
@@ -625,7 +626,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
           e.reduced_until = c4.ecn.reduced_until → e.cwr_owed = c4.ecn.cwr_owed →
           e.timer_hold = c4.ecn.timer_hold →
           TwCoreW c4 ({ c4 with incarnation.cold_mask := cm, incarnation.ecn := e } : conn.Conn Bf Rn) :=
-        fun _ _ h1 h2 h3 h4 => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h1, h2, h3, h4, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        fun _ _ h1 h2 h3 h4 => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h1, h2, h3, h4, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       have hidle4 := hT.kaa
       have hcm4 : c4.cold_mask = c1.cold_mask := hT.core.cold_mask.trans hc3_cm
       have hrest : ∀ (cm : U8) (e : conn.EcnState), e.enabled = c4.ecn.enabled →

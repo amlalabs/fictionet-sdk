@@ -1617,6 +1617,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                       have hroom' : data.length ≤
                           ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := hroom_ok
                       have hiu : row.send.iss.val ≤ row.send.una.val := hfw.2.1
+                      have hlc : row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length :=
+                        hwf0.2.1.2.1
                       have hcy := isnRoom_le row0'
                       unfold sendEnd textStart
                       rw [hr_iss, hr_una, hr_fin, hfin_none, hlen',

@@ -858,6 +858,7 @@ structure RestoreRow {Bf Rn : Type} (row c : conn.Conn Bf Rn) : Prop where
   challenge : c.challenge.count.val ≤ c.settings.challenge_limit.val
   cc : c.cc = row.cc
   tx_base_sum : c.tx_base_sum = row.tx_base_sum
+  isn : c.incarnation.isn = row.incarnation.isn
   tx_max_len : c.tx_max_len = row.tx_max_len
   rtt_config : c.rtt_config = row.rtt_config
   now_le : row.now.val ≤ c.now.val
@@ -934,6 +935,7 @@ theorem restoreRow_of {B E : Type}
       challenge := ?_
       cc := pres.cc
       tx_base_sum := pres.tx_base_sum
+      isn := pres.isn
       tx_max_len := pres.tx_max_len
       rtt_config := pres.rtt_config
       now_le := by show row.now.val ≤ tentative.now.val; rw [facts.now_eq]; exact now
@@ -1081,7 +1083,7 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
     (eSend : c.send = row.send) (eRecv : c.recv = row.recv) (eAgreed : c.agreed = row.agreed)
     (eEnds : c.ends = row.ends) (eSendCold : c.send_cold = row.send_cold)
     (eCongestion : c.congestion = row.congestion) (eRtt : c.rtt = row.rtt)
-    (eIdle : c.idle = row.idle)
+    (eIdle : c.idle = row.idle) (eIsn : c.incarnation.isn = row.incarnation.isn)
     (sbuf : c.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize })
     (rbuf : c.recv_buffer = { row.recv_buffer with start := 0#usize, len := 0#usize })
     (hsb0 : row.send_buffer.len = 0#usize) (hrb0 : row.recv_buffer.len = 0#usize)
@@ -1168,7 +1170,8 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
   · obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
       f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, -, -, -, hg⟩ := hft0 hft
     refine ⟨by rw [eSend]; exact f1, by rw [eSend]; exact f2, by rw [eSend]; exact f3,
-      by rw [eSend]; exact f4, by rw [eSend]; exact f5, by rw [eSend]; exact f6,
+      by rw [eSend]; exact f4, by rw [eSend]; exact f5,
+      slotSpan_of_eqs f6 eSend (by rw [sbuf]; exact Nat.zero_le _) eIsn,
       by rw [eSend]; exact f7, by rw [eSend]; exact f8, by rw [eAgreed]; exact f9,
       by rw [eAgreed]; exact f10, by rw [eRecv]; exact f11, by rw [eRecv]; exact f12,
       by rw [eRecv]; exact f13, by rw [eRecv]; exact f14, by rw [eRecv, eAgreed]; exact f15,
@@ -1492,7 +1495,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
   -- The row invariants.
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after H hR hRows hR' hclk'
     (changedRows_restore H hRows hst R.state R.cold R.reset R.reports R.settings R.send R.recv
-      R.agreed R.ends R.send_cold R.congestion R.rtt R.idle R.send_buffer R.recv_buffer R.send_len
+      R.agreed R.ends R.send_cold R.congestion R.rtt R.idle R.isn R.send_buffer R.recv_buffer R.send_len
       R.recv_len R.early R.sacked R.r2 R.una_since R.probe_since R.outstanding_since R.challenge
       R.cc R.tx_base_sum R.tx_max_len R.rtt_config R.now_le R.heard R.keep_alive_from R.from_tw
       hmatch' hsyns)

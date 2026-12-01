@@ -3,6 +3,7 @@ import TcpLayerTopDataGeneralGoRecvHost
 import TcpLayerTopDataGeneralGoKeep
 import TcpLayerTopDataGeneralGoAckArm
 import TcpLayerTopDataGeneralGoAckBuf
+import TcpLayerTopDataGeneralGoAckBounds
 import TcpLayerTopDataSend
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataGeneralDefs
@@ -105,7 +106,8 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (_hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
-    (hv : ackView c' = ackView c2) (rowRtt : c'.rtt = c2.rtt) :
+    (hv : ackView c' = ackView c2) (rowRtt : c'.rtt = c2.rtt)
+    (isnView : c'.incarnation.isn = c2.incarnation.isn) :
     SlotSenderGeometry laws config c' ∧ c'.send.iss = c.send.iss ∧ c'.send.fin = c.send.fin := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
@@ -134,7 +136,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     have h1 := (hout (by omega)).1
     cases h1
   obtain ⟨-, -, cg2, bounded, rttConfig, ring, sendCapacity, sk2, skl2, iss, una, maxSeq, nextSeq, mw2, -, -, f_ends, -, f_tbs, f_tml, -, -,
-    -, -, -, ad2, -, -, -, -, -, -, -, -, -, -, -, -, -, ch2, -⟩ := hin2 hrange
+    -, -, -, ad2, -, isn2, -, -, -, -, -, -, -, -, -, -, -, ch2, -⟩ := hin2 hrange
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterFin⟩ := hin2 hrange
   have finKept : c2.send.fin = c.send.fin := by
@@ -206,7 +208,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       ack_slot_sequence_bounds issUna unaNext nextMax hrange.2 (span_of_room flightLimit)
   -- SND.UNA only rises and the FIN is kept: the octet kept for an unsent FIN stays.
   have roomSpan : c2.send.max.val - c2.send.una.val + finRoom c2.send.fin ≤ 1073741826 := by
-    have before : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826 := flightLimit
+    have before : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826 := flightLimit.1
     have hu : c.send.una.val ≤ c2.send.una.val := by
       rw [una]
       split
@@ -259,11 +261,27 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       · have empty := before.2 (by omega)
         simp only [oldOutstanding, ↓reduceIte] at original
         omega
+  -- The ACK only raises SND.UNA and drops acknowledged octets: the send space's end does not grow.
+  have ceil : sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val := by
+    have hle : sendEnd c2 ≤ sendEnd c :=
+      TcpLayerTopDataGeneralGoAckBounds.sendEnd_ack_le (A := ack.val) issUna maxLimit (hRows.send_max_le_buf at_ c hslot hft) oldFin
+        hrange.2 iss finKept (by rw [una]; split <;> rfl)
+        (by
+          split
+          · rename_i hadv
+            rw [((hwin2 hrange).2.2.1 hadv).1]
+            unfold TcpLayerTopDataGeneralGoAckBuf.finAt textStart
+            cases c.send.fin <;> dsimp only <;> omega
+          · rename_i hadv
+            rw [(hwin2 hrange).2.2.2 hadv])
+    rw [sendEnd_congr e_send e_buffer, isnRoom_congr (isnView.trans isn2)]
+    have := flightLimit.2
+    omega
   refine ⟨⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ?_⟩,
     by rw [e_send, iss], by rw [e_send, finKept]⟩
   simp only [textStart, e_send, e_buffer, sendCapacity, rowRttConfig, rttConfig, rowRtt]
   exact ⟨ring, hwf.2.2.2.1, (by rw [iss]; exact issFloor), coordinates.1, coordinates.2.1,
-    coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), roomSpan, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
+    coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), ⟨roomSpan, ceil⟩, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
     (by simpa only [textStart] using sendSpace)⟩
 
 theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -295,10 +313,10 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -, -, hroom, -, -⟩ :=
     hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨view, rtt, _⟩ :=
+  obtain ⟨view, rtt, -, -, -, -, -, isnView⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
       hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
-  exact (go_ack_slot_rest hRows hslot env hgo hest hkf1 view rtt).1
+  exact (go_ack_slot_rest hRows hslot env hgo hest hkf1 view rtt isnView).1
 
 #print axioms go_slice_slot_rest
 
