@@ -5757,8 +5757,8 @@ private theorem recoveryAckEnd_snoc_le {a : Agreed} {tr : List (Entry Message)}
   | some j => left; rfl
   | none =>
     cases hl : recoveryAckEndAt a (tr ++ [e]) i tr.length with
-    | true => left; simp [List.find?_singleton, hl]
-    | false => right; simp [List.find?_singleton, hl]
+    | true => left; simp [hl]
+    | false => right; simp [hl]
 
 /-- Appending an entry that is no stream send keeps every minimum-RTT window's
 count. -/
