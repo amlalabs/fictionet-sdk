@@ -67,6 +67,17 @@ theorem lossEpisodeStart_snoc_of_some (a : Agreed) (tr : List (Entry Msg)) (e : 
   have hne : (lossEpisode a tr).1 ≠ none := fun h => by rw [h] at h0; cases h0
   cases e <;> simp [hne]
 
+/-- An entry that keeps the loss episode and is no loss detection keeps its opening. -/
+theorem lossEpisodeStart_snoc_of_eq (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (ep : lossEpisode a (tr ++ [e]) = lossEpisode a tr)
+    (notLoss : ∀ t y, e ≠ .lossDetected t y) :
+    lossEpisodeStart a (tr ++ [e]) = lossEpisodeStart a tr := by
+  unfold lossEpisodeStart
+  rw [ep, TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.filter_append]
+  cases e with
+  | lossDetected t y => exact absurd rfl (notLoss t y)
+  | _ => simp
+
 /-- `SeenAck` over a longer log whose episode opening is the same. -/
 theorem SeenAck.append {a : Agreed} {tr es : List (Entry Msg)} (h : SeenAck a tr)
     (start : lossEpisodeStart a (tr ++ es) = lossEpisodeStart a tr) :
@@ -105,7 +116,9 @@ theorem FastGate.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (state : row'.state = .SynSent ↔ row.state = .SynSent)
     (next : row'.send.next = row.send.next) (smax : row'.send.max = row.send.max)
-    (cong : row'.congestion = row.congestion)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (repair : row'.congestion.repair = row.congestion.repair)
     (sackA : row'.agreed.sack = row.agreed.sack)
     (resend : row'.incarnation.resend = row.incarnation.resend)
     (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
@@ -120,13 +133,13 @@ theorem FastGate.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' :
   intro hf
   obtain ⟨n, s, fa⟩ := h (four hf)
   refine ⟨fun hn => ?_, fun hs ho => ?_, fun hfa => ?_⟩
-  · rw [next, smax] at hn; rw [cong, smax]; exact n hn
-  · rw [cong]; exact s (fun e => hs (state.mpr e)) (by rw [← sackA]; exact ho)
-  · rw [cong] at hfa
+  · rw [next, smax] at hn; rw [recover, smax]; exact n hn
+  · rw [repair]; exact s (fun e => hs (state.mpr e)) (by rw [← sackA]; exact ho)
+  · rw [recovery] at hfa
     obtain ⟨f1, f2, f3, f4, f5, f6⟩ := fa hfa
     refine ⟨by rw [next, smax]; exact f1, by rw [credit]; exact f2, by rw [budget]; exact f3,
       fun hl => by rw [sent, budget]; exact f4 (by rw [← resend]; exact hl),
-      fun hl => by rw [sent, budget, cong, epPartial]; exact f5 (by rw [← resend]; exact hl),
+      fun hl => by rw [sent, budget, repair, epPartial]; exact f5 (by rw [← resend]; exact hl),
       fun hp he => ?_⟩
     rw [epPartial] at hp
     obtain ⟨he0, hs⟩ := seen hfa hp he
@@ -139,7 +152,9 @@ theorem FastGate.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (state : row'.state = .SynSent ↔ row.state = .SynSent)
     (next : row'.send.next = row.send.next) (smax : row'.send.max = row.send.max)
-    (cong : row'.congestion = row.congestion)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (repair : row'.congestion.repair = row.congestion.repair)
     (sackA : row'.agreed.sack = row.agreed.sack)
     (resend : row'.incarnation.resend = row.incarnation.resend)
     (cold : row'.send_cold = row.send_cold)
@@ -150,8 +165,33 @@ theorem FastGate.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
       lossEpisodeStart inc.agreed (entries inc.log ++ es) =
         lossEpisodeStart inc.agreed (entries inc.log)) :
     FastGate row' inc' :=
-  h.of_same four state next smax cong sackA resend (by rw [cold]) (by rw [cold]) (by rw [cold])
+  h.of_same four state next smax recovery recover repair sackA resend (by rw [cold]) (by rw [cold]) (by rw [cold])
     (by rw [cold]) (fun hfa _ he => ⟨est he, fun s => by
       rw [agreed, log]; exact s.append (start hfa (est he))⟩)
+
+/-- The frame over one appended entry that keeps the loss episode, is no loss detection
+and keeps `established`, the clause fields kept. -/
+theorem FastGate.snoc_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {e : Entry Msg} (h : FastGate row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (state : row'.state = .SynSent ↔ row.state = .SynSent)
+    (next : row'.send.next = row.send.next) (smax : row'.send.max = row.send.max)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (repair : row'.congestion.repair = row.congestion.repair)
+    (sackA : row'.agreed.sack = row.agreed.sack)
+    (resend : row'.incarnation.resend = row.incarnation.resend)
+    (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
+    (budget : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
+    (sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
+    (epPartial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
+    (ep : lossEpisode inc.agreed (entries inc.log ++ [e]) = lossEpisode inc.agreed (entries inc.log))
+    (notLoss : ∀ t y, e ≠ .lossDetected t y)
+    (est : established inc'.agreed inc'.proto = true → established inc.agreed inc.proto = true) :
+    FastGate row' inc' :=
+  h.of_same four state next smax recovery recover repair sackA resend credit budget sent epPartial
+    (fun _ _ he => ⟨est he, fun s => by
+      rw [agreed, log]; exact s.append (lossEpisodeStart_snoc_of_eq _ _ _ ep notLoss)⟩)
 
 end TcpLayerTopRowRecovery

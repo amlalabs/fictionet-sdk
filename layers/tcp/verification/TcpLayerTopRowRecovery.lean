@@ -1430,7 +1430,9 @@ theorem FastGate.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (state : row'.state = .SynSent ↔ row.state = .SynSent)
     (next : row'.send.next = row.send.next) (smax : row'.send.max = row.send.max)
-    (cong : row'.congestion = row.congestion)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (repair : row'.congestion.repair = row.congestion.repair)
     (sackA : row'.agreed.sack = row.agreed.sack)
     (resend : row'.incarnation.resend = row.incarnation.resend)
     (credit : row'.send_cold.limited_credit = row.send_cold.limited_credit)
@@ -1439,7 +1441,7 @@ theorem FastGate.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (epPartial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
     (quiet : ∀ e ∈ es, Quiet e) : FastGate row' inc' :=
-  h.of_same four state next smax cong sackA resend credit budget sent epPartial
+  h.of_same four state next smax recovery recover repair sackA resend credit budget sent epPartial
     (fun _ _ he => by
       have hest : established inc.agreed inc.proto = true := by
         change established inc'.agreed (proj (entries inc'.log)) = true at he

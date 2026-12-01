@@ -1671,6 +1671,10 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) hag ⟨_, hlog⟩)
       (by rw [hshape])
+      (fun old => TcpLayerTopRowRecovery.FastGate.append_quiet old (by rw [hshape]; exact id)
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) hag hlog quiet)
   · refine TcpLayerTopRowReads.RowReads.frame reads ([.agreed, .congestion] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [hshape, TcpLayerUser.connSynTimestampOffer])
       []
