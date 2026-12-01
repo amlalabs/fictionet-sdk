@@ -856,31 +856,58 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     · have hnadv : ¬ c.send.una.val < ack.val := by have := hest_old hest; omega
       have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
       have hr0 : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
-      rw [hs0] at hready hrqA
+      -- ESTABLISHED is past our SYN: the log is established after the receive
+      have hreadyE := TcpLayerTopCloseArrivePeerFinInputs.peerFin_est_after_of_una_ne
+        (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv))
+        hmatch0 env (by rw [hest]; trivial) hsyn
+        (TcpLayerTopCloseArrivePeerFinInputs.peerFin_una_ne_iss_of_not_finWait1 hRows hslot
+          (by rw [hest]; trivial) (by rw [hest]; intro h0; cases h0))
+      rw [hs0] at hreadyE hrqA
       rw [hs0, hr0]
       have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
       have hsub := peerFin_est_bare_nonAdv_reaction (s' := s') hrel hR hRows hNB hDue hslot hest
         hfresh hnoKept hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc
         hnet hloc hdst hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo
-        hrun hlift hnadv hready
+        hrun hlift hnadv hreadyE
       obtain ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5⟩ :=
         peerFin_est_bare_nonAdv_procRowOk hrel hR hRows hNB hDue hslot hest hfresh hnoKept
           hcs_nm hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
-          hbytes hdata htaken hchecks hact hgo hrun hlift hnadv hready hclk_le (by rw [hnow, hclk]) hpr_off hsub
+          hbytes hdata htaken hchecks hact hgo hrun hlift hnadv hreadyE hclk_le (by rw [hnow, hclk]) hpr_off hsub
       exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, hrqA,
         TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent (bts := bts) hRows hslot hmatch0 env
           (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks.1 hchecks.2 hgo hrun
           htaken _ _ _, hftA⟩
     · by_cases hui : c.send.una = c.send.iss
-      · have h0 := peerFin_finWait1_bare_adv_reaction hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept
+      · have hft : HasFourTuple c.state := by rw [hfw1]; trivial
+        have hiss_max : c.send.iss.val < c.send.max.val :=
+          TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot (Or.inr (Or.inl hfw1))
+            (by rw [hcs_nm]; simp) hmatch0
+        have hpr_off := peerFin_hpr_off hRows hslot (by rw [hfw1]; trivial) hrec
+        by_cases hadv : c.send.una.val < ack.val
+        swap
+        · -- FIN-WAIT-1 entered by a CLOSE in SYN-RECEIVED, an ACK of nothing new: the log stays
+          -- unestablished and the FIN is taken on the peer's SYN and our FIN (`receiveArrival`);
+          -- the reaction is empty (`peerFin_finWait1_procRowOk`)
+          obtain ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5⟩ :=
+            peerFin_finWait1_procRowOk hrel hR hRows hNB hDue hslot hfw1 hfresh hnoKept hcs_nm
+              hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
+              hbytes hdata htaken hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
+              ⟨Or.inl ⟨hadv, (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
+                (t := c.now.val)).2.2.2 hadv⟩,
+               fun hq => absurd ⟨hui, hadv⟩ hq,
+               fun hiu => by rw [hui] at hiu; exact absurd hiu (Nat.lt_irrefl _)⟩
+          exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, hrqA,
+            TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent (bts := bts) hRows hslot hmatch0 env
+              (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks.1 hchecks.2 hgo hrun
+              htaken _ _ _, hftA⟩
+        have hE := peerFin_est_after_of_syn_adv (bts := bts) (ceHon := arv.ce && ecnOn c) (q := [])
+          (samp := sampOf c sg.stamps ack tv) hmatch0 env hft hiss_max hui hseg hsyn hack hgo hlift hadv
+        have h0 := peerFin_finWait1_bare_adv_reaction hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept
           hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst
           hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun hlift hlo
-          hack_le htv hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+          hack_le htv hE hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         -- The arrival acknowledges our SYN (`peerFin_adv_of_syn_unacked`), and that ACK takes no
         -- SACK entry (`peerFin_fw1_iss_ack`): the reaction list is empty.
-        have hft : HasFourTuple c.state := by rw [hfw1]; trivial
-        have hiss_max := peerFin_iss_lt_max_of_ready hmatch0 env hft hready
-        have hadv := peerFin_adv_of_syn_unacked hmatch0 env hft hiss_max hui hseg hack hgo hlift hready
         obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
           (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq (by
             have := env.next_lim; have : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
@@ -890,12 +917,11 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
         have hpr : pinReaction c c2 c' ack sg c.now.val = [] :=
           ((pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
             (t := c.now.val)).2.1 hadv (fun hE => hnf2 hE.1)).2.2
-        have hpr_off := peerFin_hpr_off hRows hslot (by rw [hfw1]; trivial) hrec
         obtain ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5⟩ :=
           peerFin_finWait1_procRowOk hrel hR hRows hNB hDue hslot hfw1 hfresh hnoKept hcs_nm
             hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
             hbytes hdata htaken hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
-            ⟨Or.inr h0, by rw [hpr]; exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _,
+            ⟨Or.inr h0, fun _ => by rw [hpr]; exact TcpLayerTopDataGeneralGoReact.reactionStep_nil _ _ _ _ _ _,
               fun hiu => by rw [hui] at hiu; exact absurd hiu (Nat.lt_irrefl _)⟩
         exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, hrqA,
           TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent (bts := bts) hRows hslot hmatch0 env
@@ -975,7 +1001,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
           peerFin_finWait1_procRowOk hrel hR hRows hNB hDue hslot hfw1 hfresh hnoKept hcs_nm
             hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
             hbytes hdata htaken hchecks hact hgo hrun hlift htv hready hclk_le (by rw [hnow, hclk]) hpr_off
-            ⟨h0, h1, fun _ => peerFin_cong_sync_pinned (bts := bts) (m := m) (tv := tv)
+            ⟨h0, fun _ => h1, fun _ => peerFin_cong_sync_pinned (bts := bts) (m := m) (tv := tv)
               (ceHon := arv.ce && ecnOn c) hR hcs_nm hmatch0 hrec env hopen hiu
               hseg hsyn hack hfin hgo hlift htk hft' _⟩
         exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, hrqA,
@@ -985,9 +1011,16 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     · obtain ⟨hum, -, -, -, -⟩ := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 hfw2
       have hnadv : ¬ c.send.una.val < ack.val := by rw [hum]; omega
       have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
+      have hreadyE : established inc.agreed
+          (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
+            (sampOf c sg.stamps ack tv))]) = true :=
+        TcpLayerTopCloseArrivePeerFinInputs.peerFin_est_after_of_una_ne hmatch0 env
+          (by rw [hfw2]; trivial) hsyn
+          (TcpLayerTopCloseArrivePeerFinInputs.peerFin_una_ne_iss_of_not_finWait1 hRows hslot
+            (by rw [hfw2]; trivial) (by rw [hfw2]; intro h0; cases h0))
       have hready0 : established inc.agreed
           (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true := by
-        rwa [hs0] at hready
+        rwa [hs0] at hreadyE
       have hpr_off := peerFin_hpr_off hRows hslot (by rw [hfw2]; trivial) hrec
       have hsub := peerFin_finWait2_reaction (s' := s') (tv := tv) hrel hR hRows hNB hDue hslot
         hfw2 hfresh hnoKept hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc
@@ -996,7 +1029,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       obtain ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5⟩ :=
         peerFin_finWait2_procRowOk hrel hR hRows hNB hslot hfw2 hfresh hnoKept hcs_nm
           hmatch0 hrec env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin
-          hbytes hdata htaken hchecks hact hgo hrun hlift hack_le hready hclk_le hpr_off hsub
+          hbytes hdata htaken hchecks hact hgo hrun hlift hack_le hreadyE hclk_le hpr_off hsub
       exact ⟨optCongA, emitA, rsA, hA1, hA2, hA3, hA4, hA5, hrqA,
         TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent (bts := bts) hRows hslot hmatch0 env
           (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hchecks.1 hchecks.2 hgo hrun
