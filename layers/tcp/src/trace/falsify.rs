@@ -895,22 +895,28 @@ impl Checker<'_> {
         // Pass 35 (row-emit-4): the budget gate. A counted episode send (a
         // stream send with sequence space in fast recovery that is not a
         // partial-ACK resend) goes only below the round's budget.
-        if pi.congestion.recovery == Recovery::Fast && stream && end1 > seq {
+        // The row at the send is the row after the step's timers (an expiry
+        // in the same pull leaves Fast before the segment goes): both ends Fast.
+        if pi.congestion.recovery == Recovery::Fast
+            && qi.congestion.recovery == Recovery::Fast
+            && stream
+            && end1 > seq
+        {
             let partial = pi.agreed.sack == Sack::Off
                 && pi.send.una <= seq
                 && seq < pi.send.max
                 && m.ep_new_ack;
             r.check(
-                "p35 emit: counted fast-recovery send -> ep_seg_sent < budget (or partialAckResend)",
-                pi.send_cold.ep_seg_sent < pi.send_cold.ep_seg_budget || partial,
+                "p35 emit: counted fast-recovery send -> ep_seg_sent after <= budget (or partialAckResend)",
+                qi.send_cold.ep_seg_sent <= qi.send_cold.ep_seg_budget || partial,
                 || what(&format!(
-                    "sent {} budget {} resend {:?} repair {:?} partial {:?} credit {} new_ack {}",
-                    pi.send_cold.ep_seg_sent, pi.send_cold.ep_seg_budget, pi.resend,
+                    "sent {} -> {} budget {} resend {:?} repair {:?} partial {:?} credit {} new_ack {}",
+                    pi.send_cold.ep_seg_sent, qi.send_cold.ep_seg_sent, qi.send_cold.ep_seg_budget, pi.resend,
                     pi.congestion.repair, pi.send_cold.ep_partial, pi.send_cold.limited_credit,
                     m.ep_new_ack
                 )),
             );
-            if !(pi.send_cold.ep_seg_sent < pi.send_cold.ep_seg_budget) && partial {
+            if !(qi.send_cold.ep_seg_sent <= qi.send_cold.ep_seg_budget) && partial {
                 r.hit("p35 emit: partialAckResend at or past the budget");
             }
         }
