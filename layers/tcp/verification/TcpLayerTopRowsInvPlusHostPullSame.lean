@@ -144,7 +144,7 @@ theorem pull_of_same_hostLog
         · exact hRec j r' hsl0
       have hRel'' : TcpTopRel mem laws config key s1' (l ++ es) h' := hRel'
       refine ⟨hRel''.kept, hRel''.clock_inv, hRel''.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-        hRel''.no_wire_close, hRel''.open_first⟩
+        hRel''.no_wire_close, hRel''.no_rtt_cleared, hRel''.open_first⟩
       · rw [hsame]; exact hR
       · refine
           { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcountEq.trans hn, hle⟩

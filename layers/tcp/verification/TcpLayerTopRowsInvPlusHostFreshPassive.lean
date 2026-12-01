@@ -649,6 +649,9 @@ theorem step_fresh_open_passive_plus
       no_wire_close := by
         rw [hthl]
         exact H.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
+      no_rtt_cleared := by
+        rw [hthl]
+        exact H.no_rtt_cleared.append (NoRttClearLog.conn (by intro _ equal; cases equal))
       open_first := by
         rw [hthl]
         exact H.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))

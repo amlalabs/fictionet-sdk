@@ -1074,11 +1074,13 @@ theorem timer_row_unsent_plus_of_minimal
       · rw [hrq_pay, ← hout'_len]; simp [tx, tcpOcts]
   have hnw'' : NoWireClose (toHostLog ((l ++ es) ++ [ev])) :=
     rel'.no_wire_close.appendCalls (NoWireClose.conn (fun _ hc => by cases hc))
+  have hnw''_nrc : NoRttClearLog (toHostLog ((l ++ es) ++ [ev])) :=
+    rel'.no_rtt_cleared.appendCalls (NoRttClearLog.conn (fun _ hc => by cases hc))
   have hof'' : OpenFirstLog (toHostLog ((l ++ es) ++ [ev])) :=
     rel'.open_first.appendCalls (NoActiveOpen.conn (fun _ _ _ _ hc => by cases hc))
   have hPlus'' : TcpTopInvPlus mem laws config key s'' ((l ++ es) ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) :=
-    ⟨hKept'', hClk'', hQ'', ⟨cs', hR', ⟨hRows'', hRec''⟩, hNB'', hDue''⟩, hnw'', hof''⟩
+    ⟨hKept'', hClk'', hQ'', ⟨cs', hR', ⟨hRows'', hRec''⟩, hNB'', hDue''⟩, hnw'', hnw''_nrc, hof''⟩
   have hclk_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
   have hAt : (tcpHostForm config.receive_bytes key).At

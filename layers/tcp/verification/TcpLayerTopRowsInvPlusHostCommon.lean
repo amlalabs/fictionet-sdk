@@ -144,7 +144,7 @@ theorem plus_of_rowsWitness {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     (rel : TcpTopRel mem laws config key s l h)
     (witness : RowsWitnessAt mem laws config key s l cs) :
     TcpTopInvPlus mem laws config key s l h :=
-  ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, witness⟩, rel.no_wire_close, rel.open_first⟩
+  ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, witness⟩, rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
 
 theorem rowsWitnessAt_of_same_rows_same_hostLog
     {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}

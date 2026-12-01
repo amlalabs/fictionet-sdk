@@ -412,6 +412,9 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
         intro e found _
         rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+          intro equal <;> cases equal)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared (by
+        intro e found _
+        rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
           intro equal <;> cases equal))
       (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
       (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩)

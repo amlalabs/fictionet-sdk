@@ -266,6 +266,20 @@ theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
     · rcases member with rfl | rfl <;> cases impossible
     · rcases member with rfl | rfl | rfl <;> cases impossible
 
+theorem path_reduction_no_rtt_cleared (error : IcmpError Msg)
+    (recordId time limit : Nat) (pair : Lookup.Pair Address) (current : Option CongestionVars) :
+    let tags : List (Tagged Msg) :=
+      [⟨some pair, none, .entry (.icmp time error)⟩,
+        ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
+        (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
+    NoRttClearLog (tags.map (HostEv.conn recordId)) := by
+  intro tags
+  apply NoRttClearLog.taggedList
+  intro tag member t impossible
+  cases current <;> simp [tags] at member
+  · rcases member with rfl | rfl <;> cases impossible
+  · rcases member with rfl | rfl | rfl <;> cases impossible
+
 theorem path_reduction_queue {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}

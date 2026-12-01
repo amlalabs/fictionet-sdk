@@ -451,7 +451,7 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.pending_report_pullable at_ row inc ha0 hnp
         · exact hdue.pending_report_pullable i r0 inc ha0 hnp }
-  exact ⟨hRel.kept, hclk', hhq', ⟨cs, hreads, hrows', hnb', hdue'⟩, hRel.no_wire_close,
+  exact ⟨hRel.kept, hclk', hhq', ⟨cs, hreads, hrows', hnb', hdue'⟩, hRel.no_wire_close, hRel.no_rtt_cleared,
   hRel.open_first⟩
 
 end TcpLayerTopHandshakeOpen

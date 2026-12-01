@@ -107,7 +107,7 @@ theorem dataDue_plus_of_residuals
     have startNB := TcpLayerTopHandshakeSynSentDue.notBeforeInv_of_rowsEquiv eqStart nb
     have startDue := TcpLayerTopHandshakeSynSentDue.dueInv_of_rowsEquiv eqStart dueBefore
     exact ⟨startRel.kept, startRel.clock_inv, startRel.host_queue,
-      ⟨cs, reads, startRowsPlus, startNB, startDue⟩, startRel.no_wire_close, startRel.open_first⟩
+      ⟨cs, reads, startRowsPlus, startNB, startDue⟩, startRel.no_wire_close, startRel.no_rtt_cleared, startRel.open_first⟩
   have startRel := startInvPlus.toRel
   have startSlot : SlotSome mem start at_ row := by
     obtain ⟨cnt, hcnt, hlt, hr⟩ := slot

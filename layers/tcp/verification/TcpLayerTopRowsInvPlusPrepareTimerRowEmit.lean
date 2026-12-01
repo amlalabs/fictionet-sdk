@@ -227,6 +227,9 @@ theorem timer_row_emit_plus
   have hevs_nwc : NoWireClose (toHostLog evs) := by
     rw [hevs_eq]
     exact NoWireClose.conn (fun _ hc => by cases hc)
+  have hevs_nwc_nrc : NoRttClearLog (toHostLog evs) := by
+    rw [hevs_eq]
+    exact NoRttClearLog.conn (fun _ hc => by cases hc)
   have hevs_nao : NoActiveOpen (toHostLog evs) := by
     rw [hevs_eq]
     exact NoActiveOpen.conn (fun _ _ _ _ hc => by cases hc)
@@ -465,7 +468,7 @@ theorem timer_row_emit_plus
   have hPlus'' : TcpTopInvPlus mem laws config key s'' ((l ++ es) ++ evs)
       (h ++ [.down (.unit hd.requested out'.val)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR', ⟨hRows'', hRec''⟩, hNB'', hDue''⟩,
-      rel'.no_wire_close.appendCalls hevs_nwc, rel'.open_first.appendCalls hevs_nao⟩
+      rel'.no_wire_close.appendCalls hevs_nwc, rel'.no_rtt_cleared.appendCalls hevs_nwc_nrc, rel'.open_first.appendCalls hevs_nao⟩
   have hclk_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
   have hAt : (tcpHostForm config.receive_bytes key).At

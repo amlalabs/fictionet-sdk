@@ -1590,12 +1590,14 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have noWireClose : NoWireClose (toHostLog [ev]) :=
     NoWireClose.call (by intro _ _ _ equal; simp [ev] at equal)
+  have noWireClose_nrc : NoRttClearLog (toHostLog [ev]) :=
+    NoRttClearLog.call (by intro _ _ _ equal; simp [ev] at equal)
   have noActiveOpen : NoActiveOpen (toHostLog [ev]) := by
     simp only [ev, toHostLog]
     exact (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)).append
       (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose,
+    hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot',
     cs', hR', hRows', hNB', hDue', H.cs'_nm, H.cs'_other⟩
 

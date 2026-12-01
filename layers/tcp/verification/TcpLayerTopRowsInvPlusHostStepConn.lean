@@ -694,7 +694,7 @@ theorem step_status_or_setting_conn_plus
         · exact hDue.pending_reset_tracked j rj hsj0 hne
       pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.no_wire_close, hRel'.open_first⟩
+    hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩
 
 end StatusSet
 

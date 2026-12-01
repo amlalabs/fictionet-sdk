@@ -314,6 +314,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
   refine
     ⟨{ kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?w1, ?w2, ?w3, ?w4⟩,
        no_wire_close := hl.host.symm ▸ hrel.no_wire_close
+       no_rtt_cleared := hl.host.symm ▸ hrel.no_rtt_cleared
        open_first := hl.host.symm ▸ hrel.open_first }, ?w1, ?w2, ?w3, ?w4⟩
   · -- ClockInv
     refine
