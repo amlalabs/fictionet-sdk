@@ -968,6 +968,7 @@ lean_lib LayerTcp where
     `TcpLayerTopAckStageGate,
     `TcpLayerTopAckStageFastGate,
     `TcpLayerTopRowRecoveryAckGate,
+    `TcpLayerTopArriveTextGate,
     `TcpLayerTopTimersRowEmitResidualCongGateEmit,
     `TcpLayerTopTimersRowEmitResidualUrgent,
     `TcpLayerTopTimersRowTwLive,
