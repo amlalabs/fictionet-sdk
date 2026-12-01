@@ -1192,7 +1192,6 @@ theorem iface_reach_joined_of_link_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
     (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     (matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
@@ -1296,7 +1295,7 @@ theorem iface_reach_joined_of_link_open_api
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.first startTcp
-      dataQuietLeaf peerFinLeaf rowEmitMinimal
+      peerFinLeaf rowEmitMinimal
       matchedArriveRecords)
     startUdp run
 
@@ -1343,7 +1342,6 @@ theorem stack_reach_joined_of_link_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
     (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
     (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     (matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
@@ -1430,7 +1428,7 @@ theorem stack_reach_joined_of_link_open_api
     startLink startIp
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp
-      dataQuietLeaf peerFinLeaf rowEmitMinimal
+      peerFinLeaf rowEmitMinimal
       matchedArriveRecords)
     startUdp run
 

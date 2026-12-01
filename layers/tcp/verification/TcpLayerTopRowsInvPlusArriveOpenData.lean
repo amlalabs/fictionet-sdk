@@ -87,7 +87,7 @@ open TcpLayerTopDataArriveQuiet (effNow_route_eq fin_bit_u8_false_of_nat flags_f
   arrive_open_with_open_data_reduce_and_total)
 open TcpLayerTopDataArriveQuietInputs (DataQuietGoPlusStep sackUsed_ce_back recordsInv_of_now_bump
   tcpTopInvPlus_of_obsEq tcpTopInvPlus_clock_step)
-open TcpLayerTopDataArriveQuietResidual (DataQuietGoLeafResidual dataQuietGoPlusStep_of_leaf)
+open TcpLayerTopDataArriveQuietResidual (dataQuietGoPlusStep_of_arms)
 open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveUntaken (takes_arrive_of_take_with_ce decode_received_ok_hdr_facts
   NetMatches dg_addresses_ok find_for_conn_ends toAddr)

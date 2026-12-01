@@ -581,6 +581,16 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitAdv
 -- Phase 2 (data): the FIN-WAIT-1 ACK whose text reaches a retained FIN (otherGoKeptJoinFw1Quiet).
 @[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
+-- Phase 2 (data): the FIN-WAIT-2 step whose text reaches a retained FIN (otherGoKeptJoinFw2).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWait2
+-- Phase 2 (data): a non-advancing receive's RTO, Karn and urgent fields on an unestablished log.
+@[default_target] lean_lib TcpLayerTopCloseArrivePeerFinResidualNonAdvUnest
+-- Phase 2 (data): FIN-WAIT-1 at SND.UNA = ISS, text reaching a retained FIN (otherGoKeptJoinFw1Iss).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitIss
+-- Phase 2 (data): FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN, text reaching a retained FIN.
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitIssAdv
+-- Phase 2 (data): the FIN-WAIT-1 at SND.UNA = ISS kept-join arm of other_go (otherGoKeptJoinFw1Iss).
+@[default_target] lean_lib TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
 -- Phase 3 (close): the ACK classes of a CLOSE-WAIT / CLOSING / LAST-ACK row past the ACK check.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoClasses
 -- Phase 2 (data): other_go's CLOSE-WAIT arm by ACK class (otherGoCloseWaitStep_holds).

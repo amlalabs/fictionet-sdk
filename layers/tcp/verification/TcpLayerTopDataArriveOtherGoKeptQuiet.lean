@@ -6,7 +6,7 @@ import TcpLayerTopDataGeneralGoHostKeptJoin
 /-! # Quiet ACKs and URG on text that reaches a retained FIN (`TcpLayerTopDataArriveOtherGoKeptQuiet`)
 
 RFC 9293 section 3.10.7.4. The arms of
-`TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual.other_go` where an
+`TcpLayerTopDataArriveQuietResidual.dataQuietGoPlusStep_of_arms` where an
 ESTABLISHED row holding the peer's FIN above RCV.NXT (`TcpLayerArrive.KeptFin`)
 takes in-order text that reaches the FIN's backing run, besides the advancing
 ACK of `TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinAdv`:
