@@ -188,7 +188,8 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
         sc1 = { sc with
           ep_seg_sent := core.num.U64.saturating_add sc.ep_seg_sent 1#u64,
           ep_last_seq := plan.seq,
-          ep_last_at := now }) ∧
+          ep_last_at := now,
+          ep_last_retransmitted := decide (plan.seq < pm) }) ∧
       (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) → sc1 = sc) := by
     split at hsc1
     · rename_i hg
