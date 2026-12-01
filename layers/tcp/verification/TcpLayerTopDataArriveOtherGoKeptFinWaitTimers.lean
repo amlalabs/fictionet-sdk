@@ -58,7 +58,7 @@ theorem kept_join_timers_fw
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hfin : arv.segment.header.flags.fin = false)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -143,9 +143,13 @@ theorem kept_join_timers_fw
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-      (by rw [← hfl]; exact hfin)
+  have hfin0 :=
+    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
+      env.next_lim lifted textLifted inOrder newText (by
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+          hroomK, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        exact hroomK)
+        (Nat.lt_of_le_of_lt hseg.text_le (by omega))
   obtain ⟨hm, hpass⟩ :=
     TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
@@ -258,15 +262,17 @@ theorem kept_join_timers_fw
     exact hkept
   obtain ⟨beforeFin, afterFin, final, arrived, finish, atFin, bState, -, -, -, -, -,
     -, -, -, -, -, shapeBefore, shapeFinal⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes
+    TcpLayerTopCloseArrivePeerFinKeptJoin.arrive_text_reaches_backed_fin_past
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws)
-      c5 sg bytes position textPosition c.recv.next.val (Or.inr h5fw) mask5
+      c5 sg bytes position textPosition (Or.inr h5fw) mask5
       (by rw [stageRing]; exact hwf.1) (by rw [stageRuns, h5recv, stageRing]; exact hwf.2.2.2.2.2.2.2.1)
       keptC5 (by rw [h5recv]; exact hedge') (by rw [h5recv]; exact hrfin)
       (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
-      (by rw [h5recv]; exact newText) hfin0 hbytes
+      (by rw [h5recv]; exact newText)
+      (hfin0.imp id (fun ⟨f1, f2, f3, f4, f5⟩ => ⟨f1, f2, by rw [stageFin]; exact f3,
+        by rw [h5recv, stageRing]; exact f4, f5⟩)) hbytes
       (by rw [stageRuns, h5recv, stageRing, stageFin]; exact reaches)
   rw [hc6] at arrived
   obtain rfl := TcpLayerArrive.ok_inj arrived
@@ -707,7 +713,7 @@ theorem kept_join_ring_fw
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hfin : arv.segment.header.flags.fin = false)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))

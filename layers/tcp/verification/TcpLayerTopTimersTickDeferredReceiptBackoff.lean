@@ -355,7 +355,7 @@ theorem deferred_backoff_branch
         · exact b21.trans hle
         · exact le_refl _
     have hbounds : HasFourTuple row.state → RowBounds row := fun _ =>
-      ⟨hiss, h3.trans h4, h6⟩
+      ⟨hiss, h3.trans h4, (span_of_room h6)⟩
     have hmarkedRtt : marked.rtt = row.rtt := by
       by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.rtt
     have hmarkedSend : marked.send = row.send := by
@@ -773,6 +773,8 @@ theorem deferred_backoff_branch
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls hisn1 harmed)
         (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
+        hwf.tw_at_far)
       (recordsFit := fun records =>
         (TcpTopRel mem laws config key installed (l ++ es) h →
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) records →

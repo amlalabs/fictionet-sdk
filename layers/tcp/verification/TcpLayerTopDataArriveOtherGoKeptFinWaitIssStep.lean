@@ -59,17 +59,18 @@ namespace TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN (and FIN), text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING or TIME-WAIT. -/
-theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf
+theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
-        c.send.una.val < ack.val) := by
+        c.send.una.val < ack.val)
+    (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hsl
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
     hlift hsackArg hclk _ _ _ _ _ _ _ _ _ _ _ _
   obtain ⟨hslice, hadv⟩ := hsl
-  have hfin : arv.segment.header.flags.fin = false := hfinOk.false_of_kept hslice.2.2.2.1
+  have hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment := hfinOk
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
@@ -329,17 +330,29 @@ theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf
       hurg_ok hurg_new hreact (fun e he => (hpins.1 e he).1) hstep
       hnone' hsome hok hft' hestR⟩
 
+/-- `otherGoKeptJoinFw1IssAdvPart_kept` for the `other_go` FIN premise (`FinOk`). -/
+theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf
+    (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
+      (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
+        c.send.una.val < ack.val) :=
+  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1IssAdvPart_kept
+
 #print axioms otherGoKeptJoinFw1IssAdvPart
 
 /-- **The FIN-WAIT-1 at SND.UNA = ISS kept-join arm of `other_go`** (`KeptJoinFw1IssSlice`): an ACK
 of nothing new (`otherGoKeptJoinFw1IssNonAdv`, the row to CLOSING) or of our SYN, or SYN and FIN
 (`otherGoKeptJoinFw1IssAdvPart`, the row to CLOSING or TIME-WAIT). -/
-theorem otherGoKeptJoinFw1Iss : TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep := by
+theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf
+    @TcpLayerTopDataArriveQuietResidual.KeptJoinFw1IssSlice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
   by_cases hadv : c.send.una.val < ack.val
-  · exact otherGoKeptJoinFw1IssAdvPart ⟨hslice, hadv⟩
-  · exact otherGoKeptJoinFw1IssNonAdv ⟨hslice, hadv⟩
+  · exact otherGoKeptJoinFw1IssAdvPart_kept ⟨hslice, hadv⟩
+  · exact TcpLayerTopDataArriveOtherGoKeptFinWaitIss.otherGoKeptJoinFw1IssNonAdv_kept ⟨hslice, hadv⟩
+
+/-- `otherGoKeptJoinFw1Iss_kept` for the `other_go` FIN premise (`FinOk`). -/
+theorem otherGoKeptJoinFw1Iss : TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep :=
+  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1Iss_kept
 
 #print axioms otherGoKeptJoinFw1Iss
 

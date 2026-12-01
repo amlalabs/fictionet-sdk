@@ -1736,7 +1736,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
       (rowRecords_of_bump nativeClock oldClock oldRec) matchedC state hs maxEq una noProc hf ackVal
       hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hkarnIdle hfinR rtoEst
   obtain ⟨related, atTime, onTime, recStep⟩ :=
-    arrive_process_step_records_of_out (b := b) (now := effective) baseRel
+    arrive_process_step_records_of_out (b := b) (now := effective)
+      (hss := Or.inr (fun h0 => nomatch hf.state.symm.trans h0)) baseRel
       reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst)) clockAtMax rfl rfl rfl rfl rfl
       repEq advEq rfl rfl count other atRow hrecStep hkept
   rw [clock] at atTime onTime

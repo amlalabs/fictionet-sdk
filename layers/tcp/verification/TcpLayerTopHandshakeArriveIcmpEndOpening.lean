@@ -299,7 +299,7 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
     seqInFlight_of_lift_seq (by rw [iss]; rfl) una nxt quotedSequence
       (by have := wf.1; have := wf.2.1; omega)
       (by have := wf.2.2.1; have := wf.2.2.2.1; have := wf.2.2.2.2.1; omega)
-      wf.2.2.2.2.2.1 position inFlight.1 inFlight.2
+      (span_of_room wf.2.2.2.2.2.1) position inFlight.1 inFlight.2
   refine ⟨by rw [← matched.pair_eq tuple]; exact quote, hard, notTooBig, flight, ?_⟩
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, ⟨_, path⟩, _⟩ := trace

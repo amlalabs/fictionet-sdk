@@ -153,7 +153,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       exact seqInFlight_eq_false_of_outside_lift huna_eq hnxt_eq hq
         (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
         (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; omega)
-        hf_i.2.2.2.2.2.1 hlift hout
+        (span_of_room hf_i.2.2.2.2.2.1) hlift hout
     · have hnil := hrm.unsent_syn_no_syns hft (by have := hf_i.2.1; have := hf_i.2.2.1; have := hf_i.2.2.2.1; omega)
       have hnone := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) inc.proto hnil.1
       unfold IcmpError.seqInFlight
@@ -462,7 +462,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       ack_allowance_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.ack_allowance_sync hft0 hns
       retrans_sync := fun hft0 hlt => by
         obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
-        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt hf_i.2.2.2.2.2.1
+        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.2.2.2.2.2.1)
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_snoc_icmp _ _ _ _ _ hout]; exact r1,
           r2,
@@ -593,6 +593,11 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged at_ row hslot hne hcd)
         · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
+      deferred_tw_live := fun j rj hsj hne hcd => by
+        rw [hf_da]
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · deferred_tw (hRel.host_queue.deferred_tw_live at_ row hslot hne hcd)
+        · deferred_tw (hRel.host_queue.deferred_tw_live j rj hsj hne hcd)
       deferred_owed_imp := fun hne => by rw [hf_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hf_dm])
       deferred_mask_bits := by rw [hf_dm]; exact hRel.host_queue.deferred_mask_bits
       deferred_at_far := fun hz => by rw [hf_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hf_dm])

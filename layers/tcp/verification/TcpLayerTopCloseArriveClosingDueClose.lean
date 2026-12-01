@@ -408,7 +408,7 @@ theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
     (rows0.slot_wf i row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
   rcases guard with hlt | ⟨hut, hka⟩
   · have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched0 four
-      hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) hflight
+      hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) (span_of_room hflight)
     change earliestOutstanding inc0.agreed (proj (entries inc0.log)) =
       if row.send.una.val < row.send.max.val then some (UInt32.ofNat row.send.una.val) else none at heo
     rw [ite_eq_left hlt] at heo

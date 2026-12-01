@@ -744,7 +744,7 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       · intro ⟨c, hc, hb, hr⟩; exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hne).symm.trans hr⟩
       · intro ⟨c, hc, hb, hr⟩; exact ⟨c, hs_cnt.symm ▸ hc, hb, (hs_other j hne).trans hr⟩
     refine ⟨⟨ost, host_eq2, by rw [hs_ol]; exact host_len, ?_, host_nodup, ?_, ?_⟩,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨prs, hprs_eq2, hprs_nodup, ?_, ?_⟩⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨prs, hprs_eq2, hprs_nodup, ?_, ?_⟩⟩
     · intro k hk
       rw [hs_ow, hs_os]
       exact host_rep k (by rw [← hs_ol]; exact hk)
@@ -781,6 +781,14 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           hq'.deferred_row_logged at_ row hslot (fun hc => hst_ne (hrow'_cl.mpr hc))
             (by rw [← hrow'_cm]; exact hcm_ne)
       · exact hq'.deferred_row_logged j rj ((hslot_back j rj hje).mp hsj) hst_ne hcm_ne
+    · intro j rj hsj hst_ne hcm_ne
+      rw [hs_da]
+      by_cases hje : j = at_
+      · subst j; obtain ⟨_, _, _, hsj_row⟩ := hsj; rw [hslot'_row] at hsj_row; obtain rfl := Option.some.inj (ok_inj hsj_row)
+        rw [hrow'_eq]
+        exact hcore.deferredTwLive (hq'.deferred_tw_live at_ row hslot (fun hc => hst_ne (hrow'_cl.mpr hc))
+          (by rw [← hrow'_cm]; exact hcm_ne))
+      · exact hq'.deferred_tw_live j rj ((hslot_back j rj hje).mp hsj) hst_ne hcm_ne
     · rw [hs_dm, hs_ol]; exact hq'.deferred_owed_imp
     · rw [hs_dm]; exact hq'.deferred_mask_bits
     · intro hm; rw [hs_dm] at hm; rw [hs_da]; exact hq'.deferred_at_far hm

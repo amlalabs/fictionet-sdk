@@ -85,7 +85,7 @@ def SlotWf {Bf Rn : Type} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       row.send.una.val ≤ row.send.next.val ∧
       row.send.next.val ≤ row.send.max.val ∧
       row.send.max.val < seq.LIMIT.val ∧
-      row.send.max.val - row.send.una.val ≤ 1073741826 ∧
+      row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
       row.send.window.val ≤ 1073741824 ∧
       row.send.max_window.val ≤ 1073725440 ∧
       row.agreed.send_shift.val ≤ 14 ∧
@@ -220,6 +220,10 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   now_le : row'.now.val ≤ s'.clock.val
   deferred_bit : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
+  /-- A deferred row after the step is live at the deferral time
+  (`restore_time_wait_at` closes a restored row whose deadline has passed). -/
+  tw_live : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+    TcpLayerTopInv.DeferredTwLive s.deferred_at row'
   rx_storage : row'.recv_buffer.storage = row.recv_buffer.storage
   rtt_config : row'.rtt_config = row.rtt_config
   from_tw : row'.reopen.from_tw = false

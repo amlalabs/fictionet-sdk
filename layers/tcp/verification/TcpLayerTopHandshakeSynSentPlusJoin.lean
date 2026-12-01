@@ -536,7 +536,10 @@ private theorem rel_invs_of_slot_update_in_cs {M Bf Rn Rw Ow : Type}
     (hnew : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s.clock s.reports_owed
       s.advice_owed at_ row →
       TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed
-        s'.advice_owed at_ row') :
+        s'.advice_owed at_ row')
+    (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
     TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   have hall : ∀ j r, SlotSome mem s' j r →
@@ -561,17 +564,20 @@ private theorem rel_invs_of_slot_update_in_cs {M Bf Rn Rw Ow : Type}
         r.ends = r0.ends ∧ r.bound = r0.bound ∧ r.reset = r0.reset ∧
         r.reports.pending = r0.reports.pending ∧ rowPendingReports r = rowPendingReports r0 ∧
         (r.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-          (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+          (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (∀ da, TcpLayerTopInv.DeferredTwLive da r0 → r.state ≠ .Closed →
+          (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TcpLayerTopInv.DeferredTwLive da r) := by
     intro j r hs
     by_cases hji : j = at_
     · subst hji
       obtain ⟨_, _, _, hread⟩ := hs
       rw [hup.at_row] at hread; obtain rfl := Option.some.inj (ok_inj hread)
-      exact ⟨row, hslot, hgen, hstate, hends, hbound, hreset, hpend, hpendR, hdef⟩
+      exact ⟨row, hslot, hgen, hstate, hends, hbound, hreset, hpend, hpendR, hdef, hdtw⟩
     · obtain ⟨cnt, hcnt, hlt, hread⟩ := hs
       rw [hup.other j hji] at hread
       exact ⟨r, ⟨cnt, hup.count.symm.trans hcnt, hlt, hread⟩,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        fun _ h _ _ => h⟩
   have hfwd : ∀ j r0, SlotSome mem s j r0 →
       ∃ r, SlotSome mem s' j r ∧ slotRecordId j r = slotRecordId j r0 ∧ r.state = r0.state ∧
         r.reset = r0.reset ∧ r.reports.pending = r0.reports.pending ∧
@@ -627,16 +633,21 @@ private theorem rel_invs_of_slot_update_in_cs {M Bf Rn Rw Ow : Type}
           rw [hid']
           exact h5 j r0 ends sq tos hop tp tv te hs0 hrs
       deferred_rows_sync := fun ⟨j, r, hs, hst, hbit⟩ => by
-        obtain ⟨r0, hs0, _, hst', _, _, _, _, _, hdef'⟩ := hback j r hs
+        obtain ⟨r0, hs0, _, hst', _, _, _, _, _, hdef', _⟩ := hback j r hs
         rw [hup.deferred_mask]
         exact hq.deferred_rows_sync ⟨j, r0, hs0, by rw [← hst']; exact hst,
           by rw [← hdef']; exact hbit⟩
       deferred_row_logged := fun j r hs hst hbit => by
-        obtain ⟨r0, hs0, hgen', hst', _, _, _, _, _, hdef'⟩ := hback j r hs
+        obtain ⟨r0, hs0, hgen', hst', _, _, _, _, _, hdef', _⟩ := hback j r hs
         have hid' : slotRecordId j r = slotRecordId j r0 := by simp [slotRecordId, hgen']
         rw [hup.deferred_at, hid']
         exact hq.deferred_row_logged j r0 hs0 (by rw [← hst']; exact hst)
           (by rw [← hdef']; exact hbit)
+      deferred_tw_live := fun j r hs hst hbit => by
+        obtain ⟨r0, hs0, -, hst', _, _, _, _, _, hdef', hdtw'⟩ := hback j r hs
+        rw [hup.deferred_at]
+        exact hdtw' _ (hq.deferred_tw_live j r0 hs0 (by rw [← hst']; exact hst)
+          (by rw [← hdef']; exact hbit)) hst hbit
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits
@@ -918,7 +929,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     have hfinNotSent := fin_not_sent_of_unsent_synSent matched
       trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
-      by dsimp only [conn.Conn.send]; omega, by dsimp only [conn.Conn.send]; omega,
+      by dsimp only [conn.Conn.send]; omega, room_span_le _ (by dsimp only [conn.Conn.send]; omega),
       a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
       a21, a22, a23, a24, a25,
       (by
@@ -2656,6 +2667,8 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
         fun _ => ?_⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
+      have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
+      have hfr1 := finRoom_le_one row.send.fin
       exact ⟨by omega, by omega, by omega, by omega, by omega, by omega,
         by omega, by omega, hA_ss, hA_rs, by omega, by omega, by omega, by omega,
         by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,

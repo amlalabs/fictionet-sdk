@@ -1041,7 +1041,7 @@ theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     have facts := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     obtain ⟨_, _, _, _, _, span, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _, _, _, _, _,
       congestion, _⟩ := facts
-    exact ⟨span, congestion.1, (hNb.rtt_min_floor i row hslot).2, cap⟩
+    exact ⟨(span_of_room span), congestion.1, (hNb.rtt_min_floor i row hslot).2, cap⟩
 
 private theorem quietRowWf_mono {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}

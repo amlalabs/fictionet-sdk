@@ -824,6 +824,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (s := s) (s' := raiseFlags row1 { s with rows := back (some row1) })
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)
+      (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact notTimeWait))
       hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 g5
       (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
@@ -876,7 +877,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         have bounds (_ : HasFourTuple rowI.state) : RowBounds rowI := by
           unfold RowBounds
           rw [f10]
-          exact ⟨issLE, le_trans unaLE nextLE, flight⟩
+          exact ⟨issLE, le_trans unaLE nextLE, (span_of_room flight)⟩
         have hntwI : rowI.state ≠ .TimeWait := by rw [f1]; exact notTimeWait
         have hnm : nm ∈ names (toHostLog l) := hmI.in_names
         have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp

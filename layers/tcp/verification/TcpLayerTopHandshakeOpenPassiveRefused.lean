@@ -335,6 +335,8 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync
             deferred_row_logged := fun i r0 hs hne hcd =>
               List.mem_append_left _ (hRel.host_queue.deferred_row_logged i r0 hs hne hcd)
+            deferred_tw_live := fun i r0 hs hne hcd =>
+              (hRel.host_queue.deferred_tw_live i r0 hs hne hcd)
             deferred_owed_imp := hRel.host_queue.deferred_owed_imp
             deferred_mask_bits := hRel.host_queue.deferred_mask_bits
             deferred_at_far := hRel.host_queue.deferred_at_far

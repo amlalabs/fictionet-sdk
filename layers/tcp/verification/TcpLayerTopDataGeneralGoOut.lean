@@ -260,6 +260,142 @@ theorem reactEntry_optUrgent (optUrg : Option Nat) (t : Nat) :
   | none => simp [TcpLayerTopDataProcBurst.optEntry] at he
   | some n => exact Or.inr (Or.inl ⟨t, n, List.mem_singleton.mp he⟩)
 
+/-- The TIME-WAIT anchor after an arrival `x` and its reaction (`cwndReduced` events only), in
+TIME-WAIT: the arrival's time (the arrival entered TIME-WAIT or restarted its timer) or, for a
+log already in TIME-WAIT, the old anchor. -/
+theorem twAnchor_arrival_react (a : Agreed) (p : List Event) (x : Rx) (ws : List Event)
+    (hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly ws)
+    (htw : timeWait a (p ++ [.received x] ++ ws) = true) :
+    twAnchor a (p ++ [.received x] ++ ws) = x.t ∨
+      (timeWait a p = true ∧ twAnchor a (p ++ [.received x] ++ ws) = twAnchor a p) := by
+  have hT : ∀ q t, timeWait a (q ++ [.cwndReduced t]) = timeWait a q := fun q t =>
+    (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs a q t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have key : ∀ ws : List Event, TcpLayerTopDataGeneralGoAckObs.CwndOnly ws →
+      timeWait a (p ++ [.received x] ++ ws) = timeWait a (p ++ [.received x]) ∧
+      twAnchor a (p ++ [.received x] ++ ws) = twAnchor a (p ++ [.received x]) := by
+    intro ws hws
+    induction ws using List.reverseRecOn with
+    | nil => simp
+    | append_singleton w e ih =>
+      obtain ⟨t, rfl⟩ := hws e (by simp)
+      have ih' := ih (fun e' he' => hws e' (List.mem_append_left _ he'))
+      rw [← List.append_assoc]
+      refine ⟨(hT _ t).trans ih'.1, ?_⟩
+      rw [← ih'.2]
+      generalize p ++ [.received x] ++ w = q
+      have wait := hT q t
+      unfold twAnchor
+      rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      cases seen : timeWait a q <;> simp [wait, seen]
+  obtain ⟨hW, hA⟩ := key ws hws
+  rw [hA]
+  rw [hW] at htw
+  unfold twAnchor
+  rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  by_cases h2 : timeWait a p <;> by_cases h3 : restartsTimeWait a p x <;>
+    simp [htw, h2, h3, Event.time]
+
+/-- A `.process` arrival keeps `DeferredTwLive` of its row: a row in TIME-WAIT after it has its
+2 MSL anchor at the arrival (whose time is at least the clock, so at least `deferred_at`) or
+was in TIME-WAIT before with the same anchor (the old row's `deferred_tw_live`). The SYN-SENT
+row, whose log may change `Agreed`, is excluded by `hss`. -/
+theorem procOut_deferredTwLive {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
+    {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hft : HasFourTuple row.state)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hout : ProcOut mem laws config key s' cs l t at_ row row' init inc x m rest inc' urg)
+    (hclk : s.clock.val ≤ t)
+    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait) :
+    (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by
+  intro hbit htw'
+  have hnss : row.state ≠ .SynSent := by
+    rcases hss with h0 | h0
+    · exact h0
+    · exact absurd htw' h0
+  have hbit0 : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
+    rw [← hout.deferred]; exact hbit
+  have hne_cl : row.state ≠ .Closed := by
+    intro hc; rw [hc] at hft; exact hft
+  have hdm : s.deferred_mask ≠ 0#u8 := fun h0 => by
+    apply hrel.host_queue.deferred_rows_sync ⟨at_, row, hslot, hne_cl, hbit0⟩
+    rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
+  have hda : s.deferred_at.val ≤ x.t := by
+    rw [hout.time]
+    have h1 := hrel.clock_inv.deferred_clock hdm
+    omega
+  have hft' : HasFourTuple row'.state := by rw [htw']; trivial
+  have hY := hout.ok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft'
+  have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) (slotRecordId at_ row') row' inc' := by
+    repeat (first
+      | exact hY.1
+      | (replace hY := hY.2))
+  have htwSpec : timeWait inc'.agreed inc'.proto = true := by
+    rw [(hm'.state_sync hft').1, htw']
+  obtain ⟨es, hes, hreact⟩ := hout.burst
+  have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := by
+    show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x] ++ proj es
+    rw [hes, TcpLayerTopDataRfc.proj_append, List.append_assoc]
+    rfl
+  rw [hproto] at htwSpec
+  have hex := hout.ok.time_wait_exact htw'
+  refine TcpLayerTopInv.DeferredTwLive.of_exact hex ?_ htw'
+  have hmsl : 0 < 2 * TcpProtoSpec.mslMs := by decide
+  rw [hproto]
+  rcases twAnchor_arrival_react inc'.agreed inc.proto x (proj es)
+      (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hreact) htwSpec with hA | ⟨hold, hA⟩
+  · rw [hA]; omega
+  · rw [hA]
+    -- The row was synchronized or SYN-RECEIVED: the peer's SYN is in the log, so the
+    -- arrival kept `Agreed`.
+    have hpeer : (peerSyn inc.proto).isSome = true := by
+      have hph : phase inc.agreed inc.proto = .synchronized ∨
+          phase inc.agreed inc.proto = .synReceived := by
+        rw [hmatch0.phase_eq]; unfold rowPhase
+        cases hst : row.state with
+        | SynSent => exact absurd hst hnss
+        | Closed => rw [hst] at hft; exact hft.elim
+        | Listen => rw [hst] at hft; exact hft.elim
+        | SynReceived => exact Or.inr rfl
+        | _ => exact Or.inl rfl
+      cases hps : (peerSyn inc.proto).isSome
+      · have he : established inc.agreed inc.proto = false := by
+          unfold established; rw [hps]; rfl
+        unfold phase at hph
+        rw [he, hps] at hph
+        simp only [Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hph
+        rcases hph with hph | hph <;> (split at hph <;> cases hph)
+      · rfl
+    have hag : inc'.agreed = inc.agreed := hout.agreed hpeer
+    rw [hag] at hold ⊢
+    have hrowTw : row.state = .TimeWait := by
+      have hs := (hmatch0.state_sync hft).1
+      rw [hold] at hs
+      split at hs
+      · assumption
+      · cases hs
+    have hact : ActiveRowInc mem laws s cs l at_ row inc :=
+      ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
+    exact TcpLayerTopInv.DeferredTwLive.lt_anchor
+      (hrel.host_queue.deferred_tw_live at_ row hslot hne_cl hbit0) hrowTw
+      (hNB.time_wait_exact at_ row inc hact hrowTw)
+
+/-- The `hss` premise of `arrive_process_step_rel_of_out`, from a state fact in scope. -/
+macro "proc_ss" : tactic => `(tactic| first
+  | exact Or.inl (by intro h0; simp only [h0, reduceCtorEq] at *)
+  | exact Or.inr (by intro h0; simp only [h0, reduceCtorEq] at *))
+
 /-- `ProcOut` with no queued report gives the host step. -/
 theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -296,7 +432,8 @@ theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')) :
+    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -315,7 +452,12 @@ theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
     hout.acks hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da
     hs'_cnt hs'_other hs'_at hout.gen hout.ends hout.not_closed hout.not_listen
     (by rw [hs'_clk, ← hclk_t]; exact hout.now_le) hout.deferred hout.reports_none hout.reports_some
-    hout.advice hout.ok
+    hout.advice (procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
+      (by
+        have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
+          (key := key) l now
+        rw [← hrel.clock_inv.clock_eq] at h2
+        exact h2) hss) hout.ok
   intro hnone e he r hr
   obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
   rw [hnone] at hn

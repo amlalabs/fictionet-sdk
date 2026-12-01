@@ -846,7 +846,7 @@ theorem lost_hypothesis_holds (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) :
     revert hs
     simp [rowT, rowA, v4, TcpProtoSpec.decode, TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt,
       TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 861810883643983776)
+  (pin := 15623909954274858416)
 
 #rfc_acceptance TcpLayerSegmentOut.segment_written_rfc
   (witness := by
