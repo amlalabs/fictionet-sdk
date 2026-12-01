@@ -947,8 +947,9 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       · rcases hut.2.2.2.2 with hlt | hka
         · omega
         · exact Or.inr hka
-  · obtain ⟨i1, i2, i3, i4, -⟩ := h.idle_deadlines_exact
-    refine ⟨i1, i2, i3, fun hon => ?_⟩
+  · obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
+    refine ⟨i1, i2, i3, fun hon => ?_,
+      KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl (le_refl _)⟩
     obtain ⟨ika, iut⟩ := i4 hon
     refine ⟨?_, ?_⟩
     · rw [ika]; unfold keepAliveDeadline; simp [hState]

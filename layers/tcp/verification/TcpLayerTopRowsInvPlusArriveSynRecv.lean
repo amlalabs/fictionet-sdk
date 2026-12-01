@@ -1972,7 +1972,9 @@ theorem synRecv_nonProcess_step_plus
         idle_positive_and_eligible := fun htimer => by
           obtain ⟨he, arm, ht, hin⟩ := hNB.idle_positive_and_eligible at_ row hslot htimer
           exact ⟨he, arm, ht.trans hle, hin⟩
-        idle_deadlines_exact := hNB.idle_deadlines_exact at_ row hslot
+        idle_deadlines_exact := by
+          obtain ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact at_ row hslot
+          exact ⟨e1, e2, e3, e4, KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl hle⟩
         rtt_min_floor := hNB.rtt_min_floor at_ row hslot
         timers_wake_eq := hNB.timers_wake_eq at_ row hslot }
   have hrdy_mono : RowReadyOrDeferred row → RowReadyOrDeferred row' := by
