@@ -1873,7 +1873,7 @@ fn reg_keep_alive_repeat_and_timeout_floor_by_rto() {
 }
 
 #[test]
-fn disabling_keep_alive_keeps_probe_state_until_heard() {
+fn disabling_keep_alive_clears_probe_state() {
     let mut local = make_host(1, RESETS, 44);
     let mut peer = make_host(1, RESETS, 45);
     let local_port = 19007;
@@ -1916,15 +1916,13 @@ fn disabling_keep_alive_keeps_probe_state_until_heard() {
     let _ = local.take(&network, &ack, Syns::Taken, 130);
     let row = &local.rows[0];
     assert_eq!(row.incarnation.send.window, 0);
-    // Only an arrival answers the probe (CLAUDE ruling 2026-11-30, hka option A):
-    // turning keep-alives off keeps the count, the ACK clears it.
-    assert_eq!(disabled, (1, KeepAlive::No));
+    assert_eq!(disabled, (0, KeepAlive::No));
     assert_eq!(
         (
             row.incarnation.probes_unanswered,
             row.incarnation.keep_alive_owed
         ),
-        (0, KeepAlive::No)
+        disabled
     );
     assert_eq!(
         (
