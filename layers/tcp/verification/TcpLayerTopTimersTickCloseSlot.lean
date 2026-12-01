@@ -109,6 +109,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
   exact
     { row_now_le := hnow
       row_ecn_hold_clock := EcnHoldClock.of_closed hst
+      row_fresh_isn := FreshIsnClock.of_closed hst
       reports_owed_sound := hro
       advice_owed_sound := hao
       cold_mask_sound := hcold

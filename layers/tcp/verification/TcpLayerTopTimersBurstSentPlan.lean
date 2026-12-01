@@ -130,7 +130,7 @@ theorem plan_ack_facts {B E : Type}
       fun hlt _ _ => absurd hlt (by dsimp only; omega)⟩
   · cases (ok_inj h)
 
-private theorem plan_syn_facts {B E : Type}
+theorem plan_syn_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flags : U8) (pl : output.Plan)
@@ -591,7 +591,7 @@ private theorem plan_new_cold_facts {B E : Type}
         exact plan_new_text_facts iR iM eR eM c u text pl hiss_una huna_max hiss_next hnext_max hntw textBound h
     · exact plan_new_tx_facts iR iM eR eM c u false pl hiss_una huna_max hiss_next hnext_max hntw h
 
-private theorem plan_new_facts {B E : Type}
+theorem plan_new_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)

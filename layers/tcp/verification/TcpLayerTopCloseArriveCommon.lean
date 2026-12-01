@@ -2223,8 +2223,7 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     probes_le := h2.probes_le.trans h1.probes_le
     outstanding_since := h2.outstanding_since.trans h1.outstanding_since,
     probe_clear := fun clear => h2.probe_clear (h1.probe_clear clear),
-    last_send := h2.last_send.trans h1.last_send,
-    isn := h2.isn.trans h1.isn,
+    last_send := h2.last_send.trans h1.last_send, isn := h2.isn.trans h1.isn,
     resend := h2.resend.trans h1.resend,
     cold_limited := h2.cold_limited.trans h1.cold_limited }
 

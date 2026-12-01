@@ -151,6 +151,8 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   timers_wake_eq : row1.timers.wake.val = min row1.timers.retransmit.val
     (min row1.timers.ack.val (min row1.timers.time_wait.val
       (min row1.timers.persist.val row1.timers.idle.val)))
+  isn : row1.isn = row.isn
+  isn_chosen_at : row1.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
 
 theorem waiting_idle_bounds
     {row after : conn.Conn Bf Rn} {now : U64}

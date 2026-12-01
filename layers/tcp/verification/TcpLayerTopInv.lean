@@ -407,6 +407,137 @@ def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
     row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
     seq.FAR.val / 2 ≤ clock.val
 
+/-- A row at either side of the handshake whose first SYN has yet to go. -/
+def FirstSynPending {B E : Type} (row : conn.Conn B E) : Prop :=
+  (row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) ∧
+  row.incarnation.send.max = row.incarnation.send.iss
+
+/-- The recorded clock and the selected ISS of a fresh connection. -/
+def FreshIssSelected {B E : Type} (key : Std.Array U8 32#usize) (row : conn.Conn B E) : Prop :=
+  let ends := row.incarnation.ends
+  let net : Network := match ends.network with
+    | .V4 s d => .ipv4 s.bv d.bv
+    | .V6 s d => .ipv6 s.bv d.bv
+  UInt32.ofNat row.incarnation.send.iss.val =
+    UInt32.ofNat (250 * row.incarnation.isn_chosen_at.val +
+      tcpIsnOffset key net (UInt16.ofNat ends.local_port.val) (UInt16.ofNat ends.remote_port.val))
+
+theorem FreshIssSelected.frame {B E : Type} {key : Std.Array U8 32#usize} {row next : conn.Conn B E}
+    (selected : FreshIssSelected key row)
+    (ends : next.incarnation.ends = row.incarnation.ends)
+    (iss : next.incarnation.send.iss = row.incarnation.send.iss)
+    (clock : next.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at) :
+    FreshIssSelected key next := by
+  unfold FreshIssSelected at *
+  rwa [ends, iss, clock]
+
+/-- A fresh row whose seated ISS still waits for its first SYN was selected
+from `key` at its recorded clock, no later than the host clock `clock`
+(RFC 9293 section 3.4.1: the ISN is chosen when the connection is initiated). -/
+def FreshIsnClock {B E : Type} (key : Std.Array U8 32#usize) (row : conn.Conn B E) (clock : U64) : Prop :=
+  row.reopen.from_tw = false → row.incarnation.isn = .Seated → FirstSynPending row →
+    FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ clock.val
+
+theorem FreshIsnClock.of_step {B E : Type} {key : Std.Array U8 32#usize}
+    {before after : conn.Conn B E}
+    {beforeClock afterClock : U64} (prior : FreshIsnClock key before beforeClock)
+    (step : after.reopen.from_tw = false → after.incarnation.isn = .Seated → FirstSynPending after →
+      before.reopen.from_tw = false ∧ before.incarnation.isn = .Seated ∧ FirstSynPending before)
+    (ends : after.incarnation.ends = before.incarnation.ends)
+    (iss : after.incarnation.send.iss = before.incarnation.send.iss)
+    (chosen : after.incarnation.isn_chosen_at = before.incarnation.isn_chosen_at)
+    (clock : beforeClock.val ≤ afterClock.val) : FreshIsnClock key after afterClock := by
+  intro f seated waiting
+  obtain ⟨f0, s0, w0⟩ := step f seated waiting
+  obtain ⟨sel, le⟩ := prior f0 s0 w0
+  exact ⟨sel.frame ends iss chosen, by rw [chosen]; omega⟩
+
+theorem FreshIsnClock.of_frame {B E : Type} {key : Std.Array U8 32#usize} {before after : conn.Conn B E}
+    {beforeClock afterClock : U64} (prior : FreshIsnClock key before beforeClock)
+    (fresh : after.reopen.from_tw = false → before.reopen.from_tw = false)
+    (isn : after.incarnation.isn = before.incarnation.isn)
+    (state : after.incarnation.state = before.incarnation.state)
+    (send : after.incarnation.send = before.incarnation.send)
+    (ends : after.incarnation.ends = before.incarnation.ends)
+    (chosen : after.incarnation.isn_chosen_at = before.incarnation.isn_chosen_at)
+    (clock : beforeClock.val ≤ afterClock.val) : FreshIsnClock key after afterClock :=
+  prior.of_step (fun f seated pending => ⟨fresh f, isn ▸ seated,
+      by unfold FirstSynPending at *; rw [state, send] at pending; exact pending⟩)
+    ends (congrArg conn.Sending.iss send) chosen clock
+
+theorem FreshIsnClock.of_parts {B E : Type} {key : Std.Array U8 32#usize}
+    {before after : conn.Conn B E}
+    {beforeClock afterClock : U64} (prior : FreshIsnClock key before beforeClock)
+    (fresh : after.reopen.from_tw = before.reopen.from_tw)
+    (isn : after.incarnation.isn = before.incarnation.isn)
+    (state : after.incarnation.state = before.incarnation.state)
+    (max : after.incarnation.send.max = before.incarnation.send.max)
+    (iss : after.incarnation.send.iss = before.incarnation.send.iss)
+    (ends : after.incarnation.ends = before.incarnation.ends)
+    (chosen : after.incarnation.isn_chosen_at = before.incarnation.isn_chosen_at)
+    (clock : beforeClock.val ≤ afterClock.val) : FreshIsnClock key after afterClock :=
+  prior.of_step (fun f seated pending => ⟨fresh ▸ f, isn ▸ seated,
+      by unfold FirstSynPending at *; rw [state, max, iss] at pending; exact pending⟩)
+    ends iss chosen clock
+
+theorem FreshIsnClock.clock_mono {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {beforeClock afterClock : U64} (prior : FreshIsnClock key row beforeClock)
+    (clock : beforeClock.val ≤ afterClock.val) : FreshIsnClock key row afterClock :=
+  prior.of_frame id rfl rfl rfl rfl rfl clock
+
+theorem FreshIsnClock.of_due {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (due : row.incarnation.isn = .Due) : FreshIsnClock key row clock := by
+  intro _ seated
+  rw [due] at seated
+  cases seated
+
+theorem FreshIsnClock.of_reopened {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (reopened : row.reopen.from_tw = true) : FreshIsnClock key row clock := by
+  intro fresh
+  rw [reopened] at fresh
+  cases fresh
+
+theorem FreshIsnClock.of_not_pending {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (sent : ¬ FirstSynPending row) : FreshIsnClock key row clock :=
+  fun _ _ pending => (sent pending).elim
+
+theorem FreshIsnClock.of_state {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (state : row.incarnation.state ≠ .SynSent ∧ row.incarnation.state ≠ .SynReceived) :
+    FreshIsnClock key row clock :=
+  FreshIsnClock.of_not_pending fun pending => by
+    rcases pending.1 with h | h
+    · exact state.1 h
+    · exact state.2 h
+
+theorem FreshIsnClock.of_state_eq {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} {st : conn.State} (state : row.incarnation.state = st)
+    (other : st ≠ .SynSent ∧ st ≠ .SynReceived) : FreshIsnClock key row clock :=
+  FreshIsnClock.of_state (by rw [state]; exact other)
+
+theorem FreshIsnClock.of_no_four {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (none : ¬ HasFourTuple row.state) : FreshIsnClock key row clock :=
+  FreshIsnClock.of_state ⟨fun h => none (show HasFourTuple row.incarnation.state by rw [h]; trivial),
+    fun h => none (show HasFourTuple row.incarnation.state by rw [h]; trivial)⟩
+
+theorem FreshIsnClock.of_takes_text {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64}
+    (text : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2) :
+    FreshIsnClock key row clock := by
+  rcases text with st | st | st <;> exact FreshIsnClock.of_state_eq st ⟨nofun, nofun⟩
+
+theorem FreshIsnClock.of_closed {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (closed : row.incarnation.state = .Closed) : FreshIsnClock key row clock :=
+  FreshIsnClock.of_state (by rw [closed]; exact ⟨nofun, nofun⟩)
+
+theorem FreshIsnClock.of_time_wait {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (waiting : row.incarnation.state = .TimeWait) : FreshIsnClock key row clock :=
+  FreshIsnClock.of_state (by rw [waiting]; exact ⟨nofun, nofun⟩)
+
+theorem FreshIsnClock.of_sent {B E : Type} {key : Std.Array U8 32#usize} {row : conn.Conn B E}
+    {clock : U64} (sent : row.incarnation.send.max ≠ row.incarnation.send.iss) :
+    FreshIsnClock key row clock :=
+  FreshIsnClock.of_not_pending fun pending => sent pending.2
+
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
@@ -424,6 +555,7 @@ structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   deferred_clock  : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val
   row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
   row_ecn_hold_clock : ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
+  row_fresh_isn : ∀ i row, SlotSome mem s i row → FreshIsnClock key row s.clock
 
 /-- A TIME-WAIT row deferred at `at_` (`deferred_chosen`, lib.rs) has its 2 MSL
 deadline past `at_`, or a FAR deadline that never fires (`tw_at_far` clear): the

@@ -1025,7 +1025,8 @@ theorem arrive_icmp_too_big_records
           turn_bound := ?_
           deferred_clock := ?_
           row_now_le := ?_
-          row_ecn_hold_clock := ?_ }
+          row_ecn_hold_clock := ?_
+          row_fresh_isn := ?_ }
       · intro event member time eventTime
         rw [reductionTailCallsLog, List.mem_append] at member
         rw [clockRead, ← timeRead]
@@ -1061,6 +1062,15 @@ theorem arrive_icmp_too_big_records
             (by rw [rowShape]) (fun h => by rw [rowShape] at h; exact h)
             (by rw [rowShape]) step.clk_le
         · exact (clockedRel.clock_inv.row_ecn_hold_clock j otherRow previousSlot).clock_mono
+            step.clk_le
+      · intro j otherRow slot
+        rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
+          ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
+        · rw [rowRead]
+          exact (clockedRel.clock_inv.row_fresh_isn at_ row selectedPath).of_frame
+            (by rw [rowShape]; exact id) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+            (by rw [rowShape]) (by rw [rowShape]) step.clk_le
+        · exact (clockedRel.clock_inv.row_fresh_isn j otherRow previousSlot).clock_mono
             step.clk_le
     have selectedLive : row.state ≠ .Closed := by
       intro closed

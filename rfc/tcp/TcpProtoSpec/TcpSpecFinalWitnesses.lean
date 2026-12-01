@@ -590,6 +590,18 @@ theorem rfc9293_3_4_1_isn_zero_rejected :
   revert this
   decide +kernel
 
+/-- A deferred first SYN retains the clock used at selection. The send
+clock alone cannot justify its sequence number, and selection cannot follow
+transmission. -/
+theorem deferred_syn_uses_recorded_selection_clock :
+    let deferred := { exWireSend with t := 5000, isnChosenAt := some exWireSend.t }
+    IsnFormulaOk exNet exWireConfig exWireAgreed [] deferred ∧
+    ¬ IsnFormulaOk exNet exWireConfig exWireAgreed [] { deferred with isnChosenAt := none } ∧
+    ¬ IsnFormulaOk exNet exWireConfig exWireAgreed [] { deferred with t := 0 } := by
+  dsimp only
+  unfold IsnFormulaOk
+  decide +kernel
+
 /-- RFC 9293 §3.6.1 (MAY-2): a connection reopened from TIME-WAIT keeps the
 MAY-2 rule, an ISS larger than the old connection's (`ReopenIsnOk`), and is
 not held to the clock. -/

@@ -211,7 +211,7 @@ end snoc
 /-- Every per-segment endpoint obligation of the reset `replyRstTx`. The
 caller supplies the facts about the `SendMore` it logs (`hloc`, `hipf`,
 `hlocAddr`) and the log's own `R1Ok` and seventh `LossRecoveryOk` rule. -/
-theorem sentEndpointObl_replyRst {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
+theorem sentEndpointObl_replyRst {M : Type} {reopened : Bool} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (sIn : Segment) (t : Nat) (stamp : Option UInt32) (held : UInt32 → Bool) (m : SendMore)
     (hR1 : R1Ok cfg a tr)
     (hLR : LossRecoveryOk a tr cfg.rto)
@@ -226,7 +226,7 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (lcfg : LocalConfig)
         m.localAddress = n.localAddress) ∧
       (∀ i y n, i < tr.length → tr[i]? = some (.received y n) →
         m.localAddress = n.localAddress)) :
-    TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr (replyRstTx net sIn t stamp held) m := by
+    TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr (replyRstTx net sIn t stamp held) m reopened := by
   have hss := streamSend_replyRst net sIn t stamp held a
   have hno := newOctets_replyRst net sIn t stamp held a
   have hnd := newData_replyRst net sIn t stamp held a
@@ -266,7 +266,7 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (lcfg : LocalConfig)
       lossRec7_ok := lossRec7_snoc_nonStream a tr _ m (hss _) hLR.2.2.2.2.2.2
       locAddr_new := hlocAddr
       sendData_new := ?_
-      isn_new := fun syn => by simp [hsyn] at syn
+      isn_new := fun _ syn => by simp [hsyn] at syn
       finAfter_new := ?_ }
   all_goals clear hR1 hLR hipf hlocAddr hloc
   all_goals intros
@@ -277,7 +277,7 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (lcfg : LocalConfig)
 /-- Every per-segment endpoint obligation of the reset `rstTx`, either form. The
 caller supplies the facts about the `SendMore` it logs (`hloc`, `hipf`,
 `hlocAddr`) and the log's own `R1Ok` and seventh `LossRecoveryOk` rule. -/
-theorem sentEndpointObl_rstTx {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
+theorem sentEndpointObl_rstTx {M : Type} {reopened : Bool} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (sIn : Segment) (t : Nat) (stamp : Option UInt32) (held : UInt32 → Bool) (m : SendMore)
     (tsval : UInt32 := 0)
     (hR1 : R1Ok cfg a tr)
@@ -293,7 +293,7 @@ theorem sentEndpointObl_rstTx {M : Type} (net : Network) (lcfg : LocalConfig) (c
         m.localAddress = n.localAddress) ∧
       (∀ i y n, i < tr.length → tr[i]? = some (.received y n) →
         m.localAddress = n.localAddress)) :
-    TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr (rstTx net sIn t stamp held (tsval := tsval)) m := by
+    TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr (rstTx net sIn t stamp held (tsval := tsval)) m reopened := by
   have hss := streamSend_rstTx net sIn t stamp held (tsval := tsval) a
   have hno := newOctets_rstTx net sIn t stamp held (tsval := tsval) a
   have hnd := newData_rstTx net sIn t stamp held (tsval := tsval) a
@@ -333,7 +333,7 @@ theorem sentEndpointObl_rstTx {M : Type} (net : Network) (lcfg : LocalConfig) (c
       lossRec7_ok := lossRec7_snoc_nonStream a tr _ m (hss _) hLR.2.2.2.2.2.2
       locAddr_new := hlocAddr
       sendData_new := ?_
-      isn_new := fun syn => by simp [hsyn] at syn
+      isn_new := fun _ syn => by simp [hsyn] at syn
       finAfter_new := ?_ }
   all_goals clear hR1 hLR hipf hlocAddr hloc
   all_goals intros

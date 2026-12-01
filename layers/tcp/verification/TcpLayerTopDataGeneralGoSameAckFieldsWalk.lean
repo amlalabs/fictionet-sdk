@@ -256,7 +256,20 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
           exact (Prod.mk.inj (ok_inj hsk)).1.symm
       subst hskv
       obtain ⟨_, _, grantRun⟩ := bind_ok_inv grantRun
-      obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
+      obtain ⟨⟨_, s1, _⟩, hmc, grantRun⟩ := bind_ok_inv grantRun
+      have hs1 : s1 = x.incarnation.agreed.sack := by
+        split at hmc
+        · obtain ⟨_, _, hmc⟩ := bind_ok_inv hmc
+          obtain ⟨_, _, hmc⟩ := bind_ok_inv hmc
+          have e := ok_inj hmc
+          simp only [Prod.mk.injEq] at e
+          exact e.2.1.symm
+        · obtain ⟨_, _, hmc⟩ := bind_ok_inv hmc
+          obtain ⟨_, _, hmc⟩ := bind_ok_inv hmc
+          have e := ok_inj hmc
+          simp only [Prod.mk.injEq] at e
+          exact e.2.1.symm
+      subst hs1
       simp only [uncurry_apply_pair] at grantRun
       rw [← ok_inj grantRun]
       exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
