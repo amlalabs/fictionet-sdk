@@ -1902,7 +1902,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           (by rw [hrtorec']; exact c9), (by rw [hproto']; exact c10), (by rw [hproto']; exact c11),
           (by rw [hloss']; exact c12), ?_,
           rowRepairHistory_after_timer (entries inc.log) [] now.val htr' (by simp)⟩
-        intro tr i s n hi hget hss y hy1 hy2 hocc
+        intro tr i s n hi hget hss y hy1 hy2 hocc _
         change row.send.una.val ≤ _ at hy1
         change _ < row.send.max.val at hy2
         rw [huna_eq] at hy1

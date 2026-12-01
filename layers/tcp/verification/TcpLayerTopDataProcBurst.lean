@@ -407,7 +407,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     (hsyn_req : phase a (proj tr) = .start → listening tr = true ∨ reopened = true ∧ tr = [])
     (hca_rx : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
       (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
@@ -418,7 +418,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       repairs a (tr.take i) rx0 = true →
       ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
       streamSend a (proj (tr.take i')) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with
@@ -450,7 +450,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       (∀ i j s n x0 m0, i < j → j < tr3.length → tr3[i]? = some (.sent s n) → tr3[j]? = some (.received x0 m0) →
         reactionEnd tr3 j = tr3.length →
         streamSend a (proj (tr3.take i)) s.seg = true →
-        (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+        (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
           lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
         (((List.range (tr3.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr3.length))).map fun k =>
           match (tr3 ++ [Entry.congestion x.t c])[k]?, congestionNow ((tr3 ++ [Entry.congestion x.t c]).take k) with
@@ -469,7 +469,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         streamSend a (proj (tr3.take i')) s.seg = true →
         ∀ x' m', tr3[j]? = some (.received x' m') →
         reactionEnd tr3 j = tr3.length →
-        (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+        (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
           lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
         (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
           (match e' with

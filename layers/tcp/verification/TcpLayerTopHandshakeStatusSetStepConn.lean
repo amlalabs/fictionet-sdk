@@ -511,13 +511,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             exact ⟨e1, e2, e3, e4, e5, round_part_append (es := [Entry.user t uc])
               (fun e he s n => by rw [List.mem_singleton.mp he]; intro h; cases h)
               e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
-          · intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc caSum
-            dsimp only [tr] at hidx hget hss
+          · intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc hstay caSum
+            dsimp only [tr] at hidx hget hss hstay
             have hlt_old : idx < (entries inc.log).length := lt_of_getElem?_snoc_ne hget (by simp)
             rw [getElem?_snoc_lt hlt_old] at hget
             rw [take_snoc_le _ _ (Nat.le_of_lt hlt_old)] at hss
             rw [hpres.send] at hy1 hy2
-            have h13 := c13 idx s0 n0 hlt_old hget hss y hy1 hy2 hocc
+            have h13 := c13 idx s0 n0 hlt_old hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
             have hca_eq : caSum =
                 (((List.range (entries inc.log).length).filter
                     (fun k => idx < k ∧ k ≤ (entries inc.log).length - 1)).map

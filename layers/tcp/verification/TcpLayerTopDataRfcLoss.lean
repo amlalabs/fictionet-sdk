@@ -1,4 +1,5 @@
 import TcpLayerTopDataRfcReactTrace
+import TcpLayerAckStay
 
 /-! # Frozen RFC trace and host-log snoc preservation for `.lossDetected` and `.wire (.cwndReduced)`
 
@@ -276,7 +277,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
-    rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
+    rw [TcpLayerAckStay.ackStay_append hltj] at hocc
     have hre_eq := reactionEnd_snoc_nonReaction tr e j hltj hnr
     have hre_le := reactionEnd_le_length tr j hltj
     have hre_pos : 0 < reactionEnd tr j := Nat.lt_of_le_of_lt (Nat.zero_le _) (reactionEnd_gt tr j)
@@ -550,7 +551,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
       rw [getElem?_snoc_lt hlti'] at hi'
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
       rw [take_snoc_of_le (Nat.le_of_lt hlti')] at hss
-      rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
+      rw [TcpLayerAckStay.ackStay_append hltj] at hocc
       have hre_eq := reactionEnd_snoc_nonReaction tr e j hltj hnr
       have hre_le := reactionEnd_le_length tr j hltj
       have hre_pos : 0 < reactionEnd tr j := Nat.lt_of_le_of_lt (Nat.zero_le _) (reactionEnd_gt tr j)

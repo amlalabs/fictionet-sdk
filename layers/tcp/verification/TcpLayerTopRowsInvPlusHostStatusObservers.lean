@@ -211,14 +211,14 @@ private theorem rmi_snoc_status_or_setting_cong {l : List (CallsEv Msg)} {i : Us
       | none => row'.send_cold.prev_loss_end = 0#u64
       | some w => _
     rw [hsc]; exact c12), ?_, hrep_hist⟩
-  intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc caSum
-  dsimp only [tr] at hidx hget hss
+  intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc hstay caSum
+  dsimp only [tr] at hidx hget hss hstay
   have hilt : idx < (entries inc.log).length :=
     TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget (by simp)
   rw [List.getElem?_append_left hilt] at hget
   rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
   rw [hpres.send] at hy1 hy2
-  have h13 := c13 idx s0 n0 hilt hget hss y hy1 hy2 hocc
+  have h13 := c13 idx s0 n0 hilt hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
   have hca_eq : caSum =
       (((List.range (entries inc.log).length).filter
           (fun k => idx < k ∧ k ≤ (entries inc.log).length - 1)).map

@@ -2,6 +2,7 @@ import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import TcpProtoSpec.WireRoundTrip
 import TcpLayerSackInv
+import TcpLayerAckStay
 import TcpLayerSegmentFin
 import StorageLaws
 import RttProofs
@@ -697,13 +698,28 @@ def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
        row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648 ∧
        row.send_cold.prev_loss_end.val - row.send.una.val < 2147483648
 
-/-- The congestion avoidance budget over outstanding segments. -/
+/-- A position that stayed outstanding from send `i` to the end of a log
+stayed outstanding to the end of each prefix of it. -/
+theorem stay_of_prefix {a : Agreed} {tr tr' : List (Entry Msg)} {i : Nat} {y : UInt32}
+    (hpre : tr <+: tr')
+    (h : ∀ k, i < k → k ≤ tr'.length → outstanding (sndState a (proj (tr'.take k))) y = true) :
+    ∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true := by
+  intro k hik hk
+  obtain ⟨es, rfl⟩ := hpre
+  have h' := h k hik (by rw [List.length_append]; omega)
+  rwa [List.take_append_of_le_length hk] at h'
+
+/-- The congestion avoidance budget over outstanding segments: a logged send
+counts for position `y` only while `y` stayed outstanding from that send to
+now (a 32-bit position sent 2^32 octets ago names a different octet). -/
 def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
     let tr := entries inc.log
     ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend inc.agreed (proj (tr.take i)) s.seg = true →
       ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
         occupies s.seg (UInt32.ofNat y) = true →
+        (∀ k, i < k → k ≤ tr.length →
+          outstanding (sndState inc.agreed (proj (tr.take k))) (UInt32.ofNat y) = true) →
         let caSum := (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
           fun k => match tr[k]?, congestionNow (tr.take k) with
             | some (.congestion _ c), some pc =>
@@ -736,6 +752,8 @@ def rowRepairHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pr
       streamSend inc.agreed (proj (tr.take i')) s.seg = true →
       ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
         occupies s.seg (UInt32.ofNat y) = true →
+        (∀ k, i' < k → k ≤ tr.length →
+          outstanding (sndState inc.agreed (proj (tr.take k))) (UInt32.ofNat y) = true) →
         let gSum := (((List.range tr.length).filter (fun k => i' < k ∧ k ≤ tr.length - 1)).map
           fun k => match tr[k]?, congestionNow (tr.take k) with
             | some (.congestion _ c), some pc =>
@@ -1089,7 +1107,7 @@ theorem rowRepairHistory_append {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc
       (by rw [List.take_append_of_le_length (by omega)]; exact hpc')
   obtain ⟨hssOld, hsum⟩ := hold i x0 m0 hiL hget' hrep' hprem'
   refine ⟨fun h => by have := hssOld (hst h); omega, ?_⟩
-  intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc
+  intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc hstay
   -- the appended terms are zero
   have hz : ∀ k, tr.length ≤ k → k < tr.length + es.length →
       (match (tr ++ es)[k]?, congestionNow ((tr ++ es).take k) with
@@ -1117,7 +1135,7 @@ theorem rowRepairHistory_append {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc
       rw [List.getElem?_append_left hi'L] at hget2; exact hget2
     have hstream' : streamSend inc.agreed (proj (tr.take i')) s.seg = true := by
       rw [List.take_append_of_le_length (Nat.le_of_lt hi'L)] at hstream; exact hstream
-    obtain ⟨o1, o2⟩ := hsum i' s n hii' hi'L hget2' hstream' y (by omega) (by omega) hocc
+    obtain ⟨o1, o2⟩ := hsum i' s n hii' hi'L hget2' hstream' y (by omega) (by omega) hocc (stay_of_prefix (by simp) hstay)
     have heq := repairHist_sum_append tr.length es.length i' _ _
       (fun k hk => by
         show (match (tr ++ es)[k]?, congestionNow ((tr ++ es).take k) with
