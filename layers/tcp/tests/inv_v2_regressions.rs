@@ -779,11 +779,17 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
         !h.rows[0].syn_unsent(),
         "the ISS is seated on the simultaneous open before the SYN,ACK"
     );
+    let selected = &h.rows[0].incarnation;
+    let iss = selected.send.iss;
+    assert_eq!(selected.send_cold.ts_bytes_at, 15);
+
     let mut buf = [0u8; 256];
-    let (len, net) = h.pull(&mut buf, 15).expect("must emit SYN,ACK");
+    let (len, net) = h.pull(&mut buf, 40).expect("must emit SYN,ACK");
     let dec = segment::decode(&net, &buf[..len]).expect("decodes");
     assert_eq!(dec.fields.flags & (SYN | ACK), SYN | ACK);
+    assert_eq!(dec.fields.sequence, iss as u32);
     assert_eq!(dec.fields.acknowledgment, 5001);
+    assert_eq!(h.rows[0].incarnation.send_cold.ts_bytes_at, 15);
     let _ = (FIN, Timestamps { value: 0, echo: 0 });
 }
 
