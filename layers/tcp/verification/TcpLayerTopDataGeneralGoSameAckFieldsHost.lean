@@ -466,7 +466,13 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     hnoadv hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
-    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic) contained
+    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      intro _ hu _ _ _ _
+      exfalso
+      have h1 := congrArg UScalar.val hu
+      have h2 := congrArg UScalar.val sameUna
+      have h3 := congrArg UScalar.val sameIss
+      omega)) contained
 
 #print axioms take_general_go_same_ack_quiet
 
@@ -620,7 +626,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg hrecv0 hrep0
-  obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameIss,
       sameUna, sameMax, -, -, -, -, -, -, -, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
       hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin (Or.inl hverd) (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
@@ -779,7 +785,13 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb
-    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic) contained
+    keepHold (open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      intro _ hu _ _ _ _
+      exfalso
+      have h1 := congrArg UScalar.val hu
+      have h2 := congrArg UScalar.val sameUna
+      have h3 := congrArg UScalar.val sameIss
+      omega)) contained
 
 #print axioms take_general_go_same_ack_third
 
