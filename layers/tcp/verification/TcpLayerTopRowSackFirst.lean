@@ -1,0 +1,142 @@
+import TcpLayerTopRowSack
+import TcpLayerTopRowRecovery
+
+/-! # Producers of the pending-First rule (`TcpLayerTopRowSack.FirstOwed`)
+
+The frame form of `FirstOwed`: a step that keeps the resend owed (or clears it), the
+recovery state, SND.UNA, ISS, HighRxt, the scoreboard and SMSS, does not raise SND.NXT
+outside fast recovery, and appends only quiet entries (`TcpLayerTopRowRecovery.Quiet`:
+no protocol event, timeout, deferral or loss detection) keeps the rule: a quiet entry keeps
+the loss episode, the duplicate-ACK count, the sending state and, while the episode is open,
+the episode's resent positions. A step that owes no First, or owes the go-back from SND.UNA
+outside fast recovery, holds it outright.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopRowRecovery (Quiet append_quiet_of_snoc lossEpisode_snoc_quiet dupAcks_snoc_quiet
+  sndState_append_quiet)
+open TcpLayerTopRowSack (FirstOwed)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowSackFirst
+
+/-- While the loss episode is open, a quiet entry keeps the positions it resent. -/
+theorem episodeRetransmitted_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) (hep : (lossEpisode a tr).1.isSome = true) (y : UInt32) :
+    episodeRetransmitted a (tr ++ [e]) y = episodeRetransmitted a tr y := by
+  unfold episodeRetransmitted
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have hnone : (lossEpisode a tr).1.isNone = false := by
+    cases h : (lossEpisode a tr).1 with
+    | none => rw [h] at hep; cases hep
+    | some _ => rfl
+  simp only [hnone, Bool.false_eq_true, ↓reduceIte]
+  cases e with
+  | sent x m => exact absurd rfl (TcpLayerTopRowRecovery.Quiet.not_sent q x m)
+  | _ => rfl
+
+/-- A run of quiet entries keeps the episode's resent positions while it is open. -/
+theorem episodeRetransmitted_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Quiet e) (hep : (lossEpisode a tr).1.isSome = true) (y : UInt32) :
+    episodeRetransmitted a (tr ++ es) y = episodeRetransmitted a tr y := by
+  induction es generalizing tr with
+  | nil => simp
+  | cons e es ih =>
+    have qe := q e List.mem_cons_self
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp,
+      ih (tr ++ [e]) (fun x hx => q x (List.mem_cons_of_mem e hx))
+        (by rw [lossEpisode_snoc_quiet a tr e qe]; exact hep),
+      episodeRetransmitted_snoc_quiet a tr e qe hep y]
+
+theorem lossEpisode_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Quiet e) : lossEpisode a (tr ++ es) = lossEpisode a tr :=
+  append_quiet_of_snoc (lossEpisode a) (fun tr e qe => lossEpisode_snoc_quiet a tr e qe) tr es q
+
+theorem dupAcks_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Quiet e) : dupAcks a (tr ++ es) = dupAcks a tr :=
+  append_quiet_of_snoc (dupAcks a) (fun tr e qe => dupAcks_snoc_quiet a tr e qe) tr es q
+
+/-- The partial-ACK clause reads only a prefix of the log and SND.UNA after it, so any
+appended run keeping the sending state keeps it. -/
+theorem partial_append {a : Agreed} {tr es : List (Entry Msg)}
+    (hsnd : (sndState a (proj (tr ++ es))).una = (sndState a (proj tr)).una)
+    (h : ∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
+      (lossEpisode a (tr.take j)).1.isSome = true ∧
+      acksNew a (proj (tr.take j)) r = true ∧
+      (sndState a (proj (tr.take (j + 1)))).una = (sndState a (proj tr)).una) :
+    ∃ j r m', j < (tr ++ es).length ∧ (tr ++ es)[j]? = some (.received r m') ∧
+      (lossEpisode a ((tr ++ es).take j)).1.isSome = true ∧
+      acksNew a (proj ((tr ++ es).take j)) r = true ∧
+      (sndState a (proj ((tr ++ es).take (j + 1)))).una = (sndState a (proj (tr ++ es))).una := by
+  obtain ⟨j, r, m', hj, hget, hep, hack, hu⟩ := h
+  have t1 : (tr ++ es).take j = tr.take j := List.take_append_of_le_length (by omega)
+  have t2 : (tr ++ es).take (j + 1) = tr.take (j + 1) := List.take_append_of_le_length (by omega)
+  refine ⟨j, r, m', by simp; omega, by rw [List.getElem?_append_left hj]; exact hget, ?_, ?_, ?_⟩
+  · rw [t1]; exact hep
+  · rw [t1]; exact hack
+  · rw [t2, hsnd]; exact hu
+
+/-- A row owing no first resend holds the rule. -/
+theorem FirstOwed.of_not_first {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.resend ≠ .First) : FirstOwed eR eM row inc :=
+  fun _ hf => absurd hf h
+
+/-- A row outside fast recovery whose go-back starts at SND.UNA holds the rule. -/
+theorem FirstOwed.of_go_back {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (hrec : row.congestion.recovery ≠ .Fast)
+    (hnxt : row.send.next.val ≤ row.send.una.val) : FirstOwed eR eM row inc :=
+  fun _ _ _ _ => Or.inr ⟨hrec, hnxt⟩
+
+/-- A row without a four-tuple holds the rule. -/
+theorem FirstOwed.of_idle {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : ¬ HasFourTuple row.state) :
+    FirstOwed eR eM row inc :=
+  fun four => (h four).elim
+
+/-- **Frame.** A step that keeps every field the rule reads (it may clear the resend owed,
+and outside fast recovery may lower SND.NXT, and may raise SND.MAX only past an already
+outstanding SND.UNA) and appends quiet entries keeps the rule. -/
+theorem FirstOwed.frame {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {es : List (Entry Msg)}
+    (h : FirstOwed eR eM row inc)
+    (st : HasFourTuple row'.state → HasFourTuple row.state)
+    (hres : row'.resend = .First → row.resend = .First)
+    (hrec : row'.congestion.recovery = row.congestion.recovery)
+    (hU : row'.send.una = row.send.una) (hI : row'.send.iss = row.send.iss)
+    (hM : row.send.una.val < row'.send.max.val → row.send.una.val < row.send.max.val)
+    (hN : row.congestion.recovery ≠ .Fast → row'.send.next.val ≤ row.send.next.val)
+    (hR : row'.send_cold.rxt = row.send_cold.rxt)
+    (hS : row'.sacked = row.sacked) (hmss : row'.congestion.mss = row.congestion.mss)
+    (hag : inc'.agreed = inc.agreed) (hent : entries inc'.log = entries inc.log ++ es)
+    (q : ∀ e ∈ es, Quiet e) : FirstOwed eR eM row' inc' := by
+  intro four hf hiss hmax
+  rw [hU, hI] at hiss
+  rw [hU] at hmax
+  rcases h (st four) (hres hf) hiss (hM hmax) with
+    ⟨fast, hep, hfresh, hrxt, hev⟩ | ⟨nfast, hnxt⟩
+  · refine Or.inl ⟨by rw [hrec]; exact fast, ?_, ?_, by rw [hR, hU]; exact hrxt, ?_⟩
+    · rw [hag, hent, lossEpisode_append_quiet _ _ _ q]; exact hep
+    · rw [hag, hent, hU, episodeRetransmitted_append_quiet _ _ _ q hep]; exact hfresh
+    · rw [hag, hent, hS, hmss, hU]
+      rcases hev with hd | hp | he
+      · exact Or.inl (by rw [dupAcks_append_quiet _ _ _ q]; exact hd)
+      · exact Or.inr (Or.inl (partial_append
+          (by rw [sndState_append_quiet _ _ _ q]) hp))
+      · exact Or.inr (Or.inr he)
+  · refine Or.inr ⟨by rw [hrec]; exact nfast, ?_⟩
+    rw [hU]
+    exact Nat.le_trans (hN nfast) hnxt
+
+#print axioms episodeRetransmitted_append_quiet
+#print axioms FirstOwed.frame
+
+end TcpLayerTopRowSackFirst

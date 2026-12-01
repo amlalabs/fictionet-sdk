@@ -866,7 +866,7 @@ theorem rowSackCong_closing_to_timeWait
     {row c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     {es : List (Entry Msg)}
     (oldSack : RowSackCong lwE row inc) (four : HasFourTuple row.state)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c'.sacked c'.send.una.val c'.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c'.sacked (c'.send.una.val + 1) c'.send.max.val)
     (huna_max : c'.send.una = c'.send.max)
     (hadv : row.send.una.val < row.send.max.val)
     (hflight : row.send.max.val - row.send.una.val ≤ 1073741826)
@@ -880,7 +880,8 @@ theorem rowSackCong_closing_to_timeWait
     (hreact : ∀ e ∈ es, Reaction e) :
     RowSackCong lwE c' inc' := by
   rw [huna_max] at hsacked
-  refine RowSackCong.of_empty (runs_len_zero_of_eq hsacked) (fun _ => ?_)
+  refine RowSackCong.of_empty
+    (runs_len_zero_of_eq (TcpLayerSackInv.runsInv_mono hsacked (Nat.le_succ _) (Nat.le_refl _))) (fun _ => ?_)
   have hq : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t := fun e he t h => by
     rcases hreact e he with q | ⟨_, _, rfl⟩
     · exact q.2.1 t h

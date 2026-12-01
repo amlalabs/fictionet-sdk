@@ -545,7 +545,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hcms : ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
@@ -593,7 +593,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.send.iss = c.send.iss ∧
       self1.rtt = c.rtt ∧ self1.rtt_config = c.rtt_config ∧ self1.cc = c.cc ∧
       self1.state = c.state ∧ self1.send_buffer = c.send_buffer ∧ ColdMaskSound self1 ∧
-      TcpLayerSackInv.RunsInv lwE self1.sacked self1.send.una.val self1.send.max.val := by
+      TcpLayerSackInv.RunsInv lwE self1.sacked (self1.send.una.val + 1) self1.send.max.val := by
     split at h1
     · obtain ⟨⟨_, _⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨_, _, _, _, hrun, hinv, -, -, hsound⟩ :=

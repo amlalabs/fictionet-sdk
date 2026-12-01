@@ -188,7 +188,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have r_sk : config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length := by
     rw [e_sk, skl2]; exact hwf.2.2.2.2.2.1
   have r_sb : TcpLayerSackInv.SackBoardInv (runsLaw laws) c' := by
-    show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked c'.send.una.val c'.send.max.val
+    show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val
     rw [e_sk, e_send]; exact sk2
   have r_ad : c'.ack_delay_ms.val ≤ 200 := by rw [e_ad, ad2]; exact hwf.2.2.2.2.2.2.2.2.1
   have r_ch : c'.challenge.count.val ≤ c'.settings.challenge_limit.val := by

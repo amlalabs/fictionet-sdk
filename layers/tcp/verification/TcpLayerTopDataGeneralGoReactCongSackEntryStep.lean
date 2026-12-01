@@ -291,7 +291,7 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
     show congestionNow (entries inc.log ++ [Entry.received x m]) = some pc
     rw [TcpLayerTopDataProcSnd.congestionNow_snoc_rx, hpc]
   obtain ⟨hsa, hsl⟩ := TcpLayerTopRowSackMerge.sack_lost_of_edge lwE c2.sacked hedge inc.agreed
-    rxLog hlost hinv2 (by rw [hrxProj]; exact hol) (by rw [hrxProj]; exact hs.2) hcongRx hpsm
+    rxLog hlost (TcpLayerSackInv.runsInv_mono hinv2 (Nat.le_succ _) (Nat.le_refl _)) (by rw [hrxProj]; exact hol) (by rw [hrxProj]; exact hs.2) hcongRx hpsm
     env.una_le_max hspan (by rw [hhist']; exact hok2.right) (by rw [hhist']; exact hok2.above)
     (by rw [hhist']; exact hok2.hist)
   have hflightLog : flightSize inc.agreed (inc.proto ++ [.received x]) =

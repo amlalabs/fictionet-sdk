@@ -1062,7 +1062,7 @@ theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
       e.val ≤ row.incarnation.send.max.val := by
   unfold assemble.Runs.lost_edge assemble.lost_edge
   rw [lwE.as_ref, bind_ok]
-  have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk hsack
+  have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk (TcpLayerSackInv.SackBoardInv.runs hsack)
   exact lost_edge_loop_total (lwE.view row.sacked.rows) row.sacked.len row.incarnation.congestion.mss
     row.sacked.dropped row.incarnation.send.una.val row.incarnation.send.max.val hok hmss hspan
     row.sacked.len.val 0#u64 0#u64 row.sacked.len (le_refl _) (le_refl _)

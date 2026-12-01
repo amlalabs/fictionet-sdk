@@ -26,7 +26,7 @@ variable {B E : Type}
 theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (window : U16) (ece_block newSack : Bool)
     (hcms : ColdMaskSound c)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (huna_lo : seq.CYCLE.val ≤ c.incarnation.send.una.val)
     (huna_lt_max : c.incarnation.send.una.val < c.incarnation.send.max.val) (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic) :
@@ -886,7 +886,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
 theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (window : U16) (ece_block newSack : Bool)
     (hcms : ColdMaskSound c)
-    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val)
     (huna_lo : seq.CYCLE.val ≤ c.incarnation.send.una.val)
     (huna_lt_max : c.incarnation.send.una.val < c.incarnation.send.max.val) (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic) :

@@ -390,12 +390,12 @@ theorem deferred_backoff_rowRecords
              sack_hist := fun _ blk hb => ?_ }
     · rw [hwf.sacked] at hrn
       obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
-      exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+      exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
     · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
       cases hb
     · rw [hwf.sacked] at hrn
       obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
-      exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+      exact absurd (lt_of_le_of_lt (le_trans (Nat.le_succ _) (le_trans hlo hp1)) (lt_of_lt_of_le hp2 hhi)) hnot_lt
     · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
       cases hb
 

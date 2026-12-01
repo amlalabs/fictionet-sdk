@@ -1058,12 +1058,79 @@ theorem runs_add_inv {E : Type}
 /-! ## `arrive.Conn.ingest_sack` preserves `SackBoardInv` -/
 
 /-- Per-connection SACK scoreboard invariant (`c.sacked` on lawful storage `lw`,
-discontiguous `Apart`, every run inside `[c.incarnation.send.una, c.incarnation.send.max]`). -/
+discontiguous `Apart`, every run inside `[c.incarnation.send.una + 1, c.incarnation.send.max]`):
+every run starts above SND.UNA, so SND.UNA itself is never SACKed (RFC 2883: a block at or
+below the cumulative ACK reports duplicates; native `Runs::prune_below` drops every run
+starting at or below the new SND.UNA, and `ingest_sack_blocks` records only blocks whose
+left edge is above it). -/
 abbrev SackBoardInv {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) : Prop :=
-  RunsInv lw c.sacked c.incarnation.send.una.val c.incarnation.send.max.val
+  RunsInv lw c.sacked (c.incarnation.send.una.val + 1) c.incarnation.send.max.val
+
+/-- The scoreboard invariant read with the weaker lower bound SND.UNA. -/
+theorem SackBoardInv.runs {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {c : conn.Conn B E} (h : SackBoardInv lw c) :
+    RunsInv lw c.sacked c.incarnation.send.una.val c.incarnation.send.max.val :=
+  runsInv_mono h (Nat.le_succ _) (Nat.le_refl _)
+
+/-- Every run of the board starts above SND.UNA. -/
+theorem SackBoardInv.above {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {c : conn.Conn B E} (h : SackBoardInv lw c) :
+    ∀ x ∈ boardOf (lw.view c.sacked.rows) c.sacked.len, c.incarnation.send.una.val < x.1 :=
+  fun x hx => Nat.lt_of_succ_le (h.within x hx).1
+
+/-- Frame: a step that keeps the scoreboard and SND.UNA and does not lower SND.MAX keeps
+the invariant. -/
+theorem SackBoardInv.frame {B B' E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {c : conn.Conn B E} {c' : conn.Conn B' E}
+    (h : SackBoardInv lw c) (hs : c'.sacked = c.sacked)
+    (hU : c'.incarnation.send.una = c.incarnation.send.una)
+    (hM : c.incarnation.send.max.val ≤ c'.incarnation.send.max.val) : SackBoardInv lw c' := by
+  unfold SackBoardInv
+  rw [hs, hU]
+  exact runsInv_mono h (Nat.le_refl _) hM
+
+/-- An empty board holds the invariant at any SND.UNA and SND.MAX. -/
+theorem SackBoardInv.of_len_zero {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {c : conn.Conn B E}
+    (hcap : c.sacked.len.val ≤ (lw.view c.sacked.rows).length) (h0 : c.sacked.len.val = 0) :
+    SackBoardInv lw c :=
+  have hb : boardOf (lw.view c.sacked.rows) c.sacked.len = [] := by simp [boardOf, h0]
+  ⟨hcap, by rw [hb]; trivial, fun _ hx => by rw [hb] at hx; cases hx⟩
+
+/-- `Runs::prune_below` at `ack`: every run it keeps starts above `ack`. -/
+theorem runs_prune_below_inv_above {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (r r' : assemble.Runs E) (ack : U64) (lo hi : Nat)
+    (hinv : RunsInv lw r lo hi)
+    (h : assemble.Runs.prune_below eR eM r ack = ok r') :
+    RunsInv lw r' (max lo (ack.val + 1)) hi ∧
+    (lw.view r'.rows).length = (lw.view r.rows).length := by
+  obtain ⟨left, cut, s1, hp, hlen, hv, -⟩ := runs_prune_below_result lw h
+  have hok := runsInv_to_sliceRunsOk hinv
+  obtain ⟨hlen_eq, hok'⟩ := assemble_prune_below_inv hok hp
+  have habove := prune_below_kept_above hok hp
+  have hlen_eq' : s1.length = (lw.view r.rows).length := by
+    simpa [Slice.length] using hlen_eq
+  refine ⟨?_, by rw [hv]; exact hlen_eq'⟩
+  have hok_view : SliceRunsOk (lw.view r'.rows).val r'.len.val (max lo (ack.val + 1)) hi := by
+    rw [hv, hlen]
+    refine ⟨hok'.le_len, fun j hj => ?_, hok'.apart⟩
+    have hb := hok'.bounds j hj
+    have ha := habove j hj (Nat.lt_of_lt_of_le hj hok'.le_len)
+    exact ⟨Nat.max_le.mpr ⟨Nat.le_trans (Nat.le_max_left _ _) hb.1, ha⟩, hb.2.1, hb.2.2⟩
+  exact sliceRunsOk_to_runsInv (r := r') hok_view
 
 private theorem ingest_sack_loop_inv {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -1073,10 +1140,10 @@ private theorem ingest_sack_loop_inv {E : Type}
     (limit : Usize) (fuel : Nat) (s s' : conn.Sending) (r r' : assemble.Runs E)
     (inspectNew : Bool) (last : U64) (covered learned covered' learned' : Bool)
     (i : Usize) (hfuel : limit.val - i.val ≤ fuel)
-    (hinv : RunsInv lw r s.una.val s.max.val)
+    (hinv : RunsInv lw r (s.una.val + 1) s.max.val)
     (h : arrive.Conn.ingest_sack_blocks_loop eR eM s r a inspectNew limit last
       covered i learned = ok (s', r', covered', learned')) :
-    s' = s ∧ RunsInv lw r' s.una.val s.max.val ∧
+    s' = s ∧ RunsInv lw r' (s.una.val + 1) s.max.val ∧
       (lw.view r'.rows).length = (lw.view r.rows).length := by
   induction fuel generalizing r covered learned i with
   | zero =>
@@ -1100,7 +1167,7 @@ private theorem ingest_sack_loop_inv {E : Type}
       obtain ⟨⟨next, seen, new⟩, hnext, h⟩ := bind_ok_inv h
       obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
       have hi1v : i1.val = i.val + 1 := add_ok i 1#usize i1 hi1
-      have hnext_inv : RunsInv lw next s.una.val s.max.val ∧
+      have hnext_inv : RunsInv lw next (s.una.val + 1) s.max.val ∧
           (lw.view next.rows).length = (lw.view r.rows).length := by
         split at hnext
         · rename_i hcond
@@ -1112,7 +1179,7 @@ private theorem ingest_sack_loop_inv {E : Type}
           obtain ⟨⟨added, nextRuns⟩, hadd, hnext⟩ := bind_ok_inv hnext
           have hrows : nextRuns = next := (Prod.mk.inj (ok_inj hnext)).1
           rw [← hrows]
-          exact runs_add_inv lw r nextRuns added left right s.una.val s.max.val
+          exact runs_add_inv lw r nextRuns added left right (s.una.val + 1) s.max.val
             hinv (by omega) hle_maxv hadd
         · have hrows : r = next := (Prod.mk.inj (ok_inj hnext)).1
           rw [← hrows]
@@ -1234,6 +1301,8 @@ theorem hlost_of_sack_inv {B E : Type}
 
 #print axioms runs_clear_inv
 #print axioms runs_prune_below_inv
+#print axioms runs_prune_below_inv_above
+#print axioms SackBoardInv.frame
 #print axioms runs_add_inv
 #print axioms ingest_sack_inv
 #print axioms hlost_of_sack_inv
