@@ -95,7 +95,12 @@ structure PeerFinGoLeafResidual : Prop where
   the reactions at `now` of the pinned reaction list (`pin_facts`), their `ReactionStep`, the
   burst's `AdvReactionOk` and the decision's queue (`ReceiveQueueOk`,
   `TcpLayerTopCloseArrivePeerFinQueue.peerFin_other_queue`)
-  are proved in `peerFinGoInputsResidual_of_leaf`. -/
+  are proved in `peerFinGoInputsResidual_of_leaf`. The CE mark the decision honors is the
+  run's (`ce`): the mark when honored, and honored on an accepted segment with ECN on. It is
+  not `arv.ce && ecnOn c` for every verdict: under the zero-window allowance (`.outsideWindow`)
+  the run ignores the mark (RFC 3168 section 6.1.5, `aogw_ce_untaken`), and a CE-marked FIN
+  there leaves ECN-Echo off (`tests/peerfin_zero_window_ce.rs`), so `ceHonored = true` would
+  turn `eceOn` on against the row. -/
   other_fin :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -179,7 +184,9 @@ structure PeerFinGoLeafResidual : Prop where
       let optCong := pinCong c c2 c' ack
       let emitCwndRed := pinCwndRed c c2 ack sg
       let rs := pinReaction c c2 c' ack sg c.now.val
-        let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
+      ∃ ce : Bool, (ce = true → arv.ce = true) ∧
+        (arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true) ∧
+        let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
         let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
         let rest : List (CallsEv Msg) :=
           advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs

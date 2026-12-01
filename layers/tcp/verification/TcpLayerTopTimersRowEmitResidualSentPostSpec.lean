@@ -833,7 +833,7 @@ private theorem sent_cold_preserves {B E : Type}
         sc0.urgent_active = r2.incarnation.send_cold.urgent_active ∧
         sc0.prev_loss_end = r2.incarnation.send_cold.prev_loss_end := by
       obtain ⟨t0, ht0, htf, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
-        r2.incarnation.send_cold r2.incarnation.send.una pl.seq prev_max end1
+        r2.incarnation.send_cold r2.incarnation.send.una r2.incarnation.send.iss pl.seq prev_max end1
         r2.incarnation.send.window (pl.flags &&& arrive.SYN) _
       obtain rfl := ok_inj (ht0.symm.trans hsc0)
       exact ⟨by rw [htf], by rw [htf], by rw [htf], by rw [htf]⟩
@@ -1685,7 +1685,7 @@ private def sentTupStep {B E : Type}
           self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
           self5.generation, self5.reports, self5.reopen, self5.sacked,
           self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
-    let (i49, rl2, es2, b14) ←
+    let (i49, s7, rl2, es2, b14) ←
       if (end1 != plan.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
         (prev_max = self5.incarnation.send.una))
       then do
@@ -1698,7 +1698,7 @@ private def sentTupStep {B E : Type}
             ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
           else do
             let (i52, i53, b16) ←
-              if («at» = seq.FAR) || es1.timer_hold then ok (now, 0#u8, false)
+              if ((«at» = seq.FAR) || es1.timer_hold) && (prev_max = s5.una) then ok (now, 0#u8, false)
               else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
             ok (i52, i53, fh, b16, es1)
         let (es4, at1) ←
@@ -1710,7 +1710,7 @@ private def sentTupStep {B E : Type}
         let (i52, b16) ←
           if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true)
           else ok («at», timer_changed2)
-        ok (i52, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 }, es4, b16)
+        ok (i52, s5, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 }, es4, b16)
       else do
         let (i50, b15) ←
           if ((end1 != plan.seq) && (plan.seq = self5.incarnation.send.una)) &&
@@ -1720,9 +1720,9 @@ private def sentTupStep {B E : Type}
             then ok (core.num.U64.saturating_add now rto, true)
             else ok («at», timer_changed2)
           else ok («at», timer_changed2)
-        ok (i50, rl1, es1, b15)
+        ok (i50, s5, rl1, es1, b15)
     ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-      i49, i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41, a3,
+      i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, tc1, o2, i40, i41, a3,
       i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, rexB, s6,
       b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, b14)
   else
@@ -1853,8 +1853,10 @@ private theorem sentTupStep_preserves {B E : Type}
       a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, rexB,
       s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, timer_changed2⟩
     obtain ⟨hcms_1, hs_1, htc_1, hpers_1, hret_1⟩ := ht1_f
-    obtain ⟨⟨i49, rl2, es2, b14⟩, hquad, htup⟩ := bind_ok_inv htup
+    obtain ⟨⟨i49, s7, rl2, es2, b14⟩, hquad, htup⟩ := bind_ok_inv htup
     simp only [uncurry_apply_pair] at htup
+    have hs7 : s7 = s5 := by tup_send_eq hquad
+    subst s7
     obtain rfl := ok_inj htup
     have hqf : es2 = es1 ∧
         rl2.r2_syn_ms = rl1.r2_syn_ms ∧
@@ -1904,6 +1906,7 @@ private theorem sentTupStep_preserves {B E : Type}
           · exact (Prod.mk.inj (ok_inj hat1)).1.symm
         obtain ⟨⟨i52, b16⟩, hi52, hquad⟩ := bind_ok_inv hquad; simp only [uncurry_apply_pair] at hquad
         obtain ⟨rfl, hp⟩ := Prod.mk.inj (ok_inj hquad)
+        obtain ⟨_, hp⟩ := Prod.mk.inj hp
         obtain ⟨hrl2, hp⟩ := Prod.mk.inj hp; obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp
         rw [← hrl2]
         have hi52_f : b16 = false → i52 = at0 ∧ timer_changed2 = false := by
@@ -1916,6 +1919,7 @@ private theorem sentTupStep_preserves {B E : Type}
         obtain ⟨⟨i50, b15⟩, hfast, hquad⟩ := bind_ok_inv hquad
         simp only [uncurry_apply_pair] at hquad
         obtain ⟨hi49, hp⟩ := Prod.mk.inj (ok_inj hquad)
+        obtain ⟨_, hp⟩ := Prod.mk.inj hp
         obtain ⟨hrl2, hp⟩ := Prod.mk.inj hp
         obtain ⟨hes2, hb14⟩ := Prod.mk.inj hp
         subst hi49 hb14

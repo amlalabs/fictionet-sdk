@@ -674,7 +674,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       have hph : phase inc.agreed inc.proto = .synchronized := by
         rw [hmatch0.phase_eq]; simp only [rowPhase, hfw1]
       have hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val :=
-        TcpLayerTopCloseArriveClosingGoRest.snd_shift_now hR hlast hmatch0 hft
+        TcpLayerTopSndShift.snd_shift_now hR hlast hmatch0 hft
           (by rw [hfw1]; intro h0; cases h0)
           (TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized het0.2.2.2.2.1
             hmatch0.not_ended hph)

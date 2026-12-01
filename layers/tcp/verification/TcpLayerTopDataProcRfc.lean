@@ -588,7 +588,7 @@ once. Its sequence position advances RCV.NXT without adding a stream byte. -/
 theorem receiveState_open_joins_kept_fin (a : Agreed) (p : List Event) (r : Rx)
     (rs : ReceiveState) (nxt finish : Nat)
     (taken : r.taken = true) (noFin : r.seg.header.flags.fin = false)
-    (establishedAfter : established a (p ++ [.received r]) = true)
+    (establishedAfter : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (before : receiveState a p = some rs) (next : rs.next = UInt32.ofNat nxt)
     (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat finish))
     (ahead : nxt ≤ finish) (span : finish + 1 - nxt < 2147483648)
@@ -672,7 +672,7 @@ theorem receiveState_open_advances_before_pending_fin
     (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
     (nxt joined finish : Nat)
     (taken : r.taken = true) (noFin : r.seg.header.flags.fin = false)
-    (establishedAfter : established a (p ++ [.received r]) = true)
+    (establishedAfter : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (before : receiveState a p = some rs) (next : rs.next = UInt32.ofNat nxt)
     (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat finish))
     (progress : nxt ≤ joined) (stillAhead : joined < finish)
@@ -761,7 +761,7 @@ theorem receiveState_open_joins_backed_fin (a : Agreed) (p : List Event) (r : Rx
     (rs : ReceiveState) (board : Board) (nxt finish edge : Nat)
     (taken : r.taken = true) (noSyn : r.seg.header.flags.syn = false)
     (noFin : r.seg.header.flags.fin = false)
-    (peer : (peerSyn p).isSome = true) (establishedAfter : established a (p ++ [.received r]) = true)
+    (peer : (peerSyn p).isSome = true) (establishedAfter : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (before : receiveState a p = some rs) (next : rs.next = UInt32.ofNat nxt)
     (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat finish))
     (nativeNext : r.d.rcvNxt = UInt32.ofNat nxt) (window : r.d.rcvWnd = edge - nxt)
@@ -1187,7 +1187,7 @@ theorem recvOctets_and_acceptedBytes_snoc_process_nofin
     (hnosyn : r.seg.header.flags.syn = false)
     (hnoOffer : FinNotOffered r nxt edge)
     (hpeer : (peerSyn p).isSome = true)
-    (hest : established a (p ++ [.received r]) = true)
+    (hest : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hrs : receiveState a p = some rs)
     (hrn : rs.next = UInt32.ofNat nxt)
     (hrfd : rs.finDone = false)
@@ -1233,7 +1233,7 @@ theorem recvOctets_and_acceptedBytes_snoc_process_nofin
       (recvOctets a (p ++ [.received r])).held.lookup (UInt32.ofNat q) = some (byteAt q) ∧
       (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r])) := by
   obtain ⟨-, after, -, -⟩ := receiveArrival_open_nofin a p r rs b0 b1 nxt nxt' edge
-    hverd hact hnosyn hnoOffer hpeer (Bool.or_eq_true_iff.mpr (Or.inl hest)) hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan hdlen
+    hverd hact hnosyn hnoOffer hpeer hest hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan hdlen
     hsa hnxt'_ge hnxt'_le hcov hstop hb1_win hb1_sub hq1
   apply recvOctets_and_acceptedBytes_snoc_process_text a p r rs b0 b1 irs nxt nxt' edge oldByte
     false (fin' := rs.fin) hverd hact hnosyn hpeer hrs hrn hrfd

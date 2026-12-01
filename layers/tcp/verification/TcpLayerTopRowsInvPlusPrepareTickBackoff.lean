@@ -646,6 +646,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       case iss_guard =>
         -- the RTO clears the hold and puts the marker at SND.MAX
         exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1 (Nat.le_of_eq (by rw [ecn.2.2.2, hisMax]))
+          (by rw [hisUna, hisMax]; exact branch.2.2.2.2.1)
       case syn_sent =>
         have hold_ss := hrd0.syn_sent
         intro hss
@@ -694,7 +695,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           Nat.le_trans (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss congestion
             ((rows.1.syn_una_iss_sync i r present four).1 (Or.inr (state.symm.trans hsr))))
             (TcpLayerTopRowReads.le_initialWindow _),
-          by rw [kept .recvColdFin (by decide)]; exact h0.early_far⟩
+          by rw [kept .recvColdFin (by decide)]; exact h0.early_far,
+          fun he _ => absurd he hmax_ne_iss_row⟩
       case rto_armed =>
         exact TcpLayerTopRowReads.rtoArmed_of_deadline_val
             (by rw [fields.clock_eq]; exact hdeadline)

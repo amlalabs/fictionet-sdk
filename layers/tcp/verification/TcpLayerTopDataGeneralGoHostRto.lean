@@ -365,7 +365,7 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
   obtain ⟨inRange, afterNow, iss, una, maxSeq, _, _, _, _⟩ :=
     advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
   have send : c'.send = c2.send := congrArg (fun fields => fields.2.1) frame
-  have four : HasFourTuple c2.state := by rw [established]; exact hest.hasFourTuple
+  have four : HasFourTuple c2.state := (established.takesText hest.takesText).hasFourTuple
   have iss2 : c2.send.iss = c.send.iss := by rw [← send]; exact iss
   have max2 : c2.send.max = c.send.max := by rw [← send]; exact maxSeq
   have una2 : c2.send.una.val = ack.val := by rw [← send]; exact una
