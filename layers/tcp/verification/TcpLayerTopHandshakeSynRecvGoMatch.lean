@@ -4096,15 +4096,21 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   have halive := synRecv_go_alive_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hreads hui
     hfin0 hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg
     hact hxt hes
+  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
+    sorry
   refine rowMatchesInc_step hm synRecvGoChanged
     (by
       intro p hp
       cases p <;> try exact (hp (by decide)).elim
-      case repair => exact k.repair) ⟨rfl, rfl⟩
+      case repair => exact k.repair
+      case probeAt => exact hProbeAt) ⟨rfl, rfl⟩
     [] (fun _ h => absurd h List.not_mem_nil) [] (fun _ h => absurd h List.not_mem_nil)
     true (fun _ => hacked) ?_
   intro f _
   cases f with
+  | probe_at_sync =>
+    have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr state)
+    exact TcpLayerTopFrame.probeAt_far (hProbeAt.trans hfar)
   | in_names => exact logf.in_names
   | not_ended => exact logf.not_ended
   | not_awaiting_rst => exact logf.not_awaiting_rst

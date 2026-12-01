@@ -917,7 +917,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-      f ≠ .last_send_rto → f ≠ .unacked_rx_le →
+      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig

@@ -1103,7 +1103,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
-      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le →
+      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →

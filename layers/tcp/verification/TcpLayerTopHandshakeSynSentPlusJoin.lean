@@ -2246,7 +2246,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hwl2 : UInt32.ofNat row'.send.wl2.val = x.seg.header.ack)
     (hstampsX : (match row'.agreed.stamps with | .On => true | .Off => false) =
       (tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened &&
-        !x.seg.tsValues.isEmpty)) :
+        !x.seg.tsValues.isEmpty))
+    (hprobeAt : row'.retrans.probe_at = row.retrans.probe_at) :
     ∀ f ∈ TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds,
       f.holds lwB lwE l' nm row'
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
@@ -2276,7 +2277,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_owed_rst hm hnp hact
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl hno
   · simp only [TcpLayerTopFrame.Fld.holds,
@@ -2375,6 +2376,8 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_timer_unacked hackt
   · simp only [TcpLayerTopFrame.Fld.holds]
     intro _ hlt; rw [hunaEqMax'] at hlt; exact (Nat.lt_irrefl _ hlt).elim
+  · have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inl hst)
+    exact TcpLayerTopFrame.probeAt_far (hprobeAt.trans hfar)
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rto_sync hm hst hnp hnest hrtt
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_retrans_timer_ge_lastSend hm hst hnp
       hrt huna hmx hnest
@@ -4028,7 +4031,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     rw [h', ← tsOfferSeat, ← hsome]
     cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;> rfl
   have hrest := crossing_hrest_unsent (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
-    (hstampsX := hstampsX)
+    (hstampsX := hstampsX) (hprobeAt := hrow .probeAt (by decide))
     matchedSeat sb.state_eq unaSeat sb.max_iss stateAfter noProc noSyns hfin0 phaseStart openCall
     rfl specAckOff specRstOff specSyn hinit rfl hrcv fresh0.no_owed hsa0 hrs hpass hstart hup0
     hv hnoNew issAfter unaAfter maxAfter finAfter hbuf (nextAfter.trans issAfter.symm) hirs
