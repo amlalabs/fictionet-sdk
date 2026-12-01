@@ -3393,6 +3393,28 @@ fn repeated_deferral_leaves_the_retransmission_count_unchanged() {
     assert!(!a.rows[0].reports.r1);
 }
 
+/// Deferring the first send starts the link retry without aging the wire stall.
+#[test]
+fn deferred_first_send_starts_the_wire_stall_at_transmission() {
+    let mut a = make_host(1, RESETS, 134);
+    let mut b = make_host(1, RESETS, 135);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    let una = a.rows[0].incarnation.send.una;
+    a.rows[0].send(b"data").expect("send");
+    a.prepare(110).expect("data offered");
+    a.deferred(110);
+    assert_eq!(a.rows[0].incarnation.send.max, una);
+    assert!(a.rows[0].incarnation.timers.retransmit > 500);
+    a.unblocked();
+    a.pull(&mut [0; 256], 500).expect("first wire send");
+    assert_eq!(a.rows[0].incarnation.send.max, una + 4);
+    assert_eq!(a.rows[0].incarnation.retrans.una_since, 500);
+
+    a.rows[0].set_user_timeout(3000);
+    assert_eq!(a.rows[0].incarnation.outstanding_since, 500);
+    assert_eq!(a.rows[0].incarnation.user_timeout_at, 3500);
+}
+
 /// The eventual first send keeps timeouts accumulated while waiting for the link.
 #[test]
 fn first_send_preserves_timeouts_while_waiting_for_the_link() {
