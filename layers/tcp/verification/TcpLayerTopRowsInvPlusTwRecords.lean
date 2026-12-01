@@ -567,7 +567,8 @@ theorem rowRecords_tw_stay
       (old.1.resent_sync.not_timeout (four_of_timeWait htw)
         (Nat.le_of_eq (congrArg UScalar.val huna_max.symm))),
     RowPathCong.of_idle (fun _ => stay.state),
-    old.2.2.2.of_hist_nil (fun _ => hfour) (by rw [stay.sacked]) (fun _ => historyEmpty) ?_⟩
+    old.2.2.2.of_hist_nil (fun _ => hfour) (by rw [stay.sacked]) (fun _ => historyEmpty) ?_
+      (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [stay.send_una, stay.send_max, huna_max]))⟩
   intro _
   have agreed : inc'.agreed = inc.agreed := rfl
   rw [hent, agreed, sackedBlocksSinceRto_snoc, historyEmpty]
@@ -693,8 +694,8 @@ theorem rowRecords_tw_preserved
     rw [zero] at bound ⊢
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
-  exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
-    (rxtEq := by rw [keeps.send_cold]) (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
+  exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (rxtEq := by rw [keeps.send_cold])
+    (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
     (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
@@ -1021,7 +1022,7 @@ theorem rowSackCong_tw_reopen
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
     RowSackCong lwE c' cNew := by
-  refine RowSackCong.of_empty (by rw [facts.sacked]; rfl) (fun _ => ?_)
+  refine RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by rw [facts.send_max, facts.send_una]))) (by rw [facts.sacked]; rfl) (fun _ => ?_)
   apply TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
   rw [(reopen_cNew_proto old y_syn m cNew hc hown).1, TcpProtoSpec.SendStream.proj_append,
     show proj ((entries old).filter Entry.setting) = [] by

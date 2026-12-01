@@ -730,7 +730,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend1]; exact hunaMax)
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
-    RowSackCong.of_empty (by rw [hsacked1]; rfl) (fun _ => by
+    RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [hsend1]; have := congrArg UScalar.val hunaMax; omega)) (by rw [hsacked1]; rfl) (fun _ => by
       show sackedBlocksSinceRto d.agreed (entries d.log) = []
       rw [hag, hent, TcpLayerTopRowSack.sackedBlocks_append _ _ sfx
         (fun e he t => (hquiet e he).2.1 t)
