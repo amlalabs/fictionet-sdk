@@ -192,6 +192,27 @@ theorem sendEnd_fin_queued {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (hf : row
     sendEnd row' = sendEnd row := by
   unfold sendEnd textStart; rw [hf, hf', hu, hi, hb]
 
+/-- One ISN cycle of headroom while the ISS is still due (`Isn::Due`): seating it (`seat_syn_iss`,
+lib.rs) moves SND.UNA, SND.MAX and the queue's start up by less than `CYCLE`, and
+`Conn::send_past_limit` (user.rs) keeps `CYCLE` of room on every SEND. -/
+def isnRoom {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  match row.incarnation.isn with
+  | .Due => seq.CYCLE.val
+  | .Seated => 0
+
+theorem isnRoom_congr {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : row'.incarnation.isn = row.incarnation.isn) : isnRoom row' = isnRoom row := by
+  unfold isnRoom; rw [h]
+
+theorem isnRoom_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : isnRoom row ≤ seq.CYCLE.val := by
+  unfold isnRoom; split <;> omega
+
+/-- The `slot_wf` send-space clause from its form with a full cycle of headroom. -/
+theorem sendCeil_of_cycle {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (h : sendEnd row + 3 + seq.CYCLE.val ≤ seq.LIMIT.val) :
+    sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val := by
+  have := isnRoom_le row; omega
+
 /-- The flight bound of `RowsInv.slot_wf` without the FIN's octet. -/
 theorem span_of_room {m u f : Nat} {P : Prop} (h : m - u + f ≤ 1073741826 ∧ P) :
     m - u ≤ 1073741826 := by
@@ -3417,7 +3438,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row.send.next.val ≤ row.send.max.val ∧
       row.send.max.val < seq.LIMIT.val ∧
       (row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
-        sendEnd row + 3 ≤ seq.LIMIT.val) ∧
+        sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val) ∧
       row.send.window.val ≤ 1073741824 ∧
       row.send.max_window.val ≤ 1073725440 ∧
       row.agreed.send_shift.val ≤ 14 ∧

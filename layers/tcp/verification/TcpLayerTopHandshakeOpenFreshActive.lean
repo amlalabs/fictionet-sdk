@@ -636,7 +636,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
               · exact ⟨by rw [hr'_iss], by rw [hr'_iss, hr'_una], by rw [hr'_una, hr'_nxt],
                   by rw [hr'_nxt, hr'_max], by rw [hr'_max]; simp [seq.CYCLE, seq.LIMIT],
                   ⟨by rw [hr'_max, hr'_una, hr'_sfin]; simp [finRoom],
-                   by unfold sendEnd textStart; rw [hr'_iss, hr'_una, hr'_sbl, hr'_sfin]; simp [seq.CYCLE, seq.LIMIT]⟩,
+                   by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [hr'_iss, hr'_una, hr'_sbl, hr'_sfin]; simp [seq.CYCLE, seq.LIMIT]⟩,
                   by rw [hr'_wnd]; simp, by rw [hr'_mwnd]; simp,
                   hr'_ss_le, hr'_rsh_le,
                   by rw [hr'_irs], by rw [hr'_irs, hr'_rnxt], by rw [hr'_rnxt, hr'_redg],

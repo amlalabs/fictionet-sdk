@@ -740,6 +740,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     (hState : row.state = .SynSent)
     (hMaxIss : row.send.max = row.send.iss)
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
+    (hDue : row.incarnation.isn = conn.Isn.Due) (hStartCy : start.val < seq.CYCLE.val + seq.CYCLE.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
     (hNoRed : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       lastReductionOffset inc.agreed (entries inc.log) = none)
@@ -908,7 +909,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim,
       fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim, ?_⟩
     intro ft
-    obtain ⟨_, _, _, _, _, _, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+    obtain ⟨b1, _, _, _, _, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
       a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, _, a28, a29,
       inc, last, matched, generation⟩ := bounds ft
     have hact : TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc :=
@@ -918,7 +919,25 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     have hfinNotSent := fin_not_sent_of_unsent_synSent matched
       trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
-      by dsimp only [conn.Conn.send]; omega, room_span_le _ (by dsimp only [conn.Conn.send]; omega),
+      by dsimp only [conn.Conn.send]; omega,
+      ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega), by
+        -- Seating moves the queue's start from ISS + 1 to start + 1 < ISS + 1 + CYCLE, and drops
+        -- the CYCLE of headroom kept while the ISS was due.
+        have hce := a6.2
+        have hR : isnRoom row = seq.CYCLE.val := by unfold isnRoom; rw [hDue]
+        have hS : isnRoom seated = 0 := by subst hEq; rfl
+        have hbuf : seated.send_buffer = row.send_buffer := by subst hEq; rfl
+        have hfin' : seated.send.fin = row.send.fin := by subst hEq; rfl
+        have huna' : seated.send.una = start := by subst hEq; rfl
+        have hiss' : seated.send.iss = start := by subst hEq; rfl
+        rw [hS]; rw [hR] at hce
+        unfold sendEnd textStart at hce ⊢
+        rw [hbuf, hfin', huna', hiss']
+        rw [hUnaIss] at hce
+        cases hf : row.send.fin with
+        | Sent at' => exact (hfinNotSent at' hf).elim
+        | None => simp only [hf] at hce ⊢; omega
+        | Queued => simp only [hf] at hce ⊢; omega⟩,
       a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
       a21, a22, a23, a24, a25,
       (by
@@ -1085,7 +1104,7 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ _ hv => hv, harrEq, fun _ old => old, hisn⟩⟩
   | Due =>
-    obtain ⟨_, start, row2, hSeatRun, _, hStartLo, hStartHi, _, _, hRow2Eq⟩ :=
+    obtain ⟨iss1, start, row2, hSeatRun, hStartEq, hStartLo, hStartHi, _, _, hRow2Eq⟩ :=
       TcpLayerTopTimersEmitRow.seat_syn_iss_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1146,7 +1165,12 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
             (hNoRed hisn inc (TcpLayerTopTimersOfferRow.last_of_matched reads matched hmem)) hUrg
             (fun hs => absurd (state.symm.trans hs) (fun h => conn.State.noConfusion h)) rfl)
         (fun inv => slotInv_seat_syn_iss_unsent_synSent (row := row) (seated := rowSeat)
-          reads inv state maxIss hStartLo hStartHi hRedVal (hNoRed hisn) rfl)
+          reads inv state maxIss hStartLo hStartHi hisn
+          (by
+            have hi : iss1.val < 4294967296 := by have := iss1.hBounds; simpa using this
+            have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+            omega)
+          hRedVal (hNoRed hisn) rfl)
     have slotS : SlotSome mem baseSeated at_ rowSeat :=
       ⟨cnt, ecount.trans hcnt, hlt, hup.at_row⟩
     have records : (row.isn = .Due → row.retrans.first_handoff = .None) →

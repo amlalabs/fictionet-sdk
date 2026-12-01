@@ -246,7 +246,7 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           subst ee
           cases opt with
           | none =>
-            obtain ⟨rm, _, hsw⟩ := bind_ok_inv hsw
+            obtain ⟨pl, _, hsw⟩ := bind_ok_inv hsw
             split at hsw
             · have he' := (Prod.mk.inj (ok_inj hsw)).1
               rw [hdone] at he'
@@ -265,17 +265,36 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
               have hncl : ¬ (List.any tr TcpProtoSpec.Entry.closeCall = true) :=
                 fun hc => closeR hc hfin
               exact ⟨hlive.1, hncl, hlive.2⟩
-            · obtain ⟨_, _, hsw⟩ := bind_ok_inv hsw
+            · obtain ⟨rm, _, hsw⟩ := bind_ok_inv hsw
               split at hsw
-              · simp only [lift, bind_ok] at hsw
-                obtain ⟨_, _, hsw⟩ := bind_ok_inv hsw
-                obtain ⟨_, _, hsw⟩ := bind_ok_inv hsw
-                have he' := (Prod.mk.inj (ok_inj hsw)).1
-                rw [hdone] at he'
-                cases he'
               · have he' := (Prod.mk.inj (ok_inj hsw)).1
                 rw [hdone] at he'
-                cases he'
+                injection he' with he''
+                subst he''
+                unfold TcpProtoSpec.RefusedOk
+                rw [TcpLayerUser.forall_snoc]
+                refine ⟨prior, ?_⟩
+                have hfin : r.incarnation.send.fin = .None := by
+                  cases hf : r.send.fin <;> simp_all [user.Conn.send_refusal]
+                have hst1 : r.incarnation.state ≠ .Closed := by
+                  intro hc; unfold user.Conn.send_refusal at hopt; rw [hfin, hc] at hopt; simp at hopt
+                have hst2 : r.incarnation.state ≠ .Listen := by
+                  intro hl; unfold user.Conn.send_refusal at hopt; rw [hfin, hl] at hopt; simp at hopt
+                have hlive := heldR hst1 hst2
+                have hncl : ¬ (List.any tr TcpProtoSpec.Entry.closeCall = true) :=
+                  fun hc => closeR hc hfin
+                exact ⟨hlive.1, hncl, hlive.2⟩
+              · obtain ⟨_, _, hsw⟩ := bind_ok_inv hsw
+                split at hsw
+                · simp only [lift, bind_ok] at hsw
+                  obtain ⟨_, _, hsw⟩ := bind_ok_inv hsw
+                  obtain ⟨_, _, hsw⟩ := bind_ok_inv hsw
+                  have he' := (Prod.mk.inj (ok_inj hsw)).1
+                  rw [hdone] at he'
+                  cases he'
+                · have he' := (Prod.mk.inj (ok_inj hsw)).1
+                  rw [hdone] at he'
+                  cases he'
           | some e0 =>
             have he' := (Prod.mk.inj (ok_inj hsw)).1
             rw [hdone] at he'

@@ -39,7 +39,7 @@ open TcpLayerTopAssembly (Phase4Timers)
 open TcpLayerTopPhases (PrepareStep phase_four_timers)
 open TcpLayerScoreboard (ok_inj ok_of_spec)
 open TcpLayerTopDataRing (ring_room_spec)
-open TcpLayerTopDataUser (user_send_refusal_spec max64_spec)
+open TcpLayerTopDataUser (user_send_refusal_spec user_send_past_limit_spec max64_spec)
 
 set_option autoImplicit false
 
@@ -59,7 +59,9 @@ theorem send_written_urgent_zero_inactive_frame
     (hRing : RingWf lwB row.send_buffer)
     (hEmpty : row.send_buffer.len = 0#usize)
     (hFin : row.incarnation.send.fin = .None)
-    (hSynSent : row.state = .SynSent) :
+    (hSynSent : row.state = .SynSent)
+    (hLim : row.incarnation.send.una.val + (lwB.view row.send_buffer.storage).length + 4 +
+      seq.CYCLE.val < seq.LIMIT.val) :
     ∃ row', user.Conn.send_written_urgent bR bM eR eM row 0#usize true =
         ok (core.result.Result.Ok (), row') ∧
       row'.incarnation.isn = row.incarnation.isn ∧
@@ -125,6 +127,10 @@ theorem send_written_urgent_zero_inactive_frame
   · unfold user.Conn.send_written_urgent
     rw [href0, bind_ok]
     dsimp only
+    obtain ⟨pl, hpl, hplv⟩ := user_send_past_limit_spec eR eM lwB row
+    rw [hplv.mpr hLim] at hpl
+    rw [hpl, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     rw [hrm, bind_ok]
     simp only [hnotgt, ↓reduceIte, hcom, bind_ok, lift, hts]
     rw [hmask, bind_ok]
@@ -137,7 +143,9 @@ theorem send_written_urgent_zero_inactive
     (hRing : RingWf lwB row.send_buffer)
     (hEmpty : row.send_buffer.len = 0#usize)
     (hFin : row.incarnation.send.fin = .None)
-    (hSynSent : row.state = .SynSent) :
+    (hSynSent : row.state = .SynSent)
+    (hLim : row.incarnation.send.una.val + (lwB.view row.send_buffer.storage).length + 4 +
+      seq.CYCLE.val < seq.LIMIT.val) :
     ∃ row', user.Conn.send_written_urgent bR bM eR eM row 0#usize true =
         ok (core.result.Result.Ok (), row') ∧
       row'.incarnation.isn = row.incarnation.isn ∧
@@ -145,7 +153,7 @@ theorem send_written_urgent_zero_inactive
       row'.incarnation.send = row.incarnation.send ∧
       row'.incarnation.send_cold.urgent_active = false := by
   obtain ⟨row', run, isn, state, send, urgent, _, _⟩ :=
-    send_written_urgent_zero_inactive_frame bR bM eR eM lwB row hRing hEmpty hFin hSynSent
+    send_written_urgent_zero_inactive_frame bR bM eR eM lwB row hRing hEmpty hFin hSynSent hLim
   exact ⟨row', run, isn, state, send, urgent⟩
 
 /-- Native witness for the denied-retransmission branch: any row whose R1 threshold has been

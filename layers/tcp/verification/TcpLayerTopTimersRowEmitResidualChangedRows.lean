@@ -400,8 +400,9 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
     · exact ⟨by omega, by omega⟩
   -- The emit keeps the queue and SND.UNA, and a FIN it sends sits at or past SND.UNA: the end of
   -- the send sequence space is unchanged.
-  have hsendEnd' : sendEnd row' + 3 ≤ seq.LIMIT.val := by
-    have h0 : sendEnd row + 3 ≤ seq.LIMIT.val := f_max_span.2
+  have hsendEnd' : sendEnd row' + 3 + isnRoom row' ≤ seq.LIMIT.val := by
+    have h0 : sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val := f_max_span.2
+    rw [isnRoom_congr hcore.isn_eq]
     suffices heq : sendEnd row' = sendEnd row by omega
     unfold sendEnd
     rw [hts_eq]

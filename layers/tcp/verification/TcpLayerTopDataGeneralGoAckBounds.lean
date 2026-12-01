@@ -70,7 +70,7 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
     (huna_nxt : c.send.una.val ≤ c.send.next.val) (hnxt_max : c.send.next.val ≤ c.send.max.val)
     (hmax_lim : c.send.max.val < seq.LIMIT.val)
     (hspan : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826 ∧
-      sendEnd c + 3 ≤ seq.LIMIT.val)
+      sendEnd c + 3 + isnRoom c ≤ seq.LIMIT.val)
     (hwnd : c.send.window.val ≤ 1073741824) (hmw : c.send.max_window.val ≤ 1073725440)
     (hsh : c.agreed.send_shift.val ≤ 14)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
@@ -81,6 +81,7 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
     (hA : A ≤ c.send.max.val) (hwv : wv < 65536)
     (hiss' : c'.send.iss = c.send.iss) (hmax' : c'.send.max = c.send.max)
     (hfin' : c'.send.fin = c.send.fin) (hag' : c'.agreed = c.agreed)
+    (hisn' : c'.incarnation.isn = c.incarnation.isn)
     (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
     (hnxt' : c'.send.next.val =
       if c.send.una.val < A then max c.send.next.val A else c.send.next.val)
@@ -96,7 +97,7 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
       c'.send.una.val ≤ c'.send.next.val ∧
       c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧
-      (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 ≤ seq.LIMIT.val) ∧
+      (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val) ∧
       c'.send.window.val ≤ 1073741824 ∧
       c'.send.max_window.val ≤ 1073725440 ∧
       c'.agreed.send_shift.val ≤ 14 ∧
@@ -124,6 +125,7 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
   · refine ⟨by rw [hmax', huna', hfin']; have := hspan.1; split <;> omega, ?_⟩
     -- An ACK only moves SND.UNA up: the end of the send space stays where it was.
     have hse := hspan.2
+    rw [isnRoom_congr hisn']
     unfold sendEnd at hse ⊢
     rw [hfin', e1, huna', hlen']
     simp only [textStart, finAt] at hse hsmb hfinpos ⊢

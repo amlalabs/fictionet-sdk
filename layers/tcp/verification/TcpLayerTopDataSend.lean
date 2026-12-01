@@ -1050,7 +1050,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
           cases u
           have hans_eq : ans = .Taken := hres_ok rfl
           subst hans_eq
-          obtain ⟨href_ok, hroom_ok, hrow'_eq, hstart', hlen', hrb', hurg_f, hurg_t⟩ := hok_spec rfl
+          obtain ⟨href_ok, hroom_ok, hlim_ok, hrow'_eq, hstart', hlen', hrb', hurg_f, hurg_t⟩ := hok_spec rfl
           rw [href] at href_ok
           obtain ⟨hfin_none, hst_ok⟩ := href_none.mp (TcpLayerArrive.ok_inj href_ok)
           have hft : HasFourTuple row.state := by
@@ -1609,7 +1609,20 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by rw [hr_una, hr_next]; exact hfw.2.2.1,
                     by rw [hr_next, hr_max]; exact hfw.2.2.2.1,
                     by rw [hr_max]; exact hfw.2.2.2.2.1,
-                    ⟨by rw [hr_max, hr_una, hr_fin]; exact hfw.2.2.2.2.2.1.1, sorry⟩,
+                    ⟨by rw [hr_max, hr_una, hr_fin]; exact hfw.2.2.2.2.2.1.1, by
+                      -- SEND succeeded only below `Conn::send_past_limit`: the queue ends within its
+                      -- capacity of SND.UNA + 1, and `isnRoom` is at most CYCLE.
+                      have hlim' : row.send.una.val + ((bufLaw laws).view row.send_buffer.storage).length + 4 +
+                          seq.CYCLE.val < seq.LIMIT.val := hlim_ok
+                      have hroom' : data.length ≤
+                          ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := hroom_ok
+                      have hiu : row.send.iss.val ≤ row.send.una.val := hfw.2.1
+                      have hcy := isnRoom_le row0'
+                      unfold sendEnd textStart
+                      rw [hr_iss, hr_una, hr_fin, hfin_none, hlen',
+                        show row0.send_buffer.len = row.send_buffer.len from rfl]
+                      dsimp only
+                      omega⟩,
                     by rw [show row0'.send.window = row.send.window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.1,
                     by rw [show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.2.1,
                     by rw [hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.1,
