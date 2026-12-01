@@ -264,6 +264,10 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             rcases hState with hs | hs
             · exact fun f => (hrd0.syn_sent hs).not_fast f
             · exact fun f => (hrd0.syn_recv_fresh hs).not_fast f)
+        go_back := TcpLayerTopRowRecovery.GoBackCover.of_full
+          (Nat.le_of_eq (by rw [hSeatNowEq]))
+        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_full
+          (Nat.le_of_eq (by rw [hSeatNowEq]))
         dup_idle := fun _ _ => hrec0.dup_idle four0 huna_max0
         resent_sync := hrec0.resent_sync.seat four0 hMaxIss huna_max0 (by rw [hSeatNowEq])
           (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]) }
