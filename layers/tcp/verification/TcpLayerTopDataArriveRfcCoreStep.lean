@@ -765,7 +765,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         obtain ⟨_, _, _, hgen_pos⟩ := hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
         refine ⟨by rw [hsend]; exact hfw.1, by rw [hsend]; exact hfw.2.1,
           by rw [hsend]; exact hfw.2.2.1, by rw [hsend]; exact hfw.2.2.2.1,
-          by rw [hsend]; exact hfw.2.2.2.2.1, by rw [hsend]; exact hfw.2.2.2.2.2.1,
+          by rw [hsend]; exact hfw.2.2.2.2.1, by rw [hsend, sendEnd_congr hsend hsendBuf, isnRoom_congr hisn]; exact hfw.2.2.2.2.2.1,
           by rw [hsend]; exact hfw.2.2.2.2.2.2.1, by rw [hsend]; exact hfw.2.2.2.2.2.2.2.1,
           by rw [hagreed]; exact hfw.2.2.2.2.2.2.2.2.1, by rw [hagreed]; exact hfw.2.2.2.2.2.2.2.2.2.1,
           by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.1, by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.1,

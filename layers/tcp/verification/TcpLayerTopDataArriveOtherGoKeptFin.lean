@@ -422,12 +422,12 @@ theorem kept_join_step
     cases hid : beforeFin.idle with
     | Off =>
       rw [hoff hid, bfShape, hc5shape]
-      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
         rfl, rfl, rfl, rfl⟩
     | On =>
       obtain ⟨_idl, _w, e, -⟩ := hon hid
       rw [e, bfShape, hc5shape]
-      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
         rfl, rfl, rfl, rfl⟩
   obtain ⟨keep, reports', now', unack', rows'⟩ := frame
   have reportsU : (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →

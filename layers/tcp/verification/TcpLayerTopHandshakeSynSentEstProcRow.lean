@@ -496,7 +496,7 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     ⟨hslot, (by rw [hst]; intro h; cases h), (by rw [hcs]; simp), hm⟩
   obtain ⟨o_rwf, o_swf, o_rcap, o_scap, o_ecap, o_kcap, o_sack, -, o_ad, o_ch, o_kam, o_utm,
     o_iff, -, -, o_four⟩ := hRows.slot_wf at_ row hslot
-  obtain ⟨o_cyc, o_iu, o_un, o_nm, o_lim, -, -, -, -, o_rs14, -, -, -, -, -, -, o_valid, o_bnd,
+  obtain ⟨o_cyc, o_iu, o_un, o_nm, o_lim, o_span, -, -, -, o_rs14, -, -, -, -, -, -, o_valid, o_bnd,
     o_rlo, o_rhi, o_kaf, o_us, o_os, o_lh, o_tx, -, -, -, -, o_inc⟩ := o_four hft
   obtain ⟨-, -, -, o_gen⟩ := o_inc
   obtain ⟨o_rfin, o_rlen, o_max1, o_rsv, o_elen⟩ := (hRows.pre_sync_clean at_ row hslot).2.2 hst
@@ -891,7 +891,17 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       have hv_os : after.outstanding_since.val = row.outstanding_since.val := by rw [hA_os]
       have hv_now : after.now.val = clock.val := by rw [hA_now]
       exact ⟨by rw [hv_iss]; exact o_cyc, by omega, by omega, by omega, by omega,
-        by rw [hA_fin, hfinR]; simp only [finRoom]; omega,
+        ⟨by rw [hA_fin, hfinR]; simp only [finRoom]; omega, by
+          -- Our SYN acknowledged: SND.UNA = ISS + 1, where the queue already started.
+          have hse := o_span.2
+          have hI : isnRoom after = isnRoom row := by
+            unfold isnRoom; rw [show after.incarnation.isn = row.incarnation.isn from hf.isn]
+          rw [hI]
+          unfold sendEnd textStart at hse ⊢
+          rw [hA_una, hA_iss, hA_sbuf, hA_fin, hfinR]
+          rw [hfinR] at hse
+          dsimp only at hse ⊢
+          omega⟩,
         by omega, by omega, o_ss, o_rsA, by omega, by omega, by omega, by omega, e_win,
         by omega, by rw [hA_cfg]; exact o_valid, hf.rtt_bounded, hrto.1, hrto.2, hidle.1.1,
         by omega, by omega, hidle.1.2, htx, hcwf,
