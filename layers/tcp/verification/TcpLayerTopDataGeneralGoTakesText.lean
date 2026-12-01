@@ -261,10 +261,6 @@ theorem FinUntaken.false_of_kept {c c' : conn.Conn B E} {fin : Bool} (h : FinUnt
     (kept : TcpLayerArrive.KeptFin c) : fin = false :=
   h.elim id (fun h' => absurd kept h'.2)
 
--- WIP (peerfin widening): removed before READY.
-axiom FinUntaken.false_wip {B E : Type} {c c' : conn.Conn B E} {fin : Bool} (h : FinUntaken c c' fin) :
-    fin = false
-
 theorem TextAckKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : TextAckKept c sg :=
   fun e => absurd h e

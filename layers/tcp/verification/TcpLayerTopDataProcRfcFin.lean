@@ -775,7 +775,7 @@ theorem receiveArrival_open_fin_held (a : Agreed) (p : List Event) (r : Rx)
     (hnosyn : r.seg.header.flags.syn = false)
     (hfin : r.seg.header.flags.fin = true)
     (hpeer : (peerSyn p).isSome = true)
-    (hest : established a (p ++ [.received r]) = true)
+    (hest : (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hrs : receiveState a p = some rs)
     (hrn : rs.next = UInt32.ofNat nxt)
     (hrfd : rs.finDone = false)
@@ -872,12 +872,12 @@ theorem receiveArrival_open_fin_held (a : Agreed) (p : List Event) (r : Rx)
     rw [hstep, hrs]
     cases hc : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) with
     | true =>
-      have arrived := arrival_fin_kept a p r rs _ _ htak hrfd hfp hoffers hrfin (Bool.or_eq_true_iff.mpr (Or.inl hest)) hcons
+      have arrived := arrival_fin_kept a p r rs _ _ htak hrfd hfp hoffers hrfin hest hcons
         hnotDone hc
       simp only [receiveStep, arrived, Option.map_some, Option.filter_some, Bool.false_or, hc,
         ↓reduceIte]
     | false =>
-      have arrived := arrival_fin_discarded a p r rs _ _ htak hrfd hfp hoffers hrfin (Bool.or_eq_true_iff.mpr (Or.inl hest)) hcons
+      have arrived := arrival_fin_discarded a p r rs _ _ htak hrfd hfp hoffers hrfin hest hcons
         hnotDone hc
       simp only [receiveStep, arrived, Option.map_some, Option.filter_none, Bool.false_eq_true,
         ↓reduceIte]

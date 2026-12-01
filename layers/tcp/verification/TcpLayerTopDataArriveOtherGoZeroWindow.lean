@@ -190,7 +190,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
       subst hbts
       obtain ⟨u, _, hout', _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-        hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
+        hceF hceB hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
         (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
         hrfin geom history hverd hak hgo hrun' hthird hs_le hc_le
       exact ⟨false && ecnOn c, _, none, _, _, u, hout'⟩
@@ -355,7 +355,7 @@ theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
       subst hbts
       obtain ⟨u, _, hout', _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-        hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) ht hkf1
+        hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin ht hkf1
         hrfin geom (fun _ => het0.2.2.2.2.1) hverd hak hgo hrun0 hthird hs_le hc_le
       exact ⟨ce0 && ecnOn c, _, none, _, _, u, hout'⟩
     by_cases hrecKept : c2.congestion.recovery = c.congestion.recovery

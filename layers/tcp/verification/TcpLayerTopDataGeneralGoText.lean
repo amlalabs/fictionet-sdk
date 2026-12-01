@@ -573,6 +573,73 @@ theorem go_text_stage_fin_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         omega
 
 
+/-- **The FIN-free twin of a run that leaves the segment's FIN untaken** (on a row keeping no
+peer FIN): `arrive_text` of the same segment without its FIN (`finFree`) gives a row `c0`, and the
+run's row is `c0` but for the ACK owed (raised, never cleared), the cold mask, the cold receive
+state (the kept FIN) and the run table (`arrive_text_fin_board`, arms (B) and (C)). -/
+theorem arrive_text_untaken_twin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c5 c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    (h5st : TcpLayerTopDataGeneralGoTakesText.TakesText c5.state)
+    (hrfin : c5.recv.fin = false) (mask : ColdMaskSound c5)
+    (hwf : RingWf lwB c5.recv_buffer)
+    (hruns : RunsInv lwE c5.early c5.recv.next.val c5.recv.edge.val)
+    (hroom : c5.recv.edge.val - c5.recv.next.val ≤
+      (lwB.view c5.recv_buffer.storage).length - c5.recv_buffer.len.val)
+    (hle : c5.recv.next.val ≤ c5.recv.edge.val) (hedge : c5.recv.edge.val < seq.LIMIT.val)
+    (hnot : ¬ inBoard (boardOf (lwE.view c5.early.rows) c5.early.len) c5.recv.next.val)
+    (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) (htext : sg.text.val < 2 ^ 62)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c5)
+    (hfinT : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
+    (hc6 : arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6)
+    (huntaken : c6.recv.fin = false) :
+    ∃ c0, arrive.Conn.arrive_text iR iM eR eM c5 (TcpLayerTopCloseArriveFinTake.finFree sg) bytes =
+        ok c0 ∧
+      ArriveTextOpenPost lwB lwE c5 c0 (TcpLayerTopCloseArriveFinTake.finFree sg) bytes ∧
+      ¬ TcpLayerArrive.KeptFin c0 ∧
+      c6 = { c0 with
+        incarnation.ack_owed := c6.ack_owed
+        incarnation.cold_mask := c6.cold_mask
+        incarnation.recv_cold.early_fin := c6.recv_cold.early_fin
+        early := c6.early } ∧
+      (c0.ack_owed = true → c6.ack_owed = true) ∧
+      c6.state = c0.state ∧ c6.timers = c0.timers ∧ c6.recv = c0.recv ∧
+      c6.recv_buffer = c0.recv_buffer ∧ c6.owes = c0.owes ∧ c6.reports = c0.reports ∧
+      c6.recv_cold.urgent_signaled = c0.recv_cold.urgent_signaled := by
+  suffices key : ∃ c0, arrive.Conn.arrive_text iR iM eR eM c5
+      (TcpLayerTopCloseArriveFinTake.finFree sg) bytes = ok c0 ∧
+      ArriveTextOpenPost lwB lwE c5 c0 (TcpLayerTopCloseArriveFinTake.finFree sg) bytes ∧
+      ¬ TcpLayerArrive.KeptFin c0 ∧
+      c6 = { c0 with
+        incarnation.ack_owed := c6.ack_owed
+        incarnation.cold_mask := c6.cold_mask
+        incarnation.recv_cold.early_fin := c6.recv_cold.early_fin
+        early := c6.early } ∧
+      (c0.ack_owed = true → c6.ack_owed = true) by
+    obtain ⟨c0, h0, post0, nk0, frame, hao⟩ := key
+    refine ⟨c0, h0, post0, nk0, frame, hao, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [frame]
+  have hsynF : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false :=
+    flag_false_of_and_zero (TcpLayerArrive.has_syn sg.flags) hsyn0
+  obtain ⟨c0, c'', h0, post0, nk0, h'', arms⟩ :=
+    TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c5 sg bytes h5st
+      hrfin hfinT hsynF mask hwf hruns hroom hle hedge hnot hbytes htext hnoKept
+  rw [hc6] at h''
+  obtain rfl := TcpLayerArrive.ok_inj h''
+  refine ⟨c0, h0, post0, nk0, ?_⟩
+  rcases arms with ⟨x, -, -, -, -, -, -, hct, -⟩ | ⟨-, -, hB⟩ | ⟨-, -, hC⟩
+  · rw [huntaken] at hct; cases hct
+  · subst hB
+    exact ⟨rfl, fun _ => rfl⟩
+  · obtain ⟨ao, hao, harm⟩ := hC
+    rcases harm with ⟨hc1, -⟩ | ⟨-, -, index, run, hidx, hget, hend, -, harm2⟩
+    · subst hc1
+      exact ⟨rfl, hao⟩
+    rcases harm2 with ⟨-, fin, tbl, n, -, -, -, hc2⟩ | ⟨-, cm, -, hc3⟩
+    · subst hc2
+      exact ⟨rfl, hao⟩
+    · subst hc3
+      exact ⟨rfl, hao⟩
+
 /-- `go_text_stage` for a segment without FIN or one whose FIN the run leaves untaken on a row
 keeping none (`go_text_stage_fin_untaken`). -/
 theorem go_text_stage_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -651,6 +718,42 @@ theorem go_tail_recv {c6 c' : conn.Conn B E} {isAcc : Bool} {reply : arrive.Repl
     · rw [h1 hc]
     · obtain ⟨u, -, h⟩ := h2 hc
       rw [h]
+
+/-- A control bit's test in the flag octet is the bit `arrive.has` reads. -/
+theorem and_ne_zero_eq {f b : U8} {v : Bool} (hh : arrive.has f b = ok v) :
+    ((f &&& b) != 0#u8) = v := by
+  cases v
+  · rw [and_zero_of_flag hh rfl]; rfl
+  · exact TcpLayerTopDataGeneralGoTextSpec.ne_zero_of_flag hh rfl
+
+/-- The urgent part of the text stage carries over from the FIN-free twin
+(`arrive_text_untaken_twin`): `finFree` keeps URG, SEG.SEQ and SEG.UP. -/
+theorem urgentPost_of_twin {c5 c0 c6 : conn.Conn B E} {sg : arrive.Seg}
+    (h0 : TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost c5 c0
+      (TcpLayerTopCloseArriveFinTake.finFree sg))
+    (st : c6.state = c0.state) (rc : c6.recv = c0.recv)
+    (us : c6.recv_cold.urgent_signaled = c0.recv_cold.urgent_signaled)
+    (rp : c6.reports = c0.reports) :
+    TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost c5 c6 sg := by
+  have hu : (((TcpLayerTopCloseArriveFinTake.finFree sg).flags &&& arrive.URG) != 0#u8) =
+      ((sg.flags &&& arrive.URG) != 0#u8) := by
+    rw [and_ne_zero_eq (TcpLayerArrive.has_urg _), and_ne_zero_eq (TcpLayerArrive.has_urg _),
+      TcpLayerTopCloseArriveFinTake.finFree_urg]
+  unfold TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost at h0 ⊢
+  rw [hu] at h0
+  rw [st, rc, us, rp]
+  exact h0
+
+/-- What `go_text_stage_any` reads of the segment's FIN, from `FinUntaken` and the receive
+variables the tail keeps (`go_tail_recv`). -/
+theorem fin0_any {c c6 c' : conn.Conn B E} {sg : arrive.Seg} {s : Segment}
+    (hseg : SegRel sg s) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' s.header.flags.fin)
+    (hrecv : c'.recv = c6.recv) :
+    (sg.flags &&& arrive.FIN) = 0#u8 ∨
+      (c6.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ sg.text.val < 2 ^ 62) := by
+  rcases hfin with h | ⟨h1, h2⟩
+  · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact h))
+  · exact Or.inr ⟨hrecv ▸ h1, h2, Nat.lt_of_le_of_lt hseg.text_le (by omega)⟩
 
 end TextStage
 

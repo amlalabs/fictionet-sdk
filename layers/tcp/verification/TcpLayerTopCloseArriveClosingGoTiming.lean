@@ -391,7 +391,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     · obtain ⟨d1, d2, -, -, -, d6, d7⟩ :=
         TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss2 (hdup0 hB.1 hB.2)
       refine ⟨d1, d2, fun hnf => d6 (fun hh hl hg => hnf ⟨hB.1, hB.2.2.1, hB.2.1, hB.2.2.2.1,
-          hguard2.mp ⟨hh, hl, hg⟩, hB.2.2.2.2⟩), fun hf hon => ?_, fun hf hoff => ?_⟩
+          hguard2.mp ⟨hh, hl, hg⟩, hB.2.2.2.2, hB.2.2.1⟩), fun hf hon => ?_, fun hf hoff => ?_⟩
       · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.2.2.1
         obtain ⟨d71, -⟩ := d7 g1 g2 g3
         rw [s2max] at d71
@@ -400,8 +400,8 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         exact (d7 g1 g2 g3).2 (by rw [s2agr]; exact hoff)
     · have := hnodup0 (fun hA hc => hB ⟨hA, hc⟩)
       subst this
-      refine ⟨rfl, rfl, fun _ => rfl, fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2⟩ hB,
-        fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2⟩ hB⟩
+      refine ⟨rfl, rfl, fun _ => rfl, fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2.1⟩ hB,
+        fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2.1⟩ hB⟩
   obtain ⟨d31, d32, d33, d34, d35⟩ := h3
   -- a SACK entry (RFC 6675 section 5) after the duplicate stage: not on the third
   -- duplicate ACK, whose row is already in fast recovery
@@ -440,7 +440,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
           hframe3.1.trans frecov⟩
     · have := hnodup0 (fun hA hc => hB ⟨hA, hc⟩)
       subst this
-      exact ⟨fun hf => hB ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2⟩, s2max, s2agr, rfl,
+      exact ⟨fun hf => hB ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2.1⟩, s2max, s2agr, rfl,
         frecov⟩
   -- outside the third duplicate ACK the duplicate stage keeps the recovery state
   have hs3rec : ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
@@ -452,7 +452,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     · have run := hdup0 hB.1 hB.2
       by_cases g : s2.has_rx_ack_window = true ∧ s2.last_rx_ack_window = sg.window ∧
           TcpLayerTopCloseArriveCcSpec.DupFirstGuard s2.congestion s2.send.una
-      · exact absurd ⟨hB.1, hB.2.2.1, hB.2.1, hB.2.2.2.1, hguard2.mp g, hB.2.2.2.2⟩ hnf
+      · exact absurd ⟨hB.1, hB.2.2.1, hB.2.1, hB.2.2.2.1, hguard2.mp g, hB.2.2.2.2, hB.2.2.1⟩ hnf
       · have rf := TcpLayerTopDataGeneralGoReactCong.duplicate_quiet hmss2 run
         by_cases moved : s2.has_rx_ack_window = false ∨ s2.last_rx_ack_window ≠ sg.window
         · obtain ⟨-, e, -, -, -⟩ := rf.1 moved

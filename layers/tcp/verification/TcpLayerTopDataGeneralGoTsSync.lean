@@ -636,8 +636,8 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
             show arv.segment.segLen ≤ 65537
             have h1 := hseg.text
             have h2 := hseg.text_le
-            simp only [Segment.segLen, hsyn, hfin.false_wip, Bool.false_eq_true, ↓reduceIte]
-            omega)
+            simp only [Segment.segLen, hsyn, Bool.false_eq_true, ↓reduceIte]
+            split <;> omega)
           hle h7 h8 h3rec h3las h3at h3now h3nxt (hc4a hI h3on)
   obtain ⟨s1, s2, s3, s4⟩ := hsync'
   simp only [TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx]

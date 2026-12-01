@@ -75,7 +75,6 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (hsyn : x.seg.header.flags.syn = false)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (vsend : c'.send = c2.send) (tagr : c'.agreed = c2.agreed)
     (tecn : c'.ecn = tailEcnCe c2 sg ce)
@@ -116,7 +115,7 @@ theorem same_ack_ecn_sync_slice_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
   obtain ⟨ragr, runa, rmax, rfin, rst, rece, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩ :=
-    same_ack_ecn_row_tail (x := x) lwB lwE env hseg hgo hest hkf1 hfin hnoadv vsend tagr tecn sameTimer
+    same_ack_ecn_row_tail (x := x) lwB lwE env hseg hgo hest hkf1 hnoadv vsend tagr tecn sameTimer
       est2
   have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x
     (by rw [env.snd_una]; exact hnoadv)
@@ -279,7 +278,7 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have est2 : c2.state = c.state :=
     (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
       (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
-  exact same_ack_ecn_sync_slice_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) lwB lwE env hm hseg hsyn hgo hest hkf1 hfin hnoadv vsend tagr tecn
+  exact same_ack_ecn_sync_slice_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) lwB lwE env hm hseg hsyn hgo hest hkf1 hnoadv vsend tagr tecn
     sameTimer est2 hiu hact hceh hxt hestL1 hes hshape hoff hquietRed
 
 #print axioms same_ack_ecn_sync_slice
@@ -338,7 +337,7 @@ theorem same_ack_quiet_drop_sack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
           have hg' : TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una := by
             rw [← hs2, ← s2una]; exact hg
           exact ⟨dup.2.1, dup.2.2.2.1, ⟨s2has.symm.trans hw.1, s2last.symm.trans hw.2, hg'⟩,
-            dup.2.2.2.2⟩
+            dup.2.2.2.2, dup.2.2.1⟩
         obtain ⟨hq, -, -, -, hdrop, -⟩ :=
           TcpLayerTopDataGeneralGoReactCong.duplicate_quiet_same_window hmss2 hw.1 hw.2 hng run
         rw [hs2] at hq hdrop
@@ -401,7 +400,6 @@ theorem same_ack_ecn_sync_quiet_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (hsyn : x.seg.header.flags.syn = false)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (vsend : c'.send = c2.send) (tagr : c'.agreed = c2.agreed)
     (tecn : c'.ecn = tailEcnCe c2 sg ce)
@@ -423,7 +421,7 @@ theorem same_ack_ecn_sync_quiet_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' x.t (decide (eceCut c sg))))) := by
   obtain ⟨-, -, -, -, -, -, r3, -⟩ :=
-    same_ack_ecn_row_tail (x := x) lwB lwE env hseg hgo hest hkf1 hfin hnoadv vsend tagr tecn sameTimer
+    same_ack_ecn_row_tail (x := x) lwB lwE env hseg hgo hest hkf1 hnoadv vsend tagr tecn sameTimer
       est2
   -- `hquietRed`: the old log's congestion values are the row's (`cong_sync`); a drop without a cut
   -- is the ACK check's (`vcong`), placed in SACK loss recovery by `same_ack_quiet_drop_sack`
@@ -440,7 +438,7 @@ theorem same_ack_ecn_sync_quiet_tail (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     rw [h0] at hpc
     cases hpc
     exact hcw
-  refine same_ack_ecn_sync_slice_tail (hsyn' := hsyn') (hsfin := hsfin) lwB lwE env hm hseg hsyn hgo hest hkf1 hfin hnoadv vsend tagr tecn
+  refine same_ack_ecn_sync_slice_tail (hsyn' := hsyn') (hsfin := hsfin) lwB lwE env hm hseg hsyn hgo hest hkf1 hnoadv vsend tagr tecn
     sameTimer est2 hiu hact hceh hxt hestL1
     (TcpLayerTopDataGeneralGoSameAckReact.urgent_quiet_entries x.t u _
       (TcpLayerTopDataGeneralGoSameAckReact.quietReaction_quiet c c' x.t _)) ?_ hoff
@@ -550,7 +548,7 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have est2 : c2.state = c.state :=
     (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
       (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
-  exact same_ack_ecn_sync_quiet_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) (u := u) lwB lwE env hm hseg hsyn hgo hest hkf1 hfin hnoadv vsend tagr
+  exact same_ack_ecn_sync_quiet_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) (u := u) lwB lwE env hm hseg hsyn hgo hest hkf1 hnoadv vsend tagr
     tecn sameTimer est2 hiu hact hceh hxt hestL1 hoff hquiet hmay hrec vcong hcwL
 
 #print axioms same_ack_ecn_sync_quiet
@@ -572,7 +570,6 @@ theorem same_ack_ecn_sync_loss_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
     (hsyn : x.seg.header.flags.syn = false)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg.header.flags.fin)
     (vsend : c'.send = c2.send) (tagr : c'.agreed = c2.agreed)
     (tecn : c'.ecn = tailEcnCe c2 sg ce)
     (sameTimer : c'.timers.retransmit = c2.timers.retransmit)
@@ -592,7 +589,7 @@ theorem same_ack_ecn_sync_loss_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t (ecnOn c)))) := by
   refine same_ack_ecn_sync_slice_tail (hsyn' := hsyn') (hsfin := hsfin) lwB lwE env hm hseg hsyn hgo
-    hest hkf1 hfin (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) vsend tagr tecn sameTimer est2 hiu
+    hest hkf1 (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) vsend tagr tecn sameTimer est2 hiu
     hact hceh hxt hestL1
     (TcpLayerTopDataGeneralGoSameAckReact.urgent_quiet_entries x.t u _
       (TcpLayerTopDataGeneralGoSameAckReact.lossSuffix_quiet c c' x.t _)) ?_ hoff
@@ -704,7 +701,7 @@ theorem same_ack_ecn_sync_loss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have est2 : c2.state = c.state :=
     (TcpLayerTopDataGeneralGoTakesText.ack_go_state lwB lwE env hest hgo posLift).trans
       (hkf1.state_same posLift (Nat.not_lt.mpr posUnadv))
-  exact same_ack_ecn_sync_loss_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) (u := u) lwB lwE env hm hseg hsyn hgo hest hkf1 hfin vsend tagr
+  exact same_ack_ecn_sync_loss_tail (hsyn' := by rw [vstate, est2]; exact TcpLayerTopDataGeneralGoTakesText.TakesText.ne_synSent hest) (hsfin := hsfin) (u := u) lwB lwE env hm hseg hsyn hgo hest hkf1 vsend tagr
     tecn sameTimer est2 hak hiu hact hceh hxt hestL1 hoff hloss
 
 #print axioms same_ack_ecn_sync_loss

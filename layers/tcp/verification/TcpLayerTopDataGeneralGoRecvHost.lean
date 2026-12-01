@@ -111,7 +111,8 @@ theorem goStep_slice_recv_tail {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         RecvEarlyAt (bufLaw laws) (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
         (TcpLayerTopDataGeneralGoTakesText.TextIss c →
           established inc.agreed (inc.proto ++ [.received x]) = true) ∧
-        (¬ TcpLayerArrive.KeptFin c → ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c6 sg bytes) ∧
+        (¬ TcpLayerArrive.KeptFin c → arv.segment.header.flags.fin = false →
+          ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c6 sg bytes) ∧
         TcpLayerTopDataGeneralGoTextUrg.ArriveTextUrgentPost c5 c6 sg ∧
         TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6) ∧
       (rxInWin c arv.segment = true →
@@ -224,7 +225,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin) (hverd : rxVerd c arv.segment = .accept)
+    (hfin0 : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -257,6 +258,8 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
+  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin :=
+    TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, h6, hk, hwindow, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail (Secret := Unit) (cfgOf := fun _ => tcpLocalConfigOf config.receive_bytes key)
@@ -270,11 +273,11 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have noFinKept6 : keptPeerFin c6 = none :=
     text_keeps_no_fin (bufLaw laws) (runsLaw laws) hmatch0 hk
       (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established hest) hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hsyn hfin.false_wip hrfin hbytes hnoKept h6
+      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hsyn hfin0 hrfin hbytes hnoKept h6
   rw [noFinKept6] at hx
   simp only [Option.toList, List.append_nil] at hx
   obtain ⟨h1, h2, h3, h4, h5, h6', -, -⟩ := hx
-  exact ⟨c5, c6, h6, hk, hwindow, ⟨h1, h2, h3, h4, h5 hkiss, h6' hnoKept⟩,
+  exact ⟨c5, c6, h6, hk, hwindow, ⟨h1, h2, h3, h4, h5 hkiss, h6' hnoKept hfin0⟩,
     (hcl (rxInWin_of_accept hverd)).1, (hcl (rxInWin_of_accept hverd)).2⟩
 
 end SliceHost
