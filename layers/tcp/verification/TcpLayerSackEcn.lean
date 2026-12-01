@@ -19,9 +19,9 @@ storage takes the storage law `PoolProofs.Lawful` (`core/verification/Pool.lean`
 and speaks of the rows the storage shows (`lw.view`). Row `i` of a list of rows
 is written `row⟦l, i⟧`.
 
-* `early_prune_below_spec`: `assemble.prune_below` drops or trims every
-  SACKed range at or below `SND.UNA`, preserving range validity and order so
-  every surviving range lies strictly above `SND.UNA` (RFC 2018 / RFC 6675).
+* `early_prune_below_spec`: `assemble.prune_below` drops every SACKed range
+  that starts at or below `SND.UNA` and keeps the rest as they were, so every
+  surviving range lies strictly above `SND.UNA` (RFC 2018 / RFC 6675, RFC 2883).
 * `early_first_hole_spec`: `assemble.first_hole` returns an interval
   within `[una, max_seq]` that is completely disjoint from every sorted SACKed
   range when non-empty (RFC 6675 selective retransmission).
@@ -342,22 +342,21 @@ private theorem loss_threshold_val (flight mss th : U64)
 /-! ## 1. `early_prune_below_spec` (RFC 2018 / RFC 6675) -/
 
 private theorem prune_below_loop_aux
-    (k : Nat) (rows : Slice assemble.Run) (len : Usize) (ack : U64) (drop d : Usize)
+    (k : Nat) (rows : Slice assemble.Run) (len : Usize) (ack cut : U64) (drop d : Usize) (c : U64)
     (hfuel : len.val - drop.val ≤ k)
     (hdrop : drop.val ≤ len.val)
-    (hprev : ∀ m, m < drop.val → (row⟦rows.val, m⟧.end).val ≤ ack.val)
-    (h : assemble.prune_below_loop rows len ack drop = ok d) :
+    (hprev : ∀ m, m < drop.val → (row⟦rows.val, m⟧.start).val ≤ ack.val)
+    (h : assemble.prune_below_loop rows len ack drop cut = ok (d, c)) :
     drop.val ≤ d.val ∧ d.val ≤ len.val ∧
-    (∀ m, m < d.val → (row⟦rows.val, m⟧.end).val ≤ ack.val) ∧
-    (d.val < len.val → ack.val < (row⟦rows.val, d.val⟧.end).val) := by
-  induction k generalizing drop with
+    (∀ m, m < d.val → (row⟦rows.val, m⟧.start).val ≤ ack.val) ∧
+    (d.val < len.val → ack.val < (row⟦rows.val, d.val⟧.start).val) := by
+  induction k generalizing drop cut with
   | zero =>
     unfold assemble.prune_below_loop at h
     have hge : ¬ (drop < len) := by
       intro hlt; have : drop.val < len.val := hlt; omega
     simp only [hge, ↓reduceIte] at h
-    have hd := ok_inj h
-    subst hd
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨Nat.le_refl _, hdrop, hprev, fun hlt => by omega⟩
   | succ k ih =>
     unfold assemble.prune_below_loop at h
@@ -368,27 +367,26 @@ private theorem prune_below_loop_aux
       have hreq := row_of_get (slice_index_get rows drop r hr).2
       split at h
       · rename_i hle
-        have hlev : r.end.val ≤ ack.val := hle
+        have hlev : r.start.val ≤ ack.val := hle
+        obtain ⟨cut1, -, h⟩ := bind_ok_inv h
         obtain ⟨drop1, hdrop1, h⟩ := bind_ok_inv h
         have hd1v : drop1.val = drop.val + 1 := add_ok drop 1#usize drop1 hdrop1
-        have hprev' : ∀ m, m < drop1.val → (row⟦rows.val, m⟧.end).val ≤ ack.val := by
+        have hprev' : ∀ m, m < drop1.val → (row⟦rows.val, m⟧.start).val ≤ ack.val := by
           intro m hm
           by_cases hmd : m < drop.val
           · exact hprev m hmd
           · have hmeq : m = drop.val := by omega
             rw [hmeq, hreq]; exact hlev
-        obtain ⟨hle1, hle2, hall, hgt⟩ := ih drop1 (by omega) (by omega) hprev' h
+        obtain ⟨hle1, hle2, hall, hgt⟩ := ih cut1 drop1 (by omega) (by omega) hprev' h
         exact ⟨by omega, hle2, hall, hgt⟩
       · rename_i hgt
-        have hgtv : ack.val < r.end.val := by
-          have : ¬ (r.end.val ≤ ack.val) := hgt; omega
-        have hd := ok_inj h
-        subst hd
+        have hgtv : ack.val < r.start.val := by
+          have : ¬ (r.start.val ≤ ack.val) := hgt; omega
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
         exact ⟨Nat.le_refl _, hdrop, hprev, fun _ => by rw [hreq]; exact hgtv⟩
     · rename_i hge
       have hgev : ¬ (drop.val < len.val) := hge
-      have hd := ok_inj h
-      subst hd
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       exact ⟨Nat.le_refl _, hdrop, hprev, fun hlt => by omega⟩
 
 private theorem remove_loop_aux
@@ -460,123 +458,53 @@ private theorem remove_spec
     obtain ⟨hlow, hhigh⟩ := remove_loop_aux len.val rows rows1 len count i (by omega) hloop
     exact ⟨(sub_ok len count len1 hlen1).2, hlow, hhigh⟩
 
-/-- RFC 2018 / RFC 6675: `assemble.prune_below rows len una`, over the `len`
-runs of `rows`, drops every SACKed range ending at or below `una` and trims the
-first surviving range's start up to `una`, preserving range validity and order
-so every surviving range lies strictly above `una`. It answers the count
-`left` of the runs that stay and the rows `rows'` holding them. -/
+/-- RFC 2018 / RFC 6675, RFC 2883: `assemble.prune_below rows len una`, over the
+`len` runs of `rows`, drops every SACKed range that starts at or below `una` (a
+range below the cumulative ACK marks nothing past it) and keeps the rest as they
+were, in order, so every surviving range lies strictly above `una`. It answers the
+count `left` of the runs that stay, the end `cut` of a dropped range that ends
+past `una` (or 0), and the rows `rows'` holding the runs that stay. -/
 theorem early_prune_below_spec
-    (rows rows' : Slice assemble.Run) (len left : Usize) (una : U64)
+    (rows rows' : Slice assemble.Run) (len left : Usize) (una cut : U64)
     (hvalid : ∀ i, i < len.val →
       (row⟦rows.val, i⟧.start).val < (row⟦rows.val, i⟧.end).val)
     (hsorted : ∀ i j, i < j → j < len.val →
       (row⟦rows.val, i⟧.end).val ≤ (row⟦rows.val, j⟧.start).val)
-    (h : assemble.prune_below rows len una = ok (left, rows')) :
+    (h : assemble.prune_below rows len una = ok ((left, cut), rows')) :
     left.val ≤ len.val ∧
     (∀ i, i < left.val →
-      una.val ≤ (row⟦rows'.val, i⟧.start).val ∧
+      una.val < (row⟦rows'.val, i⟧.start).val ∧
       (row⟦rows'.val, i⟧.start).val < (row⟦rows'.val, i⟧.end).val ∧
-      una.val < (row⟦rows'.val, i⟧.end).val ∧
-      (row⟦rows'.val, i⟧.start).val =
-        max una.val (row⟦rows.val, i + (len.val - left.val)⟧.start).val ∧
-      (row⟦rows'.val, i⟧.end).val = (row⟦rows.val, i + (len.val - left.val)⟧.end).val) ∧
+      row⟦rows'.val, i⟧ = row⟦rows.val, i + (len.val - left.val)⟧) ∧
     (∀ i j, i < j → j < left.val →
       (row⟦rows'.val, i⟧.end).val ≤ (row⟦rows'.val, j⟧.start).val) := by
   unfold assemble.prune_below at h
-  obtain ⟨drop, hloop, h⟩ := bind_ok_inv h
+  obtain ⟨⟨drop, c⟩, hloop, h⟩ := bind_ok_inv h
   obtain ⟨-, hdrop_le, -, hdrop_gt⟩ :=
-    prune_below_loop_aux len.val rows len una 0#usize drop
+    prune_below_loop_aux len.val rows len una 0#u64 0#usize drop c
       (by simp) (by simp) (fun m hm => by simp at hm) hloop
   obtain ⟨⟨left1, rows1⟩, hrem, h⟩ := bind_ok_inv h
   obtain ⟨hleft1, -, hs1⟩ := remove_spec rows rows1 len 0#usize drop left1 hrem
+  have he := ok_inj h
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨⟨hl, -⟩, hr⟩ := he
+  rw [← hl, ← hr]
   have hs1' : ∀ i, i + drop.val < len.val →
       row⟦rows1.val, i⟧ = row⟦rows.val, i + drop.val⟧ :=
     fun i hi => hs1 i (by simp) hi
-  change (if left1 > 0#usize then _ else _) = _ at h
-  have htrim :
-      left = left1 ∧
-      (∀ i : Nat, (row⟦rows'.val, i⟧.end) = (row⟦rows1.val, i⟧.end)) ∧
-      (∀ i, i < left1.val →
-        (row⟦rows'.val, i⟧.start).val =
-          if i = 0 then max una.val (row⟦rows1.val, 0⟧.start).val
-          else (row⟦rows1.val, i⟧.start).val) := by
-    split at h
-    · obtain ⟨r, hr, h⟩ := bind_ok_inv h
-      have ⟨h0lt, hr0⟩ := slice_index_get rows1 0#usize r hr
-      have h0lt' : 0 < rows1.val.length := h0lt
-      have hr0' : rows1.val[0]? = some r := hr0
-      have hreq := row_of_get hr0'
-      split at h
-      · rename_i hlt0
-        have hlt0v : r.start.val < una.val := hlt0
-        obtain ⟨⟨r1, back⟩, hmut, h⟩ := bind_ok_inv h
-        unfold Slice.index_mut_usize at hmut
-        obtain ⟨x, hx, hmut⟩ := bind_ok_inv hmut
-        rw [hr] at hx
-        have hxr := ok_inj hx
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmut)
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        subst hxr
-        have hval : (Slice.set rows1 0#usize { r with start := una }).val =
-            rows1.val.set 0 { r with start := una } := Slice.set_val_eq _ _ _
-        refine ⟨rfl, ?_, ?_⟩
-        · intro i
-          rw [hval]
-          by_cases hi0 : i = 0
-          · subst hi0
-            rw [row_set_self _ _ _ h0lt']
-            exact (congrArg (fun x : assemble.Run => x.end) hreq).symm
-          · rw [row_set_ne _ _ _ _ (fun e => hi0 e.symm)]
-        · intro i hi
-          rw [hval]
-          by_cases hi0 : i = 0
-          · subst hi0
-            rw [row_set_self _ _ _ h0lt', hreq]
-            simp only [↓reduceIte]
-            omega
-          · simp only [hi0, ↓reduceIte]
-            rw [row_set_ne _ _ _ _ (fun e => hi0 e.symm)]
-      · rename_i hge0
-        have hge0v : ¬ (r.start.val < una.val) := hge0
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨rfl, fun _ => rfl, ?_⟩
-        intro i hi
-        by_cases hi0 : i = 0
-        · subst hi0; simp only [↓reduceIte]; rw [hreq]; omega
-        · simp only [hi0, ↓reduceIte]
-    · rename_i hz
-      have hzv : left1.val = 0 := by
-        have : ¬ (0 < left1.val) := hz; omega
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨rfl, fun _ => rfl, fun i hi => by omega⟩
-  obtain ⟨hleft, hends, hstarts⟩ := htrim
-  subst hleft
-  have hdiff : len.val - left.val = drop.val := by omega
-  refine ⟨by omega, ?_, ?_⟩
-  · intro i hi
-    have hsi := hstarts i hi
-    have hidrop : i + drop.val < len.val := by omega
-    have hrow := hs1' i hidrop
-    have hlt_drop : drop.val < len.val := by omega
-    have hgt_una : una.val < (row⟦rows.val, drop.val⟧.end).val := hdrop_gt hlt_drop
-    have hv_i := hvalid (i + drop.val) hidrop
-    rw [hdiff, hends i, hrow]
+  have hdiff : len.val - left1.val = drop.val := by omega
+  refine ⟨by omega, fun i hi => ?_, fun i j hij hj => ?_⟩
+  · have hidrop : i + drop.val < len.val := by omega
+    rw [hdiff, hs1' i hidrop]
+    have hv := hvalid (i + drop.val) hidrop
+    have h0 := hdrop_gt (by omega)
+    refine ⟨?_, hv, rfl⟩
     by_cases hi0 : i = 0
-    · subst hi0
-      simp only [↓reduceIte] at hsi
-      rw [hsi, hs1' 0 hidrop]
-      simp only [Nat.zero_add] at hv_i ⊢
-      exact ⟨by omega, by omega, by omega, trivial, trivial⟩
-    · simp only [hi0, ↓reduceIte] at hsi
-      have hord : (row⟦rows.val, drop.val⟧.end).val ≤ (row⟦rows.val, i + drop.val⟧.start).val :=
-        hsorted drop.val (i + drop.val) (by omega) hidrop
-      rw [hsi, hrow]
-      exact ⟨by omega, by omega, by omega, by omega, rfl⟩
-  · intro i j hij hj
-    have hsj := hstarts j hj
-    have hj0 : j ≠ 0 := by omega
-    simp only [hj0, ↓reduceIte] at hsj
-    rw [hends i, hsj, hs1' i (by omega), hs1' j (by omega)]
+    · subst hi0; simpa using h0
+    · have hord := hsorted drop.val (i + drop.val) (by omega) hidrop
+      have hv0 := hvalid drop.val (by omega)
+      omega
+  · rw [hs1' i (by omega), hs1' j (by omega)]
     exact hsorted (i + drop.val) (j + drop.val) (by omega) (by omega)
 
 /-! ## 2. `early_first_hole_spec` (RFC 6675) -/

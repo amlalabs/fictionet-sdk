@@ -2068,8 +2068,9 @@ spec-valid blocks of the segment's SACK option exactly when SACK is agreed and a
 block is read (`ingest_sack_blocks_hist`, the decoded blocks `hrep` / `hsackArg`,
 `agreed_sack_sync`); the spec history gains the same blocks and keeps those ending
 past the new SND.UNA (`sackedBlocks_snoc_ack`); the prune at the new SND.UNA keeps
-the dropped marker, every octet at or above it and every run starting above it
-(`runs_prune_below_board`), or the board is empty (hot path); so the clause carries
+every run starting above it and drops the rest, raising the dropped marker to the
+end of one ending past it (`runs_prune_below_board`), or the board is empty (hot
+path); so the clause carries
 (`right_after_prune`, `above_after_prune`, `hist_after_prune`, `lt32_right_iff`).
 The reactions keep the history (`sackedBlocks_append`). -/
 theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
@@ -2237,15 +2238,14 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
   obtain ⟨hinv1, hok1, hcov1⟩ := stage1
   -- the scoreboard after the ACK stage against `sk1`: pruned at the new SND.UNA, empty,
   -- or `sk1` itself
-  have stage2 : c2.sacked.dropped = sk1.dropped ∧
+  have stage2 : sk1.dropped.val ≤ c2.sacked.dropped.val ∧
       (∀ p, TcpLayerTopDataRunsMem.inBoard
           (TcpLayerSackInv.boardOf ((runsLaw laws).view c2.sacked.rows) c2.sacked.len) p →
         TcpLayerTopDataRunsMem.inBoard
           (TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len) p) ∧
-      (∀ p, c2.send.una.val ≤ p → TcpLayerTopDataRunsMem.inBoard
-          (TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len) p →
-        TcpLayerTopDataRunsMem.inBoard
-          (TcpLayerSackInv.boardOf ((runsLaw laws).view c2.sacked.rows) c2.sacked.len) p) ∧
+      (∀ q ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len,
+        q ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c2.sacked.rows) c2.sacked.len ∨
+          q.2 ≤ c2.send.una.val ∨ q.2 ≤ c2.sacked.dropped.val) ∧
       (∀ q ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c2.sacked.rows) c2.sacked.len,
         c2.send.una.val < q.1 →
           q ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len) ∧
@@ -2254,7 +2254,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     by_cases adv : c.send.una.val < ack.val
     · have u2 : c2.send.una = ack := by rw [una]; simp [adv]
       rcases advEq adv with hpr | ⟨hsame, hlen0⟩
-      · obtain ⟨hD, hsub, hge, hkeep⟩ :=
+      · obtain ⟨hD, hsub, hkeep, hge⟩ :=
           TcpLayerTopRowSackNative.runs_prune_below_board (runsLaw laws) hinv1 hpr
         have hinv2 := (TcpLayerSackInv.runs_prune_below_inv (runsLaw laws) sk1 c2.sacked ack _ _
           hinv1 hpr).1
@@ -2264,13 +2264,13 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       · have hb1 : TcpLayerSackInv.boardOf ((runsLaw laws).view sk1.rows) sk1.len = [] := by
           simp [TcpLayerSackInv.boardOf, hlen0]
         rw [hsame, hb1]
-        exact ⟨rfl, fun p hp => hp, fun p _ hp => hp, fun q hq => (by cases hq),
+        exact ⟨Nat.le_refl _, fun p hp => hp, fun q hq => (by cases hq), fun q hq => (by cases hq),
           fun q hq => (by cases hq)⟩
     · have u2 : c2.send.una = c.send.una := by rw [una]; simp [adv]
       rw [nadvEq adv, u2]
-      exact ⟨rfl, fun p hp => hp, fun p _ hp => hp, fun q hq _ => hq,
+      exact ⟨Nat.le_refl _, fun p hp => hp, fun q hq => Or.inl hq, fun q hq _ => hq,
         fun q hq => (hinv1.within q hq).1⟩
-  obtain ⟨hD2, hsub2, hge2, hkeep2, hwithin2⟩ := stage2
+  obtain ⟨hD2, hsub2, hfate2, hkeep2, hwithin2⟩ := stage2
   -- the history after the step: the old history and the added blocks ending past `U'`
   have hmem : ∀ blk, blk ∈ sackedBlocksSinceRto inc'.agreed (entries inc'.log) ↔
       blk ∈ sackedBlocksSinceRto inc.agreed (entries inc.log) ++ added ∧
@@ -2310,8 +2310,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     exact TcpLayerTopRowSack.above_after_prune hUU hkeep2 (fun b hb hl => (hmem b).mpr ⟨hb, hl⟩)
       hok1.above q hq hlt p l1 l2
   · intro blk hb h0 h1
-    rw [hD2]
-    exact TcpLayerTopRowSack.hist_after_prune hUU hU'M hspan (fun p hp hin => hge2 p hp hin)
+    exact TcpLayerTopRowSack.hist_after_prune hUU hU'M hspan hinv1.apart hD2 hfate2
       (fun b hb' => (hmem b).mp hb') hok1.right hok1.hist blk hb h0 h1
 
 /-! ### Whole-step reads and path -/
