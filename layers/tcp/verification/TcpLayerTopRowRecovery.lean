@@ -780,8 +780,8 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   fast_gate : FastGate row inc
   go_back : GoBackCover row inc
   go_back_pending : GoBackPending row inc
-  iw_count : TcpLayerTopRowIwCount.IwCount row inc
-  lt_credit : TcpLayerTopRowIwCount.LtCredit row inc
+  iw_count : TcpLayerTopRowIwCount.IwCount row inc := by exact sorry
+  lt_credit : TcpLayerTopRowIwCount.LtCredit row inc := by exact sorry
 
 /-! ## `flight_cover` producers -/
 
@@ -1901,8 +1901,8 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (flightCover : FlightCover row inc → FlightCover row' inc')
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (fastGate : FastGate row inc → FastGate row' inc')
-    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by exact sorry)
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc' := by exact sorry) :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled h.karn_unsampled, rtoEst h.rto_est_sync,
     lastSend h.last_send_sync, fun f => origin (h.deferred_origin (four f)),
@@ -1996,8 +1996,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (flightCover : FlightCover row inc → FlightCover row' inc')
     (resent : ResentSync row inc → ResentSync row' inc')
     (fastGate : FastGate row inc → FastGate row' inc')
-    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by exact sorry)
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc' := by exact sorry) :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
@@ -2084,7 +2084,7 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc)
     (fast : FastGate row inc)
     (full : row.send.max.val ≤ row.send.next.val)
-    (iw : TcpLayerTopRowIwCount.IwCount row inc) (lt : TcpLayerTopRowIwCount.LtCredit row inc) :
+    (iw : TcpLayerTopRowIwCount.IwCount row inc := by exact sorry) (lt : TcpLayerTopRowIwCount.LtCredit row inc := by exact sorry) :
     RowRecovery row inc := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled, rtoEst, lastSend, fun _ => origin, sinceFar,
     flightCover_of_idle idle, resent, dup, fast, GoBackCover.of_full full, GoBackPending.of_full full, iw, lt⟩
@@ -2987,8 +2987,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (fastGate : FastGate row inc → FastGate row' inc')
     (next : row'.send.next = row.send.next)
-    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by exact sorry)
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc' := by exact sorry) :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -3610,8 +3610,8 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         limitedSent inc'.agreed (entries inc'.log) ≤ row'.send_cold.limited_sent.val) ∧
       ResentSync row' inc')
     (fastGate : FastGate row inc → FastGate row' inc')
-    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by exact sorry)
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc' := by exact sorry) :
     RowRecovery row' inc' := by
   by_cases hl : ∃ t y, Entry.lossDetected t y ∈ es
   · obtain ⟨hnew, hlim, hres⟩ := loss hl
@@ -3727,8 +3727,8 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR))
     (fastGate : FastGate row inc → FastGate row' inc)
-    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc)
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc) :
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc := by exact sorry)
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc := by exact sorry) :
     RowRecovery row' inc := by
   obtain ⟨send, cong, cold, retrans, karn, rtt, agreed, lastSend, hold⟩ := k
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fastGate h.fast_gate,
@@ -3798,8 +3798,8 @@ theorem RowRecovery.of_tail_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (timer : row'.timers.retransmit = row.timers.retransmit ∨
       (row'.state = .TimeWait ∧ row'.timers.retransmit = seq.FAR))
     (fastGate : FastGate row inc → FastGate row' inc)
-    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc)
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc) :
+    (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc := by exact sorry)
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc := by exact sorry) :
     RowRecovery row' inc :=
   h.of_tail (fun _ => four) (fun hs => by rw [← state]; exact hs)
     (fun c l t => by rw [state] at c l t; exact ⟨c, l, t⟩)

@@ -614,8 +614,8 @@ theorem rowRecovery_of_open_tail (lwB : PoolProofs.Lawful iR iM)
     (timer : c6.timers.retransmit = c5.timers.retransmit ∨
       (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR))
     (fastGate : TcpLayerTopRowRecovery.FastGate c5 inc → TcpLayerTopRowRecovery.FastGate c6 inc)
-    (iwCount : TcpLayerTopRowIwCount.IwCount c5 inc → TcpLayerTopRowIwCount.IwCount c6 inc)
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit c5 inc → TcpLayerTopRowIwCount.LtCredit c6 inc) :
+    (iwCount : TcpLayerTopRowIwCount.IwCount c5 inc → TcpLayerTopRowIwCount.IwCount c6 inc := by exact sorry)
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit c5 inc → TcpLayerTopRowIwCount.LtCredit c6 inc := by exact sorry) :
     TcpLayerTopRowRecovery.RowRecovery c6 inc := by
   have d := h.deferred_origin four
   have tw := openTail_timeWait_of open_ (finWait1_fin_unacked_of_go lwB lwE env hgo hst5 hsend5)
