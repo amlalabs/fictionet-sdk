@@ -6,8 +6,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Recovery, Run, Stamps, State,
-    Syns, Tcp, layout, runs_for,
+    ACK, Arenas, Built, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, Plan, Prepared, RESETS,
+    Recovery, Run, Stamps, State, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -81,6 +81,41 @@ fn timeout_refusal_clears_persist_when_leaving_una() {
     row.refused_after_sent();
     assert_eq!(row.incarnation.send.next, 120);
     assert_eq!(row.incarnation.timers, retry);
+}
+
+/// A refused segment of text in timeout recovery.
+const DATA: Plan = Plan {
+    seq: 100,
+    text: 10,
+    flags: ACK,
+};
+
+/// A refused acknowledgment alone, sent while a resend of SND.UNA waits:
+/// nothing of the flight went, so SND.NXT stays at SND.UNA.
+#[test]
+fn timeout_refusal_of_an_empty_ack_keeps_the_cursor() {
+    let mut host = made(64, 64, 1);
+    {
+        let row = &mut host.rows[0];
+        row.incarnation.state = State::Established;
+        row.incarnation.congestion.recovery = Recovery::Timeout;
+        row.incarnation.send.una = 100;
+        row.incarnation.send.next = 100;
+        row.incarnation.send.max = 120;
+        row.incarnation.timers.retransmit = 300;
+        row.incarnation.timers.settle();
+    }
+    host.prepared = Prepared::Row(0);
+    host.built = Built {
+        plan: Plan {
+            seq: 120,
+            text: 0,
+            flags: ACK,
+        },
+        ..Built::NONE
+    };
+    host.unsent_chosen(0);
+    assert_eq!(host.rows[0].incarnation.send.next, 100);
 }
 
 const A: u32 = 0x0a00_0001;
