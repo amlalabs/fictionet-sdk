@@ -196,7 +196,7 @@ private theorem advance_una_inner_board (lwB : PoolProofs.Lawful bR bM)
     (hwf : CongestionWf c.congestion c.cc.cubic)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
     (hspan : ack.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
-    TcpLayerSackInv.RunsInv lwE d.sacked ack.val c.send.max.val := by
+    TcpLayerSackInv.RunsInv lwE d.sacked (ack.val + 1) c.send.max.val := by
   obtain ⟨d', hrun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hR, -, -, -, -, -, -, -⟩ :=
