@@ -143,3 +143,47 @@ fn newreno_partial_ack_resend_past_a_deflated_cwnd() {
     let (cwnd, text) = found.expect("a resend at SND.UNA longer than cwnd");
     assert!(cwnd < text as u64);
 }
+
+/// Before any ACK of new data, with the initial window's segments all sent,
+/// a duplicate ACK's Limited Transmit credit sends one more segment of new
+/// data (`plan_limited_transmit` runs before the initial window's count in
+/// `plan_new_cold`): more new-data segments than the initial window allows
+/// (RFC 5681 section 3.1) while SND.UNA = ISS + 1 and no recovery.
+#[test]
+fn limited_transmit_past_the_initial_window_count() {
+    let o = Opts {
+        sack: false,
+        ..Opts::PLAIN
+    };
+    let (mut a, b) = pair(o, 6161);
+    let bseq = b.rows[0].incarnation.send.next;
+    let r0 = a.rows[0].incarnation;
+    let mss = r0.congestion.mss;
+    assert_eq!(r0.send.una, r0.send.iss + 1);
+    let iw = if mss > 2190 {
+        2
+    } else if mss > 1095 {
+        3
+    } else {
+        4
+    };
+    let now = 10;
+    a.rows[0].send(&vec![5u8; 20 * mss as usize]).unwrap();
+    let first: Vec<_> = drain(&mut a, now)
+        .into_iter()
+        .filter(|s| text_len(s) > 0)
+        .collect();
+    assert_eq!(first.len(), iw, "the initial window");
+    let u = a.rows[0].incarnation.send.una;
+    b_ack(&mut a, bseq, u, &[], now + 1);
+    assert_eq!(a.rows[0].incarnation.congestion.duplicate_acks, 1);
+    let more: Vec<_> = drain(&mut a, now + 1)
+        .into_iter()
+        .filter(|s| text_len(s) > 0)
+        .collect();
+    let r = a.rows[0].incarnation;
+    assert_eq!(r.send.una, r.send.iss + 1, "no ACK of new data");
+    assert_eq!(r.congestion.recovery, Recovery::None);
+    assert_eq!(more.len(), 1, "one Limited Transmit segment of new data");
+    assert!(first.len() + more.len() > iw);
+}
