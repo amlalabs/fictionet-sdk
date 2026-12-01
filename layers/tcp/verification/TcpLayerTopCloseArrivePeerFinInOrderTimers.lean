@@ -755,7 +755,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
       rw [h0, TcpLayerTopDataRunsMem.boardOf_zero] at hr
       cases hr
     obtain ⟨-, d3, d4, d5, d0, d6, dx, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin', hcms5,
-      hrun6, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hkrows, hfinal⟩ :=
+      hrun6, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hkrows, hfinal⟩ :=
       TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
         env.next_lo env.next_lim env.wnd_le hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hnot hseg
         hrst hsyn hack hfin (Or.inl hverd) hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2

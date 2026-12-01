@@ -907,6 +907,7 @@ theorem text_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     (hnext_lo : 4294967296 ≤ c.recv.next.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hrcv : RcvSyncAt lwE c a p) (hbuf : RecvBufAt lwB c a p dl)
     (hearly : RecvEarlyAt lwB lwE c a p)
     (hdirect : ¬ TcpLayerArrive.KeptFin c ∨
@@ -1175,7 +1176,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     ⟨hc0n, hc0e, hc1B⟩ | ⟨-, hNew, hheld⟩
   · -- (A) the FIN taken in order.
     exact text_fin_taken lwB lwE hfin0 hseg hdata hnosyn hfin hverd hact hnxt hwnd hq hpeer hest
-      hruns hnext_lo hle hspan hrcv hbuf hearly (Or.inl hnoKept) hXrun hXn hXlt hXe hXf
+      hruns hnext_lo hle hspan hedge hrcv hbuf hearly (Or.inl hnoKept) hXrun hXn hXlt hXe hXf
       (by rw [hXs]; exact hstate) hc1f hc1l hXtf hXbytes
   · -- (B) the text whole at the receive edge: the FIN at the edge, not offered.
     exact viaFree true hc1B (hnoOff (Or.inr (Nat.le_of_eq (hc0e.symm.trans hc0n))))
@@ -1983,7 +1984,7 @@ theorem arrive_text_kept_inorder_taken (lwB : PoolProofs.Lawful iR iM)
       (by rw [hXe, he1v]; exact hedge) htail).1
   · -- Past the kept FIN: cut at it, the held runs joined, the kept FIN taken.
     have hpast : c1.recv_cold.early_fin.val < pos.val + sg.text.val := by omega
-    rw [hsplit.2 hpast] at htake
+    rw [(hsplit.2 hpast).1] at htake
     have hroomE : min c1.recv.edge.val (c1.recv.next.val +
         ((lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val)) =
         c1.recv.edge.val := by rw [hb1, hn1, he1]; omega

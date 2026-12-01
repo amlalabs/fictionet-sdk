@@ -246,12 +246,10 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       · rw [hY]; change (lwB.view c1.recv_buffer.storage).length = _; rw [hb1]
       · rw [hY]; change c1.recv_buffer.start = _; rw [hb1]
       · rw [hY]; change c1.recv_buffer.len.val = _; rw [hb1]; omega
-      · rw [hY]; change TcpLayerTopDataRing.ringByteAt lwB c1.recv_buffer k = _; rw [hb1]
-    · rw [hY]
-      refine ⟨?_, ?_, ?_, ?_, Or.inr ?_, ?_⟩ <;>
-        first | (change c1.timers.retransmit = _; rw [hc1t]) | (change c1.timers.time_wait = _; rw [hc1t])
-          | (change c1.timers.persist = _; rw [hc1t]) | (change c1.timers.idle = _; rw [hc1t])
-          | (change c1.timers = _; exact hc1t) | (change c1.reports.close = _; exact hc1r)
+      · rw [hY]; change ringByteAt lwB c1.recv_buffer k = _; rw [hb1]
+    · have hk1 : FinTakeKeep c c1 :=
+        ⟨by rw [hc1t], by rw [hc1t], by rw [hc1t], by rw [hc1t], Or.inr hc1t, hc1r⟩
+      exact TcpLayerTopCloseArriveFinTake.finTakeKeep_ack hk1 (by rw [hY])
     · rw [hY]; exact hc1u
     · rw [hY]; exact hc1t
     · rw [hY]; exact hearly1
@@ -336,7 +334,9 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
         obtain ⟨X, hX, hXn, hXe, hXf, hXs, ⟨ao, tm, hXeq, htm⟩, hRing⟩ :=
           hsplit.1 (by rw [hk1]; exact hwithin)
         rw [hX] at htake
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake).symm
+        obtain ⟨hw1, hZX⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake).symm
+        subst hw1
+        subst Y
         have hXf' : X.recv.fin = false := by rw [hXf, hf1, hfresh]
         have hXe' : X.recv.edge = c.recv.edge := by rw [hXe, he1]
         obtain ⟨hfr, hlen0⟩ := viaWhole rfl hXf' (by rw [hXn]; omega) hXe' (by rw [hXs, hs1])
@@ -393,6 +393,142 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
         (by change c1.early.len.val ≤ (lwE.view c1.early.rows).length
             rw [hearly1]; exact hinv_early.len_le)
         (by change c1.recv.next.val < _; omega)
+
+
+/-- **A FIN taken on a row keeping one reaches RCV.NXT** (RFC 9293 section 3.10.7.4): on an
+ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row that has not taken the peer's FIN and keeps one beyond
+RCV.NXT, a FIN segment whose run leaves a row that has taken a FIN starts at or before RCV.NXT
+and ends at or after it: text ahead of RCV.NXT is held, and a FIN after text not taken whole
+(text ahead, old text ending below RCV.NXT, a bare FIN off RCV.NXT) goes to `hold_fin`, which
+takes no FIN. -/
+theorem kept_taken_reaches_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8) {c' : conn.Conn B E}
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfresh : c.recv.fin = false)
+    (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (hcms : ColdMaskSound c) (hwf_rx : RingWf lwB c.recv_buffer)
+    (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
+    (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : sg.at.val + sg.text.val ≤ bytes.length) (htext_lt : sg.text.val < 2 ^ 62)
+    (hkept : TcpLayerArrive.KeptFin c)
+    (hrun : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c')
+    (htaken : c'.recv.fin = true) :
+    TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val ≤ c.recv.next.val ∧
+      c.recv.next.val ≤ TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val := by
+  have hkf1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1
+  have hkf2 : c.recv_cold.early_fin.val < c.recv.edge.val := hkept.2
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
+  obtain ⟨pos, hpos, hposv⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnext_lt)
+  have hpos_near : pos.val ≤ c.recv.next.val + 2147483648 ∧
+      c.recv.next.val ≤ pos.val + 2147483648 := by
+    rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist; split <;> omega
+  have hfit : pos.val + sg.text.val < 2 ^ 64 := by omega
+  rw [← hposv]
+  have hstages := TcpLayerTopCloseArriveFinTake.arrive_text_stages iR iM eR eM c sg bytes pos
+    hstate hsyn hpos
+  have hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
+    have h1 := hwf_rx.1
+    have h2 := hwf_rx.2.1
+    have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
+    simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
+    omega
+  obtain ⟨c1, hc1, hn1, he1, hb1, hearly1, hf1, hs1, hk1, hcms1, -⟩ :=
+    TcpLayerTopCloseArriveFinTake.urgStep_frame iR iM eR eM c sg hcms (by omega) hbuf
+  rw [hc1, bind_ok] at hstages
+  rw [hstages] at hrun
+  obtain ⟨⟨Y, whole⟩, hts, htail⟩ := TcpLayerArrive.bind_ok_inv hrun
+  change (do
+      let c3 ← finStep iR iM eR eM Y whole sg pos
+      limitStep iR iM eR eM c3) = ok c' at htail
+  have hn1v : c1.recv.next.val = c.recv.next.val := by rw [hn1]
+  have he1v : c1.recv.edge.val = c.recv.edge.val := by rw [he1]
+  have viaHeld : ∀ Z : conn.Conn B E, Y = Z → whole = false → Z.recv.fin = false →
+      Z.early.len.val ≤ (lwE.view Z.early.rows).length → Z.recv.next.val < seq.LIMIT.val →
+      False := by
+    intro Z hY hw hZf hZl hZn
+    subst hY hw
+    have := held_tail_fin iR iM eR eM lwE Y c' sg pos hfin hfit hZl hZn htail
+    rw [htaken, hZf] at this
+    cases this
+  have hc1fin : c1.recv.fin = false := by rw [hf1, hfresh]
+  have hc1len : c1.early.len.val ≤ (lwE.view c1.early.rows).length := by
+    rw [hearly1]; exact hinv_early.len_le
+  by_cases htx : sg.text > 0#usize
+  · have hopen : c1.recv.next.val < c1.recv.edge.val := by omega
+    rw [TcpLayerTopCloseArriveFinTake.textStage_open iR iM eR eM c1 sg bytes pos htx hopen] at hts
+    obtain ⟨⟨whole1, Z⟩, htake, hpair⟩ := TcpLayerArrive.bind_ok_inv hts
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hpair).symm
+    by_cases hgt : pos > c1.recv.next
+    · exfalso
+      have hgtv : c.recv.next.val < pos.val := by rw [← hn1v]; exact hgt
+      have hedge_u64 : c1.recv.edge.val ≤ U64.max := by
+        have := c1.recv.edge.hBounds
+        rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits] at *; omega
+      obtain ⟨c2, hc2, hc2eq, -, -, -, -, -, -, -, hinv2, -, -, -⟩ :=
+        TcpLayerTopDataRunsMem.arrive_hold_early_bytes_spec lwB lwE c1 sg.at sg.text bytes pos
+          c1.recv.next.val c1.recv.edge.val (by rw [hb1]; exact hwf_rx)
+          (by rw [hearly1, hn1, he1]; exact hinv_early) (by omega) (Nat.le_refl _) (by omega)
+          hseg (by rw [hb1, hn1, he1]; exact hwin_le_rm) rfl hedge_u64
+      have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos = ok (false, c2) := by
+        unfold arrive.Conn.take_text
+        simp only [hgt, ↓reduceIte, hc2, bind_ok]
+      rw [htk] at htake
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake)
+      exact viaHeld _ rfl rfl (by rw [hc2eq, hf1, hfresh]) hinv2.len_le
+        (by rw [hc2eq, hn1]; omega)
+    · have hle_pos : pos.val ≤ c.recv.next.val := by
+        have : ¬ c1.recv.next.val < pos.val := hgt
+        omega
+      refine ⟨hle_pos, ?_⟩
+      obtain ⟨diff, hdiff, hdiffv, -⟩ := TcpLayerAcceptable.ok_of_spec
+        (UScalar.sub_spec (x := c1.recv.next) (y := pos) (by rw [hn1v]; exact hle_pos))
+      set skip := UScalar.cast .Usize diff with hskip
+      have hskipv : skip.val = c.recv.next.val - pos.val := by
+        rw [hskip, TcpLayerTopDataArriveText.cast_u64_usize diff (by
+          rw [hdiffv, hn1v, Usize.max_def]
+          rcases System.Platform.numBits_eq with h | h <;>
+            simp only [Usize.numBits, UScalarTy.Usize_numBits_eq, h] <;> omega),
+          hdiffv, hn1v]
+      by_cases hsk : skip >= sg.text
+      · have hskv : sg.text.val ≤ skip.val := hsk
+        have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos =
+            ok (decide (skip = sg.text), { c1 with incarnation.ack_owed := true }) := by
+          unfold arrive.Conn.take_text
+          simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
+          change (if skip >= sg.text then _ else _) = _
+          simp only [hsk, ↓reduceIte]
+          try rfl
+        rw [htk] at htake
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj htake).symm
+        by_cases hse : skip = sg.text
+        · have hsev : skip.val = sg.text.val := congrArg UScalar.val hse
+          omega
+        · exfalso
+          exact viaHeld _ rfl (decide_eq_false hse) hc1fin hc1len
+            (by change c1.recv.next.val < _; omega)
+      · have : ¬ sg.text.val ≤ skip.val := hsk
+        omega
+  · have htext0 : sg.text = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      have : ¬ (0 < sg.text.val) := fun h => htx h
+      have z : (0#usize : Usize).val = 0 := rfl
+      omega
+    have htv : sg.text.val = 0 := by rw [htext0]; rfl
+    rw [TcpLayerTopCloseArriveFinTake.textStage_bare iR iM eR eM c1 sg bytes pos htext0] at hts
+    by_cases hp : pos = c1.incarnation.recv.next
+    · have hpv : pos.val = c.recv.next.val := by
+        rw [← hn1v]; exact congrArg UScalar.val hp
+      omega
+    · rw [ite_eq_right hp] at hts
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hts).symm
+      exfalso
+      exact viaHeld _ rfl rfl hc1fin hc1len (by change c1.recv.next.val < _; omega)
 
 end Kept
 
@@ -505,7 +641,8 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     exact ⟨hreply, c3, c4, c5, c5, c6, x, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, hcms5, a11,
       fun h => absurd hk h, fun h => absurd hk h, hx1, hx2, hx3, hx4, hx5, hx6, hx7, hx8, hx9,
       hx10, hx11, hx12.elim (fun h => Or.inr (Or.inl h)) (fun h => Or.inr (Or.inr h)),
-      fun _ => (arrive_fin_rows (by rw [hx6, a6]; exact h2st) hx5
+      fun _ => (arrive_fin_rows (iR := iR) (iM := iM) (eR := eR) (eM := eM)
+        (by rw [hx6, a6]; exact h2st) hx5
         (by rw [a7] at hx3; have := hx3; omega) hx1).trans (by rw [hx13]), a13⟩
   · -- No kept FIN: `open_tail_shape_fin`, case (A); (B) and (C) leave the FIN untaken.
     obtain ⟨hreply, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, hcms5, a11, h0run,
@@ -519,13 +656,14 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       dsimp only [ArriveTextOpenPost] at hp
       obtain ⟨heq0, -⟩ := hp
       rw [heq0, a7]; exact hrfin
-    obtain ⟨x, hx1, hx2, hx3, hx4, hx5, hx6, hx7, hx8, hx9, hx10, hx11, hx12⟩ := by
-      rcases hcase with hA | ⟨-, -, rfl⟩ | ⟨-, -, held⟩
-      · exact hA
-      · simp only at h6fin; rw [hf0] at h6fin; cases h6fin
-      · obtain ⟨-, -, -, -, -, -, hf, -, -⟩ :=
-          TcpLayerTopCloseArriveFinTake.finHeldBoard_frame _ _ _ _ lwE held
-        rw [hf, hf0] at h6fin; cases h6fin
+    rcases hcase with ⟨x, hx1, hx2, hx3, hx4, hx5, hx6, hx7, hx8, hx9, hx10, hx11, hx12⟩ |
+        ⟨-, -, rfl⟩ | ⟨-, -, held⟩
+    swap
+    · simp only at h6fin; rw [hf0] at h6fin; cases h6fin
+    swap
+    · obtain ⟨-, -, -, -, -, -, hf, -, -⟩ :=
+        TcpLayerTopCloseArriveFinTake.finHeldBoard_frame _ _ _ _ lwE held
+      rw [hf, hf0] at h6fin; cases h6fin
     exact ⟨hreply, c3, c4, c5, c0, c6, x, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, hcms5, a11,
       fun _ => h0run, fun _ => hpost0, hx1, hx2, hx3, hx4, hx5, hx6, hx7, hx8, hx9, hx10, hx11,
       hx12.elim (fun h => Or.inl ⟨hk, h⟩) (fun h => Or.inr (Or.inr h)), fun h => absurd h hk, a13⟩
@@ -536,3 +674,4 @@ end TcpLayerTopCloseArriveFinTakeKept
 
 #print axioms TcpLayerTopCloseArriveFinTakeKept.arrive_text_fin_taken_kept
 #print axioms TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken
+#print axioms TcpLayerTopCloseArriveFinTakeKept.kept_taken_reaches_next

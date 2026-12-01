@@ -240,7 +240,8 @@ theorem peerFin_in_order_recv_fields
       hdata hsyn hfin hverd rfl (by rw [h5recv]; rfl) (by rw [h5recv]; rfl) hq6
       env.peer_syn hready (by rw [h5early, h5recv]; exact hruns)
       (by rw [h5recv]; exact env.next_lo) (by rw [h5recv]; exact hle)
-      (by rw [h5recv]; exact env.wnd_le) hrcv5 hbuf5 hearly5 hdirect5 hyfin
+      (by rw [h5recv]; exact env.wnd_le) (by rw [h5recv]; exact hedge') hrcv5 hbuf5 hearly5
+      hdirect5 hyfin
       (by rw [h5recv]; exact hynext) (by rw [h5recv]; exact hylt) (by rw [h5recv]; exact hyedge)
       hyfresh (by rw [hyst]; exact h2st') hc6f hc6l hyT (by rw [h5recv]; exact hyB)
   have hws := cwndOnly_proj hes

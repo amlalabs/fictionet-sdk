@@ -6,10 +6,12 @@ import TcpLayerTopCloseArriveFinTakeKept
 /-! # A peer FIN taken in order, with or without text (`TcpLayerTopCloseArrivePeerFinInOrder`)
 
 RFC 9293 section 3.10.7.4. On an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row that
-has not taken the peer's FIN and keeps none, an acceptable segment with FIN
-whose text reaches RCV.NXT and fits below the window's edge is taken whole
-(seventh check), then its FIN at the new RCV.NXT (eighth check). This is case
-(A) of `TcpLayerTopCloseArriveFinTake.arrive_text_fin_board`; the processed
+has not taken the peer's FIN and keeps none, or keeps one at or after the
+segment's (`KeptDirect`), an acceptable segment with FIN whose text reaches
+RCV.NXT and fits below the window's edge is taken whole (seventh check), then
+its FIN at the new RCV.NXT (eighth check). This is case (A) of
+`TcpLayerTopCloseArriveFinTake.arrive_text_fin_board`, and on a row keeping a
+FIN `TcpLayerTopCloseArriveFinTakeKept.arrive_text_fin_taken_kept`; the processed
 row has taken the peer's FIN (`c'.recv.fin = true`), which selects it: in (B)
 and (C) the row is the FIN-free one, which has not.
 
