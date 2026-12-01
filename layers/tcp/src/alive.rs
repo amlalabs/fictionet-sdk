@@ -347,7 +347,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The keep-alive timer expired at `now`: a keep-alive is owed when
     /// the connection is synchronized and nothing is outstanding, its FIN
     /// included; else the timer starts again.
-    const fn keep_alive_due(&mut self, now: u64) {
+    pub(crate) const fn keep_alive_due(&mut self, now: u64) {
         let eligible = matches!(
             self.incarnation.state,
             State::Established | State::CloseWait | State::FinWait2
