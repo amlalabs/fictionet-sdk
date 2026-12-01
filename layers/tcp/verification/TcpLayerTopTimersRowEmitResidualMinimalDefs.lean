@@ -16,6 +16,7 @@ import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualSentPostSpec
 import TcpLayerTopTimersRowEmitResidualTouchedDefs
+import TcpLayerTopStreamClosed
 
 /-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed, SentEndpointObl and the minimal residual structures -/
 
@@ -188,21 +189,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
         c.cwnd ≤ c.smss ∧
         (resentByTimer a (tr.take i) = false →
           c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss)
-  congRec_new_ack :
-    ∀ i r m', i < tr.length → tr[i]? = some (.received r m') →
-      acksNew a (proj (tr.take i)) r = true →
-      inRecovery a (tr.take i) = true →
-      (lossEpisode a (tr.take i)).1.isNone = true →
-      ∀ pc, congestionNow (tr.take i) = some pc →
-      x.seg.data ≠ [] →
-      ∃ k t c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t c) ∧
-        c.cwnd ≤ pc.ssthresh
-  congRec_new_pmtu :
-    ∀ i t limit, i < tr.length → tr[i]? = some (.wire (.pathMtuReduced t limit)) →
-      ∀ pc, congestionNow (tr.take i) = some pc →
-      smssCap lcfg net a (tr.take (i + 1)) < pc.smss →
-      x.seg.data ≠ [] →
-      ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c)
   cwndBnd_new :
     let p := proj tr
     let st := sndState a p
@@ -232,37 +218,11 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       0 < newOctets a (proj tr) x.seg →
       ∃ k t, i < k ∧ k < tr.length ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)
-  ecnResp_new :
-    ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
-      r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
-      ecnMayMark (proj (tr.take i)) = true → congestionNow (tr.take i) = some pc →
-      reducedThisWindow a (tr.take i) = false →
-      x.seg.data ≠ [] →
-      ∃ k t c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t c) ∧
-        c.cwnd ≤ (if cubicOn (tr.take i) then max (7 * flightSize a (proj (tr.take i)) / 10) c.smss
-          else max (pc.cwnd / 2) c.smss) ∧
-        c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss
-  cwndRed_new_cong :
-    ∀ i t c pc, i < tr.length → tr[i]? = some (.congestion t c) →
-      congestionNow (tr.take i) = some pc → c.cwnd < pc.cwnd →
-      isRecoveryDeflation a (tr.take i) = false → ectEver (proj (tr.take i)) = true →
-      x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
-      isProbe a (proj tr) x.seg = false →
-      ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
   cwndRed_new_tim :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
       onlyZeroWindowProbeOutstanding a (proj (tr.take i)) = false →
-      x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
-      isProbe a (proj tr) x.seg = false →
-      ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
-  cwndRed_new_ece :
-    ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
-      r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
-      ecnMayMark (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
-      congestionNow (tr.take i) = some pc →
-      pc.cwnd ≤ pc.smss → reducedThisWindow a (tr.take i) = false →
       x.seg.header.flags.syn = false → newData a (proj tr) x.seg = true →
       isProbe a (proj tr) x.seg = false →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
@@ -370,9 +330,22 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
           else tx.loc.sndUp = none)
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-        tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair)) :
+        tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair))
+    (htw_data : row.state = .TimeWait → tx.seg.data = []) :
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) := by
+  -- the five closures the log holds (`RowMatchesInc.stream_closed`), read at the send; the two
+  -- ECN-Echo ones outside TIME-WAIT, where the send carries no text
+  have hsc : StreamClosed (some (rowNet row.ends.network)) inc.agreed (entries inc.log) := by
+    rw [← hnet]; exact hrm0.stream_closed
+  have htw_of : ¬ row.state = .TimeWait → twLive inc.agreed (proj (entries inc.log)) = false := by
+    intro hne
+    have h := (hrm0.state_sync hft).1
+    show (timeWait inc.agreed inc.proto && _) = false
+    rw [h]
+    cases hs : row.state <;> first | exact absurd hs hne | rfl
+  have newData_of_data_nil : ∀ {s : Segment}, s.data = [] → newData inc.agreed (proj (entries inc.log)) s = false := by
+    intro s hs; unfold newData; rw [hs]; simp
   have hopen_loc := emit_open_local_addr row inc.pair (rowNet row.ends.network) hnet
   have hipf := emit_ipFields_of_routeFree hrm0 ⟨hroute_free.2, hroute_free.1⟩
   have hlocAddr := emit_locAddr_of_consistent row inc.pair (rowNet row.ends.network)
@@ -402,15 +375,23 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         r2_new := fun _ => hso.r2_new
         keepAlive_new := hka
         congRec_new_tim := fun i t hi ht he hc ho hp _ hd => hso.congRec_new_tim i t hi ht he hc ho hp hd
-        congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ hd => hso.congRec_new_ack i r m' hi hr ha hir hln pc hpc hd
-        congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ hd => hso.congRec_new_pmtu i t lim hi hp pc hpc hlt hd
+        congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ _ =>
+          TcpLayerTopStreamClosed.StreamClosed.congRec_new_ack hsc i r m' hi hr ha hir hln pc hpc
+        congRec_new_pmtu := fun i t lim hi hp pc hpc hlt _ _ =>
+          TcpLayerTopStreamClosed.StreamClosed.congRec_new_pmtu hsc config.receive_bytes key
+            i t lim hi hp pc hpc hlt
         cwndBnd_new := fun _ hd he => hso.cwndBnd_new hd he
         eceTim_new := hso.eceTim_new
         ecnResp_new := fun i r m' pc hi hr hp hece he hm hpc hnr _ hd =>
-          hso.ecnResp_new i r m' pc hi hr hp hece he hm hpc hnr hd
-        cwndRed_new_cong := hso.cwndRed_new_cong
+          TcpLayerTopStreamClosed.StreamClosed.ecnResp_new hsc (htw_of (fun h => hd (htw_data h)))
+            i r m' pc hi hr hp hece he hm hpc hnr
+        cwndRed_new_cong := fun i t c pc hi he hpc hlt hdef hect _ _ _ =>
+          TcpLayerTopStreamClosed.StreamClosed.cwndRed_new_cong hsc i t c pc hi he hpc hlt hdef hect
         cwndRed_new_tim := hso.cwndRed_new_tim
-        cwndRed_new_ece := hso.cwndRed_new_ece
+        cwndRed_new_ece := fun i r m' pc hi hr hp hece he hm hect hpc hcw hred _ hnew _ =>
+          TcpLayerTopStreamClosed.StreamClosed.cwndRed_new_ece hsc
+            (htw_of (fun h => by rw [newData_of_data_nil (htw_data h)] at hnew; cases hnew))
+            i r m' pc hi hr hp hece he hm hect hpc hcw hred
         sendUrg_new := hurg
         winUpd_new := hwu
         open_local_addr := hopen_loc

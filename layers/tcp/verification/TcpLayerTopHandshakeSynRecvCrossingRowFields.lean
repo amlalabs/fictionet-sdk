@@ -757,6 +757,7 @@ theorem f_unacked_rx_le (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc l
 last log read under `a'`. -/
 theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
     (hm : RowMatchesInc lwB lwE l nm row inc) (F : RowFacts lwB row x eff k)
+    (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = k.rsh.val)
     (ha_s : a'.sndShift = k.ss.val)
     (ha_ts : a'.tsOk = (match k.st with | .On => true | .Off => false))
@@ -839,7 +840,17 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
           simp [isNonProcessReply_ne_process L.nonProc]))
       ⟨_, crossingInc_entries inc a' x m⟩
   · exact f_unacked_rx_le L hm
-  · sorry
+  · -- no congestion state before the crossing (never established); the crossing reply is no
+    -- processed arrival, so TIME-WAIT status carries over it
+    show StreamClosed _ _ (entries (crossingInc inc a' x m).log)
+    rw [crossingInc_entries]
+    exact StreamClosed.noCong_snoc hnoCong (TcpLayerTopStreamClosed.twLive_append _ _ _ (by
+      intro e he r hr
+      rw [List.mem_singleton] at he
+      subst he
+      simp only [Entry.event?, Option.some.injEq, Event.received.injEq] at hr
+      subst hr
+      exact isNonProcessReply_ne_process L.nonProc))
 
 end
 

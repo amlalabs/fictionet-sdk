@@ -859,6 +859,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       hgoA hgen rfl hdata rfl rfl rfl rfl rfl rfl rfl rfl rfl hseg.urgent
       (TcpLayerTopDataGeneralGoAdvReact.burstEs_reactEntry (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed
         (fun _ he => nomatch he))
+      (TcpLayerTopHandshakeSynRecvGoMatch.burstEs_one_cong _ _ _ _ _)
       hwire (TcpLayerTopDataGeneralGoAdvReact.toHostLog_advRest _ _ _ _ _ _ _) hclk2 hnpo fields hecn
     -- `ProcOut` on the row after its clock step, which is the row's.
     have hout := procOut_of_adv (hsettle := by

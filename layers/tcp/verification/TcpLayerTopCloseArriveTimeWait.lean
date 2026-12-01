@@ -619,15 +619,19 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       stream_closed := by
         show StreamClosed (network inc.pair) inc.agreed (entries inc'.log)
         rw [hent']
-        refine hrmi.stream_closed.append_ok ?_
+        have htwL : twLive inc.agreed (proj (entries inc.log ++ [.received x m])) = true := by
+          have hp : proj (entries inc.log ++ [.received x m]) = inc.proto ++ [.received x] := by
+            rw [← hent']; exact hproto'
+          have hi : (sndState inc.agreed inc.proto).iss.isSome = true := hiss_some
+          rw [hp]; unfold twLive; rw [hst_tw.1, hsnd'.1, hi]; rfl
+        refine hrmi.stream_closed.append_ok ?_ (fun _ => htwL)
         intro j e hj
         rcases j with _ | j <;> simp at hj
         subst hj
-        right; right; right
+        right; right; right; left
         exact TcpLayerTopStreamClosed.rxClosed_of_timeWait
           (by rw [TcpLayerTopStreamClosed.take_len_add]; simpa using
-            acksNew_tw_false hiss_some huna_nxt_p hnsyn_i)
-          (by rw [TcpLayerTopStreamClosed.take_len_add, List.take_zero, List.append_nil]; exact htw_proto)
+            acksNew_tw_false hiss_some huna_nxt_p hnsyn_i) htwL
       unacked_rx_le := by
         rw [hproto']
         exact TcpLayerTopInv.unackedRxLe_append hrmi.unacked_rx_le (fun _ => h4t)

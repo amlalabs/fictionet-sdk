@@ -840,6 +840,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
       hfin_cursor hmin.hka hwu_emit hurg_active hmin.hstream_obl
+      (fun htwS => List.eq_nil_of_length_eq_zero (by
+        rw [hdlen, (hff.tw_ack_only (by exact htwS)).1]; rfl))
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →

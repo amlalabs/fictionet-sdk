@@ -347,7 +347,10 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       stream_closed := by
         show StreamClosed (network inc'.pair) inc'.agreed (entries inc'.log)
         rw [hinc'_ent]
-        refine hrm.stream_closed.append_ok ?_
+        refine hrm.stream_closed.append_ok ?_ (TcpLayerTopStreamClosed.twLive_append _ _ _ (by
+          intro e he r hr
+          simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+          rcases he with rfl | rfl <;> simp [Entry.event?] at hr))
         intro j e hj
         rcases j with _ | _ | j <;> simp at hj
         · subst hj; right; left; trivial

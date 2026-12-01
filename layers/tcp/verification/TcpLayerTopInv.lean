@@ -2068,6 +2068,13 @@ def UnackedRxLe (st : conn.State) (next edge : Nat) (a : Agreed) (p : List TcpPr
         TcpProtoSpec.acksRx a (p.take idx) rx t = false) →
       ∃ n, q.next = UInt32.ofNat n ∧ n ≤ next ∧ edge < n + 2 ^ 31
 
+/-- The log is in TIME-WAIT with its ISS chosen. Once true it stays true over every later
+entry but a processed arrival (`TcpLayerTopStreamClosed.twLive_snoc`): sending keeps SND.UNA,
+the FINs taken and sent stay, and a processed arrival may advance SND.UNA only where SND.NXT
+allows. -/
+def twLive (a : Agreed) (p : List Event) : Bool :=
+  timeWait a p && (sndState a p).iss.isSome
+
 /-- Every trigger of a mandatory congestion or CWR response in a connection log is followed in
 the log by its closing record; the native logs each in the trigger's own reaction. With these, a
 later data segment finds every response already recorded (`SentEndpointObl`'s `congRec_new_ack`,
@@ -2078,8 +2085,8 @@ later data segment finds every response already recorded (`SentEndpointObl`'s `c
 * `pmtu`: a path-MTU reduction that leaves the sender unable to send a segment of the recorded
   SMSS is followed by a congestion record (RFC 1191 section 6.4, RFC 5681 section 2);
 * `ecn`: a processed ECN-Echo in ESTABLISHED, ECN on and no reduction this window, is followed
-  by the halving record (RFC 3168 section 6.1.2), outside TIME-WAIT (where no data send can
-  follow: the native answers no ECN-Echo there);
+  by the halving record (RFC 3168 section 6.1.2), unless the log is now in TIME-WAIT
+  (`twLive`; no data send follows in TIME-WAIT, and the native answers no ECN-Echo there);
 * `cwndCong`, `cwndEce`: once ECT was sent, a cut of cwnd (not the deflation at the end of fast
   recovery), and a processed ECN-Echo at cwnd <= SMSS, are followed by `.cwndReduced`
   (RFC 3168 sections 6.1.1, 6.1.2). -/
@@ -2096,7 +2103,7 @@ structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Ms
     ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c)
   ecn : ∀ i r m' pc, tr[i]? = some (.received r m') → r.d.action = .process →
     r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
-    timeWait a (proj (tr.take i)) = false →
+    twLive a (proj tr) = false →
     ecnMayMark (proj (tr.take i)) = true → congestionNow (tr.take i) = some pc →
     reducedThisWindow a (tr.take i) = false →
     ∃ k t c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t c) ∧
@@ -2104,12 +2111,12 @@ structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Ms
         else max (pc.cwnd / 2) c.smss) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss
   cwndCong : ∀ i t c pc, tr[i]? = some (.congestion t c) →
-    congestionNow (tr.take i) = some pc → c.cwnd < pc.cwnd →
+    congestionNow (tr.take i) = some pc → (c.cwnd < pc.cwnd ∧ c.cwnd < pc.cwnd * c.smss / pc.smss) →
     isRecoveryDeflation a (tr.take i) = false → ectEver (proj (tr.take i)) = true →
     ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t'))
   cwndEce : ∀ i r m' pc, tr[i]? = some (.received r m') → r.d.action = .process →
     r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
-    timeWait a (proj (tr.take i)) = false →
+    twLive a (proj tr) = false →
     ecnMayMark (proj (tr.take i)) = true → ectEver (proj (tr.take i)) = true →
     congestionNow (tr.take i) = some pc →
     pc.cwnd ≤ pc.smss → reducedThisWindow a (tr.take i) = false →
