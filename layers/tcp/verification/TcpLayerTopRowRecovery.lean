@@ -2080,9 +2080,63 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
   · intro hss _
     exact timeout hss
 
+/-- The fields of `RowRecovery` that "nothing outstanding" does not give. `RowRecovery.of_idle`
+gives the rest. -/
+structure IdleFields {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
+    (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
+      e = UInt32.ofNat (row.congestion.recover.val + 1) ∧
+      row.send.una.val ≤ row.congestion.recover.val + 1 ∧
+      row.congestion.recover.val + 1 ≤ row.send.max.val) ∧
+    (newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
+      row.congestion.recover.val + 1 < row.send.una.val)
+  limited_sync : HasFourTuple row.state → established inc.agreed inc.proto = true →
+    (lossEpisode inc.agreed (entries inc.log)).1 = none →
+    dupAcks inc.agreed (entries inc.log) < 3 →
+    limitedSent inc.agreed (entries inc.log) ≤ row.send_cold.limited_sent.val
+  rto_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
+    ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
+      rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
+      row.send.una.val ≤ row.congestion.recover.val ∧
+      row.congestion.recover.val + 1 ≤ row.send.max.val
+  handoff_sync : HasFourTuple row.state → row.send.una = row.send.max →
+    (row.retrans.first_handoff = .Deferred →
+      ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
+        o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.retry_since.val ∧
+        earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
+        row.retrans.retransmissions.val =
+          min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
+            U8.max) ∧
+    (row.retrans.first_handoff = .None → deferredRtoOrigin inc.agreed (entries inc.log) = none)
+  syn_resent_timeout : row.state = .SynSent →
+    1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length →
+    row.congestion.recovery = .Timeout
+  karn_unsampled : KarnUnsampled row inc
+  rto_est_sync : RtoEst row inc
+  last_send_sync : LastSendLe row inc
+  deferred_origin : HasFourTuple row.state → DeferredOriginRowInv row inc
+  una_since_far : UnaSinceFar row
+  resent_sync : ResentSync row inc
+  dup_idle : DupIdle row inc
+  fast_gate : FastGate row inc
+
+/-- **A row with nothing outstanding** (SND.MAX at or below SND.UNA). Every clause about the
+outstanding range holds with nothing in it: the RTO origin, the flight cover, the go-back
+ranges, HighRxt and the lost-segment resend. The rest come from `IdleFields`. Every full
+construction of an idle row goes through here, so a new field that holds with nothing
+outstanding is proved once, in this theorem. -/
+theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (idle : row.send.max.val ≤ row.send.una.val) (h : IdleFields row inc) :
+    RowRecovery row inc :=
+  ⟨h.newreno_sync, h.limited_sync, fun _ flight => absurd (Nat.lt_of_lt_of_le flight idle)
+    (Nat.lt_irrefl _), h.rto_sync, h.handoff_sync, h.syn_resent_timeout, h.karn_unsampled,
+    h.rto_est_sync, h.last_send_sync, h.deferred_origin, h.una_since_far, flightCover_of_idle idle,
+    h.resent_sync, h.dup_idle, h.fast_gate, GoBackCover.of_idle idle, GoBackPending.of_idle idle,
+    RxtHigh.of_idle idle, LostFast.of_idle idle⟩
+
 /-- **A row before its SYN is sent.** No Limited Transmit octets, nothing
 outstanding, no first segment held below TCP: a fresh OPEN, a LISTEN row. -/
-theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+theorem RowRecovery.of_presyn {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (nosyn : row.send.max.val ≤ row.send.iss.val)
     (limited : limitedSent inc.agreed (entries inc.log) = 0)
     (idle : row.send.max.val ≤ row.send.una.val)
@@ -2092,26 +2146,24 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (karnUnsampled : KarnUnsampled row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
     (origin : DeferredOriginRowInv row inc)
     (sinceFar : UnaSinceFar row) (resent : ResentSync row inc) (dup : DupIdle row inc)
-    (fast : FastGate row inc)
-    (full : row.send.max.val ≤ row.send.next.val) :
-    RowRecovery row inc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnUnsampled, rtoEst, lastSend, fun _ => origin, sinceFar,
-    flightCover_of_idle idle, resent, dup, fast, GoBackCover.of_full full, GoBackPending.of_full full,
-    RxtHigh.of_idle idle, LostFast.of_idle idle⟩
-  · intro _ syn
-    omega
-  · intro _ _ _ _
-    rw [limited]
-    exact Nat.zero_le _
-  · intro _ flight
-    omega
-  · intro _ syn
-    omega
-  · intro _ _
-    rw [handoff]
-    exact ⟨fun held => (by cases held), fun _ => noOrigin⟩
-  · intro _ more
-    omega
+    (fast : FastGate row inc) :
+    RowRecovery row inc :=
+  RowRecovery.of_idle idle
+    { newreno_sync := fun _ syn => by omega
+      limited_sync := fun _ _ _ _ => by rw [limited]; exact Nat.zero_le _
+      rto_sync := fun _ syn => by omega
+      handoff_sync := fun _ _ => by
+        rw [handoff]
+        exact ⟨fun held => (by cases held), fun _ => noOrigin⟩
+      syn_resent_timeout := fun _ more => by omega
+      karn_unsampled := karnUnsampled
+      rto_est_sync := rtoEst
+      last_send_sync := lastSend
+      deferred_origin := fun _ => origin
+      una_since_far := sinceFar
+      resent_sync := resent
+      dup_idle := dup
+      fast_gate := fast }
 
 /-! ## A received segment -/
 
@@ -3100,6 +3152,7 @@ theorem synResentTimeout_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
 #print axioms RowRecovery.append_quiet
 #print axioms RowRecovery.backoff
 #print axioms RowRecovery.of_idle
+#print axioms RowRecovery.of_presyn
 #print axioms newreno_sync_received
 #print axioms limited_sync_received
 #print axioms retrans_origin_sync_advance

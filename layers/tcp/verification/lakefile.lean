@@ -970,7 +970,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualTos,
     `TcpLayerTopTimersRowEmitResidualTouched,
     `TcpLayerTopTimersRowEmitResidualTouchedDefs,
-    `TcpLayerTopRowRecoveryFastGate, `TcpLayerTopRowRecoveryRetx,
+    `TcpLayerTopRowRecoveryFastGate, `TcpLayerTopRowRecoveryRetx, `TcpLayerTopRowRecoveryRto,
     `TcpLayerTopRowRecoveryFastGateFrames,
     `TcpLayerTopRowRecoveryFastGateIdle,
     `TcpLayerTopAckStageGate,

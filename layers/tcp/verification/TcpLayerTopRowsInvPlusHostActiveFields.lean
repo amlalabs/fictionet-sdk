@@ -202,13 +202,12 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     obtain ⟨_, h2⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))
     rw [← h2]; exact hper0
   have hrec : TcpLayerTopRowRecovery.RowRecovery row_ts inc :=
+    TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by
+        change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
     { newreno_sync := fun _ hlt => by
         change row'.send.iss.val < row'.send.max.val at hlt
         rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
       limited_sync := fun _ hest => by rw [hproto] at hest; simp [established, peerSyn, rxs] at hest
-      retrans_origin_sync := fun _ hlt => by
-        change row'.send.una.val < row'.send.max.val at hlt
-        rw [hr'_una, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
       rto_sync := fun _ hlt => by
         change row'.send.iss.val < row'.send.max.val at hlt
         rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
@@ -234,8 +233,6 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
           · rw [List.prefix_nil.mp hp]; rfl
           · rfl)
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed hret'
-      flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by
-        change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
       fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
         (fun _ hne => absurd (by
           change row'.send.next = row'.send.max; rw [hr'_nxt, hr'_max]) hne)
@@ -243,14 +240,6 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
           change row'.send_cold.limited_credit = 0#u8; exact hr'_lc))
         (by change row'.congestion.recovery ≠ .Fast; rw [hr'_recovery]; nofun)
-      go_back := TcpLayerTopRowRecovery.GoBackCover.of_full (Nat.le_of_eq (by
-        change row'.send.max.val = row'.send.next.val; rw [hr'_nxt, hr'_max]))
-      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_full (Nat.le_of_eq (by
-        change row'.send.max.val = row'.send.next.val; rw [hr'_nxt, hr'_max]))
-      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by
-        change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
-      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by
-        change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hent]; rfl)
       resent_sync := TcpLayerTopRowRecovery.ResentSync.of_fresh (Nat.le_of_eq (by
           change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))

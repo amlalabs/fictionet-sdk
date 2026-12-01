@@ -3421,7 +3421,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]
       (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩))
 
-/-- `RowRecovery` for the accepted `SYN-RECEIVED` row (`RowRecovery.of_idle`). -/
+/-- `RowRecovery` for the accepted `SYN-RECEIVED` row (`RowRecovery.of_presyn`). -/
 theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
@@ -3518,7 +3518,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       unfold lastTextSendAt
       change ((txs inc'.proto).filter _).getLast?.map _ = none
       rw [hproto']; rfl)
-  exact TcpLayerTopRowRecovery.RowRecovery.of_idle
+  exact TcpLayerTopRowRecovery.RowRecovery.of_presyn
     (by change row'.send.max.val ≤ row'.send.iss.val; rw [hmax, hiss])
     hlim
     (by change row'.send.max.val ≤ row'.send.una.val; rw [hmax, huna])
@@ -3577,7 +3577,6 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
         change row'.send_cold.limited_credit = 0#u8; rw [hsc0]; simp [conn.SendCold.EMPTY]))
       (by change row'.congestion.recovery ≠ .Fast; rw [hrecov0]; exact fun h0 => nomatch h0))
-    (Nat.le_of_eq (by change row'.send.max.val = row'.send.next.val; rw [hmax, hnxt]))
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}

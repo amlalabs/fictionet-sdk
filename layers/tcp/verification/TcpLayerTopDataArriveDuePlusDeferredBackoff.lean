@@ -137,6 +137,7 @@ private theorem rowRecords_open_deferred_backoff
   have huna1 : row1.send.una = row.send.una := congrArg (·.una) hwf.send
   have hmax1 : row1.send.max = row.send.max := congrArg (·.max) hwf.send
   have hRec1 : RowRecovery row1 inc' :=
+    TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
     { newreno_sync := fun _ hsyn => by
         rw [hagreed, hlog_app,
           append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ hquiet,
@@ -150,8 +151,6 @@ private theorem rowRecords_open_deferred_backoff
           append_quiet_of_snoc _ (limitedSent_snoc_quiet inc.agreed) _ _ hquiet,
           limitedSent_snoc_timer]
         exact Nat.zero_le _
-      retrans_origin_sync := fun _ hfl => by
-        rw [huna1, hmax1, huna] at hfl; exact absurd hfl (Nat.lt_irrefl _)
       rto_sync := fun _ hsyn rp hrp => by
         rw [hagreed, hlog_app,
           append_quiet_of_snoc _ (rtoRecoveryPoint_snoc_quiet inc.agreed) _ _ hquiet,
@@ -205,7 +204,6 @@ private theorem rowRecords_open_deferred_backoff
             rw [hwf.send, hprobe_since1]
             exact (old.1.deferred_origin hft).probe hft huna hdef armed o ho }
       una_since_far := old.1.una_since_far.of_armed hft (Or.inr hdef) armed hus1
-      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
       fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.1.fast_gate (fun _ => hft)
         (by rw [hst1]) (by rw [hwf.send]) (by rw [hwf.send]) (by rw [hwf.congestion])
         (by rw [hwf.congestion]) (by rw [hwf.agreed])
@@ -215,10 +213,6 @@ private theorem rowRecords_open_deferred_backoff
           rw [hwf.congestion]
           exact TcpLayerTopRowRecovery.not_fast_of_idle_row old.1 old.2.1.fast_una_le hft hsynSent
             (by rw [huna]))
-      go_back := GoBackCover.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [hwf.send, huna]))
-      go_back_pending := GoBackPending.of_send_timer old.1.go_back_pending (fun _ => hft) hwf.send hagreed hlog_app hquiet
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hquiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
       resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) hiss1 huna1 hmax1
         (by rw [hwf.send_cold]) (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo hagreed

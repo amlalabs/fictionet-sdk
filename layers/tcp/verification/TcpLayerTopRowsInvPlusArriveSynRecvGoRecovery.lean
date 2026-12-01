@@ -347,7 +347,7 @@ theorem goRowRecovery : GoRowRecovery := by
   have noEp := TcpLayerTopRowRecoveryAck.noEp_of_cong hm' (TcpLayerTopOpenGoFacts.go_four hout)
     records (fun _ => cg.not_fast)
   have loss := TcpLayerTopRowRecoveryAck.loss_of_noEp (row := row) (row' := c') noEp hag hlog react
-  obtain ⟨hnr, hlim, horg, hrto⟩ := TcpLayerTopRowRecoveryAck.adv_syncs oldRec (fun _ => hft) hiss0
+  obtain ⟨hnr, hlim, -, hrto⟩ := TcpLayerTopRowRecoveryAck.adv_syncs oldRec (fun _ => hft) hiss0
     huS hu' hnxtS hiss' hnxt' hackE k.una_gt (by omega) env.send_span k.iss k.max cg.recover
     (fun h => absurd h (by omega)) (fun h => absurd h (by omega)) loss hag hlog react
   -- data was in flight before the ACK, so no hand-off waited, and none waits after it
@@ -385,8 +385,8 @@ theorem goRowRecovery : GoRowRecovery := by
       have on' := on
       rw [k.agreed] at on'
       exact oldGS (by rw [hsr]; intro h; cases h) on'
-  refine
-    { newreno_sync := hnr, limited_sync := hlim, retrans_origin_sync := horg, rto_sync := hrto,
+  refine TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq hidleV.symm)
+    { newreno_sync := hnr, limited_sync := hlim, rto_sync := hrto,
       handoff_sync := fun _ _ => ⟨fun hd => (by rw [hnone'] at hd; cases hd), fun _ => originNone⟩,
       syn_resent_timeout := fun st => ?_,
       karn_unsampled := ?_, rto_est_sync := hout.rto_est, last_send_sync := ?_,
@@ -398,11 +398,7 @@ theorem goRowRecovery : GoRowRecovery := by
           syn_prefix_sync := ?_
           idle_probe_sync := fun _ _ hd => by rw [hnone'] at hd; cases hd },
       una_since_far := fun _ hc _ => ?_,
-      flight_cover := ?_, resent_sync := ?_, fast_gate := fastGateC, go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq hidleV.symm),
-      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle (Nat.le_of_eq hidleV.symm),
-      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq hidleV.symm),
-      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq hidleV.symm),
-      dup_idle := ?_ }
+      resent_sync := ?_, fast_gate := fastGateC, dup_idle := ?_ }
   · rcases k.live_state with e | e | e | e | e <;> rw [e] at st <;> cases st
   · -- Karn: nothing is outstanding after the ACK; a marker it clears logged its sample
     have nosend : ∀ e ∈ Entry.received x segIn.ip :: es, ∀ z n, e ≠ .sent z n := by
@@ -439,9 +435,6 @@ theorem goRowRecovery : GoRowRecovery := by
   · rcases hc with h | h
     · exact absurd h (by omega)
     · rw [hnone'] at h; cases h
-  · intro _ kk hlo' hhi'
-    exfalso
-    omega
   · refine TcpLayerTopRowRecovery.ResentSync.of_idle (by omega) ?_
       (fun hm0 => absurd (congrArg UScalar.val hm0) (by omega)) ?_
       (by rw [cg.recovery_none]; intro h; cases h)
