@@ -227,6 +227,27 @@ theorem synAck_text_recv_buf_bytes {lwB : PoolProofs.Lawful bR bM}
   exact ⟨peerOctets_synText hnp htaken hsyn hfinx hpos hk hkd hd hest j hj,
     acceptedBytes_synText hnp htaken hsyn hfinx hpos hk hkd hest j hj⟩
 
+/-- `unacked_rx_le` after a `<SYN,ACK>` taken in SYN-SENT: no arrival of the SYN-SENT log
+was taken, so the `<SYN,ACK>` is the only one that may wait for our acknowledgment; it left
+RCV.NXT where the new row's `rcv_sync` puts it, and the right edge is at most 2^30 past it. -/
+theorem synAck_unacked_rx_le {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
+    {urg : Option Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hstR : row.state ≠ .SynSent)
+    (hrcv : Fld.rcv_sync.holds lwB lwE l' nm' row (synAckInc inc a' x m rtt cg urg))
+    (hwin : row.recv.edge.val ≤ row.recv.next.val + 1073741824) :
+    Fld.unacked_rx_le.holds lwB lwE l' nm' row (synAckInc inc a' x m rtt cg urg) := by
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto] at hrcv ⊢
+  refine TcpLayerTopInv.unackedRxLe_arrival hm.unacked_rx_le (fun _ => hft) (fun h => absurd h hstR)
+    (fun h => absurd hst h) x [] (by simp) (fun _ h => by cases h) (fun h => absurd h hstR) ?_
+    (fun _ => by have h31 : (2 : Nat) ^ 31 = 2147483648 := rfl; omega)
+  intro hftR _
+  obtain ⟨rs, h1, h2, -⟩ := hrcv hftR hstR
+  exact ⟨rs, by simpa using h1, h2⟩
+
 /-- The match of the ESTABLISHED row `after` that `arrive_text` leaves for a
 `<SYN,ACK>` with text and neither URG nor FIN, on the row `offered` of the
 steps before the text (`SynAckRowFacts`, its receive side `hrecv`). `after`
@@ -257,6 +278,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hearly : offered.early = c.early)
     (hnxt : nxt.val = irs.val + 1)
+    (hedgeN : offered.recv.edge.val - nxt.val ≤ 1073741824)
     -- the text stage
     (hA : after = { offered with
       changed := after.changed
@@ -448,7 +470,11 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
       congrArg (·.early_fin) h.recv_cold_rest
     rw [hA]; exact e.trans (synAck_early_fin_far hm hst hrfin0)
   · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
-  · sorry
+  · have e : after.recv.edge = offered.recv.edge := by rw [hA]
+    exact synAck_unacked_rx_le hm hst (by rw [hstA]; intro h0; cases h0)
+      (synAck_text_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
+        hnextA hfinA hkf)
+      (by rw [e]; omega)
 
 end
 
@@ -677,6 +703,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hearly : offered.early = c.early)
     (hnxt : nxt.val = irs.val + 1)
+    (hedgeN : offered.recv.edge.val - nxt.val ≤ 1073741824)
     -- the text stage
     (hA : after = { offered with
       changed := after.changed
@@ -869,7 +896,11 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       congrArg (·.early_fin) h.recv_cold_rest
     rw [hef]; exact e.trans (synAck_early_fin_far hm hst hrfin0)
   · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
-  · sorry
+  · have e : after.recv.edge = offered.recv.edge := by rw [hA]
+    exact synAck_unacked_rx_le hm hst (by rw [hstA]; intro h0; cases h0)
+      (synAck_textOff_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
+        hnextA hfinA hkf)
+      (by rw [e]; omega)
 
 end
 
@@ -1064,6 +1095,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     (hrecv : offered.incarnation.recv = { c.incarnation.recv with
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hnxt : nxt.val = irs.val + 1)
+    (hedgeN : offered.recv.edge.val - nxt.val ≤ 1073741824)
     -- the text stage
     (hM : mid = { offered with
       changed := true
@@ -1267,7 +1299,12 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     rw [hfinM] at hrf
     cases hrf
   · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
-  · sorry
+  · have e : mid.recv.edge = offered.recv.edge := by rw [hM]
+    exact synAck_unacked_rx_le hm hst (fun h0 => by cases h0)
+      (synAck_textFin_rcv_sync hnp htaken hfinx hlenx hpos hd hest hq hsa0
+        (by show x.seg.header.seq = UInt32.ofNat mid.recv.irs.val; rw [hirsM]; exact hseqw)
+        hnextM hfinM)
+      (by show mid.recv.edge.val ≤ mid.recv.next.val + 1073741824; rw [e]; omega)
 
 
 /-- The match of the CLOSE-WAIT row `after` that `arrive_text` and
@@ -1296,6 +1333,7 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hrecv : offered.incarnation.recv = { c.incarnation.recv with
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hnxt : nxt.val = irs.val + 1)
+    (hedgeN : offered.recv.edge.val - nxt.val ≤ 1073741824)
     -- the text stage
     (hM : mid = { offered with
       changed := true
@@ -1343,7 +1381,7 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
     RowMatchesInc lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
       (synAckInc inc a' x m rtt cg urg) := by
-  exact synAck_finUrg_rowMatchesInc hm hst hsent hmax1 huna0 h good hrecv hnxt
+  exact synAck_finUrg_rowMatchesInc hm hst hsent hmax1 huna0 h good hrecv hnxt hedgeN
     (by rw [hM]) hrt (by rw [hM]) (by rw [hM]) hnext' hlen' hbytes' hunack' hackt' hnp hph hfin0
     hrs hsa0 hac hact hackf hsyn hfinx htaken hq hdd hlenx hpos hd hdata hackw hseqw hw hwin hv
     hest hnoOwed hnine
@@ -1423,6 +1461,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
       next := nxt, edge := edge, irs := irs, urgent := nxt })
     (hearly : offered.early = c.early)
     (hnxt : nxt.val = irs.val + 1)
+    (hedgeN : offered.recv.edge.val - nxt.val ≤ 1073741824)
     -- the text stage
     (hA : after = { offered with
       changed := after.changed
@@ -1617,7 +1656,11 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
       congrArg (·.early_fin) h.recv_cold_rest
     rw [hA]; exact e.trans (synAck_early_fin_far hm hst hrfin0)
   · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
-  · sorry
+  · have e : after.recv.edge = offered.recv.edge := by rw [hA]
+    exact synAck_unacked_rx_le hm hst (by rw [hstA]; intro h0; cases h0)
+      (synAck_textOff_rcv_sync hnp htaken hnofin hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
+        hnextA hfinA hkf)
+      (by rw [e]; omega)
 
 end
 

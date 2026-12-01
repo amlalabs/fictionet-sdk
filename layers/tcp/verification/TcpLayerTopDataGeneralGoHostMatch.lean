@@ -14,6 +14,7 @@ import TcpLayerTopDataArriveRfcCoreNonProcess
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopDataGeneralGoHostSlot
 import TcpLayerTopDataGeneralGoHostSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsTail
 
 /-! # TcpLayerTopDataGeneralGoHost: the RowMatchesInc fields of the slice -/
 
@@ -308,6 +309,16 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   have hphase_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized :=
     TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn x
   have hnss : c.state ≠ .SynSent := by rcases hest with e | e | e <;> rw [e] <;> intro impossible <;> cases impossible
+  -- the receive tail moves RCV.NXT forward only and keeps the right edge (`go_slice_ecn_tail`)
+  have hrxTail : c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.edge = c.recv.edge := by
+    have hwf := hRows.slot_wf at_ c hslot
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
+      -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    obtain ⟨-, -, -, ⟨hnx, -, hed⟩, -⟩ :=
+      TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws) (runsLaw laws) env
+        hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack
+        hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+    exact ⟨hnx, hed⟩
   -- the receive run (`goStep_slice_recv_tail`): its text stage, the urgent part and the frame
   obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
@@ -649,13 +660,26 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rcases hest with e | e | e <;> rw [e] at hsr <;> cases hsr
   by_cases hurx : f = .unacked_rx_le
   · subst f
-    -- WIP: unackedRxLe_arrival with the RCV.NXT / right edge facts of the receive tail
-    -- (`goStep_slice_recv_tail`: StageKeep, ArriveTextOpenPost, TextStageFrame) and `t_rcv`.
-    sorry
+    change UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc'.agreed inc'.proto
+    obtain ⟨hnx, hed⟩ := hrxTail
+    have hrcv : RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) := by
+      rw [hx]; exact t_rcv
+    have hwnd := env.wnd_le
+    have hedv : c'.recv.edge.val = c.recv.edge.val := by rw [hed]
+    rw [hproto, hagreed]
+    refine unackedRxLe_arrival hmatch0.unacked_rx_le (fun _ => hft)
+      (fun h => absurd (t_st ▸ h) hnss) (fun _ => ⟨rfl, hnx, Nat.le_of_eq hedv⟩) x []
+      (by simp) (fun _ h => by cases h) (fun h => absurd (t_st ▸ h) hnss) ?_
+      (fun _ => by have h31 : (2 : Nat) ^ 31 = 2147483648 := rfl; omega)
+    intro _ _
+    obtain ⟨rs, h1, h2, -⟩ := hrcv
+    exact ⟨rs, by simpa using h1, h2⟩
   by_cases hsato : f = .syn_ack_ts_offer
   · subst f
-    intro _ h _
-    exact (hsyn_acked h).elim
+    exact TcpLayerTopInv.syn_ack_ts_offer_of_append hmatch0 t_st (by rw [t_agr]) t_una t_iss
+      (by rw [hproto, hours])
+      (by rw [hproto]; exact TcpLayerTopInv.peerInitialSyn_of_peerSyns_eq hpeer_syns)
+      ⟨_, hentries⟩
   by_cases hsse : f = .syn_sent_edge
   · subst f
     intro state

@@ -4170,6 +4170,30 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | syn_ack_ts_stamps => exact logf.syn_ack_ts_stamps
   | syn_sent_edge => exact logf.syn_sent_edge
   | syn_ack_ts_offer => exact logf.syn_ack_ts_offer
+  | unacked_rx_le =>
+    -- the receive tail moves RCV.NXT forward only and keeps the right edge
+    -- (`synRecv_go_tail_rows`); the reaction events are no arrivals
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, t_nx, -, t_ed, -⟩ :=
+      synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0)
+        hverd hrfin hnoKept hbytes hgo hrun
+    have hnss' : c'.state ≠ .SynSent := by
+      rcases k.live_state with h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    have hft0 : HasFourTuple c.state := by rw [hst]; trivial
+    have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
+    have hproto := TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es
+    show UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc.agreed
+      (procInc inc (.received x m :: es)).proto
+    refine unackedRxLe_arrival hm.unacked_rx_le (fun _ => hft0) (fun h => absurd h hnss')
+      (fun _ => ⟨rfl, t_nx, Nat.le_of_eq (by rw [t_ed])⟩) x (proj es) hproto
+      (fun r h => by obtain ⟨t, ht⟩ := hws _ h; cases ht) (fun h => absurd h hnss') ?_
+      (fun _ => by
+        rw [t_ed]
+        have h31 : (2 : Nat) ^ 31 = 2147483648 := rfl
+        omega)
+    intro hft' _
+    obtain ⟨rs', h1, h2, -⟩ := hrcv hft' hnss'
+    rw [hproto] at h1
+    exact ⟨rs', h1, h2⟩
   | syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl)

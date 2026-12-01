@@ -840,7 +840,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     exact hwin
   have matchedAfter := TcpLayerTopHandshakeSynSentEstTextRow.synAck_plainOff_rowMatchesInc
     (bytes := bytes) (es := es) matchedC state sent maxBound una early0 rfin0 hf good o_recv
-    o_early hnxtv hA hrtA hnextA hlenA hbytesA hun1 hackt haoA hkf noProc phaseEq hfin0 hrs hsa0
+    o_early hnxtv hedge hA hrtA hnextA hlenA hbytesA hun1 hackt haoA hkf noProc phaseEq hfin0 hrs hsa0
     rfl specAckOn specUrgOff specSynOn htaken rfl hnofin hpos (by omega)
     (by rw [hdlen]; exact Nat.min_le_left _ _) (by rw [hdlen]; omega)
     (fun j hj => hdataX j (lt_of_lt_of_le hj (Nat.min_le_left _ _))) hackw hseqw hw
