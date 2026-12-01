@@ -500,7 +500,6 @@ theorem same_ack_cong_sync_quiet
       c'.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
 
       c'.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
-      c'.send_cold.ep_last_at = c.send_cold.ep_last_at ∧
       c'.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       c'.send_cold.prev_loss_end = c.send_cold.prev_loss_end)
     (roundSent : c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
@@ -875,7 +874,6 @@ def ColdKeep (c d : conn.Conn B E) : Prop :=
   d.send_cold.loss_flight = c.send_cold.loss_flight ∧
   d.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
   d.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
-  d.send_cold.ep_last_at = c.send_cold.ep_last_at ∧
   d.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
   d.send_cold.prev_loss_end = c.send_cold.prev_loss_end
 

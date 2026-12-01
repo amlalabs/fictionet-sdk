@@ -932,7 +932,7 @@ theorem sent_resent_cold {B E : Type}
         exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The recovery bookkeeping `Conn::resent` leaves alone: the previous loss window, the
-episode's flight, budget, count and last send, and the congestion state. -/
+episode's flight, budget, count, last send and round ends, and the congestion state. -/
 def ResentCongKeep {B E : Type} (c c' : conn.Conn B E) : Prop :=
   c'.incarnation.send_cold.prev_loss_start = c.incarnation.send_cold.prev_loss_start ∧
   c'.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end ∧
@@ -940,7 +940,8 @@ def ResentCongKeep {B E : Type} (c c' : conn.Conn B E) : Prop :=
   c'.incarnation.send_cold.ep_seg_budget = c.incarnation.send_cold.ep_seg_budget ∧
   c'.incarnation.send_cold.ep_seg_sent = c.incarnation.send_cold.ep_seg_sent ∧
   c'.incarnation.send_cold.ep_last_seq = c.incarnation.send_cold.ep_last_seq ∧
-  c'.incarnation.send_cold.ep_last_at = c.incarnation.send_cold.ep_last_at ∧
+  c'.incarnation.send_cold.ep_min_until = c.incarnation.send_cold.ep_min_until ∧
+  c'.incarnation.send_cold.ep_round_until = c.incarnation.send_cold.ep_round_until ∧
   c'.incarnation.congestion = c.incarnation.congestion
 
 private theorem resent_cong_keep {B E : Type}
@@ -951,7 +952,7 @@ private theorem resent_cong_keep {B E : Type}
     ResentCongKeep c c' := by
   unfold output.Conn.resent at h
   split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     have hrep : { c.incarnation.congestion with repair := r } = c.incarnation.congestion := by
@@ -960,10 +961,10 @@ private theorem resent_cong_keep {B E : Type}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
-    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep⟩
+    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep⟩)
+      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep⟩)
 
 /-- The first send step keeps the recovery bookkeeping (`ResentCongKeep`). -/
 theorem sent_resent_cong {B E : Type}
@@ -989,7 +990,7 @@ theorem sent_resent_cong {B E : Type}
   | true =>
     simp only [↓reduceIte] at hs1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hs1
     obtain ⟨self2, selected, hs1⟩ := bind_ok_inv hs1
@@ -1002,7 +1003,7 @@ theorem sent_resent_cong {B E : Type}
       cases kept
       · exact resent_cong_keep iR iM eR eM _ _ _ _ _ result
       · obtain rfl := ok_inj result
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The first send step either holds a resend for an owed ACK or updates the resend cursor. -/
 theorem sent_resent_facts {B E : Type}

@@ -395,7 +395,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     · intro ep found
       obtain ⟨recover, flight, lo, hi, budget, last, _⟩ := s57 ep found
       have hLast := hRead
-        (fun tr => RoundLast prev.agreed tr R.send_cold.ep_last_seq.val R.send_cold.ep_last_at.val)
+        (fun tr => RoundLast prev.agreed tr R.send_cold.ep_last_seq.val)
         (fun tr t c _ => propext (RoundLast.append_iff (es := [Entry.user t c])
           (fun e he s n h => by subst h; simp at he)))
       refine ⟨recover, flight, lo, hi, budget, fun hpos => ⟨(last hpos).1, ?_⟩, ?_⟩

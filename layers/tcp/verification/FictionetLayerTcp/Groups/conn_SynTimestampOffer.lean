@@ -47,9 +47,8 @@ structure conn.SendCold where
   limited_credit : Std.U8
   iw_sent : Std.U64
   ep_last_seq : Std.U64
-  ep_last_at : Std.U64
+  ep_min_until : Std.U64
   ep_round_until : Std.U64
-  ep_last_retransmitted : Bool
   timer_resent_end : Std.U64
   ep_partial : conn.PartialAck
   path_mss : Std.U64

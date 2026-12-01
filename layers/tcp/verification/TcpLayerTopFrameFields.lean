@@ -342,7 +342,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
       (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val ∧
-        RoundLast inc.agreed (entries inc.log) row.send_cold.ep_last_seq.val row.send_cold.ep_last_at.val) ∧
+        RoundLast inc.agreed (entries inc.log) row.send_cold.ep_last_seq.val) ∧
       RoundSync inc.agreed (entries inc.log) ep row.send.una.val row.send.max.val
         row.send_cold.ep_seg_sent.val row.send_cold.ep_seg_budget.val) ∧
     ((rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →

@@ -34,7 +34,6 @@ def RowFrame (c d : conn.Conn B E) : Prop :=
   d.send_cold.loss_flight = c.send_cold.loss_flight ∧
   d.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
   d.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
-  d.send_cold.ep_last_at = c.send_cold.ep_last_at ∧
   d.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment ∧
   d.send_cold.limited_sent = c.send_cold.limited_sent
 
@@ -150,7 +149,6 @@ def ColdFrame (c d : conn.Conn B E) : Prop :=
   d.send_cold.loss_flight = c.send_cold.loss_flight ∧
   d.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
   d.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
-  d.send_cold.ep_last_at = c.send_cold.ep_last_at ∧
   d.send_cold.limited_sent = c.send_cold.limited_sent
 
 theorem ColdFrame.trans {c d e : conn.Conn B E} (h1 : ColdFrame c d) (h2 : ColdFrame d e) :

@@ -470,8 +470,7 @@ def output.Conn.retransmit_timeout
                           prev_loss_end := i3,
                           sack_resent := 0#u64,
                           ep_seg_budget := 0#u64,
-                          ep_seg_sent := 0#u64,
-                          ep_round_until := 0#u64
+                          ep_seg_sent := 0#u64
                       },
                     cc := c1
                 },

@@ -8,7 +8,7 @@ import TcpLayerUser
 
 `Conn::sent_cold` (output.rs) is the only step of `Conn::sent` that writes the previous
 loss window's end (`prev_loss_end`) and the fast-recovery round's count (`ep_seg_sent`,
-`ep_last_seq`, `ep_last_at`); `Conn::resent`, the retry block and the steps after it keep
+`ep_last_seq`) and ends (`ep_min_until`, `ep_round_until`; `Conn::round_sent`); `Conn::resent`, the retry block and the steps after it keep
 them, the window's start, the loss flight and the round's budget. `sent_cold` runs on a send
 that occupies sequence space while `COLD_TX` is set (`sent_cong`). -/
 
@@ -53,12 +53,12 @@ def CongCold (row row' : conn.Conn B E) (plan : output.Plan) (endSeq now : U64) 
   ((row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
     row'.incarnation.send_cold.ep_seg_sent =
       core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64 ∧
-    row'.incarnation.send_cold.ep_last_seq = plan.seq ∧
-    row'.incarnation.send_cold.ep_last_at = now) ∧
+    row'.incarnation.send_cold.ep_last_seq = plan.seq) ∧
   (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
     row'.incarnation.send_cold.ep_seg_sent = row.incarnation.send_cold.ep_seg_sent ∧
     row'.incarnation.send_cold.ep_last_seq = row.incarnation.send_cold.ep_last_seq ∧
-    row'.incarnation.send_cold.ep_last_at = row.incarnation.send_cold.ep_last_at)
+    row'.incarnation.send_cold.ep_min_until = row.incarnation.send_cold.ep_min_until ∧
+    row'.incarnation.send_cold.ep_round_until = row.incarnation.send_cold.ep_round_until)
 
 /-- Nothing written: every field `CongCold` reads is kept. -/
 def CongSame (row row' : conn.Conn B E) : Prop :=
@@ -68,14 +68,15 @@ def CongSame (row row' : conn.Conn B E) : Prop :=
   row'.incarnation.send_cold.prev_loss_end = row.incarnation.send_cold.prev_loss_end ∧
   row'.incarnation.send_cold.ep_seg_sent = row.incarnation.send_cold.ep_seg_sent ∧
   row'.incarnation.send_cold.ep_last_seq = row.incarnation.send_cold.ep_last_seq ∧
-  row'.incarnation.send_cold.ep_last_at = row.incarnation.send_cold.ep_last_at
+  row'.incarnation.send_cold.ep_min_until = row.incarnation.send_cold.ep_min_until ∧
+  row'.incarnation.send_cold.ep_round_until = row.incarnation.send_cold.ep_round_until
 
 theorem CongSame.refl (row : conn.Conn B E) : CongSame row row :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem CongSame.of_cold {row row' : conn.Conn B E}
     (h : row'.incarnation.send_cold = row.incarnation.send_cold) : CongSame row row' := by
-  unfold CongSame; rw [h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  unfold CongSame; rw [h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem u64_lt_iff (a b : U64) : a < b ↔ a.val < b.val := by
   constructor <;> intro h <;> scalar_tac
@@ -101,26 +102,27 @@ private theorem tx_in_cold (m : U8) (h : (m &&& conn.COLD_TX) ≠ 0#u8) :
 
 theorem CongSame.trans {r1 r2 r3 : conn.Conn B E} (h1 : CongSame r1 r2) (h2 : CongSame r2 r3) :
     CongSame r1 r3 := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := h2
-  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6, b7.trans a7⟩
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := h1
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := h2
+  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6, b7.trans a7,
+    b8.trans a8⟩
 
 theorem CongCold.trans_same {r1 r2 r3 : conn.Conn B E} {plan : output.Plan} {e now : U64}
     (h1 : CongCold r1 r2 plan e now) (h2 : CongSame r2 r3) : CongCold r1 r3 plan e now := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := h2
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := h2
   refine ⟨b1.trans a1, b2.trans a2, b3.trans a3, fun c => b4.trans (a4 c), fun c => b4.trans (a5 c),
     fun c => ?_, fun c => ?_⟩
-  · obtain ⟨x1, x2, x3⟩ := a6 c; exact ⟨b5.trans x1, b6.trans x2, b7.trans x3⟩
-  · obtain ⟨x1, x2, x3⟩ := a7 c; exact ⟨b5.trans x1, b6.trans x2, b7.trans x3⟩
+  · obtain ⟨x1, x2⟩ := a6 c; exact ⟨b5.trans x1, b6.trans x2⟩
+  · obtain ⟨x1, x2, x3, x4⟩ := a7 c; exact ⟨b5.trans x1, b6.trans x2, b7.trans x3, b8.trans x4⟩
 
 /-- Outside fast recovery and with no previous loss window, `CongCold` writes nothing. -/
 theorem CongCold.same_of {r r' : conn.Conn B E} {plan : output.Plan} {e now : U64}
     (h : CongCold r r' plan e now) (h0 : r.incarnation.send_cold.prev_loss_end = 0#u64)
     (hf : r.incarnation.congestion.recovery ≠ .Fast) : CongSame r r' := by
   obtain ⟨a1, a2, a3, -, a5, -, a7⟩ := h
-  obtain ⟨b1, b2, b3⟩ := a7 (fun c => hf c.1)
-  exact ⟨a1, a2, a3, a5 (fun c => c.1 h0), b1, b2, b3⟩
+  obtain ⟨b1, b2, b3, b4⟩ := a7 (fun c => hf c.1)
+  exact ⟨a1, a2, a3, a5 (fun c => c.1 h0), b1, b2, b3, b4⟩
 
 /-- `CongCold` reads of its first row only the send bookkeeping, the send state and the
 congestion state. -/
@@ -172,47 +174,63 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
     rw [← cong2]
     cases hc : self2.incarnation.congestion.recovery <;> rw [hc] at hr <;>
       exact (Prod.mk.inj (ok_inj hr)).1.symm
+  have hb1_iff : b1 = true ↔ row.incarnation.congestion.recovery = .Fast := by
+    rw [← cong2]
+    cases hc : self2.incarnation.congestion.recovery <;> rw [hc] at hr <;>
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hr) <;> simp
+  obtain ⟨self3, h3, h⟩ := bind_ok_inv h
+  have hcr : { self2.incarnation.congestion with recovery := r } = self2.incarnation.congestion := by
+    rw [hr_eq, ← cong2]
+  -- `round_sent`: the round's send fields only.
+  have k3 : self3.incarnation.send = self2.incarnation.send ∧
+      self3.incarnation.congestion = self2.incarnation.congestion ∧
+      ((row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
+        ∃ mu ru, self3.incarnation.send_cold = { self2.incarnation.send_cold with
+          ep_seg_sent := core.num.U64.saturating_add self2.incarnation.send_cold.ep_seg_sent 1#u64,
+          ep_last_seq := plan.seq, ep_min_until := mu, ep_round_until := ru }) ∧
+      (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
+        self3.incarnation.send_cold = self2.incarnation.send_cold) := by
+    split at h3
+    · rename_i hg
+      obtain ⟨mu, ru, hround⟩ := TcpLayerTopTimersEmitSent.round_sent_spec iR iM eR eM
+        { self2 with incarnation.congestion := { self2.incarnation.congestion with recovery := r } }
+        plan.seq now
+      rw [hround] at h3
+      obtain rfl := ok_inj h3
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
+      refine ⟨rfl, hcr, fun _ => ⟨mu, ru, rfl⟩, fun hn => absurd ⟨hb1_iff.mp hg.1, (u64_lt_iff _ _).mp hg.2⟩ hn⟩
+    · rename_i hg
+      obtain rfl := ok_inj h3
+      refine ⟨rfl, hcr, fun hy => absurd ?_ hg, fun _ => rfl⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨hb1_iff.mpr hy.1, (u64_lt_iff _ _).mpr hy.2⟩
+  have send3 : self3.incarnation.send = row.incarnation.send := k3.1.trans send2
+  have cong3 : self3.incarnation.congestion = row.incarnation.congestion := k3.2.1.trans cong2
+  obtain ⟨⟨r1, b2⟩, hr1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hr1_eq : r1 = row.incarnation.congestion.recovery := by
+    rw [← cong3]
+    cases hc : self3.incarnation.congestion.recovery <;> rw [hc] at hr1 <;>
+      exact (Prod.mk.inj (ok_inj hr1)).1.symm
+  simp only [lift, bind_ok] at h
   obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
-  have k3 : sc = { self2.incarnation.send_cold with timer_resent_end := sc.timer_resent_end } := by
+  have k4 : sc = { self3.incarnation.send_cold with timer_resent_end := sc.timer_resent_end } := by
     split at hsc
     · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
       obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
       obtain rfl := ok_inj hsc; rfl
     · obtain rfl := ok_inj hsc; rfl
-  obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-  have hb2_iff : b2 = true ↔ row.incarnation.congestion.recovery = .Fast := by
-    rw [← hr_eq]
-    cases r <;> obtain rfl := ok_inj hb2 <;> simp
-  obtain ⟨sc1, hsc1, h⟩ := bind_ok_inv h
-  have k4 : ((row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) →
-        sc1 = { sc with
-          ep_seg_sent := core.num.U64.saturating_add sc.ep_seg_sent 1#u64,
-          ep_last_seq := plan.seq,
-          ep_last_at := now,
-          ep_last_retransmitted := decide (plan.seq < pm) }) ∧
-      (¬ (row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val) → sc1 = sc) := by
-    split at hsc1
-    · rename_i hg
-      obtain rfl := ok_inj hsc1
-      refine ⟨fun _ => rfl, fun hn => absurd ?_ hn⟩
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
-      exact ⟨hb2_iff.mp hg.1, (u64_lt_iff _ _).mp hg.2⟩
-    · rename_i hg
-      obtain rfl := ok_inj hsc1
-      refine ⟨fun hy => absurd ?_ hg, fun _ => rfl⟩
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hb2_iff.mpr hy.1, (u64_lt_iff _ _).mpr hy.2⟩
   obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
   have hb3_iff : b3 = true ↔ row.incarnation.congestion.recovery = .Fast := by
-    rw [← hr_eq]
-    cases r <;> obtain rfl := ok_inj hb3 <;> simp
-  have hsc1_pls : sc1.prev_loss_start = row.incarnation.send_cold.prev_loss_start ∧
-      sc1.prev_loss_end = row.incarnation.send_cold.prev_loss_end ∧
-      sc1.loss_flight = row.incarnation.send_cold.loss_flight ∧
-      sc1.ep_seg_budget = row.incarnation.send_cold.ep_seg_budget := by
+    rw [← hr1_eq]
+    cases r1 <;> obtain rfl := ok_inj hb3 <;> simp
+  have hsc_pls : sc.prev_loss_start = row.incarnation.send_cold.prev_loss_start ∧
+      sc.prev_loss_end = row.incarnation.send_cold.prev_loss_end ∧
+      sc.loss_flight = row.incarnation.send_cold.loss_flight ∧
+      sc.ep_seg_budget = row.incarnation.send_cold.ep_seg_budget := by
     by_cases hy : row.incarnation.congestion.recovery = .Fast ∧ plan.seq.val < endSeq.val
-    · rw [k4.1 hy, k3, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
-    · rw [k4.2 hy, k3, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
+    · obtain ⟨mu, ru, h3c⟩ := k3.2.2.1 hy
+      rw [k4, h3c, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
+    · rw [k4, k3.2.2.2 hy, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
   have k5 : ((row.incarnation.send_cold.prev_loss_end ≠ 0#u64 ∧
         row.incarnation.congestion.recovery ≠ .Fast ∧
@@ -224,8 +242,8 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
         row.incarnation.send.una = row.incarnation.send_cold.prev_loss_start ∧
         row.incarnation.send_cold.prev_loss_end.val < row.incarnation.send.max.val) →
         i4 = row.incarnation.send_cold.prev_loss_end) := by
-    rw [send2] at hi4
-    rw [hsc1_pls.1, hsc1_pls.2.1] at hi4
+    rw [send3] at hi4
+    rw [hsc_pls.1, hsc_pls.2.1] at hi4
     split at hi4
     · rename_i hg
       obtain rfl := ok_inj hi4
@@ -244,7 +262,7 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
       · exact absurd (hb3_iff.mp hb) hy.2.1
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hfinal : row'.incarnation.send_cold =
-      { sc1 with
+      { sc with
         prev_loss_end := i4,
         ts_bytes := row'.incarnation.send_cold.ts_bytes,
         ts_bytes_at := row'.incarnation.send_cold.ts_bytes_at } := by
@@ -254,13 +272,14 @@ private theorem coldTail_cong (row row' : conn.Conn B E) (plan : output.Plan)
       · obtain rfl := ok_inj h; rfl
     · obtain rfl := ok_inj h; rfl
   refine ⟨?_, ?_, ?_, fun hc => ?_, fun hc => ?_, fun hy => ?_, fun hy => ?_⟩
-  · rw [hfinal]; exact hsc1_pls.1
-  · rw [hfinal]; exact hsc1_pls.2.2.1
-  · rw [hfinal]; exact hsc1_pls.2.2.2
+  · rw [hfinal]; exact hsc_pls.1
+  · rw [hfinal]; exact hsc_pls.2.2.1
+  · rw [hfinal]; exact hsc_pls.2.2.2
   · rw [hfinal]; exact k5.1 hc
   · rw [hfinal]; exact k5.2 hc
-  · rw [hfinal, k4.1 hy, k3, cold2]; exact ⟨rfl, rfl, rfl⟩
-  · rw [hfinal, k4.2 hy, k3, cold2]; exact ⟨rfl, rfl, rfl⟩
+  · obtain ⟨mu, ru, h3c⟩ := k3.2.2.1 hy
+    rw [hfinal, k4, h3c, cold2]; exact ⟨rfl, rfl⟩
+  · rw [hfinal, k4, k3.2.2.2 hy, cold2]; exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `Conn::sent_cold` writes `CongCold`, or nothing; with `COLD_TX` set it writes `CongCold`. -/
 private theorem sentCold_cong (row row' : conn.Conn B E) (plan : output.Plan)
@@ -273,7 +292,7 @@ private theorem sentCold_cong (row row' : conn.Conn B E) (plan : output.Plan)
   · split at h
     · rename_i _ htx
       obtain rfl := ok_inj h
-      exact ⟨fun hne => absurd htx hne, Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      exact ⟨fun hne => absurd htx hne, Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     · have := coldTail_cong iR iM eR eM _ _ _ _ _ _ h
       exact ⟨fun _ => this, Or.inl this⟩
   · have := coldTail_cong iR iM eR eM _ _ _ _ _ _ h
@@ -335,7 +354,7 @@ private theorem tup_cong (self5 : conn.Conn B E) (plan : output.Plan)
         exact ⟨fun htx => sc.1 htx, sc.2⟩
       · rename_i hmask
         obtain rfl := ok_inj hs6_t
-        refine ⟨fun htx => absurd ?_ hmask, Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        refine ⟨fun htx => absurd ?_ hmask, Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
         exact bne_iff_ne.mpr (tx_in_cold _ htx)
     · rename_i hnpos
       have hnpos' : ¬ 0 < plan.text.val := by
@@ -450,12 +469,12 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
       ((old.incarnation.congestion.recovery = .Fast ∧ built.plan.seq.val < e1.val) →
         sent.incarnation.send_cold.ep_seg_sent =
           core.num.U64.saturating_add old.incarnation.send_cold.ep_seg_sent 1#u64 ∧
-        sent.incarnation.send_cold.ep_last_seq = built.plan.seq ∧
-        sent.incarnation.send_cold.ep_last_at = now) ∧
+        sent.incarnation.send_cold.ep_last_seq = built.plan.seq) ∧
       (¬ (old.incarnation.congestion.recovery = .Fast ∧ built.plan.seq.val < e1.val) →
         sent.incarnation.send_cold.ep_seg_sent = old.incarnation.send_cold.ep_seg_sent ∧
         sent.incarnation.send_cold.ep_last_seq = old.incarnation.send_cold.ep_last_seq ∧
-        sent.incarnation.send_cold.ep_last_at = old.incarnation.send_cold.ep_last_at) := by
+        sent.incarnation.send_cold.ep_min_until = old.incarnation.send_cold.ep_min_until ∧
+        sent.incarnation.send_cold.ep_round_until = old.incarnation.send_cold.ep_round_until) := by
   apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
@@ -471,7 +490,7 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
   have una5 : self5.incarnation.send.una = old.incarnation.send.una := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have max5 : self5.incarnation.send.max = max1 := by rw [shape5]
-  obtain ⟨k1, k2, k3, k4, k5, k6, k7, -⟩ := keep
+  obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8, -⟩ := keep
   -- What `sent_cold` wrote on `self5`, read back on `old`.
   have hend_ge : built.plan.seq.val ≤ end1.val := by rw [hend]; omega
   have occ_iff : built.plan.seq.val < end1.val ↔
@@ -544,14 +563,14 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     rw [cold5, k1] at a1; rw [cold5, k3] at a2; rw [cold5, k4] at a3
     rw [cold5, k2, k1, cong5, una5, max5] at a4 a5
     rw [cold5, k5, cong5] at a6
-    rw [cold5, k5, k6, k7, cong5] at a7
+    rw [cold5, k5, k6, k7, k8, cong5] at a7
     refine ⟨a1, a2, a3, fun c => ?_, fun c => a5 ?_, fun c => a6 ⟨c.1, c.2⟩, fun c => a7 ?_⟩
     · rw [a4 ⟨c.1, c.2.1, c.2.2.1, by rw [hmax]; exact c.2.2.2.1⟩, hmax]
     · rintro ⟨c1, c2, c3, c4⟩
       exact c ⟨c1, c2, c3, by rw [← hmax]; exact c4, hocc⟩
     · rintro ⟨c1, -⟩; exact c ⟨c1, hocc⟩
-  · obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hs
-    rw [cold5] at a1 a2 a3 a4 a5 a6 a7
+  · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := hs
+    rw [cold5] at a1 a2 a3 a4 a5 a6 a7 a8
     have hC : ¬ (old.incarnation.send_cold.prev_loss_end ≠ 0#u64 ∧
           old.incarnation.congestion.recovery ≠ .Fast ∧
           old.incarnation.send.una = old.incarnation.send_cold.prev_loss_start ∧
@@ -567,7 +586,7 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
       · exact q2 c1
       · exact q c2
     exact ⟨a1.trans k1, a2.trans k3, a3.trans k4, fun c => absurd c hC, fun _ => a4.trans k2,
-      fun c => absurd c hF, fun _ => ⟨a5.trans k5, a6.trans k6, a7.trans k7⟩⟩
+      fun c => absurd c hF, fun _ => ⟨a5.trans k5, a6.trans k6, a7.trans k7, a8.trans k8⟩⟩
 
 end Native
 

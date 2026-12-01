@@ -276,7 +276,10 @@ fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
         count as u64 <= budget,
         "{count} episode sends in the spec round from S2's resend, budget {budget}"
     );
-    assert!(late.is_empty(), "the round outlasts the shrunk SRTT: {late:?}");
+    assert!(
+        late.is_empty(),
+        "the round outlasts the shrunk SRTT: {late:?}"
+    );
     // One SRTT as it stood at the round's sends after them, a duplicate ACK
     // ends the round and A sends again.
     t = i_prime_at + srtt_before;
@@ -294,8 +297,9 @@ fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
 /// sample is 100 ms (`minRttSample` = 100). Recovery as above spends the
 /// budget of 4 at T + 100 (S0 and S2 resent, new N0, N1). At T + 101 a
 /// duplicate ACK SACKs N1, the round's last send, one millisecond after it
-/// went: the native round ends (`covered`; N1 is new data, so no minimum RTT
-/// applies) and A sends more new data inside `[T + 100, T + 200)`.
+/// went. The round does not end before the minimum RTT observed at its sends
+/// has passed (`ep_min_until`), so A sends nothing more inside
+/// `[T + 100, T + 200)`; at T + 200 the same ACK ends the round.
 #[test]
 fn sack_of_new_data_inside_min_rtt_ends_the_native_round_inside_the_window() {
     let (mut a, bseq, b_ts0, _) = pair_ts(50);
@@ -385,7 +389,120 @@ fn sack_of_new_data_inside_min_rtt_ends_the_native_round_inside_the_window() {
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let in_window = sends.iter().filter(|&&(at, _)| at < t0 + 100 + 100).count();
     assert!(
-        in_window as u64 > budget,
+        in_window as u64 <= budget,
         "{in_window} episode sends in [T + 100, T + 200), budget {budget}"
     );
+    // At T + 200 the same ACK ends the round and A sends again.
+    t = t0 + 200;
+    b_ack_ts(&mut a, bseq, u, held, b_ts(t), a_ts, t);
+    let mut next = 0;
+    for p in drain(&mut a, t) {
+        if text_len(&p) > 0 {
+            next += 1;
+        }
+    }
+    assert!(next > 0, "the round ends one minimum RTT after its sends");
+}
+
+/// `ep_min_until` and `ep_round_until` are running maxima, never cleared. A
+/// loss episode that ends while they still lie ahead leaves them stale; a
+/// new loss right after still enters recovery and resends at once.
+#[test]
+fn a_new_episode_after_one_with_a_stale_round_end_resends_at_once() {
+    let (mut a, bseq, b_ts0, _) = pair_ts(50);
+    let b_ts = |now: u64| b_ts0.wrapping_add((now - 101) as u32);
+    let mss = a.rows[0].incarnation.congestion.mss;
+    let mut t = 200;
+    for _ in 0..20 {
+        let r = a.rows[0].incarnation;
+        if r.congestion.cwnd >= 10 * mss {
+            break;
+        }
+        let k = (r.congestion.cwnd / mss).max(1) as usize;
+        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        let out = drain(&mut a, t);
+        t += 100;
+        let base = a.rows[0].incarnation.send.una;
+        for p in &out {
+            let end = lift_seq(base, seq_of(p)) + text_len(p) as u64;
+            b_ack_ts(&mut a, bseq, end, &[], b_ts(t), ts_of(p).0, t);
+            let _ = drain(&mut a, t);
+        }
+        t += 1;
+    }
+    // First episode: eight segments, S0 lost, SACKs of S1..S4 at T + 100.
+    let u = a.rows[0].incarnation.send.una;
+    let s = |k: u64| u + 200 * k;
+    let t0 = t;
+    for _ in 0..8 {
+        a.rows[0].send(&[7u8; 200]).unwrap();
+        let _ = drain(&mut a, t);
+    }
+    t = t0 + 100;
+    let mut a_ts = 0;
+    for k in 1..=4u64 {
+        b_ack_ts(&mut a, bseq, u, &[(s(1), s(k + 1))], b_ts(t), a_ts, t);
+        for p in drain(&mut a, t) {
+            a_ts = ts_of(&p).0;
+        }
+    }
+    let r = a.rows[0].incarnation;
+    assert_eq!(r.congestion.recovery, Recovery::Fast, "first episode");
+    assert!(
+        r.send_cold.ep_seg_sent > 0,
+        "the first episode sent its repair"
+    );
+    let stale = r.send_cold.ep_round_until;
+    // One millisecond later everything is acknowledged: the episode ends
+    // with its round end still ahead.
+    t += 1;
+    let all = a.rows[0].incarnation.send.max;
+    b_ack_ts(&mut a, bseq, all, &[], b_ts(t), a_ts, t);
+    for p in drain(&mut a, t) {
+        a_ts = ts_of(&p).0;
+    }
+    assert_ne!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    assert!(stale > t, "round end {stale} still ahead at {t}");
+    // One more segment, acknowledged, takes SND.UNA past the first
+    // episode's `recover` (RFC 6582 section 3.2 step 2).
+    a.rows[0].send(&[6u8; 200]).unwrap();
+    for p in drain(&mut a, t) {
+        a_ts = ts_of(&p).0;
+    }
+    t += 1;
+    let all = a.rows[0].incarnation.send.max;
+    b_ack_ts(&mut a, bseq, all, &[], b_ts(t), a_ts, t);
+    for p in drain(&mut a, t) {
+        a_ts = ts_of(&p).0;
+    }
+    // A second flight right away, its first segment lost.
+    let u2 = a.rows[0].incarnation.send.una;
+    let s2 = |k: u64| u2 + 200 * k;
+    for _ in 0..8 {
+        a.rows[0].send(&[8u8; 200]).unwrap();
+        for p in drain(&mut a, t) {
+            a_ts = ts_of(&p).0;
+        }
+    }
+    t += 1;
+    let mut resent = Vec::new();
+    for k in 1..=4u64 {
+        b_ack_ts(&mut a, bseq, u2, &[(s2(1), s2(k + 1))], b_ts(t), a_ts, t);
+        for p in drain(&mut a, t) {
+            if text_len(&p) > 0 && lift_seq(u2, seq_of(&p)) == u2 {
+                resent.push(t);
+            }
+        }
+    }
+    let r = a.rows[0].incarnation;
+    assert_eq!(
+        r.congestion.recovery,
+        Recovery::Fast,
+        "second episode entered"
+    );
+    assert!(
+        stale > t,
+        "the stale round end {stale} is still ahead at {t}"
+    );
+    assert_eq!(resent, vec![t], "the lost segment is resent at once");
 }

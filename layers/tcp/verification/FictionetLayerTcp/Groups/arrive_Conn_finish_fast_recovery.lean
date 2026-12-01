@@ -58,8 +58,7 @@ def arrive.Conn.finish_fast_recovery
                       prev_loss_end := i2,
                       sack_resent := 0#u64,
                       ep_seg_budget := 0#u64,
-                      ep_seg_sent := 0#u64,
-                      ep_round_until := 0#u64
+                      ep_seg_sent := 0#u64
                   }
             }
       }
@@ -86,8 +85,7 @@ def arrive.Conn.finish_fast_recovery
                       prev_loss_end := 0#u64,
                       sack_resent := 0#u64,
                       ep_seg_budget := 0#u64,
-                      ep_seg_sent := 0#u64,
-                      ep_round_until := 0#u64
+                      ep_seg_sent := 0#u64
                   }
             }
       }

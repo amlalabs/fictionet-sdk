@@ -65,7 +65,6 @@ theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
   have c4 : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget := congrArg (·.ep_seg_budget) hpres.send_cold
   have c5 : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent := congrArg (·.ep_seg_sent) hpres.send_cold
   have c6 : row'.send_cold.ep_last_seq = row.send_cold.ep_last_seq := congrArg (·.ep_last_seq) hpres.send_cold
-  have c7 : row'.send_cold.ep_last_at = row.send_cold.ep_last_at := congrArg (·.ep_last_at) hpres.send_cold
   have c8 : row'.send_cold.prev_loss_start = row.send_cold.prev_loss_start := congrArg (·.prev_loss_start) hpres.send_cold
   have c9 : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end := congrArg (·.prev_loss_end) hpres.send_cold
   intro p hp
@@ -75,7 +74,7 @@ theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
     | (simp only [TcpLayerTopFrame.Part.Same, hpres.state, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.retrans_una, hstep.retrans_probe,
         hpres.opened, hpres.congestion, hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed,
-        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
+        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, c0, c1, c2, c3, c4, c5, c6, c8, c9,
         and_self])
 
 /-- A status or setting call keeps every other row field outside `settingChangedX`. -/
