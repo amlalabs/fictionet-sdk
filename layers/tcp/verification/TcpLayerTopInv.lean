@@ -213,6 +213,45 @@ theorem sendCeil_of_cycle {Bf Rn : Type} {row : conn.Conn Bf Rn}
     sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val := by
   have := isnRoom_le row; omega
 
+/-- Seating the ISS (`seat_syn_iss`, lib.rs) keeps the `slot_wf` send-space clause: the queue's start moves
+from ISS + 1 to start + 1, less than CYCLE higher, and the CYCLE of headroom kept while the ISS was due
+is dropped. -/
+theorem sendCeil_seat {Bf Rn : Type} {row seated : conn.Conn Bf Rn} {start : U64}
+    (hce : sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val)
+    (hDue : row.incarnation.isn = conn.Isn.Due) (hiss : seq.CYCLE.val ≤ row.send.iss.val)
+    (hUnaIss : row.send.una = row.send.iss)
+    (hStartCy : start.val < seq.CYCLE.val + seq.CYCLE.val)
+    (hS : seated.incarnation.isn = conn.Isn.Seated) (hbuf : seated.send_buffer = row.send_buffer)
+    (hfin : seated.send.fin = row.send.fin) (huna : seated.send.una = start)
+    (hiss' : seated.send.iss = start) (hNotSent : ∀ at', row.send.fin = conn.Fin.Sent at' → False) :
+    sendEnd seated + 3 + isnRoom seated ≤ seq.LIMIT.val := by
+  have hR : isnRoom row = seq.CYCLE.val := by unfold isnRoom; rw [hDue]
+  have hS0 : isnRoom seated = 0 := by unfold isnRoom; rw [hS]
+  rw [hS0]; rw [hR] at hce
+  unfold sendEnd textStart at hce ⊢
+  rw [hbuf, hfin, huna, hiss']
+  rw [hUnaIss] at hce
+  cases hf : row.send.fin with
+  | Sent at' => exact (hNotSent at' hf).elim
+  | None => simp only [hf] at hce ⊢; omega
+  | Queued => simp only [hf] at hce ⊢; omega
+
+/-- The `slot_wf` send-space clauses across a step that keeps the send variables and the ISN state and
+does not grow the send queue. -/
+theorem slotSpan_of_eqs {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : row.send.max.val - row.send.una.val + finRoom row.send.fin ≤ 1073741826 ∧
+      sendEnd row + 3 + isnRoom row ≤ seq.LIMIT.val)
+    (hs : row'.send = row.send) (hb : row'.send_buffer.len.val ≤ row.send_buffer.len.val)
+    (hi : row'.incarnation.isn = row.incarnation.isn) :
+    row'.send.max.val - row'.send.una.val + finRoom row'.send.fin ≤ 1073741826 ∧
+      sendEnd row' + 3 + isnRoom row' ≤ seq.LIMIT.val := by
+  refine ⟨by rw [hs]; exact h.1, ?_⟩
+  have h2 := h.2
+  rw [isnRoom_congr hi]
+  unfold sendEnd textStart at h2 ⊢
+  rw [hs]
+  omega
+
 /-- The flight bound of `RowsInv.slot_wf` without the FIN's octet. -/
 theorem span_of_room {m u f : Nat} {P : Prop} (h : m - u + f ≤ 1073741826 ∧ P) :
     m - u ≤ 1073741826 := by
@@ -3193,7 +3232,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   prevMax = sv.send.max ∧
   seq.CYCLE.val ≤ sv.send.iss.val ∧
   sv.send.iss.val < sv.send.max.val ∧
-  sv.send.max.val + 3 ≤ seq.LIMIT.val ∧
+  sv.send.max.val + 3 + seq.CYCLE.val ≤ seq.LIMIT.val ∧
   sv.send.max_window.val ≤ 1073725440 ∧
   sv.send.window.val ≤ 1073741824 ∧
   (TcpProtoSpec.sndState prev.agreed pProto).iss = some (UInt32.ofNat sv.send.iss.val) ∧

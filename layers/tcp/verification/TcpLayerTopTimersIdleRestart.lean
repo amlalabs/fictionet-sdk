@@ -2793,7 +2793,8 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
             _, _, _, gen⟩ := w16 (by rw [← hframe.state]; exact hft)
           refine ⟨by rw [hframe.send]; exact a1, by rw [hframe.send]; exact a2,
             by rw [hframe.send]; exact a3, by rw [hframe.send]; exact a4,
-            by rw [hframe.send]; exact a5, by rw [hframe.send]; exact a6,
+            by rw [hframe.send]; exact a5,
+            slotSpan_of_eqs a6 hframe.send (by rw [hframe.eq]) (by rw [hframe.eq]),
             by rw [hframe.send]; exact a7, by rw [hframe.send]; exact a8,
             by rw [hframe.agreed]; exact a9, by rw [hframe.agreed]; exact a10,
             by rw [hframe.recv]; exact a11, by rw [hframe.recv]; exact a12,

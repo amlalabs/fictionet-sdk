@@ -127,7 +127,7 @@ private theorem tick_live_time_wait_before_arrival {B E : Type}
     exact ⟨{ row1 with now := now1 }, rfl,
       ⟨htw1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩, hntw1⟩
+       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl⟩, hntw1⟩
 
 private theorem arrive_row_with_reopen_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -3007,6 +3007,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
               decide_eq_true_eq] at scope
             have hguard := scope.1.2
             have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+            have hcycv : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
             omega,
           by rwa [sendKept],
           by rwa [sendKept],

@@ -617,9 +617,9 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         | Queued => rfl
         | Sent at0 =>
           dsimp only
-          rcases hff.fin_sent_at_ge hbit0 at0 hf with h | h
-          · rw [if_pos (by omega)]
-          · rw [if_pos (by omega)]
+          have hle0 : row.incarnation.send.una.val ≤ at0.val := by
+            rcases hff.fin_sent_at_ge hbit0 at0 hf with h | h <;> omega
+          simp only [hle0, ↓reduceIte]
       have hmb := hRows.send_max_le_buf at_ row hslot hft
       unfold sendEnd textStart at hmb ⊢
       dsimp only [conn.Conn.send] at hmb ⊢
@@ -635,7 +635,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       simp only [hS', ite_false, Bool.false_eq_true] at hev
       by_cases hF : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
       · have ht1 := hterm hF
-        rw [if_pos hF] at hev
+        simp only [hF, ↓reduceIte] at hev
         rcases Nat.eq_zero_or_pos s'.built.plan.text.val with ht0 | htpos
         · -- A FIN alone past SND.MAX goes at SND.MAX, with nothing sent past the queue.
           have heq : s'.built.plan.seq.val + s'.built.plan.text.val = row.incarnation.send.max.val := by
@@ -646,8 +646,14 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
           | None => rw [hf] at hmb ht1; dsimp only at hmb ht1 ⊢; omega
           | Queued => rw [hf] at hmb ht1; dsimp only at hmb ht1 ⊢; omega
         · have hsp2 := (hspan htpos).2.1
-          omega
-      · rw [if_neg hF] at hev
+          cases hf : row.incarnation.send.fin with
+          | Sent at0 =>
+            simp only [hf] at ht1 ⊢
+            split_ifs at ht1 ⊢
+            omega
+          | None => simp only [hf] at ht1 ⊢; omega
+          | Queued => simp only [hf] at ht1 ⊢; omega
+      · simp only [hF, Bool.false_eq_true, ite_false, ↓reduceIte] at hev
         have hterm0 : 0 ≤ (match row.incarnation.send.fin with
             | .Sent at' => if row.incarnation.send.una.val ≤ at'.val then 1 else 0
             | _ => 1) := Nat.zero_le _
@@ -720,7 +726,9 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     · omega
   have hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826 := by
     by_cases hgt : row.send.max.val < end1.val
-    · have := (hceil hgt).2; omega
+    · have := (hceil hgt).2
+      dsimp only [conn.Conn.send] at this
+      omega
     · change ¬ row.incarnation.send.max.val < end1.val at hgt
       have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
         finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span.1

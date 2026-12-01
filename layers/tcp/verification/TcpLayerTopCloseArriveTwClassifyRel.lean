@@ -164,6 +164,7 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   ce_on : x.d.ceHonored = true → row.agreed.ecn = conn.Ecn.On
   /-- No arrival sends, so the last send time is the row's (`output.rs` `sent` writes it). -/
   last_send : c'.incarnation.last_send = row.incarnation.last_send
+  isn : c'.incarnation.isn = row.incarnation.isn
   /-- The challenge-ACK record (`TwChallengeWrite`). -/
   challenge_write : TwChallengeWrite row c' now1 inc x
 
@@ -382,6 +383,7 @@ structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U64)
       ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
       c2.ecn.ece_owed = row.ecn.ece_owed)
   last_send : c2.incarnation.last_send = row.incarnation.last_send
+  isn : c2.incarnation.isn = row.incarnation.isn
   challenge_write : TwChallengeWrite row c2 now1 inc x
 
 /-- The CE mark is applied inside the arrival (`arrive_open_general_with`), so the
@@ -422,7 +424,7 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     idle_far := hp.idle_far, wake_eq := hp.wake_eq, times_le := hp.times_le,
     probe_answered := hp.probe_answered, rx_ack := hp.rx_ack, alive := hp.alive,
     ack_owed_reply := hp.ack_owed_reply, ack_owed_outside := hp.ack_owed_outside, ecn_ece := hp.ecn_ece, ce_on := hon,
-    last_send := hp.last_send, challenge_write := hp.challenge_write }
+    last_send := hp.last_send, isn := hp.isn, challenge_write := hp.challenge_write }
 
 /-- Shared invariant fields between two `TimeWait` `Conn` states across any non-reset
 branch of `arrive_open_general` (everything except `owes`, `ack_owed`, `changed`,
@@ -487,11 +489,12 @@ structure TwCoreEq {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   recv_buffer : c2.recv_buffer = c1.recv_buffer
   early : c2.early = c1.early
   last_send : c2.incarnation.last_send = c1.incarnation.last_send
+  isn : c2.incarnation.isn = c1.incarnation.isn
 
 theorem TwCoreEq.refl {Bf Rn : Type} (c : conn.Conn Bf Rn) : TwCoreEq c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem TwCoreEq.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
     (h1 : TwCoreEq c1 c2) (h2 : TwCoreEq c2 c3) : TwCoreEq c1 c3 :=
@@ -518,7 +521,7 @@ theorem TwCoreEq.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
    h2.outstanding_since.trans h1.outstanding_since, h2.last_heard.trans h1.last_heard,
    h2.probe_answered.trans h1.probe_answered, h2.has_rx_ack_window.trans h1.has_rx_ack_window,
    h2.last_rx_ack_window.trans h1.last_rx_ack_window, h2.settings.trans h1.settings,
-   h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early, h2.last_send.trans h1.last_send⟩
+   h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early, h2.last_send.trans h1.last_send, h2.isn.trans h1.isn⟩
 
 /-- `TwCoreEq` without the fields `heard` and the CE step write (`cold_mask`,
 `keep_alive_owed`, `probes_unanswered`, `keep_alive_from`, `last_heard`): what the ACK `Go`
@@ -574,15 +577,16 @@ structure TwCoreW {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   recv_buffer : c2.recv_buffer = c1.recv_buffer
   early : c2.early = c1.early
   last_send : c2.incarnation.last_send = c1.incarnation.last_send
+  isn : c2.incarnation.isn = c1.incarnation.isn
 
 theorem TwCoreEq.toW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (h : TwCoreEq c1 c2) : TwCoreW c1 c2 :=
-  ⟨h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv, h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf, h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms, h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config, h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw, h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th, h.outstanding_since, h.probe_answered, h.settings, h.recv_buffer, h.early, h.last_send⟩
+  ⟨h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv, h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf, h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms, h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config, h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw, h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th, h.outstanding_since, h.probe_answered, h.settings, h.recv_buffer, h.early, h.last_send, h.isn⟩
 
 theorem TwCoreW.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
     (h1 : TwCoreW c1 c2) (h2 : TwCoreW c2 c3) : TwCoreW c1 c3 :=
   ⟨h2.state.trans h1.state, h2.now.trans h1.now, h2.generation.trans h1.generation, h2.bound.trans h1.bound, h2.ends.trans h1.ends, h2.reports.trans h1.reports, h2.reset.trans h1.reset, h2.agreed.trans h1.agreed, h2.recv.trans h1.recv, h2.last_ack_sent.trans h1.last_ack_sent, h2.send_iss.trans h1.send_iss, h2.send_una.trans h1.send_una, h2.send_next.trans h1.send_next, h2.send_max.trans h1.send_max, h2.send_fin.trans h1.send_fin, h2.send_buf.trans h1.send_buf, h2.send_wl1.trans h1.send_wl1, h2.send_wl2.trans h1.send_wl2, h2.send_window.trans h1.send_window, h2.sacked.trans h1.sacked, h2.nagle.trans h1.nagle, h2.cc.trans h1.cc, h2.retrans.trans h1.retrans, h2.user_timeout_ms.trans h1.user_timeout_ms, h2.keep_alive_ms.trans h1.keep_alive_ms, h2.tos.trans h1.tos, h2.hop_limit.trans h1.hop_limit, h2.opened.trans h1.opened, h2.idle.trans h1.idle, h2.ack_delay_ms.trans h1.ack_delay_ms, h2.rtt.trans h1.rtt, h2.rtt_config.trans h1.rtt_config, h2.congestion.trans h1.congestion, h2.karn.trans h1.karn, h2.send_cold.trans h1.send_cold, h2.tx_base_sum.trans h1.tx_base_sum, h2.tx_max_len.trans h1.tx_max_len, h2.reopen_from_tw.trans h1.reopen_from_tw, h2.recv_cold_urg.trans h1.recv_cold_urg, h2.recv_cold_cons.trans h1.recv_cold_cons, h2.ecn_en.trans h1.ecn_en, h2.ecn_red.trans h1.ecn_red, h2.ecn_cwr.trans h1.ecn_cwr, h2.ecn_th.trans h1.ecn_th, h2.outstanding_since.trans h1.outstanding_since, h2.probe_answered.trans h1.probe_answered, h2.settings.trans h1.settings,
-   h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early, h2.last_send.trans h1.last_send⟩
+   h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early, h2.last_send.trans h1.last_send, h2.isn.trans h1.isn⟩
 
 theorem coldMaskSound_of_coreW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (hs : ColdMaskSound c1) (h : TwCoreW c1 c2) (hcm : c2.cold_mask = c1.cold_mask)
@@ -605,7 +609,7 @@ theorem TwCoreEq.with_owes {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
    h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send⟩
+   h.settings, h.recv_buffer, h.early, h.last_send, h.isn⟩
 
 theorem TwCoreEq.with_owes_ack {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (ow ao : Bool) : TwCoreEq c1 { u with owes := ow, incarnation.ack_owed := ao } :=
@@ -617,7 +621,7 @@ theorem TwCoreEq.with_owes_ack {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
    h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send⟩
+   h.settings, h.recv_buffer, h.early, h.last_send, h.isn⟩
 
 theorem TwCoreEq.with_challenge {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (ao : Bool) (ch : conn.ChallengeLimit) :
@@ -630,7 +634,7 @@ theorem TwCoreEq.with_challenge {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
    h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send⟩
+   h.settings, h.recv_buffer, h.early, h.last_send, h.isn⟩
 
 theorem TwCoreEq.with_tw_again {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (hst : u.state = conn.State.TimeWait) (tm : conn.Timers) (twf : Bool) :
@@ -646,7 +650,7 @@ theorem TwCoreEq.with_tw_again {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
    h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send⟩
+   h.settings, h.recv_buffer, h.early, h.last_send, h.isn⟩
 
 theorem TwCoreEq.with_tw_fin {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (hst : u.state = conn.State.TimeWait) (tm : conn.Timers) (twf : Bool) :
@@ -662,7 +666,7 @@ theorem TwCoreEq.with_tw_fin {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
    h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send⟩
+   h.settings, h.recv_buffer, h.early, h.last_send, h.isn⟩
 
 def twRcvNxt {Bf Rn : Type} (row : conn.Conn Bf Rn) : UInt32 :=
   UInt32.ofNat row.recv.next.val

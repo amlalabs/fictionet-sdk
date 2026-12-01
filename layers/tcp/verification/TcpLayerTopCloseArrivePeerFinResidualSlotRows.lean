@@ -326,7 +326,8 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
       (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) ∧
     (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
       (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
-      (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) := by
+      (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) ∧
+    sendEnd c' ≤ sendEnd c ∧ c'.incarnation.isn = c.incarnation.isn := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hsmb := hRows.send_max_le_buf at_ c hslot hft
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfinpos,
@@ -347,9 +348,8 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
   subst hs1 hs2
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, hfa⟩ := hin2 hrange
+  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, h2isn, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ := hin2 hrange
   obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
   have hfin2 : c2.send.fin = c.send.fin := by
     refine bool_cases (b := match c.send.fin with
@@ -388,7 +388,15 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
   have hilu := env.iss_le_una
   have hulm := env.una_le_max
   have hamax := hrange.2
-  refine ⟨hfin', ?_⟩
+  have hEnd : sendEnd c' ≤ sendEnd c :=
+    TcpLayerTopDataGeneralGoAckBounds.sendEnd_ack_le env.iss_le_una env.max_lim hsmb hfinpos hrange.2
+      (by rw [htk.send, h2iss]) hfin' huna' hlen'
+  suffices H : (c'.send.max.val ≤ textStart c' + c'.send_buffer.len.val +
+      (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) ∧
+    (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
+      (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
+      (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) from
+    ⟨hfin', H.1, H.2, hEnd, htk.isn.trans h2isn⟩
   unfold textStart at hsmb hfinpos hlen' ⊢
   rw [hfin', huna', hlen', hiss', hmax']
   unfold TcpLayerTopDataGeneralGoAckBuf.finAt

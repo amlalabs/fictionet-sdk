@@ -931,24 +931,8 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
       trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
       by dsimp only [conn.Conn.send]; omega,
-      ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega), by
-        -- Seating moves the queue's start from ISS + 1 to start + 1 < ISS + 1 + CYCLE, and drops
-        -- the CYCLE of headroom kept while the ISS was due.
-        have hce := a6.2
-        have hR : isnRoom row = seq.CYCLE.val := by unfold isnRoom; rw [hDue]
-        have hS : isnRoom seated = 0 := by subst hEq; rfl
-        have hbuf : seated.send_buffer = row.send_buffer := by subst hEq; rfl
-        have hfin' : seated.send.fin = row.send.fin := by subst hEq; rfl
-        have huna' : seated.send.una = start := by subst hEq; rfl
-        have hiss' : seated.send.iss = start := by subst hEq; rfl
-        rw [hS]; rw [hR] at hce
-        unfold sendEnd textStart at hce ⊢
-        rw [hbuf, hfin', huna', hiss']
-        rw [hUnaIss] at hce
-        cases hf : row.send.fin with
-        | Sent at' => exact (hfinNotSent at' hf).elim
-        | None => simp only [hf] at hce ⊢; omega
-        | Queued => simp only [hf] at hce ⊢; omega⟩,
+      ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),
+        sendCeil_seat a6.2 hDue b1 hUnaIss hStartCy rfl rfl rfl rfl rfl hfinNotSent⟩,
       a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
       a21, a22, a23, a24, a25,
       (by
@@ -2498,7 +2482,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
     ⟨hslot, (by rw [hst]; intro hc; cases hc), (by rw [hcs]; simp), hm⟩
   obtain ⟨o_rwf, o_swf, o_rcap, o_scap, o_ecap, o_kcap, o_sack, -, o_ad, o_ch, o_kam, o_utm,
     o_iff, -, -, o_four⟩ := hRows.slot_wf at_ row hslot
-  obtain ⟨o_cyc, _, _, _, o_lim, _, -, -, -, o_rs14, -, -, -, -, -, -, o_valid, o_bnd,
+  obtain ⟨o_cyc, _, _, _, o_lim, o_fl6, -, -, -, o_rs14, -, -, -, -, -, -, o_valid, o_bnd,
     o_rlo, o_rhi, _, _, _, _, o_tx, -, o_fin, -, o_ps, o_inc⟩ := o_four hft
   obtain ⟨-, -, -, o_gen⟩ := o_inc
   obtain ⟨-, -, _, o_rsv, o_elen⟩ := (hRows.pre_sync_clean at_ row hslot).2.2 hst
@@ -2513,7 +2497,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
   rw [harr] at harr'
   obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj harr')).2
   obtain ⟨n_sound, n_sacked, n_sbuf, n_settings, n_ch, n_rtt, n_cfg, n_retrans, n_os, n_tso,
-    n_txb, n_txm, n_reopen, n_twf, n_idle, n_rsh, n_scal, n_mss, n_rec, n_off, n_on⟩ :=
+    n_txb, n_txm, n_reopen, n_twf, n_idle, n_isn, n_rsh, n_scal, n_mss, n_rec, n_off, n_on⟩ :=
     TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native _ _ _ _ row clock mss ws sack seg
       bytes row.agreed.receive_shift v noAck noRst synSet room positive o_rs14 hst huna0 after harr
   have hA_st : after.state = .SynReceived := f_st
@@ -2693,7 +2677,13 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
       have hfr1 := finRoom_le_one row.send.fin
-      exact ⟨by omega, by omega, by omega, by omega, by omega, by omega,
+      have hceil : sendEnd after + 3 + isnRoom after ≤ seq.LIMIT.val := by
+        have h6 := o_fl6.2
+        rw [isnRoom_congr n_isn]
+        unfold sendEnd textStart at h6 ⊢
+        rw [hA_una, hA_iss, hA_fin, n_sbuf]
+        exact h6
+      exact ⟨by omega, by omega, by omega, by omega, by omega, ⟨by have := o_fl6.1; omega, hceil⟩,
         by omega, by omega, hA_ss, hA_rs, by omega, by omega, by omega, by omega,
         by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,
         by omega, by rw [n_cfg]; exact o_valid, by rw [n_rtt]; exact o_bnd,
@@ -3383,7 +3373,7 @@ private theorem crossing_row_reads_unsent {B E : Type}
       rw [probesOff hid]; exact prb0
     · exact (probesOn hid).1
   case syn_recv_fresh =>
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecIss, -⟩ :=
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecIss, -⟩ :=
       TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock mss ws sack
         seg bytes shift v noAck noRst syn room positive shiftBound state unaIss after run
     exact TcpLayerTopRowReads.synRecvFresh_of_cong

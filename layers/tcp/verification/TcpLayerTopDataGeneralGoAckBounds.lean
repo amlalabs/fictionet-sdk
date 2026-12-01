@@ -63,6 +63,47 @@ private theorem finpos_arith (U A iss len at' T T' : Nat)
     · have := hp2 (by omega)
       exact ⟨fun h => by omega, fun h => by omega⟩
 
+/-- An ACK does not move the end of the send sequence space (`sendEnd`) up: SND.UNA rises to the
+lifted ACK `A` and the acknowledged octets leave the queue. -/
+theorem sendEnd_ack_le {c c' : conn.Conn Bf Rn} {A : Nat}
+    (hiss_una : c.send.iss.val ≤ c.send.una.val) (hmax_lim : c.send.max.val < seq.LIMIT.val)
+    (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
+    (hA : A ≤ c.send.max.val)
+    (hiss' : c'.send.iss = c.send.iss) (hfin' : c'.send.fin = c.send.fin)
+    (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
+    (hlen' : c'.send_buffer.len.val =
+      if c.send.una.val < A then
+        c.send_buffer.len.val - min (min A (finAt c) - textStart c) c.send_buffer.len.val
+      else c.send_buffer.len.val) :
+    sendEnd c' ≤ sendEnd c := by
+  have hlimfar : seq.LIMIT.val < seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  have hAF : A ≤ seq.FAR.val := by omega
+  have e1 : textStart c' =
+      max (if c.send.una.val < A then A else c.send.una.val) (c.send.iss.val + 1) := by
+    unfold textStart; rw [huna', hiss']
+  unfold sendEnd
+  rw [hfin', e1, huna', hlen']
+  simp only [textStart, finAt] at hsmb hfinpos ⊢
+  cases hf : c.send.fin with
+  | None =>
+    rw [hf] at hsmb
+    by_cases h1 : c.send.una.val < A <;>
+      simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+  | Queued =>
+    rw [hf] at hsmb
+    by_cases h1 : c.send.una.val < A <;>
+      simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+  | Sent at' =>
+    rw [hf] at hsmb
+    obtain ⟨hp1, hp2⟩ := hfinpos at' hf
+    by_cases h1 : c.send.una.val < A <;> by_cases h2 : c.send.una.val ≤ at'.val <;>
+      by_cases h3 : A ≤ at'.val <;>
+      simp only [h1, h2, h3, ↓reduceIte] at hsmb ⊢ <;> omega
+
 /-- The send half of `slot_wf`'s four-tuple clause and `send_max_le_buf` for
 the row `c'` an ACK left from `c`. -/
 theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}

@@ -142,14 +142,16 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
     TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
     a9, hchallenge, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
     fun _ => ⟨s17, by rw [huna]; exact Nat.le_of_lt s18, by rw [huna, hnext],
-      by rw [hnext]; exact Nat.le_refl _, Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (by decide : 0 < 3)) s19,
+      by rw [hnext]; exact Nat.le_refl _,
+      Nat.lt_of_lt_of_le (by omega : sv.send.max.val < sv.send.max.val + 3 + seq.CYCLE.val) s19,
       ⟨by rw [huna]; show sv.send.max.val - sv.send.max.val + finRoom (restoredRow row sv mask).send.fin ≤ 1073741826
           have := finRoom_le_one (restoredRow row sv mask).send.fin; omega,
         by
+          apply sendCeil_of_cycle
           show max sv.send.una.val (sv.send.iss.val + 1) + (0#usize : Usize).val +
             (match sv.send.fin with
              | .Sent at' => if sv.send.una.val ≤ at'.val then 1 else 0
-             | _ => 1) + 3 ≤ seq.LIMIT.val
+             | _ => 1) + 3 + seq.CYCLE.val ≤ seq.LIMIT.val
           have hu : sv.send.una.val = sv.send.max.val := congrArg UScalar.val huna
           have h0 : (0#usize : Usize).val = 0 := rfl
           rw [hfin]

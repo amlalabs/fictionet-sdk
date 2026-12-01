@@ -2762,13 +2762,35 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
     exact absurd h.1 (by simp))
   (pin := 3289521255708709432)
 
+/-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
+refused for the sequence ceiling. -/
+theorem send_past_limit_small (c : conn.Conn (Slice U8) (Slice assemble.Run))
+    (h0 : (Slice.len c.send_buffer.storage).val = 0)
+    (hu : c.incarnation.send.una.val < 1099511627776) :
+    user.Conn.send_past_limit asRef asMut asRefRuns asMutRuns c = ok false := by
+  unfold user.Conn.send_past_limit ring.Ring.capacity
+  rw [show asRef.as_ref c.send_buffer.storage = ok c.send_buffer.storage from rfl, bind_ok]
+  simp only [lift, bind_ok]
+  congr 1
+  apply decide_eq_false
+  show ¬ (seq.LIMIT.val ≤ _)
+  have hmax : UScalar.max .U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hl : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcy : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have h4 : (4#u64 : U64).val = 4 := rfl
+  rw [core.num.U64.saturating_add_val_eq, core.num.U64.saturating_add_val_eq,
+    core.num.U64.saturating_add_val_eq, TcpLayerArrive.cast_usize_u64, hmax, h4, h0]
+  omega
+
 theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
     ∃ c_wr, user.Conn.send_written_urgent asRef asMut asRefRuns asMutRuns
       { row with reports := rep, incarnation := { row.incarnation with send_cold := sc } } 0#usize true =
       ok (.Ok (), c_wr) := by
   unfold user.Conn.send_written_urgent user.Conn.send_refusal ring.Ring.room
     ring.Ring.commit
-  simp only [row, lift, bind_ok]
+  rw [send_past_limit_small _ (by simp [row, sl]) (by simp [row])]
+  simp only [row, lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
   rw [show asRef.as_ref (sl ([] : List U8)) = ok (sl ([] : List U8)) from rfl, bind_ok]
   have hlen : ∀ h, Slice.len (sl ([] : List U8) h) = 0#usize := fun _ =>
     UScalar.eq_of_val_eq (by simp [sl])

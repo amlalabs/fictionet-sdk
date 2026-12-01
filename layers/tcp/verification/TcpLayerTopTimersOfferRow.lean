@@ -2158,24 +2158,8 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have hfinNotSent := fin_not_sent_of_pre_sync matched trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
       by dsimp only [conn.Conn.send]; omega,
-      ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega), by
-        -- Seating moves the queue's start from ISS + 1 to start + 1 < ISS + 1 + CYCLE, and drops
-        -- the CYCLE of headroom kept while the ISS was due.
-        have hce := a6.2
-        have hR : isnRoom row = seq.CYCLE.val := by unfold isnRoom; rw [hDue]
-        have hS : isnRoom seated = 0 := by subst hEq; rfl
-        have hbuf : seated.send_buffer = row.send_buffer := by subst hEq; rfl
-        have hfin' : seated.send.fin = row.send.fin := by subst hEq; rfl
-        have huna' : seated.send.una = start := by subst hEq; rfl
-        have hiss' : seated.send.iss = start := by subst hEq; rfl
-        rw [hS]; rw [hR] at hce
-        unfold sendEnd textStart at hce ⊢
-        rw [hbuf, hfin', huna', hiss']
-        rw [hUnaIss] at hce
-        cases hf : row.send.fin with
-        | Sent at' => exact (hfinNotSent at' hf).elim
-        | None => simp only [hf] at hce ⊢; omega
-        | Queued => simp only [hf] at hce ⊢; omega⟩,
+      ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),
+        sendCeil_seat a6.2 hDue b1 hUnaIss hStartCy rfl rfl rfl rfl rfl hfinNotSent⟩,
       a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
       a21.trans hNow, a22.trans hNow, a23.trans hNow, a24.trans hNow, a25,
       (by

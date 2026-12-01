@@ -409,22 +409,23 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
     dsimp only [conn.Conn.send]
     rw [hcore.send_buffer_eq, hpost.fin_eq, hcore.send_una_eq]
     congr 1
-    split
-    · rename_i hfin_b
-      have hbit0 := hbit0_of_fin hfin_b
+    by_cases hfin_b : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+    · have hbit0 := hbit0_of_fin hfin_b
       obtain ⟨_, _, huna_le, _, _⟩ := hfinOk hbit0
-      dsimp only
-      rw [hat_mk_val, if_pos (by omega)]
+      simp only [hfin_b, ↓reduceIte]
+      rw [hat_mk_val]
+      have hle1 : row.incarnation.send.una.val ≤ s'.built.plan.seq.val + s'.built.plan.text.val := by omega
+      simp only [hle1, ↓reduceIte]
       cases hf : row.incarnation.send.fin with
       | None => rfl
       | Queued => rfl
       | Sent at0 =>
         dsimp only
         have hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := f_una_nxt
-        rcases hff.fin_sent_at_ge hbit0 at0 hf with h | h
-        · rw [if_pos (by omega)]
-        · rw [if_pos (by omega)]
-    · rfl
+        have hle0 : row.incarnation.send.una.val ≤ at0.val := by
+          rcases hff.fin_sent_at_ge hbit0 at0 hf with h | h <;> omega
+        simp only [hle0, ↓reduceIte]
+    · simp only [hfin_b, Bool.false_eq_true, ite_false, ↓reduceIte]
   refine
     { cold_mask_sound := hpost.cold_mask_sound
       live_no_reset := fun _ => hcore.reset_eq.trans (hRows.live_no_reset at_ row hslot hnc)

@@ -1301,6 +1301,10 @@ theorem user_send_data_cold_sound {B E : Type}
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact hcm
   | none =>
+    obtain ⟨pl, -, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+      exact hcm
     obtain ⟨rm, hrm, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)

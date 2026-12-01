@@ -199,7 +199,7 @@ theorem kept_join_step_fw
   obtain ⟨_w, -, hc'eq⟩ := hncl hnc
   have keep : FinTailKeep c2 c' := by
     rw [hc'eq, frame6, hc5shape]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have send5 : c5.send = c2.send := by rw [hc5shape]
   have now5 : c5.now = c2.now := by rw [hc5shape]
   have moveC : KeptFinWaitMove c2 c' :=

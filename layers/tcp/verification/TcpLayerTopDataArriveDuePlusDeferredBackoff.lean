@@ -1032,7 +1032,8 @@ theorem deferred_backoff_step_plus
             simp only [hwf.send, hwf.rtt, hwf.rtt_config, hwf.now, hwf.congestion,
               hwf.cc, hwf.agreed, hwf.recv, hwf.send_buffer,
               hwf.recv_buffer, hwf.last_heard, hwf.outstanding_since, hunaSinceEq, hprobeSinceEq]
-            refine ⟨h1, hiss, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
+            refine ⟨h1, hiss, h3, h4, h5,
+              ⟨h6.1, (slotSpan_of_eqs h6 hwf.send (by rw [hwf.send_buffer]) hisn1).2⟩, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
               hrttBnd, hrtoLo, hrtoHi, hkeepFromNow, hus.trans hle, houtS.trans hle,
               hlastH.trans hle,
               by simpa only [TxChecksumAndMtuOk, hwf.ends, hwf.tx_base_sum, hwf.tx_max_len] using hchk,
