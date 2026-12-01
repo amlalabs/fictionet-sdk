@@ -1081,6 +1081,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨r1, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨a_ag, c_cc, _, c1_cc, settingsTail⟩, hac, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have mssFrame : a_ag.send_mss = row.agreed.send_mss := by
@@ -1097,6 +1098,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
           obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
+          obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           exact (keep _ _ (ok_inj hac)).symm
       have settingsTailSame : settingsTail = row.settings := by
         have keep (p : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings)
@@ -1112,6 +1114,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
           obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
+          obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           exact (keep _ _ (ok_inj hac)).symm
       subst settingsTail
       obtain ⟨self1, href, h⟩ := bind_ok_inv h
