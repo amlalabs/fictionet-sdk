@@ -156,30 +156,13 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
         inResponse tr j tr.length = true ∧
         ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
-      (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false)
-  timResend_new :
-    ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
-      earliestOutstanding a (proj (tr.take i)) ≠ none →
-      let nxt₀ := (sndState a (proj (tr.take i))).nxt
-      (rxs (proj (tr.take i))).any (fun r => !r.seg.sackValues.isEmpty) = true →
-      (∀ k, i < k → k < tr.length → ∀ r m', tr[k]? = some (.received r m') →
-        r.d.action = .process → r.seg.sackValues = []) →
-      lt32 (sndState a (proj tr)).una nxt₀ = true →
-      x.seg.data ≠ [] →
-      retransmits a (proj tr) x.seg x.seg.firstDataSeq = true →
-      ∀ z, inRange32 (sndState a (proj tr)).una
-          (x.seg.firstDataSeq - (sndState a (proj tr)).una).toNat z = true →
-        ∃ k y n, i < k ∧ k < tr.length ∧ tr[k]? = some (.sent y n) ∧
-          streamSend a (proj (tr.take k)) y.seg = true ∧ occupies y.seg z = true
+      (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
+      (∃ k t, k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
+        earliestOutstanding a (proj (tr.take k)) ≠ none ∧
+        outstanding (sndState a (proj (tr.take k))) y = true ∧
+        ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
+          occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)
   r1_ok : R1Ok cfg a (tr ++ [Entry.sent x m])
-  r2_new :
-    ∀ y, occupies x.seg y = true →
-      outstanding (sndState a (proj tr)) y = true →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 →
-        (match r2 with
-         | .count n => (effectiveTransmissions a tr y).1 < n
-         | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ => reached a tr y x.t r2 = false) ∨
-        probesAnswered a (proj tr) = true
   congRec_new_tim :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       established a (proj (tr.take i)) = true →
@@ -208,7 +191,6 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
       ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c)
   cwndBnd_new :
     let p := proj tr
-    let st := sndState a p
     x.seg.data ≠ [] → established a p = true →
     ∃ c, congestionNow tr = some c ∧ x.seg.data.length ≤ c.smss ∧
       (firstDataAcked a p = false → recoveryEntered a tr = false → 0 < newOctets a p x.seg →
@@ -218,17 +200,7 @@ structure EmitStreamOblResidual {M : Type} (net : Network) (lcfg : LocalConfig)
           | .sent t _ => established a (proj q.1) && streamSend a (proj q.1) t.seg &&
               0 < newOctets a (proj q.1) t.seg && !limitedTransmitSend a q.1 t.seg
           | _ => false).length) < iwSegs) ∧
-      let limited := limitedTransmitAllowed a tr
-      let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
-      ∀ i < x.seg.data.length,
-        let y := x.seg.firstDataSeq + UInt32.ofNat i
-        (y - st.una).toNat < min c.cwnd rwnd ∨
-        (rwnd = 0 ∧ (y - st.una).toNat = 0) ∨
-        (sentBefore a p y = true ∧ OrigInWindow a p y ∧ (y - st.una).toNat < c.cwnd) ∨
-        (limited = true ∧ sentBefore a p y = false ∧ (y - st.una).toNat < c.cwnd + 2 * c.smss ∧
-          (y - st.una).toNat < rwnd) ∨
-        ((lossEpisode a tr).1.isSome = true ∧ x.seg.firstDataSeq = st.una ∧ sentBefore a p y = true ∧
-          (y - st.una).toNat < c.smss)
+      ∀ i < x.seg.data.length, CwndOctetOk a tr x.seg c i
   ecnResp_new :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
@@ -350,6 +322,20 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     (hisn : inc.start.isReopened = false →
       IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         inc.agreed (proj (entries inc.log)) tx)
+    (htim_resend :
+    ∀ i t, i < (entries inc.log).length → (entries inc.log)[i]? = some (.timerExpired t) →
+      earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) ≠ none →
+      let nxt₀ := (sndState inc.agreed (proj ((entries inc.log).take i))).nxt
+      (rxs (proj ((entries inc.log).take i))).any (fun r => !r.seg.sackValues.isEmpty) = true →
+      (∀ k, i < k → k < (entries inc.log).length → ∀ r m', (entries inc.log)[k]? = some (.received r m') →
+        r.d.action = .process → r.seg.sackValues = []) →
+      lt32 (sndState inc.agreed (proj (entries inc.log))).una nxt₀ = true →
+      tx.seg.data ≠ [] →
+      retransmits inc.agreed (proj (entries inc.log)) tx.seg tx.seg.firstDataSeq = true →
+      ∀ z, inRange32 (sndState inc.agreed (proj (entries inc.log))).una
+          (tx.seg.firstDataSeq - (sndState inc.agreed (proj (entries inc.log))).una).toNat z = true →
+        ∃ k y n, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.sent y n) ∧
+          streamSend inc.agreed (proj ((entries inc.log).take k)) y.seg = true ∧ occupies y.seg z = true)
     (hece_tim : let tr := entries inc.log
       ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
         r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
@@ -367,6 +353,16 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
       ∀ i < tx.seg.data.length, sentBefore inc.agreed p (tx.seg.firstDataSeq + UInt32.ofNat i) = false →
         (sendStream (entries inc.log))[sentNew inc.agreed (entries inc.log) +
           newIndex inc.agreed p tx.seg i]? = some (tx.seg.data.getD i 0))
+    (hr2 : let a := inc.agreed
+      let tr := entries inc.log
+      ∀ y, occupies tx.seg y = true →
+        outstanding (sndState a (proj tr)) y = true →
+        ∀ r2, (thresholds tcpEndpointConfig a tr y).2 = some r2 →
+          (match r2 with
+           | .count n => (effectiveTransmissions a tr y).1 < n
+           | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
+              reached a tr y tx.t r2 = false) ∨
+          probesAnswered a (proj tr) = true)
     (hstream_obl : streamSend inc.agreed inc.proto tx.seg = true →
       EmitStreamOblResidual (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened) :
@@ -396,9 +392,9 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
   · have hso := hstream_obl hs
     exact
       { retxTim_new := hso.retxTim_new
-        timResend_new := hso.timResend_new
+        timResend_new := htim_resend
         r1_ok := hso.r1_ok
-        r2_new := fun _ => hso.r2_new
+        r2_new := fun _ => hr2
         keepAlive_new := hka
         congRec_new_tim := fun i t hi ht he hc ho hp _ hd => hso.congRec_new_tim i t hi ht he hc ho hp hd
         congRec_new_ack := fun i r m' hi hr ha hir hln pc hpc _ hd => hso.congRec_new_ack i r m' hi hr ha hir hln pc hpc hd

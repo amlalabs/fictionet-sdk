@@ -33,27 +33,32 @@ theorem runs_prune_below_total {E : Type}
   have hmax := usize_max_ge_slice_len (lwE.view r.rows)
   have h1 : (1#usize).val = 1 := rfl
   have h0 : (0#usize).val = 0 := rfl
-  have hloop : ∀ k (d : Usize), r.len.val - d.val = k → d.val ≤ r.len.val →
-      ∃ drop : Usize, assemble.prune_below_loop (lwE.view r.rows) r.len ack d = ok drop ∧
+  have hloop : ∀ k (d : Usize) (c : U64), r.len.val - d.val = k → d.val ≤ r.len.val →
+      ∃ drop cut, assemble.prune_below_loop (lwE.view r.rows) r.len ack d c = ok (drop, cut) ∧
         drop.val ≤ r.len.val := by
     intro k
     induction k with
     | zero =>
-      intro d hk hd
+      intro d c hk hd
       rw [assemble.prune_below_loop]
       have hnot : ¬ (d < r.len) := by intro h; have : d.val < r.len.val := h; omega
-      exact ⟨d, by simp [hnot], hd⟩
+      exact ⟨d, c, by simp [hnot], hd⟩
     | succ k' ih =>
-      intro d hk hd
+      intro d c hk hd
       rw [assemble.prune_below_loop]
       have hlt : d < r.len := by scalar_tac
       obtain ⟨run, hrun, _⟩ := slice_index_total (lwE.view r.rows) d (by omega)
-      by_cases hle' : run.end <= ack
+      by_cases hle' : run.start <= ack
       · obtain ⟨d1, hd1, hd1v⟩ := ok_of_spec (UScalar.add_spec (x := d) (y := 1#usize) (by omega))
-        obtain ⟨drop, hdrop, hdrople⟩ := ih d1 (by omega) (by omega)
-        exact ⟨drop, by simp only [hlt, ↓reduceIte, hrun, bind_ok, hle', hd1, hdrop], hdrople⟩
-      · exact ⟨d, by simp only [hlt, ↓reduceIte, hrun, bind_ok, hle', ↓reduceIte], hd⟩
-  obtain ⟨drop, hdrop, hdrople⟩ := hloop r.len.val 0#usize (by omega) (Nat.zero_le _)
+        by_cases hgt : run.«end» > ack
+        · obtain ⟨drop, cut, hdrop, hdrople⟩ := ih d1 run.«end» (by omega) (by omega)
+          exact ⟨drop, cut, by simp only [hlt, ↓reduceIte, hrun, bind_ok, hle', hgt, hd1, hdrop],
+            hdrople⟩
+        · obtain ⟨drop, cut, hdrop, hdrople⟩ := ih d1 c (by omega) (by omega)
+          exact ⟨drop, cut, by simp only [hlt, ↓reduceIte, hrun, bind_ok, hle', hgt, hd1, hdrop],
+            hdrople⟩
+      · exact ⟨d, c, by simp only [hlt, ↓reduceIte, hrun, bind_ok, hle', ↓reduceIte], hd⟩
+  obtain ⟨drop, cut, hdrop, hdrople⟩ := hloop r.len.val 0#usize 0#u64 (by omega) (Nat.zero_le _)
   have hrem : ∃ left s1, assemble.remove (lwE.view r.rows) r.len 0#usize drop = ok (left, s1) ∧
       left.val ≤ s1.length ∧ s1.length = (lwE.view r.rows).length := by
     unfold assemble.remove
@@ -66,27 +71,17 @@ theorem runs_prune_below_total {E : Type}
       obtain ⟨left, hleft, hleftv⟩ := ok_of_spec (UScalar.sub_spec (x := r.len) (y := drop) hdrople)
       exact ⟨left, s1, by simp only [hd0, ↓reduceIte, hs1, bind_ok, hleft], by omega, hs1len⟩
   obtain ⟨left, s1, hrem, hleft_le, hs1len⟩ := hrem
-  have hpb : ∃ s2, assemble.prune_below (lwE.view r.rows) r.len ack = ok (left, s2) := by
+  have hpb : assemble.prune_below (lwE.view r.rows) r.len ack = ok ((left, cut), s1) := by
     unfold assemble.prune_below
-    rw [hdrop, bind_ok, hrem, bind_ok]
-    simp only [uncurry_apply_pair]
-    by_cases hpos : left > 0#usize
-    · have hposv : 0 < left.val := hpos
-      obtain ⟨r0, hr0, _⟩ := slice_index_total s1 0#usize (by omega)
-      simp only [hpos, ↓reduceIte, hr0, bind_ok]
-      by_cases hst : r0.start < ack
-      · obtain ⟨r1, back1, hmut1, _⟩ := slice_index_mut_total s1 0#usize (by omega)
-        exact ⟨back1 { r1 with start := ack }, by simp only [hst, ↓reduceIte, hmut1, bind_ok, bind_tc_ok, uncurry_apply_pair]⟩
-      · exact ⟨s1, by simp [hst]⟩
-    · exact ⟨s1, by simp [hpos]⟩
-  obtain ⟨s2, hs2⟩ := hpb
-  have hok : assemble.Runs.prune_below eR eM r ack = ok { r with rows := back s2, len := left } := by
+    simp only [hdrop, bind_ok, hrem, uncurry_apply_pair]
+  have hok : ∃ r', assemble.Runs.prune_below eR eM r ack = ok r' := by
     unfold assemble.Runs.prune_below
-    simp only [hmut, bind_ok, uncurry_apply_pair, hs2]
-  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lwE r { r with rows := back s2, len := left }
-    ack lo hi hinv hok
+    simp only [hmut, bind_ok, uncurry_apply_pair, hpb]
+    split <;> exact ⟨_, rfl⟩
+  obtain ⟨r', hok⟩ := hok
+  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lwE r r' ack lo hi hinv hok
   rw [Nat.max_eq_right hle] at hinv'
-  exact ⟨{ r with rows := back s2, len := left }, hok, hinv', hcap'⟩
+  exact ⟨r', hok, hinv', hcap'⟩
 
 private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (lo hi : Nat)
     (hok : TcpLayerSackInv.SliceRunsOk rows.val len.val lo hi)

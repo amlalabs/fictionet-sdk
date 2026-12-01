@@ -138,6 +138,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (by rw [hstate]) (by rw [hsend]) (by rw [hsend]) (by rw [hcong]) (by rw [hcong])
           (by rw [hcong]) (by rw [hag]) hresend (by rw [hscold]) (by rw [hscold]) (by rw [hscold])
           (by rw [hscold]) (fun _ _ he => ⟨he, id⟩) hlim
+        go_back := hrec0.go_back.of_same hft.mp hsend rfl [] (List.append_nil _).symm (by simp)
+        go_back_pending := hrec0.go_back_pending.of_same hft.mp hsend rfl []
+          (List.append_nil _).symm (by simp) rfl
         dup_idle := fun hf hu => by rw [hsend] at hu; exact hrec0.dup_idle (hft.mp hf) hu
         resent_sync := hrec0.resent_sync.of_same hft.mp (by rw [hsend]) (by rw [hsend]) (by rw [hsend])
           (by rw [hscold]) (by rw [hcong]) (fun _ => rfl) (fun _ => rfl) }

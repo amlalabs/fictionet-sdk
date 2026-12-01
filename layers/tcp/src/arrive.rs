@@ -1943,7 +1943,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.incarnation.retrans.retry_since
         };
-        if since == FAR {
+        // The probe clock at `FAR` means no clock. The retransmission clock
+        // is only ever set to a time, so `FAR` there is a stall that began at
+        // clock `u64::MAX`.
+        if zwp & (since == FAR) {
             return true;
         }
         let elapsed = sub0(now, since);
@@ -2552,5 +2555,47 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod r2_clock_tests {
+    use crate::assemble::Run;
+    use crate::conn::{Answered, Conn, R1_RETRANSMISSIONS, Resend};
+    use crate::seq::FAR;
+
+    /// A data row past R1 whose stall clock reads `since`, with R2 at 0 ms
+    /// and the peer's window `window`.
+    fn past_r1(since: u64, window: u64) -> Conn<[u8; 0], [Run; 0]> {
+        let mut row = Conn::closed([], [], [], []);
+        row.incarnation.send.iss = 0;
+        row.incarnation.send.una = 1;
+        row.incarnation.send.window = window;
+        row.incarnation.retrans.retransmissions = R1_RETRANSMISSIONS + 1;
+        row.incarnation.retrans.retry_since = since;
+        row.incarnation.retrans.probe_since = since;
+        row.incarnation.probe_answered = Answered::No;
+        row.incarnation.resend = Resend::First;
+        row.settings.r2_ms = 0;
+        row
+    }
+
+    /// The retransmission stall clock is a time even at `FAR` (a stall that
+    /// began at clock `u64::MAX`): R2 of 0 ms is reached at once (RFC 9293
+    /// section 3.8.3 (c)).
+    #[test]
+    fn retry_clock_at_far_is_a_time() {
+        let mut row = past_r1(FAR, 1000);
+        assert!(!row.check_retrans_r1_r2(FAR));
+        assert!(matches!(row.incarnation.resend, Resend::No));
+    }
+
+    /// The zero-window probe clock at `FAR` means no clock: nothing is
+    /// suppressed.
+    #[test]
+    fn probe_clock_at_far_is_no_clock() {
+        let mut row = past_r1(FAR, 0);
+        assert!(row.check_retrans_r1_r2(FAR));
+        assert!(matches!(row.incarnation.resend, Resend::First));
     }
 }

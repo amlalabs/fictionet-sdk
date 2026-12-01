@@ -2088,14 +2088,16 @@ theorem selected_crossing_recovery {B E : Type}
     (positive : shiftValue ≠ 0#u64) (shiftBound : shift.val ≤ 14)
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
       seg bytes shift = ok (.None, after))
-    (retransmitKept : after.timers.retransmit = row.timers.retransmit) :
+    (retransmitKept : after.timers.retransmit = row.timers.retransmit)
+    (oursInit : ∀ s ∈ ourSyns inc.proto, s.isInitialSyn = true) :
     TcpLayerTopRowRecovery.RowRecovery after (crossingInc inc a x more) := by
   let result := crossingInc inc a x more
   have four : HasFourTuple row.state := by rw [state]; trivial
   have send := TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matched state sent maxOne unaIss
   have notEstablished := TcpLayerTopHandshakeSynSentCrossingFields.not_established_crossing
     (a' := a) send noProc action ackOff initial
-  obtain ⟨after', selectedRun, stateAfter, _, _, _, _, _, _, _, _, issAfter, una, maximum, _⟩ :=
+  obtain ⟨after', selectedRun, stateAfter, _, _, _, _, _, _, _, _, issAfter, una, maximum, _,
+      nextAfter, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack seg bytes shift shiftValue noAck noRst syn room
       positive shiftBound
@@ -2208,6 +2210,35 @@ theorem selected_crossing_recovery {B E : Type}
       fast_gate := crossing_fastGate bR bM eR eM row clock mss ws sack seg bytes shift shiftValue
         noAck noRst syn room positive shiftBound state unaIss (Nat.le_of_lt sent) maxOne
         old.fast_gate after run
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_caught (by
+        have hn : after.incarnation.send.next.val = row.incarnation.send.iss.val :=
+          congrArg UScalar.val nextAfter
+        have hu : after.incarnation.send.una.val = row.incarnation.send.una.val :=
+          congrArg UScalar.val una
+        have w : row.incarnation.send.una.val = row.incarnation.send.iss.val :=
+          congrArg UScalar.val unaIss
+        show after.incarnation.send.next.val ≤ after.incarnation.send.una.val
+        omega)
+      go_back_pending := by
+        intro _ z hz1 _ hz2
+        have hn : after.incarnation.send.next.val = row.incarnation.send.iss.val :=
+          congrArg UScalar.val nextAfter
+        have hm : after.incarnation.send.max.val = row.incarnation.send.max.val :=
+          congrArg UScalar.val maximum
+        have hi : after.incarnation.send.iss.val = row.incarnation.send.iss.val :=
+          congrArg UScalar.val issAfter
+        change after.incarnation.send.next.val ≤ z at hz1
+        change z < after.incarnation.send.max.val at hz2
+        have hmo : row.incarnation.send.max.val ≤ row.incarnation.send.iss.val + 1 := maxOne
+        refine Or.inr ⟨by show z = after.incarnation.send.iss.val; omega, ?_⟩
+        rw [crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx, List.any_eq_false]
+        intro s hs hsa
+        have hinit := oursInit s hs
+        unfold Segment.isInitialSyn at hinit
+        unfold Segment.isSynAck at hsa
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit hsa
+        rw [hinit.2] at hsa
+        cases hsa.2
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_flight (by
         intro e
         have v : after.incarnation.send.una.val = after.incarnation.send.max.val :=
