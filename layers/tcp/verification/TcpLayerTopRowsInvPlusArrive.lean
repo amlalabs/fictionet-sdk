@@ -3648,6 +3648,13 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact timeoutResendCursor_of_not_timeout (by rw [congRecovery]; intro h; cases h)
   case cwnd_le_largest =>
     exact cwndLeLargest_of_iw (Nat.le_of_eq congWindow) accCongWf.1 (by rw [congSs]; decide)
+  case cwnd_floor =>
+    -- the accept opens ssthresh at the largest window and cwnd at the initial window
+    intro _
+    have hiw := TcpLayerTopRowReads.le_initialWindow finalRow.congestion.mss.val
+    have hm := accCongWf.1
+    refine ⟨by rw [congSs]; exact Nat.le_trans hm (by decide), fun _ => by rw [congWindow]; exact hiw, ?_⟩
+    sorry -- BLOCKED-REGEN: start_sending sets probe_at = FAR (native fix awaiting regeneration)
   case iss_guard =>
     exact TcpLayerTopRowReads.issGuard_of_iw (row := finalRow) hth0 hpos congWindow
   case mss_pos =>

@@ -536,6 +536,27 @@ OPEN starts at the default MSS; a path MTU cut keeps it positive). -/
 def MssPos {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → 0 < row.congestion.mss.val
 
+/-- ssthresh is at least one SMSS, and so is cwnd outside fast recovery (RFC 3168 section
+6.1.2: "the value of the congestion window is bounded below by a value of one MSS"; RFC 5681
+section 3.1 equation 4: ssthresh = max(FlightSize / 2, 2 * SMSS)). cwnd starts at the initial
+window or one SMSS, a timeout sets it to SMSS, growth only raises it, an ECN-Echo cut takes it
+to at least SMSS (`handle_ece`), and every exit from fast recovery leaves it at ssthresh or at
+least SMSS (`recovery_ack`, the ECN-Echo full-ACK exit); ssthresh is set to at least 2 SMSS
+(`loss_threshold`, `cubic_ssthresh`) or lowered only to such a value or to cwnd outside fast
+recovery; a path MTU cut only lowers SMSS. In fast recovery cwnd may deflate below SMSS
+(RFC 6582 section 3.2 step 3), but not while SND.UNA is still where a persist probe went before
+fast recovery began (`probe_at`, set only with nothing outstanding): no partial ACK has come, so
+cwnd is still at least the window fast recovery began with, and a timeout of that probe alone,
+which ends fast recovery keeping cwnd, leaves it at least SMSS. A probe goes only once our SYN is
+acknowledged (no text before), so until then the position is unset (`FAR`). -/
+def CwndFloor {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state →
+    row.congestion.mss.val ≤ row.congestion.ssthresh.val ∧
+    (row.congestion.recovery ≠ .Fast ∨ row.retrans.probe_at = row.send.una →
+      row.congestion.mss.val ≤ row.congestion.cwnd.val) ∧
+    (row.retrans.probe_at = seq.FAR ∨
+      row.send.iss.val < row.send.una.val ∧ row.retrans.probe_at.val ≤ row.send.una.val)
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -589,6 +610,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   syn_recv_unheld : SynRecvUnheld row
   syn_timers_quiet : SynTimersQuiet row
   timer_resend_cursor : TimeoutResendCursor row
+  cwnd_floor : CwndFloor row
 
 section
 variable {Bf Rn : Type}
@@ -647,6 +669,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     rcases st with st | st | st | st <;> rw [st] <;> trivial) h
   syn_sent_timeout st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   mss_pos four := absurd four h
+  cwnd_floor four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1805,6 +1828,76 @@ theorem mssPos_of_kept {row row' : conn.Conn Bf Rn} (old : MssPos row)
 theorem mssPos_of_same {row row' : conn.Conn Bf Rn} (old : MssPos row)
     (state : row'.state = row.state) (cong : row'.congestion = row.congestion) : MssPos row' :=
   mssPos_of_kept old (fun h => state ▸ h) (by rw [cong])
+
+/-! ## `cwnd_floor` -/
+
+/-- A row with ssthresh at least SMSS, cwnd too outside fast recovery or at the probe, and the
+probe position not past SND.UNA. -/
+theorem cwndFloor_of_bounds {row : conn.Conn Bf Rn}
+    (ss : row.congestion.mss.val ≤ row.congestion.ssthresh.val)
+    (cw : row.congestion.recovery ≠ .Fast ∨ row.retrans.probe_at = row.send.una →
+      row.congestion.mss.val ≤ row.congestion.cwnd.val)
+    (ord : row.retrans.probe_at = seq.FAR ∨
+      row.send.iss.val < row.send.una.val ∧ row.retrans.probe_at.val ≤ row.send.una.val) :
+    CwndFloor row :=
+  fun _ => ⟨ss, cw, ord⟩
+
+/-- A step that keeps SMSS, cwnd, ssthresh, the recovery phase, SND.UNA and the probe position. -/
+theorem cwndFloor_of_kept {row row' : conn.Conn Bf Rn} (old : CwndFloor row)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (mss : row'.congestion.mss = row.congestion.mss)
+    (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
+    (ssthresh : row'.congestion.ssthresh = row.congestion.ssthresh)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
+    (probe : row'.retrans.probe_at = row.retrans.probe_at) : CwndFloor row' := by
+  intro h
+  rw [mss, cwnd, ssthresh, recovery, una, iss, probe]
+  exact old (four h)
+
+/-- A step that keeps the state, the congestion state, SND.UNA and the probe position. -/
+theorem cwndFloor_of_same {row row' : conn.Conn Bf Rn} (old : CwndFloor row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
+    (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
+    (probe : row'.retrans.probe_at = row.retrans.probe_at) : CwndFloor row' :=
+  cwndFloor_of_kept old (fun h => state ▸ h) (by rw [cong]) (by rw [cong]) (by rw [cong])
+    (by rw [cong]) una iss probe
+
+/-- The probe-position clause after SND.UNA moves forward with ISS and the position kept. -/
+theorem probeOrd_of_una_up {row row' : conn.Conn Bf Rn}
+    (ord : row.retrans.probe_at = seq.FAR ∨
+      row.send.iss.val < row.send.una.val ∧ row.retrans.probe_at.val ≤ row.send.una.val)
+    (iss : row'.send.iss = row.send.iss) (probe : row'.retrans.probe_at = row.retrans.probe_at)
+    (le : row.send.una.val ≤ row'.send.una.val) :
+    row'.retrans.probe_at = seq.FAR ∨
+      row'.send.iss.val < row'.send.una.val ∧ row'.retrans.probe_at.val ≤ row'.send.una.val := by
+  rw [iss, probe]
+  rcases ord with o | ⟨o1, o2⟩
+  · exact Or.inl o
+  · exact Or.inr ⟨Nat.lt_of_lt_of_le o1 le, Nat.le_trans o2 le⟩
+
+/-- A step that keeps the state, the congestion state, ISS and the probe position and moves
+SND.UNA forward, below `FAR`. -/
+theorem cwndFloor_of_una_up {row row' : conn.Conn Bf Rn} (old : CwndFloor row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
+    (iss : row'.send.iss = row.send.iss)
+    (probe : row'.retrans.probe_at = row.retrans.probe_at)
+    (le : row.send.una.val ≤ row'.send.una.val) (far : row'.send.una.val < seq.FAR.val) :
+    CwndFloor row' := by
+  intro h
+  obtain ⟨ss, cw, ord⟩ := old (state ▸ h)
+  refine ⟨by rw [cong]; exact ss, fun hc => ?_, probeOrd_of_una_up ord iss probe le⟩
+  rw [cong]
+  apply cw
+  rcases hc with hc | hc
+  · left; rw [cong] at hc; exact hc
+  · have hv := congrArg UScalar.val hc
+    rw [probe] at hv
+    rcases ord with o | ⟨-, o⟩
+    · rw [o] at hv; rw [← hv] at far; exact absurd far (Nat.lt_irrefl _)
+    · right
+      have e : row'.send.una.val = row.send.una.val := by omega
+      rw [← probe, hc]; exact UScalar.eq_of_val_eq e
 
 /-! ## `timer_resend_cursor` -/
 

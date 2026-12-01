@@ -3226,6 +3226,7 @@ theorem go_rowReads
   ecn_may_mark := go_ecnMayMark hst hrec henv hack x hx es hlog hes k hsyn
   fast_una_le := go_fastUnaLe hR hRows hslot hst hcs hm hrec henv hack k
   cwnd_le_largest := go_cwndLe hR hRows hslot hst hcs hm hrec henv hack k
+  cwnd_floor := sorry -- CWNDFLOOR-HAND
   fast_recover_lt_ru := go_fastRecoverLtRu hR hRows hslot hst hcs hm hrec henv hack k hred
   tw_no_handoff := go_twNoHandoff hrc
   challenge_sync := go_challengeSync hst hrec henv hout x es hlog gk

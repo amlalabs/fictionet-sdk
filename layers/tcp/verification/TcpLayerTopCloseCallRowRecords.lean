@@ -289,7 +289,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -523,6 +523,9 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
   · -- CLOSE keeps the congestion state, the send sequence, the resend owed and `send_cold`
     exact TcpLayerTopRowReads.timeoutResendCursor_of_kept old.timer_resend_cursor (fun _ => four0)
       (by rw [congestion]) una sendNext smax resend (by rw [sendCold])
+  · -- CLOSE keeps the congestion state, SND.UNA and the probe position
+    exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor (fun _ => four0) (by rw [congestion])
+      (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) una iss (by rw [retrans])
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
