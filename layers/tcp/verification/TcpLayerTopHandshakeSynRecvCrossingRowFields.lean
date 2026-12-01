@@ -148,7 +148,7 @@ theorem crossingNeeds_eq :
         .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
-        .ack_allowance_sync, .ack_owed_read, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers, .probe_at_sync,
+        .ack_allowance_sync, .ack_owed_read, .retrans_sync, .probe_at_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
         .unacked_rx_le, .stream_closed] := by
   decide
