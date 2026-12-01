@@ -1909,9 +1909,10 @@ theorem tick_syn_spec {B E : Type}
               congrArg conn.Sending.wl2 hs1_send, hs1_sb, congrArg conn.Sending.fin hs1_send, hs1_recv,
               hs1_las, hs1_ls, hs1_tsr, hs1_rc, hs1_rcfg, hbd,
               (by
-                show CongestionWf { s1.incarnation.congestion with recover := c.incarnation.send.iss }
+                show CongestionWf { s1.incarnation.congestion with recover := s1.incarnation.send.iss }
                   s1.incarnation.cc.cubic
-                rw [hs1_cg, hs1_cc]
+                rw [hs1_cg, hs1_cc, show s1.incarnation.send.iss = c.incarnation.send.iss from
+                  congrArg conn.Sending.iss hs1_send]
                 unfold CongestionWf
                 have hle : c.send.una.val ≤ c.send.max.val := huna_le_max
                 rw [huna_eq] at hle
@@ -1952,8 +1953,9 @@ theorem tick_syn_spec {B E : Type}
                       (TcpLayerTier1.waitingFirstReducedUntil s1.incarnation.send true) } = _
                     rw [hs1_ecn, hs1_send]),
                   (by
-                    change { s1.incarnation.congestion with recover := c.incarnation.send.iss } = _
-                    rw [hs1_cg]), hs1_cc⟩)⟩),
+                    change { s1.incarnation.congestion with recover := s1.incarnation.send.iss } = _
+                    rw [hs1_cg, show s1.incarnation.send.iss = c.incarnation.send.iss from
+                      congrArg conn.Sending.iss hs1_send]), hs1_cc⟩)⟩),
               ta1, ta2, tp1, tp2⟩
           · have hfl1 : s1.send.max ≠ s1.send.una := by
               intro h
