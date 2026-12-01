@@ -519,16 +519,6 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
   -- 2. Crisp `ChangedRows` / `ChangedDue` side conditions:
   send_ceiling : row.send.max.val < end1.val →
     end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826
-  unacked_rx_le :
-    (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
-    ∀ idx rx q, idx < inc.proto.length →
-      inc.proto[idx]? = some (.received rx) →
-      TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true →
-      TcpProtoSpec.receiveArrival inc.agreed (inc.proto.take idx)
-        (TcpProtoSpec.receiveState inc.agreed (inc.proto.take idx)) rx = some q →
-      (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
-        TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
-      le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true
   -- 5. Irreducible `ValidTraceUntimed` core:
   hack_allow : bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = false →

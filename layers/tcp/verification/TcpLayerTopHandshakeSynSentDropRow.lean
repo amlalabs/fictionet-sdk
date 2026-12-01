@@ -308,6 +308,12 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         rw [hproto, ourSyns_snoc_rx]; exact hm.our_syns_ws hcr
       syn_unacked_syn_acks := fun _ _ hns => absurd hss hns
       syn_ack_ts_offer := fun _ _ hns => absurd hss hns
+      unacked_rx_le := unackedRxLe_quiet hm.unacked_rx_le (fun h => h) (fun h => h)
+        (fun _ => ⟨rfl, Nat.le_refl _, Nat.le_refl _⟩) [.received x] hproto (fun r hr => by
+          simp only [List.mem_singleton, TcpProtoSpec.Event.received.injEq] at hr
+          subst hr
+          unfold TcpProtoSpec.Rx.taken
+          simp [hne])
       crossing_offers := fun h he hcr hst => by
         have hcas : crossingAckSeen (inc.proto ++ [.received x]) = crossingAckSeen inc.proto :=
           TcpProtoSpec.Progress.crossingAckSeen_snoc_np _ x hne
