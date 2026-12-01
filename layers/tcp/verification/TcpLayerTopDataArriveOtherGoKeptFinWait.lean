@@ -51,6 +51,17 @@ abbrev KeptJoinTextFw (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (arv : A
             (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
+/-- On a `KeptJoinTextFw` step, a segment whose FIN the run leaves untaken carries no FIN: its text
+is in order at RCV.NXT (`FinUntaken.false_of_join`). -/
+theorem KeptJoinTextFw.fin_false {c c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
+    (htext : KeptJoinTextFw laws c arv sg)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
+    (hseg : SegRel sg arv.segment) (hB2 : c.recv.next.val < 2 ^ 62)
+    (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) :
+    arv.segment.header.flags.fin = false := by
+  obtain ⟨-, k0, -, p0', t0', l0', tl0', i0', n0', -⟩ := htext
+  exact hfin.false_of_join k0 hseg hB2 hsyn0 l0' tl0' i0' n0'
+
 /-- **The row a FIN-WAIT-1 / FIN-WAIT-2 receive leaves when its in-order text reaches a retained
 FIN** (`KeptJoinTextFw`): the send side and the congestion state the ACK check left
 (`FinTailKeep`), the state moved from the ACK check's (`KeptFinWaitMove`: CLOSING, or TIME-WAIT
@@ -71,7 +82,7 @@ theorem kept_join_step_fw
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hfin : arv.segment.header.flags.fin = false)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
@@ -126,9 +137,13 @@ theorem kept_join_step_fw
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-      (by rw [← hfl]; exact hfin)
+  have hfin0 :=
+    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
+      env.next_lim lifted textLifted inOrder newText (by
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+          hroomK, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+        exact hroomK)
+        (Nat.lt_of_le_of_lt hseg.text_le (by omega))
   obtain ⟨hm, hpass⟩ :=
     TcpLayerTopDataGeneralGo.accept_checks (bufLaw laws) (runsLaw laws) env hseg hrst hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=

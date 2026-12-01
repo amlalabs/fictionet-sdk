@@ -161,13 +161,17 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
       ok (some (restoredRow { row with now := n' } sv mask)))
     (hnoProbe : sv.keep_alive_owed = .No)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     -- The restored liveness clocks start at the arrival clock.
     (hopen : ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
       (∀ r ∈ rxs prev.proto.dropLast, r.t ≤ n'.val) ∧
       (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val))
     -- `restore_time_wait_spec`.
     (hcold : ColdMaskSound (restoredRow { row with now := n' } sv mask))
+    -- A deferred restored row is live at the deferral time (`restore_time_wait_at`
+    -- closes it otherwise).
+    (hlive : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at (restoredRow { row with now := n' } sv mask))
     -- The restored TIME-WAIT row's records against the resumed log, from the reopened
     -- row's (`TcpLayerTopRowsInvPlusReturns.rowRecords_restored_of_rows`).
     (hnew : ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
@@ -208,7 +212,7 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     hxt hfits hretRoute hchallenge hrecv
   have H := endNextStep_restore sv mask hR hRows hNB hslot hst hcs_pp hreop hsv hm hact
     hxt hfits hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' hat
-    hnoProbe hmask hcold hrx_t hka_t
+    hnoProbe hmask hcold hrx_t hka_t hlive
   -- The TIME-WAIT log ended with the SYN that reopened it, and met its ACK deadlines.
   have hlk : Linked none ((pre ++ [prev, inc]).map Inc.toConn) := by
     have := (hR.1 nm hm.in_names).2.1

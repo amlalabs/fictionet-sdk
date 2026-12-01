@@ -10,6 +10,7 @@ import TcpLayerTopCloseArriveFinStep
 import TcpLayerTopCloseArriveFinTake
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopDataCloseDueCompose
+import TcpLayerTopCloseArrivePeerFinOtherUnkept
 
 /-! # Discharged Go inputs and `RowsInvPlus` producers for open-data peer-`<FIN>` arrivals
 
@@ -1152,11 +1153,26 @@ end ConcreteFin
 
 /-! ## Section 3: Minimal factored `PeerFinGoInputsResidual` & the `PeerFinGoPlusStep` producer -/
 
-/-- A peer `<FIN>` the run leaves untaken (cases (B), (C) and the zero-window FIN): the row keeps
-no FIN before the arrival and has not taken one after it. -/
-def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (_arv : Arrival) :
+/-- A peer `<FIN>` the run leaves untaken (cases (B), (C) and the zero-window FIN on a row keeping
+no FIN; on a row keeping one, a FIN with no text at RCV.NXT, ignored at or past the kept FIN or
+cutting the held runs below it): the processed row has not taken a FIN, and the row keeps none
+before the arrival or the segment has no text at RCV.NXT. -/
+def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (arv : Arrival) :
     Prop :=
-  c'.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c
+  c'.recv.fin = false ∧
+    (¬ TcpLayerArrive.KeptFin c ∨ TcpLayerTopDataGeneralGoTakesText.NoTextAtNext c arv.segment)
+
+/-- A peer FIN past the FIN the row keeps (`KeptFin`), on accepted text from at or before RCV.NXT
+that joins the held runs (outside `TailGeometry`), case (4)(iii): the run cuts the text at the kept
+FIN, takes it and ignores the segment's (RFC 9293 section 3.10.7.4). Routed through the kept-join
+`other_go` steps (`KeptFinOk`) on ESTABLISHED, FIN-WAIT-1 and FIN-WAIT-2. -/
+def PeerFinKeptJoinCase {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (c _c2 : conn.Conn Bf Rn) (sg : arrive.Seg) (arv : Arrival) : Prop :=
+  TcpLayerArrive.KeptFin c ∧
+    c.recv_cold.early_fin.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
+    rxVerd c arv.segment = .accept ∧
+    ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
+    (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
 
 /-- **Factored residual for `PeerFinGoInputs` over `TcpTopRel`**:
 universally discharges across all four open-data states:
@@ -1609,9 +1625,11 @@ structure PeerFinGoInputsResidual : Prop where
           ((TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = none → c'.reports.pending = c.reports.pending ∧
             rowPendingReports c' = rowPendingReports c) ∧
           (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c c' n)) ∧ HasFourTuple c'.state
-  /-- Remaining peer-`<FIN>` `.Go` sub-cases (a FIN on a row keeping one (`KeptFin c`),
-  simultaneous-open `FinWait1` where `established` stays false, or `CloseWait` with
-  `c.recv.fin = false`; a FIN the run leaves untaken, `PeerFinUntakenCase`, goes through
+  /-- Remaining peer-`<FIN>` `.Go` sub-cases, all on a row keeping a FIN (`KeptFin c`; a row
+  keeping none has no other case, `TcpLayerTopCloseArrivePeerFinOtherUnkept.kept_of_other_fin`): a
+  FIN whose in-order text reaches RCV.NXT, or that the run takes;
+  a FIN the run leaves untaken, `PeerFinUntakenCase` (on a kept row: no text at RCV.NXT, the FIN
+  ignored at or past the kept one or cutting the held runs below it), goes through
   `PeerFinUntakenStep`), with `ack`, `tv`,
   `sampOf`, `rttOf`, `CrossingAckCompatible`, and all 7 host fields already discharged. -/
   other_fin :
@@ -1680,6 +1698,8 @@ structure PeerFinGoInputsResidual : Prop where
               (sampOf c sg.stamps ack tv))]) ||
             ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true) →
       ¬ PeerFinUntakenCase c c' sg arv →
+      ¬ PeerFinKeptJoinCase laws c c2 sg arv →
+      TcpLayerArrive.KeptFin c →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
       s'.key = s.key → s'.turn = s.turn →
@@ -1875,11 +1895,83 @@ def PeerFinUntakenStep : Prop :=
         ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
 
+/-- `PeerFinGoPlusStep` on a peer `<FIN>` past the kept one (`PeerFinKeptJoinCase`): proved in
+`TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds` through the kept-join
+`other_go` steps widened to `KeptFinOk`, and passed to `peerFinGoPlusStep_of_inputsResidual`. -/
+def PeerFinKeptJoinStep : Prop :=
+  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    SlotSome mem s at_ c →
+    IsOpenDataState c.state →
+    cs (slotRecordId at_ c) = init ++ [inc] →
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+    RowRecords (runsLaw laws) c inc →
+    OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
+    TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
+    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    Received net bts (.accept arv.segment) →
+    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) →
+    arrive.seg_of decoded (Slice.len bytes) = ok sg →
+    bts = tcpOcts bytes.val →
+    arv.segment = TcpLayerTopDataGeneralGoHost.takeSeg hdec →
+    TcpSegmentRfc.Rep decoded.options arv.segment.options →
+    (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
+    (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
+    network inc.pair = some net →
+    m.localAddress = inc.pair.localSocket.address →
+    arv.segment.header.dstPort = inc.pair.localSocket.port →
+    arv.segment.header.srcPort = inc.pair.remoteSocket.port →
+    arv.returnRoute = none →
+    rxVerd c arv.segment ≠ .rejectSendAck → rxVerd c arv.segment ≠ .dropMissingTs →
+    arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
+    arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
+    (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
+    Lookup.discardsIngress arv = false →
+    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (openRx c c.now.val bts arv .process ceHon q samp)) →
+    arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg
+      (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce) = ok (.Go, c2) →
+    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes
+      (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce)
+      (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
+    ¬ (c.state = .CloseWait ∧ c.recv.fin = true) →
+    PeerFinKeptJoinCase laws c c2 sg arv →
+    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
+    s'.key = s.key → s'.turn = s.turn →
+    s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
+    s'.advice_owed = s.advice_owed →
+    s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    ∃ ceHon q samp rest inc' urg,
+      ProcOut mem laws config key s' cs l
+        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+        (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
+
 /-- **`PeerFinGoPlusStep` from `PeerFinGoInputsResidual`**: the FIN-WAIT-1 row of a
 simultaneous open whose SYN is not yet acknowledged reads its send shift from the row
 reads (`RowReads.shift_off`). -/
 theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
-    (untaken : PeerFinUntakenStep) : PeerFinGoPlusStep := by
+    (untaken : PeerFinUntakenStep) (keptJoin : PeerFinKeptJoinStep) : PeerFinGoPlusStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv hrep hdisc
@@ -1891,7 +1983,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  obtain ⟨hseg, _, _, _⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  obtain ⟨hseg, hbytes0, _, _⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   obtain ⟨hsamp, _⟩ := open_rtt_inputs (config := config) (key := key)
     hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
@@ -2110,12 +2202,21 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
           hsg hbts harv hrep hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hchecks
           hingress hact hgo hrun hcw hunt hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt
           hother hat
+      by_cases hkj : PeerFinKeptJoinCase laws c c2 sg arv
+      · exact keptJoin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
+          hsg hbts harv hrep hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hchecks
+          hingress hact hgo hrun hcw hkj hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt
+          hother hat
+      -- A row keeping no FIN has no other case (`kept_of_other_fin`).
+      have hkept : TcpLayerArrive.KeptFin c :=
+        TcpLayerTopCloseArrivePeerFinOtherUnkept.kept_of_other_fin hRows hslot hst hmatch0 hrec env
+          hseg hv1 hv2 hrst hsyn hack hfin hact hbytes0 hgo hrun hcw hbare hunt
       obtain ⟨ce, q, optUrg, optCong, emitCwndRed, rs, hce, hce_back, hrq, hurg_ok, hurg_new,
           hreact, hrs, hstep, hrep_none, hurg_set, hfour', hok, hest⟩ :=
         res.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
           hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin
-          hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hunt hclk howed hstart hlen hkey
-          hturn hrepo hadvo hdm hda hcnt hother hat
+          hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hunt hkj hkept hclk howed hstart
+          hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
       have hcompat := peerFin_crossingAckCompatible
         (x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         hRows hslot hst hmatch0 env offers
@@ -2595,7 +2696,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
           ((openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q samp).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1b hR
+    obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) rel1b hR
       hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb hout
       (by change now1.val = max now1.val now1.val; rw [Nat.max_self]) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat'

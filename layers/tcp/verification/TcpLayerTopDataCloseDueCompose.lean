@@ -838,7 +838,7 @@ theorem peerFinKept_of_inputs
             ceHon q samp).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1 reads1
+    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne hopen1).2.2.2.2) rel1 reads1
       rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
       (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
       rfl rfl rfl ecount' hother' hat'
@@ -1105,7 +1105,7 @@ theorem lastAck_finAckedLog_of_run
     unfold dgArrival at hrr
     cases hrr
   obtain ⟨rsE, hlog⟩ := finAckedLog_of_recvOk config.receive_bytes key net0 dst0
-    env0 hrmi0 state hiss_lt_una (Nat.le_trans huna_nxt hnxt_max) hflight hev_inc hrecvx rfl
+    env0 hrmi0 state hiss_lt_una (Nat.le_trans huna_nxt hnxt_max) (span_of_room hflight) hev_inc hrecvx rfl
     hsyn_a hnew hports htime hlocal hret (by simp [ChallengeArrivalOk, x, openRx])
   exact ⟨x, rsE, rfl, rfl, rfl, rfl, hlog⟩
 
@@ -1371,7 +1371,7 @@ theorem lastAck_fin_acked_due_closed
     rw [hlift] at spec
     simpa using spec
   obtain ⟨hiss1, hend1, hnrst1, hpab1, hla1, hfa1, htw1⟩ :=
-    TcpLayerTopCloseArriveFinAckRfc.lastAck_rfc_after hmatch hla0 hev_inc hiss_una (by omega) hflight
+    TcpLayerTopCloseArriveFinAckRfc.lastAck_rfc_after hmatch hla0 hev_inc hiss_una (by omega) (span_of_room hflight)
       hfin_wf hmax_buf huna_iss x sg.ack.val ack.val row0.send.max_window.val hact_proc hack_x
       (by rw [hxs, hack_s]) sg.ack.hBounds (by omega) hlift_v hin hmaxw hfin
   have hws1 := TcpLayerTopDataGeneralGoSyns.syns_agree_append_quiet inc.proto [.received x]
@@ -2178,7 +2178,7 @@ theorem arrive_open_sync_total
     · exact arrive_open_sync_total_est_data c seg bytes hEst hf hi htpos
         wfRx wfTx sendShift hrecvLim fit text hgen
     · exact arrive_open_sync_total_est_ack c seg bytes hEst hf hi htpos
-        wfTx hsacked sound issLo issUna unaMax maxLim span sendShift hrecvLim rttCfg rttB congWf hgen
+        wfTx hsacked sound issLo issUna unaMax maxLim (span_of_room span) sendShift hrecvLim rttCfg rttB congWf hgen
   · exact arrive_open_sync_total_fallback c seg bytes hopen hfast hgen
 
 /-- On any open data row, `arrive_open_with` completes with `.None` and agrees
@@ -2955,7 +2955,7 @@ theorem dataStillDue_of_open_go
             ceHon q samp).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out relP hR
+    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) relP hR
       hRows hNb hDue hslot h4t hcs_eq hmatch hb hout
       (by change effective.val = max effective.val base.clock.val; exact (Nat.max_eq_left hclk_le).symm)
       rfl rfl rfl rfl rfl hrep' hadvice rfl rfl ecount' hother' hat'

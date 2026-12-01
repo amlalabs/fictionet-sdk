@@ -135,7 +135,7 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
   have hlimit := hold.retrans_limits_wf
   obtain ⟨logicalClock, preCount⟩ := retry inc hlast
   have hiss : row.send.iss.val ≤ row.send.una.val := Nat.le_of_eq (congrArg UScalar.val huna_iss.symm)
-  have owns := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hm hft hiss (Nat.le_of_lt hmax) b6
+  have owns := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hm hft hiss (Nat.le_of_lt hmax) (span_of_room b6)
   rw [ite_eq_left hmax] at owns
   have oldest : earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) := by
     change earliestOutstanding inc.agreed (proj (entries inc.log)) = _ at owns
@@ -147,11 +147,11 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
     ((TcpLayerTopTimersTickReturnRfc.synAcked_iff hm hst huna_iss hmax).mpr huna_iss)
     finite oldest logicalClock preCount hr2.2.1
   have hut_false := TcpLayerTopTimersTickReturnRfc.hut_false_of_idleNoClose now hm hst huna_iss
-    (Nat.le_of_lt hmax) b6 a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2 hon).2) hno
+    (Nat.le_of_lt hmax) (span_of_room b6) a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2 hon).2) hno
   refine ⟨pre, prev, inc, saved, net, y, z, my, hcs, hm, hnet, htr0, hreop, present, hsv, hlastp, hcarry, hph,
     fun fresh => ?_⟩
   obtain ⟨htr', hno', hret', hact'⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
-    hm hst ((hm.syn_recv_passive hst).2 (Or.inr hftw)) huna_iss hmax b6
+    hm hst ((hm.syn_recv_passive hst).2 (Or.inr hftw)) huna_iss hmax (span_of_room b6)
     (Nat.le_trans b22 hle) hlimit o1 hut_false o4 logicalClock count hr2 htr0 htimes
   exact TcpLayerTopTimersTickReturnEnded.ended_record (config := config)
     (p := endsToPair row.ends) hR hnm hcs' (hRows.reopen_no_syn_data _ hnm)
@@ -161,6 +161,28 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
       rw [endInc_eq, TcpLayerTopTimersTickShared.nextStart_toListenTimeout_reopened
         (c := extendMany inc ((retEntries now.val fresh).map Ev.entry)) hreop] at h0
       cases h0)
+/-- A TIME-WAIT row not due at `now` (`TwDue`) is live at any `at_ ≤ now`. -/
+theorem deferredTwLive_of_not_twDue {B E : Type} {at_ now : U64} {c : conn.Conn B E}
+    (hnd : ¬ TwDue c now) (hle : at_.val ≤ now.val) : TcpLayerTopInv.DeferredTwLive at_ c := by
+  intro htw
+  have hnd' : ¬ ((c.timers.time_wait.val ≤ now.val ∧ c.timers.time_wait.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ c.incarnation.tw_at_far = true)) := fun h => hnd ⟨htw, h⟩
+  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have htwle : c.timers.time_wait.val ≤ 18446744073709551615 := by scalar_tac
+  by_cases hlt : c.timers.time_wait.val < seq.FAR.val
+  · left
+    have hgt : ¬ c.timers.time_wait.val ≤ now.val := fun hle' => hnd' (Or.inl ⟨hle', hlt⟩)
+    omega
+  · have heq : c.timers.time_wait = seq.FAR := UScalar.eq_of_val_eq (by omega)
+    cases hf : c.incarnation.tw_at_far
+    · exact Or.inr ⟨heq, hf⟩
+    · left
+      rw [heq]
+      have hne : now ≠ seq.FAR := fun e => hnd' (Or.inr ⟨e, hf⟩)
+      have hne' : now.val ≠ seq.FAR.val := fun e => hne (UScalar.eq_of_val_eq e)
+      have hnowle : now.val ≤ 18446744073709551615 := by scalar_tac
+      omega
+
 /-- **An R2 return to the saved TIME-WAIT**, with the record witness's last log for the
 slot: the TIME-WAIT log `prev` resumed after the reopened log `inc` (`resumedNext prev inc`),
 the record's last two logs before the return. -/
@@ -185,8 +207,10 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
     (present : row.reopen.saved = some saved)
     (hnoProbe : saved.keep_alive_owed = .No)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hcold : ColdMaskSound (twOf rowI saved mask))
+    -- A deferred restored row is not due (the tick closes a due one, `time_wait_due`).
+    (hnd : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → ¬ TwDue (twOf rowI saved mask) now)
     (hrt : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
@@ -405,13 +429,24 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   let endedRecord := endInc inc (retEntries t fresh) t
   let records := csEnd cs nm (pre ++ [prev]) endedRecord [resumedNext prev inc]
   let suffix := retEvs at_ row now fresh
+  -- A deferred restored row is live at the deferral time: not due now, and
+  -- `deferred_at` is at most the clock.
+  have hlive : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      TcpLayerTopInv.DeferredTwLive s.deferred_at (twOf rI saved mask) := by
+    intro hb
+    have hrowbit : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hmask hb
+    have hne_cl : row.state ≠ .Closed := by rw [hst]; intro h0; cases h0
+    have hdm : s.deferred_mask ≠ 0#u8 := fun h0 => by
+      apply hRel.host_queue.deferred_rows_sync ⟨at_, row, hslot, hne_cl, hrowbit⟩
+      rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
+    have hda : s.deferred_at.val ≤ now.val := by
+      rw [← hnow]; exact hRel.clock_inv.deferred_clock hdm
+    exact deferredTwLive_of_not_twDue (hnd hb) hda
   have framed := (TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
-    (cs' := records) (ie := endedRecord) (cn := resumedNext prev inc) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
+    (cs' := records) (ie := endedRecord) (cn := resumedNext prev inc)
+    (hdtw := fun _ _ hb => hlive hb) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
     raiseFlags_ao rfl savedEnds rfl rfl hst (Or.inr (Or.inl rfl)) (fun h0 => by cases h0)
-    (fun _ hb => by
-      have hb' : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hb
-      rw [hmask] at hb'
-      exact hb')
+    (fun _ hb => hmask hb)
     hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close
       (TcpLayerTopTimersTickReturnEnded.retAll_close now.val fresh))
     hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
@@ -546,8 +581,10 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
     (present : row.reopen.saved = some saved)
     (hnoProbe : saved.keep_alive_owed = .No)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hcold : ColdMaskSound (twOf rowI saved mask))
+    -- A deferred restored row is not due (the tick closes a due one, `time_wait_due`).
+    (hnd : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → ¬ TwDue (twOf rowI saved mask) now)
     (hrt : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
@@ -567,7 +604,7 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
   obtain ⟨⟨rel, atNow, own, cs', reads, rows, notBefore, due, off, _⟩, timing⟩ :=
     return_tw_keep_step_onTime_records hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw
-      hmax retry hr2 hno hk present hnoProbe hmask hcold hrt hsyn_pa
+      hmax retry hr2 hno hk present hnoProbe hmask hcold hnd hrt hsyn_pa
   exact ⟨⟨rel, atNow, own, cs', reads, rows, notBefore, due, off⟩, timing⟩
 
 theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -591,8 +628,10 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
     (present : row.reopen.saved = some saved)
     (hnoProbe : saved.keep_alive_owed = .No)
-    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hcold : ColdMaskSound (twOf rowI saved mask))
+    -- A deferred restored row is not due (the tick closes a due one, `time_wait_due`).
+    (hnd : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → ¬ TwDue (twOf rowI saved mask) now)
     (hrt : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
@@ -609,7 +648,7 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       NotBeforeInv mem laws (raiseFlags (twOf rowI saved mask) { s with rows := back (some (twOf rowI saved mask)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧ DueInv mem laws (raiseFlags (twOf rowI saved mask) { s with rows := back (some (twOf rowI saved mask)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   exact (return_tw_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw
-    hmax retry hr2 hno hk present hnoProbe hmask hcold hrt hsyn_pa).1
+    hmax retry hr2 hno hk present hnoProbe hmask hcold hnd hrt hsyn_pa).1
 
 
 end

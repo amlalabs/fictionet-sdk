@@ -558,7 +558,7 @@ theorem emit_send_wf (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
   obtain ⟨_, h1, h2, h3, h4, h5, _⟩ :=
     (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
-  exact ⟨h1, h2, h3, h4, h5⟩
+  exact ⟨h1, h2, h3, h4, (span_of_room h5)⟩
 
 /-- The old row's reads. -/
 theorem emit_old_reads (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
@@ -1133,7 +1133,7 @@ theorem emit_limited_sync_of (C : EmitRecCtx mem laws config key s' s'' cs l at_
       have unaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
       have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
       have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-        hwf.2.2.2.2.2.1
+        (span_of_room hwf.2.2.2.2.2.1)
       obtain ⟨_, _, una_next, next_max, _, _, _⟩ := hwf
       have hissMax : row.incarnation.send.iss.val < row.incarnation.send.max.val := by
         by_contra hge

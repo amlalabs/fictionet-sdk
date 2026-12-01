@@ -57,7 +57,7 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
     synAckedRow_state c w mw wl1 ack cm
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
-    apply span.trans_lt
+    apply (span_of_room span).trans_lt
     simp only [UScalarTy.numBits]
     rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
   exact TcpLayerTopCloseArriveAckSyncSpec.accept_ack_after_syn_spec

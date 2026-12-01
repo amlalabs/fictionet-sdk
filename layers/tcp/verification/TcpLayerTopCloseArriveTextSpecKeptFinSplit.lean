@@ -77,7 +77,9 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
         x.recv.fin = c.recv.fin ∧ x.state = c.state) ∧
     (c.recv_cold.early_fin.val < position.val + seg.text.val →
       arrive.Conn.take_text iR iM eR eM c seg bytes position =
-        arrive.Conn.take_text iR iM eR eM c seg0 bytes position) := by
+        arrive.Conn.take_text iR iM eR eM c seg0 bytes position ∧
+      ∀ (w : Bool) (x : conn.Conn B E),
+        arrive.Conn.take_text iR iM eR eM c seg0 bytes position = ok (w, x) → w = false) := by
   have hroomE : min c.recv.edge.val
       (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
@@ -247,13 +249,34 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       have := congrArg UScalar.val heq
       rw [hmc, hmv, hcnt64, hfrmv] at this
       omega
-    unfold arrive.Conn.take_text
-    rw [hat, htext]
-    simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
-    dsimp only [skip] at hsk hoffd hfr
-    simp only [hsk, ↓reduceIte, hwin', bind_ok, hoffd, lift, hi2, hrm, hi4, hfr, hne0, hfrm, hm,
-      arrive_has_spec, hcne, decide_false, Bool.and_false, Bool.false_and, hfin0,
-      bne_self_eq_false, Bool.false_eq_true]
+    refine ⟨?_, fun w x h => ?_⟩
+    · unfold arrive.Conn.take_text
+      rw [hat, htext]
+      simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift]
+      dsimp only [skip] at hsk hoffd hfr
+      simp only [hsk, ↓reduceIte, hwin', bind_ok, hoffd, lift, hi2, hrm, hi4, hfr, hne0, hfrm, hm,
+        arrive_has_spec, hcne, decide_false, Bool.and_false, Bool.false_and, hfin0,
+        bne_self_eq_false, Bool.false_eq_true]
+    · unfold arrive.Conn.take_text at h
+      rw [hat, htext] at h
+      simp only [hgt, ↓reduceIte, hdiff, bind_ok, lift] at h
+      dsimp only [skip] at hsk hoffd hfr
+      simp only [hsk, ↓reduceIte, hwin', bind_ok, hoffd, lift, hi2, hrm, hi4, hfr, hne0, hfrm, hm,
+        arrive_has_spec, hcne, decide_false, Bool.and_false, Bool.false_and, hfin0,
+        bne_self_eq_false, Bool.false_eq_true] at h
+      obtain ⟨⟨s1, t1⟩, hp, hrest⟩ := TcpLayerArrive.bind_ok_inv h
+      have ht1 : t1 = UScalar.cast .Usize m := by
+        obtain ⟨_, -, hp⟩ := TcpLayerArrive.bind_ok_inv hp
+        obtain ⟨_, -, hp⟩ := TcpLayerArrive.bind_ok_inv hp
+        obtain ⟨_, -, hp⟩ := TcpLayerArrive.bind_ok_inv hp
+        obtain ⟨_, -, hp⟩ := TcpLayerArrive.bind_ok_inv hp
+        obtain ⟨_, -, hp⟩ := TcpLayerArrive.bind_ok_inv hp
+        obtain ⟨_, -, hp⟩ := TcpLayerArrive.bind_ok_inv hp
+        exact (Prod.mk.inj (TcpLayerArrive.ok_inj hp)).2.symm
+      obtain ⟨s2, -, hlast⟩ := TcpLayerArrive.bind_ok_inv hrest
+      obtain ⟨hw, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hlast)
+      rw [← hw, ht1]
+      exact decide_eq_false hcne
 
 #print axioms take_text_kept_fin_split
 

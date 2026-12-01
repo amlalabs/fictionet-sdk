@@ -1319,7 +1319,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
     have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     have hiss_le : row.send.iss.val ≤ row.send.una.val := hwf0.2.1
     have huna_le : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf0.2.2.1 hwf0.2.2.2.1
-    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := hwf0.2.2.2.2.2.1
+    have hmax_le : row.send.max.val - row.send.una.val ≤ 1073741826 := (span_of_room hwf0.2.2.2.2.2.1)
     by_cases hlt : row.send.iss.val < row.send.max.val
     · have hs := hmatch0.snd_sync hft hlt
       rw [hs.2.1, hs.2.2.1, UInt32.toNat_sub]
@@ -1411,7 +1411,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
   have hq' : HostQueueInv mem laws s' (l ++ [ev]) := by
     obtain ⟨prs, hprs, hnodup_prs, hpend_iff, hprs_iff⟩ := hq_inv.pending_reports_match
     refine ⟨⟨_, howed', by simp [host_len, hs'_len], ?_, host_nd, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_⟩
+      ?_, ?_, ?_⟩
     · intro k hk
       rw [hs'_cap, hs'_start]
       by_cases hlt : k < s.owed_len.val
@@ -1445,6 +1445,11 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       rcases slot_after H i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0; exact absurd R.deferred0 hdef0
       · exact List.mem_append_left _ (hq_inv.deferred_row_logged i r0 hsi0 hne0 hdef0)
+    · intro i r0 hsi hne0 hdef0
+      rw [hs'_da]
+      rcases slot_after H i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
+      · subst i; subst r0; exact absurd R.deferred0 hdef0
+      · exact hq_inv.deferred_tw_live i r0 hsi0 hne0 hdef0
     · intro _; rw [hs'_len]; omega
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
