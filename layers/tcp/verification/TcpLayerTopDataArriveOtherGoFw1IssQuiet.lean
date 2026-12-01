@@ -98,7 +98,8 @@ theorem otherGoFw1IssQuietStep_holds : OtherGoFw1IssQuietStep := by
   subst hbts
   obtain ⟨u, _, hout', _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-    hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin
+    hce0 hceB0 hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack
+    (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
     ht hkf1 hrfin geom (fun _ => het0.2.2.2.2.1) hverd hnoadv hgo hrun0
     (fun _ past => absurd past (by omega)) hrecKept hsent hncut hs_le hc_le
     (fun u _ =>

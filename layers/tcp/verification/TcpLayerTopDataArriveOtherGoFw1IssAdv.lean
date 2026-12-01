@@ -155,7 +155,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
     intro x es l' harr_x hact_x hxt hes
     exact est_proc_alive_sync (l' := l') (x := x) (m := m) (es := es)
       hR hRows hslot hcs_nm hmatch0 hrec.2.1 env hseg hrst hsyn hack hgo hrun0 hk.takesText
-      hk.kept hrfin geom hfin hverd hbytes harr_x hact_x hxt hes
+      hk.kept hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) hverd hbytes harr_x hact_x hxt hes
   -- SND.UNA after the receive, and the log it establishes
   have hafter : ∀ q,
       (sndState inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process
