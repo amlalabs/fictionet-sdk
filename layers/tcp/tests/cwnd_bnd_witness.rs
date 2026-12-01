@@ -187,58 +187,106 @@ fn limited_transmit_past_the_initial_window_count() {
     assert!(first.len() + more.len() > iw);
 }
 
+
+fn b_ack_flags(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], flags: u8, now: u64) {
+    let r = a.rows[0].incarnation;
+    let mut options = Summary::absent();
+    for (i, &(l, rr)) in sack.iter().enumerate() {
+        options.sack[i] = SackBlock {
+            left: wire(l),
+            right: wire(rr),
+        };
+    }
+    options.sack_len = sack.len() as u8;
+    let out = Outgoing {
+        source_port: r.ends.remote_port,
+        destination_port: r.ends.local_port,
+        sequence: wire(seq),
+        acknowledgment: wire(ack),
+        flags,
+        window: u16::MAX,
+        urgent: 0,
+        options,
+    };
+    let n = segment::header_len(&B_TO_A, &out, 0, 0).expect("header");
+    let mut buf = vec![0u8; n];
+    assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
+    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
+}
+
 /// With SACK, an ACK that lands inside a SACKed run trims the run to start
-/// at the new SND.UNA (`prune_below`). The fast retransmit that follows
-/// (`plan_first`, from `max(SND.UNA, HighRxt)`) starts at the first hole,
-/// past that run: the resend owed is not at SND.UNA.
+/// at the new SND.UNA (`prune_below`). SACK loss recovery entered with an
+/// ECN-Echo keeps ssthresh, and cwnd, at most the ssthresh before (here two
+/// SMSS). The fast retransmit (`plan_first`, from SND.UNA = HighRxt) starts
+/// at the first hole, past that run: it must still stay within cwnd from
+/// SND.UNA (RFC 5681 section 2), like `plan_lost`.
 #[test]
 fn sack_fast_retransmit_past_a_run_at_snd_una() {
-    let (mut a, b) = pair(Opts::PLAIN, 7272);
+    let o = Opts {
+        ecn: true,
+        ..Opts::PLAIN
+    };
+    let (mut a, b) = pair(o, 7272);
     assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
     let bseq = b.rows[0].incarnation.send.next;
     let mss = a.rows[0].incarnation.congestion.mss;
     let mut now = 10;
-    for _ in 0..40 {
+    // Rounds: each sends a cwnd of segments and acknowledges them one by one;
+    // one ECN-Echo on the first round (the initial window) brings ssthresh to
+    // at most two SMSS, then congestion avoidance grows cwnd past 8 SMSS.
+    let mut echoed = false;
+    for _ in 0..200 {
         let r = a.rows[0].incarnation;
-        if r.congestion.cwnd >= 6 * mss {
+        if echoed && r.congestion.cwnd >= 9 * mss {
             break;
         }
-        let k = (r.congestion.cwnd / mss) as usize;
+        let k = (r.congestion.cwnd / mss).max(1) as usize;
         a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
         let _ = drain(&mut a, now);
         let max = a.rows[0].incarnation.send.max;
         now += 40;
         let mut at = a.rows[0].incarnation.send.una;
+        let echo = !echoed;
         while at < max {
             at = (at + mss).min(max);
-            b_ack(&mut a, bseq, at, &[], now);
+            let f = if echo { F_ACK | witness_common::F_ECE } else { F_ACK };
+            b_ack_flags(&mut a, bseq, at, &[], f, now);
             let _ = drain(&mut a, now);
         }
+        echoed |= echo;
         now += 1;
     }
-    a.rows[0].send(&vec![2u8; 6 * mss as usize]).unwrap();
+    let r = a.rows[0].incarnation;
+    assert!(r.congestion.cwnd >= 9 * mss && r.congestion.ssthresh <= 2 * mss,
+        "cwnd {} ssthresh {}", r.congestion.cwnd, r.congestion.ssthresh);
+    a.rows[0].send(&vec![2u8; 8 * mss as usize]).unwrap();
     let out0 = drain(&mut a, now);
-    assert_eq!(out0.iter().filter(|s| text_len(s) > 0).count(), 6);
+    assert_eq!(out0.iter().filter(|s| text_len(s) > 0).count(), 8);
     let u = a.rows[0].incarnation.send.una;
     now += 40;
-    // SACK [u + SMSS, u + 3 SMSS): not lost yet (two SMSS SACKed, one run).
+    // SACK [u + SMSS, u + 3 SMSS): two SMSS, not lost.
     b_ack(&mut a, bseq, u, &[(u + mss, u + 3 * mss)], now);
     let _ = drain(&mut a, now);
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::None);
-    // An ACK one octet into the run: the run now starts at SND.UNA.
+    // An ACK one octet into that run: the run now starts at SND.UNA.
     b_ack(&mut a, bseq, u + mss + 1, &[], now);
     let _ = drain(&mut a, now);
     let una = a.rows[0].incarnation.send.una;
     assert_eq!(una, u + mss + 1);
-    for _ in 0..3 {
-        b_ack(&mut a, bseq, una, &[], now);
-    }
+    // A duplicate ACK with ECN-Echo SACKs [u + 4 SMSS, u + 7 SMSS): the hole
+    // below it is lost; SACK recovery starts with cwnd <= ssthresh before.
+    b_ack_flags(&mut a, bseq, una, &[(u + 4 * mss, u + 7 * mss)], F_ACK | witness_common::F_ECE, now);
     let r = a.rows[0].incarnation;
     assert_eq!(r.congestion.recovery, Recovery::Fast);
     assert_eq!(format!("{:?}", r.resend), "First");
     let out = drain(&mut a, now);
-    let first = out.iter().find(|s| text_len(s) > 0).expect("a resend");
-    let off = u64::from(witness_common::seq_of(first)).wrapping_sub(una) & 0xffff_ffff;
-    eprintln!("resend off {off} text {} cwnd {} ssthresh {}", text_len(first), r.congestion.cwnd, r.congestion.ssthresh);
-    assert_eq!(off, 2 * mss - 1, "the resend starts past the run, not at SND.UNA");
+    for s in out.iter().filter(|s| text_len(s) > 0) {
+        let off = u64::from(witness_common::seq_of(s)).wrapping_sub(una) & 0xffff_ffff;
+        assert!(
+            off + text_len(s) as u64 <= r.congestion.cwnd,
+            "a resend at offset {off} with {} octets past cwnd {}",
+            text_len(s),
+            r.congestion.cwnd
+        );
+    }
 }

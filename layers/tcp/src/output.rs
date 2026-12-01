@@ -796,7 +796,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         let room = sub0(s.una.saturating_add(s.window), start);
         let p = self.plan_again(start, min64(min64(avail, self.data_mss()), room));
-        if (p.text == 0) & ((p.flags & FIN) == 0) {
+        // A start the scoreboard moved past SND.UNA stays within cwnd, as in
+        // `plan_lost` (RFC 5681 section 2).
+        if ((p.text == 0) & ((p.flags & FIN) == 0))
+            | ((start > s.una)
+                & (start.saturating_add(p.text)
+                    > s.una.saturating_add(self.incarnation.congestion.cwnd)))
+        {
             return None;
         }
         Some(p)
