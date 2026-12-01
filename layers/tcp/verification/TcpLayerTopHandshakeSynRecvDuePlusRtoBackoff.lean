@@ -1,3 +1,4 @@
+import TcpLayerTopRowRecoveryRto
 import TcpLayerTopHandshakeSynRecvArmListenRestore
 import TcpLayerTopHandshakeSynRecvDue
 import TcpLayerTopHandshakeSynRecvUnsentRoute
@@ -267,7 +268,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       change ((txs afterInc.proto).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t) =
         ((txs inc.proto).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t)
       rw [hproto_cw, txs_cw]
-    exact old.1.backoff (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
+    exact old.1.of_rto fields (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
       (by rw [hnext_rto, huna]; simp_all) (fun _ => htimeout)
       (fun oldEst _ => containsAfter (oldEst hft))
@@ -294,8 +295,6 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
         (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
         (by rw [htimeout]; exact fun h0 => nomatch h0))
-      (fun h => by
-        rcases fields.resend_none with h0 | ⟨h0, -⟩ <;> exact absurd (h0.symm.trans h) (by nofun))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

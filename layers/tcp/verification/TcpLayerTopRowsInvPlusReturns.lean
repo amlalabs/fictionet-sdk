@@ -585,6 +585,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     · simp only [hgt, ↓reduceIte]; exact Nat.le_refl _
   have hsacked1 : row1.sacked.len = 0#usize := by rw [hrow1]; rfl
   have hRec1 : RowRecovery row1 d :=
+    TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
     { newreno_sync := fun _ hlt => by
         rw [hsend1] at hlt ⊢
         rw [hcong1, hnewreno_eq]
@@ -595,8 +596,6 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         rw [hdup_eq] at hdup
         rw [hlim_eq, hlim_sent1]
         exact savedRec.limited_sync hest hloss hdup
-      retrans_origin_sync := fun _ hout => by
-        rw [hsend1, hunaMax] at hout; exact (Nat.lt_irrefl _ hout).elim
       rto_sync := fun _ hlt rp hrp => by
         rw [hsend1] at hlt ⊢
         rw [hcong1]
@@ -629,8 +628,6 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         rcases hcase with hout | held
         · rw [hsend1, hunaMax] at hout; exact (Nat.lt_irrefl _ hout).elim
         · rw [hhf1, savedRec.no_handoff] at held; cases held
-      flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-        (Nat.le_of_eq (by rw [hsend1, hunaMax]))
       fast_gate :=
         have hnotFast : sv.congestion.recovery ≠ .Fast := fun hf => by
           have hle := savedRec.fast_una_le hf
@@ -653,10 +650,6 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
             (by rw [hrow1] at c; exact c)
             (hmaskLim.symm.trans (by rw [hrow1] at h0; exact h0)))
           (by rw [hcong1]; exact hnotFast)
-      go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
-      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
-      rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
-      lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hdup_eq]; exact savedRec.dup_zero)
       resent_sync :=
         have hend1 : row1.send_cold.timer_resent_end = sv.send_cold.timer_resent_end := by

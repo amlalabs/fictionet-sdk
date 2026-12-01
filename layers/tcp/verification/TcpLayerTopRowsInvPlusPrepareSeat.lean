@@ -206,12 +206,11 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
     rw [hSeatNowEq]; dsimp only; split <;> rfl
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine
+      TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [hSeatNowEq]))
       { newreno_sync := fun _ hlt => by
           rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
         limited_sync := fun _ he hl hd => by
           rw [hsc_lim]; exact hrec0.limited_sync four0 he hl hd
-        retrans_origin_sync := fun _ hlt => by
-          rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
         rto_sync := fun _ hlt => by
           rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
         handoff_sync := fun _ _ => by
@@ -246,8 +245,6 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           rcases hcase with hlt | hd
           · rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
           · rw [hSeatNowEq] at hd; dsimp only at hd; rw [hNoHandoff] at hd; cases hd
-        flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-          (Nat.le_of_eq (by rw [hSeatNowEq]))
         fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
           (fun _ hne => (hne (by rw [hSeatNowEq])).elim)
           (fun _ hs ho => by
@@ -264,12 +261,6 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             rcases hState with hs | hs
             · exact fun f => (hrd0.syn_sent hs).not_fast f
             · exact fun f => (hrd0.syn_recv_fresh hs).not_fast f)
-        go_back := TcpLayerTopRowRecovery.GoBackCover.of_full
-          (Nat.le_of_eq (by rw [hSeatNowEq]))
-        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_full
-          (Nat.le_of_eq (by rw [hSeatNowEq]))
-        rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [hSeatNowEq]))
-        lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [hSeatNowEq]))
         dup_idle := fun _ _ => hrec0.dup_idle four0 huna_max0
         resent_sync := hrec0.resent_sync.seat four0 hMaxIss huna_max0 (by rw [hSeatNowEq])
           (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]) }

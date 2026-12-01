@@ -297,6 +297,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       refine ⟨?_, ?_, ?_, ?_⟩
       · -- `RowRecovery row1 inc'`
         refine
+          TcpLayerTopRowRecovery.RowRecovery.of_idle (Nat.le_of_eq (by rw [g_send, huna_max]))
           { newreno_sync := fun _ hsyn => by
               rw [g_send, g_cong]
               rw [g_send] at hsyn
@@ -306,8 +307,6 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             limited_sync := fun _ _ _ _ => by
               rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.limitedSent_snoc_timer]
               exact Nat.zero_le _
-            retrans_origin_sync := fun _ hfl => by
-              rw [g_send] at hfl; exact (hnot_lt hfl).elim
             rto_sync := fun _ hsyn rp hrp => by
               rw [g_send, g_cong]
               rw [g_send] at hsyn
@@ -344,8 +343,6 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                 exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer _ _ _
                   (hrec0.deferred_origin hft).syn_prefix_sync)
             una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret
-            flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
-              (fun hf => g_st ▸ hf) g_send (by rw [g_sc]) hinc'_ag ⟨_, hinc'_ent⟩
             fast_gate := TcpLayerTopRowRecovery.FastGate.of_idle_row hrec0.fast_gate
               (fun hf => g_st ▸ hf) (by rw [g_st]) (by rw [g_send]) (by rw [g_send])
               (by rw [g_cong]) (by rw [g_cong]) (by rw [g_cong]) (by rw [g_ag]) g_res
@@ -366,11 +363,6 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                 exact TcpLayerTopRowRecovery.not_fast_of_idle_row hrec0 hrd0.fast_una_le hft
                   hsynSent (congrArg UScalar.val huna_max) fast)
               (fun h h0 => h (hlimRow.symm.trans h0))
-            go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [g_send, huna_max]))
-            rxt_high := TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [g_send, huna_max]))
-            lost_owed := TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [g_send, huna_max]))
-            go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_send_timer (es := []) (t := now.val) hrec0.go_back_pending
-              (fun hf => g_st ▸ hf) g_send hinc'_ag (by rw [hinc'_ent]; simp) (by simp)
             dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hinc'_ag, hinc'_ent, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
             resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
               (congrArg (·.iss) g_send) (congrArg (·.una) g_send) (congrArg (·.max) g_send) (by rw [g_sc]) (by rw [g_cong])
