@@ -74,6 +74,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
+open TcpLayerTopTimersEmitRow (PreparedPlanRuns)
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost TcpLayerTopFrameHostRows TcpLayerTopFrameHostDue
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
@@ -331,15 +332,11 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (h : Tcp.offer mem s at0 now = ok (some len, s1))
     (hsel : s1.prepared = Prepared.Row at_) :
     at0 = at_ ∧ now.val ≤ s1.clock.val ∧
-      ∃ (r0 row : conn.Conn Bf Rn) (key0 : Array U8 32#usize) (built0 : output.Built) (flags : U8),
+      ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
         flags = 1#u8 ∧
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
         s1.clock.val ≤ row.now.val ∧
-        plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst r0 key0 built0 s1.clock =
-            ok (flags, row, s1.built) := by
+        PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
   have tailOrigin (base : Tcp M Bf Rn Rw Ow) (r_in : conn.Conn Bf Rn)
       (back : Option (conn.Conn Bf Rn) → Rw)
       (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut base.rows at0 = ok (some r_in, back))
@@ -371,15 +368,11 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           Tcp.offer_reset mem { base with rows := back (some { r_in with reset := r }) } at0 now
       else ok (none, { base with rows := back (some r_in) })) = ok (some len, s1)) :
       at0 = at_ ∧ now.val ≤ s1.clock.val ∧
-        ∃ (r0 row : conn.Conn Bf Rn) (key0 : Array U8 32#usize) (built0 : output.Built) (flags : U8),
+        ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst r0 key0 built0 s1.clock =
-              ok (flags, row, s1.built) := by
+          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
     split at htail
     · obtain ⟨⟨r, b⟩, _, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
       cases b with
@@ -398,22 +391,18 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
             exact ⟨rfl, by omega⟩
         obtain ⟨⟨planned, c, b1⟩, hpr1, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
         obtain ⟨⟨b2, c2, planned1⟩, hpr_step, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
-        have hpr_any : ∃ (r0 : conn.Conn Bf Rn) (built0 : output.Built),
-            plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-              mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst
-              mem.coreconvertAsMutSelf_RunsSliceRunInst r0 base.key built0 eff1 =
-                ok (planned1, c2, b2) := by
+        have runs : PreparedPlanRuns mem { r_in with reset := r } c2 base.key base.built b2 eff1 planned1 := by
           split at hpr_step
-          · obtain ⟨⟨planned2, c3, b3⟩, hpr2, hpr_step⟩ := bind_ok_inv hpr_step
+          · rename_i again
+            obtain ⟨⟨planned2, c3, b3⟩, hpr2, hpr_step⟩ := bind_ok_inv hpr_step
             simp only [uncurry_apply_pair] at hpr_step
             obtain ⟨rfl, hp_eq⟩ := Prod.mk.inj (ok_inj hpr_step)
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
-            exact ⟨c, b1, hpr2⟩
+            exact Or.inr ⟨c, b1, by rwa [← again], hpr2⟩
           · obtain ⟨rfl, hp_eq⟩ := Prod.mk.inj (ok_inj hpr_step)
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
-            exact ⟨{ r_in with reset := r }, base.built, hpr1⟩
-        obtain ⟨r0, built0, hpr⟩ := hpr_any
+            exact Or.inl hpr1
+        obtain ⟨r0, built0, hpr⟩ := runs.last_run
         split at htail
         · cases (Prod.mk.inj (ok_inj htail)).1
         · rename_i hnot_ne1
@@ -431,11 +420,11 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
             r0 c2 base.key built0 b2 eff1 planned1 hpr
           rcases hres.2 with h0 | ⟨_, hle_now⟩ | hpa
           · rw [hpl1] at h0; exact absurd h0 (by decide)
-          · refine ⟨rfl, hclk_eq.2, r0, c2, base.key, built0, planned1, hpl1,
+          · refine ⟨rfl, hclk_eq.2, { r_in with reset := r }, c2, base.built, planned1, hpl1,
               hrow_c, ?_, ?_⟩
             · rw [← hclk_eq.1] at hle_now; exact hle_now
-            · change plan_row _ _ _ _ _ _ _ i_clk = ok (planned1, c2, b2)
-              rw [hclk_eq.1]; exact hpr
+            · change PreparedPlanRuns mem { r_in with reset := r } c2 base.key base.built b2 i_clk planned1
+              rw [hclk_eq.1]; exact runs
           · rw [hpl1] at hpa; unfold PLAN_AGAIN at hpa; exact absurd hpa (by decide)
     · cases (Prod.mk.inj (ok_inj htail)).1
   unfold Tcp.offer at h
@@ -472,15 +461,11 @@ private theorem choose_rows_cold_loop_origin {M Bf Rn Rw Ow : Type} {mem : memor
       count.val - seen.val ≤ fuel →
       Tcp.choose_rows_cold_loop mem s now count at0 seen = ok (some (at_, len), s1) →
       s1.prepared = Prepared.Row at_ ∧ now.val ≤ s1.clock.val ∧
-        ∃ (r0 row : conn.Conn Bf Rn) (key0 : Array U8 32#usize) (built0 : output.Built) (flags : U8),
+        ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst r0 key0 built0 s1.clock =
-              ok (flags, row, s1.built)
+          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h => by
     rw [Tcp.choose_rows_cold_loop] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
@@ -519,15 +504,11 @@ private theorem choose_len_loop0_origin {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       Tcp.choose_len_loop0 mem s now count at0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       now.val ≤ s1.clock.val ∧
-        ∃ (r0 row : conn.Conn Bf Rn) (key0 : Array U8 32#usize) (built0 : output.Built) (flags : U8),
+        ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst r0 key0 built0 s1.clock =
-              ok (flags, row, s1.built)
+          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
     rw [Tcp.choose_len_loop0] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
@@ -561,15 +542,11 @@ private theorem choose_len_loop1_origin {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       Tcp.choose_len_loop1 mem s now count at0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       now.val ≤ s1.clock.val ∧
-        ∃ (r0 row : conn.Conn Bf Rn) (key0 : Array U8 32#usize) (built0 : output.Built) (flags : U8),
+        ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
           flags = 1#u8 ∧
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst r0 key0 built0 s1.clock =
-              ok (flags, row, s1.built)
+          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
   | 0, s, s1, now, count, at0, seen, _, _, hfuel, h, _ => by
     rw [Tcp.choose_len_loop1] at h
     have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
@@ -689,7 +666,9 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
           row s'.built.plan.seq s'.built.plan.text s'.built.plan.flags = ok tos ∧
         send_of_with row.incarnation.ends.network hd.len tos row.settings.hop_limit =
           ok hd.requested ∧
-        tos.val / 4 = row.settings.tos.val / 4 := by
+        tos.val / 4 = row.settings.tos.val / 4 ∧
+        ∃ (initialRow : conn.Conn Bf Rn) (initialBuilt : output.Built),
+          PreparedPlanRuns mem initialRow row key initialBuilt s'.built s'.clock 1#u8 := by
   obtain ⟨_, hreset | ⟨at0, row, hp0, hslot, ready⟩⟩ := prepare_some_spec now hd rel prep
   · cases hreset.symm.trans selected
   have hat_eq : at0 = at_ := Prepared.Row.inj (hp0.symm.trans selected)
@@ -735,15 +714,11 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         have hrow1_eq : row1 = row := Option.some.inj (ok_inj (ho1.symm.trans hslot_row))
         subst row1
         have horig : now.val ≤ s'.clock.val ∧
-            ∃ (r0 row_p : conn.Conn Bf Rn) (key0 : Array U8 32#usize) (built0 : output.Built) (flags : U8),
+            ∃ (r0 row_p : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
               flags = 1#u8 ∧
               mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row_p) ∧
               s'.clock.val ≤ row_p.now.val ∧
-              plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                mem.coreconvertAsRefSelf_RunsSliceRunInst
-                mem.coreconvertAsMutSelf_RunsSliceRunInst r0 key0 built0 s'.clock =
-                  ok (flags, row_p, s'.built) := by
+              PreparedPlanRuns mem r0 row_p s'.key built0 s'.built s'.clock flags := by
           unfold Tcp.choose_len at hcl
           split at hcl
           · obtain ⟨⟨eff, self1⟩, hsc, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
@@ -796,7 +771,7 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
             obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
             exact choose_len_loop1_origin laws.rows cnt.val s s' now cnt at0 0#usize at_ len
               (by simp) hcl selected
-        obtain ⟨hnow_le, r0, row_p, key0, built0, flags, hflags_ne, hrow_p, hclk_le_row, hpr⟩ := horig
+        obtain ⟨hnow_le, r0, row_p, built0, flags, hflags_ne, hrow_p, hclk_le_row, runs⟩ := horig
         have hrow_eq : row_p = row := Option.some.inj (ok_inj (hrow_p.symm.trans hslot_row))
         subst row_p
         obtain ⟨_, _, hRows', _, _⟩ := rel'.witness
@@ -818,10 +793,11 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
             change row.send.una.val ≤ max row.send.una.val (row.send.iss.val + 1)
             exact Nat.le_max_left _ _
           omega
+        obtain ⟨lastRow, lastBuilt, hpr⟩ := runs.last_run
         obtain ⟨hfinOk, hspan, hno_ss_synack⟩ := plan_row_fin_span
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          r0 row key0 built0 s'.built s'.clock flags hpr hflags_ne huna_nxt hfinAt
+          lastRow row s'.key lastBuilt s'.built s'.clock flags hpr hflags_ne huna_nxt hfinAt
         have hcms := (hRows'.cold_mask_sound at_ row hslot).1
         have htos_hop : ∃ tos : U8,
             reqTos = tos ∧ reqHop = row.settings.hop_limit ∧
@@ -888,7 +864,9 @@ theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         obtain ⟨tos, hrt, hrh, htx_tos⟩ := htos_hop
         subst reqTos; subst reqHop
         exact ⟨row, hslot, ready, hfinOk, hspan, hno_ss_synack, heff_eq, hrow_now_eq,
-          tos, htx_tos, hsend, tx_tos_div4 _ _ _ _ _ _ _ _ _ htx_tos⟩
+          tos, htx_tos, hsend, tx_tos_div4 _ _ _ _ _ _ _ _ _ htx_tos, r0, built0, ?_⟩
+        rw [← rel'.clock_inv.key_eq, ← hflags_ne]
+        exact runs
 
 end PrepareRowOrigin
 
@@ -2594,6 +2572,13 @@ def rowNet (n : fictionet_proto_tcp.segment.Network) : TcpProtoSpec.Network :=
   | .V4 s d => TcpProtoSpec.Network.ipv4 s.bv d.bv
   | .V6 s d => TcpProtoSpec.Network.ipv6 s.bv d.bv
 
+/-- Record when the first SYN's ISS was selected. Its transmission
+time is independent of the clock retained across lower deferrals. -/
+def emitIsnChosenAt {B E : Type} (row : conn.Conn B E) (seg : TcpProtoSpec.Segment) : Option Nat :=
+  if seg.header.flags.syn && decide (row.send.max = row.send.iss) then
+    some row.incarnation.isn_chosen_at.val
+  else none
+
 /-- Canonical `SendMore` for a connection row `row`. -/
 def rowSendMore {B E : Type} (row : conn.Conn B E) (pair : Lookup.Pair Address) : SendMore :=
   { diffserv := row.settings.tos.val / 4
@@ -2634,7 +2619,7 @@ theorem emit_row_wire_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           (.segment (tcpOcts out'.val)
             ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
             true (rowSendMore row pair))) := by
-  obtain ⟨row0, hslot0, ready, _, hspan, _, _, _, tos, _, hsend, htos_div⟩ :=
+  obtain ⟨row0, hslot0, ready, _, hspan, _, _, _, tos, _, hsend, htos_div, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   have ⟨_, _, _, hr0⟩ := hslot0
   have ⟨_, _, _, hr⟩ := hslot
@@ -3347,7 +3332,8 @@ structure RowEmitInputs {M Bf Rn Rw Ow : Type}
             bytes := tcpOcts out'.val
             ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
             dontFragment := true
-            loc := loc }
+            loc := loc
+            isnChosenAt := emitIsnChosenAt row seg }
         let evs := emitCallsEvs nm inc.pair t tx more aux
         let sfx : List (Ev Msg) :=
           .entry (.sent tx more) :: aux.map (fun k => .entry (k.toEntry t))
@@ -3360,7 +3346,7 @@ structure RowEmitInputs {M Bf Rn Rw Ow : Type}
         ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
           (proj (entries inc.log ++ [Entry.sent tx more])) ∧
         SentEndpointObl net (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
-          inc.agreed (entries inc.log) tx more ∧
+          inc.agreed (entries inc.log) tx more inc.start.isReopened ∧
         (tx.seg.isSynAck = true → !(ourSyns inc.proto).any (·.isInitialSyn) = true →
           ∀ syn, peerInitialSyn inc.proto = some syn →
             (!tx.seg.tsValues.isEmpty) =
@@ -3478,7 +3464,8 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
       bytes := tcpOcts out'.val
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
       dontFragment := true
-      loc := loc }
+      loc := loc
+      isnChosenAt := emitIsnChosenAt row seg }
   set evs := emitCallsEvs nm inc.pair t tx more aux
   set sfx : List (Ev Msg) := .entry (.sent tx more) :: aux.map (fun k => .entry (k.toEntry t))
   set inc2 := Inc.appendOwn inc sfx

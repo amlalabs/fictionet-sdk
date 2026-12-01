@@ -237,6 +237,25 @@ theorem arm_deferred_first_fields {B E : Type}
 def deferRow (c : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
   { c with owes := false, incarnation.cold_mask := c.incarnation.cold_mask ||| conn.COLD_DEFERRED }
 
+/-- Deferring a prepared segment preserves the clock that selected its ISS.
+The retry clock starts at the lower-layer callback instead. -/
+theorem deferRow_keeps_isn_selection {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (arm : output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed) :
+    (deferRow armed).incarnation.isn = row.incarnation.isn ∧
+      (deferRow armed).incarnation.ends = row.incarnation.ends ∧
+      (deferRow armed).incarnation.send.iss = row.incarnation.send.iss ∧
+      (deferRow armed).incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
+  obtain ⟨after, step, fields⟩ := arm_deferred_first_fields bR bM eR eM row plan now
+  rw [step] at arm
+  have afterEq := ok_inj arm
+  rw [← afterEq]
+  rcases fields with same | ⟨_, _, _, _, armedFields, _, _⟩
+  · rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩
+  · rw [armedFields]; exact ⟨rfl, rfl, rfl, rfl⟩
+
 /-- The host after `step_clock` at `now`. -/
 def stepped (s : Tcp M Bf Rn Rw Ow) (now : U64) : Tcp M Bf Rn Rw Ow :=
   if now > s.clock then { s with clock := now } else s

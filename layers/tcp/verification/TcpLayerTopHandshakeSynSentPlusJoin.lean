@@ -745,7 +745,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
-    {start : U64}
+    {start chosenAt : U64}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row)
     (hState : row.state = .SynSent)
@@ -759,6 +759,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
+      incarnation.isn_chosen_at := chosenAt,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -780,6 +781,7 @@ private theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
+      incarnation.isn_chosen_at := chosenAt,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -1030,6 +1032,11 @@ private structure SeatedUnsentBase {M Bf Rn Rw Ow : Type}
   records : (row.isn = .Due → row.retrans.first_handoff = .None) →
     RecordsInv laws base cs → RecordsInv laws baseSeated cs
   isn_seated : rowSeat.isn = .Seated
+  fresh_iss : row.reopen.from_tw = false →
+    (row.isn = .Seated → TcpLayerTopTimersEmitRow.FreshIssSelected base.key row ∧
+      row.incarnation.isn_chosen_at.val ≤ nativeClock.val) →
+    TcpLayerTopTimersEmitRow.FreshIssSelected base.key rowSeat ∧
+      rowSeat.incarnation.isn_chosen_at.val ≤ nativeClock.val
 
 private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -1094,7 +1101,7 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
     exact ⟨base, row, ⟨baseRel, rows, notBefore, due, slot, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, state, maxIss, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun _ _ hv => hv, harrEq, fun _ old => old, hisn⟩⟩
+      fun _ _ hv => hv, harrEq, fun _ old => old, hisn, fun _ prior => prior hisn⟩⟩
   | Due =>
     obtain ⟨_, start, row2, hSeatRun, _, hStartLo, hStartHi, _, _, hRow2Eq⟩ :=
       TcpLayerTopTimersEmitRow.seat_syn_iss_spec
@@ -1107,6 +1114,7 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
+        incarnation.isn_chosen_at := nativeClock,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
             { row.incarnation.send_cold with
@@ -1117,6 +1125,17 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
           else row.incarnation.send_cold }
     have hRow2AsSeat : row2 = { rowSeat with now := nativeClock } := by
       rw [hRow2Eq]
+    have freshIss : row.reopen.from_tw = false →
+        TcpLayerTopTimersEmitRow.FreshIssSelected base.key rowSeat ∧
+          rowSeat.incarnation.isn_chosen_at.val ≤ nativeClock.val := by
+      intro fresh
+      obtain ⟨selected, chosenAt⟩ := TcpLayerTopTimersEmitRow.freshIssSelected_of_seat
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        fresh hSeatRun
+      rw [hRow2AsSeat] at selected chosenAt
+      exact ⟨selected.frame rfl rfl rfl,
+        Nat.le_of_eq (congrArg UScalar.val chosenAt)⟩
     have ⟨cnt, hcnt, hlt, hread⟩ := slot
     obtain ⟨_, back, erow, emut⟩ := laws.rows.1 base.rows at_
     rw [hread] at erow
@@ -1234,7 +1253,7 @@ private theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
       by simp [TcpLayerTopDataGeneralRx.rxRcvWnd, rowSeat, state],
       by simp [TcpLayerTopDataGeneralRx.rxRcvNxt, rowSeat, state],
       by simp [TcpLayerTopDataGeneralRx.rxRcvWnd, rowSeat, state],
-      smssEq, harrEq, records, rfl⟩⟩
+      smssEq, harrEq, records, rfl, fun fresh _ => freshIss fresh⟩⟩
 
 /-! ## Section 3: Quiet unsent `SYN-SENT` arms -/
 

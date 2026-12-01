@@ -21,10 +21,10 @@ abbrev SentTup (B E : Type) : Type :=
     U8 × Bool × U16 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
     U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending ×
     conn.Receiving × congestion.Congestion × fictionet_core.rtt.Tcp × fictionet_core.rtt.TcpConfig ×
-    conn.Opened × conn.Isn × U8 × conn.Answered ×
+    conn.Opened × conn.Isn × U8 × conn.Answered × Bool ×
     U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
-    conn.SendCold × conn.RecvCold × conn.Cc × Bool × Option conn.RecoveryExit × conn.Settings ×
+    conn.SendCold × conn.RecvCold × conn.Cc × U64 × Option conn.RecoveryExit × conn.Settings ×
     Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
     assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
 
@@ -32,9 +32,9 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
   | (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
-    recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
+    recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered, twAtFar,
     lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
+    retrans, karn, challenge, ecn, sendCold, recvCold, cc, isnChosenAt, recoveryExit, settings,
     owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, _) =>
     { incarnation := {
@@ -47,7 +47,8 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
         probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
         last_heard := lastHeard, keep_alive_from := keepAliveFrom, outstanding_since := outstandingSince,
         keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
-        retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar },
+        retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar,
+        isn_chosen_at := isnChosenAt },
       recovery_exit := recoveryExit, settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
       send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
 
@@ -89,8 +90,8 @@ def sentTupStep {B E : Type}
           self5
       let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o2, i40,
-        i41, a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
-        b11, rexB, s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17,
+        i41, a3, b11, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
+        isnChosenAt, rexB, s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17,
         tc_in2) ←
         if plan.text > 0#u64
         then
@@ -157,7 +158,7 @@ def sentTupStep {B E : Type}
             self6.incarnation.congestion, self6.incarnation.rtt,
             self6.incarnation.rtt_config, self6.incarnation.opened,
             self6.incarnation.isn, self6.incarnation.probes_unanswered,
-            self6.incarnation.probe_answered, self6.incarnation.last_heard,
+            self6.incarnation.probe_answered, self6.incarnation.tw_at_far, self6.incarnation.last_heard,
             self6.incarnation.keep_alive_from,
             self6.incarnation.outstanding_since,
             self6.incarnation.keep_alive_at, self6.incarnation.user_timeout_at,
@@ -165,7 +166,7 @@ def sentTupStep {B E : Type}
             self6.incarnation.karn, self6.incarnation.challenge,
             self6.incarnation.ecn, self6.incarnation.send_cold,
             self6.incarnation.recv_cold, self6.incarnation.cc,
-            self6.incarnation.tw_at_far, self6.recovery_exit, self6.settings, self6.owes,
+            self6.incarnation.isn_chosen_at, self6.recovery_exit, self6.settings, self6.owes,
             self6.changed, self6.now, self6.bound, self6.reset,
             self6.generation, self6.reports, self6.reopen, self6.sacked,
             self6.send_buffer, self6.recv_buffer, self6.early, b15)
@@ -187,7 +188,7 @@ def sentTupStep {B E : Type}
             self5.incarnation.rtt, self5.incarnation.rtt_config,
             self5.incarnation.opened, self5.incarnation.isn,
             self5.incarnation.probes_unanswered,
-            self5.incarnation.probe_answered, self5.incarnation.last_heard,
+            self5.incarnation.probe_answered, self5.incarnation.tw_at_far, self5.incarnation.last_heard,
             self5.incarnation.keep_alive_from,
             self5.incarnation.outstanding_since,
             self5.incarnation.keep_alive_at, self5.incarnation.user_timeout_at,
@@ -195,7 +196,7 @@ def sentTupStep {B E : Type}
             self5.incarnation.karn, self5.incarnation.challenge,
             self5.incarnation.ecn, self5.incarnation.send_cold,
             self5.incarnation.recv_cold, self5.incarnation.cc,
-            self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings, self5.owes,
+            self5.incarnation.isn_chosen_at, self5.recovery_exit, self5.settings, self5.owes,
             self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
@@ -267,7 +268,7 @@ def sentTupStep {B E : Type}
           ok (i50, s5, rl1, es1, b16)
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, t1, tc1, o2, i40, i41,
-        a3, i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b11, rexB,
+        a3, b11, i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB,
         s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
@@ -285,14 +286,14 @@ def sentTupStep {B E : Type}
         self5.incarnation.congestion,
         self5.incarnation.rtt, self5.incarnation.rtt_config,
         self5.incarnation.opened, self5.incarnation.isn,
-        self5.incarnation.probes_unanswered, self5.incarnation.probe_answered,
+        self5.incarnation.probes_unanswered, self5.incarnation.probe_answered, self5.incarnation.tw_at_far,
         self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
         self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
         self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
         self5.incarnation.retrans, self5.incarnation.karn,
         self5.incarnation.challenge, self5.incarnation.ecn,
         self5.incarnation.send_cold, self5.incarnation.recv_cold,
-        self5.incarnation.cc, self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings,
+        self5.incarnation.cc, self5.incarnation.isn_chosen_at, self5.recovery_exit, self5.settings,
         self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
         self5.generation, self5.reports, self5.reopen, self5.sacked,
         self5.send_buffer, self5.recv_buffer, self5.early, tc_in)

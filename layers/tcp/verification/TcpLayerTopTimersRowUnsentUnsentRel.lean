@@ -99,7 +99,7 @@ structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
         TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs ≤ tx.t)
   sent_obl : ∀ net, TcpProtoSpec.HostForm.network inc.pair = some net →
     TcpLayerTopTimersSendEndpoint.SentEndpointObl net (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (TcpProtoSpec.entries inc.log) tx more
+      tcpEndpointConfig inc.agreed (TcpProtoSpec.entries inc.log) tx more inc.start.isReopened
   timestamp_ok : tx.seg.isSynAck = true →
     (TcpProtoSpec.ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, TcpProtoSpec.peerInitialSyn inc.proto = some syn →
@@ -240,7 +240,7 @@ private theorem unsent_sent_endpoint {Message Secret : Type}
     (valid : ValidTraceUntimed cfgOf secret net 0 inc.agreed
       (proj (entries inc.log ++ [.sent tx more])))
     (sent : TcpLayerTopTimersSendEndpoint.SentEndpointObl net (cfgOf secret)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx more)
+      tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened)
     (timestamp : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!tx.seg.tsValues.isEmpty) =
@@ -329,6 +329,7 @@ private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
       exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hje).symm.trans hr⟩
     exact (hci'.row_ecn_hold_clock j rj hsj').clock_mono hclk_le
 
+set_option maxHeartbeats 300000 in
 theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
@@ -503,6 +504,10 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc2.agreed
         (TcpProtoSpec.entries inc2.log) inc2.start.isReopened := by
     rw [hinc_entries]
+    change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+      tcpEndpointConfig inc.agreed (entries inc.log ++ [.sent hcond.tx hcond.more]) inc.start.isReopened ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+        (entries inc.log ++ [.sent hcond.tx hcond.more]) inc.start.isReopened
     exact unsent_sent_endpoint (tcpLocalConfigOf config.receive_bytes) key net inc hcond.tx hcond.more
       hendp0 hno0 ht_entries hcond.no_rst hmatch0.not_ended hmatch0.no_abort_call
       hvalid_entries (hcond.sent_obl net hnet) hcond.timestamp_ok

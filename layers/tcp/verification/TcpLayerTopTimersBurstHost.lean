@@ -1628,17 +1628,11 @@ private theorem plan_row_ready_or_retry {B E : Type}
       exact hno hd
     | true =>
       simp only [↓reduceIte] at hrow1
-      unfold seat_syn_iss at hrow1
-      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-      unfold user.Conn.seat_iss at hrow1
-      simp only [lift, bind_ok] at hrow1
-      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+      obtain ⟨_, _, seated, seat, _, _, _, _, _, fields⟩ :=
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM row key now
+      rw [seat] at hrow1
       have hseated : row1.incarnation.isn = conn.Isn.Seated := by
-        split at hrow1
-        · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-          obtain rfl := ok_inj hrow1; rfl
-        · obtain rfl := ok_inj hrow1; rfl
+        rw [← ok_inj hrow1, fields]
       intro hd
       rw [hseated] at hd
       cases hd.1
@@ -1664,35 +1658,18 @@ private theorem plan_row_ready_or_retry {B E : Type}
           all_goals exact absurd (ok_inj hbsyn) (by decide)
       have hft : HasFourTuple row.state := by rcases hsyn_st.1 with h1 | h1 <;> rw [h1] <;> trivial
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, _⟩ := hwf.ft hft
-      unfold seat_syn_iss at hrow1
-      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-      obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
-      unfold user.Conn.seat_iss at hrow1
-      simp only [lift, bind_ok] at hrow1
-      obtain ⟨start, hstart, hrow1⟩ := bind_ok_inv hrow1
-      have hstart_lt : start.val < seq.LIMIT.val := by
-        have hv := add_ok seq.CYCLE _ start hstart
-        have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
-        have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
-        have hi_lt : (core.convert.num.FromU64U32.from iss1).val < 4294967296 := by
-          have hb := iss1.hBounds
-          have hfv : (core.convert.num.FromU64U32.from iss1).val = iss1.val := by
-            unfold core.convert.num.FromU64U32.from
-            simp only [UScalar.val, BitVec.toNat_setWidth]
-            exact Nat.mod_eq_of_lt (lt_of_lt_of_le hb (show 2 ^ UScalarTy.U32.numBits ≤ 2 ^ UScalarTy.U64.numBits by decide))
-          simp [U32.numBits] at hb; omega
-        omega
+      obtain ⟨_, start, seated, seat, _, _, hlim, _, _, fields⟩ :=
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM row key now
+      rw [seat] at hrow1
+      have hstart_lt : start.val < seq.LIMIT.val := by omega
       have hr_seat_eq : ∃ urg : U64, row1 = { row with
             incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start },
             incarnation.congestion := { row.incarnation.congestion with recover := start },
             incarnation.isn := conn.Isn.Seated,
-            incarnation.send_cold.urgent := urg } := by
-        split at hrow1
-        · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-          obtain rfl := ok_inj hrow1
-          exact ⟨_, rfl⟩
-        · obtain rfl := ok_inj hrow1
-          exact ⟨row.send_cold.urgent, rfl⟩
+            incarnation.send_cold.urgent := urg,
+            incarnation.isn_chosen_at := now } := by
+        rw [← ok_inj hrow1, fields]
+        split <;> exact ⟨_, rfl⟩
       obtain ⟨urg, rfl⟩ := hr_seat_eq
       have hnot_lt_old : ¬ row.send.una.val < row.send.max.val := by
         have hmx : row.send.max.val = row.send.iss.val := congrArg UScalar.val hsyn_st.2
@@ -1701,20 +1678,20 @@ private theorem plan_row_ready_or_retry {B E : Type}
         UScalar.eq_of_val_eq (by have hmx := congrArg UScalar.val hsyn_st.2; omega)
       have hnot_lt_iu : ¬ row.send.iss.val < row.send.una.val := by
         rw [hiss_eq]; exact lt_irrefl _
-      have hka_eq : kaDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
+      have hka_eq : kaDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           kaDeadline row := by
         unfold kaDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_eq : utDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
+      have hut_eq : utDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           utDeadline row := by
         unfold utDeadline
         by_cases hms : row.user_timeout_ms = seq.FAR
         · simp [hms]
         · simp only [hms, ↓reduceIte]
           rcases hsyn_st.1 with h1 | h1 <;> simp [h1, hnot_lt_old, hnot_lt_iu]
-      have hka_ex : keepAliveDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
+      have hka_ex : keepAliveDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           keepAliveDeadline row := by
         unfold keepAliveDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_ex : userTimeoutDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
+      have hut_ex : userTimeoutDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           userTimeoutDeadline row := by
         unfold userTimeoutDeadline
         simp only [conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.state, conn.Conn.keep_alive_ms,

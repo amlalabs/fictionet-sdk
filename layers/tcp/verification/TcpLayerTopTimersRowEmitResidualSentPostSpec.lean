@@ -15,6 +15,7 @@ import TcpLayerTopTimersRowEmitActive
 import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualBits
+import TcpLayerTopTimersBurstSentSentCursor
 
 /-! # TcpLayerTopTimersRowEmitResidual: SentPost, the extended post-state of output.Conn.sent, and sent_post_spec (one module: the spec restates SentPost's matches) -/
 
@@ -36,6 +37,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
+open TcpLayerTopTimersBurstSent (SentTup tupToConn sentTupChanged)
 open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
   sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
@@ -1566,45 +1568,6 @@ private theorem sent_tail_preserves {B E : Type}
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (hmt_true (by
         rw [hsb_eq1, hsnd_eq1, ← hu6_val] at h7; exact h7)))))))
 
-private abbrev SentTup (B E : Type) : Type :=
-  conn.State × Bool × conn.Idle × conn.Resend × conn.KeepAlive × U32 ×
-  U8 × Bool × U16 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
-  U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending ×
-  conn.Receiving × congestion.Congestion × fictionet_core.rtt.Tcp × fictionet_core.rtt.TcpConfig ×
-  conn.Opened × conn.Isn × U8 × conn.Answered ×
-  U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
-  conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
-  conn.SendCold × conn.RecvCold × conn.Cc × Bool × Option conn.RecoveryExit × conn.Settings ×
-  Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
-  assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
-
-private def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
-  | (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
-    lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
-    retransmit, persist, timeWait, ack, idleTimer, wake, send,
-    recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
-    lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
-    owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
-    recvBuffer, early, _) =>
-    { incarnation := {
-        state, ack_owed := ackOwed, idle, resend, keep_alive_owed := keepAliveOwed,
-        ts_recent := tsRecent, cold_mask := coldMask, has_rx_ack_window := hasRxAckWindow,
-        last_rx_ack_window := lastRxAckWindow, last_ack_sent := lastAckSent, last_send := lastSend,
-        ends, tx_base_sum := txBaseSum, tx_max_len := txMaxLen, agreed,
-        timers := { retransmit, persist, time_wait := timeWait, ack, idle := idleTimer, wake },
-        send, recv, congestion, rtt, rtt_config := rttConfig, opened, isn,
-        probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
-        last_heard := lastHeard, keep_alive_from := keepAliveFrom, outstanding_since := outstandingSince,
-        keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
-        retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar },
-      recovery_exit := recoveryExit, settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
-      send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
-
-private def tupTc {B E : Type} : SentTup B E → Bool
-  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, tc) => tc
-
 private def sentTupStep {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1619,7 +1582,7 @@ private def sentTupStep {B E : Type}
     let rto ← conn.Conn.rto_ms iR iM eR eM self5
     let (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
       «at», i35, i36, i37, i38, i39, s5, r10, c2, t1, tc1, o2, i40, i41,
-      a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, rexB,
+      a3, b10, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, isnChosenAt, rexB,
       s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16,
       timer_changed2) ←
       if plan.text > 0#u64 then do
@@ -1648,14 +1611,14 @@ private def sentTupStep {B E : Type}
           self6.incarnation.congestion, self6.incarnation.rtt,
           self6.incarnation.rtt_config, self6.incarnation.opened,
           self6.incarnation.isn, self6.incarnation.probes_unanswered,
-          self6.incarnation.probe_answered, self6.incarnation.last_heard,
+          self6.incarnation.probe_answered, self6.incarnation.tw_at_far, self6.incarnation.last_heard,
           self6.incarnation.keep_alive_from, self6.incarnation.outstanding_since,
           self6.incarnation.keep_alive_at, self6.incarnation.user_timeout_at,
           self6.incarnation.soft_error, self6.incarnation.retrans,
           self6.incarnation.karn, self6.incarnation.challenge,
           self6.incarnation.ecn, self6.incarnation.send_cold,
           self6.incarnation.recv_cold, self6.incarnation.cc,
-          self6.incarnation.tw_at_far, self6.recovery_exit, self6.settings, self6.owes,
+          self6.incarnation.isn_chosen_at, self6.recovery_exit, self6.settings, self6.owes,
           self6.changed, self6.now, self6.bound, self6.reset,
           self6.generation, self6.reports, self6.reopen, self6.sacked,
           self6.send_buffer, self6.recv_buffer, self6.early, b14)
@@ -1674,14 +1637,14 @@ private def sentTupStep {B E : Type}
           self5.incarnation.recv, self5.incarnation.congestion,
           self5.incarnation.rtt, self5.incarnation.rtt_config,
           self5.incarnation.opened, self5.incarnation.isn,
-          self5.incarnation.probes_unanswered, self5.incarnation.probe_answered,
+          self5.incarnation.probes_unanswered, self5.incarnation.probe_answered, self5.incarnation.tw_at_far,
           self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
           self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
           self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
           self5.incarnation.retrans, self5.incarnation.karn,
           self5.incarnation.challenge, self5.incarnation.ecn,
           self5.incarnation.send_cold, self5.incarnation.recv_cold,
-          self5.incarnation.cc, self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings,
+          self5.incarnation.cc, self5.incarnation.isn_chosen_at, self5.recovery_exit, self5.settings,
           self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
           self5.generation, self5.reports, self5.reopen, self5.sacked,
           self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
@@ -1722,8 +1685,8 @@ private def sentTupStep {B E : Type}
           else ok («at», timer_changed2)
         ok (i50, s5, rl1, es1, b15)
     ok (s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
-      i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, tc1, o2, i40, i41, a3,
-      i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b10, rexB, s6,
+      i49, i35, i36, i37, i38, i39, s7, r10, c2, t1, tc1, o2, i40, i41, a3, b10,
+      i42, i43, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB, s6,
       b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, b14)
   else
     ok (self5.incarnation.state, self5.incarnation.ack_owed,
@@ -1740,14 +1703,14 @@ private def sentTupStep {B E : Type}
       self5.incarnation.recv, self5.incarnation.congestion,
       self5.incarnation.rtt, self5.incarnation.rtt_config,
       self5.incarnation.opened, self5.incarnation.isn,
-      self5.incarnation.probes_unanswered, self5.incarnation.probe_answered,
+      self5.incarnation.probes_unanswered, self5.incarnation.probe_answered, self5.incarnation.tw_at_far,
       self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
       self5.incarnation.outstanding_since, self5.incarnation.keep_alive_at,
       self5.incarnation.user_timeout_at, self5.incarnation.soft_error,
       self5.incarnation.retrans, self5.incarnation.karn,
       self5.incarnation.challenge, self5.incarnation.ecn,
       self5.incarnation.send_cold, self5.incarnation.recv_cold,
-      self5.incarnation.cc, self5.incarnation.tw_at_far, self5.recovery_exit, self5.settings,
+      self5.incarnation.cc, self5.incarnation.isn_chosen_at, self5.recovery_exit, self5.settings,
       self5.owes, self5.changed, self5.now, self5.bound, self5.reset,
       self5.generation, self5.reports, self5.reopen, self5.sacked,
       self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
@@ -1760,7 +1723,7 @@ private theorem sentTupStep_preserves {B E : Type}
     (tup : SentTup B E)
     (htup : sentTupStep iR iM eR eM self5 pl end1 prev_max now tc0 = ok tup) :
     let cp := tupToConn tup
-    let tc_out := tupTc tup
+    let tc_out := sentTupChanged tup
     ColdMaskSound cp ∧
     SentMidPres pl prev_max end1 now self5 cp ∧
     (tc_out = false → cp.incarnation.timers = self5.incarnation.timers ∧ tc0 = false) ∧
@@ -1773,7 +1736,7 @@ private theorem sentTupStep_preserves {B E : Type}
     obtain ⟨t1, ht1, htup⟩ := bind_ok_inv htup
     have ht1_f :
         let s1 := tupToConn t1
-        let tc1 := tupTc t1
+        let tc1 := sentTupChanged t1
         ColdMaskSound s1 ∧
         SentMidPres pl prev_max end1 now self5 s1 ∧
         (tc1 = false → s1.incarnation.timers = self5.incarnation.timers ∧ tc0 = false) ∧
@@ -1822,7 +1785,7 @@ private theorem sentTupStep_preserves {B E : Type}
             exact (hnc (TcpLayerTopTimersBurstSent.textColdTail_of_tx _ (hcms5.1 hct)).1).elim
         obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15, k16, k17, k18,
           k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31, k32, k33, coldHandoff⟩ := hs6_f
-        dsimp only [tupToConn, tupTc, SentMidPres]
+        dsimp only [tupToConn, sentTupChanged, SentMidPres]
         refine ⟨k1,
           ⟨k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, fun ht => k12 ▸ ht, k12,
             congrArg conn.Timers.ack k13, congrArg conn.Timers.time_wait k13,
@@ -1841,7 +1804,7 @@ private theorem sentTupStep_preserves {B E : Type}
         have htxt0 : pl.text = 0#u64 := UScalar.eq_of_val_eq (by
           have : ¬ 0 < pl.text.val := by simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff, h0v] using htxt_ng
           rw [h0v]; omega)
-        dsimp only [tupToConn, tupTc, SentMidPres]
+        dsimp only [tupToConn, sentTupChanged, SentMidPres]
         exact ⟨hcms5,
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -1850,7 +1813,7 @@ private theorem sentTupStep_preserves {B E : Type}
           fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
     rcases t1 with ⟨s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
       at0, i35, i36, i37, i38, i39, s5, r10, c2, t1_, tc1, o2, i40, i41,
-      a3, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, rexB,
+      a3, b10, i42, i43, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, isnChosenAt, rexB,
       s6, b11, b12, i47, b13, r11, i48, r12, rs1, r13, r14, r15, r16, timer_changed2⟩
     obtain ⟨hcms_1, hs_1, htc_1, hpers_1, hret_1⟩ := ht1_f
     obtain ⟨⟨i49, s7, rl2, es2, b14⟩, hquad, htup⟩ := bind_ok_inv htup
@@ -1939,7 +1902,7 @@ private theorem sentTupStep_preserves {B E : Type}
           fun h => by rw [← hrl2]; exact h,
           hfast_f.2, Or.inr (congrArg conn.RetransLimits.first_handoff hrl2.symm)⟩
     obtain ⟨hes2, hr2s, hps, hr1_imp, hb14, huna_le, hret_emp, rearmHandoff⟩ := hqf
-    dsimp only [tupToConn, tupTc, SentMidPres] at hcms_1 hs_1 htc_1 hpers_1 hret_1 ⊢
+    dsimp only [tupToConn, sentTupChanged, SentMidPres] at hcms_1 hs_1 htc_1 hpers_1 hret_1 ⊢
     rcases hs_1 with ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11_le, g11_kp, g12, g13, g14, g15, g16,
       g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35, midHandoff, midCwr,
       midTs, midPr⟩
@@ -1984,7 +1947,7 @@ private theorem sentTupStep_preserves {B E : Type}
       have h1 : ¬ (pl.text > 0#u64) := fun hg => hno_arm (by simp [hg])
       have : ¬ 0 < pl.text.val := by simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff, h0v] using h1
       rw [h0v]; omega)
-    dsimp only [tupToConn, tupTc, SentMidPres]
+    dsimp only [tupToConn, sentTupChanged, SentMidPres]
     exact ⟨hcms5,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -2573,12 +2536,11 @@ theorem sent_post_spec {B E : Type}
     hs5_ret, hs5_idl, hs5_pa, hs5_kao, hs5_pu, hs5_kaf, hs5_os, hs5_kaa, hs5_uta, hs5_sc,
     hs5_set, hs5_ow, hs5_rst, hs5_sb, hs5_rb, hs5_tc0, hs5_ack_set, hs5_ack_clr⟩ := hs5_f
   -- Now walk Steps 6-9 using the exact tuple unpack of `output.Conn.sent`!
-  -- To avoid 57-tuple explosion, introduce `self6` directly by bundling the 57-tuple into `conn.Conn`!
   obtain ⟨tup, htup, h⟩ := bind_ok_inv h
   have htup_f := sentTupStep_preserves bR bM eR eM self5 b.plan end1 c.incarnation.send.max now tc0 hcms5 tup htup
   rcases tup with ⟨s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a, i12, i13,
-    i14, i15, i16, i17, s2, r2, c0, t, tc, o, i18, i19, a1, i20, i21, i22, i23,
-    i24, o1, rl, kr, cl, es, sc, rc, c2, b4, rexA, s3, b5, b6, i25, b7, r3, i26, r4,
+    i14, i15, i16, i17, s2, r2, c0, t, tc, o, i18, i19, a1, b4, i20, i21, i22, i23,
+    i24, o1, rl, kr, cl, es, sc, rc, c2, isnChosenAt, rexA, s3, b5, b6, i25, b7, r3, i26, r4,
     rs, r5, r6, r7, r8, timer_changed1⟩
   have hmid_spec := sent_post_finish bR bM eR eM self5 c1 _ b.plan c.incarnation.send.max end1 now syn_fin tc0 idle timer_changed1
     htup_f.1 htup_f.2.2.2.1 htup_f.2.2.1 htup_f.2.2.2.2 htup_f.2.1 h

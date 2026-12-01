@@ -488,7 +488,7 @@ theorem timer_row_unsent_plus_of_minimal
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0,
-    tos, _, hsend, htos_div⟩ :=
+    tos, _, hsend, htos_div, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   let out0 : Slice U8 := Slice.from (List.replicate hd.len.val 0#u8)
     (by rw [List.length_replicate]; scalar_tac)
@@ -608,7 +608,8 @@ theorem timer_row_unsent_plus_of_minimal
       bytes := tcpOcts out'.val
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
       dontFragment := true
-      loc := loc }
+      loc := loc
+      isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpIpRefusalOf f)
   set sfx : List (Ev Msg) := [.entry (.sent tx more)]
   set inc2 := Inc.appendOwn inc sfx
