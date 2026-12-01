@@ -162,7 +162,8 @@ theorem sent_before_advancing_go {l : List (CallsEv Msg)} {nm : Nat}
     (stream : TcpProtoSpec.SendStream.HasIss V inc.agreed inc.proto s N U)
     (before : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (after : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
-    (synAcked : c.send.iss.val < c.send.una.val)
+    (issUna : c.send.iss.val ≤ c.send.una.val)
+    (synText : c.send.una.val = c.send.iss.val → c.send_buffer.len.val = 0)
     (advancing : c.send.una.val < ack) (inFlight : ack ≤ c.send.max.val)
     (flight : c.send.max.val - c.send.una.val ≤ 1073741826)
     (maxFar : c.send.max.val ≤ seq.FAR.val)
@@ -180,13 +181,18 @@ theorem sent_before_advancing_go {l : List (CallsEv Msg)} {nm : Nat}
           (procInc inc [Entry.received x m]).proto (UInt32.ofNat y) =
         decide (y < row.send.max.val) := by
   intro _ y low high
-  have oldStart : textStart c = c.send.una.val := by unfold textStart; omega
   have newStart : textStart row = ack := by unfold textStart; rw [iss, una]; omega
   rw [newStart] at low high
   rw [una] at high
   have highBuffer := Nat.lt_of_lt_of_le high (Nat.min_le_left _ _)
   have highSerial := Nat.lt_of_lt_of_le high (Nat.min_le_right _ _)
   have remaining : 0 < row.send_buffer.len.val := by omega
+  -- at SND.UNA = ISS no text is queued (`syn_unacked_no_text`), so nothing remains
+  have oldStart : textStart c = c.send.una.val := by
+    by_cases hsa : c.send.iss.val < c.send.una.val
+    · unfold textStart; omega
+    · have h0 := synText (by omega)
+      omega
   have ackBeforeFin : ack ≤ finAt c := by
     cases fin : c.send.fin with
     | None | Queued => simp only [finAt, fin]; omega

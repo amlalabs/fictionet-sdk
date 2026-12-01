@@ -649,7 +649,7 @@ theorem ack_rtoArmed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       exact lt
     -- the timer hold is never cleared
     have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-    obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, -,
+    obtain ⟨s1, s2, s3, ece, newSack, e1ecn, e1tim, e1cong, e1una, e1max, e1fin, e1now, e1rtt, ⟨-, e1iss⟩,
         hecev, hcall, hskip, hframe, -, -, -, -, -, hdup0, hnodup0, hk30, -⟩ :=
       TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_walk lwE env.sacked hlim env.cong env.state
         hgo hlift hle
@@ -659,7 +659,7 @@ theorem ack_rtoArmed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     obtain ⟨fmss, -, -, -, -, -, -⟩ := hframe
     obtain ⟨-, -, -, c24, -, -⟩ :=
       TcpLayerTopDataGeneralGoSameAckFields.same_ack_handle_ece (iR := iR) (iM := iM)
-        (eR := eR) (eM := eM) (sg := sg) e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt hecev
+        (eR := eR) (eM := eM) (sg := sg) e1ecn e1tim e1cong e1una e1max e1fin e1now e1rtt e1iss hecev
         hcall hskip
     have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [fmss]; exact env.cong.1
     have d2 : s3.ecn.timer_hold = s2.ecn.timer_hold := by

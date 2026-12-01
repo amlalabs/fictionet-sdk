@@ -153,9 +153,9 @@ theorem kept_join_tail_keep
   exact ⟨congested, sent, closed⟩
 
 /-- **`AdvReactionOk` of a `KeptJoinSlice` receive**: the ACK stage's
-congestion reaction (in fast recovery, `est_adv_fast_reaction_ok`; outside it,
+congestion reaction (in fast recovery, `adv_fast_reaction_ok_any`; outside it,
 Reno or CUBIC without growth past slow start; no SACK entry, no ECN-Echo cut), as
-`TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok` for the tails
+`TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any` for the tails
 that keep the row ESTABLISHED; the text stage that takes the retained FIN
 keeps the congestion state the ACK stage left. -/
 theorem est_adv_kept_join_reaction_ok
@@ -225,21 +225,16 @@ theorem est_adv_kept_join_reaction_ok
   by_cases hf : c.congestion.recovery = .Fast
   · intro q optUrg
     rw [decide_eq_false (TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf)]
-    exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
-      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
-      (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-      (Or.inl hverd) hbytes hlift hadv htv hf hno_ent q optUrg
+    exact (TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hf hno_ent)
   by_cases hcut : TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg
   · exact TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok hrel hR hRows hslot hcs_nm
-      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
+      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun
+      (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest)
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
       (Or.inl hverd) hbytes hlift hadv htv hf hno_ent hcut
   intro q optUrg
   rw [decide_eq_false hcut]
-  exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
-    hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
-    (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    (Or.inl hverd) hbytes hlift hadv htv hf hno_ent hcut q optUrg
+  exact (TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hf hno_ent hcut)
 
 /-- The receive's text step adds one to the unacknowledged count, saturating at 255. -/
 theorem sat_unack_bounds (x : U8) :
@@ -1116,7 +1111,7 @@ theorem kept_join_recv
     exact value0
   have hruns := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.1
   obtain ⟨hq, h1, h2, h3⟩ := TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row
-    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hest hestL hseg hdata hsyn hfin hverd
+    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hest (Bool.or_eq_true_iff.mpr (Or.inl hestL)) hseg hdata hsyn hfin hverd
     hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' (ce && ecnOn c) samp
   have hnr : ∀ e ∈ es, ∀ y m', e ≠ .received y m' := by
     intro e he y m' heq

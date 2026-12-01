@@ -308,7 +308,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
   have hru : c'.ecn.reduced_until ≠ c.ecn.reduced_until := by
     intro heq
     apply hcut.2
-    right
+    right; right
     rw [← heq]
     exact hru_ge
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle
@@ -433,7 +433,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
         H.syn hestL)
       rfl H.syn hun rfl ?_ ragr runa rmax hfinS issMax ?_
       (hreads.ecn_off_quiet hft) (Or.inr ⟨rs0, t0, hsplit, hcwr0, hle0, hsig⟩) rhold rmono ?_
-      hissK hsynS ?_ ?_ ?_
+      hissK hsynS ?_ ?_ (fun e => absurd e (by omega)) ?_
     · rw [hqr]
       intro e he
       rw [TcpLayerTopDataProcBurst.optCwnd_true] at he

@@ -114,26 +114,6 @@ theorem kept_quiet_adv_reaction_ok
   rw [hs0, hr0]
   exact peerFin_nonAdv_advReactionOk hmatch0 env hft hiss_max hseg hack hgo hlift hnadv
 
-/-- SEG.ACK at or below SND.UNA, read on the header: SEG.ACK does not pass SND.UNA. -/
-theorem noadv_of_le {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival}
-    {sg : arrive.Seg} {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hseg : SegRel sg arv.segment)
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hle : ack.val ≤ c.send.una.val) :
-    lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false := by
-  have limit : c.send.una.val < 2 ^ 62 := by
-    rw [← show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide]
-    exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨lifted, run, value⟩ := TcpLayerAcceptable.ok_of_spec
-    (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack limit)
-  rw [hlift] at run
-  obtain rfl := TcpLayerArrive.ok_inj run
-  rw [value] at hle
-  rw [hseg.ack, TcpLayerArrive.lt32_nat, decide_eq_false_iff_not]
-  simp only [TcpLayerArrive.ofNat32]
-  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at hle
-  split at hle <;> omega
-
 /-- **What the receive tail of a `KeptJoinText` step keeps of the row the ACK check
 left**: `FinTailKeep` (`kept_join_step`), the tail's ECN steps (`peerFin_tail_ecn`), the
 retransmission timer (`kept_join_timers`); the ACK check keeps the row ESTABLISHED. -/
@@ -301,7 +281,7 @@ theorem peerFin_est_kept_quiet_procRowOk
   obtain ⟨hest, hkept, hverd, -, textPosition, -, -, -, newText, -⟩ := htext'
   have hle : ack.val ≤ c.send.una.val := hcls
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
-  have hnoadv := noadv_of_le env hseg hlift hle
+  have hnoadv := peerFin_noadv_of_le env hseg hlift hle
   have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
   have htext0 : sg.text ≠ 0#usize := by
     intro h0
@@ -656,7 +636,7 @@ theorem peerFin_est_kept_quiet_procRowOk
         obtain ⟨-, hl⟩ :=
           TcpLayerTopDataArriveQuietResidual.est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
             (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
-            hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k (hc2est.trans hest.symm) hquietc
+            hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn hrt_k (hc2est.trans hest.symm) (fun h _ => hquietc h)
             hrecKept hcut
         exact hl _ hne hfr
       have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
@@ -787,7 +767,7 @@ theorem kept_reaction_step
           burstEs c.now.val none u none false)
       (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val) := by
   obtain ⟨hest, -, -, -, textPosition, -, -, -, newText, -⟩ := htext
-  have hnoadv := noadv_of_le env hseg hlift hle
+  have hnoadv := peerFin_noadv_of_le env hseg hlift hle
   have htext0 : sg.text ≠ 0#usize := by
     intro h0
     have : sg.text.val = 0 := by rw [h0]; rfl
@@ -857,7 +837,7 @@ theorem kept_reaction_step
       (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hnet hrr
       (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
       hsyn hack hfin hnoadv hgo htk.send htk.congestion htk.agreed tecn sameTimer
-      (est2.trans hest.symm) (fun _ hq => htext0 hq.1) hrecKept hcut
+      (est2.trans hest.symm) (fun _ _ hq => htext0 hq.1) hrecKept hcut
   exact hstep [] u
 
 /-- **The `KeptJoinQuietSlice` arm of `other_go`** (arms B2b and B2c): the
@@ -1000,8 +980,8 @@ theorem kept_urg_tail_keep
   exact ⟨congested, sent, closed⟩
 
 /-- **`AdvReactionOk` of a `KeptJoinUrgSlice` receive on an advancing ACK**:
-`TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok` (in fast recovery
-`est_adv_fast_reaction_ok`) with the tail facts of `kept_urg_tail_keep`; it holds for
+`TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any` (in fast recovery
+`adv_fast_reaction_ok_any`) with the tail facts of `kept_urg_tail_keep`; it holds for
 every urgent report. -/
 theorem kept_urg_adv_reaction_ok
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -1081,21 +1061,16 @@ theorem kept_urg_adv_reaction_ok
   by_cases hf : c.congestion.recovery = .Fast
   · intro q optUrg
     rw [decide_eq_false (TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf)]
-    exact TcpLayerTopDataArriveQuietResidual.est_adv_fast_reaction_ok hrel hR hRows hslot hcs_nm
-      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
-      (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-      (Or.inl hslice.2.2.1) hbytes hlift hadv htv hf hno_ent q optUrg
+    exact (TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hf hno_ent)
   by_cases hcut : eceCut c sg
   · exact TcpLayerTopDataArriveOtherGoEceCut.est_adv_cut_reaction_ok hrel hR hRows hslot hcs_nm
-      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
+      hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun
+      (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest)
       (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
       (Or.inl hslice.2.2.1) hbytes hlift hadv htv hf hno_ent hcut
   intro q optUrg
   rw [decide_eq_false hcut]
-  exact TcpLayerTopDataArriveQuietResidual.est_adv_cc_reaction_ok hrel hR hRows hslot hcs_nm
-    hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo hrun hest
-    (hRows.est_recv_fin at_ c hslot hest) tailCong tailSend (by rw [tailState]; trivial) hfin
-    (Or.inl hslice.2.2.1) hbytes hlift hadv htv hf hno_ent hcut q optUrg
+  exact (TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hf hno_ent hcut)
 
 /-- **What the receive tail of a `KeptJoinUrgSlice` step keeps of the row the ACK
 check left** (`kept_join_ack_tail`, which reads no URG bit): `note_urgent` writes
