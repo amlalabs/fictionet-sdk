@@ -32,17 +32,32 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowRecovery
 
+/-- A row part kept by a step: as `rr_keep`, or rewritten by equations in context. -/
+macro "iw_keep" : tactic =>
+  `(tactic| first
+    | rfl
+    | assumption
+    | (subst_vars; rfl)
+    | (simp only [*, conn.Conn.send, conn.Conn.state, conn.Conn.congestion, conn.Conn.send_cold,
+        conn.Conn.cold_mask]; done))
+
+/-- `HasFourTuple row'.state → HasFourTuple row.state` at a step. -/
+macro "iw_four" : tactic =>
+  `(tactic| first
+    | exact id
+    | assumption
+    | (intro f; subst_vars; exact f)
+    | (intro f; simp only [*, conn.Conn.state] at f ⊢; exact f))
+
 /-- `∀ i, IwCount row i → IwCount row' i` at a step that keeps every row part `IwCount` reads. -/
 macro "iw_row" : tactic =>
-  `(tactic| exact fun _ h => TcpLayerTopRowIwCount.IwCount.of_same h
-    (fun f => by first | exact f | (subst_vars; exact f) | simpa using f)
-    (by rr_keep) (by rr_keep) (by rr_keep) (by rr_keep) (by rr_keep) (by rr_keep) (by rr_keep)
-    (by rr_keep) (by rr_keep) (by rr_keep) (TcpLayerTopRowIwCount.IwLogKept.rfl _))
+  `(tactic| exact fun _ h => TcpLayerTopRowIwCount.IwCount.of_same h (by iw_four)
+    (by iw_keep) (by iw_keep) (by iw_keep) (by iw_keep) (by iw_keep) (by iw_keep) (by iw_keep)
+    (by iw_keep) (by iw_keep) (by iw_keep) (TcpLayerTopRowIwCount.IwLogKept.rfl _))
 
 /-- `∀ i, LtCredit row i → LtCredit row' i` at a step that keeps the credit. -/
 macro "lt_row" : tactic =>
-  `(tactic| exact fun _ h => TcpLayerTopRowIwCount.LtCredit.of_same h
-    (fun f => by first | exact f | (subst_vars; exact f) | simpa using f) (by rr_keep)
+  `(tactic| exact fun _ h => TcpLayerTopRowIwCount.LtCredit.of_same h (by iw_four) (by iw_keep)
     (TcpLayerTopRowIwCount.LtLogKept.rfl _))
 
 /-- An entry after entry `i` of the log that settles Karn's rule for a send at `i` (RFC 6298
