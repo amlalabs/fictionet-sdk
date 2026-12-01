@@ -63,20 +63,32 @@ theorem RoundKeep.trans {c d e : conn.Conn B E} (h1 : RoundKeep c d) (h2 : Round
     rw [h2]; exact h1
   · exact Or.inr h2
 
+private theorem ep_round_check_count {x d : conn.Conn B E} {covered : Bool}
+    (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
+    d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∨
+      (d.send_cold.ep_seg_sent = 0#u64 ∧ (covered = true ∨ x.congestion.repair = .Sack)) := by
+  unfold arrive.Conn.ep_round_check at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  cases repair : x.incarnation.congestion.repair <;>
+    rw [repair, bind_ok] at h <;> simp only [uncurry_apply_pair] at h <;>
+    (obtain ⟨_, _, h⟩ := bind_ok_inv h) <;>
+    split at h <;> rw [← ok_inj h]
+  · rename_i reset
+    simp only [Bool.false_and, Bool.or_false, Bool.and_eq_true] at reset
+    exact Or.inr ⟨rfl, Or.inl reset.1⟩
+  · exact Or.inl rfl
+  · exact Or.inr ⟨rfl, Or.inr repair⟩
+  · exact Or.inl rfl
+
 /-- `ep_round_check` keeps the round's send count or ends the round. -/
 theorem ep_round_check_round {x d : conn.Conn B E} {covered : Bool}
     (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) : RoundKeep x d := by
-  unfold arrive.Conn.ep_round_check at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  cases hrepair : x.incarnation.congestion.repair <;> rw [hrepair, bind_ok] at h <;>
-    simp only [lift, bind_ok, uncurry_apply_pair] at h <;>
-    (obtain ⟨_, _, h⟩ := bind_ok_inv h) <;> split at h <;> rw [← ok_inj h]
-  · exact Or.inr rfl
-  · exact Or.inl rfl
-  · exact Or.inr rfl
-  · exact Or.inl rfl
+  rcases ep_round_check_count h with kept | ⟨reset, _⟩
+  · exact Or.inl kept
+  · exact Or.inr reset
 
 /-- `ep_round_ack` keeps the round's send count or ends the round. -/
 theorem ep_round_ack_round {x d : conn.Conn B E} {ack : U64}
@@ -124,17 +136,10 @@ def RoundRepair (c d : conn.Conn B E) : Prop :=
 /-- `ep_round_check` with no covered run ends the round only by time, which needs SACK repair. -/
 theorem ep_round_check_false_repair {x d : conn.Conn B E}
     (h : arrive.Conn.ep_round_check iR iM eR eM x false = ok d) : RoundRepair x d := by
-  unfold arrive.Conn.ep_round_check at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  cases hrepair : x.incarnation.congestion.repair <;> rw [hrepair, bind_ok] at h <;>
-    simp only [lift, bind_ok, uncurry_apply_pair] at h <;>
-    (obtain ⟨_, _, h⟩ := bind_ok_inv h) <;> split at h <;> rw [← ok_inj h]
-  all_goals first
-    | exact Or.inl rfl
-    | exact Or.inr ⟨rfl, hrepair⟩
-    | (exfalso; rename_i hc; simp at hc)
+  rcases ep_round_check_count h with kept | ⟨reset, covered | sack⟩
+  · exact Or.inl kept
+  · cases covered
+  · exact Or.inr ⟨reset, sack⟩
 
 /-- The cold send fields `cong_sync` reads apart from the round's segment
 count: the previous loss window, the episode's flight and budget, and the

@@ -289,7 +289,7 @@ def SynAckedShape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (seg : arrive.Seg) (r : conn.Conn B E) : Prop :=
-  ∃ (dataRtt rtt' : fictionet_core.rtt.Tcp) (kact : Bool) (m : U8) (w : U64),
+  ∃ (dataRtt rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (kact : Bool) (m : U8) (w : U64),
     fictionet_core.rtt.Tcp.begin_data x.incarnation.rtt = ok dataRtt ∧
     (x.incarnation.agreed.stamps = .On → kact = false) ∧
     (kact = true →
@@ -299,16 +299,19 @@ def SynAckedShape {B E : Type}
         x.incarnation.send.una =
       ok { x with incarnation := { x.incarnation with
         rtt := rtt',
+        min_rtt_sample := minRtt,
         karn := { x.incarnation.karn with active := kact } } } ∧
     conn.Conn.refresh_cold_mask bR bM eR eM
         { x with incarnation := { x.incarnation with
           rtt := rtt',
+          min_rtt_sample := minRtt,
           karn := { x.incarnation.karn with active := kact },
           cold_mask := x.incarnation.cold_mask ||| conn.COLD_IW,
           retrans := { x.incarnation.retrans with
             probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false } } } =
       ok { x with incarnation := { x.incarnation with
           rtt := rtt',
+          min_rtt_sample := minRtt,
           karn := { x.incarnation.karn with active := kact },
           cold_mask := m,
           retrans := { x.incarnation.retrans with
@@ -320,6 +323,7 @@ def SynAckedShape {B E : Type}
         (min x.incarnation.timers.ack.val x.incarnation.timers.idle.val))) ∧
     let y : conn.Conn B E := { x with incarnation := { x.incarnation with
       rtt := rtt',
+      min_rtt_sample := minRtt,
       karn := { x.incarnation.karn with active := kact },
       cold_mask := m,
       retrans := { x.incarnation.retrans with
@@ -339,9 +343,11 @@ theorem syn_acked_shape {B E : Type}
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have hs1' := hs1
-  obtain ⟨rtt', kact, hs1run, hkon, hkk⟩ : ∃ (rtt' : fictionet_core.rtt.Tcp) (kact : Bool),
+  obtain ⟨rtt', minRtt, kact, hs1run, hkon, hkk⟩ :
+      ∃ (rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (kact : Bool),
       s1 = { x with incarnation := { x.incarnation with
         rtt := rtt',
+        min_rtt_sample := minRtt,
         karn := { x.incarnation.karn with active := kact } } } ∧
       (x.incarnation.agreed.stamps = .On → kact = false) ∧
       (kact = true →
@@ -365,11 +371,11 @@ theorem syn_acked_shape {B E : Type}
       split at hs1
       · unfold arrive.Conn.sample_karn at hs1
         split at hs1
-        · exact ⟨t, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
-        · obtain ⟨rt, _, hs1⟩ := bind_ok_inv hs1
-          exact ⟨rt, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
+        · exact ⟨t, x.incarnation.min_rtt_sample, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
+        · obtain ⟨rt, minRtt, hrow⟩ := TcpLayerArrive.observe_rtt_result bR bM eR eM _ _ _ hs1
+          exact ⟨rt, minRtt, false, hrow, fun _ => rfl, fun h => by cases h⟩
       · rename_i hc
-        refine ⟨t, x.incarnation.karn.active, (ok_inj hs1).symm, fun h => (hoff h).elim,
+        refine ⟨t, x.incarnation.min_rtt_sample, x.incarnation.karn.active, (ok_inj hs1).symm, fun h => (hoff h).elim,
           fun hk => ⟨hk, ?_⟩⟩
         have hc' : ¬ (x.incarnation.karn.seq.val ≤ x.incarnation.send.una.val) := by
           intro hle
@@ -381,7 +387,7 @@ theorem syn_acked_shape {B E : Type}
       cases hsg : seg.stamps with
       | none =>
         rw [hsg] at hs1; dsimp only at hs1
-        exact ⟨t, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
+        exact ⟨t, x.incarnation.min_rtt_sample, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
       | some p =>
         rcases p with ⟨_, echo⟩
         rw [hsg] at hs1; simp only at hs1
@@ -389,9 +395,9 @@ theorem syn_acked_shape {B E : Type}
         simp only [lift, bind_ok] at hs1
         obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
         split at hs1
-        · exact ⟨t, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
-        · obtain ⟨rt, _, hs1⟩ := bind_ok_inv hs1
-          exact ⟨rt, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
+        · exact ⟨t, x.incarnation.min_rtt_sample, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
+        · obtain ⟨rt, minRtt, hrow⟩ := TcpLayerArrive.observe_rtt_result bR bM eR eM _ _ _ hs1
+          exact ⟨rt, minRtt, false, hrow, fun _ => rfl, fun h => by cases h⟩
   subst hs1run
   simp only [lift, bind_ok] at h
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
@@ -404,7 +410,7 @@ theorem syn_acked_shape {B E : Type}
   obtain ⟨w, hw, hwv⟩ := TcpLayerTopHandshakeSynSentSpecs.set_retransmit_spec bR bM eR eM _ seq.FAR
   rw [hw] at hs3
   obtain rfl := ok_inj hs3
-  refine ⟨t, rtt', kact, m, w, ht, hkon, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
+  refine ⟨t, rtt', minRtt, kact, m, w, ht, hkon, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
     hwv, ?_⟩
   unfold alive.Conn.idle_on at h
   cases hi : x.incarnation.idle <;> rw [hi] at h <;>
@@ -544,7 +550,8 @@ structure SynAckRowFacts {B E : Type}
   sample_run : ∃ (pre : conn.Conn B E) (kact' : Bool),
     arrive.Conn.sample_from_ack bR bM eR eM pre seg.stamps ack =
       ok { pre with incarnation := { pre.incarnation with
-        rtt := row.incarnation.rtt, karn := { pre.incarnation.karn with active := kact' } } } ∧
+        rtt := row.incarnation.rtt, min_rtt_sample := row.incarnation.min_rtt_sample,
+        karn := { pre.incarnation.karn with active := kact' } } } ∧
     (∀ dr, fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dr → pre.incarnation.rtt = dr) ∧
     pre.incarnation.rtt_config = c.incarnation.rtt_config ∧
     pre.now = c.now ∧
@@ -714,7 +721,7 @@ theorem synAck_offered_rowFacts {B E : Type}
   subst hnext
   have hXmax : heardRow.incarnation.send.max.val ≤ ack1.val := by
     rw [k0.send]; exact hmaxack
-  obtain ⟨dataRtt, rtt', kact, m, w, hbd, hkon, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
+  obtain ⟨dataRtt, rtt', minRtt, kact, m, w, hbd, hkon, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
     syn_acked_shape bR bM eR eM _ seg _ hXmax hacked
   obtain ⟨edge, rfl⟩ := offer_window_shape bR bM eR eM _ _ hoffered
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hrefresh).2

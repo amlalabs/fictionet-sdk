@@ -298,8 +298,8 @@ theorem sample_from_ack_timer {x d : conn.Conn B E} {stamps : Option (U32 × U32
     · unfold arrive.Conn.sample_karn at h
       split at h
       · rw [← ok_inj h]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]
+      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+        rfl
     · rw [← ok_inj h]
   · simp only [↓reduceIte] at h
     cases hs : stamps with
@@ -312,8 +312,8 @@ theorem sample_from_ack_timer {x d : conn.Conn B E} {stamps : Option (U32 × U32
       simp only [lift, bind_ok] at h
       split at h
       · rw [← ok_inj h]
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]
+      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+        rfl
 
 /-- `recovery_ack` (an ACK of new data in fast recovery, RFC 6582 section
 3.2 step 3) keeps the retransmission timer. -/
@@ -446,7 +446,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   -- the cold and hot paths keep the retransmission timer
   have hx1ret : x1.timers.retransmit = x.timers.retransmit := by
     split at hx1
-    · obtain ⟨cm, rs, cg, rtt', ka, reop, sc, sk, cb, hrun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ :=
+    · obtain ⟨cm, rs, cg, rtt', _, ka, reop, sc, sk, cb, hrun, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ :=
         TcpLayerTopCloseArriveUnaSpec.advance_una_cold_total_spec iR iM eR eM lwE y
           x.incarnation.send.una ack acked stamps eb yuna (by rw [ysack, ymax]; exact hsacked)
           (Nat.le_of_lt hadv) (by rw [ymax]; exact hle) (by rw [ymax]; exact hmax_lim)
