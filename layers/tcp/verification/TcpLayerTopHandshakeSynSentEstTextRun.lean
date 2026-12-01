@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynSentEstTextRow
 import TcpLayerTopHandshakeSynSentEstTextNative
+import TcpLayerTopArriveTextGate
 
 /-! # SYN-SENT `<SYN,ACK>` carrying text: the row from the native run (`TcpLayerTopHandshakeSynSentEstTextRun`)
 
@@ -1161,6 +1162,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.sacked = offered.sacked ∧ after.ends = offered.ends ∧ after.now = offered.now ∧
         after.retrans = offered.retrans ∧ after.recv.fin = false ∧
         after.isn = offered.isn ∧ after.timers.retransmit = offered.timers.retransmit ∧
+        after.incarnation.resend = offered.incarnation.resend ∧
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1413,7 +1415,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
     by rw [hA], by rw [hA],
     by rw [hA]; show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
-    by rw [hA], hrtA,
+    by rw [hA], hrtA, by rw [hA],
     fun hnine => ?_⟩
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc (bytes := bytes) hm hst
     hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv
@@ -1504,7 +1506,9 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.now = offered.now ∧ after.reports = offered.reports ∧
         after.retrans = offered.retrans ∧
         (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-          (offered.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧ smss.val ≤ 1460 ∧
+          (offered.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (after.cold_mask.val &&& conn.COLD_LIMITED.val) =
+          (offered.cold_mask.val &&& conn.COLD_LIMITED.val) ∧ smss.val ≤ 1460 ∧
         offered.recv.fin = false ∧
         after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
         after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
@@ -1514,6 +1518,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.incarnation.last_send = offered.incarnation.last_send ∧
         after.sacked = offered.sacked ∧ after.ack_owed = true ∧
         after.isn = offered.isn ∧ after.timers.retransmit = offered.timers.retransmit ∧
+        after.incarnation.resend = offered.incarnation.resend ∧
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1657,13 +1662,15 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
     by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], hdefA,
+    TcpLayerTopArriveTextGate.arrive_text_bit bR bM eR eM offered after seg bytes
+      (by rw [hf.state]; intro e; cases e) htextRun,
     by rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
        exact o_mss,
     by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
-    by rw [hA], hrtA,
+    by rw [hA], hrtA, by rw [hA],
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (bytes := bytes) (mid := mid)
@@ -1772,6 +1779,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
         after.sacked = offered.sacked ∧ after.ends = offered.ends ∧ after.now = offered.now ∧
         after.retrans = offered.retrans ∧ after.ack_owed = true ∧
         after.isn = offered.isn ∧ after.timers.retransmit = offered.timers.retransmit ∧
+        after.incarnation.resend = offered.incarnation.resend ∧
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1968,7 +1976,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     by rw [hA], by rw [hA], by rw [hA], by rw [hA],
     by rw [hA], by rw [hA],
     by rw [hA],
-    by rw [hA], hrtA,
+    by rw [hA], hrtA, by rw [hA],
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_finUrg_rowMatchesInc (bytes := bytes) (mid := mid)

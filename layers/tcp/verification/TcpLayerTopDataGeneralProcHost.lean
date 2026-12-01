@@ -343,7 +343,11 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
       row_ecn_hold_clock := fun i r0 hs0 => by
         rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; exact hok.ecn_hold_clock
-        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
+        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega)
+      row_fresh_isn := fun i r0 hs0 => by
+        rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+        · subst i; subst r0; exact hok.fresh_isn
+        · exact (hclk.row_fresh_isn i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
   -- 2. `HostQueueInv`.
   have hst'_ft : HasFourTuple row'.state := by
     cases hs : row'.state <;> simp_all [HasFourTuple]

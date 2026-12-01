@@ -319,6 +319,7 @@ theorem plan_row_burst_and_mss {B E : Type}
       unfold seat_syn_iss at hrow1
       obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
+      obtain ⟨_, hrow1, stamp⟩ := bind_ok_inv hrow1
       unfold user.Conn.seat_iss at hrow1
       simp only [lift, bind_ok] at hrow1
       obtain ⟨start, _, hrow1⟩ := bind_ok_inv hrow1
@@ -327,6 +328,7 @@ theorem plan_row_burst_and_mss {B E : Type}
           row1.incarnation.probe_answered = row.incarnation.probe_answered ∧ row1.incarnation.cold_mask = row.incarnation.cold_mask ∧
           row1.incarnation.timers = row.incarnation.timers ∧ row1.reset = row.reset ∧
           row1.incarnation.isn = conn.Isn.Seated ∧ rowMssBudget row1 = rowMssBudget row := by
+        rw [← ok_inj stamp]
         split at hrow1
         · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
           obtain rfl := ok_inj hrow1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -668,16 +670,34 @@ theorem arm_idle_spec_with_far {B E : Type}
         by_cases hpr : row.incarnation.probes_unanswered > 0#u8
         · have hprv : 0 < row.incarnation.probes_unanswered.val := hpr
           simp only [hpr, hprv, ↓reduceIte] at hka0 ⊢
-          obtain ⟨rto, hrto, hka0⟩ := bind_ok_inv hka0
-          have hm := max64_val _ _ ka0 hka0
+          obtain ⟨m, hinner, hka0⟩ := bind_ok_inv hka0
+          obtain ⟨rto, hrto, hm0⟩ := bind_ok_inv hinner
+          have hm := max64_val _ _ m hm0
           have hrto_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto hrto
-          rw [hm, sat_add_val, sat_add_val, hrto_v, hfu]
-          cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
+          by_cases hl : row.incarnation.last_keep_alive = seq.FAR
+          · simp only [hl, ↓reduceIte] at hka0 ⊢
+            obtain rfl := ok_inj hka0
+            rw [hm, sat_add_val, sat_add_val, hrto_v, hfu]
+            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
+          · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
+            obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
+            have hrto2_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
+            have hm2 := max64_val _ _ ka0 hka0
+            rw [hm2, hm, sat_add_val, sat_add_val, sat_add_val, hrto_v, hrto2_v, hfu]
+            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
         · have hprv : ¬ 0 < row.incarnation.probes_unanswered.val := hpr
-          simp only [hpr, hprv, ↓reduceIte] at hka0 ⊢
-          obtain rfl := ok_inj hka0
-          rw [sat_add_val, hfu]
-          cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
+          simp only [hpr, hprv, ↓reduceIte, bind_ok] at hka0 ⊢
+          by_cases hl : row.incarnation.last_keep_alive = seq.FAR
+          · simp only [hl, ↓reduceIte] at hka0 ⊢
+            obtain rfl := ok_inj hka0
+            rw [sat_add_val, hfu]
+            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
+          · simp only [hl, ↓reduceIte, lift, bind_ok] at hka0 ⊢
+            obtain ⟨rto2, hrto2, hka0⟩ := bind_ok_inv hka0
+            have hrto2_v := rto_ms_val iR iM eR eM { row with incarnation.state := s } rto2 hrto2
+            have hm2 := max64_val _ _ ka0 hka0
+            rw [hm2, sat_add_val, sat_add_val, hrto2_v, hfu]
+            cases state : row.incarnation.state <;> (try simp [state] at hskip' ⊢) <;> (try simp [hskip'])
   have hut_val : ut.val = utDeadline row := by
     have hu := user_timeout_deadline_val iR iM eR eM { row with incarnation.state := s, incarnation.keep_alive_at := ka1 } ut hut
     subst hs_eq
@@ -713,6 +733,75 @@ theorem waiting_idle_rearm_preserves_due {B E : Type}
       ⟨lt_of_le_of_lt adjusted afterDue.1, le_trans adjusted afterDue.2⟩
     rw [ite_eq_left beforeDue]
   · exact Nat.zero_le _
+
+/-- The rearm of `backoff_waiting_first` with the keep-alive owed exactly when its deadline,
+with nothing owed, is reached: the idle timer stays past a clock it was past, and is reached
+only if it was before. -/
+theorem waiting_idle_rearm_owed {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (rtt : fictionet_core.rtt.Tcp) (retransmit now : U64)
+    (ko : conn.KeepAlive)
+    (old : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (grows : row.incarnation.rtt.rto.val ≤ rtt.rto.val)
+    (hko : ko = conn.KeepAlive.Owed ↔
+      (keepAliveDeadline ({ row with
+          incarnation.rtt := rtt,
+          incarnation.timers.retransmit := retransmit,
+          incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) ≤ now.val ∧
+        keepAliveDeadline ({ row with
+          incarnation.rtt := rtt,
+          incarnation.timers.retransmit := retransmit,
+          incarnation.keep_alive_owed := conn.KeepAlive.No } : conn.Conn B E) < seq.FAR.val))
+    (run : alive.Conn.arm_idle iR iM eR eM
+      { row with
+        incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit,
+        incarnation.keep_alive_owed := ko } = ok after) :
+    (now.val < seq.FAR.val → now.val < row.incarnation.timers.idle.val →
+      now.val < after.incarnation.timers.idle.val) ∧
+    timerReached after.incarnation.timers.idle now ≤ timerReached row.incarnation.timers.idle now := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, exactIdle, _, _⟩ :=
+    arm_idle_spec_with_far iR iM eR eM _ after run
+  have utLater : utDeadline row ≤ utDeadline ({ row with
+      incarnation.rtt := rtt,
+      incarnation.timers.retransmit := retransmit,
+      incarnation.keep_alive_owed := ko } : conn.Conn B E) :=
+    (idleDeadlines_mono_rto row rtt retransmit grows).2
+  have kaCases : kaDeadline ({ row with
+        incarnation.rtt := rtt,
+        incarnation.timers.retransmit := retransmit,
+        incarnation.keep_alive_owed := ko } : conn.Conn B E) = seq.FAR.val ∨
+      ¬ (kaDeadline ({ row with
+        incarnation.rtt := rtt,
+        incarnation.timers.retransmit := retransmit,
+        incarnation.keep_alive_owed := ko } : conn.Conn B E) ≤ now.val ∧
+        kaDeadline ({ row with
+        incarnation.rtt := rtt,
+        incarnation.timers.retransmit := retransmit,
+        incarnation.keep_alive_owed := ko } : conn.Conn B E) < seq.FAR.val) := by
+    cases ko with
+    | Owed =>
+      left
+      unfold kaDeadline
+      simp
+    | No =>
+      right
+      rw [TcpLayerTopTimersBurstHost.kaDeadline_eq_keepAliveDeadline]
+      intro h
+      have := hko.mpr h
+      cases this
+  have rowUt : row.incarnation.timers.idle.val ≤ utDeadline row := le_trans old (min_le_right _ _)
+  rw [exactIdle]
+  refine ⟨fun nonFar before => ?_, ?_⟩
+  · rcases kaCases with h | h <;> omega
+  · unfold timerReached
+    split
+    · rename_i reached
+      have hB : row.incarnation.timers.idle.val < seq.FAR.val ∧
+          row.incarnation.timers.idle.val ≤ now.val := by
+        rcases kaCases with h | h <;> constructor <;> omega
+      rw [ite_eq_left hB]
+    · exact Nat.zero_le _
 
 theorem arm_idle_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1328,12 +1417,22 @@ private theorem retransmit_timeout_burst {B E : Type}
         reports := reportsNow }
       let deadline := core.num.U64.saturating_add now rto
       let backed : conn.Conn B E :=
-        { marked with incarnation.rtt := estimate, incarnation.timers.retransmit := deadline }
+        { marked with
+          incarnation.rtt := estimate, incarnation.timers.retransmit := deadline,
+          incarnation.keep_alive_owed := conn.KeepAlive.No }
       have floor := expiry_floor hcfg hbnd hmin expired
       have positive := rto_ms_pos iR iM eR eM _ rto floor readRto
       have retry := timerReached_sat_add_pos now rto positive
-      change (do let active ← alive.Conn.idle_on iR iM eR eM backed
-                 if active then alive.Conn.arm_idle iR iM eR eM backed else ok backed) = ok row' at h
+      change (do
+        let active ← alive.Conn.idle_on iR iM eR eM backed
+        if active then do
+          let s1 ← alive.Conn.arm_idle iR iM eR eM backed
+          let b1 ← seq.reached s1.incarnation.keep_alive_at now
+          if b1 then do
+            let s2 ← alive.Conn.keep_alive_due iR iM eR eM s1 now
+            alive.Conn.arm_idle iR iM eR eM s2
+          else ok s1
+        else ok backed) = ok row' at h
       obtain ⟨active, _, finish⟩ := bind_ok_inv h
       cases active with
       | false =>
@@ -1342,17 +1441,20 @@ private theorem retransmit_timeout_burst {B E : Type}
         exact Or.inr (Or.inr ⟨rfl, hb1, rfl, ⟨rfl, rfl⟩, rfl, le_refl _, rfl, retry⟩)
       | true =>
         simp only [↓reduceIte] at finish
+        obtain ⟨ko, hko, armed⟩ :=
+          TcpLayerTopTimersBackoffIdle.backoff_idle_tail iR iM eR eM backed row' now rfl finish
         have grows : marked.rtt.rto.val ≤ estimate.rto.val := expiry_grows expired
         have cached' : marked.timers.idle.val ≤ min (kaDeadline marked) (utDeadline marked) := cached
-        have idle := (waiting_idle_rearm_preserves_due iR iM eR eM marked row' estimate deadline now
-          cached' grows finish).2
+        have idle := (waiting_idle_rearm_owed iR iM eR eM marked row' estimate deadline now ko
+          cached' grows hko armed).2
         obtain ⟨state, cold, reopen, probe, _, _, _, _, _, _, _, tw, retransmit, ack, _, _, _, _, _⟩ :=
-          arm_idle_spec_with_far iR iM eR eM backed row' finish
+          arm_idle_spec_with_far iR iM eR eM _ row' armed
         exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [reopen.1, probe], by rw [cold]; exact hb1,
           state, reopen, tw, idle, ack, by rw [retransmit]; exact retry⟩)
     · obtain ⟨r1, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨i1, i2⟩, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨a, c, b3, c1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       obtain ⟨self1, href, h⟩ := bind_ok_inv h
       obtain ⟨hm_eq, hcm_def⟩ := refresh_cold_mask_spec iR iM eR eM _ self1 href
@@ -1401,7 +1503,8 @@ private theorem tick_body_burst_le {B E : Type}
                       | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
                     let deadline ← if pending then do
                         let rto ← conn.Conn.rto_ms iR iM eR eM
-                          { self1 with incarnation.retrans.first_handoff := fh,
+                          { self1 with
+                                       incarnation.retrans.first_handoff := fh,
                                        incarnation.ecn.timer_hold := false }
                         ok (core.num.U64.saturating_add self1.incarnation.retrans.retry_since rto)
                       else ok seq.FAR
@@ -1409,7 +1512,8 @@ private theorem tick_body_burst_le {B E : Type}
                     let reduced ← if (decide (¬ pending = true) || due) = true
                       then self1.incarnation.send.data_end else ok self1.incarnation.ecn.reduced_until
                     let ready ← conn.Conn.refresh_cold_mask iR iM eR eM
-                      { self1 with incarnation.timers.retransmit := deadline,
+                      { self1 with
+                                   incarnation.timers.retransmit := deadline,
                                    incarnation.retrans.first_handoff := fh,
                                    incarnation.ecn := { self1.incarnation.ecn with reduced_until := reduced, timer_hold := false } }
                     if due then output.Conn.retransmit_timeout iR iM eR eM ready now else ok ready

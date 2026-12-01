@@ -92,7 +92,8 @@ theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                               exact hnb_row'.2.2.2.2.2.2.2.2.2.2.1.symm,
                             by
                               rw [hnb_row'.2.2.2.2.2.2.1]
-                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩⟩
+                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩,
+                  KaOwedDue.of_no hnb_row'.2.2.2.2.2.2.2.1⟩
         · exact hnb.idle_deadlines_exact j rj hs_old
       rtt_min_floor := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
@@ -571,6 +572,17 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
             (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
             decoded.options.sack_permitted sg ends eff hlis hacc
         exact hr'_hold)
+      (by
+        obtain ⟨c', hc, -⟩ := TcpLayerTopHandshakeConnOps.accept_syn_full_spec
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          (bufLaw laws) { row with now := eff } decoded.options.mss decoded.options.window_scale
+          decoded.options.sack_permitted sg ends eff
+        have same : c' = row' := by
+          have := hc.1.symm.trans hacc
+          simpa using this
+        subst same
+        exact hc.2.2.2.2.2.2.2.2.2.2.1)
   -- Helper lemmas for `RowsInv`, `NotBeforeInv`, `DueInv` on `s2`
   have ⟨n_s, hn_s, hlt_s, _⟩ := hslot
   have hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔

@@ -160,7 +160,7 @@ private theorem tup_largest (self5 : conn.Conn B E) (plan : output.Plan)
     have hcold : (tupToConn tup).incarnation.send_cold =
         (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [uncurry_apply_pair] at run
@@ -234,7 +234,7 @@ theorem sent_largest (now : U64) (old sent : conn.Conn B E) (built : output.Buil
         built.plan.text.val ≤ sent.incarnation.send_cold.largest_flight_segment.val) := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder cold1
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
@@ -423,7 +423,7 @@ private theorem tup_limited (self5 : conn.Conn B E) (plan : output.Plan)
     have hcold : (tupToConn tup).incarnation.send_cold =
         (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [uncurry_apply_pair] at run
@@ -502,7 +502,7 @@ theorem sent_limited (now : U64) (old sent : conn.Conn B E) (built : output.Buil
           sent.incarnation.send_cold.limited_sent.val) := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder cold1
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by

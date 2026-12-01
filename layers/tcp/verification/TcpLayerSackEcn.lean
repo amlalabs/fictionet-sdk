@@ -1355,9 +1355,17 @@ theorem retransmit_timeout_clears_sack_rfc
       simp only [lift, bind_ok] at h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       split at h
-      · obtain ⟨_, _, _, updated⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h
-        rw [updated]
-        exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+      · obtain ⟨_, h1, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, _, u1⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h1
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨_, h2, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, u2⟩ := TcpLayerTier1.keep_alive_due_update iR iM eR eM _ _ _ h2
+          obtain ⟨_, _, _, u3⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h
+          rw [u3, u2, u1]
+          exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+        · rw [← ok_inj h, u1]
+          exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
       · rw [← ok_inj h]
         exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
     · simp only [waiting, ite_false] at h
@@ -1366,6 +1374,7 @@ theorem retransmit_timeout_clears_sack_rfc
       have he' := ok_inj he
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨p1, p2⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨beyond, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨ag, cg, b3, cc', _⟩, hcong, h⟩ := bind_ok_inv h
       obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
@@ -1395,7 +1404,11 @@ theorem retransmit_timeout_clears_sack_rfc
       have hzwp_f : ¬ (decide ¬(c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.window = 0#u64)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact hnot_zwp
-      simp only [hzwp_f, ↓reduceIte] at hcong
+      have hzwp_g : ¬ (decide ¬(c.incarnation.send.una = c.incarnation.send.iss) &&
+          decide (c.incarnation.send.window = 0#u64) && decide ¬(beyond = true)) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hzwp_f ⊢
+        exact fun h => hzwp_f h.1
+      simp only [hzwp_g, ↓reduceIte] at hcong
       obtain ⟨⟨e1, b4⟩, hecn, hcong⟩ := bind_ok_inv hcong
       rw [hecn_on] at hecn
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn)
@@ -1404,6 +1417,7 @@ theorem retransmit_timeout_clears_sack_rfc
       obtain rfl := ok_inj hcw
       obtain ⟨_, -, hcong⟩ := bind_ok_inv hcong
       obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
+      obtain ⟨_, -, hcong⟩ := bind_ok_inv hcong
       have hpair := ok_inj hcong
       simp only [Prod.mk.injEq] at hpair
       exact ⟨hpair.2.2.1.symm, rfl⟩

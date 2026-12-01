@@ -64,32 +64,33 @@ def arrive.Conn.hold_fin_loop
   (a : conn.Agreed) (t : conn.Timers) (s1 : conn.Sending) (next : Std.U64)
   (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U8) (b2 : Bool)
   (c : congestion.Congestion) (t1 : fictionet_core.rtt.Tcp)
-  (tc : fictionet_core.rtt.TcpConfig) (o : conn.Opened) (i12 : conn.Isn)
-  (i13 : Std.U8) (a1 : conn.Answered) (i14 : Std.U64) (i15 : Std.U64)
-  (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
-  (o1 : Option fictionet_interface_datagrams.IcmpMessage)
+  (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 : conn.Opened)
+  (i12 : conn.Isn) (i13 : Std.U8) (a1 : conn.Answered) (b3 : Bool)
+  (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64)
+  (i18 : Std.U64) (i19 : Std.U64)
+  (o2 : Option fictionet_interface_datagrams.IcmpMessage)
   (rl : conn.RetransLimits) (kr : conn.KarnRtt) (cl : conn.ChallengeLimit)
-  (es : conn.EcnState) (sc : conn.SendCold) (i19 : Std.U64) (b3 : Bool)
-  (i20 : Std.Usize) (i21 : Std.U64) (a2 : Array Std.U64 4#usize)
-  (i22 : Std.Usize) (kept : Std.U64) (c1 : conn.Cc) (b4 : Bool)
-  (o2 : Option conn.RecoveryExit) (s2 : conn.Settings) (b5 : Bool) (b6 : Bool)
-  (i23 : Std.U64) (b7 : conn.Bound) (r1 : conn.Reset) (i24 : Std.U64)
+  (es : conn.EcnState) (sc : conn.SendCold) (i20 : Std.U64) (b4 : Bool)
+  (i21 : Std.Usize) (i22 : Std.U64) (a2 : Array Std.U64 4#usize)
+  (i23 : Std.Usize) (kept : Std.U64) (c1 : conn.Cc) (i24 : Std.U64)
+  (o3 : Option conn.RecoveryExit) (s2 : conn.Settings) (b5 : Bool) (b6 : Bool)
+  (i25 : Std.U64) (b7 : conn.Bound) (r1 : conn.Reset) (i26 : Std.U64)
   (r2 : conn.Reports) (rs : conn.ReopenState) (r3 : assemble.Runs E)
   (r4 : ring.Ring B) (r5 : ring.Ring B) (r6 : assemble.Runs E)
-  («at» : Std.U64) (i25 : Std.Usize) :
+  («at» : Std.U64) (i27 : Std.Usize) :
   Result (conn.Conn B E)
   := do
-  if i25 < r6.len
+  if i27 < r6.len
   then
     let s3 ← coreconvertAsRefESliceRunInst.as_ref r6.rows
-    let run ← Slice.index_usize s3 i25
+    let run ← Slice.index_usize s3 i27
     if run.end >= «at»
     then
       if run.start < «at»
       then
         let (s4, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut r6.rows
-        let (r7, index_mut_back) ← Slice.index_mut_usize s4 i25
-        let i26 ← i25 + 1#usize
+        let (r7, index_mut_back) ← Slice.index_mut_usize s4 i27
+        let i28 ← i27 + 1#usize
         let s5 := index_mut_back { r7 with «end» := «at» }
         let t2 := as_mut_back s5
         ok
@@ -124,17 +125,20 @@ def arrive.Conn.hold_fin_loop
                   },
                 congestion := c,
                 rtt := t1,
+                min_rtt_sample := o,
                 rtt_config := tc,
-                opened := o,
+                opened := o1,
                 isn := i12,
                 probes_unanswered := i13,
                 probe_answered := a1,
+                tw_at_far := b3,
                 last_heard := i14,
                 keep_alive_from := i15,
-                outstanding_since := i16,
-                keep_alive_at := i17,
-                user_timeout_at := i18,
-                soft_error := o1,
+                last_keep_alive := i16,
+                outstanding_since := i17,
+                keep_alive_at := i18,
+                user_timeout_at := i19,
+                soft_error := o2,
                 retrans := rl,
                 karn := kr,
                 challenge := cl,
@@ -142,31 +146,31 @@ def arrive.Conn.hold_fin_loop
                 send_cold := sc,
                 recv_cold :=
                   {
-                    consumed := i19,
-                    urgent_signaled := b3,
-                    early_last := i20,
-                    ts_recent_at := i21,
+                    consumed := i20,
+                    urgent_signaled := b4,
+                    early_last := i21,
+                    ts_recent_at := i22,
                     sack_recent := a2,
-                    sack_recent_len := i22,
+                    sack_recent_len := i23,
                     early_fin := «at»
                   },
                 cc := c1,
-                tw_at_far := b4
+                isn_chosen_at := i24
               },
-            recovery_exit := o2,
+            recovery_exit := o3,
             settings := s2,
             owes := b5,
             changed := b6,
-            now := i23,
+            now := i25,
             bound := b7,
             reset := r1,
-            generation := i24,
+            generation := i26,
             reports := r2,
             reopen := rs,
             sacked := r3,
             send_buffer := r4,
             recv_buffer := r5,
-            early := { r6 with rows := t2, len := i26 }
+            early := { r6 with rows := t2, len := i28 }
           }
       else
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -203,17 +207,20 @@ def arrive.Conn.hold_fin_loop
                   },
                 congestion := c,
                 rtt := t1,
+                min_rtt_sample := o,
                 rtt_config := tc,
-                opened := o,
+                opened := o1,
                 isn := i12,
                 probes_unanswered := i13,
                 probe_answered := a1,
+                tw_at_far := b3,
                 last_heard := i14,
                 keep_alive_from := i15,
-                outstanding_since := i16,
-                keep_alive_at := i17,
-                user_timeout_at := i18,
-                soft_error := o1,
+                last_keep_alive := i16,
+                outstanding_since := i17,
+                keep_alive_at := i18,
+                user_timeout_at := i19,
+                soft_error := o2,
                 retrans := rl,
                 karn := kr,
                 challenge := cl,
@@ -221,40 +228,40 @@ def arrive.Conn.hold_fin_loop
                 send_cold := sc,
                 recv_cold :=
                   {
-                    consumed := i19,
-                    urgent_signaled := b3,
-                    early_last := i20,
-                    ts_recent_at := i21,
+                    consumed := i20,
+                    urgent_signaled := b4,
+                    early_last := i21,
+                    ts_recent_at := i22,
                     sack_recent := a2,
-                    sack_recent_len := i22,
+                    sack_recent_len := i23,
                     early_fin := seq.FAR
                   },
                 cc := c1,
-                tw_at_far := b4
+                isn_chosen_at := i24
               },
-            recovery_exit := o2,
+            recovery_exit := o3,
             settings := s2,
             owes := b5,
             changed := b6,
-            now := i23,
+            now := i25,
             bound := b7,
             reset := r1,
-            generation := i24,
+            generation := i26,
             reports := r2,
             reopen := rs,
             sacked := r3,
             send_buffer := r4,
             recv_buffer := r5,
-            early := { r6 with len := i25 }
+            early := { r6 with len := i27 }
           }
     else
-      let i26 ← i25 + 1#usize
+      let i28 ← i27 + 1#usize
       arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t
-        s1 next i8 i9 i10 i11 b2 c t1 tc o i12 i13 a1 i14 i15 i16 i17 i18 o1 rl
-        kr cl es sc i19 b3 i20 i21 a2 i22 kept c1 b4 o2 s2 b5 b6 i23 b7 r1 i24
-        r2 rs r3 r4 r5 r6 «at» i26
+        s1 next i8 i9 i10 i11 b2 c t1 o tc o1 i12 i13 a1 b3 i14 i15 i16 i17 i18
+        i19 o2 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept c1 i24 o3 s2 b5 b6 i25
+        b7 r1 i26 r2 rs r3 r4 r5 r6 «at» i28
   else
     ok
       {
@@ -288,17 +295,20 @@ def arrive.Conn.hold_fin_loop
               },
             congestion := c,
             rtt := t1,
+            min_rtt_sample := o,
             rtt_config := tc,
-            opened := o,
+            opened := o1,
             isn := i12,
             probes_unanswered := i13,
             probe_answered := a1,
+            tw_at_far := b3,
             last_heard := i14,
             keep_alive_from := i15,
-            outstanding_since := i16,
-            keep_alive_at := i17,
-            user_timeout_at := i18,
-            soft_error := o1,
+            last_keep_alive := i16,
+            outstanding_since := i17,
+            keep_alive_at := i18,
+            user_timeout_at := i19,
+            soft_error := o2,
             retrans := rl,
             karn := kr,
             challenge := cl,
@@ -306,25 +316,25 @@ def arrive.Conn.hold_fin_loop
             send_cold := sc,
             recv_cold :=
               {
-                consumed := i19,
-                urgent_signaled := b3,
-                early_last := i20,
-                ts_recent_at := i21,
+                consumed := i20,
+                urgent_signaled := b4,
+                early_last := i21,
+                ts_recent_at := i22,
                 sack_recent := a2,
-                sack_recent_len := i22,
+                sack_recent_len := i23,
                 early_fin := kept
               },
             cc := c1,
-            tw_at_far := b4
+            isn_chosen_at := i24
           },
-        recovery_exit := o2,
+        recovery_exit := o3,
         settings := s2,
         owes := b5,
         changed := b6,
-        now := i23,
+        now := i25,
         bound := b7,
         reset := r1,
-        generation := i24,
+        generation := i26,
         reports := r2,
         reopen := rs,
         sacked := r3,
@@ -364,9 +374,11 @@ def arrive.Conn.hold_fin
       self.incarnation.recv.irs self.incarnation.recv.urgent
       self.incarnation.recv.unacknowledged self.incarnation.recv.fin
       self.incarnation.congestion self.incarnation.rtt
-      self.incarnation.rtt_config self.incarnation.opened self.incarnation.isn
+      self.incarnation.min_rtt_sample self.incarnation.rtt_config
+      self.incarnation.opened self.incarnation.isn
       self.incarnation.probes_unanswered self.incarnation.probe_answered
-      self.incarnation.last_heard self.incarnation.keep_alive_from
+      self.incarnation.tw_at_far self.incarnation.last_heard
+      self.incarnation.keep_alive_from self.incarnation.last_keep_alive
       self.incarnation.outstanding_since self.incarnation.keep_alive_at
       self.incarnation.user_timeout_at self.incarnation.soft_error
       self.incarnation.retrans self.incarnation.karn self.incarnation.challenge
@@ -378,9 +390,9 @@ def arrive.Conn.hold_fin
       self.incarnation.recv_cold.sack_recent
       self.incarnation.recv_cold.sack_recent_len
       self.incarnation.recv_cold.early_fin self.incarnation.cc
-      self.incarnation.tw_at_far self.recovery_exit self.settings self.owes
-      self.changed self.now self.bound self.reset self.generation self.reports
-      self.reopen self.sacked self.send_buffer self.recv_buffer self.early
-      «at» 0#usize
+      self.incarnation.isn_chosen_at self.recovery_exit self.settings 
+      self.owes self.changed self.now self.bound self.reset self.generation
+      self.reports self.reopen self.sacked self.send_buffer self.recv_buffer
+      self.early «at» 0#usize
 
 end fictionet_layer_tcp

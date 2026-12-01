@@ -995,6 +995,7 @@ theorem slotInv_planned_nothing
   refine
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -1672,6 +1673,7 @@ theorem slotInv_denied_ack_selected
   refine
     { row_now_le := Nat.le_refl _
       row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl clock
+      row_fresh_isn := h.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -1695,7 +1697,9 @@ theorem slotInv_denied_ack_selected
       time_wait_only := h.time_wait_only
       user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := ?_
-      idle_deadlines_exact := h.idle_deadlines_exact
+      idle_deadlines_exact := ⟨h.idle_deadlines_exact.1, h.idle_deadlines_exact.2.1,
+        h.idle_deadlines_exact.2.2.1, h.idle_deadlines_exact.2.2.2.1,
+        KaOwedDue.frame h.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl nowLe⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun _ _ _ => rd

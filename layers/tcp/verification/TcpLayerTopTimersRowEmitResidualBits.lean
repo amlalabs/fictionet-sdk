@@ -195,6 +195,9 @@ structure PlanFlagFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
   /-- A SYN-SENT plan is the SYN at SND.NXT = ISS (`plan_syn`, output.rs): in SYN-SENT
   `plan_ack` plans nothing. -/
   synSent_next_iss : c.incarnation.state = .SynSent → c.incarnation.send.next = c.incarnation.send.iss
+  /-- A plan with text carries PSH (RFC 9293 section 3.9.1.2): every planner that plans text
+  sets `ACK | PSH`. -/
+  psh_of_text : 0 < pl.text.val → pl.flags.val.testBit 3 = true
 
 theorem fin_goes_sent_le {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

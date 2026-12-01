@@ -251,14 +251,14 @@ theorem claude_m5_pos :
     and_intros
     all_goals decide +kernel
   · intro _ _
-    exact exWireIsn.symm
+    exact ⟨by decide, exWireIsn.symm⟩
 
 /-- **M5 Negative:** Deviating from `M + F` is still rejected by `IsnFormulaOk`
 in the Recommended (SHLD-1) layer. -/
 theorem claude_m5_neg :
     ¬ IsnFormulaOk net exWireConfig agreed m5ReopenP0 m5FastSynTx := by
   intro h
-  have h1 := h (by decide +kernel) (by decide +kernel)
+  have h1 := (h (by decide +kernel) (by decide +kernel)).2
   have hisn : UInt32.ofNat (exWireConfig.isnClock 100 + exWireConfig.isnOffset net lp rp) = 25750 := by
     have h0 : exWireOffset 0 exNet 12345 80 = 0 := exWireOffset_zero _ _ _
     change UInt32.ofNat (100 * 250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80) +

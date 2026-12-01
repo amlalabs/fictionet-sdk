@@ -121,7 +121,8 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
         c'.keep_alive_owed = conn.KeepAlive.No) ∧
       (c'.idle = conn.Idle.On →
         c'.keep_alive_at.val = keepAliveDeadline c' ∧
-        c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+        c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+      KaOwedDue c') ∧
     c'.timers.wake.val = min c'.timers.retransmit.val
       (min c'.timers.ack.val (min c'.timers.time_wait.val
         (min c'.timers.persist.val c'.timers.idle.val))) ∧
@@ -614,7 +615,8 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     rw [hc'eq]; change c6.probe_answered = _; rw [h6pa, hc5shape]
   refine ⟨by rw [hc'eq]; exact hkeep56.1, hst'3, htimers.1, htimers.2.1, htimers.2.2.1,
     htimers.2.2.2.1, htimers.2.2.2.2.1, htimers.2.2.2.2.2.1, htimers.2.2.2.2.2.2.1,
-    htimers.2.2.2.2.2.2.2.1, htimers.2.2.2.2.2.2.2.2,
+    ⟨htimers.2.2.2.2.2.2.2.1.1, htimers.2.2.2.2.2.2.2.1.2.1, htimers.2.2.2.2.2.2.2.1.2.2.1,
+      htimers.2.2.2.2.2.2.2.1.2.2.2, KaOwedDue.of_no hkao_tw⟩, htimers.2.2.2.2.2.2.2.2,
     by rw [hreopen']; exact hftw2,
     by rw [hkam']; exact o_kam, by rw [hutm']; exact o_utm,
     by rw [hidle', hkam', hutm']; exact o_iff,

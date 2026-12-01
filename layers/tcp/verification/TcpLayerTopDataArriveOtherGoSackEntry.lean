@@ -386,7 +386,16 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
           env hmatch0 (by rcases hest with e | e | e <;> simp [e]) oldSynAcked hseg hnoadv hgo
           vcc fast
-      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      have haor : Fld.ack_owed_read.holds (bufLaw laws) (runsLaw laws)
+          (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+          (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
+        rw [hsplit, hl1]
+        exact react_frame .ack_owed_read (by decide)
+          (fun o ho => hkept o (by
+            simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
+            rcases ho with rfl | rfl | rfl <;> decide))
+          (TcpLayerTopFrame.ackOwedRead_of_received (p := inc.proto) (x := x) (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]))
+      exact open_fields haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu

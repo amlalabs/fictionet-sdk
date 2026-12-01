@@ -317,6 +317,47 @@ theorem changedNotBefore_after_emit {M Bf Rn Rw Ow : Type}
         · have := (hut_arm hut_lt).2; omega
         · have := (hka_arm (by omega)).2; omega
   · -- `idle_deadlines_exact`
+    have hdue' : KaOwedDue row' := by
+      intro ho hm
+      obtain ⟨hcO, hnka⟩ := TcpLayerTopTimersBurstSent.sent_keep_alive_owed _ _ _ _ s'.clock row row'
+        s'.built hsent ready.rto_ge ho
+      have hlka := TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built
+        hsent ready.rto_ge
+      rw [ite_eq_right hnka] at hlka
+      have hkaf : row'.incarnation.keep_alive_from = row.incarnation.keep_alive_from := by
+        rw [hpost.keep_alive_from_eq]
+        cases hi : row.incarnation.idle with
+        | Off => rfl
+        | On =>
+          dsimp only
+          rw [ite_eq_right (fun h => hnka ⟨hi, h⟩)]
+      have hmax : row.send.max = row.send.una := by
+        have h1 := hcur.max_val
+        have h2 := hcur.una
+        have h3 := ready.una_max
+        have hm' : row'.incarnation.send.max.val = row'.incarnation.send.una.val := by
+          change row'.send.max = row'.send.una at hm
+          rw [hm]
+        apply UScalar.eq_of_val_eq
+        change row.incarnation.send.max.val = row.incarnation.send.una.val
+        rw [h2] at hm'
+        change row.incarnation.send.una.val ≤ row.incarnation.send.max.val at h3
+        omega
+      obtain ⟨_, _, _, _, d5⟩ := hNB.idle_deadlines_exact at_ row hslot
+      obtain ⟨k1, k2, k3⟩ := d5 hcO hmax
+      have hms : row'.keep_alive_ms = row.keep_alive_ms := by
+        change row'.settings.keep_alive_ms = row.settings.keep_alive_ms
+        rw [hcore.settings_eq]
+      have hrtt : row'.rtt.rto = row.rtt.rto := by
+        change row'.incarnation.rtt.rto = row.incarnation.rtt.rto
+        rw [hcore.rtt_eq]
+      have hnow' : row'.now = row.now := hcore.now_eq
+      change row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val ≤ row'.now.val ∧
+        row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val < seq.FAR.val ∧
+        (row'.incarnation.last_keep_alive ≠ seq.FAR →
+          row'.incarnation.last_keep_alive.val + row'.rtt.rto.val ≤ row'.now.val)
+      rw [hkaf, hms, hrtt, hnow', hlka]
+      exact ⟨k1, k2, k3⟩
     dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at,
       conn.Conn.keep_alive_ms, conn.Conn.keep_alive_owed, conn.Conn.idle]
     cases hi : row.incarnation.idle with
@@ -328,13 +369,13 @@ theorem changedNotBefore_after_emit {M Bf Rn Rw Ow : Type}
       refine ⟨by rw [h1, h2, h3]; exact d1,
         (fun hk => by rw [hcore.settings_eq] at hk; rw [h4]; exact d2 hk),
         (fun _ => by rw [h1, h2, h4]; exact d3 hi),
-        (fun hon => by rw [hcore.idle_eq, hi] at hon; cases hon)⟩
+        (fun hon => by rw [hcore.idle_eq, hi] at hon; cases hon), hdue'⟩
     | On =>
       obtain ⟨h1, h2, h3, _, _, h4⟩ := hpost.idle_on hi
       refine ⟨h3,
         (fun hk => by rw [hcore.settings_eq] at hk; exact h4 hk),
         (fun hoff => by rw [hcore.idle_eq, hi] at hoff; cases hoff),
-        (fun _ => ⟨h1, h2⟩)⟩
+        (fun _ => ⟨h1, h2⟩), hdue'⟩
 
 end PostSlot
 

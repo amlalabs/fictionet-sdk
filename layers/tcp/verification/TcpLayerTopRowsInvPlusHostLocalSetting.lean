@@ -231,7 +231,9 @@ theorem step_local_setting_bump_plus
           obtain ⟨he, ta, hta, hlt⟩ := hNB.idle_positive_and_eligible j r0 hs0 hne
           exact ⟨he, ta, Nat.le_trans hta hx, hlt⟩
         idle_deadlines_exact := fun j r' hs => by
-          obtain ⟨r0, hs0, _, rfl, _⟩ := hslot_back j r' hs; exact hNB.idle_deadlines_exact j r0 hs0
+          obtain ⟨r0, hs0, x, rfl, hx⟩ := hslot_back j r' hs
+          obtain ⟨d1, d2, d3, d4, d5⟩ := hNB.idle_deadlines_exact j r0 hs0
+          exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl hx⟩
         rtt_min_floor := fun j r' hs => by
           obtain ⟨r0, hs0, _, rfl, _⟩ := hslot_back j r' hs; exact hNB.rtt_min_floor j r0 hs0
         timers_wake_eq := fun j r' hs => by

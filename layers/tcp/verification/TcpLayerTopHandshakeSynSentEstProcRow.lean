@@ -714,7 +714,8 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           after.keep_alive_owed = conn.KeepAlive.No) ∧
         (after.idle = conn.Idle.On →
           after.keep_alive_at.val = keepAliveDeadline after ∧
-          after.user_timeout_at.val = userTimeoutDeadline after)) := by
+          after.user_timeout_at.val = userTimeoutDeadline after) ∧
+        KaOwedDue after) := by
     cases hidr : row.idle with
     | Off =>
       obtain ⟨e_lh, -, e_kao, e_kaf, e_ka, e_ut, e_idle⟩ := hf.idle_off hidr
@@ -728,7 +729,7 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       have lh' : after.last_heard = row.last_heard := e_lh
       refine ⟨⟨by rw [kaf', hA_now]; omega, by rw [lh', hA_now]; omega⟩, fun h => absurd ut' h,
         fun h => absurd idle' h, ⟨by rw [idle', ka', ut', Nat.min_self], fun _ => kao',
-          fun _ => ⟨ka', ut', kao'⟩, fun h => ?_⟩⟩
+          fun _ => ⟨ka', ut', kao'⟩, fun h => ?_, KaOwedDue.of_no kao'⟩⟩
       rw [hA_idle, hidr] at h
       cases h
     | On =>
@@ -756,7 +757,7 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         e_idle
       have e_ka' : after.keep_alive_at.val = keepAliveDeadline after := e_ka
       refine ⟨⟨by rw [kaf', hA_now], by rw [lh', hA_now]⟩, fun h => absurd ut' h, fun hne => ?_,
-        ⟨e_idle', fun _ => kao', fun h => ?_, fun _ => ⟨e_ka', ut_exact⟩⟩⟩
+        ⟨e_idle', fun _ => kao', fun h => ?_, fun _ => ⟨e_ka', ut_exact⟩, KaOwedDue.of_no kao'⟩⟩
       · have hi : after.timers.idle.val ≠ seq.FAR.val := fun h => hne (UScalar.eq_of_val_eq h)
         have hb1 := u64_le_far after.keep_alive_at
         have h1 : after.timers.idle.val = min after.keep_alive_at.val seq.FAR.val := by
@@ -769,19 +770,18 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
             dsimp only
             rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inl hk))]
           omega
-        have hkd : keepAliveDeadline after =
-            min (after.keep_alive_from.val + after.keep_alive_ms.val) seq.FAR.val := by
+        have hkd : min (after.keep_alive_from.val + after.keep_alive_ms.val) seq.FAR.val ≤
+            keepAliveDeadline after := by
           unfold keepAliveDeadline
           dsimp only
-          split_ifs with h1 h2
+          split_ifs with h1
           · exfalso
             rcases h1 with h | h | h | h
             · exact hkam h
             · simp [hA_st] at h
             · exact h (UScalar.eq_of_val_eq hum.symm)
             · simp [kao'] at h
-          · exfalso; omega
-          · rfl
+          all_goals omega
         have hkam1 : 1 ≤ after.keep_alive_ms.val := by
           rcases o_kam with h | h
           · exact absurd (hA_kam.trans h) hkam
@@ -978,7 +978,8 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       have h' : after.incarnation.ecn.timer_hold = true := h
       rw [hf.ecn] at h'
       rw [hhold] at h'
-      cases h' }
+      cases h'
+    fresh_isn := FreshIsnClock.of_state_eq hA_st ⟨nofun, nofun⟩ }
 
 #print axioms synAck_procRowOk
 

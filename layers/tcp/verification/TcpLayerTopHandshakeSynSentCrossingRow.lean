@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentProcessStep
+import TcpLayerTopTimersEmitRow
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 
@@ -65,7 +66,8 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
               recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
               recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
         mss ws seg.stamps sack_perm shift = ok c2 ∧
-      (mask &&& conn.COLD_DEFERRED) = (c2.incarnation.cold_mask &&& conn.COLD_DEFERRED) ∧
+      ((mask &&& conn.COLD_DEFERRED) = (c2.incarnation.cold_mask &&& conn.COLD_DEFERRED) ∧
+        mask.val &&& conn.COLD_LIMITED.val = c2.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) ∧
       arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
         ok (.None,
           { c2 with
@@ -134,7 +136,11 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
               .Awaited else .Settled } } }
   refine ⟨c1, c2, irs, nxt, wnd, wl2, mk x4,
     by rw [hirsv, hsq], by simp [hnxtv], hwin, by rw [hwl2v, hak], hheard, hagree,
-    by simp only [x4, x3, hmkd], ?_⟩
+    ⟨by simp only [x4, x3, hmkd],
+      by
+        have l4 := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM x4 _ (hmk x4)
+        have l3 := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM x3 _ (hmk x3)
+        exact l4.trans l3⟩, ?_⟩
   unfold arrive.Conn.arrive_syn_sent
   simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
     ↓reduceIte, hheard, lift, hirs, hnxt]
@@ -158,6 +164,65 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
     simp [CrossingEcnSetup, hlt, hece, hcwr, hE, hA, hmk]
 
 #print axioms arrive_syn_sent_crossing_spec
+
+/-- A bare SYN that moves the row to SYN-RECEIVED retains its selected ISS clock. -/
+theorem crossing_keeps_isn_chosen_at {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c after : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sackPerm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (mssSize : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok mssSize)
+    (positive : mssSize ≠ 0#u64) (shiftBound : shift.val ≤ 14)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sackPerm seg bytes shift =
+      ok (.None, after)) :
+    after.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at := by
+  obtain ⟨heard, agreed, irs, next, _, _, _, _, _, _, _, heardRun, agreeRun, _, arriveRun⟩ :=
+    arrive_syn_sent_crossing_spec bR bM eR eM c mss ws sackPerm seg bytes shift mssSize
+      noAck noRst synSet room positive shiftBound
+  have heardClock : heard.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at := by
+    unfold alive.Conn.heard at heardRun
+    obtain ⟨_, _, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun
+    split at heardRun
+    · unfold alive.Conn.arm_idle at heardRun
+      obtain ⟨⟨state, _⟩, stateRun, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun
+      have sameState : state = c.incarnation.state := by
+        cases stateEq : c.incarnation.state <;> simp only [stateEq] at stateRun <;>
+          exact (Prod.mk.inj (TcpLayerArrive.ok_inj stateRun)).1.symm
+      subst state
+      simp only [uncurry_apply_pair] at heardRun
+      iterate 6 (obtain ⟨_, _, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun)
+      rw [← TcpLayerArrive.ok_inj heardRun]
+    · rw [← TcpLayerArrive.ok_inj heardRun]
+  let beforeAgree : conn.Conn B E :=
+    { heard with
+      incarnation.last_ack_sent := next,
+      incarnation.recv := { heard.incarnation.recv with next := next, edge := next, irs := irs, urgent := next },
+      incarnation.recv_cold.consumed := next }
+  change arrive.Conn.agree bR bM eR eM beforeAgree mss ws seg.stamps sackPerm shift = ok agreed
+    at agreeRun
+  have afterEq := (Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans arriveRun))).2
+  rw [afterEq]
+  change agreed.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at
+  unfold arrive.Conn.agree at agreeRun
+  obtain ⟨_, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
+  obtain ⟨⟨_, _, _⟩, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
+  simp only [uncurry_apply_pair] at agreeRun
+  obtain ⟨_, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
+  obtain ⟨⟨_, _, _, _, _⟩, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
+  simp only [uncurry_apply_pair] at agreeRun
+  iterate 5 (obtain ⟨_, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun)
+  obtain ⟨⟨_, _⟩, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
+  simp only [uncurry_apply_pair] at agreeRun
+  iterate 3 (obtain ⟨_, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun)
+  obtain ⟨_, maskRun, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+  rw [maskRun] at agreeRun
+  rw [← TcpLayerArrive.ok_inj agreeRun]
+  exact heardClock
 
 /-- The crossing row against the SYN-SENT row it comes from: what the host
 step and the row clauses read. -/
@@ -254,6 +319,36 @@ theorem arrive_syn_sent_crossing_facts {B E : Type}
     split <;> exact h2rs
 
 #print axioms arrive_syn_sent_crossing_facts
+
+/-- The first SYN,ACK can use the same fresh selection after the peer's SYN. -/
+theorem crossing_preserves_fresh_iss {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c after : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sackPerm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (mssSize : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok mssSize)
+    (positive : mssSize ≠ 0#u64) (shiftBound : shift.val ≤ 14)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sackPerm seg bytes shift =
+      ok (.None, after))
+    {key : Array U8 32#usize} {cutoff : Nat}
+    (selected : TcpLayerTopTimersEmitRow.FreshIssSelected key c)
+    (before : c.incarnation.isn_chosen_at.val ≤ cutoff) :
+    TcpLayerTopTimersEmitRow.FreshIssSelected key after ∧ after.incarnation.isn_chosen_at.val ≤ cutoff := by
+  obtain ⟨native, result, _, _, ends, _, _, _, _, _, _, iss, _⟩ :=
+    arrive_syn_sent_crossing_facts bR bM eR eM c mss ws sackPerm seg bytes shift mssSize
+      noAck noRst synSet room positive shiftBound
+  have same : native = after := (Prod.mk.inj (TcpLayerArrive.ok_inj (result.symm.trans run))).2
+  subst native
+  have clock := crossing_keeps_isn_chosen_at bR bM eR eM c after mss ws sackPerm seg bytes shift
+    mssSize noAck noRst synSet room positive shiftBound run
+  exact ⟨selected.frame ends iss clock, by rwa [clock]⟩
+
+#print axioms crossing_preserves_fresh_iss
 
 /-! ## The host's `take_general` -/
 

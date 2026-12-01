@@ -84,8 +84,8 @@ theorem sample_kc (x d : conn.Conn B E) (echo : U32)
   simp only [lift, bind_ok] at h
   split at h
   · rw [← ok_inj h]
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
+  · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+    rfl
 
 theorem refresh_cold_mask_kc (x d : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : Kc d = Kc x := by
@@ -97,8 +97,8 @@ theorem sample_karn_kc (x d : conn.Conn B E)
   unfold arrive.Conn.sample_karn at h
   split at h
   · rw [← ok_inj h]
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
+  · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
+    rfl
 
 theorem sample_from_ack_kc (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Kc d = Kc x := by
@@ -472,14 +472,8 @@ theorem ingest_sack_kc (x d : conn.Conn B E)
   obtain ⟨mid, run, h⟩ := bind_ok_inv h
   have midStorage : Kc mid = Kc x := by
     split at run
-    · unfold arrive.Conn.ep_round_check at run
-      obtain ⟨_, _, run⟩ := bind_ok_inv run
-      obtain ⟨_, _, run⟩ := bind_ok_inv run
-      simp only [lift, bind_ok] at run
-      obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨_, _, run⟩ := bind_ok_inv run
-      split at run <;> rw [← ok_inj run]
+    · obtain ⟨_, rfl⟩ := TcpLayerArrive.ep_round_check_result iR iM eR eM _ _ _ run
+      rfl
     · rw [← ok_inj run]
   obtain ⟨_, refresh, h⟩ := bind_ok_inv h
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)

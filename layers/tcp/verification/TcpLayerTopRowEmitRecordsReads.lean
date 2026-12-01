@@ -558,7 +558,8 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
              bytes := tcpOcts out'.val
              ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
              dontFragment := true
-             loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg })
+             loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+             isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg })
     (more := rowSendMore row inc.pair)
     (hrr0 := h) (hcore := hcore) (hcur := hcur)
     (hiss_le_max := by omega)

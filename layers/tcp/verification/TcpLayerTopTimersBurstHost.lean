@@ -776,7 +776,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     (run : output.Conn.backoff_waiting_first iR iM eR eM row now syn = ok after) :
     BurstRowWf lwE clock after ∧ ((after.state = .Closed ∨ after.state = .Listen) → after.timers = conn.Timers.NONE) ∧
       rowMssBudget after = rowMssBudget row := by
-  obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, idle, checksum, loss⟩ := wf.ft tuple
+  obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, _, checksum, loss⟩ := wf.ft tuple
   unfold output.Conn.backoff_waiting_first at run
   rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok] at run
   obtain ⟨rtt, expiry, run⟩ := bind_ok_inv run
@@ -786,7 +786,8 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     { row with
       incarnation.rtt := rtt
       incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
-      incarnation.timers.retransmit := core.num.U64.saturating_add now rto }
+      incarnation.timers.retransmit := core.num.U64.saturating_add now rto
+      incarnation.keep_alive_owed := conn.KeepAlive.No }
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
   have rttRead : RttProofs.tcp rtt =
@@ -817,17 +818,26 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     change (RttProofs.tcp rtt).rto ≤ cap
     rw [rttNext, ceiling]
     exact min_le_of_right_le (min_le_left _ _)
-  have shape : ∃ (timers : conn.Timers) (ka ut : U64),
+  have shape : ∃ (ko : conn.KeepAlive) (timers : conn.Timers) (ka ut : U64),
       after = { pending with
+        incarnation.keep_alive_owed := ko
         incarnation.timers := timers
         incarnation.keep_alive_at := ka
         incarnation.user_timeout_at := ut } ∧
       timers.idle.val = min ka.val ut.val ∧
-      (row.idle = .Off → ka = seq.FAR ∧ ut = seq.FAR) ∧
-      ka.val = keepAliveDeadline pending ∧ ut.val = userTimeoutDeadline pending := by
+      (row.idle = .Off → ka = seq.FAR ∧ ut = seq.FAR ∧ ko = conn.KeepAlive.No) ∧
+      ka.val = keepAliveDeadline { pending with incarnation.keep_alive_owed := ko } ∧
+      ut.val = userTimeoutDeadline pending := by
     change (do
       let active ← alive.Conn.idle_on iR iM eR eM pending
-      if active then alive.Conn.arm_idle iR iM eR eM pending else ok pending) = ok after at run
+      if active then do
+        let s1 ← alive.Conn.arm_idle iR iM eR eM pending
+        let b1 ← seq.reached s1.incarnation.keep_alive_at now
+        if b1 then do
+          let s2 ← alive.Conn.keep_alive_due iR iM eR eM s1 now
+          alive.Conn.arm_idle iR iM eR eM s2
+        else ok s1
+      else ok pending) = ok after at run
     by_cases off : row.idle = .Off
     · have inactive : alive.Conn.idle_on iR iM eR eM pending = ok false := by
         change (match row.idle with | .Off => ok false | .On => ok true) = _
@@ -836,8 +846,8 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
       obtain rfl := ok_inj run
       obtain ⟨kaFar, utFar⟩ := wf.idle_exact.2.1 off
       obtain ⟨kaOff, utOff⟩ := wf.idle_off_iff.1 off
-      refine ⟨pending.timers, pending.keep_alive_at, pending.user_timeout_at, rfl,
-        wf.idle_exact.1, (fun _ => ⟨kaFar, utFar⟩), ?_, ?_⟩
+      refine ⟨conn.KeepAlive.No, pending.timers, pending.keep_alive_at, pending.user_timeout_at, rfl,
+        wf.idle_exact.1, (fun _ => ⟨kaFar, utFar, rfl⟩), ?_, ?_⟩
       · change row.keep_alive_at.val = _
         rw [kaFar]
         simp [keepAliveDeadline, pending, conn.Conn.keep_alive_ms, kaOff]
@@ -852,15 +862,19 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
         change (match row.idle with | .Off => ok false | .On => ok true) = _
         rw [on]
       rw [active, bind_ok] at run
+      obtain ⟨ko, -, armRun⟩ :=
+        TcpLayerTopTimersBackoffIdle.backoff_idle_tail iR iM eR eM pending after now rfl run
       obtain ⟨ka, ut, idleClock, wake, result, kaRead, utRead, idleRead, _⟩ :=
-        TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM pending (fun _ => iss)
-      have final := ok_inj (run.symm.trans result)
-      exact ⟨{ pending.timers with idle := idleClock, wake }, ka, ut,
+        TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM
+          { pending with incarnation.keep_alive_owed := ko } (fun _ => iss)
+      have final := ok_inj (armRun.symm.trans result)
+      exact ⟨ko, { pending.timers with idle := idleClock, wake }, ka, ut,
         final, idleRead, fun h => (off h).elim, kaRead, utRead⟩
-  obtain ⟨timers, ka, ut, shape, idleRead, disabled, kaRead, utRead⟩ := shape
+  obtain ⟨ko, timers, ka, ut, shape, idleRead, disabled, kaRead, utRead⟩ := shape
   subst shape
   let armed : conn.Conn B E :=
     { pending with
+      incarnation.keep_alive_owed := ko
       incarnation.timers := timers
       incarnation.keep_alive_at := ka
       incarnation.user_timeout_at := ut }
@@ -871,11 +885,20 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     rintro (st | st) <;> simp [HasFourTuple, st] at tuple
   have idleOk : IdleDeadlineOk armed := by
     have snd : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := fun _ => iss
-    refine ⟨idleRead, ?_, ?_, idle.2.2.2⟩
+    refine ⟨idleRead, ?_, ?_, ?_⟩
     · rw [kaDeadline_eq_keepAliveDeadline]
       exact le_of_eq kaRead
     · rw [utDeadline_eq_userTimeoutDeadline armed snd]
       exact le_of_eq utRead
+    · intro _ ho
+      change row.incarnation.idle = .On
+      cases hi : row.incarnation.idle with
+      | Off =>
+        have hno := (disabled hi).2.2
+        change ko = conn.KeepAlive.Owed at ho
+        rw [hno] at ho
+        cases ho
+      | On => rfl
   refine ⟨{
     ka_ms_ok := wf.ka_ms_ok
     ut_ms_ok := wf.ut_ms_ok
@@ -884,7 +907,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     closed_wake := fun h => (active (Or.inl h)).elim
     listen_wake := fun h => (active (Or.inr h)).elim
     reopen_tw := wf.reopen_tw
-    idle_exact := ⟨idleRead, disabled, fun _ => ⟨kaRead, utRead⟩⟩
+    idle_exact := ⟨idleRead, fun h => ⟨(disabled h).1, (disabled h).2.1⟩, fun _ => ⟨kaRead, utRead⟩⟩
     ft := fun _ => ⟨cold, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩
     now_le := wf.now_le
@@ -1081,6 +1104,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨r1, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨a_ag, c_cc, _, c1_cc, settingsTail⟩, hac, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have mssFrame : a_ag.send_mss = row.agreed.send_mss := by
@@ -1097,6 +1121,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
           obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
+          obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           exact (keep _ _ (ok_inj hac)).symm
       have settingsTailSame : settingsTail = row.settings := by
         have keep (p : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings)
@@ -1112,6 +1137,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
           obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
+          obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           exact (keep _ _ (ok_inj hac)).symm
       subst settingsTail
       obtain ⟨self1, href, h⟩ := bind_ok_inv h
@@ -1628,17 +1654,11 @@ private theorem plan_row_ready_or_retry {B E : Type}
       exact hno hd
     | true =>
       simp only [↓reduceIte] at hrow1
-      unfold seat_syn_iss at hrow1
-      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-      unfold user.Conn.seat_iss at hrow1
-      simp only [lift, bind_ok] at hrow1
-      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+      obtain ⟨_, _, seated, seat, _, _, _, _, _, fields⟩ :=
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM row key now
+      rw [seat] at hrow1
       have hseated : row1.incarnation.isn = conn.Isn.Seated := by
-        split at hrow1
-        · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-          obtain rfl := ok_inj hrow1; rfl
-        · obtain rfl := ok_inj hrow1; rfl
+        rw [← ok_inj hrow1, fields]
       intro hd
       rw [hseated] at hd
       cases hd.1
@@ -1664,35 +1684,18 @@ private theorem plan_row_ready_or_retry {B E : Type}
           all_goals exact absurd (ok_inj hbsyn) (by decide)
       have hft : HasFourTuple row.state := by rcases hsyn_st.1 with h1 | h1 <;> rw [h1] <;> trivial
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, _⟩ := hwf.ft hft
-      unfold seat_syn_iss at hrow1
-      obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-      obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
-      unfold user.Conn.seat_iss at hrow1
-      simp only [lift, bind_ok] at hrow1
-      obtain ⟨start, hstart, hrow1⟩ := bind_ok_inv hrow1
-      have hstart_lt : start.val < seq.LIMIT.val := by
-        have hv := add_ok seq.CYCLE _ start hstart
-        have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
-        have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
-        have hi_lt : (core.convert.num.FromU64U32.from iss1).val < 4294967296 := by
-          have hb := iss1.hBounds
-          have hfv : (core.convert.num.FromU64U32.from iss1).val = iss1.val := by
-            unfold core.convert.num.FromU64U32.from
-            simp only [UScalar.val, BitVec.toNat_setWidth]
-            exact Nat.mod_eq_of_lt (lt_of_lt_of_le hb (show 2 ^ UScalarTy.U32.numBits ≤ 2 ^ UScalarTy.U64.numBits by decide))
-          simp [U32.numBits] at hb; omega
-        omega
+      obtain ⟨_, start, seated, seat, _, _, hlim, _, _, fields⟩ :=
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec iR iM eR eM row key now
+      rw [seat] at hrow1
+      have hstart_lt : start.val < seq.LIMIT.val := by omega
       have hr_seat_eq : ∃ urg : U64, row1 = { row with
             incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start },
             incarnation.congestion := { row.incarnation.congestion with recover := start },
             incarnation.isn := conn.Isn.Seated,
-            incarnation.send_cold.urgent := urg } := by
-        split at hrow1
-        · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-          obtain rfl := ok_inj hrow1
-          exact ⟨_, rfl⟩
-        · obtain rfl := ok_inj hrow1
-          exact ⟨row.send_cold.urgent, rfl⟩
+            incarnation.send_cold.urgent := urg,
+            incarnation.isn_chosen_at := now } := by
+        rw [← ok_inj hrow1, fields]
+        split <;> exact ⟨_, rfl⟩
       obtain ⟨urg, rfl⟩ := hr_seat_eq
       have hnot_lt_old : ¬ row.send.una.val < row.send.max.val := by
         have hmx : row.send.max.val = row.send.iss.val := congrArg UScalar.val hsyn_st.2
@@ -1701,20 +1704,20 @@ private theorem plan_row_ready_or_retry {B E : Type}
         UScalar.eq_of_val_eq (by have hmx := congrArg UScalar.val hsyn_st.2; omega)
       have hnot_lt_iu : ¬ row.send.iss.val < row.send.una.val := by
         rw [hiss_eq]; exact lt_irrefl _
-      have hka_eq : kaDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
+      have hka_eq : kaDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           kaDeadline row := by
         unfold kaDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_eq : utDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
+      have hut_eq : utDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           utDeadline row := by
         unfold utDeadline
         by_cases hms : row.user_timeout_ms = seq.FAR
         · simp [hms]
         · simp only [hms, ↓reduceIte]
           rcases hsyn_st.1 with h1 | h1 <;> simp [h1, hnot_lt_old, hnot_lt_iu]
-      have hka_ex : keepAliveDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
+      have hka_ex : keepAliveDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           keepAliveDeadline row := by
         unfold keepAliveDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_ex : userTimeoutDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
+      have hut_ex : userTimeoutDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           userTimeoutDeadline row := by
         unfold userTimeoutDeadline
         simp only [conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.state, conn.Conn.keep_alive_ms,

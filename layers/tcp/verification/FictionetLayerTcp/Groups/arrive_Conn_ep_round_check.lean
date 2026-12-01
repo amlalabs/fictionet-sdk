@@ -53,23 +53,41 @@ def arrive.Conn.ep_round_check
   assemble.Run)) (self : conn.Conn B E) (covered : Bool) :
   Result (conn.Conn B E)
   := do
-  let o ← fictionet_core.rtt.Tcp.smoothed_rtt self.incarnation.rtt
-  let srtt ←
-    match o with
-    | none =>
-      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
-    | some r => ok r
   let elapsed ←
     lift (core.num.U64.saturating_sub self.now
       self.incarnation.send_cold.ep_last_at)
+  let (o, min_rtt) ←
+    match self.incarnation.min_rtt_sample with
+    | none => ok (none, 0#u64)
+    | some rtt =>
+      do
+      let i ←
+        if self.incarnation.send_cold.ep_last_retransmitted
+        then ok rtt
+        else ok 0#u64
+      ok (self.incarnation.min_rtt_sample, i)
+  let o1 ← fictionet_core.rtt.Tcp.smoothed_rtt self.incarnation.rtt
+  let srtt ←
+    match o1 with
+    | none =>
+      do
+      let i ←
+        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation := { self.incarnation with min_rtt_sample := o }
+          }
+      seq.max64 i min_rtt
+    | some r => ok r
   let (r, b) ←
     match self.incarnation.congestion.repair with
     | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
     | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
   let i ← seq.max64 srtt 1#u64
-  if covered || (b && (elapsed >= i))
+  if (covered && (elapsed >= min_rtt)) || (b && (elapsed >= i))
   then
     ok
       {
@@ -80,6 +98,7 @@ def arrive.Conn.ep_round_check
               self.incarnation
                 with
                 congestion := { self.incarnation.congestion with repair := r },
+                min_rtt_sample := o,
                 send_cold :=
                   { self.incarnation.send_cold with ep_seg_sent := 0#u64 }
             }
@@ -93,7 +112,8 @@ def arrive.Conn.ep_round_check
             {
               self.incarnation
                 with
-                congestion := { self.incarnation.congestion with repair := r }
+                congestion := { self.incarnation.congestion with repair := r },
+                min_rtt_sample := o
             }
       }
 

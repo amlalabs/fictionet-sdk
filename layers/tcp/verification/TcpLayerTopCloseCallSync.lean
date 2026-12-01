@@ -821,9 +821,15 @@ theorem call_close_sync
       alive_sync := fun _ => by
         rw [hinc1_proto, keepAlivesUnanswered_snoc_closeRequested, rxs_snoc_closeRequested,
           lastKeepAliveTime_snoc_closeRequested, probesAnswered_snoc_closeRequested, hr1_eq']
-        obtain ⟨count, clocks, answered⟩ := hm.alive_sync hft_r
+        obtain ⟨count, clocks, answered, lkaL⟩ := hm.alive_sync hft_r
         have live : r.state ≠ .TimeWait := by rcases hsync_st with h | h | h <;> simp [h]
-        exact ⟨count, clocks, fun _ => answered live⟩
+        exact ⟨count, clocks, fun _ => answered live, fun _ => lkaL live⟩
+      ack_owed_read := fun _ _ hao h0 hno => by
+        rw [hinc1_proto, ackAllowance_snoc_closeRequested] at h0
+        rw [hinc1_proto, owedReplies_snoc_closeRequested] at hno
+        rw [hr1_eq'] at hao
+        rw [hinc1_ent]
+        exact readSinceAck_append (by simp [AckSend]) (hm.ack_owed_read hft_r hr_ne_ss hao h0 hno)
       ack_allowance_sync := fun _ _ => by
         rw [hinc1_proto, ackAllowance_snoc_closeRequested, owedReplies_snoc_closeRequested, hr1_eq']
         exact hm.ack_allowance_sync hft_r hr_ne_ss
@@ -1021,7 +1027,22 @@ theorem call_close_sync
         have live : r.state ≠ .TimeWait := by
           rcases hsync_st with state | state | state <;> rw [state] <;> exact nofun
         exact Nat.le_trans (hc.row_ecn_hold_clock nm.row r hslI hft_r0 live held far) hle
-      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
+      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
+    row_fresh_isn := fun j r' hsl => by
+      rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+      · subst j; subst r'
+        rw [hr1_eq']
+        refine (hc.row_fresh_isn nm.row r hslI).of_step (fun f seated pending => ⟨f, seated, ?_⟩)
+          rfl rfl rfl hle
+        obtain ⟨hs, hmax⟩ := pending
+        refine ⟨?_, hmax⟩
+        rcases hsync_st with st | st | st
+        · exact Or.inr st
+        all_goals
+          change r.incarnation.state = _ at st
+          simp only [TcpLayerTopCloseSpec.finQueuedState, st] at hs
+          rcases hs with hs | hs <;> cases hs
+      · exact (hc.row_fresh_isn j r' previous).clock_mono hle }
   have hq' : HostQueueInv mem laws s' (l ++ es) := {
     owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
       fun n en hm0 => by
@@ -1346,18 +1367,20 @@ theorem call_close_sync
           · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
         idle_deadlines_exact := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-          · obtain ⟨hmin0, hka_far0, hoff0, hon0⟩ := hnb.idle_deadlines_exact nm.row r hslI
+          · obtain ⟨hmin0, hka_far0, hoff0, hon0, hdue0⟩ := hnb.idle_deadlines_exact nm.row r hslI
             rcases hsync_st with hst | hst | hst
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inl hst)).2
               rw [hr1_s]
               exact ⟨hmin0, hka_far0, hoff0, fun hi => by
                 obtain ⟨hka0, hut0⟩ := hon0 hi
-                exact ⟨by rw [hka0]; rfl, by rw [hut0]; rfl⟩⟩
+                exact ⟨by rw [hka0]; rfl, by rw [hut0]; rfl⟩,
+                KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
             · cases hi : r.idle with
               | Off =>
                 have hr1_s := (hest_sp hfin_none hst).2.1 hi
                 rw [hr1_s]
-                exact ⟨hmin0, hka_far0, fun _ => hoff0 hi, fun h => by rw [hi] at h; cases h⟩
+                exact ⟨hmin0, hka_far0, fun _ => hoff0 hi, (fun h => by rw [hi] at h; cases h),
+                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
               | On =>
                 obtain ⟨w, _, hr1_s⟩ := (hest_sp hfin_none hst).2.2 hi
                 have hfut_eq : TcpLayerTopCloseSpec.finWait1UserTimeout { r with now := X } =
@@ -1370,14 +1393,16 @@ theorem call_close_sync
                   have hb := (TcpLayerTopCloseSpec.finWait1UserTimeout r).hBounds
                   change _ < 2 ^ 64 at hb; omega
                 refine ⟨by dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at]; omega,
-                  hka_far0, (fun h => by rw [hi] at h; cases h), fun _ => ⟨?_, ?_⟩⟩
+                  hka_far0, (fun h => by rw [hi] at h; cases h), (fun _ => ⟨?_, ?_⟩),
+                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
                 · unfold keepAliveDeadline; simp
                 · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inr hst)).2
               rw [hr1_s]
               exact ⟨hmin0, hka_far0, hoff0, fun hi => by
                 obtain ⟨hka0, hut0⟩ := hon0 hi
-                exact ⟨by rw [hka0]; rfl, by rw [hut0]; rfl⟩⟩
+                exact ⟨by rw [hka0]; rfl, by rw [hut0]; rfl⟩,
+                KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
           · exact hnb.idle_deadlines_exact j r' hsl0
         rtt_min_floor := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1528,6 +1553,14 @@ theorem call_close_sync
       (fun rr => by
         rw [hr1_eq']
         exact rowRecords_snoc_close (openedEq := rfl) (persistTimer := htm_per)
+          (limitedBit := fun hb => by
+            show ((TcpLayerTopCloseSpec.closeIwMask r).val &&& conn.COLD_LIMITED.val) ≠ 0
+            unfold TcpLayerTopCloseSpec.closeIwMask
+            split
+            · rw [UScalar.val_and, Nat.and_assoc, show (~~~conn.COLD_IW).val &&& conn.COLD_LIMITED.val =
+                conn.COLD_LIMITED.val by unfold conn.COLD_IW conn.COLD_LIMITED; decide]
+              exact hb
+            · exact hb)
           (resend := rfl) rr hsync_st rfl rfl
           rfl rfl rfl rfl rfl
           rfl rfl rfl rfl rfl

@@ -82,14 +82,14 @@ def rtoR1Report (r : conn.Conn B E) (now : U64) : Bool :=
 outside a zero-window probe on an established connection. -/
 def rtoCong (inc : Inc Msg) (r : conn.Conn B E) (c' : congestion.Congestion) :
     Option CongestionVars :=
-  if (!rtoZwp r && established inc.agreed inc.proto) = true
+  if (!TcpLayerTopTimersTickRtoShape.rtoProbe r && established inc.agreed inc.proto) = true
   then some ⟨c'.cwnd.val, c'.ssthresh.val, c'.mss.val⟩ else none
 
 /-- The entries an RTO backoff of the row `r` (before the timeout) logs at `now` for
 the connection log `inc`, with `c'` the congestion state after the timeout. -/
 def rtoEntries (inc : Inc Msg) (r : conn.Conn B E) (c' : congestion.Congestion) (now : U64) :
     List (Entry Msg) :=
-  rtoBackoffEntries now.val (rtoCong inc r c') (!rtoZwp r && ectEver inc.proto)
+  rtoBackoffEntries now.val (rtoCong inc r c') (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
     (rtoR1Hit r now) (rtoR1Report r now)
 
 theorem rtoZwpAnswered_iff (r : conn.Conn B E) :
@@ -269,7 +269,7 @@ theorem rto_te_cond {net : Network} {now : U64}
       unfold R2Hit
       dsimp only
       refine ⟨stallFinite, count, hRlt, elapsed, fun hz => hpa ?_⟩
-      exact ((hrm.alive_sync hft).2.2 hntw).mp ⟨hz.2.1, hz.2.2⟩
+      exact ((hrm.alive_sync hft).2.2.1 hntw).mp ⟨hz.2.1, hz.2.2⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have capped := (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
@@ -322,7 +322,7 @@ theorem rto_r1_cond {now : U64}
     · cases hpa : probesAnswered inc.agreed inc.proto with
       | false => rfl
       | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hntw).mpr hpa
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hntw).mpr hpa
         exact absurd ⟨hs, hw, hp⟩ hs3
 
 end
@@ -389,7 +389,7 @@ theorem syn_retry_readback_tick_backoff {M B E Rw Ow : Type}
     omega
   have sameUna : after.send.una = row.send.una := unchanged .sendUna (by decide)
   exact TcpLayerTopTimersRtoRfc.syn_retry_history_after_backoff row after inc.agreed (entries inc.log)
-    clk.val (rtoCong inc row after.congestion) (!rtoZwp row && ectEver inc.proto)
+    clk.val (rtoCong inc row after.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto)
     (rtoR1Hit row clk) (rtoR1Report row clk) syn unacknowledged finiteClock position clock count
     sameUna unaSince.2 native.counted_expiry
 

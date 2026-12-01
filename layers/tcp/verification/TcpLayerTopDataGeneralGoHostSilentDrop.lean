@@ -196,7 +196,7 @@ theorem take_general_silent_drop_step_rel {M Bf Rn Rw Ow : Type}
       obtain ⟨_, _, _, _, _, _, priorFacts⟩ := hm.ts_sync hft hon
       have priorBounds := priorFacts prior old
       exact ⟨kept.1, kept.2.1, kept.2.2.1, kept.2.2.2, priorBounds.2.2.2.2⟩
-  apply arrive_nonProcess_step_rel (s' := final) (row' := row)
+  apply arrive_nonProcess_step_rel (hlast_ka := rfl) (s' := final) (row' := row)
     (hrel := hrel) (hR := hR) (hRows := hRows) (hNB := hNB) (hDue := hDue)
     (hslot := hslot) (hft := hft)
     (hnot_tw := by rw [hest]; intro h0; cases h0)

@@ -440,6 +440,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       ecn_setup_syn_ack := ?_
       urgent_sync := ?_
       alive_sync := ?_
+      ack_owed_read := ?_
       ack_allowance_sync := ?_
       ack_timer_unacked := ?_
       syn_probe_unanswered := ?_
@@ -625,6 +626,7 @@ theorem listener_slot_inv_after_zero_mss
   refine
     { row_now_le := by rw [shape, layout]; rw [clock]; exact (congrArg UScalar.val now).le
       row_ecn_hold_clock := fun h => (noTuple h).elim
+      row_fresh_isn := FreshIsnClock.of_no_four noTuple
       reports_owed_sound := fun h => by rw [shape, layout]; rw [reports]; exact old.reports_owed_sound h
       advice_owed_sound := fun _ => by rw [shape, layout]; exact advice
       cold_mask_sound := cold
@@ -696,7 +698,8 @@ theorem listener_slot_inv_after_zero_mss
     have ut : listener.user_timeout_at = seq.FAR := by rw [shape, layout]
     have idle : listener.timers.idle = seq.FAR := by rw [shape, layout]; simp [conn.Timers.NONE]
     have owe : listener.keep_alive_owed = conn.KeepAlive.No := by rw [shape, layout]
-    refine ⟨by rw [idle, ka, ut]; simp, fun _ => owe, fun _ => ⟨ka, ut, owe⟩, fun _ => ?_⟩
+    refine ⟨by rw [idle, ka, ut]; simp, fun _ => owe, fun _ => ⟨ka, ut, owe⟩, fun _ => ?_,
+      KaOwedDue.of_no owe⟩
     simp [ka, ut, keepAliveDeadline, userTimeoutDeadline, state]
   · intro _ _ h
     rw [shape, layout] at h
