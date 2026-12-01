@@ -468,7 +468,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin0 hverd hurg
     hnoadv hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
-    keepHold (open_fields (by
+    keepHold (open_fields (hsc := sorry) (by
       rw [hinc']
       exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _
         (fun e he => quietReact_react (quietReaction_quiet c c' _ _ e he))) hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
@@ -802,7 +802,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin0 hverd hurg
     (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb
-    keepHold (open_fields (by
+    keepHold (open_fields (hsc := sorry) (by
       rw [hinc']
       exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _
         (fun e he => quietReact_react (lossSuffix_quiet c c' _ _ e he))) hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
