@@ -854,16 +854,16 @@ private theorem endpointTraceUntimed_and_noPending_tick
     · refine ⟨htriv_suf hCongRec.1
           (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial),
-        fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
+        fun i ti hi hest hcs heo hprobe j x m hij hj hss hdata => ?_,
         fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
         fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 x m)
         have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-        rw [take_append_le tr suf (by omega)] at hest hcs heo
+        rw [take_append_le tr suf (by omega)] at hest hcs heo hprobe
         rw [take_append_le tr suf (by omega)] at hss
         obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-          hCongRec.2.1 i ti hi hest hcs heo j x m hij hj hss hdata
+          hCongRec.2.1 i ti hi hest hcs heo hprobe j x m hij hj hss hdata
         exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_append_lt (by omega)], hcwnd,
           fun hnr => by
             rw [take_append_le tr suf (by omega)] at hnr ⊢
@@ -938,7 +938,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
         by rwa [take_append_le tr suf (by omega)], by rwa [take_append_le tr suf (by omega)]⟩
     -- CwndReducedOk
     · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
-        fun i ti hi hest hect j x m hij hj hnsyn hnd hnp => ?_,
+        fun i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp => ?_,
         fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 x m)
@@ -951,9 +951,9 @@ private theorem endpointTraceUntimed_and_noPending_tick
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 x m)
         have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-        rw [take_append_le tr suf (by omega)] at hest hect
+        rw [take_append_le tr suf (by omega)] at hest hect hflight hprobe
         rw [take_append_le tr suf (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect j x m hij hj hnsyn hnd hnp
+        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.2.1 i ti hi hest hect hflight hprobe j x m hij hj hnsyn hnd hnp
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_append_lt (by omega)]⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s n)
         have hilt : i < tr.length := by omega
