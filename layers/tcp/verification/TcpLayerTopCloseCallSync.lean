@@ -1527,7 +1527,10 @@ theorem call_close_sync
         ⟨nm.row, r1, hslotI', hst1_ne_cl,
           by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1],
           by rw [← show slotRecordId nm.row r1 = slotRecordId nm.row r from by unfold slotRecordId; rw [hgen1]]; exact hrmi_r1⟩⟩)
-    simp [es]
+    intro event member _ _ impossible
+    change event ∈ [CallsEv.host (HostEv.conn nmId x1)] at member
+    obtain rfl := List.mem_singleton.mp member
+    cases impossible
 
 end main
 

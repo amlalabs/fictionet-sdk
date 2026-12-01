@@ -80,7 +80,7 @@ private theorem ep_round_check_count {x d : conn.Conn B E} {covered : Bool}
     simp only [Bool.false_and, Bool.or_false, Bool.and_eq_true] at reset
     exact Or.inr ⟨rfl, Or.inl reset.1⟩
   · exact Or.inl rfl
-  · exact Or.inr ⟨rfl, Or.inr repair⟩
+  · exact Or.inr ⟨rfl, Or.inr rfl⟩
   · exact Or.inl rfl
 
 /-- `ep_round_check` keeps the round's send count or ends the round. -/

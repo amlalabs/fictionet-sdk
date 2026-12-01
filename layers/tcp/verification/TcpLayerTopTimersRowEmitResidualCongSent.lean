@@ -302,7 +302,7 @@ private theorem tup_cong (self5 : conn.Conn B E) (plan : output.Plan)
         (tupToConn tup).incarnation.cold_mask = (tupToConn tup2).incarnation.cold_mask := by
           as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, snd2, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, snd2, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [uncurry_apply_pair] at run
