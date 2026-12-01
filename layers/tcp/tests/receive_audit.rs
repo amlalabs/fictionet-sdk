@@ -821,7 +821,11 @@ fn text_joining_a_kept_fin_in_fin_wait_arms_the_ack_timer_in_time_wait() {
         let _ = b.take(&up(), &segs[1], Syns::Taken, 3);
         let _ = b.take(&up(), &a_fin, Syns::Taken, 3);
         let next = b.rows[0].incarnation.recv.next;
-        assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, next + 40, "the FIN at 40 is kept");
+        assert_eq!(
+            b.rows[0].incarnation.recv_cold.early_fin,
+            next + 40,
+            "the FIN at 40 is kept"
+        );
         while b.pull(&mut out, 3).is_some() {}
         if !acked_first {
             assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
