@@ -207,7 +207,7 @@ theorem sc_adv_entry {rs0 : ReceiveState}
     StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t optRtt optUrg (exitCong c2) false ++
         TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t (pinEntryRed row c2 sg))) := by
-  rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_exit_eq, List.append_assoc]
+  rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_exit_eq]
   obtain ⟨hhd, hsend⟩ := entry_head_facts t optRtt optUrg (exitCong c2)
   refine sc_entry_of hm hft hne hest hiu env.una_le_max env.flight_le hseg _ hhd hsend ?_ ?_
   · intro hon
@@ -292,7 +292,7 @@ theorem nonAdv_fin_walk {rs0 : ReceiveState}
       refine ⟨kf, fun ⟨hf, _⟩ => ?_⟩
       rw [← hrec3, kn] at hf
       cases hf
-  · exact absurd hcl.1 hncl
+  · exact absurd hcl hncl
 
 #print axioms nonAdv_fin_walk
 
@@ -320,7 +320,7 @@ theorem sc_nonAdv_entry {rs0 : ReceiveState}
     StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t none optUrg none false ++
         TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t (pinEntryRed row c2 sg))) := by
-  rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_exit_eq, List.append_assoc]
+  rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_exit_eq]
   obtain ⟨hhd, hsend⟩ := entry_head_facts t none optUrg none
   have hwalk := (nonAdv_fin_walk env hrd hft hncl hnd hgo hlift hnadv).1 hent
   refine sc_entry_of hm hft hne hest hiu env.una_le_max env.flight_le hseg _ hhd hsend ?_ ?_
@@ -612,13 +612,15 @@ theorem hone_of_single {es : List (Entry Msg)}
   intro i t c hi e he t' c' heq
   subst heq
   obtain ⟨hlt, hget⟩ := List.getElem?_eq_some_iff.mp hi
-  have hsplit : es = es.take i ++ es[i] :: es.drop (i + 1) := by
-    rw [List.getElem_cons_drop]
-    exact (List.take_append_drop i es).symm
-  rw [hsplit, List.filter_append, List.length_append, hget] at h
-  have h2 : 0 < ((es.take i).filter Entry.isCongestion).length :=
+  have hd : Entry.congestion t c ∈ es.drop i := by
+    rw [List.drop_eq_getElem_cons hlt, hget]
+    exact List.Mem.head _
+  have h1 : 0 < ((es.take i).filter Entry.isCongestion).length :=
     List.length_pos_of_mem (List.mem_filter.mpr ⟨he, rfl⟩)
-  simp [Entry.isCongestion] at h
+  have h2 : 0 < ((es.drop i).filter Entry.isCongestion).length :=
+    List.length_pos_of_mem (List.mem_filter.mpr ⟨hd, rfl⟩)
+  have h3 := congrArg (fun l => (l.filter Entry.isCongestion).length) (List.take_append_drop i es)
+  simp only [List.filter_append, List.length_append] at h3
   omega
 
 /-- **An arrival after a log with no congestion state, with a reaction of at most one record**
@@ -652,11 +654,12 @@ theorem sc_noCong_kept {net? : Option Network} {a : Agreed} {tr : List (Entry Ms
       subst he
       exact ⟨trivial, by simp⟩
     · rcases hrs with rfl | ⟨r, rfl⟩ | ⟨red, rfl⟩
-      · simp only [TcpLayerTopDataGeneralGoReact.lossSuffix, List.mem_cons, List.mem_append] at he
-        rcases he with rfl | he | he
+      · generalize ecnOn c = b at he
+        simp only [TcpLayerTopDataGeneralGoReact.lossSuffix, List.mem_cons, List.mem_append] at he
+        rcases he with (rfl | he) | he
         · exact Or.inr ⟨trivial, by simp⟩
         · simp [optEntry] at he; exact Or.inl ⟨_, _, he⟩
-        · cases ecnOn c <;> simp [optCwnd] at he; subst he; exact Or.inr ⟨trivial, by simp⟩
+        · cases b <;> simp [optCwnd] at he; subst he; exact Or.inr ⟨trivial, by simp⟩
       · unfold TcpLayerTopDataGeneralGoSameAckCong.quietReaction at he
         split at he
         · cases he
@@ -670,14 +673,18 @@ theorem sc_noCong_kept {net? : Option Network} {a : Agreed} {tr : List (Entry Ms
         · cases red <;> simp [optCwnd] at he; subst he; exact Or.inr ⟨trivial, by simp⟩
   · rcases hrs with rfl | ⟨r, rfl⟩ | ⟨red, rfl⟩
     · cases optUrg <;> cases ecnOn c <;>
-        simp [burstEs, optEntry, optCwnd, TcpLayerTopDataGeneralGoReact.lossSuffix,
-          Entry.isCongestion]
+        simp only [burstEs, optEntry, optCwnd, TcpLayerTopDataGeneralGoReact.lossSuffix,
+          List.append_nil, List.nil_append, List.cons_append, List.singleton_append] <;>
+        exact Nat.le_of_eq rfl
     · unfold TcpLayerTopDataGeneralGoSameAckCong.quietReaction
       split <;> cases optUrg <;> cases r <;>
-        simp [burstEs, optEntry, optCwnd, Entry.isCongestion]
+        simp only [burstEs, optEntry, optCwnd, List.append_nil, List.nil_append,
+          List.cons_append, List.singleton_append] <;>
+        first | exact Nat.le_of_eq rfl | exact Nat.zero_le _
     · cases optUrg <;> cases red <;>
-        simp [burstEs, optEntry, optCwnd, TcpLayerTopDataGeneralGoAdvCongCc.entryReaction,
-          Entry.isCongestion]
+        simp only [burstEs, optEntry, optCwnd, TcpLayerTopDataGeneralGoAdvCongCc.entryReaction,
+          List.append_nil, List.nil_append, List.cons_append, List.singleton_append] <;>
+        exact Nat.le_of_eq rfl
 
 /-- **The pinned reaction of a peer-`<FIN>` arrival keeps `StreamClosed`** (`pinCong`,
 `pinCwndRed`, `pinReaction`): an advancing ACK with or without the SACK entry
