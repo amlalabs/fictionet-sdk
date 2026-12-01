@@ -107,7 +107,7 @@ theorem advancing_ack_send_readback {B E : Type}
     maxSeq, phase.1, buffer.1, buffer.2, afterAgreed, phase.2, fun syn =>
       (TcpLayerTopDataGeneralGoTakesText.advKept_ack_adv lwB lwE env run
         ⟨established.1, established.kept⟩ lifted inRange
-        syn).1 advancing⟩
+        (fun _ => syn)).1 syn advancing⟩
 
 open TcpLayerTopDataProcBurst in
 /-- A native RTT update and the endpoint history that accounts for its duration. -/

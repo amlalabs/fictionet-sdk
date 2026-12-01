@@ -45,7 +45,7 @@ theorem otherGoFw1FinAckedMarkStep_holds : OtherGoFw1FinAckedMarkStep := by
     hlift hsack hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨hfw1, hiu, hadv, hacked, hmark, hverdCase⟩ := hcase
   have hk : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg := by
-    refine ⟨Or.inr hfw1, fun _ => fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩, fun _ => hiu⟩
+    refine ⟨Or.inr hfw1, fun _ => fun a ha => ⟨fun _ hna => ?_, fun h2 => ?_⟩, Or.inl fun _ => hiu⟩
     · rw [hlift] at ha
       obtain rfl := TcpLayerArrive.ok_inj ha
       exact absurd hadv hna
