@@ -149,7 +149,8 @@ theorem fw1_kept_adv_procRowOk
     (hsrc : arv.segment.header.srcPort = inc.pair.remoteSocket.port)
     (hrr : arv.returnRoute = none)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
-    (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
     (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -809,24 +810,22 @@ entry: `adv_entry_reaction_ok_any`; fast recovery: `adv_fast_reaction_ok_any`; a
 `fw1_kept_adv_procRowOk` and `other_go_procOut_of_procRowOk`: no queued position, the urgent
 report `urgentReport c c' sg` (RFC 9293 section 3.10.7.4, sixth check), the row in CLOSING or
 TIME-WAIT. -/
-theorem otherGoKeptJoinFw1AdvPart : OtherGoKeptStepOf
+theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
-        c.send.una.val < ack.val) := by
+        c.send.una.val < ack.val)
+    (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hsl
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk hingress hact hgo hrun
     hlift hsackArg hclk _ _ _ _ _ _ _ _ _ _ _ _
   obtain ⟨hslice, hadv⟩ := hsl
+  have hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment := hfinOk
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
-  have hfin : arv.segment.header.flags.fin = false :=
-    TcpLayerTopDataArriveOtherGoKeptFinWait.KeptJoinTextFw.fin_false hslice.2.2 hfinOk.untaken hseg
-      (by have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this; exact this)
-      (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (by rw [← hseg.flags]; exact hsyn))
   have hfw1 : c.state = .FinWait1 := hslice.1
   have hiu : c.send.iss.val < c.send.una.val := hslice.2.1
   have htext : KeptJoinTextFw laws c arv sg := hslice.2.2
@@ -991,6 +990,13 @@ theorem otherGoKeptJoinFw1AdvPart : OtherGoKeptStepOf
       (TcpLayerTopCloseArrivePeerFinInputs.receiveQueueOk_nil _ _ _ rfl)
       hurg_ok hurg_new hreact (fun e he => (hpins.1 e he).1) hstep
       hnone' hsome hok hft' hestR⟩
+
+/-- `otherGoKeptJoinFw1AdvPart_kept` for the `other_go` FIN premise (`FinOk`). -/
+theorem otherGoKeptJoinFw1AdvPart : OtherGoKeptStepOf
+    (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
+      @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
+        c.send.una.val < ack.val) :=
+  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1AdvPart_kept
 
 #print axioms otherGoKeptJoinFw1AdvPart
 
