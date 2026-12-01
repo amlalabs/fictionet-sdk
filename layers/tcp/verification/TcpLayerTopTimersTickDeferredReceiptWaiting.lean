@@ -324,7 +324,8 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
 
 /-- The row parts a waiting row's deferred RTO receipt changes. -/
 def waitingChangedParts : List Part :=
-  [.keepAliveFrom, .keepAliveOwed, .ecnState, .retransState, .timersRetransmit, .rtt, .ackOwed, .timersAck]
+  [.keepAliveFrom, .keepAliveOwed, .ecnState, .retransState, .timersRetransmit, .rtt, .ackOwed, .timersAck,
+    .congestion]
 
 /-- A waiting row's deferred RTO receipt keeps every other part. -/
 theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
