@@ -776,7 +776,7 @@ impl Graph {
             let path = package.0.join("lakefile.lean");
             if files.lines().any(|file| Path::new(file) == path) {
                 let source = git(root, &["show", &format!("{}:{}", commit.0, path.display())])?;
-                let (requires, _) = super::requires(&source, root, &package.0, None);
+                let (requires, _) = super::requires(&source, root, &package.0);
                 for required in requires {
                     downstream
                         .entry(Package(required))
