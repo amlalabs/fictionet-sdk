@@ -1541,6 +1541,13 @@ theorem call_close_sync
           intro tag member _
           obtain rfl := List.mem_singleton.mp member
           all_goals (intro equal; cases equal)
+        no_rtt_cleared := by
+          rw [hhost_eq]
+          apply hrel.no_rtt_cleared.append
+          apply NoRttClearLog.taggedList
+          intro tag member _
+          obtain rfl := List.mem_singleton.mp member
+          all_goals (intro equal; cases equal)
         open_first := by
           rw [hhost_eq]
           apply hrel.open_first.append

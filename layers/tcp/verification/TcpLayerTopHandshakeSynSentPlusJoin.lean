@@ -736,7 +736,7 @@ private theorem rel_invs_of_slot_update_in_cs {M Bf Rn Rw Ow : Type}
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
-  exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close,
+  exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close, hRel.no_rtt_cleared,
     hRel.open_first⟩, hRows', hnb', hdue'⟩
 
 /-- `seat_syn_iss` at `row.now` on an unsent `SYN-SENT` row preserves `SlotInv`
@@ -4738,7 +4738,7 @@ private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
       simpa only [events, List.append_assoc] using
         (⟨relAfter.kept, relAfter.clock_inv, relAfter.host_queue,
           ⟨cs', readsAfter, rowsPlusAfter, nbAfter, dueAfter⟩,
-          relAfter.no_wire_close, relAfter.open_first⟩ :
+          relAfter.no_wire_close, relAfter.no_rtt_cleared, relAfter.open_first⟩ :
           TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ tickEvents) h)
     have hRel_after : TcpTopRel mem laws config key after (l ++ events) h := hPlus_after.toRel
     by_cases hit : TcpLayerTopTimersTickRtoShape.RtoR2Hit row s0.clock
@@ -4943,7 +4943,7 @@ private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
     have hPlus_after : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h :=
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
         ⟨cs, steppedReads, rowsPlusAfter, nbAfter, dueAfter⟩,
-        kept.no_wire_close, kept.open_first⟩
+        kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
     have hRel_after : TcpTopRel mem laws config key after (l ++ clockEvents) h := hPlus_after.toRel
     have hAt : (tcpHostForm config.receive_bytes key).At (effNow s now).val clockEvents := by
       rw [← clockTimeS] at atClock; exact atClock

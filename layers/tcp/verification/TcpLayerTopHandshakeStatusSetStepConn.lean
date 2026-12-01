@@ -1109,6 +1109,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         no_wire_close := by
           rw [hthl]
           exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
+        no_rtt_cleared := by
+          rw [hthl]
+          exact hRel.no_rtt_cleared.append (NoRttClearLog.conn (by intro _ equal; cases equal))
         open_first := by
           rw [hthl]
           exact hRel.open_first.append (NoActiveOpen.conn hnot_act)

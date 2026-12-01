@@ -397,7 +397,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have hPlus_after : TcpTopInvPlus mem laws config key after (l ++ events) h := by
     simpa only [events, List.append_assoc] using
       (⟨kept.kept, kept.clock_inv, kept.host_queue,
-        ⟨cs', afterReads, afterPlus, afterNB, afterDue⟩, kept.no_wire_close, kept.open_first⟩ :
+        ⟨cs', afterReads, afterPlus, afterNB, afterDue⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩ :
         TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ tickEvents) h)
   have hRel_after : TcpTopRel mem laws config key after (l ++ events) h := hPlus_after.toRel
   have hAt : (tcpHostForm config.receive_bytes key).At (effNow s now).val events := by

@@ -480,7 +480,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             exact key _ (ite_eq_left hid')
           exact ⟨(.Refused .ConnectionClosing, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)),
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)), hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; simp [ent] at equal)),
               hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
             _, hreads', hrows', hnb', hdue', hrecs⟩
         by_cases hclosing : row.recv_buffer.len.val = 0 ∧
@@ -1302,7 +1302,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             exact key _ (ite_eq_left hid')
           exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)),
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)), hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; simp [ent] at equal)),
               hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
             _, hreads', hrows', hnb', hdue', hrecs⟩
     · -- Wrong generation -> `.Refused .ConnectionDoesNotExist`, row untouched!

@@ -3954,7 +3954,7 @@ theorem listenSynAcceptPlus :
     otherCS run nzMss marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
   exact ⟨after, events, arrived,
     ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', ⟨rows', records'⟩, nb', due'⟩,
-      rel.no_wire_close, rel.open_first⟩, atTime, onTime⟩
+      rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩, atTime, onTime⟩
 
 /-- The `LISTEN` usable-SYN arrival over the carried relation: the accepted
 child's records step, as the arrival obligation. -/

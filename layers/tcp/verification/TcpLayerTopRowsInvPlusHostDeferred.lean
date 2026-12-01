@@ -259,7 +259,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
         reports_owed_sound := hq1.reports_owed_sound,
         advice_owed_sound := hq1.advice_owed_sound,
         pending_reports_match := hq1.pending_reports_match },
-      ⟨cs1, hR1, { hRows1 with }, { hnb1 with }, { hdue1 with }⟩, hRel1.no_wire_close, hRel1.open_first⟩
+      ⟨cs1, hR1, { hRows1 with }, { hnb1 with }, { hdue1 with }⟩, hRel1.no_wire_close, hRel1.no_rtt_cleared, hRel1.open_first⟩
   exact ⟨s'', es, hdef_eq,
     tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' (by rw [hs1_rows])
       (slotSome_iff_of_rows (by rw [hs1_rows]) (fun _ => by rw [hs1_rows]))

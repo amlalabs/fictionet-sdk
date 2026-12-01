@@ -410,7 +410,7 @@ theorem rel_of_slot_update_in_cs_plus
     rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
     exact old.of_kept kept (fun inc _ => hrec_new inc)
   exact ⟨hRel.kept, hClk', hQ', ⟨cs, hR, ⟨hRows', hRec'⟩, hnb', hdue'⟩,
-    hRel.no_wire_close, hRel.open_first⟩
+    hRel.no_wire_close, hRel.no_rtt_cleared, hRel.open_first⟩
 
 theorem rel_row_now_bump_plus
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -444,7 +444,7 @@ theorem rel_row_now_bump_plus
         rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
         (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hNowLe))
   exact ⟨rel'.kept, rel'.clock_inv, rel'.host_queue, ⟨cs, hR, ⟨rows', hRec'⟩, nb', due'⟩,
-    rel'.no_wire_close, rel'.open_first⟩
+    rel'.no_wire_close, rel'.no_rtt_cleared, rel'.open_first⟩
 
 end RowTickOfferAndPreparePlus
 

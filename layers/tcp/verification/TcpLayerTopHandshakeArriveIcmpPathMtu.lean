@@ -1112,6 +1112,11 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         exact hRel.no_wire_close.append
           ((NoWireClose.conn (by intro _ equal; cases equal)).append
             (NoWireClose.conn (by intro _ equal; cases equal)))
+      no_rtt_cleared := by
+        rw [hthl]
+        exact hRel.no_rtt_cleared.append
+          ((NoRttClearLog.conn (by intro _ equal; cases equal)).append
+            (NoRttClearLog.conn (by intro _ equal; cases equal)))
       open_first := by
         rw [hthl]
         exact hRel.open_first.append

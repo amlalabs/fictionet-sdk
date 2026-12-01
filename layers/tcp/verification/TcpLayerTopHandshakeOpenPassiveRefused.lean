@@ -308,6 +308,9 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
         no_wire_close := by
           rw [hthl]
           exact hRel.no_wire_close.append (NoWireClose.nonConn (by intro _ _ equal; simp [he] at equal))
+        no_rtt_cleared := by
+          rw [hthl]
+          exact hRel.no_rtt_cleared.append (NoRttClearLog.nonConn (by intro _ _ equal; simp [he] at equal))
         open_first := by
           rw [hthl]
           exact hRel.open_first.append (NoActiveOpen.nonConn (by intro _ _ equal; simp [he] at equal))

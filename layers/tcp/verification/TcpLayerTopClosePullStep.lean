@@ -327,6 +327,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
       no_wire_close := hh.symm ▸ hrel.no_wire_close
+      no_rtt_cleared := hh.symm ▸ hrel.no_rtt_cleared
       open_first := hh.symm ▸ hrel.open_first }
   · refine
       { key_eq := hc.key_eq
@@ -617,6 +618,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
       no_wire_close := hhost.symm ▸ hrel.no_wire_close
+      no_rtt_cleared := hhost.symm ▸ hrel.no_rtt_cleared
       open_first := hhost.symm ▸ hrel.open_first }
   · refine
       { key_eq := hc.key_eq

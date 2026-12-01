@@ -408,6 +408,9 @@ theorem open_data_due_tick_plus
               (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
                 intro e found _
                 rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+                  intro equal <;> cases equal)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared (by
+                intro e found _
+                rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
                   intro equal <;> cases equal))
               (fun x found => (htagQuiet x found).1) (fun x found => (htagQuiet x found).2)
               (fun x found => by obtain ⟨a, b0, c0, d0, _⟩ := hquiet x found; exact ⟨a, b0, c0, d0⟩)
@@ -455,7 +458,7 @@ theorem open_data_due_tick_plus
                 SavedEst.of_not_synReceived (hst1 ▸ isOpenDataState_ne_synReceived openRow)⟩)
           have hPlus1 : TcpTopInvPlus mem laws config key installed ((l ++ clockEvents) ++ evs) h :=
             ⟨hrelAfter.kept, hrelAfter.clock_inv, hrelAfter.host_queue,
-              ⟨records, hreads', ⟨hrows', hRecs1⟩, hnb', hdue'⟩, hrelAfter.no_wire_close, hrelAfter.open_first⟩
+              ⟨records, hreads', ⟨hrows', hRecs1⟩, hnb', hdue'⟩, hrelAfter.no_wire_close, hrelAfter.no_rtt_cleared, hrelAfter.open_first⟩
           have curSlot' : SlotSome mem after at_ row1 := by rw [hafterEq]; exact curSlot
           have hframe' : TickFrame mem clocked after at_ := by rw [hafterEq]; exact hframe
           have hPlus1' : TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ evs) h := by
@@ -538,7 +541,7 @@ theorem open_data_due_tick_plus
               have hPlus1 : TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ events) h := by
                 rw [← hafterEq] at hrelAfter rows' nb' due'
                 exact ⟨hrelAfter.kept, hrelAfter.clock_inv, hrelAfter.host_queue,
-                  ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩, hrelAfter.no_wire_close, hrelAfter.open_first⟩
+                  ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩, hrelAfter.no_wire_close, hrelAfter.no_rtt_cleared, hrelAfter.open_first⟩
               have hframe : TickFrame mem clocked after at_ := by
                 rw [hafterEq]
                 exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hup.count, hup.other⟩
@@ -630,7 +633,7 @@ theorem open_data_due_tick_plus
               have hPlus1 : TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ es) h :=
                 ⟨keptRel.kept, keptRel.clock_inv, keptRel.host_queue,
                   ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩,
-                  keptRel.no_wire_close, keptRel.open_first⟩
+                  keptRel.no_wire_close, keptRel.no_rtt_cleared, keptRel.open_first⟩
               exact ⟨false, after, row1, es, stepClock, htick, hframe, curSlot,
                 hAtMerge hatEv, hOTMerge hotEv,
                 Or.inr ⟨rfl, hstEq, by simpa only [List.append_assoc] using hPlus1⟩⟩
@@ -781,7 +784,7 @@ theorem open_data_due_tick_plus
       have hPlus1 : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h :=
         ⟨keptRel.kept, keptRel.clock_inv, keptRel.host_queue,
           ⟨cs, steppedReads, ⟨rows', hRecs1⟩, nb', due'⟩,
-          keptRel.no_wire_close, keptRel.open_first⟩
+          keptRel.no_wire_close, keptRel.no_rtt_cleared, keptRel.open_first⟩
       exact ⟨false, after, row1, [], stepClock, htick, frame, curSlot,
         hAtMerge (fun _ h0 => by cases h0),
         hOTMerge (fun hrec => by simpa only [List.append_nil] using hrec),

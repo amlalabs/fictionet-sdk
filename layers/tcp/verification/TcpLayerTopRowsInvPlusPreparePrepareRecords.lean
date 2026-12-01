@@ -123,6 +123,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
         host_queue := { kept.host_queue with }
         witness := ⟨cs, reads, ⟨{ rows.1 with }, rows.2⟩, { notBefore with }, { due with }⟩
         no_wire_close := kept.no_wire_close
+        no_rtt_cleared := kept.no_rtt_cleared
         open_first := kept.open_first }
     exact ⟨none, _, events, run, keptFinal, timed, onTime, fun _ impossible => nomatch impossible⟩
   | some hd =>
@@ -190,6 +191,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
         host_queue := { scannedPlus.host_queue with }
         witness := ⟨cs, reads, ⟨{ rows.1 with }, rows.2⟩, { notBefore with }, { due with }⟩
         no_wire_close := scannedPlus.no_wire_close
+        no_rtt_cleared := scannedPlus.no_rtt_cleared
         open_first := scannedPlus.open_first },
       atNow, timely⟩
   cases choice with

@@ -1201,7 +1201,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       (due' : DueInv mem laws s' cs' (l ++ es)) :
       TcpTopInvPlus mem laws config key s' (l ++ es) h :=
     ⟨kept.kept, kept.clock_inv, kept.host_queue,
-      ⟨cs', reads', rowsPlus', nb', due'⟩, kept.no_wire_close, kept.open_first⟩
+      ⟨cs', reads', rowsPlus', nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
   have stateOrOf (cur : conn.Conn Bf Rn)
       (hs : cur.state = row.state ∨ cur.state = .Closed ∨
         (row.state = .SynReceived ∧ (cur.state = .Listen ∨ cur.state = .TimeWait))) :
@@ -1396,6 +1396,9 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
               (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
               (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
+                intro e found _
+                rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+                  intro equal <;> cases equal)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared (by
                 intro e found _
                 rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
                   intro equal <;> cases equal))

@@ -175,6 +175,7 @@ structure TcpTopInvPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
     NotBeforeInv mem laws s cs l ∧
     DueInv mem laws s cs l
   no_wire_close : NoWireClose (toHostLog l)
+  no_rtt_cleared : NoRttClearLog (toHostLog l)
   open_first : OpenFirstLog (toHostLog l)
 
 section
@@ -214,7 +215,7 @@ theorem RowsInvPlus.sack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 theorem TcpTopInvPlus.toRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h) : TcpTopRel mem laws config key s l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
-  exact ⟨H.kept, H.clock_inv, H.host_queue, ⟨cs, reads, rows.1, notBefore, due⟩, H.no_wire_close, H.open_first⟩
+  exact ⟨H.kept, H.clock_inv, H.host_queue, ⟨cs, reads, rows.1, notBefore, due⟩, H.no_wire_close, H.no_rtt_cleared, H.open_first⟩
 
 /-- The carried relation from the plain one and the row records of its
 witness. -/
@@ -226,7 +227,7 @@ theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     TcpTopInvPlus mem laws config key s l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue,
-    ⟨cs, reads, ⟨rows, records cs reads rows⟩, notBefore, due⟩, H.no_wire_close, H.open_first⟩
+    ⟨cs, reads, ⟨rows, records cs reads rows⟩, notBefore, due⟩, H.no_wire_close, H.no_rtt_cleared, H.open_first⟩
 
 /-- What a step that names its witness gives besides its obligation: a witness `cs'` of
 the grown log `l'` with `RowsInv`, `NotBeforeInv` and `DueInv`, whose records follow from
@@ -246,7 +247,7 @@ theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (hrec : RecordsInv laws s cs) : TcpTopInvPlus mem laws config key s' l' h' := by
   obtain ⟨cs', reads, rows, notBefore, due, records⟩ := step
   exact ⟨rel.kept, rel.clock_inv, rel.host_queue,
-    ⟨cs', reads, ⟨rows, records hrec⟩, notBefore, due⟩, rel.no_wire_close, rel.open_first⟩
+    ⟨cs', reads, ⟨rows, records hrec⟩, notBefore, due⟩, rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
 
 /-- The witness of the carried relation, with its records. -/
 theorem TcpTopInvPlus.witness_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

@@ -1688,6 +1688,9 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
       no_wire_close := by
         rw [hhost_eq]
         exact hrel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
+      no_rtt_cleared := by
+        rw [hhost_eq]
+        exact hrel.no_rtt_cleared.append (NoRttClearLog.conn (by intro _ equal; cases equal))
       open_first := by
         rw [hhost_eq]
         exact hrel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }
@@ -2458,6 +2461,10 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         rw [hhost_eq]
         exact (hrel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))).append
           (NoWireClose.conn (by intro _ equal; cases equal))
+      no_rtt_cleared := by
+        rw [hhost_eq]
+        exact (hrel.no_rtt_cleared.append (NoRttClearLog.conn (by intro _ equal; cases equal))).append
+          (NoRttClearLog.conn (by intro _ equal; cases equal))
       open_first := by
         rw [hhost_eq]
         exact (hrel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))).append
