@@ -5041,7 +5041,7 @@ def IdleRestartStepOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) 
 as a probe into a closed peer window. An advancing ACK clears that origin,
 even when the same wire sequence number is used again after wraparound. -/
 def onlyZeroWindowProbeOutstanding (a : Agreed) (p : List Event) : Bool :=
-  let zero q := (peerAckWindow a q).any (fun window => window.2 == 0)
+  let zero q := adoptedZero a q
   (zero p && flightSize a p == 1) &&
     (withPrefix p).foldl (fun probe pe =>
       let before := sndState a pe.1

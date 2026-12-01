@@ -463,7 +463,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           (UInt32.ofNat row.send.una.val)) U8.max := by
       rw [fields.counted_expiry]; exact retry.1
     let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row row1.congestion)
-      (!rtoZwp row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
     have hlog_cons : entries afterInc.log = entries inc.log ++ .timerExpired clk.val :: esRest := by
       rw [hentries]
       exact congrArg (entries inc.log ++ ·) (rtoBackoffEntries_eq _ _ _ _ _)
@@ -899,7 +899,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
           TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
         have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes key).Own e :=
           fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩
-        have logEq : afterInc.proto = cwOpt (!rtoZwp row && ectEver inc.proto) s0.clock.val inc.proto := by
+        have logEq : afterInc.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) s0.clock.val inc.proto := by
           change proj (entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion s0.clock).map Ev.entry)).log) = _
           rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
           rfl
