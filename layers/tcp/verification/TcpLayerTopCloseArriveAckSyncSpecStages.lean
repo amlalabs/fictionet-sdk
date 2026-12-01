@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveUnaSpecInner
 import TcpLayerTopCloseArriveUnaSpecDuplicate
 import TcpLayerTopCloseArriveAckOfSynSpec
+import TcpLayerTopAckStageGate
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: the ACK stages (duplicate, SACK, advancing, Karn, timers, probe answer, stall) and their specs -/
 
@@ -233,7 +234,16 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
         ∃ ns : Bool, arrive.Conn.duplicate iR iM eR eM prepared seg.window ece ns = ok acked) ∧
       (duplicateAckTest prepared seg ack ≠ true → acked = prepared)) ∧
     acked.agreed = before.agreed ∧ row.ecn = selected.ecn ∧
-    row.recovery_exit = selected.recovery_exit
+    row.recovery_exit = selected.recovery_exit ∧
+    row.incarnation.resend = selected.incarnation.resend ∧ row.send_cold = selected.send_cold ∧
+    row.send.next = selected.send.next ∧
+    TcpLayerTopAckStageGate.limBit row = TcpLayerTopAckStageGate.limBit selected ∧
+    prepared.incarnation.resend = before.incarnation.resend ∧ prepared.send.next = before.send.next ∧
+    prepared.send_cold = { before.send_cold with ep_seg_sent := prepared.send_cold.ep_seg_sent } ∧
+    (prepared.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
+      prepared.send_cold.ep_seg_sent = 0#u64) ∧
+    (TcpLayerTopAckStageGate.LimitedMask before → TcpLayerTopAckStageGate.LimitedMask prepared) ∧
+    row.congestion.repair = before.congestion.repair
 
 /-- A new-data ACK keeps the recovery point unless the SACK stage starts
 a loss episode. That entry requires an outstanding flight and sets its

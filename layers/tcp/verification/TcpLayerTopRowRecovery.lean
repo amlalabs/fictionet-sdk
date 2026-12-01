@@ -1440,8 +1440,12 @@ theorem FastGate.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
     (epPartial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
-    (quiet : ∀ e ∈ es, Quiet e) : FastGate row' inc' :=
-  h.of_same four state next smax recovery recover repair sackA resend credit budget sent epPartial
+    (quiet : ∀ e ∈ es, Quiet e)
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
+    FastGate row' inc' :=
+  h.of_same (limited := limited) four state next smax recovery recover repair sackA resend credit
+    budget sent epPartial
     (fun _ _ he => by
       have hest : established inc.agreed inc.proto = true := by
         change established inc'.agreed (proj (entries inc'.log)) = true at he
