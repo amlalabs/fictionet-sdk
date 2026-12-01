@@ -65,7 +65,7 @@ theorem sent_walk {B E : Type}
   apply sent_walk_prefix iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle
-    hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
+    hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder _hs1cold
   let syn_fin := built.plan.flags &&& (arrive.SYN ||| arrive.FIN)
   have htup_cur := sent_tup_cursor iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 tup tupleRun
   have htup_all := fun hrto5 =>
@@ -114,7 +114,7 @@ theorem sent_walk {B E : Type}
     obtain ⟨hc1_shape, hs7_shape, _⟩ :=
       tailShape
     exact sent_cursor_assemble c self1 self5 c_tup self6_cold c_pre6 self6 self7 c1 built.plan
-      end1 next1 max1 hend1_v hend1_ne hnext1_v hmax1_v hs1_no rec5 end5 cm5 s5_una s5_nxt s5_max
+      end1 next1 max1 hend1_v hend1_ne hnext1_v hmax1_v hs1_no rec5 end5 cm5 s5_una s5_iss s5_nxt s5_max
       s5_win s5_res htup_cur
       (by
         have shape := sent_syn_fin_cold iR iM eR eM c_tup self6_cold built.plan syn_fin

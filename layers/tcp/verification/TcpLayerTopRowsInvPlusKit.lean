@@ -275,7 +275,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     (unheld : TcpLayerTopRowReads.SynRecvUnheld row → TcpLayerTopRowReads.SynRecvUnheld row' := by
       exact fun o => TcpLayerTopRowReads.synRecvUnheld_of_same o rfl rfl)
     (synTimers : TcpLayerTopRowReads.SynTimersQuiet row → TcpLayerTopRowReads.SynTimersQuiet row' := by
-      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl) :
+      exact fun o => TcpLayerTopRowReads.synTimersQuiet_of_same o rfl rfl rfl rfl)
+    (synRecvIsn : row'.state = .SynReceived → row'.isn = row.isn := by intro _; rfl) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -374,8 +375,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       exact synTimers reads.syn_timers_quiet
     case syn_recv_fresh =>
       have old := reads.syn_recv_fresh
-      exact TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
-          sendCold.prev_loss earlyFin
+      exact fun st => TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
+          sendCold.prev_loss earlyFin (by rw [send]) (by rw [send]) (synRecvIsn st) st
     case rto_armed =>
       exact rtoArmed reads.rto_armed
     case iss_guard =>
@@ -479,6 +480,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (fun o => TcpLayerTopRowReads.isnDuePassive_of_same o state (by rw [send]) (by rw [send]) isn
       opened fromTw)
     (fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o state agreedRow congestion reduced)
+    (fun _ => isn)
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/
 theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
@@ -581,7 +583,7 @@ theorem rowRecords_of_bump {Bf Rn : Type}
     (hx : row.now.val ≤ x.val) (h : RowRecords lwE row inc) :
     RowRecords lwE { row with now := x } inc :=
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
-    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
+    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
     rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl

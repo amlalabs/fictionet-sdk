@@ -316,6 +316,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
     { hrm with
       crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
+      syn_ack_ts_stamps := by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
       syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
       in_names := (hnames_iff nm).mpr hrm.in_names
       settings_reads := by
@@ -346,6 +347,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         dsimp only; rw [hlc_eq, haw_eq]
         exact hrm.syn_recv_listen_carried hsr hop hftw
       agreed_scaling_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
+      syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hinc'_proto]; exact hrm.syn_unacked_syn_acks hft0 hu0 hns0
       agreed_sack_sync := fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
       repair_sack_sync := hrm.repair_sack_sync
       live_sync := fun hft0 => by

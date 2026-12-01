@@ -228,7 +228,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin.false_of_kept k)
   have stageMask := go_stage_mask lwB lwE env hgo hc3 (hc4a hA) (fun hs => hc4b (fun _ => hs))
     (hc5a hA) hc5b
-  obtain ⟨frame6, -, -, -, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -⟩ := go_text_stage_any lwB lwE hm hest h5recv
+  obtain ⟨frame6, -, -, -, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -, mark6⟩ := go_text_stage_any lwB lwE hm hest h5recv
     (h5st.takesText hest) stageRing stageRuns stageFin stageMask hwf hruns hroom hle hedge hrfin hsyn0
     (fin0_any hseg hfin hrecv6) hbytes
     hgeometry hc6
@@ -305,7 +305,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         rw [hc6] at hc6'
         obtain rfl := TcpLayerArrive.ok_inj hc6'
         rw [noFinKept, keptPeerFin_none_iff]
-        exact fun h => noKept6 ⟨h.2.1, h.2.2⟩
+        exact fun h => noKept6.1 ⟨h.2.1, h.2.2⟩
       rw [kept6, noFinKept]
       intro x
       obtain ⟨hrq, hrcv6, hbuf6, hearly6, hpost⟩ :=
@@ -494,7 +494,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
           c5.recv_cold.early_fin.val < c5.recv.edge.val
         rw [h5recv, stageFin]
         exact kept
-      obtain ⟨c6', hc6', hpost, -, offPost⟩ :=
+      obtain ⟨c6', hc6', hpost, -, offPost, -⟩ :=
         TcpLayerTopDataProcText.arrive_text_open_bytes_marker lwB lwE c5 sg bytes
           (h5st.takesText hest) (by rw [h5recv]; exact hrfin) hsyn0 (hfinK0 kept)
           (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
@@ -565,7 +565,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hpost0⟩
   intro x
   obtain ⟨hrq, hrcv6, hbuf6, hearly6, hpost, hurgent⟩ := core
-  refine ⟨?_, hrcv6, hbuf6, hearly6, fun hkiss => hestAll hkiss x, hpost, hurgent, frame6, deferred6, geometry6, backed6⟩
+  refine ⟨?_, hrcv6, hbuf6, hearly6, fun hkiss => hestAll hkiss x, hpost, hurgent, frame6, deferred6, geometry6, backed6, mark6⟩
   -- `RecvOk` of the decision.
   obtain ⟨ack, hack_l, hlo, hhi⟩ := go_ack_in_range lwB lwE env hgo
   have hU : 4294967296 ≤ c.send.una.val := by
@@ -761,7 +761,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         (by rw [h5recv]; exact hedge) (by rw [stageRuns, h5recv]; exact hnot) noKept hc6,
         hnoKept, htext⟩
     · exact Or.inl (and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by simpa using hff))
-  obtain ⟨frame6, ge6, le6, edge6, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -⟩ :=
+  obtain ⟨frame6, ge6, le6, edge6, -, -, -, -, -, -, -, -, deferred6, geometry6, backed6, -, mark6⟩ :=
     go_text_stage_any lwB lwE hm hest h5recv (h5st.takesText hest) stageRing stageRuns stageFin
       stageMask hwf hruns hroom hle hedge hrfin hsyn0 hfinZ hbytes hgeometry hc6
   have noFinKept6 : keptPeerFin c6 = none :=
@@ -866,7 +866,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         (by rw [stageRuns, h5recv]; exact hruns) hzero5 hrcv5 hbuf5
     exact ⟨hrq, hrcv6, hbuf6, hearly6, fun _ _ => hpost,
       TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hpost⟩
-  refine ⟨?_, hrcv6, hbuf6, hearly6, hestL, hpostF, hurg6, frame6, deferred6, geometry6, backed6⟩
+  refine ⟨?_, hrcv6, hbuf6, hearly6, hestL, hpostF, hurg6, frame6, deferred6, geometry6, backed6, mark6⟩
   -- `RecvOk` of the decision.
   obtain ⟨ack, hack_l, hlo, hhi⟩ := go_ack_in_range lwB lwE env hgo
   have hU : 4294967296 ≤ c.send.una.val := by
@@ -964,7 +964,7 @@ theorem text_keeps_no_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (by rw [h5recv]; exact hedge) (by rw [stageRuns, h5recv]; exact hnot) hbytes noKept
   rw [hc6] at hc6'
   obtain rfl := TcpLayerArrive.ok_inj hc6'
-  exact (keptPeerFin_none_iff c6).mpr (fun h => noKept6 ⟨h.2.1, h.2.2⟩)
+  exact (keptPeerFin_none_iff c6).mpr (fun h => noKept6.1 ⟨h.2.1, h.2.2⟩)
 
 /-- A row that keeps no FIN keeps none after the open run of a segment without SYN and FIN that
 reaches the text stage (`AcceptOrZeroWindow`): `keptPeerFin` of the processed row is `none`. -/

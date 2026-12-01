@@ -388,7 +388,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -443,6 +443,11 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   · exact synAck_kept_fin_backed hkf
   · exact fr _ (by decide) (synAck_rx_urgent_floor hnp hurg (by rw [hrecvUrg]; omega))
   · exact synAck_crossing_offers hest
+  · apply synAck_early_fin_below_edge
+    have e : offered.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin :=
+      congrArg (·.early_fin) h.recv_cold_rest
+    rw [hA]; exact e.trans (synAck_early_fin_far hm hst hrfin0)
+  · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
 
 end
 
@@ -804,7 +809,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -858,6 +863,11 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact synAck_kept_fin_backed hkf
   · exact synAck_text_rx_urgent_floor hrs hupv (by rw [hirsA]; omega) hsigA
   · exact synAck_crossing_offers hest
+  · apply synAck_early_fin_below_edge
+    have e : offered.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin :=
+      congrArg (·.early_fin) h.recv_cold_rest
+    rw [hef]; exact e.trans (synAck_early_fin_far hm hst hrfin0)
+  · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
 
 end
 
@@ -1194,7 +1204,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -1250,6 +1260,11 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   · exact synAck_kept_fin_backed (keptPeerFin_of_fin hfinM)
   · exact synAck_fin_rx_urgent_floor hfinM
   · exact synAck_crossing_offers hest
+  · intro _ hrf
+    change mid.recv.fin = false at hrf
+    rw [hfinM] at hrf
+    cases hrf
+  · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
 
 
 /-- The match of the CLOSE-WAIT row `after` that `arrive_text` and
@@ -1539,7 +1554,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -1594,6 +1609,11 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   · exact synAck_kept_fin_backed hkf
   · exact fr _ (by decide) (synAck_rx_urgent_floor hnp hurg (by rw [hrecvUrg]; omega))
   · exact synAck_crossing_offers hest
+  · apply synAck_early_fin_below_edge
+    have e : offered.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin :=
+      congrArg (·.early_fin) h.recv_cold_rest
+    rw [hA]; exact e.trans (synAck_early_fin_far hm hst hrfin0)
+  · exact TcpLayerTopHandshakeSynSentEstKept.synAck_syn_ack_ts_stamps hm hst
 
 end
 

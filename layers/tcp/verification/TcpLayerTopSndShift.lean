@@ -71,7 +71,7 @@ theorem snd_shift_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       · rfl
       · rw [hsettled0 h hc] at hns; cases hns
     obtain ⟨hours, -⟩ := hm.crossing_offers hft hest hc hns
-    have hsc := hm.agreed_scaling_sync hft hnss
+    have hsc := (hm.agreed_scaling_sync hft hnss).1
     unfold sndShiftNow windowScaleSeen
     rw [hhs, hours, Bool.true_and, Bool.true_and]
     cases hscal : c.agreed.scaling with

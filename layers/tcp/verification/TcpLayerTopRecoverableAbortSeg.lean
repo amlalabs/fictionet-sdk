@@ -277,13 +277,13 @@ theorem validTraceUntimed_snoc_abortTx (net : Network) (pair : Pair Address) (a 
     rw [hxe, hye]
   · intro cap hc; rw [abortTx_sndState]; exact hCap cap hc
   · exact timesOk_snoc p (.sent tx) hTimes ht
-  · intro hany
+  · intro hag hany
     have hany' : (txs p).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true := by
       simp only [txs, List.filterMap_append, List.any_append] at hany
       rcases Bool.or_eq_true _ _ |>.mp hany with h1 | h2
       · exact h1
       · simp [Event.tx?, tx, abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg, Segment.tsValues] at h2
-    have h1 := hTsClk hany'
+    have h1 := hTsClk hag hany'
     have hfn : bytesSent (p ++ [.sent tx]) = bytesSent p := by
       funext t0
       simp only [bytesSent, txs, List.filterMap_append, Event.tx?, List.filter_append,

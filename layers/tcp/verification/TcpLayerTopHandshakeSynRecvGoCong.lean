@@ -798,12 +798,12 @@ theorem accept_ack_iss_dup_cong (lwE : PoolProofs.Lawful eR eM)
         (congrArg conn.Sending.iss send2).trans s1Iss,
         (by rw [← s1Cong]; exact frame2.2.2.2.2.1), guard2, (by rw [sacked2, send2]; exact s1Board)⟩
   obtain ⟨s2Mss, s2Rec, s2Cold, s2Una, s2Max, s2State, s2Iss, s2Cwnd, s2Guard, s2Board⟩ := hself2
-  -- SND.UNA = ISS: `handle_ece` keeps the row (`handle_ece_syn_unacked`)
+  -- SND.UNA = ISS: the ECN-Echo stage keeps the congestion and ECN state (`handle_ece_syn_unacked`)
   have s2Keep : self2.congestion = x.congestion ∧ self2.ecn = x.ecn := by
     cases hb : (b2 && b3)
     · rw [hb] at h2
       simp only [Bool.false_eq_true, ↓reduceIte] at h2
-      obtain rfl := TcpLayerArrive.ok_inj h2
+      rw [← TcpLayerArrive.ok_inj h2]
       exact ⟨s1Cong, s1EcnS⟩
     · rw [hb] at h2
       simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2

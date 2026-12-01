@@ -707,7 +707,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     rw [show x.seg.header.flags.urg = false from specUrgOff]
     rfl
   -- The log after the arrival.
-  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace
+  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fx.bytes_zero)
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m rtt cg none traceOld matched.no_pending_obl noPeer
     phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
@@ -717,7 +717,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       change rxUrgentOffset a' inc.proto x = some uOff at hu
       rw [hurgNone] at hu; cases hu)
   obtain ⟨htr', -⟩ :=
-    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none
+    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fx.bytes_zero)
       (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
       inc.start.isReopened traceOld matched.no_pending_obl noPeer
   have validNew : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 a'
@@ -790,6 +790,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
     hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
+    (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   -- The log's reading of the text.
   have hdlen : x.seg.data.length = sg.text.val := textLen.symm
   obtain ⟨-, -, hdataX, -⟩ :=
@@ -1367,7 +1368,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
   obtain ⟨dataRtt, hdata, _⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
   let cg := congOf after
   obtain ⟨htr', -⟩ :=
-    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none
+    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fx.bytes_zero)
       (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
       inc.start.isReopened traceOld matched.no_pending_obl noPeer
   have validNew : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 a'
@@ -1458,7 +1459,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     rw [show x.seg.header.flags.urg = false from specUrgOff]
     rfl
   -- The log after the arrival.
-  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace
+  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes) key a' _ rfl fx.bytes_zero)
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m rtt cg none traceOld matched.no_pending_obl noPeer
     phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
@@ -1491,6 +1492,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
     hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
+    (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   have matchedAfter := matchOf hnine
   -- The row clauses and the row-level half.
   let afterHost : Tcp M Bf Rn Rw Ow :=

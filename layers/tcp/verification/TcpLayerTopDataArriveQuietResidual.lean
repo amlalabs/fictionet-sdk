@@ -4568,6 +4568,9 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hkept := TcpLayerTopDataGeneralGoProcFields.adv_kept_fin_backed hRows hslot hmatch0 env
     hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hce_back hbytes
     hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
+  have hefin := TcpLayerTopDataGeneralGoProcFields.adv_early_fin_below_edge hRows hslot hmatch0 env
+    hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hce_back hbytes
+    hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
   have hco : Fld.crossing_offers.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) := by
     intro _ he
@@ -4583,12 +4586,15 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hkept' : Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) :=
     hkept _ _ _
+  have hefin' : Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
+      (procInc inc (Entry.received x m :: es)) :=
+    hefin _ _ _
   have hres := hfinish (fun f =>
     adv_open_fields hcong hecn howed halive htw_clear hset_reads hco hkept'
       (by
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
           hest.takesText hgo).takesText hest.takesText with e | e | e <;>
-          simp [Fld.holds, hst', e]) hcubic f)
+          simp [Fld.holds, hst', e]) hcubic hefin' f)
   exact hres
 
 #print axioms est_adv_procOut_gen
@@ -4876,6 +4882,9 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hkept := TcpLayerTopDataGeneralGoProcFields.adv_kept_fin_backed hRows hslot hmatch0 env
     hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hce_back hbytes
     hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
+  have hefin := TcpLayerTopDataGeneralGoProcFields.adv_early_fin_below_edge hRows hslot hmatch0 env
+    hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hce_back hbytes
+    hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
   have hco : Fld.crossing_offers.holds (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
         advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -4900,6 +4909,13 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       (procInc inc (Entry.received x m ::
         (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv]))) :=
     hkept _ _ _
+  have hefin' : Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws)
+      (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
+        advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
+      (slotRecordId at_ c') c'
+      (procInc inc (Entry.received x m ::
+        (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv]))) :=
+    hefin _ _ _
   have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
         advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -4913,7 +4929,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       (by
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
           hest.takesText hgo).takesText hest.takesText with e | e | e <;>
-          simp [Fld.holds, hst', e]) hcubic f)
+          simp [Fld.holds, hst', e]) hcubic hefin' f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres

@@ -459,8 +459,25 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             htr_old hproto0 hent_ok valid timestamps
             (fun address bound => localBound address (by rwa [h1_bound]))
       agreed_scaling_sync := fun _ _ => by
-        rw [hproto', peerSyns_single, h2_scaling, hws_iff]
-        simp
+        rw [hproto', peerSyns_single]
+        refine ⟨by rw [h2_scaling, hws_iff]; simp, fun hon => ?_, fun hst_on => ?_⟩
+        · obtain ⟨sh, hsh, hval⟩ := accept_syn_shift_on mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
+            decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+            hlis hacc hon
+          rw [hsh] at hws_oc
+          refine ⟨seg, List.mem_singleton_self _, sh.val, hws_oc, ?_⟩
+          rw [hval]; rfl
+        · obtain ⟨v, e_ts, hsg_st, -, -⟩ := h2_stamps hst_on
+          rw [hsg_stamps] at hsg_st
+          cases hdo : decoded.options.timestamps with
+          | none => rw [hdo] at hsg_st; cases hsg_st
+          | some ts =>
+            rw [hdo] at hts_oc
+            cases hv : seg.tsValues with
+            | nil => rw [hv] at hts_oc; cases hts_oc
+            | cons _ _ => simp [hv]
       agreed_sack_sync := fun _ _ _ => by
         have hrx_seg : rx.seg = seg := harr_arr.1
         have hps : peerSyn inc'.proto = some rx := by
@@ -577,6 +594,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
          rfl, rfl, rfl, rfl,
          fun hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest⟩
       our_syns_ws := fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+      syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
       crossing_offers := fun _ _ hcr => by
         rw [hproto'] at hcr
         simp [crossingSyns, ourSyns, txs, Event.tx?] at hcr
@@ -672,6 +690,8 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         obtain rfl := List.mem_singleton.mp member
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
       receive_mss_ok := fun _ => h2_rmss
+      early_fin_below_edge := fun _ _ => Or.inl marker
+      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto']; simp [ourSyns, txs, Event.tx?])
       syn_unacked_fin_sent := fun _ _ closed => by
         rw [h1_st] at closed
         rcases closed with h | h <;> cases h

@@ -135,7 +135,10 @@ theorem hostReads_agreed_swap_same {Secret : Type}
     (hreo : last.start ≠ .reopened) (hres : last.start.isResumed = false)
     (hsame : Same last.agreed a' last.proto)
     (hag : ∀ net, network last.pair = some net → ∀ pe ∈ withPrefix last.proto,
-      AgreedOk net.version (cfgOf secret).rcvShiftWanted (pe.1 ++ [pe.2]) a') :
+      AgreedOk net.version (cfgOf secret).rcvShiftWanted (pe.1 ++ [pe.2]) a')
+    (hclk : ∀ net, network last.pair = some net → a'.tsOk = true →
+      (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
+      TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs) :
     HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') := by
   obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, hlisten, htol, hpw⟩ := hreads
   have hrec := recordAt_swap a' hcs_nm
@@ -195,7 +198,7 @@ theorem hostReads_agreed_swap_same {Secret : Type}
           obtain ⟨net, hnet, hev, htr⟩ := hok last (List.mem_append_right _ (List.mem_singleton_self _))
           exact ⟨net, hnet, hev,
             TcpLayerTopAgreedSame.endpointTraceUntimed_agreed_same cfgOf secret net tolPpm cfg
-              last.agreed a' _ hsame (hag net hnet) htr⟩
+              last.agreed a' _ hsame (hag net hnet) htr (hclk net hnet)⟩
     · rw [hcso n heq]
       exact hrecs n hn
   -- EvOk
@@ -303,6 +306,7 @@ theorem hostReads_snoc_conn_received_swap_same {Secret : Type}
       (fun n => if n = nm then
         init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) := by
   have hsw := hostReads_agreed_swap_same a' hreads hcs_nm hreo hres hsame hag
+    (fun _ _ => TcpLayerTopHandshakeHostReadsSwap.tsClockClause_of_ok_snoc_received last a' x m hlast_ok)
   have hcsn : swapCs cs nm init last a' nm = init ++ [{ last with agreed := a' }] := by
     unfold swapCs; simp
   have hrecs := (hreads.1 nm hmem)

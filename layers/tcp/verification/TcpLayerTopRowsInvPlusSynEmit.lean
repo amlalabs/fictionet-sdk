@@ -86,7 +86,11 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
       row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (issLeMax : row.send.iss.val ≤ row.send.max.val)
-    (maxForward : row.send.max.val ≤ row'.send.max.val) :
+    (maxForward : row.send.max.val ≤ row'.send.max.val)
+    (rewound : (row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
+        row.congestion.recovery = .Timeout) →
+      row'.send.iss.val < row'.send.max.val → row'.send.next = row'.send.iss →
+        row'.congestion.recovery = .Timeout) :
     row'.state = .SynSent →
       SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro st
@@ -98,7 +102,7 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     · exact absurd (h.symm.trans st') (by intro e; cases e)
     · exact absurd (h.symm.trans st') (by intro e; cases e)
   have proto := appendOwn_sent_proto inc tx more
-  refine TcpLayerTopRowReads.synSent_of_same old (st.trans st0.symm) ack unack
+  refine TcpLayerTopRowReads.synSent_of_same old rewound (st.trans st0.symm) ack unack
     (by show row'.incarnation.recv_cold.urgent_signaled = row.incarnation.recv_cold.urgent_signaled
         rw [hcore.recv_cold_eq])
     (by show row'.incarnation.recv.next = row.incarnation.recv.next; exact hcore.recv_next_eq)
@@ -143,7 +147,11 @@ theorem synSentFresh_after_sent_syn
     (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx]))
     (recover : row.congestion.recover = row.send.iss → row'.congestion.recover = row'.send.iss)
     (handoff : (row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None) →
-      row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None) :
+      row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None)
+    (rewound : (row.send.iss.val < row.send.max.val → row.send.next = row.send.iss →
+        row.congestion.recovery = .Timeout) →
+      row'.send.iss.val < row'.send.max.val → row'.send.next = row'.send.iss →
+        row'.congestion.recovery = .Timeout) :
     row'.state = .SynSent →
       SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro st
@@ -162,7 +170,7 @@ theorem synSentFresh_after_sent_syn
     hold probeSince ourSyn recover handoff cursor.recovery issLeMax (by
       change row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
       rw [cursor.max_val]
-      exact Nat.le_max_right _ _) st
+      exact Nat.le_max_right _ _) rewound st
 
 end
 

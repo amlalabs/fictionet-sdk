@@ -45,6 +45,7 @@ import TcpLayerTopTimersRowUnsentCond
 import TcpLayerTopRowsInvPlusArriveClosing
 import TcpLayerTopOpenGoRowRecords
 import TcpLayerTopRowsInvPlusArriveSynRecvJoin
+import TcpLayerTopRowEmitRecordsReads
 
 /-! # Canonical `TcpTopInvPlus` Assembly & Discharged Top Theorem (`TcpLayerTopAssemblyDischarges`)
 
@@ -420,9 +421,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Minimal `RowEmitPlusResidual` extending `TcpLayerTopTimersRowEmitResidual.RowEmitMinimalResidual`
-with only `RowRecovery` and `RowReads` preservation across `output.Conn.sent`
-(`RowPathCong`, `RowSackCong`, and `ReopenKept` are already discharged by
-`sent_preserves_path_and_cmss` and `recordsInv_after_emit_of_sent`). -/
+with only `RowRecovery` preservation across `output.Conn.sent` (`RowReads` is proved by
+`TcpLayerTopRowEmitRecords.emit_reads_after`; `RowPathCong`, `RowSackCong`, and `ReopenKept` are
+discharged by `sent_preserves_path_and_cmss` and `recordsInv_after_emit_of_sent`). -/
 structure RowEmitMinimalPlusResidual (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   minimal : RowEmitMinimalResidual mem laws config key
@@ -480,8 +481,7 @@ structure RowEmitMinimalPlusResidual (mem : memory.Memory M Bf Rn Rw Ow)
           dontFragment := true
           loc := loc }
       let more := rowSendMore row inc.pair
-      (RowRecovery row inc → RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)])) ∧
-      (RowReads row inc → RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+      RowRecovery row inc → RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)])
 
 /-- Build `TcpLayerTopRowsInvPlusPrepare.RowEmitPlusResidual` directly from
 `RowEmitMinimalPlusResidual` via `TcpLayerTopTimersRowEmitResidual.rowEmitStep_of_minimal`
@@ -495,16 +495,14 @@ theorem rowEmitPlusResidual_of_minimal
     intro hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
       ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
       hrel hprepare hselected
-    have hbase := rowEmitStep_of_minimal res.minimal hR hRowsP.1 hNB hDue
+    obtain ⟨end1, C⟩ := TcpLayerTopRowEmitRecords.emitRecCtx_of res.minimal hR hRowsP hNB hDue
       hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
       hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
-      (hRowsP.reads hslot (by rw [hcs_nm]; simp))
-    have hrec := res.records_after hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
-      ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
     exact
-      { toRowEmitStepResidual := hbase
-        recovery_after := hrec.1
-        reads_after := hrec.2 }
+      { toRowEmitStepResidual := C.hbase
+        recovery_after := res.records_after hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
+          ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+        reads_after := TcpLayerTopRowEmitRecords.emit_reads_after C }
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_` with
 `HostLinkMtuZero s'` available (paired via `meetsRfc_pair_hostLinkMtuZero`). -/

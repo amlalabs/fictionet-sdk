@@ -100,8 +100,8 @@ theorem validTraceUntimed_snoc_cwndReduced {Secret : Type}
   · intro cap hcap
     rw [sndState_snoc_cwndReduced]; exact hCap cap hcap
   · rw [txs_snoc_cwndReduced]
-    intro hts
-    have := hTsClk hts
+    intro hag hts
+    have := hTsClk hag hts
     have hfn : bytesSent (p ++ [.cwndReduced t]) = bytesSent p :=
       funext (bytesSent_snoc_cwndReduced p t)
     rw [hfn]; exact this

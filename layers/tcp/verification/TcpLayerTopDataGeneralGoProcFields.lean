@@ -100,7 +100,7 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
-  obtain ⟨shape, _, _, backed⟩ := frame
+  obtain ⟨shape, _, _, backed, -⟩ := frame
   have stateText : TcpLayerTopDataGeneralGoTakesText.AckMove c.state text.state := by
     rw [shape]
     exact stage.2.2.2.1
@@ -110,6 +110,84 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   exact backed present
 
 #print axioms adv_kept_fin_backed
+
+/-- **`RowMatchesInc.early_fin_below_edge` of the advancing ACK's row**: the text stage
+keeps the FIN marker or clears it (`TextStageFrame`) and keeps the right window edge. -/
+theorem adv_early_fin_below_edge {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {tolPpm : Nat}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (history : TcpLayerArrive.KeptFin c →
+      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2)
+    (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
+    Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+  obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
+    TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
+      hrst hsyn hack hgo hrun hest.takesText hest.kept
+      hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
+  obtain ⟨_, _, _, _, _, _, _, frame⟩ := textFacts
+  obtain ⟨shape, _, _, _, mark6⟩ := frame
+  have stateText : TcpLayerTopDataGeneralGoTakesText.AckMove c.state text.state := by
+    rw [shape]
+    exact stage.2.2.2.1
+  have rowEq := TcpLayerTopDataGeneralGo.tail_any_frame tailIn tailOut
+  have hft : HasFourTuple c.state := by rcases hest.1 with e | e <;> rw [e] <;> trivial
+  intro _ hrf
+  obtain ⟨s_recv, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, s_fin, -⟩ := stage
+  have e6 : text.recv.edge = c.recv.edge := by
+    rw [shape]; dsimp only; rw [s_recv]
+  have f6 : text.recv.fin = c.recv.fin := by
+    rw [shape]; dsimp only; rw [s_recv]
+  rw [rowEq] at hrf ⊢
+  change text.recv.fin = false at hrf
+  change text.recv_cold.early_fin = seq.FAR ∨
+    (text.state ≠ .SynSent ∧ text.recv_cold.early_fin.val < text.recv.edge.val)
+  rw [f6] at hrf
+  rcases mark6 with (m | m) | m
+  · rw [m, s_fin]
+    rcases hmatch0.early_fin_below_edge hft hrf with h | ⟨_, h⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨(stateText.takesText hest.takesText).ne_synSent, (by rw [e6]; exact h)⟩
+  · exact Or.inl m
+  · exact Or.inr ⟨(stateText.takesText hest.takesText).ne_synSent, m⟩
+
+#print axioms adv_early_fin_below_edge
 
 end Kept
 

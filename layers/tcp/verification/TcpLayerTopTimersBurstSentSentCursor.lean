@@ -23,7 +23,7 @@ private theorem sent_cold_end {B E : Type}
     (tx : row.incarnation.cold_mask &&& conn.COLD_TX ≠ 0#u8)
     (h : output.Conn.sent_cold iR iM eR eM row plan prevMax endSeq now = ok row') :
     row'.send_cold.timer_resent_end.val =
-      TcpLayerTopTimersEmitSent.timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prevMax endSeq
+      TcpLayerTopTimersEmitSent.timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una row.incarnation.send.iss plan.seq prevMax endSeq
         row.incarnation.send.window (plan.flags &&& arrive.SYN)
         (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
   exact TcpLayerTopTimersEmitSent.sent_cold_timer_end iR iM eR eM row row' plan prevMax endSeq now tx h
@@ -49,7 +49,7 @@ structure SentCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) (c1 : c
   resent_end : c1.incarnation.send_cold.timer_resent_end.val =
     if (0 < pl.text.val ∧ textColdTail c.incarnation.cold_mask) ∨
         (¬ 0 < pl.text.val ∧ (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0) then
-      TcpLayerTopTimersEmitSent.timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una pl.seq c.incarnation.send.max endSeq
+      TcpLayerTopTimersEmitSent.timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una c.incarnation.send.iss pl.seq c.incarnation.send.max endSeq
         c.incarnation.send.window (pl.flags &&& arrive.SYN)
         (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false)
     else c.incarnation.send_cold.timer_resent_end.val
@@ -76,7 +76,7 @@ theorem sent_syn_fin_cold {B E : Type}
     k.congestion.recovery = cp.congestion.recovery ∧ k.send = cp.send ∧ k.resend = cp.resend ∧
     k.send_cold.timer_resent_end.val =
       (if sf ≠ 0#u8 ∧ plan.text = 0#u64 ∧ (cp.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 then
-        TcpLayerTopTimersEmitSent.timerResentEndAfter cp.send_cold cp.send.una plan.seq prevMax end1
+        TcpLayerTopTimersEmitSent.timerResentEndAfter cp.send_cold cp.send.una cp.send.iss plan.seq prevMax end1
           cp.send.window (plan.flags &&& arrive.SYN)
           (match cp.congestion.recovery with | .Timeout => true | _ => false)
       else cp.send_cold.timer_resent_end.val) ∧
@@ -146,14 +146,15 @@ theorem sent_cursor_assemble {B E : Type}
     (rec5 : self5.incarnation.congestion.recovery = c.incarnation.congestion.recovery)
     (end5 : self5.incarnation.send_cold.timer_resent_end.val = c.incarnation.send_cold.timer_resent_end.val)
     (cm5 : self5.incarnation.cold_mask = c.incarnation.cold_mask)
-    (s5_una : self5.incarnation.send.una = c.incarnation.send.una) (s5_nxt : self5.incarnation.send.next = next1)
+    (s5_una : self5.incarnation.send.una = c.incarnation.send.una)
+    (s5_iss : self5.incarnation.send.iss = c.incarnation.send.iss) (s5_nxt : self5.incarnation.send.next = next1)
     (s5_max : self5.incarnation.send.max = max1) (s5_win : self5.incarnation.send.window = c.incarnation.send.window)
     (s5_res : self5.incarnation.resend = self1.incarnation.resend)
     (tp : cp.congestion.recovery = self5.incarnation.congestion.recovery ∧ cp.send = self5.incarnation.send ∧
       cp.resend = self5.incarnation.resend ∧ (pl.text = 0#u64 → cp.cold_mask = self5.incarnation.cold_mask) ∧
       cp.send_cold.timer_resent_end.val =
         (if 0 < pl.text.val ∧ textColdTail self5.incarnation.cold_mask then
-          TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una pl.seq
+          TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una self5.incarnation.send.iss pl.seq
             c.incarnation.send.max end1 self5.incarnation.send.window (pl.flags &&& arrive.SYN)
             (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
         else self5.incarnation.send_cold.timer_resent_end.val))
@@ -162,7 +163,7 @@ theorem sent_cursor_assemble {B E : Type}
       k.send_cold.timer_resent_end.val =
         (if (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 ∧ pl.text = 0#u64 ∧
             (cp.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 then
-          TcpLayerTopTimersEmitSent.timerResentEndAfter cp.send_cold cp.send.una pl.seq
+          TcpLayerTopTimersEmitSent.timerResentEndAfter cp.send_cold cp.send.una cp.send.iss pl.seq
             c.incarnation.send.max end1 cp.send.window (pl.flags &&& arrive.SYN)
             (match cp.congestion.recovery with | .Timeout => true | _ => false)
         else cp.send_cold.timer_resent_end.val))
@@ -182,16 +183,17 @@ theorem sent_cursor_assemble {B E : Type}
   have c1_sc : c1.incarnation.send_cold = pre.incarnation.send_cold := by rw [hc1, hs7]; exact h6.2.2.2
   have Fc : ∀ x : conn.Conn B E,
       x.send_cold.timer_resent_end.val = c.incarnation.send_cold.timer_resent_end.val →
-      x.send.una = c.incarnation.send.una → x.send.window = c.incarnation.send.window →
+      x.send.una = c.incarnation.send.una → x.send.iss = c.incarnation.send.iss →
+      x.send.window = c.incarnation.send.window →
       x.congestion.recovery = c.incarnation.congestion.recovery →
-      TcpLayerTopTimersEmitSent.timerResentEndAfter x.send_cold x.send.una pl.seq
+      TcpLayerTopTimersEmitSent.timerResentEndAfter x.send_cold x.send.una x.send.iss pl.seq
           c.incarnation.send.max end1 x.send.window (pl.flags &&& arrive.SYN)
           (match x.congestion.recovery with | .Timeout => true | _ => false) =
-        TcpLayerTopTimersEmitSent.timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una pl.seq
+        TcpLayerTopTimersEmitSent.timerResentEndAfter c.incarnation.send_cold c.incarnation.send.una c.incarnation.send.iss pl.seq
           c.incarnation.send.max end1 c.incarnation.send.window (pl.flags &&& arrive.SYN)
           (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
-    intro x e1 e2 e3 e4
-    rw [TcpLayerTopTimersEmitSent.timerResentEndAfter_congr e1, e2, e3, e4]
+    intro x e1 e2 e5 e3 e4
+    rw [TcpLayerTopTimersEmitSent.timerResentEndAfter_congr e1, e2, e5, e3, e4]
   refine ⟨hend1_v, hend1_ne, by rw [c1_send, s5_una], by rw [c1_send, s5_nxt]; exact hnext1_v,
     by rw [c1_send, s5_max]; exact hmax1_v, by rw [c1_send, s5_win],
     by rw [c1_cong, hpre.1]; exact k_rec.trans (tp_rec.trans rec5),
@@ -203,7 +205,7 @@ theorem sent_cursor_assemble {B E : Type}
     simp only [ht, true_and, not_true_eq_false, false_and, or_false]
     by_cases hx : textColdTail c.incarnation.cold_mask
     · rw [ite_eq_left hx]
-      exact (Fc self5 end5 s5_una s5_win rec5).trans (ite_eq_left hx).symm
+      exact (Fc self5 end5 s5_una s5_iss s5_win rec5).trans (ite_eq_left hx).symm
     · rw [ite_eq_right hx]
       exact end5.trans (ite_eq_right hx).symm
   · simp only [ht, false_and, not_false_eq_true, true_and, false_or]
@@ -216,12 +218,13 @@ theorem sent_cursor_assemble {B E : Type}
       exact end5
     have tcm : cp.cold_mask = c.incarnation.cold_mask := (tp_cm0 ht0).trans cm5
     have tuna : cp.send.una = c.incarnation.send.una := by rw [tp_snd, s5_una]
+    have tiss : cp.send.iss = c.incarnation.send.iss := by rw [tp_snd, s5_iss]
     have twin : cp.send.window = c.incarnation.send.window := by rw [tp_snd, s5_win]
     have trec : cp.congestion.recovery = c.incarnation.congestion.recovery := tp_rec.trans rec5
     by_cases hsf : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8
     · by_cases hx : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
       · rw [ite_eq_left ⟨hsf, ht0, by rw [tcm]; exact hx⟩, ite_eq_left hx]
-        exact Fc cp tend tuna twin trec
+        exact Fc cp tend tuna tiss twin trec
       · rw [ite_eq_right (fun hc => hx (by rw [← tcm]; exact hc.2.2)), ite_eq_right hx]
         exact tend
     · have hes : end1 = pl.seq := by

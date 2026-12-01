@@ -296,7 +296,8 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           Nat.le_trans hkept.chal_count_le (Nat.le_trans (hc rb key)
             (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ [.user t uc] _))⟩
     case syn_sent =>
-      exact TcpLayerTopRowReads.synSent_of_same reads0.syn_sent hpres.state
+      exact TcpLayerTopRowReads.synSent_of_same reads0.syn_sent
+        (fun h0 => by rw [hpres.send, hpres.congestion]; exact h0) hpres.state
         hpres.timer_ack (by rw [hpres.recv]) (by rw [hpres.recv_cold])
         (by rw [hpres.recv]) (by rw [hpres.recv]) (by rw [hpres.recv_cold])
         (by rw [hagreed, hproto]; exact id)
