@@ -517,12 +517,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// octets where they lie. The room read moves the right edge once it
     /// reaches `update_step` (section 3.8.6.2.2), on the next segment that
     /// carries an acknowledgment. A window update of its own is owed only
-    /// when the window offered is at most half the buffer (Fr of RCV.BUFF),
-    /// where the peer may be held back by it; a larger window moves with
-    /// the next acknowledgment the text owes. Nothing else a pull sends
+    /// when the read freed octets and the window offered is at most half
+    /// the buffer (Fr of RCV.BUFF), where the peer may be held back by it;
+    /// a larger window moves with the next acknowledgment the text owes. A
+    /// read that freed nothing owes nothing. Nothing else a pull sends
     /// changes with the room read.
     #[cfg_attr(feature = "trace", traced(conn::consume))]
     pub fn consume(&mut self, count: usize) {
+        let freed = if count < self.recv_buffer.len {
+            count
+        } else {
+            self.recv_buffer.len
+        };
         if (count >= self.recv_buffer.len) & (self.early.len == 0) {
             self.recv_buffer.clear();
         } else {
@@ -537,7 +543,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.state,
             State::Established | State::FinWait1 | State::FinWait2
         );
-        if synchronized && (2 * offered <= cap) {
+        if synchronized && (freed > 0) && (2 * offered <= cap) {
             let next = self.window_offered();
             let shift = self.incarnation.agreed.receive_shift;
             let scaled = crate::seq::min64(next >> shift, 65_535) << shift;
