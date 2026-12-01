@@ -137,7 +137,7 @@ theorem kept_join_ts_sync_fw
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin)
+    (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment.header.flags.fin)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))

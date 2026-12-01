@@ -261,6 +261,28 @@ theorem FinUntaken.false_of_kept {c c' : conn.Conn B E} {fin : Bool} (h : FinUnt
     (kept : TcpLayerArrive.KeptFin c) : fin = false :=
   h.elim id (fun h' => absurd kept h'.2)
 
+/-- **The FIN the kept-join steps take**: one the run leaves untaken (`FinUntaken`), or, on a row
+keeping the peer's FIN at `kf` (`KeptFin`), a FIN past `kf`: the text before it ends past `kf`,
+so the run cuts it at `kf`, takes the kept FIN and ignores the segment's (RFC 9293 section
+3.10.7.4: the earliest FIN ends the stream; arrive.rs `take_text`, `fin_room`). -/
+def KeptFinOk (c c' : conn.Conn B E) (sg : arrive.Seg) (fin : Bool) : Prop :=
+  FinUntaken c c' fin ∨
+    (fin = true ∧ c.recv_cold.early_fin.val <
+      TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val)
+
+theorem KeptFinOk.of_untaken {c c' : conn.Conn B E} {sg : arrive.Seg} {fin : Bool}
+    (h : FinUntaken c c' fin) : KeptFinOk c c' sg fin := Or.inl h
+
+theorem KeptFinOk.of_false {c c' : conn.Conn B E} {sg : arrive.Seg} {fin : Bool}
+    (h : fin = false) : KeptFinOk c c' sg fin := Or.inl (Or.inl h)
+
+/-- On a row keeping a FIN, `KeptFinOk` is no FIN or a FIN past the kept one. -/
+theorem KeptFinOk.cases {c c' : conn.Conn B E} {sg : arrive.Seg} {fin : Bool}
+    (h : KeptFinOk c c' sg fin) (kept : TcpLayerArrive.KeptFin c) :
+    fin = false ∨ (fin = true ∧ c.recv_cold.early_fin.val <
+      TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) :=
+  h.imp (fun u => u.false_of_kept kept) id
+
 theorem TextAckKept.of_established {c : conn.Conn B E} {sg : arrive.Seg}
     (h : c.state = .Established) : TextAckKept c sg :=
   fun e => absurd h e

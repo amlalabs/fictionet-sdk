@@ -333,7 +333,10 @@ theorem receive_from_completed_retained_fin {B E : Type}
     (hseg : SegRel sg x.seg)
     (hdata : ∀ i, i < sg.text.val →
       x.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (noSyn : x.seg.header.flags.syn = false) (noFin : x.seg.header.flags.fin = false)
+    (noSyn : x.seg.header.flags.syn = false)
+    (finPast : x.seg.header.flags.fin = false ∨
+      (lifted c.recv.next.val x.seg.header.seq.toNat ≤ c.recv.next.val ∧
+        c.recv_cold.early_fin.val < lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length))
     (verdict : x.d.verdict = .accept) (action : x.d.action = .process)
     (rxNext : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (receiveWindow : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
@@ -390,18 +393,42 @@ theorem receive_from_completed_retained_fin {B E : Type}
          q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) c.recv.edge.val) := by
     rw [← pos', textLen]
     exact covers
-  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn (Or.inl noFin)
+  have positions := (receivePositions_open a p x c.recv.next.val c.recv.edge.val peer noSyn
     rxNext receiveWindow liftable bound span lengthBound acks).2
+  have segLenGe : x.seg.data.length ≤ x.seg.segLen := by
+    cases hfn : x.seg.header.flags.fin <;> simp [Segment.segLen, noSyn, hfn]
   have modelCovers : ∀ q, c.recv.next.val ≤ q → q < c.recv_cold.early_fin.val →
       UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p x := by
     intro q lo hi
     rcases covers' q lo hi with held | incoming
     · left
       exact (queued _).mpr (Or.inl ((mem_boardSeqs_iff boardBounds (by omega) lo (hi.trans inside)).mpr held))
-    · exact Or.inr ((positions _).mpr ⟨q, incoming.1, incoming.2, rfl⟩)
+    · refine Or.inr ((positions _).mpr ⟨q, incoming.1, ?_, rfl⟩)
+      have := Nat.lt_min.mp incoming.2
+      exact Nat.lt_min.mpr ⟨by omega, this.2⟩
+  -- A FIN on the segment lies past the kept one, so the kept FIN stays the candidate.
+  have finPastSerial : x.seg.header.flags.fin = true →
+      lt32 (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))
+        (UInt32.ofNat c.recv_cold.early_fin.val) = false := by
+    intro hf
+    obtain ⟨inOrder, past⟩ : lifted c.recv.next.val x.seg.header.seq.toNat ≤ c.recv.next.val ∧
+        c.recv_cold.early_fin.val <
+          lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length := by
+      rcases finPast with h0 | h0
+      · rw [h0] at hf; cases hf
+      · exact h0
+    have hlen : x.seg.segLen - 1 = x.seg.data.length := by
+      simp [Segment.segLen, noSyn, hf]
+    have hpos := ofNat32_lifted_eq c.recv.next.val x.seg.header.seq liftable
+    rw [hlen, ← hpos, ofNat32_add_eq]
+    have hle := le32_ofNat_false (a := lifted c.recv.next.val x.seg.header.seq.toNat +
+      x.seg.data.length) (b := c.recv_cold.early_fin.val) past (by omega)
+    unfold le32 at hle
+    exact (Bool.or_eq_false_iff.mp hle).2
   obtain ⟨queueOK, modelNext, peerFin, byteCount⟩ :=
-    receiveState_open_joins_kept_fin a p x rs c.recv.next.val c.recv_cold.early_fin.val taken noFin
-      establishedAfter before oldNext pending marker ahead (by omega) modelCovers emptyQueue
+    receiveState_open_joins_kept_fin a p x rs c.recv.next.val c.recv_cold.early_fin.val taken
+      finPastSerial establishedAfter before oldNext pending marker ahead (by omega) modelCovers
+      emptyQueue
   obtain ⟨oldCount, oldCursor, _, oldBuffer⟩ := hbuf
   have oldCursor' : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p := by
     simpa [oldFin] using oldCursor
@@ -772,7 +799,7 @@ theorem text_open_fin_from_queue {B E : Type}
       textPositionRun inOrder newText noNativeFin fit backed
   rw [run] at call
   obtain rfl := TcpLayerArrive.ok_inj call
-  exact receive_from_completed_retained_fin lwB lwE hseg hdata noSyn noFin verdict action
+  exact receive_from_completed_retained_fin lwB lwE hseg hdata noSyn (Or.inl noFin) verdict action
     rxNext receiveWindow peer establishedAfter before oldNext pending marker oldFin kept liftable
     span pos queued acks remainder hbuf hearly runs outputQueue finished finalNext take
     sameRing emptyRuns sameEdge sameIrs
@@ -1425,7 +1452,10 @@ theorem retained_fin_receive_of_row {B E : Type}
     (segment : SegRel sg arv.segment)
     (data : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
+    (noSyn : arv.segment.header.flags.syn = false)
+    (finPast : arv.segment.header.flags.fin = false ∨
+      (lifted c.recv.next.val sg.seq.val ≤ c.recv.next.val ∧
+        c.recv_cold.early_fin.val < lifted c.recv.next.val sg.seq.val + sg.text.val))
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (position : textPosition.val = lifted c.recv.next.val sg.seq.val)
@@ -1464,7 +1494,12 @@ theorem retained_fin_receive_of_row {B E : Type}
   have outputQueue : x.d.queued = boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) := by
     have zero : final.early.len.val = 0 := by rw [empty]; rfl
     simp [x, TcpLayerTopDataGeneralRx.openRx, boardOf, boardSeqs, zero]
-  exact receive_from_completed_retained_fin lwB lwE (x := x) segment data noSyn noFin verdict rfl
+  exact receive_from_completed_retained_fin lwB lwE (x := x) segment data noSyn
+    (show arv.segment.header.flags.fin = false ∨
+      (lifted c.recv.next.val arv.segment.header.seq.toNat ≤ c.recv.next.val ∧
+        c.recv_cold.early_fin.val <
+          lifted c.recv.next.val arv.segment.header.seq.toNat + arv.segment.data.length) by
+      rw [segment.seq_toNat, ← segment.text]; exact finPast) verdict rfl
     rfl rfl env.peer_syn establishedAfter env.rcv oldNext pending marker fresh kept env.next_lo
     env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_bytes connected notSynSent)
     early runs outputQueue consumed next received ring empty edge irs
@@ -1767,7 +1802,7 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
   let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
     (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) [] sample
   have receiveProof := retained_fin_receive_of_row lwB lwE (bts := bts) env rowMatch establishedRow
-    (Bool.or_eq_true_iff.mpr (Or.inl establishedHistory)) segment data noSyn noFin verdict fresh kept positionLifted runs consumed next
+    (Bool.or_eq_true_iff.mpr (Or.inl establishedHistory)) segment data noSyn (Or.inl noFin) verdict fresh kept positionLifted runs consumed next
     received ringFrame empty edgeFrame irs (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) sample
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   obtain ⟨queueOk, sync, buffer, early⟩ := receiveProof
