@@ -153,7 +153,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       exact seqInFlight_eq_false_of_outside_lift huna_eq hnxt_eq hq
         (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
         (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; omega)
-        hf_i.2.2.2.2.2.1 hlift hout
+        (span_of_room hf_i.2.2.2.2.2.1) hlift hout
     · have hnil := hrm.unsent_syn_no_syns hft (by have := hf_i.2.1; have := hf_i.2.2.1; have := hf_i.2.2.2.1; omega)
       have hnone := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) inc.proto hnil.1
       unfold IcmpError.seqInFlight
@@ -461,7 +461,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       ack_allowance_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.ack_allowance_sync hft0 hns
       retrans_sync := fun hft0 hlt => by
         obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
-        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt hf_i.2.2.2.2.2.1
+        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.2.2.2.2.2.1)
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_snoc_icmp _ _ _ _ _ hout]; exact r1,
           r2,

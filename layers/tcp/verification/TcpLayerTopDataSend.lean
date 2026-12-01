@@ -915,7 +915,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
                 have hout : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
-                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 hfw.2.2.2.2.2.1
+                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
                 obtain ⟨r1, r2, r3, r4⟩ := hmatch0.retrans_sync hft hlt0
                 rw [hent_eq, hrr.1 _ hout, hrr.2.1 _ hout]
                 refine ⟨r1, r2, r3, fun hrad hrep => ?_⟩
@@ -1312,7 +1312,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   obtain ⟨net0, _, _, htr0⟩ := hok_tr
                   have hack_eq := ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
                     (config := config) (key := key) htr0 hmatch0 hft (Or.inl hfin_none)
-                    hfw.2.1 (Nat.le_trans hfw.2.2.1 hfw.2.2.2.1) hfw.2.2.2.2.2.1 hmax_le_buf0
+                    hfw.2.1 (Nat.le_trans hfw.2.2.1 hfw.2.2.2.1) (span_of_room hfw.2.2.2.2.2.1) hmax_le_buf0
                   have hu64_max : U64.max = 2 ^ 64 - 1 := by simp [U64.max_def, U64.numBits]
                   have hmax_us : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [UScalar.max, U64.max_def, U64.numBits]
                   have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
@@ -1386,7 +1386,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_una, hr_max] at hlt; exact hlt
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
                 have hout : outstanding (sndState last.agreed last.proto) (UInt32.ofNat row.send.una.val) = true :=
-                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 hfw.2.2.2.2.2.1
+                  outstanding_una_true _ _ _ (by rw [hss.1]; rfl) hss.2.1 hss.2.2.1 hlt0 (span_of_room hfw.2.2.2.2.2.1)
                 obtain ⟨r1, r2, r3, r4⟩ := hmatch0.retrans_sync hft hlt0
                 rw [hent_eq, hr_una, show row0'.retrans = row.retrans from by rw [hrow'_eq],
                     show row0'.idle = row.idle from by rw [hrow'_eq],
@@ -1433,7 +1433,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by_cases hlt_im : row.send.iss.val < row.send.max.val
                     · right
                       have hss := hmatch0.snd_sync hft hlt_im
-                      exact ⟨hss.2.1, hss.2.2.1, by have := hfw.2.2.1; have := hfw.2.2.2.1; omega, hfw.2.2.2.2.2.1⟩
+                      exact ⟨hss.2.1, hss.2.2.1, by have := hfw.2.2.1; have := hfw.2.2.2.1; omega, (span_of_room hfw.2.2.2.2.2.1)⟩
                     · left
                       have heq_im : row.send.max.val = row.send.iss.val := by
                         have := hfw.2.1; have := hfw.2.2.1; have := hfw.2.2.2.1; omega

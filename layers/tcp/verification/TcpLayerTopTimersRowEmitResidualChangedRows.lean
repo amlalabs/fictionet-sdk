@@ -95,7 +95,7 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hmax_bound : row.send.max.val < end1.val →
-      end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val ≤ 1073741826)
+      end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val + finRoom row'.send.fin ≤ 1073741826)
     (h_closing_no_queued : row.state = .Closing → row.send.una = row.send.iss →
       row.send.fin ≠ conn.Fin.Queued) :
     let nm := slotRecordId at_ row
@@ -181,7 +181,8 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
       rw [hts_eq, hcore.send_buffer_eq, hcore.send_una_eq, hat_mk_val]
       refine ⟨fun _ => ?_, fun hlt => by omega⟩
       have hsq : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
-      have hspan_v : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 := f_max_span
+      have hspan_v : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 := by
+        have := f_max_span.1; omega
       have hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := f_iss_una
       have huna_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := f_una_nxt
       by_cases h0 : s'.built.plan.text.val = 0
@@ -380,18 +381,49 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
     · have ha0 : (s'.built.plan.flags &&& arrive.ACK) = 0#u8 := Classical.not_not.mp ha
       obtain ⟨_, _, _, _, he⟩ := hpost.ack_clear ha0
       rw [he]; exact ⟨le_refl _, f_ed_rm, f_ed_1g, f_ed_sh, f_ed_lim⟩
-  -- `row'.send.max - row'.send.una ≤ 1073741826` and `row'.send.max < LIMIT`.
-  have hmax_span' : row'.send.max.val - row'.send.una.val ≤ 1073741826 ∧
-      row'.send.max.val < seq.LIMIT.val := by
-    dsimp only [conn.Conn.send]
+  -- `row'.send.max - row'.send.una + finRoom row'.send.fin ≤ 1073741826` and `row'.send.max < LIMIT`:
+  -- the FIN, once on the segment, is `Sent` (room 0); else the FIN state is kept.
+  have hmax_span' : row'.incarnation.send.max.val - row'.incarnation.send.una.val +
+      finRoom row'.incarnation.send.fin ≤ 1073741826 ∧
+      row'.incarnation.send.max.val < seq.LIMIT.val := by
+    have hroom : finRoom row'.incarnation.send.fin ≤ finRoom row.incarnation.send.fin := by
+      rw [hpost.fin_eq]; split <;> simp [finRoom]
+    have hb := hmax_bound
+    dsimp only [conn.Conn.send] at hb
     rw [hcur.max_val, hcore.send_una_eq]
     have hml : row.incarnation.send.max.val < seq.LIMIT.val := f_max_lim
-    have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 := f_max_span
+    have hsp : row.incarnation.send.max.val - row.incarnation.send.una.val +
+      finRoom row.incarnation.send.fin ≤ 1073741826 := f_max_span.1
     by_cases hgt : row.incarnation.send.max.val < end1.val
-    · obtain ⟨hlim1, hsp1⟩ := hmax_bound hgt
-      change end1.val - row.incarnation.send.una.val ≤ 1073741826 at hsp1
+    · obtain ⟨hlim1, hsp1⟩ := hb hgt
       exact ⟨by omega, by omega⟩
     · exact ⟨by omega, by omega⟩
+  -- The emit keeps the queue and SND.UNA, and a FIN it sends sits at or past SND.UNA: the end of
+  -- the send sequence space is unchanged.
+  have hsendEnd' : sendEnd row' + 3 ≤ seq.LIMIT.val := by
+    have h0 : sendEnd row + 3 ≤ seq.LIMIT.val := f_max_span.2
+    suffices heq : sendEnd row' = sendEnd row by omega
+    unfold sendEnd
+    rw [hts_eq]
+    dsimp only [conn.Conn.send]
+    rw [hcore.send_buffer_eq, hpost.fin_eq, hcore.send_una_eq]
+    congr 1
+    split
+    · rename_i hfin_b
+      have hbit0 := hbit0_of_fin hfin_b
+      obtain ⟨_, _, huna_le, _, _⟩ := hfinOk hbit0
+      dsimp only
+      rw [hat_mk_val, if_pos (by omega)]
+      cases hf : row.incarnation.send.fin with
+      | None => rfl
+      | Queued => rfl
+      | Sent at0 =>
+        dsimp only
+        have hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := f_una_nxt
+        rcases hff.fin_sent_at_ge hbit0 at0 hf with h | h
+        · rw [if_pos (by omega)]
+        · rw [if_pos (by omega)]
+    · rfl
   refine
     { cold_mask_sound := hpost.cold_mask_sound
       live_no_reset := fun _ => hcore.reset_eq.trans (hRows.live_no_reset at_ row hslot hnc)
@@ -551,7 +583,7 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
             by rw [hcore.send_iss_eq, hcore.send_una_eq]; exact f_iss_una,
             by rw [hcore.send_una_eq, hcur.next_val]; split; exact f_una_nxt; exact le_trans f_una_nxt (Nat.le_max_right _ _),
             by rw [hcur.next_val, hcur.max_val]; have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := f_nxt_max; split <;> omega,
-            hmax_span'.2, hmax_span'.1,
+            hmax_span'.2, ⟨hmax_span'.1, hsendEnd'⟩,
             by rw [hcore.send_window_eq]; exact f_wnd,
             by rw [hcore.send_max_window_eq]; exact f_mwnd,
             by rw [hcore.agreed_eq]; exact f_ssh,

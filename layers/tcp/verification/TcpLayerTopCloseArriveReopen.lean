@@ -2960,7 +2960,14 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto]; exact oldFinSaved,
           rfl, by rw [sendKept]; exact hiss_lo,
           by rwa [sendKept, ← unaMax],
-          by rwa [sendKept],
+          by
+            rw [sendKept]
+            have scope := (Bool.and_eq_true_iff.mp hcan).1
+            simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
+              decide_eq_true_eq] at scope
+            have hguard := scope.1.2
+            have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+            omega,
           by rwa [sendKept],
           by rwa [sendKept],
           by rw [hdl_proto, sendKept]; exact oldSnd.1,

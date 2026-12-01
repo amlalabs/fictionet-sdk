@@ -663,7 +663,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
           have hlt0 : row.send.una.val < row.send.max.val := hpres.send ▸ hlt
           have hgap0 : row.send.max.val - row.send.una.val ≤ 1073741826 :=
-            (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0).2.2.2.2.2.1
+            span_of_room (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0).2.2.2.2.2.1
           obtain ⟨hs_iss, hs_una, hs_nxt, _, _, _⟩ := hrm.snd_sync hft0 (by
             have := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0).2.1; omega)
           have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true :=
@@ -955,7 +955,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             have htm := hstep.idle_times_le hft
             exact ⟨by rw [hpres.send]; exact a1, by rw [hpres.send]; exact a2,
               by rw [hpres.send]; exact a3, by rw [hpres.send]; exact a4,
-              by rw [hpres.send]; exact a5, by rw [hpres.send]; exact a6,
+              by rw [hpres.send]; exact a5, by rw [hpres.send, sendEnd_congr hpres.send hpres.send_buffer]; exact a6,
               by rw [hpres.send]; exact a7, by rw [hpres.send]; exact a8,
               by rw [hpres.agreed]; exact a9, by rw [hpres.agreed]; exact a10,
               by rw [hpres.recv]; exact a11, by rw [hpres.recv]; exact a12,
