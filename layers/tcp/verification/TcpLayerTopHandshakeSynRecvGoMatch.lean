@@ -4204,6 +4204,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl)
+  | stream_closed => sorry
 
 #print axioms synRecv_go_rowMatchesInc
 
