@@ -1232,11 +1232,11 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       obtain ⟨k, t', c, pc, hik, hkre, hk, hpc, hcw, hss, hcw2, hss2⟩ := hLossRec.2.2.2.2.2.1 i t y hi' hre_lt hcond
       exact ⟨k, t', c, pc, hik, by rw [hre_eq]; exact hkre, by rw [getElem?_snoc_lt (by omega)]; exact hk,
         hpc, hcw, hss, hcw2, hss2⟩
-    · intro i s n ep r hi hss hep hmin
+    · intro i s n ep r hi hss hep hmin hlen7
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_sent he s n)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep hmin
       refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hlti ?_))
-        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hmin)
+        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hmin hlen7)
       intro s0 n0 h0
       exact absurd h0 (nwr_ne_sent he s0 n0)
   · intro i j x m hij hj

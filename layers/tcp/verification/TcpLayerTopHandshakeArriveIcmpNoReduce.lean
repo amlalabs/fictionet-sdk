@@ -1245,7 +1245,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
     · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hep ⊢
@@ -1331,7 +1331,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hss hep hr
         refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr)
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr hlen7)
         intro s0 n0 h0
         simp [e] at h0
     · intro i j x m hij hj

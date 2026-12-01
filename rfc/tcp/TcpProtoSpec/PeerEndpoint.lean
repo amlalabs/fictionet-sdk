@@ -344,7 +344,7 @@ theorem peerWit_lossRecovery : LossRecoveryOk peerAgreed peerWit := by
     all_goals exact absurd hr (by decide +kernel)
   · intro i t y h
     peer_at i h
-  · intro i s n e r hi _ he _
+  · intro i s n e r hi _ he _ hlen7
     peer_at i hi
     all_goals obtain ⟨rfl, rfl⟩ := hi
     all_goals exact absurd (congrArg Option.isSome he) (by rw [Option.isSome_some]; decide +kernel)

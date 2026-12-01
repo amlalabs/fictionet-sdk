@@ -872,11 +872,11 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-    · intro i s n ep r hi hss hep hr
+    · intro i s n ep r hi hss hep hr hlen7
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_sent he s n)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep hr
       refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hlti ?_))
-        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hr)
+        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hr hlen7)
       intro s0 n0 h0
       exact absurd h0 (isDataUserEntry_not_sent he s0 n0)
   -- 31. LocalAddressOk

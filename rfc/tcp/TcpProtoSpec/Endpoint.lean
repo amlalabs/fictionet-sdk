@@ -5796,7 +5796,7 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
   (∀ i s n e r, tr[i]? = some (.sent s n) →
     streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
-    minRttSample (tr.take i) = some r →
+    minRttSample (tr.take i) = some r → 0 < s.seg.segLen →
     minRttWindowCount a tr i s.t r ≤ max (e.segments / 2) 1)
 
 

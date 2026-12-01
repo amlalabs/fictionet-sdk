@@ -818,7 +818,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
     · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_append2_ne hi (hne_loss ti y).1.symm (hne_loss ti y).2.symm
         rw [getElem?_append2_lt hilt] at hi
         rw [take_append2_le tr e1 e2 (by omega)] at hep ⊢
@@ -927,7 +927,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         rw [getElem?_append2_lt hilt] at hi
         rw [take_append2_le tr e1 e2 (by omega)] at hss hep hmin
         refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_append_noSend hilt ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
         intro w hw s0 n0
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl

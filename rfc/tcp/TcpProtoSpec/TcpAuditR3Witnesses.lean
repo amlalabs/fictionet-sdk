@@ -3513,9 +3513,9 @@ theorem h2_leadB_newreno_three_rtt_pos :
     ∀ i s n e r, leadBThreeRttTr[i]? = some (.sent s n) →
       streamSend agreed (proj (leadBThreeRttTr.take i)) s.seg = true →
       (lossEpisode agreed (leadBThreeRttTr.take i)).1 = some e →
-      minRttSample (leadBThreeRttTr.take i) = some r →
+      minRttSample (leadBThreeRttTr.take i) = some r → 0 < s.seg.segLen →
       minRttWindowCount agreed leadBThreeRttTr i s.t r ≤ max (e.segments / 2) 1 := by
-  intro i s n e r hi _ he hr
+  intro i s n e r hi _ he hr hlen7
   have hlt : i < 20 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨
       i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 by omega) with

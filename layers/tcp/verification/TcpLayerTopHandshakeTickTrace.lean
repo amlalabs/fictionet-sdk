@@ -1100,7 +1100,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
     · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.1 ti y)
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at hep ⊢
@@ -1187,7 +1187,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at hss hep hmin
         refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_append_noSend hilt ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
         intro w hw s0 n0 h0
         subst h0
         exact hmisc.1 s0 n0 hw
