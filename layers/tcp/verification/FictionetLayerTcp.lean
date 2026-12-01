@@ -466,6 +466,7 @@ public import FictionetLayerTcp.Groups.user_Conn_close_refusal
 public import FictionetLayerTcp.Groups.user_Conn_consume_cold
 public import FictionetLayerTcp.Groups.user_Receive
 public import FictionetLayerTcp.Groups.ring_Ring_read_at
+public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
 public import FictionetLayerTcp.Groups.bound_of
 public import FictionetLayerTcp.Groups.Tcp_host_open_active

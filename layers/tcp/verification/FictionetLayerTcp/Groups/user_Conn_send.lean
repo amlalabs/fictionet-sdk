@@ -3,10 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_wrap
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,19 +38,17 @@ def user.Conn.send
   let o ← user.Conn.send_refusal self
   match o with
   | none =>
-    let i ←
-      ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self.send_buffer
-    let cap ← lift (UScalar.cast .U64 i)
-    let i1 ← lift (core.num.U64.saturating_add self.incarnation.send.una cap)
-    let i2 ← lift (core.num.U64.saturating_add i1 4#u64)
-    if i2 >= seq.LIMIT
+    let b ←
+      user.Conn.send_past_limit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    if b
     then ok (core.result.Result.Err user.CallError.InsufficientResources, self)
     else
-      let (i3, r) ←
+      let (i, r) ←
         ring.Ring.write coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self.send_buffer data
-      ok (core.result.Result.Ok i3,
+      ok (core.result.Result.Ok i,
         { self with owes := true, send_buffer := r })
   | some e => ok (core.result.Result.Err e, self)
 
