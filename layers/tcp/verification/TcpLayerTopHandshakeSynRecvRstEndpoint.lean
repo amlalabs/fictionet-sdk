@@ -137,14 +137,14 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
     (hns : streamSend a (proj tr) x.seg = false)
     (h7 : ∀ i s n e r, tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
-      minRttSample (tr.take i) = some r →
+      minRttSample (tr.take i) = some r → 0 < s.seg.segLen →
       minRttWindowCount a tr i s.t r ≤ max (e.segments / 2) 1) :
     ∀ i s n ep r, (tr ++ [Entry.sent x m])[i]? = some (.sent s n) →
       streamSend a (proj ((tr ++ [Entry.sent x m]).take i)) s.seg = true →
       (lossEpisode a ((tr ++ [Entry.sent x m]).take i)).1 = some ep →
-      minRttSample ((tr ++ [Entry.sent x m]).take i) = some r →
+      minRttSample ((tr ++ [Entry.sent x m]).take i) = some r → 0 < s.seg.segLen →
       minRttWindowCount a (tr ++ [Entry.sent x m]) i s.t r ≤ max (ep.segments / 2) 1 := by
-  intro i s n ep r hi hss hep hmin
+  intro i s n ep r hi hss hep hmin hlen7
   have hile : i < tr.length + 1 := by
     have := (List.getElem?_eq_some_iff.mp hi).1; simpa using this
   by_cases hieq : i = tr.length
@@ -159,7 +159,7 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
     rw [List.take_append_of_le_length (by omega)] at hss hep hmin
     rw [minRttWindowCount_snoc_noStreamSend hilt (fun s' n' h => by
       cases h; exact hns)]
-    exact h7 i s n ep r hi hss hep hmin
+    exact h7 i s n ep r hi hss hep hmin hlen7
 
 end snoc
 

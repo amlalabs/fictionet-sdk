@@ -504,7 +504,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
       fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
       fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
       fun i ti y hi _ => ?_,
-      fun i s n ep r hi hss hep hmin => ?_⟩
+      fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
     · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi; rw [take_snoc_le tr e (by omega)] at hep ⊢
       obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
@@ -587,7 +587,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)] at hss hep hmin
       refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
-        (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+        (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
       intro s0 n0 h0
       cases h0
   · intro i j x m hij hj
@@ -1154,7 +1154,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
         fun i ti y hi _ => ?_,
-        fun i s n ep r hi hss hep hmin => ?_⟩
+        fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y).symm
         rw [getElem?_snoc_lt hilt] at hi
         have hilt0 := hne_last (.lossDetected ti y) (by simp) i hi
@@ -1246,7 +1246,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr1 rpt (by omega)] at hss hep hmin
         refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
         intro s0 n0 h0
         exact absurd h0 (hne_sent s0 n0)
     · intro i j x m hij hj
@@ -2114,7 +2114,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         fun i x n hi hrep _ => ?_, fun i x n hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x n' hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
         fun i ti y hi _ => ?_,
-        fun i s n ep r hi hss hep hmin => ?_⟩
+        fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y).symm
         rw [getElem?_snoc_lt hilt] at hi; rw [take_snoc_le tr e (by omega)] at hep ⊢
         obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
@@ -2203,7 +2203,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
             simp only [e, Entry.sent.injEq] at h
             obtain ⟨rfl, rfl⟩ := h
             exact hss_false _)]
-          exact hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin
+          exact hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7
         · have hieq : i = tr.length := by
             have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
           subst hieq

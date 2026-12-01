@@ -606,11 +606,11 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
           omega
         · have : (tr ++ [e]).length ≤ i := by simp; omega
           rw [List.getElem?_eq_none this] at hi; cases hi
-    · intro i s n ep r hi hss hep hmin
+    · intro i s n ep r hi hss hep hmin hlen7
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ld_ne_sent t y s n)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep hmin
       refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hlti ?_))
-        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hmin)
+        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hmin hlen7)
       intro s0 n0 h0
       exact absurd h0 (ld_ne_sent t y s0 n0)
   · intro i j x m hij hj
