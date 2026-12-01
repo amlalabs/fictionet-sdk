@@ -358,9 +358,10 @@ def arrive.Conn.advance_una_cold
         if ack > self2.incarnation.congestion.recover
         then
           do
-          let capped ←
-            seq.min64 self3.incarnation.congestion.cwnd
-              self3.incarnation.congestion.ssthresh
+          let i ←
+            seq.max64 self3.incarnation.congestion.cwnd
+              self3.incarnation.congestion.mss
+          let capped ← seq.min64 i self3.incarnation.congestion.ssthresh
           ok
             {
               self3
