@@ -180,7 +180,8 @@ theorem emitRecCtx_of (res : RowEmitMinimalResidual mem laws config key)
     hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
     hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
     (hRowsP.reads hslot (by rw [hcs_nm]; simp))
-    ((hRowsP.2 at_ row hslot).last inc (by rw [hcs_nm]; simp)).1.fast_gate htw_live
+    ((hRowsP.2 at_ row hslot).last inc (by rw [hcs_nm]; simp)).1
+    (hRowsP.sack hslot (by rw [hcs_nm]; simp)) htw_live
   have hplan : PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row s'.built.plan := by

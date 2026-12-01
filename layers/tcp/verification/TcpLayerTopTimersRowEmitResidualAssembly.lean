@@ -27,6 +27,7 @@ import TcpLayerTopTimersRowEmitResidualHackAllow
 import TcpLayerTopTimersRowEmitResidualKarn
 import TcpLayerTopStreamFirstSyn
 import TcpLayerTopStreamEceHold
+import TcpLayerTopStreamGoBackEmit
 import TcpLayerTopTimersRowEmitStreamSendData
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
@@ -267,7 +268,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     (hsel : s'.prepared = .Row at_)
     (hmin : RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1)
     (hreads : RowReads row inc)
-    (hgateRow : TcpLayerTopRowRecovery.FastGate row inc)
+    (hrecRow : RowRecovery row inc)
+    (hsackRow : RowSackCong (runsLaw laws) row inc)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   let nm := slotRecordId at_ row
@@ -963,6 +965,27 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
           rw [← hnow_v]; exact_mod_cast h3
         rw [← hlk]
         linarith
+  have htext_acked : 0 < s'.built.plan.text.val →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val := by
+    intro hpos
+    obtain ⟨_, f_iss_una, _⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    dsimp only [conn.Conn.send] at f_iss_una
+    by_contra hle
+    have hu : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
+      show row.incarnation.send.una.val = row.incarnation.send.iss.val
+      omega)
+    obtain ⟨hsu, hse, _⟩ := hspan hpos
+    have hlen0 : row.send_buffer.len.val = 0 := by
+      rcases (hRows.syn_una_iss_sync at_ row hslot hft).2 hu with h | h | h | h
+      · have h0 := (hff.synSent_only h).1
+        rw [h0] at hpos
+        simp at hpos
+      · have h0 := hff.synRecv_no_text h
+        rw [h0] at hpos
+        simp at hpos
+      · rw [hrm0.syn_unacked_no_text hft hu h]; rfl
+      · rw [hreads.closing_no_text h hu]; rfl
+    omega
   have hrecS := hR.1 nm hrm0.in_names
   rw [hcs_nm] at hrecS
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
@@ -972,6 +995,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       hfin_cursor hka_ok hwu_emit hurg_active
       (TcpLayerTopStreamFirstSyn.emit_first_syn_isn tx hRows hclkInv hslot ready.live ready.syn_seated hff
         hcs_nm hrm0 hreads hsrcRow hdstRow hseq hsyn rfl rfl rfl)
+      (TcpLayerTopStreamGoBack.row_timResend_new (x := tx) hRows hslot hft hsackRow hrecRow ready
+        hspan hcur hrm0 hseq hdlen hsyn htext_acked)
       (TcpLayerTopStreamEceHold.emit_eceTim_new hRows hslot ready hspan hff hrm0 hcur hend_span
         hseq hdlen hsyn hno_rst htr0 hmin.hsend)
       (fun hinit => TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrecS
@@ -1242,27 +1267,6 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         · cases hfind
       · have hsy' : seg.isSyn = false := by simpa using hsy
         simp [hsy'] at hfind
-  have htext_acked : 0 < s'.built.plan.text.val →
-      row.incarnation.send.iss.val < row.incarnation.send.una.val := by
-    intro hpos
-    obtain ⟨_, f_iss_una, _⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-    dsimp only [conn.Conn.send] at f_iss_una
-    by_contra hle
-    have hu : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
-      show row.incarnation.send.una.val = row.incarnation.send.iss.val
-      omega)
-    obtain ⟨hsu, hse, _⟩ := hspan hpos
-    have hlen0 : row.send_buffer.len.val = 0 := by
-      rcases (hRows.syn_una_iss_sync at_ row hslot hft).2 hu with h | h | h | h
-      · have h0 := (hff.synSent_only h).1
-        rw [h0] at hpos
-        simp at hpos
-      · have h0 := hff.synRecv_no_text h
-        rw [h0] at hpos
-        simp at hpos
-      · rw [hrm0.syn_unacked_no_text hft hu h]; rfl
-      · rw [hreads.closing_no_text h hu]; rfl
-    omega
   have hfw2 : row.state = .FinWait2 →
       ∃ at' : U64, row.send.fin = .Sent at' ∧ at'.val < row.send.una.val := fun h =>
     (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hrm0 h).2.2
@@ -1286,7 +1290,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
         hack_iff) hecn hsyn_sack hsyn_ws hsss hstk hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
-      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hka_urg hreads.iss_guard hreads.fin_past_iss hgateRow
+      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hka_urg hreads.iss_guard hreads.fin_past_iss hrecRow.fast_gate
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
       hmin.touched_res
@@ -1374,7 +1378,8 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
     (hreads : RowReads row inc)
-    (hgateRow : TcpLayerTopRowRecovery.FastGate row inc)
+    (hrecRow : RowRecovery row inc)
+    (hsackRow : RowSackCong (runsLaw laws) row inc)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   have hft : HasFourTuple row.state := ready.live
@@ -1391,7 +1396,7 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     ready hfinOk hspan hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   exact rowEmitStepResidual_of_minimal hR hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan
     hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel hmin
-    hreads hgateRow htw_live
+    hreads hrecRow hsackRow htw_live
 
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
 `path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and

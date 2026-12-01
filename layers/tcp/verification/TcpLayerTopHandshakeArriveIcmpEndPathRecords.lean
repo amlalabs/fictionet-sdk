@@ -301,6 +301,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             cases h) (fun he => by
             change established inc'.agreed inc'.proto = true at he
             rw [hag', hest_eq] at he; exact he) (by rw [ha_shape]; exact id)
+        go_back := TcpLayerTopRowRecovery.GoBackCover.of_same hrec0.go_back
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e])
+        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_same hrec0.go_back_pending
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e]) hos_eq
         dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same hrec0.dup_idle
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (Or.inl (by
             rw [hag', hent']; unfold dupAcks
