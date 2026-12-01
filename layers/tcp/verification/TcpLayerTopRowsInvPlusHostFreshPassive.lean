@@ -257,7 +257,7 @@ theorem step_fresh_open_passive_plus
       agreed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
       syn_ack_ts_offer := syn_ack_ts_offer_of_peer_none (by rw [hinc_proto]; rfl)
-      stream_closed := StreamClosed.of_noCongEntries (by rw [hinc_log]; simp)
+      stream_closed := StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
       unacked_rx_le := by rw [hinc_proto]; exact unackedRxLe_nil _ _ _ _
       our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
       crossing_offers := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -296,6 +296,7 @@ theorem step_fresh_open_passive_plus
         simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
           lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT,
           conn.DEFAULT_CHALLENGE_INTERVAL_MS]
+      probe_at_sync := TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by unfold conn.RetransLimits.DEFAULT; rfl))
       retrans_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       rto_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       retrans_timer_ge_lastSend := fun hft => by rw [hr'_st] at hft; exact False.elim hft

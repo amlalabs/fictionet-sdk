@@ -246,6 +246,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       ack_allowance_sync := hrm.ack_allowance_sync, ack_owed_read := hrm.ack_owed_read, ack_timer_unacked := hrm.ack_timer_unacked,
       syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear, tw_retransmit_clear := fun _ => rfl,
       settings_reads := hrm.settings_reads
+      probe_at_sync := hrm.probe_at_sync
       retrans_sync := hrm.retrans_sync
       rto_sync := hrm.rto_sync
       retrans_timer_ge_lastSend := fun _ hne => absurd rfl hne

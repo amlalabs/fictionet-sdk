@@ -670,6 +670,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         settings_reads := by
           have next := hreads_new (entries inc.log) hrm.settings_reads
           rw [hinc'_entries]; exact next
+        probe_at_sync := by
+          rw [hinc'_proto]
+          exact TcpLayerTopFrame.probeAt_keep hrm.probe_at_sync hst_eq hpres.retrans_probe_at
+            (by rw [hpres.send]) (le_of_eq (by rw [hpres.send])) id
         retrans_sync := fun hft hlt => by
           obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft

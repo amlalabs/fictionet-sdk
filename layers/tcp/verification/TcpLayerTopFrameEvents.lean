@@ -158,7 +158,7 @@ structure RxQuiet (a : Agreed) (p : List Event) (x : Rx) : Prop where
 /-- The groups an arrival of `RxQuiet` keeps. -/
 def rxKept : List Obs :=
   [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead]
+    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead, .probeLatch]
 
 theorem RxQuiet.ne_process {a : Agreed} {p : List Event} {x : Rx} (hx : RxQuiet a p x) :
     x.d.action ≠ .process := by
@@ -335,6 +335,9 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
       fun k hk => r3 y k hy hk⟩⟩
   case pfx => exact ⟨[.received x m], rfl⟩
   case karnF => exact rxQuiet_karn
+  case probeLatch =>
+    exact fun h => probeLatched_snoc_received _ _ x h
+      (by rw [sndState_snoc_nonProcess _ _ _ hne])
   case pathRoom =>
     intro hpr e he t n hpm
     rcases List.mem_append.mp he with he | he
@@ -383,7 +386,7 @@ structure TxQuiet (a : Agreed) (p : List Event) (x : Tx) : Prop where
 /-- The groups a reset of `TxQuiet` keeps. -/
 def txKept : List Obs :=
   [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead]
+    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead, .probeLatch]
 
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
 theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
@@ -478,6 +481,7 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ x hq
   case pfx => exact ⟨[.sent x m], rfl⟩
   case karnF => exact txQuiet_karn hq
+  case probeLatch => exact probeLatched_snoc_sent _ _ x
   case pathRoom =>
     intro hpr e he t n hpm
     rcases List.mem_append.mp he with he | he

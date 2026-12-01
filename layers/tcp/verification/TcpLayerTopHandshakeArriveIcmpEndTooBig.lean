@@ -1197,7 +1197,7 @@ theorem arrive_icmp_too_big_records
     let observers : List TcpLayerTopFrame.Obs :=
       [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
         .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-        .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall]
+        .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall, .probeLatch]
     have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
         observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current) next := by
@@ -1205,7 +1205,7 @@ theorem arrive_icmp_too_big_records
       rcases member with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, entriesRead]
         exact fun old => readSinceAck_append (fun entry member => by
           rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl) old
@@ -1469,6 +1469,11 @@ theorem arrive_icmp_too_big_records
             outstandingOld, fun k =>
           TcpLayerTopTimersTickRtoRmiLog.sameStall_append
             _ _ _ _ k noIo⟩
+      · intro latched
+        show probeLatched next.agreed next.proto = true
+        rw [protocolRead, probeLatched_snoc_of _ _ _ (fun _ h => by simp only [pathEvent] at h; cases h)
+          (fun _ h => by simp only [pathEvent] at h; cases h) (fun _ _ h => by simp only [pathEvent] at h; cases h)]
+        exact latched
     have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
@@ -1735,6 +1740,7 @@ theorem arrive_icmp_too_big_records
           rcases j with _ | _ | j <;> simp at hj
           · subst hj; right; left; trivial
           · subst hj; left
+            refine ⟨?_, fun _ h => by cases h⟩
             have hnow := observedNow
             rw [entriesSnoc, hcur] at hnow
             simp only [congestionTail, Option.toList_none, List.map_nil, List.append_nil] at hnow
@@ -1746,7 +1752,7 @@ theorem arrive_icmp_too_big_records
             List.map_nil] at hj
           rcases j with _ | _ | _ | j <;> simp at hj
           · subst hj; right; left; trivial
-          · subst hj; right; right; right; right
+          · subst hj; right; right; right; right; left
             refine ⟨t, _, rfl, fun _ _ _ _ _ _ _ => ⟨2, t, record, by omega, ?_⟩⟩
             simp [suffix, congestionTail, hcur]
           · -- the record keeps cwnd in segments: the initial-window rescale (icmp.rs) scales it
