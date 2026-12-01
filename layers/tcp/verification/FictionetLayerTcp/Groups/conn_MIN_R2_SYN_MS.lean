@@ -68,11 +68,13 @@ def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
   {
     r2_syn_ms := conn.MIN_R2_SYN_MS,
     una_since := 0#u64,
+    retry_since := 0#u64,
     probe_since := seq.FAR,
     retransmissions := 0#u8,
     first_handoff := conn.FirstHandoff.None,
     r1_advised := false,
     probe_seen := false,
+    probe_at := seq.FAR,
     negative_advice_owed := false
   }
 
@@ -114,6 +116,7 @@ def conn.Incarnation.EMPTY : Result conn.Incarnation := do
       recv := conn.Receiving.EMPTY,
       congestion := c,
       rtt := t,
+      min_rtt_sample := none,
       rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT,
       opened := conn.Opened.Active,
       isn := conn.Isn.Seated,

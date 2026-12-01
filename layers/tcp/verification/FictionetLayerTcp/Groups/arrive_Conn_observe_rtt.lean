@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
+public import FictionetCore.Groups.rtt_TcpSample
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
@@ -11,6 +12,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
@@ -51,6 +53,62 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::observe_rtt]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.observe_rtt
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E)
+  (observation : fictionet_core.rtt.TcpSample) :
+  Result (conn.Conn B E)
+  := do
+  let elapsed ← observation.acknowledged_at - observation.sent_at
+  let i ←
+    match self.incarnation.min_rtt_sample with
+    | none => ok elapsed
+    | some previous => seq.min64 previous elapsed
+  let t ←
+    fictionet_core.rtt.Tcp.observe self.incarnation.rtt_config
+      self.incarnation.rtt observation
+  ok
+    {
+      self
+        with
+        incarnation :=
+          { self.incarnation with rtt := t, min_rtt_sample := (some i) }
+    }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.sample
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (echo : Std.U32) :
+  Result (conn.Conn B E)
+  := do
+  let i ←
+    conn.Conn.tx_tsval coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  let r ← lift (core.num.U32.wrapping_sub i echo)
+  if r >= 2147483648#u32
+  then ok self
+  else
+    let i1 ← lift (core.convert.num.FromU64U32.from r)
+    arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+      {
+        sent_at := 0#u64,
+        acknowledged_at := i1,
+        retransmitted := false,
+        timestamp_disambiguated := true
+      }
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample_karn]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.sample_karn
@@ -75,16 +133,9 @@ def arrive.Conn.sample_karn
             }
       }
   else
-    let t ←
-      fictionet_core.rtt.Tcp.observe self.incarnation.rtt_config
-        self.incarnation.rtt
-        {
-          sent_at := self.incarnation.karn.sent_at,
-          acknowledged_at := self.now,
-          retransmitted := false,
-          timestamp_disambiguated := false
-        }
-    ok
+    arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
       {
         self
           with
@@ -92,9 +143,14 @@ def arrive.Conn.sample_karn
             {
               self.incarnation
                 with
-                rtt := t,
                 karn := { self.incarnation.karn with active := false }
             }
+      }
+      {
+        sent_at := self.incarnation.karn.sent_at,
+        acknowledged_at := self.now,
+        retransmitted := false,
+        timestamp_disambiguated := false
       }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample_from_ack]:
