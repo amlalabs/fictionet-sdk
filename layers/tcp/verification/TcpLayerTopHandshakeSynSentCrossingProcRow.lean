@@ -569,7 +569,8 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           after.keep_alive_owed = conn.KeepAlive.No) ∧
         (after.idle = conn.Idle.On →
           after.keep_alive_at.val = keepAliveDeadline after ∧
-          after.user_timeout_at.val = userTimeoutDeadline after)) ∧
+          after.user_timeout_at.val = userTimeoutDeadline after) ∧
+        KaOwedDue after) ∧
       after.timers.wake.val = min after.timers.retransmit.val
         (min after.timers.ack.val
           (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val))) := by
@@ -586,7 +587,7 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       have hlh := congrArg UScalar.val e_lh
       refine ⟨⟨by omega, by omega⟩, fun h => absurd ut' h, fun h => absurd idle' h,
         ⟨by rw [idle', ka', ut', Nat.min_self], fun _ => kao', fun _ => ⟨ka', ut', kao'⟩,
-          fun h => ?_⟩, ?_⟩
+          fun h => ?_, KaOwedDue.of_no kao'⟩, ?_⟩
       · rw [n_idle, hidr] at h
         cases h
       · rw [e_wake, hA_tr, hA_ta, hA_ttw, hA_tp, e_idle]
@@ -605,7 +606,7 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       refine ⟨⟨by omega, by omega⟩, fun hne => ⟨hutm_ne hne, by rw [hA_st]; trivial, Or.inl hlt⟩,
         fun hne => ?_, ⟨by rw [e_idle, e_ka]; omega, fun _ => e_kao,
           fun h => (by rw [n_idle, hidr] at h; cases h),
-          fun _ => ⟨by rw [e_ka, kad_far after hA_st], e_ut⟩⟩, e_wake⟩
+          fun _ => ⟨by rw [e_ka, kad_far after hA_st], e_ut⟩, KaOwedDue.of_no e_kao⟩, e_wake⟩
       have hut_ne : after.user_timeout_at ≠ seq.FAR := fun h =>
         hne (UScalar.eq_of_val_eq (by rw [e_idle, h]))
       have hutm := hutm_ne hut_ne

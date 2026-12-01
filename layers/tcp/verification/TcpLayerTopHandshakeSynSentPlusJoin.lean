@@ -2581,7 +2581,8 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
           after.keep_alive_owed = conn.KeepAlive.No) ∧
         (after.idle = conn.Idle.On →
           after.keep_alive_at.val = keepAliveDeadline after ∧
-          after.user_timeout_at.val = userTimeoutDeadline after)) ∧
+          after.user_timeout_at.val = userTimeoutDeadline after) ∧
+        KaOwedDue after) ∧
       after.timers.wake.val = min after.timers.retransmit.val
         (min after.timers.ack.val
           (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val))) := by
@@ -2598,7 +2599,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       have _ := congrArg UScalar.val e_lh
       refine ⟨⟨by omega, by omega⟩, fun hh => absurd ut' hh, fun hh => absurd idle' hh,
         ⟨by rw [idle', ka', ut', Nat.min_self], fun _ => kao', fun _ => ⟨ka', ut', kao'⟩,
-          fun hh => ?_⟩, ?_⟩
+          fun hh => ?_, KaOwedDue.of_no kao'⟩, ?_⟩
       · rw [n_idle, hidr] at hh; cases hh
       · rw [e_wake, hA_tr, hA_ta, hA_ttw, hA_tp, e_idle]
         exact hNB.timers_wake_eq at_ row hslot
@@ -2617,7 +2618,7 @@ private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.M
       refine ⟨⟨by omega, by omega⟩, fun hh => absurd ut' hh, fun hh => absurd idle' hh,
         ⟨by rw [idle', e_ka, ut', Nat.min_self], fun _ => e_kao,
           fun hh => (by rw [n_idle, hidr] at hh; cases hh),
-          fun _ => ⟨by rw [e_ka, kad_far], e_ut⟩⟩, e_wake⟩
+          fun _ => ⟨by rw [e_ka, kad_far], e_ut⟩, KaOwedDue.of_no e_kao⟩, e_wake⟩
   exact {
     gen_mono := TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc (rest := []) (es := [])
       (fun g hg => hRows.gen_mono at_ row g hslot hg) hA_gen (by simp [toHostLog])
