@@ -274,6 +274,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           exact hm0.syn_unacked_fin_sent (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)
         syn_unacked_syn_acks := fun hft huna hns hnc => by
           rw [hpres.agreed]; exact hm0.syn_unacked_syn_acks (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hns) hnc
+        syn_ack_ts_offer := syn_ack_ts_offer_of_append hm0 hst_eq (by rw [hpres.agreed]) (by rw [hpres.send])
+          (by rw [hpres.send]) rfl rfl ⟨[], by simp⟩
         syn_unacked_no_text := fun hft huna hfw => by
           rw [hpres.send_buffer]
           exact hm0.syn_unacked_no_text (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)

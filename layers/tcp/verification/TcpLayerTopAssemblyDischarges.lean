@@ -36,7 +36,14 @@ import TcpLayerTopDataArriveOtherGoZeroWindow
 import TcpLayerTopDataArriveOtherGoFinWait
 import TcpLayerTopDataArriveOtherGoEceCut
 import TcpLayerTopDataArriveOtherGoEntry
+import TcpLayerTopCloseArrivePeerFinUntaken
 import TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
+import TcpLayerTopDataArriveOtherGoKeptFinWait2
+import TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
+import TcpLayerTopDataArriveOtherGoFw1IssQuiet
+import TcpLayerTopDataArriveOtherGoFw1IssAdv
+import TcpLayerTopDataArriveOtherGoFw1FinAcked
+import TcpLayerTopDataArriveOtherGoKeptGeom
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersIdleRestart
@@ -62,8 +69,8 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
      `crossingInputs`, `synRecvUnsentFresh`, and `synRecvDueTwStay`, and carries
      `TcpTopInvPlus` across both due `SYN-SENT` and due `SYN-RECEIVED` ticks.
 3. **Phase 2 (`TcpLayerTopDataArriveQuietResidual`):**
-   - Wires `dataArrive_plus_of_due_and_leaf` directly over `TcpTopInvPlus`, reducing
-     `DataQuietGoInputs` to `DataQuietGoLeafResidual`.
+   - Wires `dataArrive_plus_of_due_and_arms` directly over `TcpTopInvPlus`, from the proved
+     arms (`DataQuietGoInputs` and its leaf deleted: `other_go_unreachable`).
 4. **Phase 3 (`TcpLayerTopCloseArriveDuePlus` + `TcpLayerTopCloseArrivePeerFinResidual`):**
    - Wires `closing_due_arrive_plus`, `lastAck_due_arrive_plus`, and
      `peerFin_arrival_plus_of_residuals` with `peerFinGoInputsResidual_of_leaf`, eliminating
@@ -131,7 +138,7 @@ open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt peerFin_arrival_plus
 open TcpLayerTopRowsInvPlusArriveClosing (closing_due_arrive_plus lastAck_due_arrive_plus)
 open TcpLayerTopCloseArrivePeerFinResidual (PeerFinGoLeafResidual peerFinGoInputsResidual_of_leaf)
 open TcpLayerTopDataArriveQuietResidual
-  (DataQuietGoLeafResidual dataArrive_plus_of_due_and_leaf dataQuietGoPlusStep_of_leaf)
+  (dataArrive_plus_of_due_and_arms dataQuietGoPlusStep_of_arms)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
@@ -1290,6 +1297,7 @@ theorem closeInputs_plus_of_duePlus
           TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel hla
       peer_fin := fun i row sel hopen => by
         exact peerFin_arrival_plus_of_residuals hprep (peerFinGoInputsResidual_of_leaf peerFinLeaf)
+          TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
           (by
             intro _ _ h' _ _ _ _ input selected openRow defDue _ _
             obtain ⟨cs, reads, rowsPlus, nb, due⟩ := input.witness
@@ -1651,8 +1659,8 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers:
 - **Phase 1:** `arrive_phase_one_plus` (`prepareTotal`, `rowReads`, `savedTwRecords`,
   `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`, `crossingExtra`, `react`,
   `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`, and `synRecvDueTwStay` deleted);
-- **Phase 2:** `dataArrive_plus_of_due_and_leaf` (`dataQuietGoInputs` reduced to
-  `DataQuietGoLeafResidual`);
+- **Phase 2:** `dataArrive_plus_of_due_and_arms` (`dataQuietGoInputs` and `dataQuietLeaf`
+  deleted);
 - **Phase 3:** `closeInputs_plus_of_duePlus` (`prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`,
   `LAST-ACK` `deferredControl`, and `lastAckFinAckedLog` deleted; `peerFinGoInputs` reduced to
   `PeerFinGoLeafResidual`);
@@ -1686,8 +1694,8 @@ theorem tcp_meets_rfc_discharged
     -- `synSentUnsent`, `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`,
     -- `crossingExtra`, `react`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
     -- and `synRecvDueTwStay` deleted):
-    -- Phase 2 (due arrivals composed from the timer and quiet-step inputs):
-    (dataQuietLeaf : DataQuietGoLeafResidual)
+    -- Phase 2 (due arrivals composed from the timer and quiet-step inputs; `dataQuietLeaf`
+    -- deleted: `TcpLayerTopDataArriveQuietResidual.other_go_unreachable`):
     -- Phase 3 (`twRowFacts`, `peerFinDue`, & `LAST-ACK` `deferredControl` deleted;
     -- `peerFinGoInputs` reduced to `PeerFinGoLeafResidual`; `closeGoInputs` deleted:
     -- `TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds`):
@@ -1739,7 +1747,7 @@ theorem tcp_meets_rfc_discharged
     config arenas key s₀ start
     (arriveMatchedLeaves_of_producers hprepTotalPlus unheld
       (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
-      (dataQuietGoPlusStep_of_leaf dataQuietLeaf
+      (dataQuietGoPlusStep_of_arms
         TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
         TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
         TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
@@ -1750,8 +1758,18 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
         TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
         TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
-          TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet)
-      (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf)
+        TcpLayerTopDataArriveOtherGoFw1IssQuiet.otherGoFw1IssQuietStep_holds
+        TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
+        TcpLayerTopDataArriveOtherGoFw1FinAcked.otherGoFw1FinAckedMarkStep_holds
+        TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet
+        TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2
+        TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss
+        TcpLayerTopDataArriveOtherGoKeptGeom.estJoinGeomCase_holds
+        TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds
+        TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds
+        TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds)
+      (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_leaf peerFinLeaf
+        TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds)
       heldExpiry hTickDefPlus)
     hp4Hz
 

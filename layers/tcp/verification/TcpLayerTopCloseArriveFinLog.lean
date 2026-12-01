@@ -158,7 +158,9 @@ private theorem withPrefix_snoc_fin (p : List Event) (e : Event) :
 it has no FIN, and every position from its RCV.NXT up to the FIN's position
 `f = SEG.SEQ + SEG.LEN - 1` is held, the FIN's position among this segment's
 accepted positions (`receivePositions`) and the ones before it in the old
-queue or this segment; the log is synchronized after the arrival. `d` is the
+queue or this segment; RCV.NXT moves (`receiveArrival`'s `ready`): the log is
+established after the arrival, or the peer's SYN was processed and our FIN sent
+(FIN-WAIT-1 entered by a CLOSE in SYN-RECEIVED, RFC 9293 section 3.10.4). `d` is the
 distance from RCV.NXT to the FIN (the text taken in order). -/
 structure FinInOrder (a : Agreed) (p : List Event) (x : Rx) (old : ReceiveState) (d : Nat) :
     Prop where
@@ -167,7 +169,8 @@ structure FinInOrder (a : Agreed) (p : List Event) (x : Rx) (old : ReceiveState)
   not_done : old.finDone = false
   taken : x.taken = true
   fin_bit : x.seg.header.flags.fin = true
-  ready : established a (p ++ [.received x]) = true
+  ready : (established a (p ++ [.received x]) ||
+    ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true
   dist : d + 1 < 2147483648
   at_fin : x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1) = old.next + UInt32.ofNat d
   fin_added : (receivePositions a p x).contains (old.next + UInt32.ofNat d) = true
@@ -269,7 +272,8 @@ theorem bare_fin_in_order {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveS
     (hst : receiveState a p = some old) (hfn : old.fin = none) (hfd : old.finDone = false)
     (htk : x.taken = true) (hfin : x.seg.header.flags.fin = true)
     (hsyn : x.seg.header.flags.syn = false) (hdata : x.seg.data = [])
-    (hready : established a (p ++ [.received x]) = true)
+    (hready : (established a (p ++ [.received x]) ||
+      ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true)
     (hpeer : (peerSyn p).isSome = true)
     (hseq : x.seg.header.seq = old.next) (hnxt : x.d.rcvNxt = old.next)
     (hwnd : 0 < x.d.rcvWnd) :
