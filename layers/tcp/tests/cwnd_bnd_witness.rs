@@ -186,3 +186,59 @@ fn limited_transmit_past_the_initial_window_count() {
     assert_eq!(more.len(), 1, "one Limited Transmit segment of new data");
     assert!(first.len() + more.len() > iw);
 }
+
+/// With SACK, an ACK that lands inside a SACKed run trims the run to start
+/// at the new SND.UNA (`prune_below`). The fast retransmit that follows
+/// (`plan_first`, from `max(SND.UNA, HighRxt)`) starts at the first hole,
+/// past that run: the resend owed is not at SND.UNA.
+#[test]
+fn sack_fast_retransmit_past_a_run_at_snd_una() {
+    let (mut a, b) = pair(Opts::PLAIN, 7272);
+    assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
+    let bseq = b.rows[0].incarnation.send.next;
+    let mss = a.rows[0].incarnation.congestion.mss;
+    let mut now = 10;
+    for _ in 0..40 {
+        let r = a.rows[0].incarnation;
+        if r.congestion.cwnd >= 6 * mss {
+            break;
+        }
+        let k = (r.congestion.cwnd / mss) as usize;
+        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        let _ = drain(&mut a, now);
+        let max = a.rows[0].incarnation.send.max;
+        now += 40;
+        let mut at = a.rows[0].incarnation.send.una;
+        while at < max {
+            at = (at + mss).min(max);
+            b_ack(&mut a, bseq, at, &[], now);
+            let _ = drain(&mut a, now);
+        }
+        now += 1;
+    }
+    a.rows[0].send(&vec![2u8; 6 * mss as usize]).unwrap();
+    let out0 = drain(&mut a, now);
+    assert_eq!(out0.iter().filter(|s| text_len(s) > 0).count(), 6);
+    let u = a.rows[0].incarnation.send.una;
+    now += 40;
+    // SACK [u + SMSS, u + 3 SMSS): not lost yet (two SMSS SACKed, one run).
+    b_ack(&mut a, bseq, u, &[(u + mss, u + 3 * mss)], now);
+    let _ = drain(&mut a, now);
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::None);
+    // An ACK one octet into the run: the run now starts at SND.UNA.
+    b_ack(&mut a, bseq, u + mss + 1, &[], now);
+    let _ = drain(&mut a, now);
+    let una = a.rows[0].incarnation.send.una;
+    assert_eq!(una, u + mss + 1);
+    for _ in 0..3 {
+        b_ack(&mut a, bseq, una, &[], now);
+    }
+    let r = a.rows[0].incarnation;
+    assert_eq!(r.congestion.recovery, Recovery::Fast);
+    assert_eq!(format!("{:?}", r.resend), "First");
+    let out = drain(&mut a, now);
+    let first = out.iter().find(|s| text_len(s) > 0).expect("a resend");
+    let off = u64::from(witness_common::seq_of(first)).wrapping_sub(una) & 0xffff_ffff;
+    eprintln!("resend off {off} text {} cwnd {} ssthresh {}", text_len(first), r.congestion.cwnd, r.congestion.ssthresh);
+    assert_eq!(off, 2 * mss - 1, "the resend starts past the run, not at SND.UNA");
+}
