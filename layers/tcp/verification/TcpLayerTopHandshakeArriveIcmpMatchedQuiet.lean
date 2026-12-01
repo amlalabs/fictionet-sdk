@@ -415,13 +415,13 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           by rw [hinc'_proto]; exact c10,
           by rw [hinc'_proto]; exact c11,
           by rw [hinc'_ent, lossEpisode_snoc_icmp]; exact c12,
-          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_, hrep⟩
-        rw [hinc'_ent] at hi0 hget hss ⊢
+          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc hstay => ?_, hrep⟩
+        rw [hinc'_ent] at hi0 hget hss hstay ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_snoc_ne hget (by intro h0; cases h0)
         rw [getElem?_snoc_lt hi0_lt] at hget
         rw [take_snoc_le _ _ (by omega)] at hss
-        have hres := c13 i0 s0 n0 hi0_lt hget hss y hy1 hy2 hocc
+        have hres := c13 i0 s0 n0 hi0_lt hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
         dsimp only [inc', row'] at hres ⊢
         refine ⟨fun h => Eq.trans ?_ (hres.1 h), fun h => ?_⟩
         · apply sum_range_snoc (entries inc.log) (.icmp t ie) i0 hi0_lt

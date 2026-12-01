@@ -2118,7 +2118,9 @@ immediately succeeding the previous one (if not yet cleanly acknowledged).
 An episode starts when a loss is detected outside one; it ends when an ACK
 covers its `recover` point ("after all loss in the given window of segments
 has been successfully retransmitted"), or when the retransmission timer
-expires (the loss is then handled by §3.1). -/
+expires (the loss is then handled by §3.1). Outside an episode the previous
+window grows to SND.NXT with a send that raises SND.NXT while SND.UNA is at
+the window's start. -/
 def lossEpisode (a : Agreed) (tr : List (Entry Message)) : Option LossEpisode × Option PrevLossWindow :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
     | .lossDetected _ _ =>
@@ -2133,7 +2135,8 @@ def lossEpisode (a : Agreed) (tr : List (Entry Message)) : Option LossEpisode ×
       | none, some w =>
         if streamSend a (proj pe.1) x.seg then
           let afterSt := sndState a (proj (pe.1 ++ [pe.2]))
-          if afterSt.una == w.start && lt32 w.windowEnd afterSt.nxt then
+          if afterSt.una == w.start && lt32 (sndState a (proj pe.1)).nxt afterSt.nxt &&
+              lt32 w.windowEnd afterSt.nxt then
             (none, some { w with windowEnd := afterSt.nxt })
           else acc
         else acc
@@ -5218,11 +5221,15 @@ ACK, a loss detection or a timer expiry count zero here (RFC 5681 §3.2
 steps 2-4 and the timeout's cwnd = LW are bounded by their own rules, see
 `caGrowth`); so do records of an ACK that arrives in fast recovery or in a
 loss episode, since RFC 6582 §3.2 keeps fast recovery across partial ACKs
-("Do not exit the fast recovery procedure"). -/
+("Do not exit the fast recovery procedure"). The ACK acknowledges the
+segment's position only if that position stayed outstanding from the
+transmission to the ACK: a 32-bit position sent 2^32 octets earlier names a
+different octet. -/
 def CaPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
     streamSend a (proj (tr.take i)) s.seg = true →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+    (∃ y, occupies s.seg y = true ∧
+      (∀ k, i < k → k ≤ j → outstanding (sndState a (proj (tr.take k))) y = true) ∧
       lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
     let hi := reactionEnd tr j - 1
     (((List.range tr.length).filter (fun k => i < k ∧ k ≤ hi)).map fun k =>
@@ -5636,7 +5643,8 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
     ∀ i' , i < i' → i' < j → tr[i']? = some (.sent s n) →
     streamSend a (proj (tr.take i')) s.seg = true →
     ∀ x' m', tr[j]? = some (.received x' m') →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+    (∃ y, occupies s.seg y = true ∧
+      (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr.take k))) y = true) ∧
       lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
     let hi := reactionEnd tr j - 1
     (∀ k, i < k → k ≤ hi → ∀ e, tr[k]? = some e →

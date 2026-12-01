@@ -341,7 +341,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
             rtoRecoveryPoint_snoc_nonProcess _ _ _ _ hne, rxs_process_ack_snoc_nonProcess _ _ hne,
             hcong, hagreed, hends, hsend, hscold, hhas_rxw, hlast_rxw]
         refine ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, ?_, hc9, hc10, hc11, hc12,
-          fun i s n hilt hi hss y hy1 hy2 hocc => ?_, hrep⟩
+          fun i s n hilt hi hss y hy1 hy2 hocc hstay => ?_, hrep⟩
         · intro ep hep
           dsimp only [inc']
           obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := hc8 ep hep
@@ -409,7 +409,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
               apply List.filterMap_congr
               intro k hk
               rw [getElem?_snoc_lt (List.mem_range.mp (List.mem_filter.mp hk).1)]
-          obtain ⟨hca1, hca2⟩ := hc13 i s n hlt_tr hi hss y hy1 hy2 hocc
+          obtain ⟨hca1, hca2⟩ := hc13 i s n hlt_tr hi hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
           dsimp only [inc'] at hca1 hca2 ⊢
           refine ⟨fun h1 => ?_, fun h2 => ?_⟩
           · exact Eq.trans (hsum_gen _ _ (by simp [e_rx])

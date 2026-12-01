@@ -552,7 +552,7 @@ theorem call_close_sync
           by rw [hinc1_proto, rxs_snoc_closeRequested, hr1_eq']; exact h10,
           by rw [hinc1_proto, rxs_snoc_closeRequested, hr1_eq']; exact h11,
           by rw [hinc1_ent, lossEpisode_snoc_close, hr1_eq']; exact h12,
-          fun i s0 n hi hget hss y hy1 hy2 hocc => ?_, hrep⟩
+          fun i s0 n hi hget hss y hy1 hy2 hocc hstay => ?_, hrep⟩
         · rw [hinc1_ent, lossEpisode_snoc_close] at hep
           obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := h8 ep hep
           rw [hr1_eq', hinc1_ent]
@@ -560,7 +560,7 @@ theorem call_close_sync
             (fun e he s n => by rw [List.mem_singleton.mp he]; intro h; cases h)
             e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
         · rw [hr1_eq'] at hy1 hy2
-          rw [hinc1_ent] at hi hget hss ⊢
+          rw [hinc1_ent] at hi hget hss hstay ⊢
           have hilt : i < (entries inc.log).length := by
             simp only [List.length_append, List.length_singleton] at hi
             by_contra hge
@@ -568,7 +568,7 @@ theorem call_close_sync
             subst hieq; simp at hget
           rw [List.getElem?_append_left hilt] at hget
           rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-          have hbase := h13 i s0 n hilt hget hss y hy1 hy2 hocc
+          have hbase := h13 i s0 n hilt hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
           have hlen_sub : (entries inc.log ++ [Entry.user t .close]).length - 1 = (entries inc.log).length := by simp
           have hlen_succ : (entries inc.log ++ [Entry.user t .close]).length = (entries inc.log).length + 1 := by simp
           have hsum_gen : ∀ (n : Nat) (f g : Nat → Nat) (p1 p2 : Nat → Bool),

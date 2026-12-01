@@ -114,7 +114,7 @@ theorem path_reduction_congestion_history {B E : Type}
   · unfold rowAvoidanceHistory at avoidance ⊢
     simp only [agreement, log, ← show suffix =
       [.icmp t error, .wire (.pathMtuReduced t limit), .congestion t current] from rfl, send, round]
-    intro i tx more _ sent stream y lower upper occupied
+    intro i tx more _ sent stream y lower upper occupied hstay
     have oldIndex : i < trace.length := by
       by_contra outside
       change ¬ i < (entries old.log).length at outside
@@ -124,7 +124,7 @@ theorem path_reduction_congestion_history {B E : Type}
       rcases mem with h | h | h <;> cases h
     rw [List.getElem?_append_left oldIndex] at sent
     rw [List.take_append_of_le_length (Nat.le_of_lt oldIndex)] at stream
-    have bound := avoidance i tx more oldIndex sent stream y lower upper occupied
+    have bound := avoidance i tx more oldIndex sent stream y lower upper occupied (stay_of_prefix (by simp) hstay)
     dsimp only at bound ⊢
     constructor <;> intro h
     all_goals

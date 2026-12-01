@@ -881,7 +881,7 @@ variable {B E : Type}
 def CaAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Prop :=
   (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
     streamSend a (proj (tr.take i)) s.seg = true →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
     (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
       match tr[k]?, congestionNow (tr.take k) with
@@ -906,13 +906,14 @@ theorem adv_ca_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR
   unfold CaAckedClause
   intro i s n hi hget hss hy
   set tr := entries inc.log with htr
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  have hproj : proj tr = inc.proto := rfl
-  rw [hproj] at hout
+  obtain ⟨y, hocc, hstay, -⟩ := hy
+  have hout : outstanding (sndState inc.agreed inc.proto) y = true := by
+    have h := hstay _ hi (Nat.le_refl _)
+    rwa [List.take_of_length_le (Nat.le_refl _)] at h
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, avoid, -⟩ := hm.cong_sync hft hestL
-  have hw := avoid i s n hi hget hss yN h1 h2 hocc
+  have hw := avoid i s n hi hget hss yN h1 h2 hocc hstay
   dsimp only at hw
   obtain ⟨hz, hb⟩ := hw
   by_cases hr : c.congestion.round_end.val ≤ yN
@@ -1166,7 +1167,9 @@ theorem adv_avoid_old {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
     (hi : i < (entries inc.log).length) (hget : (entries inc.log)[i]? = some (.sent s n))
     (hss : streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true)
     (hy1 : c.send.una.val ≤ y) (hy2 : y < c.send.max.val)
-    (hocc : occupies s.seg (UInt32.ofNat y) = true) :
+    (hocc : occupies s.seg (UInt32.ofNat y) = true)
+    (hstay : ∀ k, i < k → k ≤ (entries inc.log).length →
+      outstanding (sndState inc.agreed (proj ((entries inc.log).take k))) (UInt32.ofNat y) = true) :
     let tr4 := (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
       [Entry.congestion t ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩]
     let caSum := (((List.range tr4.length).filter (fun k => i < k ∧ k ≤ tr4.length - 1)).map
@@ -1184,7 +1187,7 @@ theorem adv_avoid_old {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
   set cv : CongestionVars := ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ with hcv
   set tr := entries inc.log with htr
   set hs : List (Entry Msg) := headEs t optRtt optUrg with hhs
-  have old := avoid i s n hi hget hss y hy1 hy2 hocc
+  have old := avoid i s n hi hget hss y hy1 hy2 hocc hstay
   obtain ⟨hms', -, hgrow, hround⟩ := hopen
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
@@ -1376,7 +1379,7 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     rw [hpcw] at hpc'
     exact hpc'
   refine ⟨fun _ => by rw [hss']; omega, ?_⟩
-  intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc
+  intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc hstay
   -- the send is one of the old log's
   have hi'L : i' < tr.length := by
     by_contra hge
@@ -1392,7 +1395,7 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
   have hstream' : streamSend inc.agreed (proj (tr.take i')) s.seg = true := by
     rw [htail, List.take_append_of_le_length (Nat.le_of_lt hi'L)] at hstream; exact hstream
   have hcy2 : y < c.send.max.val := by rw [← hmax]; exact hy2
-  have old := hsum i' s n hii' hi'L hget2' hstream' y (by omega) hcy2 hocc
+  have old := hsum i' s n hii' hi'L hget2' hstream' y (by omega) hcy2 hocc (stay_of_prefix (by simp) hstay)
   -- the record's term
   have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by
     rw [hhs, congestionNow_head]; exact hpc
@@ -1813,7 +1816,7 @@ def RepairAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Message)) 
     repairs a (tr.take i) rx0 = true →
     ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
     streamSend a (proj (tr.take i')) s.seg = true →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+    (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
     (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
@@ -1837,7 +1840,7 @@ def RecordCaClause {Message : Type} (a : Agreed) (tr : List (Entry Message))
       tr3[j]? = some (.received x0 m0) →
       reactionEnd tr3 j = tr3.length →
       streamSend a (proj (tr3.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
       (((List.range (tr3.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr3.length))).map fun k =>
         match (tr3 ++ [Entry.congestion x.t c])[k]?,
@@ -1862,7 +1865,7 @@ def AdvReactionRest {Message : Type} (a : Agreed) (tr : List (Entry Message))
       streamSend a (proj (tr3.take i')) s.seg = true →
       ∀ x' m', tr3[j]? = some (.received x' m') →
       reactionEnd tr3 j = tr3.length →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+      (∃ y, occupies s.seg y = true ∧ (∀ k, i' < k → k ≤ j → outstanding (sndState a (proj (tr3.take k))) y = true) ∧
         lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
         (match e' with
@@ -1938,14 +1941,19 @@ theorem adv_record_ca {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful e
   have htakeI : tr3.take i = tr.take i := by
     rw [htr3, List.take_append_of_le_length (Nat.le_of_lt hi)]
   rw [htakeI] at hss
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  rw [htakeJ] at hout
+  obtain ⟨y, hocc, hstay3, -⟩ := hy
+  have hstay : ∀ k, i < k → k ≤ tr.length →
+      outstanding (sndState inc.agreed (proj (tr.take k))) y = true := fun k hk1 hk2 => by
+    have h := hstay3 k hk1 hk2
+    rwa [htr3, List.take_append_of_le_length hk2] at h
+  have hout := hstay tr.length hi (Nat.le_refl _)
+  rw [List.take_of_length_le (Nat.le_refl _)] at hout
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨⟨pc, hpc, hpcw, hpss, -⟩, -, -, -, -, -, -, -, -, -, -, -, avoid, -⟩ :=
     hm.cong_sync hft hestL
   have hA := adv_avoid_old c inc nw x m x.t optRtt optUrg pc hpc hpcw hpss hopen avoid hi hget hss
-    h1 h2 hocc
+    h1 h2 hocc hstay
   dsimp only at hA
   have hS := le_of_round_cases hA
   rw [List.length_append, List.length_singleton, Nat.add_sub_cancel] at hS
@@ -1985,9 +1993,10 @@ theorem adv_repair_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawfu
     RepairAckedClause inc.agreed (entries inc.log) x := by
   unfold RepairAckedClause
   intro i s n rx0 m0 hi hget hrep i' hii' hi' hget' hss hy hprem
-  obtain ⟨y, hocc, hout, -⟩ := hy
-  have hproj : proj (entries inc.log) = inc.proto := rfl
-  rw [hproj] at hout
+  obtain ⟨y, hocc, hstay, -⟩ := hy
+  have hout : outstanding (sndState inc.agreed inc.proto) y = true := by
+    have h := hstay _ hi' (Nat.le_refl _)
+    rwa [List.take_of_length_le (Nat.le_refl _)] at h
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     hspan hout
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, rep⟩ := hm.cong_sync hft hestL
@@ -1996,7 +2005,7 @@ theorem adv_repair_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawfu
   obtain ⟨-, hsum⟩ := rep i rx0 m0 hi hget hrep (fun k h1 h2 e' he => by
     have := hprem k h1 h2 e' he
     cases e' <;> exact this)
-  have hw := hsum i' s n hii' hi' hget' hss yN h1 h2 hocc
+  have hw := hsum i' s n hii' hi' hget' hss yN h1 h2 hocc hstay
   refine Nat.le_trans (sum_filter_le (entries inc.log).length i' _ _ ?_) (le_of_round_cases hw)
   intro k
   generalize congestionNow ((entries inc.log).take k) = q
