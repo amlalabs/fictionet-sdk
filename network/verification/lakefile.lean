@@ -2,14 +2,11 @@ import Lake
 open Lake DSL
 
 -- The network's proofs: the translated network refines the network spec.
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../core/verification"
 require codecProofs from "../../codec/verification"
 require networkSpec from "spec"
 
-package networkProofs where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package networkProofs
 -- The Aeneas translation (`cargo xtask aeneas network`).
 @[default_target] lean_lib FictionetNetwork
 

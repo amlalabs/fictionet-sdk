@@ -1,13 +1,10 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require wirePrelude from "../../codec/verification/prelude"
 require cryptoSpec from "../../core/verification/crypto-spec"
 
-package protoSshSpec where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package protoSshSpec
 @[default_target] lean_lib SshProtoSpec
 
 /-- Named departures of deployed servers (`OBSERVED.md`). The protocol spec

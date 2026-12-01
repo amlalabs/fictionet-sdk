@@ -1,7 +1,6 @@
 import Lake
 open Lake DSL
 
-require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../core/verification"
 require fictionetSimd from "../../simd/verification"
 -- The wire prelude (bytes, numbers in either byte order, the Internet
@@ -9,9 +8,7 @@ require fictionetSimd from "../../simd/verification"
 -- requires it, so no package that requires codec gains a dependency.
 require wirePrelude from "prelude"
 
-package codecProofs where
-  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
-
+package codecProofs
 lean_lib FictionetCodec
 
 lean_lib Library
