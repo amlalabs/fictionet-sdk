@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_Answered
+public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -102,6 +103,7 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
+                keep_alive_owed := conn.KeepAlive.No,
                 timers := { self.incarnation.timers with retransmit := i2 },
                 rtt := t,
                 ecn := { self.incarnation.ecn with reduced_until := i }
@@ -119,6 +121,7 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
+                keep_alive_owed := conn.KeepAlive.No,
                 timers := { self.incarnation.timers with retransmit := i2 },
                 rtt := t,
                 ecn := { self.incarnation.ecn with reduced_until := i }
@@ -133,6 +136,7 @@ def output.Conn.backoff_waiting_first
             {
               self.incarnation
                 with
+                keep_alive_owed := conn.KeepAlive.No,
                 timers := { self.incarnation.timers with retransmit := i2 },
                 rtt := t,
                 ecn := { self.incarnation.ecn with reduced_until := i }
