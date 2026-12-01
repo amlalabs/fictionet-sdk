@@ -56,7 +56,7 @@ theorem cong_sync_after_emit_of_round {Bf Rn : Type}
         (row'.send_cold.ep_seg_sent.val > 0 →
           row'.send_cold.ep_last_seq.val < row'.send.max.val ∧
           RoundLast inc.agreed (entries inc.log ++ [.sent tx more])
-            row'.send_cold.ep_last_seq.val row'.send_cold.ep_last_at.val) ∧
+            row'.send_cold.ep_last_seq.val) ∧
         RoundSync inc.agreed (entries inc.log ++ [.sent tx more]) ep
           row'.send.una.val row'.send.max.val
           row'.send_cold.ep_seg_sent.val row'.send_cold.ep_seg_budget.val) :

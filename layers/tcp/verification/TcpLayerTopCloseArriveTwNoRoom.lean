@@ -744,6 +744,9 @@ theorem restore_same {B E : Type}
   case sendBuffer | recvBuffer | recvEarly | lastHeard | keepAliveFrom | retransState | ecnState | probesUnanswered =>
     exact absurd (by simp [restoreParts]) hp
   case state => show conn.State.TimeWait = row.state; exact state.symm
+  case probeAt =>
+    show live.incarnation.retrans.probe_at = row.incarnation.retrans.probe_at
+    exact congrArg conn.RetransLimits.probe_at pres.retrans
   case ends => exact pres.ends
   case bound => exact facts.bound.trans pres.bound
   case now => show row.now.val ≤ tentative.now.val; rw [facts.now_eq]; exact now

@@ -148,10 +148,10 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         ∃ dl wk rt, armed = { row with
           incarnation.retrans := rt,
           incarnation.timers := { row.incarnation.timers with retransmit := dl, wake := wk } } ∧
-          rt.probe_seen = row.retrans.probe_seen := by
+          rt.probe_seen = row.retrans.probe_seen ∧ rt.probe_at = row.retrans.probe_at := by
       rcases armCases with hsame | ⟨_, _, dl, wk, hshape, _, _⟩
       · exact Or.inl hsame
-      · exact Or.inr ⟨dl, wk, _, hshape, rfl⟩
+      · exact Or.inr ⟨dl, wk, _, hshape, rfl, rfl⟩
     let marked := deferRow armed
     have m_lim0 : (marked.cold_mask.val &&& conn.COLD_LIMITED.val) =
         (armed.cold_mask.val &&& conn.COLD_LIMITED.val) :=
@@ -165,6 +165,10 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have hmarked_send : marked.send = row.send := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
+    have hmarked_pa : marked.retrans.probe_at = row.retrans.probe_at := by
+      rcases harm_unch with rfl | ⟨_, _, _, ha, _, hpa⟩
+      · rfl
+      · dsimp only [marked, deferRow]; rw [ha]; exact hpa
     have hmarked_gen : marked.generation = row.generation := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have hmarked_ends : marked.ends = row.ends := by
@@ -347,7 +351,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have m_per : marked.timers.persist = row.timers.persist := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have m_ps : marked.retrans.probe_seen = row.retrans.probe_seen := by
-      rcases harm_unch with rfl | ⟨_, _, _, ha, hps⟩
+      rcases harm_unch with rfl | ⟨_, _, _, ha, hps, -⟩
       · rfl
       · dsimp only [marked, deferRow]; rw [ha]; exact hps
     have m_fh : marked.retrans.first_handoff = .Deferred := hFh_armed
@@ -478,7 +482,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (by
           parts_by [hmarked_state, m_ka, m_pu, m_ag, hmarked_send, m_now, m_tack, m_recv, m_rc,
             m_sc, m_open, m_cong, m_pa, hmarked_reopen, m_ack_owed, m_la, m_buf, m_rtt,
-            TcpLayerUser.connSynTimestampOffer, m_ot])
+            TcpLayerUser.connSynTimestampOffer, m_ot, hmarked_pa])
         [.firstHandoff] (by xparts_by [m_chal, m_ps, m_isn, m_sc, m_ecn, m_per, m_res])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by

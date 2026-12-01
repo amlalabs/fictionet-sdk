@@ -872,21 +872,13 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-    · intro i s n ep r hi hss hep hr
+    · intro i s n ep r hi hss hep hr hlen7
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_sent he s n)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep hr
-      rw [List.length_append, List.length_singleton]
-      refine Nat.le_trans (Nat.le_of_eq ?_)
-        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hr)
-      congr 1
-      rw [List.range_succ, List.filter_append, List.filter_singleton]
-      have hlast_eq : (tr ++ [e])[tr.length]? = some e := by
-        simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
-      rw [hlast_eq]
-      rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
-        (simp only [Bool.and_false, Bool.cond_false, Bool.false_eq_true, ↓reduceIte, List.append_nil];
-         apply List.filter_congr; intro k hk; rw [List.mem_range] at hk;
-         rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)])
+      refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hlti ?_))
+        (hLossRec.2.2.2.2.2.2 i s n ep r hi' hss hep hr hlen7)
+      intro s0 n0 h0
+      exact absurd h0 (isDataUserEntry_not_sent he s0 n0)
   -- 31. LocalAddressOk
   · intro i j x m hij hj
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_sent he x m)

@@ -1245,7 +1245,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
     · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hep ⊢
@@ -1330,14 +1330,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hss hep hr
-        simp only [tr', List.length_append, List.length_singleton]
-        rw [icmpRangeFilterSnoc (by simp [e])]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [getElem?_snoc_lt hklt, take_snoc_le tr (Entry.icmp t err) (by omega)]
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_snoc_noStreamSend hilt ?_))
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr hlen7)
+        intro s0 n0 h0
+        simp [e] at h0
     · intro i j x m hij hj
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       have hilt : i < tr.length := by omega
@@ -2761,6 +2757,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         · refine Or.inr (Or.inr ?_)
           unfold OfferOpens at hopen ⊢
           exact wndOf_scaled_step_mono (min_le_min (le_refl _) hsm) hopen
+      probe_at_sync := by rw [hinc'_proto]; exact hrm.probe_at_sync
       retrans_sync := fun hft0 hlt => by
         obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
         have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.2.2.2.2.2.1)

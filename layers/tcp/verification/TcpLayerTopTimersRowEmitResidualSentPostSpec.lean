@@ -137,6 +137,45 @@ theorem probeSent_text0 {B E : Type} {pl : output.Plan} {x y : conn.Conn B E}
   have hv : pl.text.val = 0 := by rw [h0]; rfl
   exact ⟨fun _ => hpa, fun _ _ _ hp => absurd hp (by omega)⟩
 
+/-- The persist probe position across `sent` (`sent_zwp`): kept, or, for a one-octet non-SYN,
+non-FIN send at SND.UNA with nothing outstanding (`prevMax` = SND.UNA) into a zero send window,
+set to SND.UNA. -/
+def ProbeAtSent {B E : Type} (pl : output.Plan) (prevMax : U64) (x y : conn.Conn B E) : Prop :=
+  y.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at ∨
+  (x.incarnation.send.window = 0#u64 ∧ (pl.flags &&& arrive.SYN) = 0#u8 ∧
+    prevMax = x.incarnation.send.una ∧ pl.seq = prevMax ∧ pl.text = 1#u64 ∧
+    (pl.flags &&& arrive.FIN) = 0#u8 ∧ y.incarnation.retrans.probe_at = prevMax)
+
+theorem probeAtSent_of_cold {B E : Type} {pl : output.Plan} {prevMax : U64} {x y : conn.Conn B E}
+    (h : y.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at ∨
+      (x.incarnation.send.window = 0#u64 ∧ (pl.flags &&& arrive.SYN) = 0#u8 ∧
+        y.incarnation.retrans.probe_at =
+          TcpLayerTopTimersEmitSent.probeAtAfter x.incarnation pl prevMax)) :
+    ProbeAtSent pl prevMax x y := by
+  rcases h with h | ⟨hw, hs, h⟩
+  · exact Or.inl h
+  · unfold TcpLayerTopTimersEmitSent.probeAtAfter at h
+    split at h
+    · rename_i hc
+      exact Or.inr ⟨hw, hs, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2, h⟩
+    · exact Or.inl h
+
+theorem probeAtSent_right {B E : Type} {pl : output.Plan} {prevMax : U64} {x y z : conn.Conn B E}
+    (h : ProbeAtSent pl prevMax x y)
+    (hz : z.incarnation.retrans.probe_at = y.incarnation.retrans.probe_at) :
+    ProbeAtSent pl prevMax x z := by
+  unfold ProbeAtSent at *
+  rw [hz]; exact h
+
+theorem probeAtSent_left {B E : Type} {pl : output.Plan} {prevMax : U64} {x x' y : conn.Conn B E}
+    (h : ProbeAtSent pl prevMax x y)
+    (hw : x'.incarnation.send.window = x.incarnation.send.window)
+    (hu : x'.incarnation.send.una = x.incarnation.send.una)
+    (hp : x'.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at) :
+    ProbeAtSent pl prevMax x' y := by
+  unfold ProbeAtSent at *
+  rw [hw, hu, hp]; exact h
+
 /-- Exact post-state properties of `output.Conn.sent` beyond `SentCorePreserved` and `SentCursor`. -/
 structure SentPost {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -150,6 +189,7 @@ structure SentPost {B E : Type}
   probe_sent : ProbeSent b.plan c c1
   path_mss_eq : c1.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss
   r2_syn_ms_eq : c1.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms
+  probe_at_sent : ProbeAtSent b.plan c.incarnation.send.max c c1
   ecn_cwr_eq : c1.incarnation.ecn.cwr_owed = sentCwrAfter c b.plan c.incarnation.send.max
   ecn_ece_eq : c1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed
   ecn_reduced_eq : c1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until
@@ -844,7 +884,7 @@ private theorem sent_cold_preserves {B E : Type}
     have hsc1_f : sc1.ts_offset = sc0.ts_offset ∧ sc1.path_mss = sc0.path_mss ∧
         sc1.urgent_active = sc0.urgent_active ∧ sc1.prev_loss_end = sc0.prev_loss_end := by
       split at hsc1
-      · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
       · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨_, _, hz⟩ := bind_ok_inv hz
     obtain ⟨i4, hi4, hz⟩ := bind_ok_inv hz
@@ -1152,7 +1192,8 @@ private def SentMidPres {B E : Type} (pl : output.Plan) (prev_max _end1 now : U6
     s.incarnation.retrans.first_handoff = self5.incarnation.retrans.first_handoff) ∧
   s.incarnation.ecn.cwr_owed = sentCwrAfter self5 pl prev_max ∧
   TsSent pl now self5 s ∧
-  ProbeSent pl self5 s
+  ProbeSent pl self5 s ∧
+  ProbeAtSent pl prev_max self5 s
 
 /-- Output of Step 6 handed into Steps 7-9 (`sentTailExec`). -/
 private def SentMidOut {B E : Type}
@@ -1219,7 +1260,21 @@ private theorem sent_post_finish {B E : Type}
     h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, coldHandoff⟩ := hs6_s
   rcases hs_eqs with ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11_le, g11_kp, g12, g13, g14, g15, g16,
     g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35, midHandoff, midCwr,
-    midTs, midPr⟩
+    midTs, midPr, midPat⟩
+  have probeAtKept : self6.incarnation.retrans.probe_at = s_in.incarnation.retrans.probe_at := by
+    have run := hs6
+    split at run
+    · split at run
+      · rename_i noText
+        split at run
+        · rcases TcpLayerTopTimersEmitSent.sent_cold_probe_at bR bM eR eM s_in self6 pl prev_max end1 now run
+            with h | ⟨-, -, h⟩
+          · exact h
+          · rw [h]; unfold TcpLayerTopTimersEmitSent.probeAtAfter
+            rw [ite_eq_right (fun hc => by rw [noText] at hc; exact absurd hc.2.2.1 (by decide))]
+        · obtain rfl := ok_inj run; rfl
+      · obtain rfl := ok_inj run; rfl
+    · obtain rfl := ok_inj run; rfl
   have probeKept : self6.incarnation.probe_answered = s_in.incarnation.probe_answered := by
     have run := hs6
     split at run
@@ -1256,7 +1311,7 @@ private theorem sent_post_finish {B E : Type}
       (fun hp => g35 (h33 hp)),
       by rw [coldHandoff]; exact midHandoff, cwrKept.trans midCwr,
       tsSent_congr midTs rfl rfl rfl tsKept.1 tsKept.2,
-      probeSent_congr midPr rfl rfl rfl probeKept⟩,
+      probeSent_congr midPr rfl rfl rfl probeKept, probeAtSent_right midPat probeAtKept⟩,
     fun htc => ⟨h13.trans (htc_in htc).1, (htc_in htc).2⟩,
     by rw [h13]; exact hpers_in,
     fun he => (congrArg conn.Timers.retransmit h13).trans (hret_in he)⟩
@@ -1789,6 +1844,12 @@ private theorem sentTupStep_preserves {B E : Type}
               simp [conn.Conn.send, conn.Conn.state, hw]
               exact Or.inl (Or.inl (Or.inr hst))
             exact (hnc (TcpLayerTopTimersBurstSent.textColdTail_of_tx _ (hcms5.1 hct)).1).elim
+        have hs6_pat : ProbeAtSent pl prev_max self5 self6_t := by
+          split at hs6_t
+          · exact probeAtSent_of_cold
+              (TcpLayerTopTimersEmitSent.sent_cold_probe_at iR iM eR eM self5_lfs self6_t pl prev_max end1 now hs6_t)
+          · obtain rfl := ok_inj hs6_t
+            exact Or.inl rfl
         obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15, k16, k17, k18,
           k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31, k32, k33, coldHandoff⟩ := hs6_f
         dsimp only [tupToConn, sentTupChanged, SentMidPres]
@@ -1797,7 +1858,7 @@ private theorem sentTupStep_preserves {B E : Type}
             congrArg conn.Timers.ack k13, congrArg conn.Timers.time_wait k13,
             congrArg conn.Timers.idle k13, congrArg conn.Timers.wake k13,
             k14, k16, k17, k18, k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31,
-            fun hu => by rw [k15]; exact hu, k32, k33, Or.inr coldHandoff, cwrAfter, hs6_ts, hs6_pr⟩,
+            fun hu => by rw [k15]; exact hu, k32, k33, Or.inr coldHandoff, cwrAfter, hs6_ts, hs6_pr, hs6_pat⟩,
           fun hb => ⟨by
             have ⟨hfp, _⟩ := hi53_f.2 hb
             change { self6_t.incarnation.timers with persist := i53 } = self5.incarnation.timers
@@ -1815,7 +1876,7 @@ private theorem sentTupStep_preserves {B E : Type}
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, by simp [sentCwrAfter, htxt0],
-            tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl⟩,
+            tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl, Or.inl rfl⟩,
           fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
     rcases t1 with ⟨s4, b8, i27, r9, ka1, i28, i29, b9, i30, i31, i32, e1, i33, i34, a2,
       at0, i35, i36, i37, i38, i39, s5, r10, c2, t1_, minRtt, tc1, o2, i40, i41,
@@ -1830,6 +1891,7 @@ private theorem sentTupStep_preserves {B E : Type}
     have hqf : es2 = es1 ∧
         rl2.r2_syn_ms = rl1.r2_syn_ms ∧
         rl2.probe_since = rl1.probe_since ∧
+        rl2.probe_at = rl1.probe_at ∧
         (rl2.r1_advised = true → rl1.r1_advised = true) ∧
         (b14 = false → i49 = at0 ∧ timer_changed2 = false) ∧
         (rl1.una_since.val ≤ now.val → rl2.una_since.val ≤ now.val) ∧
@@ -1892,7 +1954,7 @@ private theorem sentTupStep_preserves {B E : Type}
           split at hi52
           · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hi52); intro hc; cases hc
           · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hi52); intro h; exact ⟨rfl, h⟩
-        exact ⟨hes4.trans h50_f.1, rfl, rfl, h50_f.2.1, hi52_f, wireBound,
+        exact ⟨hes4.trans h50_f.1, rfl, rfl, rfl, h50_f.2.1, hi52_f, wireBound,
           (fun he => by simp [he] at hcond_q), h50_f.2.2⟩
       · -- no first rearm: the fast-retransmit rearm (N14) or the old deadline
         obtain ⟨⟨i50, b15⟩, hfast, hquad⟩ := bind_ok_inv hquad
@@ -1913,15 +1975,16 @@ private theorem sentTupStep_preserves {B E : Type}
             exact ⟨fun h => ⟨rfl, h⟩, fun _ => rfl⟩
         exact ⟨hes2.symm, congrArg conn.RetransLimits.r2_syn_ms hrl2.symm,
           congrArg conn.RetransLimits.probe_since hrl2.symm,
+          congrArg conn.RetransLimits.probe_at hrl2.symm,
           fun h => by rw [← hrl2] at h; exact h,
           hfast_f.1,
           fun h => by rw [← hrl2]; exact h,
           hfast_f.2, Or.inr (congrArg conn.RetransLimits.first_handoff hrl2.symm)⟩
-    obtain ⟨hes2, hr2s, hps, hr1_imp, hb14, huna_le, hret_emp, rearmHandoff⟩ := hqf
+    obtain ⟨hes2, hr2s, hps, hpat2, hr1_imp, hb14, huna_le, hret_emp, rearmHandoff⟩ := hqf
     dsimp only [tupToConn, sentTupChanged, SentMidPres] at hcms_1 hs_1 htc_1 hpers_1 hret_1 ⊢
     rcases hs_1 with ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11_le, g11_kp, g12, g13, g14, g15, g16,
       g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35, midHandoff, midCwr,
-      midTs, midPr⟩
+      midTs, midPr, midPat⟩
     refine ⟨?_,
       ⟨g1, g2, g3, g4, g5, g6, g7, g8, by rw [hes2]; exact g9, by rw [hes2]; exact g10,
         fun ht => g11_le (by rw [← hes2]; exact ht), by rw [hes2]; exact g11_kp,
@@ -1933,7 +1996,7 @@ private theorem sentTupStep_preserves {B E : Type}
           · exact Or.inl cleared
           · rw [kept]
             exact midHandoff,
-        by rw [hes2]; exact midCwr, midTs, midPr⟩,
+        by rw [hes2]; exact midCwr, midTs, midPr, probeAtSent_right midPat hpat2⟩,
       fun h => ⟨by
         have ⟨hre, htb⟩ := hb14 h
         have ht0 := (htc_1 htb).1
@@ -1968,7 +2031,7 @@ private theorem sentTupStep_preserves {B E : Type}
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, by simp [sentCwrAfter, htxt0],
-            tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl⟩,
+            tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl, Or.inl rfl⟩,
       fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
 
 /-- **Complete post-state readback of `output.Conn.sent`** on a prepared row. -/
@@ -2564,7 +2627,7 @@ theorem sent_post_spec {B E : Type}
     ⟨hs6_st, hs6_reop, hs6_snd, hs6_rcv, hs6_ag, hs6_cg, hs6_cc,
      hs6_rtt, hs6_ece, hs6_red, hs6_hold_le, hs6_hold_kp, hs6_tm_a, hs6_tm_tw, hs6_tm_i, hs6_tm_w, hs6_r2s,
      hs6_idl, hs6_ao, hs6_las, hs6_kao, hs6_pu, hs6_kaf, hs6_os, hs6_kaa, hs6_uta, hs6_tso, hs6_pm,
-     hs6_set, hs6_ow, hs6_rst, hs6_sb, hs6_rb, hs6_us, hs6_ps, hs6_pa, hs6_handoff, hs6_cwr, hs6_ts, hs6_pr⟩,
+     hs6_set, hs6_ow, hs6_rst, hs6_sb, hs6_rb, hs6_us, hs6_ps, hs6_pa, hs6_handoff, hs6_cwr, hs6_ts, hs6_pr, hs6_pat⟩,
     hs6_tc1, hs6_pers, hs6_ret_emp⟩ := hmid_spec
   have hiss6 : self6.incarnation.send.iss.val ≤ self6.incarnation.send.una.val := by
     rw [hs6_snd, hs5_iss, hs5_una, hs4_snd, hs3_iss, hs3_una]
@@ -2627,6 +2690,12 @@ theorem sent_post_spec {B E : Type}
           · simp only [hF, ↓reduceIte, Bool.false_eq_true])
         (hs5_pa.trans (hs4_pa.trans hs3_pa)).symm hc1_pa
       path_mss_eq := (congrArg conn.SendCold.path_mss hc1_sc).trans (hs6_pm.trans ((congrArg conn.SendCold.path_mss hs5_sc).trans ((congrArg conn.SendCold.path_mss hs4_sc).trans hs3_pm)))
+      probe_at_sent := probeAtSent_right
+        (probeAtSent_left hs6_pat
+          (hs5_win.trans ((congrArg conn.Sending.window hs4_snd).trans hs3_win)).symm
+          (hs5_una.trans ((congrArg conn.Sending.una hs4_snd).trans hs3_una)).symm
+          (congrArg conn.RetransLimits.probe_at (hs5_ret.trans (hs4_ret.trans hs3_ret))).symm)
+        (congrArg conn.RetransLimits.probe_at hc1_ret)
       r2_syn_ms_eq := (congrArg conn.RetransLimits.r2_syn_ms hc1_ret).trans (hs6_r2s.trans (congrArg conn.RetransLimits.r2_syn_ms (hs5_ret.trans (hs4_ret.trans hs3_ret))))
       ecn_cwr_eq := by
         rw [hc1_ecn, hs6_cwr]

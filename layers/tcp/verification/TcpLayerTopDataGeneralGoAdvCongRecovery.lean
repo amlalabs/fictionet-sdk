@@ -1142,7 +1142,7 @@ theorem adv_cong_sync_partial
   obtain ⟨hdupE, hrecE, hlossE0, hrtoE0⟩ := adv_head_observers inc x m t optRtt optUrg
     ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ hnew
   obtain ⟨q1, q2, q3, q4, q5, -, q7, -⟩ := hpart
-  obtain ⟨hlf, hbud, hlastSeq, hlastAt, -, -⟩ := q7
+  obtain ⟨hlf, hbud, hlastSeq, -, -, -⟩ := q7
   set cv : CongestionVars := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
     c'.congestion.mss.val⟩ with hcv
   set tr := entries inc.log with htr
@@ -1224,7 +1224,7 @@ theorem adv_cong_sync_partial
   · rw [hlossE, hep]
     intro ep' hep'
     obtain rfl := Option.some.inj hep'
-    rw [q2, hlf, hmax, hbud, hlastSeq, hlastAt]
+    rw [q2, hlf, hmax, hbud, hlastSeq]
     have hrest : ∀ e ∈ hs ++ [Entry.congestion t cv], ∀ s n, e ≠ Entry.sent s n := by
       intro e he s n h
       rcases hq3 e he with ⟨_, _, h'⟩ | ⟨_, _, h'⟩ | ⟨_, _, h'⟩ <;> rw [h'] at h <;> cases h

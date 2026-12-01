@@ -61,23 +61,10 @@ theorem ep_round_check_gate (x d : conn.Conn B E) (covered : Bool)
     ∃ count : U64, d = { x with incarnation.send_cold.ep_seg_sent := count } ∧
       (count = x.send_cold.ep_seg_sent ∨ count = 0#u64) := by
   unfold arrive.Conn.ep_round_check at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨o, _⟩, ho, h⟩ := bind_ok_inv h
-  have hoeq : o = x.incarnation.min_rtt_sample := by
-    cases hm : x.incarnation.min_rtt_sample <;> rw [hm] at ho
-    · exact (Prod.mk.inj (ok_inj ho)).1.symm
-    · obtain ⟨_, -, ho⟩ := bind_ok_inv ho
-      exact (Prod.mk.inj (ok_inj ho)).1.symm
-  subst hoeq
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h
-  have hreq : r = x.incarnation.congestion.repair := by
-    cases hrp : x.incarnation.congestion.repair <;> rw [hrp] at hr <;>
-      exact (Prod.mk.inj (ok_inj hr)).1.symm
-  subst hreq
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h <;> rw [← ok_inj h]
+  cases hrp : x.incarnation.congestion.repair <;> simp only [hrp, bind_ok, uncurry_apply_pair] at h <;>
+    split at h <;> rw [← ok_inj h] <;> rw [← hrp]
+  · exact ⟨0#u64, rfl, Or.inr rfl⟩
+  · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl, Or.inl rfl⟩
   · exact ⟨0#u64, rfl, Or.inr rfl⟩
   · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl, Or.inl rfl⟩
 

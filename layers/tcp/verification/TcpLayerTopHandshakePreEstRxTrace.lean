@@ -703,7 +703,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
     · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x0 m0 hi hrep _ => ?_, fun i x0 m0 hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x0 m0 hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin hlen7 => ?_⟩
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.1 ti y)
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at hep ⊢
@@ -803,22 +803,11 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.1 s n)
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at hss hep hmin
-        rw [List.length_append]
-        rw [range_filter_append_false (fun k hk1 _ => by
-          have : (tr ++ suf)[k]? = suf[k - tr.length]? := List.getElem?_append_right hk1
-          dsimp only [suf] at this ⊢; rw [this]
-          cases hs : suf[k - tr.length]? with
-          | none => simp
-          | some e =>
-            cases e with
-            | sent z0 n0 => exact absurd (List.mem_of_getElem? hs) (hmisc.1 z0 n0)
-            | _ => simp)]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
-          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]
+        refine Nat.le_trans (Nat.le_of_eq (minRttWindowCount_append_noSend hilt ?_))
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin hlen7)
+        intro w hw s0 n0 h0
+        subst h0
+        exact hmisc.1 s0 n0 hw
     -- LocalAddressOk
     · intro i j s ms hij hj
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s ms)

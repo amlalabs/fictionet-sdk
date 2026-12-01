@@ -421,7 +421,8 @@ section frames
 
 private abbrev ackReceiveStorage {B E : Type} (full : Bool) (row : conn.Conn B E) :=
   (row.incarnation.recv_cold.early_fin, row.recv_buffer, row.early,
-    row.incarnation.retrans.first_handoff, row.incarnation.send_cold.timer_resent_end,
+    (row.incarnation.retrans.first_handoff, row.incarnation.retrans.probe_at),
+    row.incarnation.send_cold.timer_resent_end,
     row.incarnation.send.fin, row.incarnation.send.max,
     bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment)
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -619,23 +620,10 @@ theorem ep_round_check_result (x d : conn.Conn B E) (covered : Bool)
     (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
     ∃ count, d = { x with incarnation.send_cold := { x.incarnation.send_cold with ep_seg_sent := count } } := by
   unfold arrive.Conn.ep_round_check at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨o, _⟩, ho, h⟩ := bind_ok_inv h
-  have hoeq : o = x.incarnation.min_rtt_sample := by
-    cases hm : x.incarnation.min_rtt_sample <;> rw [hm] at ho
-    · exact (Prod.mk.inj (ok_inj ho)).1.symm
-    · obtain ⟨_, -, ho⟩ := bind_ok_inv ho
-      exact (Prod.mk.inj (ok_inj ho)).1.symm
-  subst hoeq
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h
-  have hreq : r = x.incarnation.congestion.repair := by
-    cases hrp : x.incarnation.congestion.repair <;> rw [hrp] at hr <;>
-      exact (Prod.mk.inj (ok_inj hr)).1.symm
-  subst hreq
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h <;> rw [← ok_inj h]
+  cases hrp : x.incarnation.congestion.repair <;> simp only [hrp, bind_ok, uncurry_apply_pair] at h <;>
+    split at h <;> rw [← ok_inj h] <;> rw [← hrp]
+  · exact ⟨0#u64, rfl⟩
+  · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl⟩
   · exact ⟨0#u64, rfl⟩
   · exact ⟨x.incarnation.send_cold.ep_seg_sent, rfl⟩
 
@@ -2471,7 +2459,7 @@ theorem arrive_ack_with_go_sender_kept (x d : conn.Conn B E) (seg : arrive.Seg)
           x.incarnation.send_cold.largest_flight_segment) := by
   have kept := arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
     (fun h => Bool.noConfusion h)
-  refine ⟨congrArg (fun t => t.2.2.2.1) kept, congrArg (fun t => t.2.2.2.2.1) kept,
+  refine ⟨congrArg (fun t => t.2.2.2.1.1) kept, congrArg (fun t => t.2.2.2.2.1) kept,
     congrArg (fun t => t.2.2.2.2.2.1) kept, congrArg (fun t => t.2.2.2.2.2.2.1) kept,
     fun ack lifted below => ?_⟩
   have largest := arrive_ack_with_go_storage iR iM eR eM false x d seg sack len h
@@ -2480,6 +2468,17 @@ theorem arrive_ack_with_go_sender_kept (x d : conn.Conn B E) (seg : arrive.Seg)
       rw [← ok_inj lifted']
       exact below)
   exact congrArg (fun t => t.2.2.2.2.2.2.2) largest
+
+/-- **An accepted ACK keeps the recorded persist probe** (`retrans.probe_at`, a `Go` step).
+Only `sent_zwp` (`output.rs`) writes it; every step of the ACK path (`ack_of_syn`, `accept_ack`
+with its SACK, ECE, `advance_una_inner`, duplicate, window, zero-window and idle steps,
+`after_ack`) leaves it as it was, also when SND.UNA moves past it. -/
+theorem arrive_ack_with_go_probe_at (x d : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
+    d.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at :=
+  congrArg (fun t => t.2.2.2.1.2) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
+    (fun h => Bool.noConfusion h))
 
 #print axioms arrive_ack_with_go_sender_kept
 
