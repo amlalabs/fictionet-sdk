@@ -685,6 +685,27 @@ theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : 
          | exact absurd (hcr' hect) (by decide)
          | exact ⟨2, t, by omega, by simp⟩)
 
+/-- **An expiry with nothing outstanding** (or outside ESTABLISHED) is no `tim` / `cwndTim`
+trigger: it keeps `StreamClosed` with no record after it. -/
+theorem _root_.TcpLayerTopInv.StreamClosed.idle_expiry {net? : Option Network} {a : Agreed}
+    {tr : List (Entry Msg)} {t : Nat} (h : StreamClosed net? a tr)
+    (hno : established a (proj tr) = true → earliestOutstanding a (proj tr) = none) :
+    StreamClosed net? a (tr ++ [.timerExpired t]) := by
+  refine h.append_ok ?_ (twLive_append a tr _ (by
+    intro e he r hr
+    rw [List.mem_singleton] at he
+    subst he
+    simp [Entry.event?] at hr))
+  intro j e hj
+  rcases j with _ | j
+  · simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+    subst hj
+    right; right; right; right; right
+    refine ⟨t, rfl, fun hest _ heo _ => ?_, fun hest _ heo _ => ?_⟩ <;>
+      (simp only [take_len_add, List.take_zero, List.append_nil] at hest heo
+       exact absurd (hno hest) heo)
+  · simp at hj
+
 /-- A log with no congestion record and no idle restart holds every closure. -/
 theorem _root_.TcpLayerTopInv.StreamClosed.of_noCongEntries {net? : Option Network} {a : Agreed}
     {tr : List (Entry Msg)}

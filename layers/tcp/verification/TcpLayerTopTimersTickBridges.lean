@@ -1935,8 +1935,19 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       syn_unacked_fin_sent := hrm.syn_unacked_fin_sent
       syn_unacked_syn_acks := fun hft hu hns hnc => by rw [hproto'] at hnc ⊢; exact hrm.syn_unacked_syn_acks hft hu hns hnc
       syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm rfl rfl rfl rfl (by rw [hproto']) (by rw [hproto']) ⟨_, htr'⟩
-      stream_closed := hrm.stream_closed.append_eq rfl htr'
-        (by intro e he; rw [List.mem_singleton] at he; subst he; trivial)
+      stream_closed := by
+        -- nothing outstanding (SND.UNA = SND.MAX): the release is no `tim` / `cwndTim` trigger
+        rw [htr']
+        refine hrm.stream_closed.idle_expiry fun hest => ?_
+        by_cases hft : HasFourTuple row.state
+        · exact heo_none hft
+        · exfalso
+          have hph := hrm.phase_eq
+          rw [show inc.proto = proj (entries inc.log) from rfl,
+            phase_synchronized_of_established hest] at hph
+          unfold rowPhase at hph
+          cases hs : row.state <;> simp only [hs, HasFourTuple] at hft hph hnot_lis <;>
+            first | exact hft trivial | cases hph | exact hnot_lis rfl
       unacked_rx_le := unackedRxLe_congr hrm.unacked_rx_le rfl rfl rfl rfl hproto'
       syn_unacked_no_text := hrm.syn_unacked_no_text
       syn_ack_peer_sync := fun hft hs hu => by rw [hproto']; exact hrm.syn_ack_peer_sync hft hs hu
