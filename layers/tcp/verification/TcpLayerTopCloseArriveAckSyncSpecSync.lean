@@ -176,7 +176,7 @@ theorem accept_ack_sync_detail_spec
            c'.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
-        (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
+        (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
         (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
         (c'.outstanding_since = c.outstanding_since ∨ c'.outstanding_since = c.now) ∧
         (c.idle = .Off → c'.timers.idle = c.timers.idle ∧ c'.keep_alive_at = c.keep_alive_at ∧
@@ -1102,7 +1102,7 @@ theorem arrive_ack_with_sync_total_detail_spec
            c'.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
             c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
-        (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
+        (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
         (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
         (c'.outstanding_since = c.outstanding_since ∨ c'.outstanding_since = c.now) ∧
         (c.idle = .Off → c'.timers.idle = c.timers.idle ∧ c'.keep_alive_at = c.keep_alive_at ∧

@@ -435,6 +435,14 @@ theorem crossing_ack_allowance_sync (hunack : row'.recv.unacknowledged = 0#u8) :
   · rw [hunack]; exact Nat.zero_le _
   · split <;> omega
 
+/-- `ack_owed_read` after the crossing `<SYN>`: it leaves ACK credit. -/
+theorem crossing_ack_owed_read :
+    Fld.ack_owed_read.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
+  intro _ _ _ h0
+  have := ackAllowance_snoc_received_pos a' inc.proto x
+  omega
+
 /-- `recv_buf_bytes` after the crossing `<SYN>`: nothing received, nothing
 buffered, RCV.NXT = IRS + 1. -/
 theorem crossing_recv_buf_bytes (hrcvd : rcvdData a' (inc.proto ++ [.received x]) = 0)
@@ -910,7 +918,8 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hRetrans : Fld.retrans_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
     (hstamps : row'.agreed.stamps = .On →
       TcpLayerUser.connSynTimestampOffer row = true ∧ (!x.seg.tsValues.isEmpty) = true)
-    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
+    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (hprobeAt : row'.retrans.probe_at = row.retrans.probe_at) :
     ∀ f ∈ TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds,
       f.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hsent : row.send.iss.val < row.send.max.val := by omega
@@ -938,7 +947,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -970,8 +979,11 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_ecn_setup_syn_ack hnp hinit hact hecn
   · exact hAlive
   · exact crossing_ack_allowance_sync hunack
+  · exact crossing_ack_owed_read
   · exact crossing_ack_timer_unacked hackt
   · exact hRetrans
+  · exact TcpLayerTopFrame.probeAt_far (by
+      rw [hprobeAt]; exact TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inl hst))
   · exact crossing_rto_sync hm hst hnp hnest hrtt
   · exact crossing_retrans_timer_ge_lastSend hm hst hnp hrt huna hmx hnest
   · exact crossing_last_send_rto hs hnp hact hackf hinit

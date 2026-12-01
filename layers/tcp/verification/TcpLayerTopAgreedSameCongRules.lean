@@ -61,10 +61,17 @@ theorem recoveryEntered_eqA (a a' : Agreed) {tr : List (Entry Message)}
   rw [established_eqA a a' hq, established_eqA a a' hqe, lossEpisode_eqA a a' hqe,
     dataOutstanding_eqA a a' hq, hew]
 
+theorem limitedTransmitSend_eqA (a a' : Agreed) {tr : List (Entry Message)}
+    (h : Same a a' (proj tr)) (s : Segment) :
+    limitedTransmitSend a tr s = limitedTransmitSend a' tr s := by
+  simp only [limitedTransmitSend, limitedTransmitAllowed, dupAcks_eqA a a' h,
+    inRecovery_eqA a a' h, newSackInfo_eqA a a' h, flightSize_eqA a a' h,
+    sndState_agreed_same a a' _ h]
+
 /-- RFC 5681 sections 2, 3.1, 3.2 and RFC 3042: the congestion window bound. -/
 theorem cwndBoundOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr))
     (H : CwndBoundOk a tr) : CwndBoundOk a' tr := by
-  unfold CwndBoundOk at H ⊢
+  unfold CwndBoundOk CwndOctetOk at H ⊢
   intro pe hpe
   have H' := H pe hpe
   rcases pe with ⟨q, e⟩
@@ -73,21 +80,23 @@ theorem cwndBoundOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : Same
   | sent x m =>
     simp only [sndState_agreed_same a a' _ hq, streamSend_eqA a a' hq, established_eqA a a' hq,
       firstDataAcked_eqA a a' hq, recoveryEntered_eqA a a' hq,
-      newOctets_eqA a a' hq, limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
+      newOctets_eqA a a' hq, limitedTransmitSend_eqA a a' hq, limitedTransmitAllowed,
+      dupAcks_eqA a a' hq, inRecovery_eqA a a' hq, newSackInfo_eqA a a' hq, lossEpisode_eqA a a' hq,
       peerAckWindow_agreed a a' hq, sentBefore_agreed a a' hq, origInWindow_agreed a a' hq]
       at H' ⊢
     intro hs hd he
     obtain ⟨c, hc1, hc2, hc3, hc4⟩ := H' hs hd he
-    refine ⟨c, hc1, hc2, fun h1 h2 h3 => lt_of_eq_of_lt ?_ (hc3 h1 h2 h3), hc4⟩
+    refine ⟨c, hc1, hc2, fun h1 h2 h3 h4 => lt_of_eq_of_lt ?_ (hc3 h1 h2 h3 h4), hc4⟩
     congr 1
     apply List.filter_congr
     intro pe hpe'
-    have hp1 := same_fst_of_mem_withPrefix hq hpe'
+    have hp1 := np_prefixes hq hpe'
     obtain ⟨q', e'⟩ := pe
     cases e' with
-    | sent t =>
+    | sent t m' =>
       dsimp only
-      rw [established_eqA a a' hp1, streamSend_eqA a a' hp1, newOctets_eqA a a' hp1]
+      rw [established_eqA a a' hp1, streamSend_eqA a a' hp1, newOctets_eqA a a' hp1,
+        limitedTransmitSend_eqA a a' hp1]
     | _ => rfl
   | _ => trivial
 
@@ -113,12 +122,12 @@ private theorem onlyZeroWindowProbeOutstanding_take (a a' : Agreed)
   have ht := TcpLayerTopAgreedSameUserCommon.same_take h i
   unfold onlyZeroWindowProbeOutstanding
   dsimp only
-  rw [peerAckWindow_agreed a a' ht, flightSize_eqA a a' ht]
+  rw [TcpLayerTopAgreedSameRttFns.adoptedZero_same a a' ht, flightSize_eqA a a' ht]
   congr 1
   apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
   intro acc pe hpe
   have hp := same_fst_of_mem_withPrefix ht hpe
-  simp only [sndState_agreed_same a a' _ hp, peerAckWindow_agreed a a' hp,
+  simp only [sndState_agreed_same a a' _ hp, TcpLayerTopAgreedSameRttFns.adoptedZero_same a a' hp,
     sndStep_eqA a a' pe hp]
 
 theorem congestionRecordsOk_agreed (lcfg : LocalConfig) (p : RtoProfile) (net : Network) (a a' : Agreed)

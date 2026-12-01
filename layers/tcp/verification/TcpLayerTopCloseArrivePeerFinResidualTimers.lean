@@ -168,9 +168,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     have hack2 : c2.timers.ack = c.timers.ack := hAck_tot hns2 hns3
     obtain ⟨htw2, htwf2, hwake2⟩ := hTw_tot hns2 hns3
     have hus2_le : c2.retrans.una_since.val ≤ c.now.val := by
-      rcases hus2 with h | h
-      · rw [h]; exact o_us
-      · rw [h]
+      rcases hus2 with h | h <;> rw [show c2.retrans.una_since = _ from congrArg Prod.fst h]
+      exact o_us
     have hos2_le : c2.outstanding_since.val ≤ c.now.val := by
       rcases hos2 with h | h
       · rw [h]; exact o_os
@@ -309,9 +308,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     by_cases hadv : c.send.una.val < ack.val
     · obtain ⟨⟨us, ps, os, -, -, -⟩, -, -, -⟩ := r_adv hadv
       refine ⟨?_, ?_, ?_⟩
-      · rcases us with h | h
-        · rw [h]; exact o_us
-        · rw [h]
+      · rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
+        exact o_us
       · rcases os with h | h
         · change r.incarnation.outstanding_since.val ≤ c.now.val; rw [h]; exact o_os
         · change r.incarnation.outstanding_since.val ≤ c.now.val; rw [h]
@@ -320,9 +318,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
         · exact Or.inl h
     · obtain ⟨-, -, -, -, us, ps, os, -, -⟩ := r_same hadv
       refine ⟨?_, ?_, ?_⟩
-      · rcases us with h | h
-        · rw [h]; exact o_us
-        · rw [h]
+      · rcases us with h | h <;> rw [show r.retrans.una_since = _ from congrArg Prod.fst h]
+        exact o_us
       · rcases os with h | h
         · rw [h]; exact o_os
         · rw [h]
@@ -462,7 +459,8 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
         c'.keep_alive_owed = conn.KeepAlive.No) ∧
       (c'.idle = conn.Idle.On →
         c'.keep_alive_at.val = keepAliveDeadline c' ∧
-        c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+        c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+      KaOwedDue c') ∧
     c'.timers.wake.val = min c'.timers.retransmit.val
       (min c'.timers.ack.val (min c'.timers.time_wait.val
         (min c'.timers.persist.val c'.timers.idle.val))) ∧
@@ -629,7 +627,8 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
           c'.keep_alive_owed = conn.KeepAlive.No) ∧
         (c'.idle = conn.Idle.On →
           c'.keep_alive_at.val = keepAliveDeadline c' ∧
-          c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+          c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+        KaOwedDue c') ∧
       c'.keep_alive_from.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val ∧
       (c'.idle = .On → c'.probes_unanswered = 0#u8 ∧ c'.last_heard = c.now ∧ c'.keep_alive_from = c.now) := by
     cases hid0 : c.idle with
@@ -644,7 +643,8 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
       have idl' : c'.timers.idle = seq.FAR := by rw [htm_eq, e_tm]; exact w1
       refine ⟨fun hne => absurd ut' hne, fun hne => absurd idl' hne,
         ⟨by rw [idl', ka', ut', Nat.min_self], fun _ => kao',
-          fun _ => ⟨ka', ut', kao'⟩, fun hon => by rw [hidle', hid0] at hon; cases hon⟩,
+          fun _ => ⟨ka', ut', kao'⟩, (fun hon => by rw [hidle', hid0] at hon; cases hon),
+          KaOwedDue.of_no kao'⟩,
         by rw [hkaf_eq, e_kaf, hkaf2, hnow']; exact o_kaf,
         by rw [hlh_eq, e_lh, hlh2, hnow']; exact o_lh,
         fun hon => by rw [hidle', hid0] at hon; cases hon⟩
@@ -660,7 +660,7 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
       refine ⟨hcl'.ut_valid, hcl'.idle_pos,
         ⟨hcl'.idle_min, (fun _ => hkao_eq.trans e_kao),
           (fun hoff => by rw [hidle', hid0] at hoff; cases hoff),
-          (fun _ => ⟨hcl'.ka_exact, hcl'.ut_exact⟩)⟩,
+          (fun _ => ⟨hcl'.ka_exact, hcl'.ut_exact⟩), KaOwedDue.of_no (hkao_eq.trans e_kao)⟩,
         by rw [hkaf_eq, e_kaf, hnow2, hnow'],
         by rw [hlh_eq, e_lh, hnow2, hnow'],
         fun _ => ⟨hpr_eq.trans (hpr5_on hid0), hlh_eq.trans (e_lh.trans hnow2),

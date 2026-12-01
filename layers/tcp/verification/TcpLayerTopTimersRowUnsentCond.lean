@@ -1638,7 +1638,40 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
       (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).fin_acked_no_handoff,
       (h.1.deferred_origin f).syn_prefix_sync,
       (h.1.deferred_origin f).idle_probe_sync⟩,
-    h.1.una_since_far, h.1.flight_cover, h.1.resent_sync, h.1.dup_idle⟩,
+    h.1.una_since_far, h.1.flight_cover, h.1.resent_sync, h.1.dup_idle, by
+      intro hf
+      obtain ⟨n, s, lm, fa⟩ := h.1.fast_gate hf
+      refine ⟨fun hn => ?_, s, lm, fun hfa => ?_⟩
+      · change (match after.incarnation.congestion.recovery with
+          | .Timeout => after.incarnation.send.max
+          | _ => after.incarnation.send.next) ≠ after.incarnation.send.max at hn
+        change after.incarnation.congestion.recover.val + 1 = after.incarnation.send.max.val
+        cases hr : after.incarnation.congestion.recovery <;> rw [hr] at hn
+        all_goals first | exact absurd rfl hn | exact n hn
+      · change after.incarnation.congestion.recovery = .Fast at hfa
+        obtain ⟨f1, f2, f3, f4, f5, f6⟩ := fa hfa
+        refine ⟨?_, f2, f3, f4, f5, f6⟩
+        change (match after.incarnation.congestion.recovery with
+          | .Timeout => after.incarnation.send.max
+          | _ => after.incarnation.send.next) = after.incarnation.send.max
+        rw [hfa]
+        exact f1,
+    by
+      cases hrec : after.incarnation.congestion.recovery with
+      | Timeout =>
+        exact TcpLayerTopRowRecovery.GoBackCover.of_full (by
+          simp only [unsentAfterSent, conn.Conn.send, hrec]; exact Nat.le_refl _)
+      | None | Fast =>
+        exact h.1.go_back.of_same id (by simp only [unsentAfterSent, conn.Conn.send, hrec]) rfl []
+          (by simp) (by simp),
+    by
+      cases hrec : after.incarnation.congestion.recovery with
+      | Timeout =>
+        exact TcpLayerTopRowRecovery.GoBackPending.of_full (by
+          simp only [unsentAfterSent, conn.Conn.send, hrec]; exact Nat.le_refl _)
+      | None | Fast =>
+        exact h.1.go_back_pending.of_same id (by simp only [unsentAfterSent, conn.Conn.send, hrec])
+          rfl [] (by simp) (by simp) rfl⟩,
    -- `unsentAfterSent` moves only SND.NXT (and the persist timer) of the row.
    TcpLayerTopRowReads.RowReads.frame h.2.1 [.sendNext] (by parts_same) [.persist] (by xparts_same)
      TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)

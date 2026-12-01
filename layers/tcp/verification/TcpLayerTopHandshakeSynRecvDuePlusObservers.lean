@@ -254,7 +254,7 @@ theorem synRecv_idle_not_due_after {M Bf Rn Rw Ow : Type}
     (hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff)
     (hut_eq : row1.user_timeout_at = row.user_timeout_at) :
     row1.timers.idle = seq.FAR ∨ eff.val < row1.timers.idle.val := by
-  obtain ⟨e1, _, e3, e4⟩ := nb'.idle_deadlines_exact slot row1 slot'
+  obtain ⟨e1, _, e3, e4, -⟩ := nb'.idle_deadlines_exact slot row1 slot'
   have hut : row1.user_timeout_at = seq.FAR ∨ eff.val < row1.user_timeout_at.val := by
     rw [hut_eq]; exact far_or_gt_of_not_due hnoIdle.1
   cases hi : row1.idle with

@@ -108,6 +108,7 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
       tc.lastRecordMs = c'.recv_cold.ts_recent_at.val ∧
       (tc.st.tsRecentValid = false → TcpProtoSpec.tsIdleLimitMs < c'.now.val - c'.recv_cold.ts_recent_at.val)
   cold_def_eq : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  cold_lim_eq : (c'.cold_mask.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)
   cold_sound : ColdMaskSound c'
   owes_mono : row.owes = true → c'.owes = true
   owed_ready : owedReplies inc.agreed (inc.proto ++ [.received x]) ≠ [] →
@@ -331,6 +332,7 @@ structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U64)
       tc.lastRecordMs = c2.recv_cold.ts_recent_at.val ∧
       (tc.st.tsRecentValid = false → TcpProtoSpec.tsIdleLimitMs < c2.now.val - c2.recv_cold.ts_recent_at.val)
   cold_def_eq : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  cold_lim_eq : (c2.cold_mask.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val)
   cold_sound : ColdMaskSound c2
   owes_mono : row.owes = true → c2.owes = true
   owed_ready : owedReplies inc.agreed (inc.proto ++ [.received x]) ≠ [] →
@@ -416,7 +418,7 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
       cases hh : x.d.ceHonored
       · exact hp.ecn_ece_non_ce hh hece
       · exact hce hh,
-    ts_sync' := hp.ts_sync', cold_def_eq := hp.cold_def_eq,
+    ts_sync' := hp.ts_sync', cold_def_eq := hp.cold_def_eq, cold_lim_eq := hp.cold_lim_eq,
     cold_sound := hp.cold_sound, owes_mono := hp.owes_mono,
     owed_ready := hp.owed_ready, ack_owed_mono := hp.ack_owed_mono,
     retx_eq_or_far := hp.retx_eq_or_far, ack_eq_or_owed := hp.ack_eq_or_owed,

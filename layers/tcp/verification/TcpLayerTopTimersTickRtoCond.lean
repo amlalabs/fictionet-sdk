@@ -61,7 +61,7 @@ def rtoZwp (r : conn.Conn B E) : Bool := !rtoSyn r && (r.send.window == 0#u64)
 
 /-- The start of the stall `retransmit_timeout` measures. -/
 def rtoSince (r : conn.Conn B E) : U64 :=
-  if rtoZwp r then r.retrans.probe_since else r.retrans.una_since
+  if rtoZwp r then r.retrans.probe_since else r.retrans.retry_since
 
 /-- `retransmit_timeout`'s `zwp_answered`. -/
 def rtoZwpAnswered (r : conn.Conn B E) : Bool :=
@@ -82,14 +82,14 @@ def rtoR1Report (r : conn.Conn B E) (now : U64) : Bool :=
 outside a zero-window probe on an established connection. -/
 def rtoCong (inc : Inc Msg) (r : conn.Conn B E) (c' : congestion.Congestion) :
     Option CongestionVars :=
-  if (!rtoZwp r && established inc.agreed inc.proto) = true
+  if (!TcpLayerTopTimersTickRtoShape.rtoProbe r && established inc.agreed inc.proto) = true
   then some ⟨c'.cwnd.val, c'.ssthresh.val, c'.mss.val⟩ else none
 
 /-- The entries an RTO backoff of the row `r` (before the timeout) logs at `now` for
 the connection log `inc`, with `c'` the congestion state after the timeout. -/
 def rtoEntries (inc : Inc Msg) (r : conn.Conn B E) (c' : congestion.Congestion) (now : U64) :
     List (Entry Msg) :=
-  rtoBackoffEntries now.val (rtoCong inc r c') (!rtoZwp r && ectEver inc.proto)
+  rtoBackoffEntries now.val (rtoCong inc r c') (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
     (rtoR1Hit r now) (rtoR1Report r now)
 
 theorem rtoZwpAnswered_iff (r : conn.Conn B E) :
@@ -269,7 +269,7 @@ theorem rto_te_cond {net : Network} {now : U64}
       unfold R2Hit
       dsimp only
       refine ⟨stallFinite, count, hRlt, elapsed, fun hz => hpa ?_⟩
-      exact ((hrm.alive_sync hft).2.2 hntw).mp ⟨hz.2.1, hz.2.2⟩
+      exact ((hrm.alive_sync hft).2.2.1 hntw).mp ⟨hz.2.1, hz.2.2⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have capped := (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
@@ -322,7 +322,7 @@ theorem rto_r1_cond {now : U64}
     · cases hpa : probesAnswered inc.agreed inc.proto with
       | false => rfl
       | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hntw).mpr hpa
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hntw).mpr hpa
         exact absurd ⟨hs, hw, hp⟩ hs3
 
 end
@@ -365,24 +365,23 @@ theorem syn_retry_readback_tick_backoff {M B E Rw Ow : Type}
     (syn : row.send.una = row.send.iss)
     (finite : after.timers.retransmit ≠ seq.FAR)
     (position : earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val))
+    (clockBound : row.retrans.retry_since.val ≤ clk.val)
     (clock : ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val)
+      some row.retrans.retry_since.val)
     (count : row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)) U8.max) :
     let history := entries inc.log ++ rtoEntries inc row after.congestion clk
     let y := UInt32.ofNat after.send.una.val
     earliestRtoPosition inc.agreed history = some y ∧
-      ordinaryRtoStallSince inc.agreed history y = some after.retrans.una_since.val ∧
+      ordinaryRtoStallSince inc.agreed history y = some after.retrans.retry_since.val ∧
       after.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed history y) U8.max := by
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, unaSince, _, _, _, _, _, _, _,
     _, _, _, native, _, _, unchanged⟩ :=
     TcpLayerTopTimersTickRtoShape.tick_rto_shape _ _ _ _ slot rfl branch run
   obtain ⟨_, _, _, _, outstanding, _⟩ := branch
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, live⟩ := slot.slot_wf
-  obtain ⟨_, issUna, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, unaTime, _⟩ := live four
+  have issUna := (slot.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four).2.1
   have unacknowledged := (synAcked_false_iff matched four issUna outstanding).mpr syn
-  have finiteClock : row.retrans.una_since.val < seq.FAR.val := by
-    have byTick := unaTime.trans slot.row_now_le
+  have finiteClock : row.retrans.retry_since.val < seq.FAR.val := by
     have armed : after.timers.retransmit.val < seq.FAR.val :=
       Nat.lt_of_le_of_ne (by rw [deadline]; exact Nat.min_le_right _ _) (fun eq =>
         finite (UScalar.eq_of_val_eq eq))
@@ -390,9 +389,9 @@ theorem syn_retry_readback_tick_backoff {M B E Rw Ow : Type}
     omega
   have sameUna : after.send.una = row.send.una := unchanged .sendUna (by decide)
   exact TcpLayerTopTimersRtoRfc.syn_retry_history_after_backoff row after inc.agreed (entries inc.log)
-    clk.val (rtoCong inc row after.congestion) (!rtoZwp row && ectEver inc.proto)
+    clk.val (rtoCong inc row after.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto)
     (rtoR1Hit row clk) (rtoR1Report row clk) syn unacknowledged finiteClock position clock count
-    sameUna unaSince native.counted_expiry
+    sameUna unaSince.2 native.counted_expiry
 
 
 #print axioms synAcked_false_iff

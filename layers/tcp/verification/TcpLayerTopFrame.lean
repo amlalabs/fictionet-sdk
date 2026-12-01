@@ -106,6 +106,14 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     have k := hk .obl (by decide)
     simp only [Obs.KeptTo, keptOf] at k
     exact k h
+  case probe_at_sync =>
+    have k := hk .probeLatch (by decide)
+    simp only [Obs.KeptTo, keptOf] at k
+    dsimp only [Fld.holds, ProbeAtSync] at h ⊢
+    intro hft hntw
+    rcases h hft hntw with h0 | ⟨h1, h2, h3⟩
+    · exact Or.inl h0
+    · exact Or.inr ⟨h1, h2, fun he => ⟨(h3 he).1, k (h3 he).2⟩⟩
   case live_sync =>
     have k := hk .live (by decide)
     have kc := hk .calls (by decide)
@@ -118,6 +126,16 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     have k := hk .pathRoom (by decide)
     simp only [Obs.KeptTo, keptOf] at k
     exact k h
+  case ack_owed_read =>
+    have ka := hk .ackAllowance (by decide)
+    have ko := hk .owed (by decide)
+    have ks := hk .ackSince (by decide)
+    simp only [Obs.KeptTo, keptOf] at ka ko ks
+    dsimp only [Fld.holds] at h ⊢
+    intro hft hss hao h0 hno
+    rw [ka] at h0
+    rw [ko] at hno
+    exact ks (h hft hss hao h0 hno)
   case listen_sync =>
     have k := hk .listenLog (by decide)
     simp only [Obs.KeptTo, keptOf] at k
@@ -274,6 +292,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
       fun x => h2.2.2.2.1 (h1.2.2.2.1 x), fun x => h2.2.2.2.2 (h1.2.2.2.2 x)⟩
   case obl => exact fun x => h2 (h1 x)
   case pathRoom => exact fun x => h2 (h1 x)
+  case ackSince => exact fun x => h2 (h1 x)
   case listenLog => exact fun b port x => h2 b port (h1 b port x)
   case congF =>
     intro Bf Rn bR bM eR eM lwB lwE row x
@@ -303,6 +322,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     obtain ⟨b1, b2, b3⟩ := h2.2 y (by rw [h1.1]; exact hy)
     exact ⟨b1.trans a1, b2.trans a2, fun k hk => b3 k (a3 k hk)⟩
   case cubicCa => exact h1.trans h2
+  case probeLatch => exact fun x => h2 (h1 x)
   all_goals first
     | exact h2.trans h1
     | simp only [h2, h1, and_self, implies_true]
@@ -325,6 +345,16 @@ theorem Obs.kept_trans_all {kept : List Obs} {nm : Nat} {l1 l2 l3 : List (CallsE
     (h2 : ∀ o ∈ kept, o.Kept nm l2 (Inc.appendOwn inc s1) l3 s2) :
     ∀ o ∈ kept, o.Kept nm l1 inc l3 (s1 ++ s2) :=
   fun o ho => Obs.Kept.trans o (h1 o ho) (h2 o ho)
+
+
+/-- Events that send no ACK-bearing segment without SYN or RST keep `ackSince`. -/
+theorem Obs.ackSince_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
+    {sfx : List (Ev Msg)} (h : ∀ e ∈ entries sfx, AckSend e = false) :
+    Obs.ackSince.Kept nm l inc l' sfx := by
+  simp only [Obs.Kept, keptOf]
+  intro hr
+  rw [appendOwn_entries]
+  exact readSinceAck_append h hr
 
 end TcpLayerTopFrame
 
@@ -401,6 +431,42 @@ theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.La
     have hrow' : RowAgree f.rowReads row row' :=
       fun p hp => hrow p (Fld.untouched_row ht p hp)
     exact f.row_frame hrow' (f.log_frame hm hb hlog' (rowMatchesInc_field hm f))
+
+/-- `ack_owed_read` on a log whose last protocol event is an arrival: the arrival leaves ACK
+credit (RFC 5681 section 4.2). -/
+theorem ackOwedRead_of_received {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {p : List Event} {x : Rx} (hp : inc.proto = p ++ [.received x]) :
+    Fld.ack_owed_read.holds lwB lwE l nm row inc := by
+  intro _ _ _ h0 _
+  rw [hp] at h0
+  have := ackAllowance_snoc_received_pos inc.agreed p x
+  omega
+
+/-- `ack_owed_read` across a step that keeps the row's state and owed ACK, the ACK credit
+and the owed replies, and appends no ACK-bearing segment sent without SYN or RST. -/
+theorem ackOwedRead_of_kept {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sfx : List (Ev Msg)}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hst : row'.state = row.state) (hao : row'.ack_owed = row.ack_owed)
+    (hka : Obs.ackAllowance.Kept nm l inc l' sfx) (hko : Obs.owed.Kept nm l inc l' sfx)
+    (hes : ∀ e ∈ entries sfx, AckSend e = false) :
+    Fld.ack_owed_read.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
+  refine Fld.ack_owed_read.row_frame (row := row) (fun p hp => ?_)
+    (Fld.ack_owed_read.log_frame hm hb (fun o ho => ?_) (rowMatchesInc_field hm _))
+  · simp only [Fld.rowReads, List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl
+    · exact hst
+    · exact hao
+  · simp only [Fld.logReads, List.mem_cons, List.not_mem_nil, or_false] at ho
+    rcases ho with rfl | rfl | rfl
+    · exact hka
+    · exact hko
+    · simp only [Obs.Kept, keptOf]
+      intro hr
+      rw [appendOwn_entries]
+      exact readSinceAck_append hes hr
 
 /-- The row-only frame: a step that changes only the parts in `changed` and
 leaves the logs as they were keeps every field that reads no changed part. -/
@@ -480,9 +546,9 @@ def Fld.all : List Fld :=
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
     .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
-    .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync,
+    .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync, .ack_owed_read,
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
-    .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
+    .settings_reads, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
@@ -507,6 +573,7 @@ def Fld.offIn : Fld → conn.State → Bool
   | .syn_ack_peer_sync, s => match s with | .SynReceived | .FinWait1 => false | _ => true
   | .tw_una_max, s | .tw_retransmit_clear, s => match s with | .TimeWait => false | _ => true
   | .cubic_sync, s => match s with | .Closed | .Listen | .TimeWait => true | _ => false
+  | .probe_at_sync, s => match s with | .Closed | .TimeWait => true | _ => false
   | _, _ => false
 
 /-- Field `f` says nothing once our SYN is acknowledged. -/
@@ -526,7 +593,7 @@ def Fld.stateBlind : Fld → Bool
   | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync
   | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .cubic_sync | .ecn_sync
   | .owed_sync | .repair_sack_sync
-  | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .rto_sync
+  | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .probe_at_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
   | .syn_probe_unanswered => true
@@ -590,6 +657,11 @@ theorem Fld.off_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     dsimp only [Fld.holds]
     intro hft
     cases hs : row.state <;> rw [hs] at h hft <;> simp [Fld.offIn] at h <;> simp [HasFourTuple] at hft
+  case probe_at_sync =>
+    dsimp only [Fld.holds, ProbeAtSync]
+    intro hft hntw
+    cases hs : row.state <;> rw [hs] at h hft hntw <;> simp [Fld.offIn] at h <;>
+      simp [HasFourTuple] at hft hntw
   all_goals first
     | exact absurd h Bool.false_ne_true
     | (dsimp only [Fld.holds]
@@ -615,6 +687,40 @@ theorem Fld.offAcked_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   case ecn_setup_syn_ack => intro _ _ he; exact absurd he hne
   case syn_probe_unanswered => intro _ he; exact absurd he hne
 
+section ProbeAt
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+
+/-- A move between states with a four-tuple and the same TIME-WAIT test keeps the field. -/
+theorem probeAt_stateMove {row row' : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (hft : HasFourTuple row'.state = HasFourTuple row.state)
+    (htw : (row'.state = .TimeWait) = (row.state = .TimeWait)) (hl : row'.state ≠ .Listen)
+    (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
+      row.state = .SynSent ∨ row.state = .SynReceived)
+    (hs : ∀ p ∈ Fld.probe_at_sync.rowReads, p ≠ .state → p.Same row row')
+    (h : ProbeAtSync row a q) :
+    ProbeAtSync row' a q := by
+  unfold ProbeAtSync at *
+  have e2 : row'.send.una = row.send.una := hs .sendUna (by decide) (by decide)
+  have e3 : row'.send.max = row.send.max := hs .sendMax (by decide) (by decide)
+  have e4 : row'.retrans.probe_at = row.retrans.probe_at := hs .probeAt (by decide) (by decide)
+  intro hft' hntw'
+  have hf : HasFourTuple row.state := by rw [← hft]; exact hft'.resolve_right hl
+  have hn : row.state ≠ .TimeWait := fun h0 => hntw' (htw ▸ h0)
+  rw [e2, e3, e4]
+  rcases h (Or.inl hf) hn with h0 | ⟨⟨-, s1, s2⟩, h1, h2⟩
+  · exact Or.inl h0
+  · refine Or.inr ⟨⟨hft'.resolve_right hl, fun e => ?_, fun e => ?_⟩, h1, h2⟩
+    · rcases hpre (Or.inl e) with e' | e'
+      · exact s1 e'
+      · exact s2 e'
+    · rcases hpre (Or.inr e) with e' | e'
+      · exact s1 e'
+      · exact s2 e'
+
+end ProbeAt
+
 /-- A state-blind field holds after a change of state inside `StateNeutral`, not
 into SYN-SENT from another state, that keeps every other part it reads. -/
 theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
@@ -628,6 +734,11 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   have htw := timeWait_eq_of_neutral hn hn'
   cases f
   all_goals try exact absurd hb Bool.false_ne_true
+  case probe_at_sync =>
+    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hn'; simp [StateNeutral] at hn')
+      (fun e => by
+        revert hns hn hn' e
+        cases row.state <;> cases row'.state <;> simp [NotIntoSynSent, StateNeutral]) hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h]
@@ -678,6 +789,9 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   have htw := timeWait_eq_of_crossing hc
   cases f
   all_goals try exact absurd hb Bool.false_ne_true
+  case probe_at_sync =>
+    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hc; simp [CrossingStates] at hc)
+      (fun _ => by revert hc; cases row.state <;> cases row'.state <;> simp [CrossingStates]) hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h]
@@ -750,6 +864,9 @@ theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   obtain ⟨e1, e2⟩ := states_of_finAckMove hc
   cases f
   all_goals try exact absurd hb (by decide)
+  case probe_at_sync =>
+    exact probeAt_stateMove hft htw (by intro h0; rw [h0] at hc; simp [FinAckMove] at hc)
+      (fun e => by revert hc e; cases row.state <;> cases row'.state <;> simp [FinAckMove]) hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h, e1, e2]
@@ -850,6 +967,9 @@ theorem Fld.state_frame_closing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   cases f
   all_goals try exact absurd hb (by decide)
   all_goals try exact absurd rfl hfs
+  case probe_at_sync =>
+    exact probeAt_stateMove hft htw (by rw [e2]; intro h0; cases h0)
+      (fun e => by rw [e2] at e; rcases e with e | e <;> cases e) hs h
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h, e1, e2]
@@ -915,6 +1035,10 @@ theorem Fld.state_frame_intoTw (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   case cubic_sync =>
     intro _ hne
     exact absurd e2 hne
+  case probe_at_sync =>
+    dsimp only [Fld.holds, ProbeAtSync]
+    intro _ hne
+    exact absurd e2 hne
   case snd_sync =>
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -929,8 +1053,8 @@ theorem Fld.state_frame_intoTw (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simp only [Fld.holds, hs] at h ⊢
     intro _
-    obtain ⟨a1, a2, _⟩ := h h4
-    exact ⟨a1, a2, fun hne => absurd e2 hne⟩
+    obtain ⟨a1, a2, _, _⟩ := h h4
+    exact ⟨a1, a2, fun hne => absurd e2 hne, fun hne => absurd e2 hne⟩
   case cong_sync =>
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,

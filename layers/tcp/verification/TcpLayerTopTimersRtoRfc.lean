@@ -71,7 +71,7 @@ theorem arm_deferred_first_trace_count {B E : Type}
     let syn := decide (armed.incarnation.send.una = armed.incarnation.send.iss)
     let after := tr ++ [.lowerDeferred now.val position syn]
     earliestRtoPosition a after = some (UInt32.ofNat armed.incarnation.send.una.val) ∧
-      ordinaryRtoStallSince a after position = some armed.incarnation.retrans.una_since.val ∧
+      ordinaryRtoStallSince a after position = some armed.incarnation.retrans.retry_since.val ∧
       armed.incarnation.retrans.retransmissions.val =
         min (retransmissionTimeouts a after position) U8.max ∧
       proj after = proj tr := by
@@ -121,7 +121,7 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a history reopened ∧
       NoPendingEndpointObligations cfg a history reopened ∧
       earliestRtoPosition a history = some (UInt32.ofNat marked.incarnation.send.una.val) ∧
-      ordinaryRtoStallSince a history position = some marked.incarnation.retrans.una_since.val ∧
+      ordinaryRtoStallSince a history position = some marked.incarnation.retrans.retry_since.val ∧
       marked.incarnation.retrans.retransmissions.val =
         min (retransmissionTimeouts a history position) U8.max := by
   let tick := TcpLayerTopTimersChosen.effNow s now
@@ -156,9 +156,9 @@ theorem first_wire_retry_readback {B E : Type} (row : conn.Conn B E)
     (stream : streamSend a (proj tr) x.seg = true)
     (occupies : TcpProtoSpec.occupies x.seg (UInt32.ofNat row.send.una.val) = true)
     (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat row.send.una.val))
-    (clock : row.retrans.una_since.val = x.t) (count : row.retrans.retransmissions = 0#u8) :
+    (clock : row.retrans.retry_since.val = x.t) (count : row.retrans.retransmissions = 0#u8) :
     ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat row.send.una.val) =
-        some row.retrans.una_since.val ∧
+        some row.retrans.retry_since.val ∧
       row.retrans.retransmissions.val = min
         (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat row.send.una.val)) U8.max := by
   constructor
@@ -178,15 +178,15 @@ theorem first_deferred_retry_readback {B E : Type} (waiting sent : conn.Conn B E
     (deferred : deferredRtoOrigin a tr = some origin)
     (position : origin.seq = UInt32.ofNat waiting.send.una.val)
     (sendUna : sent.send.una = waiting.send.una)
-    (clockKept : sent.retrans.una_since = waiting.retrans.una_since)
+    (clockKept : sent.retrans.retry_since = waiting.retrans.retry_since)
     (countKept : sent.retrans.retransmissions = waiting.retrans.retransmissions)
     (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat sent.send.una.val))
     (clock : ordinaryRtoStallSince a tr (UInt32.ofNat waiting.send.una.val) =
-      some waiting.retrans.una_since.val)
+      some waiting.retrans.retry_since.val)
     (count : waiting.retrans.retransmissions.val = min
       (retransmissionTimeouts a tr (UInt32.ofNat waiting.send.una.val)) U8.max) :
     ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val) =
-        some sent.retrans.una_since.val ∧
+        some sent.retrans.retry_since.val ∧
       sent.retrans.retransmissions.val = min
         (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val)) U8.max := by
   constructor
@@ -202,15 +202,15 @@ retry history at the same outstanding position. -/
 theorem armed_retry_readback_after_send {B E : Type} (row sent : conn.Conn B E)
     (a : Agreed) (tr : List (Entry Message)) (x : Tx) (m : SendMore)
     (sendUna : sent.send.una = row.send.una)
-    (clockKept : sent.retrans.una_since = row.retrans.una_since)
+    (clockKept : sent.retrans.retry_since = row.retrans.retry_since)
     (countKept : sent.retrans.retransmissions = row.retrans.retransmissions)
     (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat sent.send.una.val))
     (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val)
+      some row.retrans.retry_since.val)
     (count : row.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max) :
     ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val) =
-      some sent.retrans.una_since.val ∧
+      some sent.retrans.retry_since.val ∧
       sent.retrans.retransmissions.val = min
         (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val)) U8.max := by
   constructor
@@ -461,10 +461,10 @@ physical flight. The open window selects the ordinary clock on both sides. -/
 theorem deferred_retry_count_after_expiry {B E : Type} (row : conn.Conn B E)
     (a : Agreed) (tr : List (Entry Message)) (t : Nat)
     (window : row.send.window ≠ 0#u64) (openWindow : zeroWindowRegime a (proj tr) = false)
-    (finite : row.retrans.una_since.val < seq.FAR.val)
+    (finite : row.retrans.retry_since.val < seq.FAR.val)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.send.una.val))
     (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val)
+      some row.retrans.retry_since.val)
     (count : row.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max) :
     (rtoExpiryCount row).val = min (retransmissionTimeouts a (tr ++ [.timerExpired t])
@@ -770,10 +770,10 @@ theorem deferred_syn_due_trace_count {B E : Type} (row : conn.Conn B E)
     (a : Agreed) (tr : List (Entry Message)) (t : Nat)
     (syn : row.incarnation.send.una = row.incarnation.send.iss)
     (unacknowledged : (sndState a (proj tr)).synAcked = false)
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
     (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.incarnation.send.una.val) =
-      some row.incarnation.retrans.una_since.val)
+      some row.incarnation.retrans.retry_since.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max) :
     (rtoExpiryCount row).val =
@@ -798,10 +798,10 @@ theorem syn_r2_count_at_selected_expiry {B E : Type} (row : conn.Conn B E)
     (a : Agreed) (tr : List (Entry Message)) (t : Nat)
     (syn : row.incarnation.send.una = row.incarnation.send.iss)
     (unacknowledged : (sndState a (proj tr)).synAcked = false)
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
     (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.incarnation.send.una.val) =
-      some row.incarnation.retrans.una_since.val)
+      some row.incarnation.retrans.retry_since.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
     (selected : conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val) :
@@ -822,10 +822,10 @@ theorem deferred_syn_r2_readback {B E : Type} (row : conn.Conn B E)
     (syn : row.incarnation.send.una = row.incarnation.send.iss)
     (unacknowledged : (sndState a (proj tr)).synAcked = false)
     (origin : deferredRtoOrigin a tr =
-      some ⟨row.incarnation.retrans.una_since.val,
+      some ⟨row.incarnation.retrans.retry_since.val,
         UInt32.ofNat row.incarnation.send.una.val, true, none⟩)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
     (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000)) :
@@ -833,10 +833,10 @@ theorem deferred_syn_r2_readback {B E : Type} (row : conn.Conn B E)
     (thresholds cfg a tr y).2 = some (.timeoutsAndElapsed 4 180000) ∧
       r2ReachedAtTimeout a tr y now.val (.timeoutsAndElapsed 4 180000) =
         decide (4 ≤ (rtoExpiryCount row).val ∧
-          row.incarnation.retrans.una_since.val + 180000 ≤ now.val) := by
+          row.incarnation.retrans.retry_since.val + 180000 ≤ now.val) := by
   dsimp only
   let y := UInt32.ofNat row.incarnation.send.una.val
-  have clock : ordinaryRtoStallSince a tr y = some row.incarnation.retrans.una_since.val := by
+  have clock : ordinaryRtoStallSince a tr y = some row.incarnation.retrans.retry_since.val := by
     simp [ordinaryRtoStallSince, origin, y]
   have afterCount := deferred_syn_due_trace_count row a tr now.val syn unacknowledged finite
     position clock count
@@ -845,7 +845,7 @@ theorem deferred_syn_r2_readback {B E : Type} (row : conn.Conn B E)
     rw [List.filterMap_append]
     exact List.append_nil _
   have dueClock : rtoStallSince a (tr ++ [.timerExpired now.val]) y =
-      some row.incarnation.retrans.una_since.val := by
+      some row.incarnation.retrans.retry_since.val := by
     simp [rtoStallSince, zeroWindowRegime, projection, unacknowledged,
       ordinaryRtoStallSince, deferredRtoOrigin_snoc_timer, origin, y]
   constructor
@@ -871,22 +871,22 @@ theorem deferred_data_r2_readback {B E : Type} (row : conn.Conn B E)
     (a : Agreed) (tr : List (Entry Message)) (now : U64) (ms : Nat)
     (window : row.send.window ≠ 0#u64) (openWindow : zeroWindowRegime a (proj tr) = false)
     (origin : deferredRtoOrigin a tr =
-      some ⟨row.retrans.una_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
+      some ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.send.una.val))
-    (finite : row.retrans.una_since.val < seq.FAR.val)
+    (finite : row.retrans.retry_since.val < seq.FAR.val)
     (count : row.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max) :
     r2ReachedAtTimeout a tr (UInt32.ofNat row.send.una.val) now.val (.timeoutsAndElapsed 4 ms) =
-      decide (4 ≤ (rtoExpiryCount row).val ∧ row.retrans.una_since.val + ms ≤ now.val) := by
+      decide (4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + ms ≤ now.val) := by
   let y := UInt32.ofNat row.send.una.val
-  have clock : ordinaryRtoStallSince a tr y = some row.retrans.una_since.val := by
+  have clock : ordinaryRtoStallSince a tr y = some row.retrans.retry_since.val := by
     simp [ordinaryRtoStallSince, origin, y]
   have afterCount := deferred_retry_count_after_expiry row a tr now.val window openWindow
     finite position clock count
   have projection : proj (tr ++ [.timerExpired now.val]) = proj tr :=
     TcpLayerTopTimersTickRfc.proj_snoc_timerExpired tr now.val
   have dueClock : rtoStallSince a (tr ++ [.timerExpired now.val]) y =
-      some row.retrans.una_since.val := by
+      some row.retrans.retry_since.val := by
     simp [rtoStallSince, projection, openWindow, ordinaryRtoStallSince,
       deferredRtoOrigin_snoc_timer, origin, y]
   change reached a (tr ++ [.timerExpired now.val]) y now.val (.timeoutsAndElapsed 4 ms) = _
@@ -911,7 +911,7 @@ theorem deferred_probe_r2_readback {B E : Type} (row : conn.Conn B E)
     (closedWindow : zeroWindowRegime a (proj tr) = true)
     (unanswered : row.probe_answered ≠ conn.Answered.Yes)
     (noReply : probesAnswered a (proj tr) = false)
-    (origin : deferredRtoOrigin a tr = some ⟨row.retrans.una_since.val,
+    (origin : deferredRtoOrigin a tr = some ⟨row.retrans.retry_since.val,
       UInt32.ofNat row.send.una.val, false, some row.retrans.probe_since.val⟩)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.send.una.val))
     (finite : row.retrans.probe_since.val < seq.FAR.val)
@@ -987,30 +987,24 @@ theorem reached_of_row {Bf Rn : Type}
     (hnot_tw : row.state ≠ conn.State.TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hmax : row.send.una.val < row.send.max.val)
-    (huna_since_le : row.retrans.una_since.val ≤ now.val)
+    (hretry_since_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
-    (noDeferred : deferredRtoOrigin inc.agreed (entries inc.log) = none)
+    (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+      some row.retrans.retry_since.val)
     (hfinite :
       (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
-        then row.retrans.probe_since else row.retrans.una_since).val < seq.FAR.val ∨ 0 < ms) :
+        then row.retrans.probe_since else row.retrans.retry_since).val < seq.FAR.val ∨ 0 < ms) :
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
-    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
     reached inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) now.val (.elapsed ms) =
       decide (since.val < seq.FAR.val ∧ ms ≤ now.val - since.val) := by
   dsimp only
   have hss := hrm.snd_sync hft (by omega)
   have hrs := hrm.retrans_sync hft hmax
   have hproto : proj (entries inc.log) = inc.proto := rfl
-  have hpr : row.send.window = 0#u64 →
-      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
-        (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val) :=
-    fun hw => by
-      have h := hrs.2.2.1 hw
-      simp only [rtoProbeSince, noDeferred, Option.filter_none, Option.bind_none,
-        Option.none_or] at h
-      exact h
+  have hpr := hrs.2.2.1
   have hnow_le : now.val ≤ seq.FAR.val := by
     have hb := now.hBounds
     rw [seq_FAR_nat]
@@ -1023,16 +1017,15 @@ theorem reached_of_row {Bf Rn : Type}
     constructor
     · intro h; exact ⟨by rcases hfinite with h | h <;> omega, by omega⟩
     · rintro ⟨_, h2⟩; omega
-  simp only [reached, rtoStallSince, ordinaryRtoStallSince, rtoProbeSince, noDeferred,
-    Option.filter_none, Option.map_none, Option.bind_none, Option.none_or]
+  simp only [reached, rtoStallSince]
   rw [hproto]
   by_cases hsyn : row.send.una = row.send.iss
   · have hsa_f := hsyn_acked.mpr hsyn
     simp only [zeroWindowRegime, hsa_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       hsyn, decide_true, Bool.not_true]
-    rw [← hsyn, hrs.1]
+    rw [← hsyn, logicalClock]
     simp only [Option.any_some]
-    exact haux row.retrans.una_since huna_since_le (by simpa [hsyn] using hfinite)
+    exact haux row.retrans.retry_since hretry_since_le (by simpa [hsyn] using hfinite)
   · have hsa_t : (sndState inc.agreed inc.proto).synAcked = true := by
       cases hs : (sndState inc.agreed inc.proto).synAcked with
       | true => rfl
@@ -1068,8 +1061,8 @@ theorem reached_of_row {Bf Rn : Type}
         simp only [hsyn, decide_false, Bool.not_false, hbz, Bool.and_false, Bool.false_eq_true,
           ↓reduceIte]
         have hb0 : (row.send.window.val == 0) = false := by simp [hwzn]
-        simp only [hb0, Bool.false_eq_true, ↓reduceIte, hrs.1, Option.any_some]
-        exact haux row.retrans.una_since huna_since_le (by simpa [hwz] using hfinite)
+        simp only [hb0, Bool.false_eq_true, ↓reduceIte, logicalClock, Option.any_some]
+        exact haux row.retrans.retry_since hretry_since_le (by simpa [hwz] using hfinite)
 
 /-- The unacknowledged SYN's source stall clock is its first transmission. -/
 theorem first_transmission_eq_una_since_of_syn {Bf Rn : Type}
@@ -1091,6 +1084,143 @@ theorem first_transmission_eq_una_since_of_syn {Bf Rn : Type}
       (hrm.retrans_sync hft hmax).1
 
 /-! ## 3. Branch 3 (R2 close) RFC justification -/
+
+private theorem deferred_origin_clocks_le {a : Agreed} {tr : List (Entry Message)} {now : Nat}
+    (times : ∀ e ∈ tr, e.time ≤ now) :
+    ∀ o, deferredRtoOrigin a tr = some o → o.time ≤ now ∧ ∀ t, o.probe = some t → t ≤ now := by
+  induction tr using List.reverseRecOn with
+  | nil =>
+    intro o origin
+    cases origin
+  | append_singleton tr e ih =>
+    intro o origin
+    have previous := ih (fun entry mem => times entry (List.mem_append_left _ mem))
+    have current := times e (List.mem_append_right _ (List.mem_singleton_self _))
+    unfold deferredRtoOrigin at origin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at origin
+    try dsimp only at origin
+    split at origin
+    · split at origin
+      · obtain rfl := Option.some.inj origin
+        refine ⟨current, fun t probe => ?_⟩
+        dsimp only at probe
+        split at probe
+        · obtain rfl := Option.some.inj probe
+          exact current
+        · cases probe
+      · exact previous _ origin
+    · cases origin
+    · split at origin
+      · cases origin
+      · split at origin
+        · split at origin
+          · cases origin
+          · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp origin
+            exact ⟨current, fun _ probe => by cases probe⟩
+        · exact previous _ origin
+    · exact previous _ origin
+
+theorem deferred_origin_time_le {a : Agreed} {tr : List (Entry Message)} {now : Nat}
+    (times : ∀ e ∈ tr, e.time ≤ now) (o : DeferredSend) (origin : deferredRtoOrigin a tr = some o) :
+    o.time ≤ now :=
+  (deferred_origin_clocks_le times o origin).1
+
+private theorem stalled_since_time_le {a : Agreed} {tr : List (Entry Message)}
+    {y : UInt32} {now : Nat} (times : ∀ e ∈ tr, e.time ≤ now) :
+    ∀ t, stalledSince a tr y = some t → t ≤ now := by
+  induction tr using List.reverseRecOn with
+  | nil =>
+    intro t clock
+    cases clock
+  | append_singleton tr e ih =>
+    intro t clock
+    have previous := ih (fun entry mem => times entry (List.mem_append_left _ mem))
+    have current := times e (List.mem_append_right _ (List.mem_singleton_self _))
+    unfold stalledSince at clock
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at clock
+    try dsimp only at clock
+    split at clock
+    · split at clock
+      · cases old : stalledSince a tr y with
+        | none =>
+          change (stalledSince a tr y).or _ = some t at clock
+          rw [old] at clock
+          obtain rfl := Option.some.inj clock
+          exact current
+        | some oldTime =>
+          change (stalledSince a tr y).or _ = some t at clock
+          rw [old] at clock
+          obtain rfl := Option.some.inj clock
+          exact previous _ old
+      · exact previous _ clock
+    · split at clock
+      · cases clock
+      · split at clock
+        · obtain rfl := Option.some.inj clock
+          exact current
+        · exact previous _ clock
+    · split at clock
+      · exact previous _ clock
+      · cases clock
+
+private theorem probe_clock_time_le {a : Agreed} {tr : List (Entry Message)}
+    {y : UInt32} {now : Nat} (times : ∀ e ∈ tr, e.time ≤ now) :
+    ∀ t, (probeTransmissions a tr y).2 = some t → t ≤ now := by
+  induction tr using List.reverseRecOn with
+  | nil =>
+    intro t clock
+    cases clock
+  | append_singleton tr e ih =>
+    intro t clock
+    have previous := ih (fun entry mem => times entry (List.mem_append_left _ mem))
+    have current := times e (List.mem_append_right _ (List.mem_singleton_self _))
+    unfold probeTransmissions at clock
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at clock
+    try dsimp only at clock
+    split at clock
+    · split at clock
+      · change (probeTransmissions a tr y).2.or _ = some t at clock
+        cases old : (probeTransmissions a tr y).2 with
+        | none =>
+          rw [old] at clock
+          obtain rfl := Option.some.inj clock
+          exact current
+        | some oldTime =>
+          rw [old] at clock
+          obtain rfl := Option.some.inj clock
+          exact previous _ old
+      · exact previous _ clock
+    · split at clock
+      · cases clock
+      · exact previous _ clock
+    · split at clock
+      · exact previous _ clock
+      · cases clock
+
+theorem ordinary_rto_time_le {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {t now : Nat}
+    (times : ∀ e ∈ tr, e.time ≤ now) (clock : ordinaryRtoStallSince a tr y = some t) : t ≤ now := by
+  unfold ordinaryRtoStallSince at clock
+  cases h : ((deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)).map (·.time) with
+  | none => exact stalled_since_time_le times t (by simpa [h] using clock)
+  | some time =>
+    obtain ⟨o, origin, selected⟩ := Option.map_eq_some_iff.mp h
+    have bound := deferred_origin_time_le times o (Option.filter_eq_some_iff.mp origin).1
+    have same : time = t := Option.some.inj (by simpa [h] using clock)
+    exact (selected.trans same) ▸ bound
+
+theorem rto_stall_time_le {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {t now : Nat}
+    (times : ∀ e ∈ tr, e.time ≤ now) (clock : rtoStallSince a tr y = some t) : t ≤ now := by
+  unfold rtoStallSince at clock
+  split at clock
+  · unfold rtoProbeSince at clock
+    cases h : ((deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)).bind (·.probe) with
+    | none => exact probe_clock_time_le times t (by simpa [h] using clock)
+    | some time =>
+      obtain ⟨o, origin, probe⟩ := Option.bind_eq_some_iff.mp h
+      have bound := (deferred_origin_clocks_le times o (Option.filter_eq_some_iff.mp origin).1).2 time probe
+      have same : time = t := Option.some.inj (by simpa [h] using clock)
+      exact same ▸ bound
+  · exact ordinary_rto_time_le times clock
 
 /-- An R2 close uses the synchronized logical retry clock, including any
 wait for the first lower handoff. The counted expiry applies to that same position. -/
@@ -1118,17 +1248,16 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
         (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
-    (huna_since_le : row.retrans.una_since.val ≤ now.val)
-    (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
+    (times : ∀ e ∈ entries inc.log, e.time ≤ now.val)
     (clock : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
-        then row.retrans.probe_since.val else row.retrans.una_since.val))
+        then row.retrans.probe_since.val else row.retrans.retry_since.val))
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit :
       let syn : Bool := decide (row.send.una = row.send.iss)
       let zwp : Bool := !syn && (row.send.window == 0#u64)
-      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
       ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
@@ -1153,7 +1282,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
     · cases hpa : probesAnswered inc.agreed inc.proto with
       | false => rfl
       | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2.1 hnot_tw).mpr hpa
         exact absurd ⟨hs, hw, hp⟩ hr2_hit.2.2.2
   have heo := earliestOutstanding_of_row hrm hft hiss (Nat.le_of_lt hmax) hdiff
   rw [ite_eq_left hmax] at heo
@@ -1173,15 +1302,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
       Bool.and_eq_true]
     refine ⟨decide_eq_true hcount, ?_⟩
     have elapsed := hr2_hit.2.2.1
-    have sinceLE : (if (!syn && (row.send.window == 0#u64)) = true then
-        row.retrans.probe_since.val else row.retrans.una_since.val) ≤ now.val := by
-      by_cases hu : row.send.una = row.send.iss <;>
-        by_cases hw : row.send.window = 0#u64 <;> simp [syn, hu, hw] at hr2_hit ⊢
-      all_goals try exact huna_since_le
-      rcases hprobe_since_le with stopped | before
-      · rw [stopped] at hr2_hit
-        exact False.elim (Nat.lt_irrefl _ hr2_hit.1)
-      · exact before
+    have sinceLE := rto_stall_time_le times clock
     unfold reached
     rw [clock]
     simp only [Option.any_some, decide_eq_true_eq]
@@ -1196,15 +1317,15 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
     have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
     rw [TcpLayerTopTimersCloseRfc.snoc_timerExpired_ordinaryRtoStallSince _ _ _ _ hout] at hf
     have ordinary : ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-        some row.retrans.una_since.val := by
+        some row.retrans.retry_since.val := by
       have hnsyn' : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := hnsyn
       simpa [rtoStallSince, zeroWindowRegime, hnsyn', hsyn_eq] using clock
     rw [ordinary] at hf
-    have hf_le : f ≤ row.retrans.una_since.val := by cases hf; exact Nat.le_refl _
+    have hf_le : f ≤ row.retrans.retry_since.val := by cases hf; exact Nat.le_refl _
     have hr2_val : r2.val = 180000 := by
       simp [r2, syn, hsyn_eq, hr2s]
     have hsince_eq : (if (!syn && (row.send.window == 0#u64)) = true
-        then row.retrans.probe_since else row.retrans.una_since) = row.retrans.una_since := by
+        then row.retrans.probe_since else row.retrans.retry_since) = row.retrans.retry_since := by
       simp [syn, hsyn_eq]
     have hge := hr2_hit.2.2.1
     rw [hsince_eq, hr2_val] at hge
@@ -1224,8 +1345,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (huna_since_le : row.retrans.una_since.val ≤ now.val)
-    (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
+    (times : ∀ e ∈ entries inc.log, e.time ≤ now.val)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
@@ -1239,19 +1359,20 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
         (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
     (noDeferred : deferredRtoOrigin inc.agreed (entries inc.log) = none)
+    (sameClock : row.retrans.retry_since = row.retrans.una_since)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit :
       let syn : Bool := decide (row.send.una = row.send.iss)
       let zwp : Bool := !syn && (row.send.window == 0#u64)
-      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
       ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout := by
   apply r2_timeout_close_of_logical_clock now hrm hft hnot_tw hiss hmax hdiff hr2s hsyn_acked
-    hsyn_no_pa hut_false hece_ok huna_since_le hprobe_since_le ?_ hcount hr2_hit
+    hsyn_no_pa hut_false hece_ok times ?_ hcount hr2_hit
   have hss := hrm.snd_sync hft (by omega)
   have hrs := hrm.retrans_sync hft hmax
   have projected : proj (entries inc.log) = inc.proto := rfl
@@ -1272,7 +1393,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     simp only [zeroWindowRegime, notAcked, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       syn, ne_eq, not_true_eq_false, false_and]
     rw [← syn]
-    exact hrs.1
+    simpa [sameClock] using hrs.1
   · have acked : (sndState inc.agreed inc.proto).synAcked = true := by
       cases result : (sndState inc.agreed inc.proto).synAcked
       · exact absurd (hsyn_acked.mp result) syn
@@ -1300,7 +1421,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
         have uZero : (0#u64).val = 0 := rfl
         simp [uZero, syn, noWindow, hpr noWindow, armed]
       · have positive : row.send.window.val ≠ 0 := fun eq => noWindow (UScalar.eq_of_val_eq eq)
-        simp [positive, noWindow, hrs.1]
+        simp [positive, noWindow, sameClock, hrs.1]
 
 /-- Below the native counted R2 limit, the waiting first SYN records a
 timer expiry on its retained handoff clock. No wire transmission has started
@@ -1312,11 +1433,11 @@ theorem deferred_syn_backoff_cond {B E : Type} (row : conn.Conn B E)
     (noFlight : earliestOutstanding a (proj tr) = none)
     (unacknowledged : (sndState a (proj tr)).synAcked = false)
     (origin : deferredRtoOrigin a tr =
-      some ⟨row.retrans.una_since.val, UInt32.ofNat row.send.una.val, true, none⟩)
-    (finite : row.retrans.una_since.val < seq.FAR.val)
+      some ⟨row.retrans.retry_since.val, UInt32.ofNat row.send.una.val, true, none⟩)
+    (finite : row.retrans.retry_since.val < seq.FAR.val)
     (count : row.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max)
-    (belowR2 : ¬ (4 ≤ (rtoExpiryCount row).val ∧ row.retrans.una_since.val + 180000 ≤ now.val))
+    (belowR2 : ¬ (4 ≤ (rtoExpiryCount row).val ∧ row.retrans.retry_since.val + 180000 ≤ now.val))
     (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000)) :
     TimerAuxCond net cfg a tr now.val .timerExpired := by
   let pos := UInt32.ofNat row.send.una.val
@@ -1347,13 +1468,13 @@ theorem deferred_syn_close_cond {B E : Type} (row : conn.Conn B E)
     (noFlight : earliestOutstanding a (proj tr) = none)
     (unacknowledged : (sndState a (proj tr)).synAcked = false)
     (origin : deferredRtoOrigin a tr =
-      some ⟨row.incarnation.retrans.una_since.val,
+      some ⟨row.incarnation.retrans.retry_since.val,
         UInt32.ofNat row.incarnation.send.una.val, true, none⟩)
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
     (hit : 4 ≤ (rtoExpiryCount row).val ∧
-      row.incarnation.retrans.una_since.val + 180000 ≤ now.val)
+      row.incarnation.retrans.retry_since.val + 180000 ≤ now.val)
     (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000)) :
     TimerCloseCond cfg a tr now.val .r2Timeout := by
   let pos := UInt32.ofNat row.incarnation.send.una.val
@@ -1393,13 +1514,13 @@ theorem active_syn_handoff_r2_close {B E : Type}
     (oldest : earliestOutstanding a (proj tr) =
       some (UInt32.ofNat row.incarnation.send.una.val))
     (origin : deferredRtoOrigin a tr =
-      some ⟨row.incarnation.retrans.una_since.val,
+      some ⟨row.incarnation.retrans.retry_since.val,
         UInt32.ofNat row.incarnation.send.una.val, true, none⟩)
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
     (hit : 4 ≤ (rtoExpiryCount row).val ∧
-      row.incarnation.retrans.una_since.val + 180000 ≤ now.val)
+      row.incarnation.retrans.retry_since.val + 180000 ≤ now.val)
     (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000))
     (userTimer : userTimeoutExpiredAt a tr now.val = false)
     (noAnswer : probesAnswered a (proj tr) = false)
@@ -1426,7 +1547,7 @@ theorem active_syn_handoff_r2_close {B E : Type}
     unacknowledged origin selected finite count r1 r2
   have reached := expired.trans (decide_eq_true hit)
   have handoff : ordinaryRtoStallSince a (tr ++ [.timerExpired now.val]) position =
-      some row.incarnation.retrans.una_since.val := by
+      some row.incarnation.retrans.retry_since.val := by
     simp [ordinaryRtoStallSince, deferredRtoOrigin_snoc_timer, origin, position]
   refine ⟨⟨userTimer, ⟨position, .timeoutsAndElapsed 4 180000, noAnswer, selected, threshold,
     reached, ?_⟩, noEce⟩, ?_⟩
@@ -1459,6 +1580,13 @@ def rtoBackoffEntries {M : Type} (t : Nat)
   (if emitCwndRed then [.wire (.cwndReduced t)] else []) ++
   (if emitNegAdv then [.negativeAdvice t] else []) ++
   (if emitR1Rep then [.report t .excessiveRetransmission] else [])
+
+theorem rtoBackoffEntries_noAckSend (t : Nat)
+    (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool) :
+    ∀ e ∈ (rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep : List (Entry Msg)),
+      TcpLayerTopInv.AckSend e = false := by
+  cases emitCong <;> cases emitCwndRed <;> cases emitNegAdv <;> cases emitR1Rep <;>
+    simp [rtoBackoffEntries, optCongEntry, TcpLayerTopInv.AckSend]
 
 theorem proj_rtoBackoffEntries {M : Type} (tr : List (Entry M)) (t : Nat)
     (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool) :
@@ -1515,17 +1643,17 @@ theorem syn_retry_readback_after_expiry {B E : Type} (row after : conn.Conn B E)
     (a : Agreed) (tr : List (Entry Message)) (t : Nat)
     (syn : row.incarnation.send.una = row.incarnation.send.iss)
     (unacknowledged : (sndState a (proj tr)).synAcked = false)
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
     (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.incarnation.send.una.val) =
-      some row.incarnation.retrans.una_since.val)
+      some row.incarnation.retrans.retry_since.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
     (unaKept : after.incarnation.send.una = row.incarnation.send.una)
-    (clockKept : after.incarnation.retrans.una_since = row.incarnation.retrans.una_since)
+    (clockKept : after.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since)
     (nativeCount : after.incarnation.retrans.retransmissions = rtoExpiryCount row) :
     ordinaryRtoStallSince a (tr ++ [.timerExpired t]) (UInt32.ofNat after.incarnation.send.una.val) =
-      some after.incarnation.retrans.una_since.val ∧
+      some after.incarnation.retrans.retry_since.val ∧
     after.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a (tr ++ [.timerExpired t]) (UInt32.ofNat after.incarnation.send.una.val)) U8.max := by
   rw [unaKept, clockKept, nativeCount]
@@ -1626,23 +1754,23 @@ theorem syn_retry_history_after_backoff {B E : Type} (row after : conn.Conn B E)
     (congestion : Option CongestionVars) (reduce advise report : Bool)
     (syn : row.incarnation.send.una = row.incarnation.send.iss)
     (unacknowledged : (sndState a (proj tr)).synAcked = false)
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
     (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.incarnation.send.una.val) =
-      some row.incarnation.retrans.una_since.val)
+      some row.incarnation.retrans.retry_since.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
     (unaKept : after.incarnation.send.una = row.incarnation.send.una)
-    (clockKept : after.incarnation.retrans.una_since = row.incarnation.retrans.una_since)
+    (clockKept : after.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since)
     (nativeCount : after.incarnation.retrans.retransmissions = rtoExpiryCount row) :
     let history := tr ++ rtoBackoffEntries t congestion reduce advise report
     let y := UInt32.ofNat after.incarnation.send.una.val
     earliestRtoPosition a history = some y ∧
-    ordinaryRtoStallSince a history y = some after.incarnation.retrans.una_since.val ∧
+    ordinaryRtoStallSince a history y = some after.incarnation.retrans.retry_since.val ∧
     after.incarnation.retrans.retransmissions.val = min (retransmissionTimeouts a history y) U8.max := by
   let y := UInt32.ofNat after.incarnation.send.una.val
   let finish := fun (history : List (Entry Message)) => earliestRtoPosition a history = some y ∧
-    ordinaryRtoStallSince a history y = some after.incarnation.retrans.una_since.val ∧
+    ordinaryRtoStallSince a history y = some after.incarnation.retrans.retry_since.val ∧
     after.incarnation.retrans.retransmissions.val = min (retransmissionTimeouts a history y) U8.max
   have timeout : finish (tr ++ [.timerExpired t]) := by
     refine ⟨?_, syn_retry_readback_after_expiry row after a tr t syn unacknowledged finite
@@ -1684,18 +1812,18 @@ theorem syn_retry_readback_after_backoff {B E : Type} (row after : conn.Conn B E
     (a : Agreed) (tr : List (Entry Message)) (t : Nat) (advise report : Bool)
     (syn : row.incarnation.send.una = row.incarnation.send.iss)
     (unacknowledged : (sndState a (proj tr)).synAcked = false)
-    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (finite : row.incarnation.retrans.retry_since.val < seq.FAR.val)
     (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
     (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.incarnation.send.una.val) =
-      some row.incarnation.retrans.una_since.val)
+      some row.incarnation.retrans.retry_since.val)
     (count : row.incarnation.retrans.retransmissions.val =
       min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
     (unaKept : after.incarnation.send.una = row.incarnation.send.una)
-    (clockKept : after.incarnation.retrans.una_since = row.incarnation.retrans.una_since)
+    (clockKept : after.incarnation.retrans.retry_since = row.incarnation.retrans.retry_since)
     (nativeCount : after.incarnation.retrans.retransmissions = rtoExpiryCount row) :
     let history := tr ++ rtoBackoffEntries t none false advise report
     let y := UInt32.ofNat after.incarnation.send.una.val
-    ordinaryRtoStallSince a history y = some after.incarnation.retrans.una_since.val ∧
+    ordinaryRtoStallSince a history y = some after.incarnation.retrans.retry_since.val ∧
     after.incarnation.retrans.retransmissions.val = min (retransmissionTimeouts a history y) U8.max :=
   (syn_retry_history_after_backoff row after a tr t none false advise report syn unacknowledged finite
     position clock count unaKept clockKept nativeCount).2

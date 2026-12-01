@@ -304,12 +304,12 @@ theorem rmi_snoc_lowerDeferred
     [] (fun p _ => p.same_refl marked)
     [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags,
      .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pfx, .karnF, .pathRoom,
-     .ackAllowance, .settingsRead]
+     .ackAllowance, .settingsRead, .ackSince, .probeLatch]
     ?_ ?_
   · intro o ho
     simp only [List.mem_cons, List.mem_nil_iff, or_false] at ho
     rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · intro n hn; rw [toHostLog_append]; exact TcpLayerTopTimersTickLogParts.names_subset_append _ _ hn
     · exact haw
     · dsimp only [Obs.Kept, keptOf]
@@ -359,6 +359,10 @@ theorem rmi_snoc_lowerDeferred
         inc.agreed inc.agreed inc.start.isReopened inc.start.isReopened (entries inc.log) [entry]
         (by simp [Entry.setting, entry])
       exact ⟨by rw [htr', e1], by rw [htr', e2], by rw [htr', e3]⟩
+    · dsimp only [Obs.Kept, keptOf]
+      rw [htr']
+      exact readSinceAck_append (by simp [AckSend, entry])
+    · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact id
   · frame_rest
     · dsimp only [TcpLayerTopFrame.Fld.holds]
       intro hlis; rw [hlis] at four; exact False.elim four

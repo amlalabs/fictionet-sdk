@@ -112,7 +112,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 .incarnation
                 .keep_alive_from
                 .saturating_add(self.settings.keep_alive_ms);
-            if self.incarnation.probes_unanswered > 0 {
+            let by_probe = if self.incarnation.probes_unanswered > 0 {
                 max64(
                     by_idle,
                     self.incarnation
@@ -121,6 +121,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 )
             } else {
                 by_idle
+            };
+            // Never sooner than an RTO after the last keep-alive, whatever
+            // answered it or turned keep-alives off and on since.
+            if self.incarnation.last_keep_alive == FAR {
+                by_probe
+            } else {
+                max64(
+                    by_probe,
+                    self.incarnation
+                        .last_keep_alive
+                        .saturating_add(self.rto_ms()),
+                )
             }
         };
         let owed = self.incarnation.keep_alive_owed;
@@ -248,6 +260,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.probes_unanswered =
                 self.incarnation.probes_unanswered.saturating_add(1);
             self.incarnation.keep_alive_from = now;
+            self.incarnation.last_keep_alive = now;
         }
         let flags = plan.flags & (crate::arrive::SYN | crate::arrive::FIN);
         let occupies = (plan.text > 0) | (flags != 0);
@@ -258,7 +271,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// A processed acknowledgment arrived while the peer's window was or
     /// became zero (RFC 9293 section 3.8.6.1, MUST-37): restarts the stall
-    /// (`una_since`, with its R1 advice), resets the zero-window probe stall
+    /// (`retry_since`, with its R1 advice), resets the zero-window probe stall
     /// clock (`probe_since`) and, once a probe has been sent, marks
     /// probes answered unconditionally regardless of `idle_on()`. Only once
     /// our SYN is acknowledged (SND.UNA > ISS): before that no zero-window
@@ -276,6 +289,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.incarnation.retrans.probe_seen {
             self.incarnation.probe_answered = Answered::Yes;
         }
+        self.incarnation.retrans.retry_since = self.now;
         self.incarnation.retrans.una_since = self.now;
         self.incarnation.outstanding_since = self.now;
         // R1 is counted per stall (RFC 1122 4.2.3.5): the stall restarts.
@@ -334,7 +348,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The keep-alive timer expired at `now`: a keep-alive is owed when
     /// the connection is synchronized and nothing is outstanding, its FIN
     /// included; else the timer starts again.
-    const fn keep_alive_due(&mut self, now: u64) {
+    pub(crate) const fn keep_alive_due(&mut self, now: u64) {
         let eligible = matches!(
             self.incarnation.state,
             State::Established | State::CloseWait | State::FinWait2

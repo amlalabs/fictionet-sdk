@@ -490,7 +490,9 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           row_now_le := fun i r hs => by
             rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs)
           row_ecn_hold_clock := fun i r hs => by
-            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i r ((hslot_iff i r).mp hs) }
+            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i r ((hslot_iff i r).mp hs)
+          row_fresh_isn := fun i r hs => by
+            rw [hclk]; exact hRel.clock_inv.row_fresh_isn i r ((hslot_iff i r).mp hs) }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
@@ -974,6 +976,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   rtt_config      : c'.rtt_config = c.rtt_config
   sacked          : c'.sacked = c.sacked
   isn             : c'.isn = c.isn
+  isn_chosen_at   : c'.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at
   reset           : c'.reset = c.reset
   now             : c'.now = c.now
   tx_base_sum     : c'.tx_base_sum = c.tx_base_sum
@@ -998,6 +1001,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   retrans_r2_syn  : c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms
   retrans_r1_adv  : c'.retrans.r1_advised = true → c.retrans.r1_advised = true
   retrans_neg     : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
+  retrans_probe_at : c'.retrans.probe_at = c.retrans.probe_at
   timer_retx      : c'.timers.retransmit = c.timers.retransmit
   timer_persist   : c'.timers.persist = c.timers.persist
   timer_tw        : c'.timers.time_wait = c.timers.time_wait
@@ -1016,20 +1020,22 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
     c'.send_cold.active_ts_offer = c.send_cold.active_ts_offer
   active_cubic : c'.cc.cubic.epoch_active = true →
     c'.cc.cubic = c.cc.cubic ∧ c'.settings.algorithm = c.settings.algorithm
+  last_keep_alive : c'.last_keep_alive = c.last_keep_alive
 
 theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserves c c where
   state := rfl; generation := rfl; ends := rfl; bound := rfl; opened := rfl; reopen := rfl
   send := rfl; send_buffer := rfl; recv_buffer := rfl; early := rfl; recv := rfl; agreed := rfl; congestion := rfl; rtt := rfl; rtt_config := rfl
-  sacked := rfl; isn := rfl; reset := rfl; now := rfl; tx_base_sum := rfl; tx_max_len := rfl
+  sacked := rfl; isn := rfl; isn_chosen_at := rfl; reset := rfl; now := rfl; tx_base_sum := rfl; tx_max_len := rfl
   ack_owed := rfl; last_ack_sent := rfl; last_send := rfl; tw_at_far := rfl; ts_recent := rfl
   resend := rfl; send_cold := rfl; recv_cold := rfl
   reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
   reports_abandoned := rfl
-  retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl
+  retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl; retrans_probe_at := rfl
   timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl; ecn_hold := rfl
   timers_settled := id; owes_mono := id; cold_deferred := rfl
   unsent_ts_offer := fun _ _ => rfl
   active_cubic := fun _ => ⟨rfl, rfl⟩
+  last_keep_alive := rfl
 
 theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
     (h12 : SettingPreserves c1 c2) (h23 : SettingPreserves c2 c3) :
@@ -1051,6 +1057,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   rtt_config := h23.rtt_config.trans h12.rtt_config
   sacked := h23.sacked.trans h12.sacked
   isn := h23.isn.trans h12.isn
+  isn_chosen_at := h23.isn_chosen_at.trans h12.isn_chosen_at
   reset := h23.reset.trans h12.reset
   now := h23.now.trans h12.now
   tx_base_sum := h23.tx_base_sum.trans h12.tx_base_sum
@@ -1074,6 +1081,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   retrans_r2_syn := h23.retrans_r2_syn.trans h12.retrans_r2_syn
   retrans_r1_adv := fun h => h12.retrans_r1_adv (h23.retrans_r1_adv h)
   retrans_neg := h23.retrans_neg.trans h12.retrans_neg
+  retrans_probe_at := h23.retrans_probe_at.trans h12.retrans_probe_at
   timer_retx := h23.timer_retx.trans h12.timer_retx
   timer_persist := h23.timer_persist.trans h12.timer_persist
   timer_tw := h23.timer_tw.trans h12.timer_tw
@@ -1088,6 +1096,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
     obtain ⟨epoch, algo⟩ := h23.active_cubic active
     obtain ⟨earlier, prior⟩ := h12.active_cubic (by rwa [epoch] at active)
     exact ⟨epoch.trans earlier, algo.trans prior⟩
+  last_keep_alive := h23.last_keep_alive.trans h12.last_keep_alive
 
 private theorem setting_preserves_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

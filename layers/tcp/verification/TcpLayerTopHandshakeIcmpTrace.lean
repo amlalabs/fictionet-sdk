@@ -450,13 +450,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
           hmid k hik hkj w o (by rwa [getElem?_append2_lt (by omega)])
             (by rwa [take_append2_le tr e1 e2 (by omega)])
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-      refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append2_lt (by omega)]⟩, fun hron => ?_⟩
-      rw [take_append2_le tr e1 e2 (by omega)] at hron
-      obtain ⟨k2, t2, hsame, hreach2, hk2⟩ := hrep hron
-      have hk2_lt : k2 < j := hsame.elim (·.1) (·.1)
-      exact ⟨k2, t2, sameR1Stall_of_take_eq a tr (tr ++ [e1, e2]) y k2 j
-        (take_append2_le tr e1 e2 (Nat.le_of_lt hjlt)).symm hsame,
-        by rwa [take_append2_le tr e1 e2 (by omega)], by rwa [getElem?_append2_lt (by omega)]⟩
+      refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append2_lt (by omega)]⟩, r1Report_of_take_eq (take_append2_le tr e1 e2 (Nat.le_of_lt hjlt)).symm hrep⟩
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append2_ne hj (hne_sent z n).1.symm (hne_sent z n).2.symm

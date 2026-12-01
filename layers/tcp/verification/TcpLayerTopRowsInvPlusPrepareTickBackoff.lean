@@ -190,7 +190,7 @@ private theorem tick_rto_extra_preserved
     ((hboBranch noR2AfterIdle).resolve_left (fun w => hmax_ne_una w.1)).2
   let r1Cond : Prop :=
     (if (!decide (rowI.send.una = rowI.send.iss) && (rowI.send.window == 0#u64)) then
-        rowI.retrans.probe_since else rowI.retrans.una_since).val < seq.FAR.val ∧
+        rowI.retrans.probe_since else rowI.retrans.retry_since).val < seq.FAR.val ∧
       conn.R1_RETRANSMISSIONS.val ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount rowI).val ∧
       ¬ (rowI.send.una ≠ rowI.send.iss ∧ rowI.send.window = 0#u64 ∧
           rowI.incarnation.probe_answered = conn.Answered.Yes)
@@ -279,7 +279,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   have slot := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present
   obtain ⟨four, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hrto_run, _, _, _, hrow_eq,
-    karn, hdeadline, _, _, unaSince, _, _, ackOr, keptAck, _, _, _, ecn, congestion, loss,
+    karn, hdeadline, _, _, unaSince, _, _, ackOr, keptAck, _, hnext_rto, _, ecn, congestion, loss,
     fields, owes, handled, kept⟩ :=
     TcpLayerTopTimersTickRtoShape.tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -298,7 +298,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     TcpLayerTopTimersTickRtoOk.timer_resent_range_backoff range
       (kept .sendUna (by decide)) (kept .sendMax (by decide)) loss.1 s.clock.val
       (TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto)
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
       (TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock)
       (TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock)
   have named : nm ∈ names (toHostLog l) := matched.in_names
@@ -323,7 +323,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync four opened
     exact TcpLayerTopTimersTickRtoRmiLog.rowAvoidanceHistory_backoff r row inc s.clock.val
       (TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion)
-      (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto)
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
       (TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock)
       (TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock)
       prior.2.1 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
@@ -355,7 +355,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   have goodSlot := TcpLayerTopTimersTickRtoOk.slot_inv_backoff slot branch run reportFlags
     adviceFlags step matchAfter
   have logEq : after.proto = TcpLayerTopTimersTickRtoRmiQuiet.cwOpt
-      (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) s.clock.val inc.proto := by
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) s.clock.val inc.proto := by
     change proj (entries (TcpLayerTopFrame.Inc.appendOwn inc
       ((TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock).map Ev.entry)).log) = _
     rw [TcpLayerTopFrame.appendOwn_entries,
@@ -476,7 +476,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     let tail : List (Entry Msg) :=
       (match TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion with
        | some c => [Entry.congestion s.clock.val c] | none => []) ++
-      (if !TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto then
+      (if !TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto then
          [Entry.wire (.cwndReduced s.clock.val)] else []) ++
       (if TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock then
          [Entry.negativeAdvice s.clock.val] else []) ++
@@ -485,7 +485,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     have hes_eq : es = Entry.timerExpired s.clock.val :: tail := by
       dsimp only [es, TcpLayerTopTimersTickRtoCond.rtoEntries, tail]
       cases TcpLayerTopTimersTickRtoCond.rtoCong inc r row.congestion <;>
-        cases (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) <;>
+        cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) <;>
         cases TcpLayerTopTimersTickRtoCond.rtoR1Hit r s.clock <;>
         cases TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock <;> rfl
     have htail_quiet : ∀ e ∈ tail, TcpLayerTopRowRecovery.Quiet e := by
@@ -541,7 +541,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
               rw [hp, hout_eo, Option.some_or]
             obtain ⟨p1, p2, p3⟩ := TcpLayerTopRowRecovery.rto_append_quiet
               inc.agreed _ tail htail_quiet _ hpos1
-            rw [hafter_ag, hafter_ent_assoc, hisUna, unaSince, p1, p2, p3,
+            rw [hafter_ag, hafter_ent_assoc, hisUna, unaSince.2, p1, p2, p3,
               TcpLayerTopRowRecovery.ordinaryRtoStallSince_snoc_timer inc.agreed _ s.clock.val _ hpos,
               fields.counted_expiry]
             exact ⟨rfl, hsince, retry.1⟩
@@ -609,11 +609,23 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
               idle_probe_sync := fun _ _ held => by rw [hfh] at held; cases held }
           una_since_far := hrec0.una_since_far.of_armed four (Or.inl branch.2.2.2.2.1)
             (fun h0 => by have hlt := branch.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
-            unaSince
+            unaSince.2
           flight_cover := TcpLayerTopRowRecovery.flightCover_of hrec0.flight_cover (fun _ => four)
             hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
             (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
             (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩
+          fast_gate := TcpLayerTopRowRecovery.FastGate.of_timeout hrec0.fast_gate (fun _ => four)
+            (by rw [state])
+            (by rw [show row.agreed = r.agreed from kept .agreed (by decide)])
+            (kept .repair (by decide))
+            (by rw [hisMax]; exact hrecov_p1)
+            (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
+            (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion)
+          go_back := TcpLayerTopRowRecovery.GoBackCover.of_caught (Nat.le_of_eq (by
+            rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui]))
+          go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_rewind hafter_ent_assoc
+            htail_quiet hafter_ag hout_eo hnxt_eq hisUna hisMax
+            (by rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui]) (span_of_room flight)
           dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hafter_ag, hafter_ent_assoc, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ htail_quiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
           resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
             hrec0.resent_sync (fun _ => four) four issUna branch.2.2.2.2.1 hout_eo hisIss.symm hisUna hisMax
@@ -635,7 +647,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           case reduction => exact absurd ho (by decide)
           all_goals
             have hp := logEq
-            cases cw : (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto)
+            cases cw : (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
             · rw [cw] at hp
               exact TcpLayerTopRowReads.RObs.kept_of_proto hafter_ag hp _ (by decide)
             · rw [cw] at hp
@@ -753,7 +765,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         intro rb k
         unfold TcpLayerTopRowPath.cfgPath
         rw [logEq]
-        cases (!TcpLayerTopTimersTickRtoCond.rtoZwp r && ectEver inc.proto) with
+        cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) with
         | false => rfl
         | true =>
           exact TcpLayerTopRowPath.pathLimit_append_quiet _ inc.proto [.cwndReduced s.clock.val]

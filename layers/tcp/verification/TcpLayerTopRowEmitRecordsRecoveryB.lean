@@ -133,7 +133,7 @@ private theorem tup_handoff_cleared (self5 : conn.Conn B E) (plan : output.Plan)
         exact m6
       · obtain rfl := ok_inj ht1
         rfl
-    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35, x36, rl1, x38, x39, x40, x41, x42, x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
+    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35, x36, x36b, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
     dsimp only [tupToConn] at marker
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
@@ -143,6 +143,7 @@ private theorem tup_handoff_cleared (self5 : conn.Conn B E) (plan : output.Plan)
     split at hquad
     · obtain ⟨⟨fh, fd⟩, hh, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
+      obtain ⟨_, _, hquad⟩ := bind_ok_inv hquad
       obtain ⟨⟨i50, i51, fh1, b16, es3⟩, h50, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
       obtain ⟨⟨es4, at1⟩, _, hquad⟩ := bind_ok_inv hquad
@@ -185,7 +186,7 @@ theorem sent_quiet_retrans (now : U64) (old sent : conn.Conn B E) (built : outpu
     sent.incarnation.retrans = old.incarnation.retrans := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have quiet : end1 = built.plan.seq := by
@@ -211,7 +212,7 @@ theorem sent_handoff_cleared (now : U64) (old sent : conn.Conn B E) (built : out
     sent.incarnation.retrans.first_handoff = .None := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle' tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState hend occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have hne : end1 ≠ built.plan.seq := occupied.mpr occ
@@ -452,7 +453,7 @@ theorem sent_noText_fields (now : U64) (old sent : conn.Conn B E) (built : outpu
     sent.incarnation.send_cold.prev_loss_end = old.incarnation.send_cold.prev_loss_end := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
@@ -561,7 +562,7 @@ private theorem tup_probe_text (self5 : conn.Conn B E) (plan : output.Plan)
       simp only [uncurry_apply_pair] at ht1
       obtain rfl := ok_inj ht1
       exact m6
-    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35, x36, rl1, x38, x39, x40, x41, x42, x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
+    rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35, x36, x36b, rl1, x38, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56, x57, x58, x59⟩
     dsimp only [tupToConn] at seen1
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨i49, s7, rl2, es2, b15⟩, hquad, run⟩ := bind_ok_inv run
@@ -571,6 +572,7 @@ private theorem tup_probe_text (self5 : conn.Conn B E) (plan : output.Plan)
     split at hquad
     · obtain ⟨⟨fh, fd⟩, _, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
+      obtain ⟨_, _, hquad⟩ := bind_ok_inv hquad
       obtain ⟨⟨i50, i51, fh1, b16, es3⟩, _, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
       obtain ⟨⟨es4, at1⟩, _, hquad⟩ := bind_ok_inv hquad
@@ -601,7 +603,7 @@ theorem sent_probe_seen_text (now : U64) (old sent : conn.Conn B E) (built : out
           0 < built.plan.text.val then true else old.incarnation.retrans.probe_seen) := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
@@ -671,7 +673,7 @@ theorem sent_probe_seen_noText (now : U64) (old sent : conn.Conn B E) (built : o
     sent.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
   have seen5 : self5.incarnation.retrans.probe_seen = old.incarnation.retrans.probe_seen := by
@@ -791,7 +793,7 @@ theorem emit_handoff_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
     HasFourTuple row'.state → row'.send.una = row'.send.max →
       (row'.retrans.first_handoff = .Deferred →
         ∃ o, deferredRtoOrigin (Inc.appendOwn inc [.entry (.sent tx more)]).agreed (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = some o ∧
-          o.seq = UInt32.ofNat row'.send.una.val ∧ o.time = row'.retrans.una_since.val ∧
+          o.seq = UInt32.ofNat row'.send.una.val ∧ o.time = row'.retrans.retry_since.val ∧
           earliestRtoPosition (Inc.appendOwn inc [.entry (.sent tx more)]).agreed (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = some (UInt32.ofNat row'.send.una.val) ∧
           row'.retrans.retransmissions.val =
             min (retransmissionTimeouts (Inc.appendOwn inc [.entry (.sent tx more)]).agreed (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) (UInt32.ofNat row'.send.una.val))
@@ -803,8 +805,8 @@ theorem emit_handoff_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
     sent_quiet_retrans _ _ _ _ s'.clock row row' s'.built C.hsent t0 f0
   have hfh : row'.retrans.first_handoff = row.retrans.first_handoff :=
     congrArg conn.RetransLimits.first_handoff hret
-  have hsince : row'.retrans.una_since = row.retrans.una_since :=
-    congrArg conn.RetransLimits.una_since hret
+  have hsince : row'.retrans.retry_since = row.retrans.retry_since :=
+    congrArg conn.RetransLimits.retry_since hret
   have hcount : row'.retrans.retransmissions = row.retrans.retransmissions :=
     congrArg conn.RetransLimits.retransmissions hret
   have hu : row'.send.una = row.send.una := C.hcur.una

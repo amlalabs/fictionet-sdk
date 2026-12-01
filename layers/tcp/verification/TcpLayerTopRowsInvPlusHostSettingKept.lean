@@ -35,12 +35,15 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `SettingPreserves` / `SettingWf`). Kept cleanly modular against `set_timestamps`
 via `TcpLayerUser.set_timestamps_readback`. -/
 structure SettingRecordsKept {B E : Type} (c c' : conn.Conn B E) : Prop where
+  retry_since   : c'.retrans.retry_since = c.retrans.retry_since
   first_handoff : c'.retrans.first_handoff = c.retrans.first_handoff
   probe_seen    : c'.retrans.probe_seen = c.retrans.probe_seen
   chal_window   : c'.challenge.window_ms = c.challenge.window_ms
   chal_count_le : c'.challenge.count.val ≤ c.challenge.count.val
   ka_off_probes : c'.keep_alive_ms = seq.FAR →
     c.keep_alive_ms = seq.FAR ∨ c'.probes_unanswered = 0#u8
+  limited       : (c.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+    (c'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0
 
 /-- The row parts a status or setting call can change, beyond the parts no row
 read reads: the keep-alive interval and its probe count, the R1-advised flag
@@ -77,7 +80,7 @@ theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
     | (simp only [TcpLayerTopFrame.Part.Same, hpres.state, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.retrans_una, hstep.retrans_probe,
         hpres.opened, hpres.congestion, hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed,
-        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
+        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
         and_self])
 
 /-- A status or setting call keeps every other row field outside `settingChangedX`. -/
@@ -92,20 +95,21 @@ theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat
 
 theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=
-  ⟨rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h⟩
+  ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h => Or.inl h, id⟩
 
 private theorem settingRecordsKept_trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SettingRecordsKept a b) (h2 : SettingRecordsKept b c)
     (hprobes_le : c.probes_unanswered.val ≤ b.probes_unanswered.val) :
     SettingRecordsKept a c :=
-  ⟨h2.first_handoff.trans h1.first_handoff, h2.probe_seen.trans h1.probe_seen,
+  ⟨h2.retry_since.trans h1.retry_since, h2.first_handoff.trans h1.first_handoff, h2.probe_seen.trans h1.probe_seen,
    h2.chal_window.trans h1.chal_window, Nat.le_trans h2.chal_count_le h1.chal_count_le,
    fun hc => by
      rcases h2.ka_off_probes hc with hb | h0
      · rcases h1.ka_off_probes hb with ha | h0b
        · exact Or.inl ha
        · exact Or.inr (UScalar.eq_of_val_eq (by rw [h0b] at hprobes_le; exact Nat.eq_zero_of_le_zero hprobes_le))
-     · exact Or.inr h0⟩
+     · exact Or.inr h0,
+   fun h => h2.limited (h1.limited h)⟩
 
 theorem settingRecordsKept_arm_after_settle {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -125,7 +129,7 @@ theorem settingRecordsKept_arm_after_settle {B E : Type}
   obtain ⟨ka, ut, idle1, w, harm, -⟩ := TcpLayerTopTimersTickRow.arm_idle_spec bR bM eR eM settled hiss
   change alive.Conn.arm_idle bR bM eR eM settled = ok c' at hrun
   rw [harm] at hrun; obtain rfl := ok_inj hrun
-  exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩, rfl, rfl⟩
 
 theorem settingRecordsKept_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -139,12 +143,12 @@ theorem settingRecordsKept_start_keeping {B E : Type}
   · rw [h] at hrun; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hrun
     split at hrun
     · obtain rfl := ok_inj hrun
-      exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id⟩, rfl, rfl, rfl⟩
     · obtain rfl := ok_inj hrun
-      exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun _ => Or.inr rfl, id⟩, rfl, rfl, rfl⟩
   · rw [h] at hrun; simp only [bind_ok, ↓reduceIte] at hrun
     obtain rfl := ok_inj hrun
-    exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl, rfl, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id⟩, rfl, rfl, rfl⟩
 
 theorem settingRecordsKept_refresh {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -152,9 +156,9 @@ theorem settingRecordsKept_refresh {B E : Type}
     (c c' : conn.Conn B E)
     (hrun : conn.Conn.refresh_cold_mask bR bM eR eM c = ok c') :
     SettingRecordsKept c c' ∧ c'.probes_unanswered = c.probes_unanswered := by
-  obtain ⟨m, hm, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM c
-  rw [hm] at hrun; obtain rfl := ok_inj hrun
-  exact ⟨⟨rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0⟩, rfl⟩
+  obtain ⟨m, rfl, hbit⟩ := TcpLayerTopAckStageGate.refresh_gate bR bM eR eM c c' hrun
+  exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, fun h => by
+    change TcpLayerTopAckStageGate.limBit _ ≠ 0; rw [hbit]; exact h⟩, rfl⟩
 
 end StatusSet
 

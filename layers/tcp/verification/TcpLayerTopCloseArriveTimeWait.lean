@@ -654,6 +654,10 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
           hstay.send_iss]
         exact h0
       alive_sync := ?alive
+      ack_owed_read := fun _ _ _ h0 _ => by
+        rw [hag', hproto'] at h0
+        have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
+        omega
       ack_allowance_sync := fun _ _ => by
         obtain ⟨k1, k2, k3⟩ := hrmi.ack_allowance_sync h4t hnsr
         rw [hag', hproto', ackAllowance_snoc_received, hstay.recv]
@@ -681,6 +685,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
           (by simp [Entry.setting])
         rw [hent', e1, e2, e3, hstay.settings]
         exact hrmi.settings_reads
+      probe_at_sync := fun _ hne => absurd hstay.state hne
       retrans_sync := fun _ hlt => by
         rw [hstay.send_una, hstay.send_max, huna_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
       rto_sync := fun _ => by
@@ -783,7 +788,8 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
     by_cases hp : x.d.action = .process
     · obtain ⟨hk0, hl0⟩ := keepAlive_snoc_process inc.agreed inc.proto x hp
       rw [hk0, hl0, TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
-      refine ⟨?_, fun hon => ?_, fun active => (active hstay.state).elim⟩
+      refine ⟨?_, fun hon => ?_, fun active => (active hstay.state).elim,
+        fun active => (active hstay.state).elim⟩
       · rcases hstay.alive with ⟨-, -, h0, -⟩ | ⟨hoff, h0, -⟩
         · rw [h0]; simp
         · rw [h0, hopen.probes_idle_off hp (hoff hp)]; simp
@@ -805,7 +811,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       rcases hstay.alive with ⟨h, -⟩ | ⟨-, hpr, hlh, hkf, -⟩
       · exact absurd h hp
       · rw [hpr, hlh, hkf, hstay.idle]
-        exact ⟨al1, al2, fun active => (active hstay.state).elim⟩
+        exact ⟨al1, al2, fun active => (active hstay.state).elim, fun active => (active hstay.state).elim⟩
   case ecn =>
     intro _
     obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, he10⟩ := hrmi.ecn_sync h4t
@@ -1196,7 +1202,11 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
       row_ecn_hold_clock := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
         · exact EcnHoldClock.of_time_wait hstay.state
-        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le }
+        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le
+      row_fresh_isn := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact FreshIsnClock.of_time_wait hstay.state
+        · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le }
   -- `HostQueueInv`
   have howed_l' : owedState l' = owedState l := by
     unfold owedState; rw [show l' = l ++ es from rfl, owedFrom_append]
@@ -1484,7 +1494,11 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
         · obtain ⟨-, hka0, hoff0, -⟩ := hNb.idle_deadlines_exact j row hslot
           refine ⟨by rw [hstay.idle_far.1, hstay.idle_far.2.1, hstay.idle_far.2.2.1, Nat.min_self],
-            fun hms => ?_, fun hoff => ⟨hstay.idle_far.2.1, hstay.idle_far.2.2.1, ?_⟩, fun _ => ?_⟩
+            fun hms => ?_, fun hoff => ⟨hstay.idle_far.2.1, hstay.idle_far.2.2.1, ?_⟩, fun _ => ?_,
+            (fun ho _ => by
+              rcases hstay.idle_far.2.2.2 with h | h
+              · rw [h] at ho; cases ho
+              · rw [h, hrmi.tw_probe_clear htw] at ho; cases ho)⟩
           · rcases hstay.idle_far.2.2.2 with h | h
             · exact h
             · rw [h]; exact hka0 (by rw [← hstay.keep_alive_ms]; exact hms)
@@ -1752,7 +1766,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     exact TcpLayerTopRowsInvPlusClose.recordsInv_tw_stay hold hcnt_f hget_fne hslot hget_fi hcs_eq
       hcs'_nm hcs'_ne htw hstay
       (TcpLayerTopRowsInvPlusClose.established_of_timeWait_row hR hRows hNb hact htw)
-      huna_max hsnd_una hsnd_nxt
+      huna_max hiss_lt hsnd_una hsnd_nxt
       ((sndState_snoc_tw (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i).2.1.trans hsnd_una)
       hnow_le (Nat.le_of_eq (by rw [hstay.last_send]))
       (fun hm => by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled]; exact hm) hchal
@@ -2036,7 +2050,11 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       row_ecn_hold_clock := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
         · exact EcnHoldClock.of_closed hrst.state
-        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le }
+        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le
+      row_fresh_isn := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact FreshIsnClock.of_closed hrst.state
+        · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le }
   -- `HostQueueInv`
   have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
@@ -3024,7 +3042,7 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
     cases idle : row.idle
     · exact (witness.2.2.1 idle).2.1
     · apply UScalar.eq_of_val_eq
-      refine (witness.2.2.2 idle).2.trans ?_
+      refine (witness.2.2.2.1 idle).2.trans ?_
       unfold userTimeoutDeadline
       simp [htw]
   obtain ⟨issued, una, next, _, window, _⟩ := hrmi.snd_sync h4t hiss_lt

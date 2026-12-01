@@ -174,7 +174,7 @@ theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
       (h.deferred_origin f).non_live_no_handoff, (h.deferred_origin f).fin_acked_no_handoff,
       (h.deferred_origin f).syn_prefix_sync,
       (h.deferred_origin f).idle_probe_sync⟩), h.una_since_far,
-    h.flight_cover, h.resent_sync, h.dup_idle⟩
+    h.flight_cover, h.resent_sync, h.dup_idle, h.fast_gate, h.go_back, h.go_back_pending⟩
 
 /-- Moving a row's clock forward preserves `RowPathCong` against the same incarnation. -/
 theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -932,7 +932,7 @@ theorem est_tail_alive_fields {B E : Type}
     rcases stage_ts_any hc4a hc4b with h43e | ⟨hs, -, hc4n⟩
     · rw [h43e]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · have hnext : c3.recv.next.val < seq.LIMIT.val := by
         rw [hc3eq]; show c2.recv.next.val < _; rw [h2recv]; exact env.next_lim
       obtain ⟨c4', hc4', hform⟩ :=
@@ -945,13 +945,13 @@ theorem est_tail_alive_fields {B E : Type}
       | none =>
         intro hform; rw [hform]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | some q0 =>
         rcases q0 with ⟨_, _⟩
         rintro ⟨_, -, hform⟩
         rw [hform]
         split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have v45 : IdleView c4 c5 := by
     rcases stage_ecn_any hc5a hc5b with ⟨-, hce1, hce2, hc5r⟩ | ⟨-, h54e⟩
     · obtain ⟨_, hm5, _, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
@@ -959,10 +959,10 @@ theorem est_tail_alive_fields {B E : Type}
       rw [hc5r] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [h54e]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hmin : min c.recv.edge.val
       (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
@@ -979,7 +979,7 @@ theorem est_tail_alive_fields {B E : Type}
   have v56 : IdleView c5 c6 := by
     rw [shape]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, idle6, rt, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, idle6, rt, rfl, rfl, rfl, rfl⟩
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq (h6st.trans h52.symm)).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
@@ -989,7 +989,7 @@ theorem est_tail_alive_fields {B E : Type}
   have v : IdleView c3 { c6 with incarnation.ack_owed := ao, owes := ow } :=
     ((v34.trans v45).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl⟩
+        rfl, rfl, rfl⟩
   refine ⟨h6st, v.idle.trans h3base.1, v.send.trans h3base.2.1,
     v.probe_answered.trans h3base.2.2, fun hoff => ?_, fun hon => ?_⟩
   · have hc32 : c3 = c2 := by
@@ -1578,7 +1578,7 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
   · exact Or.inr (Or.inr ⟨bytes, ack', rtt, now', app, cubic,
       by rw [congestion, cc]; exact call, by rwa [counted]⟩)
 
-theorem adv_open_fields {P : Fld → Prop}
+theorem adv_open_fields {P : Fld → Prop} (haor : P .ack_owed_read)
     (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync) (h4 : P .alive_sync)
     (h5 : P .tw_retransmit_clear) (h6 : P .settings_reads) (h7 : P .crossing_offers)
     (h8 : P .kept_fin_backed) (h9 : P .syn_recv_crossing_offer) (cubic : P .cubic_sync)
@@ -1599,7 +1599,7 @@ theorem adv_open_fields {P : Fld → Prop}
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
       f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
-      f ≠ .last_send_rto → f ≠ .unacked_rx_le →
+      f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       P f := by
   intro f
   cases f <;> intros <;> first | assumption | contradiction
@@ -1950,7 +1950,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       view.2.2.2.2.1 view.2.2.2.2.2.1 hAlgorithm (by rw [view.2.1, iss2]) hc'una huna'
   have hres := hfinish (fun f => by
     rw [hes_eq]
-    exact adv_open_fields (hsato := by
+    exact adv_open_fields (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
@@ -2065,7 +2065,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
-      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le →
+      f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
       f.holds (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
           ((match u with
@@ -2625,6 +2625,14 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
         rcases ho with rfl | rfl <;> decide))
       hallow1
+  have haor : Fld.ack_owed_read.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ c') c' inc' := by
+    rw [hsplit, hl1]
+    exact react_frame .ack_owed_read (by decide)
+      (fun o ho => hkept o (by
+        simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
+        rcases ho with rfl | rfl | rfl <;> decide))
+      (TcpLayerTopFrame.ackOwedRead_of_received (p := inc.proto) (x := x) (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]))
   have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice (u := none) (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
@@ -2676,7 +2684,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_quiet (u := none)
             env hmatch0 (Or.inl hest) oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo epochView.2.2.2.2.1
             epochView.2.2.2.2.2.1 sameSettings sameIss sameUna t_est
-      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      exact open_fields haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
@@ -2902,6 +2910,14 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
         rcases ho with rfl | rfl <;> decide))
       hallow1
+  have haor : Fld.ack_owed_read.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ c') c' inc' := by
+    rw [hsplit, hl1]
+    exact react_frame .ack_owed_read (by decide)
+      (fun o ho => hkept o (by
+        simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
+        rcases ho with rfl | rfl | rfl <;> decide))
+      (TcpLayerTopFrame.ackOwedRead_of_received (p := inc.proto) (x := x) (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]))
   have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_third (u := none) (bufLaw laws) (runsLaw laws)
       env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack
@@ -2951,7 +2967,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             (Or.inl hverd) hbytes hak oldSynAcked hthird).1
           exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
             env hmatch0 (Or.inl hest) oldSynAcked hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak) hgo view.2.2.2.2.2.1 fast
-      exact open_fields hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      exact open_fields haor hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu
@@ -3474,7 +3490,7 @@ theorem dataQuiet_open_step_plus {M Bf Rn Rw Ow : Type}
       reports_owed := (owing row0 ak ow ch ece cm).reports.pending ||
         (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
-    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (x := xN) (m := m)
+    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := afterN) (now := now1) (b := b)
       rel1b hR hRows hNb hDue hslot1b h4t0 (open_data_state_ne openRow).2.1
       (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm (hnc xN rfl)

@@ -1046,7 +1046,9 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
       row_now_le := fun i row hs => by
         rw [hsClk_val]; exact Nat.le_trans (hclk.row_now_le i row ((hslot_iff i row).mp hs)) ht_ge
       row_ecn_hold_clock := fun i row hs =>
-        (hclk.row_ecn_hold_clock i row ((hslot_iff i row).mp hs)).clock_mono (hsClk_val.symm ▸ ht_ge) }
+        (hclk.row_ecn_hold_clock i row ((hslot_iff i row).mp hs)).clock_mono (hsClk_val.symm ▸ ht_ge)
+      row_fresh_isn := fun i row hs =>
+        (hclk.row_fresh_isn i row ((hslot_iff i row).mp hs)).clock_mono (hsClk_val.symm ▸ ht_ge) }
   have hq' : HostQueueInv mem laws sClk (l ++ [.clockTick t]) :=
     { owed_match := ⟨ost, host', by rw [hsClk_olen]; exact hlen_o,
         by rw [hsClk_owed, hsClk_olen, hsClk_ost]; exact hrep_o, hnod_o,

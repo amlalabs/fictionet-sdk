@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlus
+import TcpLayerTopRowRecoveryFastGateIdle
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowDeferredOriginRx
@@ -340,6 +341,8 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     (stay : TwStayRel row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
     (huna_max : row.send.una = row.send.max)
+    (hiss_max : row.send.iss.val < row.send.max.val)
+    (fastUna : TcpLayerTopRowReads.FastUnaLe row)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
     (hu' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat row.send.una.val)
@@ -432,6 +435,18 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
           exact absurd hflt (Nat.lt_irrefl _)
         · rw [stay.retrans, oldHandoff htw] at hd; cases hd
       flight_cover := flightCover_of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      fast_gate := TcpLayerTopRowRecovery.FastGate.of_kept_not_fast old.fast_gate (fun _ => h4t)
+        (by rw [stay.state, htw]) stay.send_next stay.send_max (by rw [stay.congestion])
+        (by rw [stay.congestion]) (by rw [stay.agreed])
+        (fun hl => hl.of_bit (by rw [stay.send_cold]) stay.cold_lim_eq)
+        (by
+          rw [stay.congestion]
+          exact TcpLayerTopRowRecovery.not_fast_of_idle_row old fastUna h4t hiss_max
+            (congrArg UScalar.val huna_max))
+      go_back := TcpLayerTopRowRecovery.GoBackCover.of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_idle
         (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
       dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
         rw [hag, hent, dupAcks_snoc_received_idle inc.agreed _ x m hidle_p hu'_p]
@@ -532,6 +547,7 @@ theorem rowRecords_tw_stay
     (stay : TwStayRel row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
     (huna_max : row.send.una = row.send.max)
+    (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
     (hu' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat row.send.una.val)
@@ -553,7 +569,8 @@ theorem rowRecords_tw_stay
   have hfour := four_of_timeWait htw
   have historyEmpty : sackedBlocksSinceRto inc.agreed (entries inc.log) = [] :=
     old.2.2.2.hist_nil_of_una_eq_max hfour (by rw [huna_max])
-  refine ⟨rowRecovery_tw_stay old.1 old.2.1.tw_no_handoff htw stay hest huna_max hu hnxt hu' hlast_send,
+  refine ⟨rowRecovery_tw_stay old.1 old.2.1.tw_no_handoff htw stay hest huna_max hiss_max
+      old.2.1.fast_una_le hu hnxt hu' hlast_send,
     rowReads_tw_stay old.2.1 htw stay hnow_le hmay hchal huna_max
       (old.1.resent_sync.not_timeout (four_of_timeWait htw)
         (Nat.le_of_eq (congrArg UScalar.val huna_max.symm))),
@@ -590,6 +607,7 @@ theorem lastRecords_tw_stay
     (stay : TwStayRel row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
     (huna_max : row.send.una = row.send.max)
+    (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
     (hu' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat row.send.una.val)
@@ -605,7 +623,7 @@ theorem lastRecords_tw_stay
     LastRecords lwE c' (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))]) :=
   old.of_snoc
     (ReopenKept.of_not_synReceived (by rw [stay.state]; exact conn.State.noConfusion))
-    (fun r => rowRecords_tw_stay r htw stay hest huna_max hu hnxt hu' hnow_le hlast_send hmay hchal)
+    (fun r => rowRecords_tw_stay r htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal)
 
 /-- `RecordsInv` preserved across a single-slot `TwStayRel` update. -/
 theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -626,6 +644,7 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     (stay : TwStayRel row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
     (huna_max : row.send.una = row.send.max)
+    (hiss_max : row.send.iss.val < row.send.max.val)
     (hu : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val)
     (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
     (hu' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat row.send.una.val)
@@ -644,7 +663,7 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
   refine recordsInv_step hold count other hcs'_other hslot at_row (fun last => ?_)
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
-  exact lastRecords_tw_stay last htw stay hest huna_max hu hnxt hu' hnow_le hlast_send hmay hchal
+  exact lastRecords_tw_stay last htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal
 
 end TwStay
 
@@ -683,6 +702,8 @@ theorem rowRecords_tw_preserved
     apply UScalar.eq_of_val_eq
     exact Nat.eq_zero_of_le_zero bound
   exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) (dropped := by rw [keeps.sacked])
+    (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
+    (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
     (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
     (synRecvIsn := fun h => absurd h notSynRecv)
@@ -968,7 +989,15 @@ theorem savedEst_tw_reopen
           rw [show live.incarnation.agreed = row.incarnation.agreed from pres.agreed,
             show live.incarnation.karn = row.incarnation.karn from pres.karn,
             show live.incarnation.send = row.incarnation.send from pres.send]
-          exact saved.karn_unsampled }
+          exact saved.karn_unsampled
+        fast_gate := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send,
+            show live.incarnation.congestion = row.incarnation.congestion from pres.congestion,
+            show live.incarnation.agreed = row.incarnation.agreed from pres.agreed]
+          refine ⟨saved.fast_gate.1, saved.fast_gate.2.1, fun c h0 => saved.fast_gate.2.2
+            (by rw [← show live.incarnation.send_cold = row.incarnation.send_cold from pres.send_cold]
+                exact c)
+            (pres.cold_limited.symm.trans h0)⟩ }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1152,6 +1181,12 @@ theorem rowRecovery_tw_reopen
         acksNew_false_of_una_eq cNew.agreed _ y_syn huna_rx,
         isDuplicateAck_false_of_idle cNew.agreed _ y_syn (by rw [hpre_proj]; rfl), hdup0]
       rfl))
+    (TcpLayerTopRowRecovery.FastGate.of_not_fast
+      (fun _ hne => (hne (by rw [facts.send_next, facts.send_max])).elim)
+      (fun _ _ ho => facts.sack_repair ho)
+      (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by simp [facts.send_cold, conn.SendCold.EMPTY]))
+      (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
+    (Nat.le_of_eq (by rw [facts.send_max, facts.send_next]))
 
 /-- The setting calls a reopen carries record no reduction. -/
 private theorem noRed_entries_settingsCarried :

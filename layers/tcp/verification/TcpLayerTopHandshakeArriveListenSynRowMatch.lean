@@ -784,7 +784,11 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
            fun t0 ht0 => by
              dsimp only [inc'] at ht0; rw [hproto'] at ht0
              simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0⟩,
-         fun _ => by dsimp only [inc']; rw [hproto', h2_pa]; simp [probesAnswered, withPrefix, withPrefixAux]⟩
+         fun _ => by dsimp only [inc']; rw [hproto', h2_pa]; simp [probesAnswered, withPrefix, withPrefixAux],
+         fun _ t0 ht0 => by
+           dsimp only [inc'] at ht0; rw [hproto'] at ht0
+           simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0⟩
+      ack_owed_read := fun _ _ h => by rw [h1_ack_ow] at h; cases h
       ack_allowance_sync := fun _ _ =>
         ⟨by rw [h2_unack]; exact Nat.zero_le _,
          fun _ => h2_unack,
@@ -800,6 +804,11 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           (by simp [Entry.setting])
         rw [hlog', e1, e2, e3, keepSettings]
         exact hrm.settings_reads
+      probe_at_sync := TcpLayerTopFrame.probeAt_far (by
+        rw [accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'
+          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+          sg ends eff hlis hacc]
+        exact TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)
       retrans_sync := fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
       rto_sync := fun _ => by
         dsimp only [inc']

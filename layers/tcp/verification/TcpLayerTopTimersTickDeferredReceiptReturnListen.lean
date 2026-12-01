@@ -234,11 +234,11 @@ theorem deferred_return_listen_branch
   have hph : phase inc.agreed inc.proto ≠ .start := by rw [hm.phase_eq]; simp [rowPhase, hst]
   have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
     TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
-  obtain ⟨o, ho, _, _, _, _⟩ := horig.origin_shape hft huna hdef
+  obtain ⟨o, ho, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
   obtain ⟨hoseq, hprobeSome, hr2Shape⟩ :=
     deferred_r2_meta_helpers hm hft hntw hiss huna hdef horig htr0 ho hr2 armed
   have hcond := deferred_r2ToListen_cond hm hst ((hm.syn_recv_passive hst).2 (Or.inl hop))
-    hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (hus.trans hle)
+    hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)
     (hps.imp id (fun h0 => h0.trans hle)) hret hr2 armed
   have hsplit : entries inc.log ++ retAll t fresh =
       entries inc.log ++ (Entry.negativeAdvice t ::

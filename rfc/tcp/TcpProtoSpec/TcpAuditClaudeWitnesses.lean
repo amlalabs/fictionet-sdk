@@ -251,14 +251,14 @@ theorem claude_m5_pos :
     and_intros
     all_goals decide +kernel
   · intro _ _
-    exact exWireIsn.symm
+    exact ⟨by decide, exWireIsn.symm⟩
 
 /-- **M5 Negative:** Deviating from `M + F` is still rejected by `IsnFormulaOk`
 in the Recommended (SHLD-1) layer. -/
 theorem claude_m5_neg :
     ¬ IsnFormulaOk net exWireConfig agreed m5ReopenP0 m5FastSynTx := by
   intro h
-  have h1 := h (by decide +kernel) (by decide +kernel)
+  have h1 := (h (by decide +kernel) (by decide +kernel)).2
   have hisn : UInt32.ofNat (exWireConfig.isnClock 100 + exWireConfig.isnOffset net lp rp) = 25750 := by
     have h0 : exWireOffset 0 exNet 12345 80 = 0 := exWireOffset_zero _ _ _
     change UInt32.ofNat (100 * 250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80) +
@@ -550,7 +550,7 @@ theorem claude_c2_neg :
     exact absurd hrp (by decide +kernel)
   · have h1 := h (c2NegDoubleRetx.take 12, .sent c2Retx1Again (sMore)) (mem_prefixes_last _ _)
     rcases h1 (by decide +kernel) 1001 (by decide +kernel) with
-      ⟨_, hnot, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩
+      ⟨_, hnot, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
     · exact absurd hnot (by decide +kernel)
     · have hls' : lastSend rtoStd agreed (c2NegDoubleRetx.take 12) 1001 = some (23, 1000) := by
         decide +kernel
@@ -559,6 +559,8 @@ theorem claude_c2_neg :
       revert hle
       decide +kernel
     · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
+    · exact absurd hsa (by decide +kernel)
+    · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-! ## M3 (Claude C1 check): Fresh log without OPEN cannot take SYN or become live -/
 

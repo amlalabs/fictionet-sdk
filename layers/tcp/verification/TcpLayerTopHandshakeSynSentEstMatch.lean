@@ -36,6 +36,9 @@ theorem synAck_parts_kept {B E : Type}
     ∀ p, p ∉ TcpLayerTopHandshakeSynSentEstStep.synAckTextChanged → p.Same c row := by
   intro p hp
   cases p <;> try (exact absurd (by decide) hp)
+  case probeAt =>
+    show row.incarnation.retrans.probe_at = c.incarnation.retrans.probe_at
+    rw [h.retrans]
   all_goals
     simp only [Part.Same, conn.Conn.ends, conn.Conn.opened, conn.Conn.ecn, conn.Conn.send,
       conn.Conn.send_cold, conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,

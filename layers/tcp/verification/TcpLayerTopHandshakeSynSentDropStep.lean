@@ -988,7 +988,7 @@ theorem synSent_drop_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0
   have hwf := hRows.slot_wf at_ row hslot
   refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb
-    (row' := { row with now := n', owes := true })
+    (row' := { row with now := n', owes := true }) (hlast_ka := rfl)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0) openTcb
     hcs_nm hmatch0 (Or.inr hdrop) (crossingSynAck_false_of_peerSyn_none hps x)
     (fun rs hrs => by rw [hqd, hrs]; rfl) hxt hb hfits hretRoute hdispatch hchallenge

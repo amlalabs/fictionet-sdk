@@ -571,7 +571,8 @@ theorem kept_join_timers
         c'.keep_alive_owed = conn.KeepAlive.No) ∧
       (c'.idle = conn.Idle.On →
         c'.keep_alive_at.val = keepAliveDeadline c' ∧
-        c'.user_timeout_at.val = userTimeoutDeadline c')) ∧
+        c'.user_timeout_at.val = userTimeoutDeadline c') ∧
+      KaOwedDue c') ∧
     c'.timers.wake.val = min c'.timers.retransmit.val
       (min c'.timers.ack.val (min c'.timers.time_wait.val
         (min c'.timers.persist.val c'.timers.idle.val))) ∧
@@ -941,11 +942,12 @@ theorem kept_join_timers
     | Off =>
       obtain ⟨ka', ut', idl'⟩ := hOff hid0
       exact ⟨by rw [idl', ka', ut', Nat.min_self], fun _ => hkao_tw,
-        fun _ => ⟨ka', ut', hkao_tw⟩, (fun hon => by rw [hidle', hid0] at hon; cases hon)⟩
+        fun _ => ⟨ka', ut', hkao_tw⟩, (fun hon => by rw [hidle', hid0] at hon; cases hon),
+        KaOwedDue.of_no hkao_tw⟩
     | On =>
       exact ⟨(hclOn hid0).idle_min, fun _ => hkao_tw,
         (fun hoff => by rw [hidle', hid0] at hoff; cases hoff),
-        fun _ => ⟨(hclOn hid0).ka_exact, (hclOn hid0).ut_exact⟩⟩
+        fun _ => ⟨(hclOn hid0).ka_exact, (hclOn hid0).ut_exact⟩, KaOwedDue.of_no hkao_tw⟩
 
 /-- **`StateSyncAt` of the CLOSE-WAIT row** (item 2): the receive completes the
 retained FIN (`TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row`), no

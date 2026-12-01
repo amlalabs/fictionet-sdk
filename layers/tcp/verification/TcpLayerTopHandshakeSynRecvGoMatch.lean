@@ -224,6 +224,9 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   repair : c'.congestion.repair = c.congestion.repair
   /-- The probe mark is kept (`accept_ack` and the receive tail do not touch it). -/
   probe_seen : c'.retrans.probe_seen = c.retrans.probe_seen
+  /-- The recorded persist probe is kept (`arrive_ack_with_go_probe_at`; the receive tail does
+  not touch it). -/
+  probe_at : c'.retrans.probe_at = c.retrans.probe_at
   /-- A peer FIN taken owes its ACK (`arrive_text_open_frame`). -/
   fin_ack : c'.recv.fin = true → c'.ack_owed = true
 
@@ -511,6 +514,9 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       negative_advice_owed := kNao.trans hnao2
       repair := by rw [hc', frame, hc5s]; exact ackRepair
       probe_seen := by rw [hc', frame, hc5s]; exact hps2
+      probe_at := by
+        rw [hc', frame, hc5s]
+        exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
       fin_ack := hfinAck }
 
 #print axioms synRecv_go_keep
@@ -4096,15 +4102,20 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   have halive := synRecv_go_alive_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hreads hui
     hfin0 hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg
     hact hxt hes
+  have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := k.probe_at
   refine rowMatchesInc_step hm synRecvGoChanged
     (by
       intro p hp
       cases p <;> try exact (hp (by decide)).elim
-      case repair => exact k.repair) ⟨rfl, rfl⟩
+      case repair => exact k.repair
+      case probeAt => exact hProbeAt) ⟨rfl, rfl⟩
     [] (fun _ h => absurd h List.not_mem_nil) [] (fun _ h => absurd h List.not_mem_nil)
     true (fun _ => hacked) ?_
   intro f _
   cases f with
+  | probe_at_sync =>
+    have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr state)
+    exact TcpLayerTopFrame.probeAt_far (hProbeAt.trans hfar)
   | in_names => exact logf.in_names
   | not_ended => exact logf.not_ended
   | not_awaiting_rst => exact logf.not_awaiting_rst
@@ -4154,6 +4165,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | urgent_sync => exact hurgent
   | alive_sync => exact halive
   | ack_allowance_sync => exact hallow
+  | ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
   | ack_timer_unacked => exact hackunack
   | syn_probe_unanswered => exact logf.syn_probe_unanswered
   | tw_una_max => exact logf.tw_una_max
@@ -4641,7 +4653,8 @@ theorem synRecv_go_procRowOk
           (l := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (nm := slotRecordId at_ c')
           (row := c') hnpo) h
       from_tw_clear := t_from_tw
-      ecn_hold_clock := hecn_hold_clock }
+      ecn_hold_clock := hecn_hold_clock
+      fresh_isn := by rcases k.live_state with h0 | h0 | h0 | h0 | h0 <;> exact FreshIsnClock.of_state_eq h0 ⟨nofun, nofun⟩ }
 
 #print axioms synRecv_go_procRowOk
 

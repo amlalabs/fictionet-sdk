@@ -138,7 +138,7 @@ theorem fin_unsent_of_seat {Bf Rn : Type}
 timer hold and has a window above one SMSS (`SeatReads`: the initial window of
 `Congestion::new` at OPEN / `accept_syn`, lowered only by `lowered_before_data`
 or an SMSS-only PMTU drop); seating keeps both, so the guard is vacuous. -/
-theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg} {eff start : U64}
+theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg} {eff start chosenAt : U64}
     (seat : TcpLayerTopRowReads.SeatReads row inc) (hDue : row.isn = .Due)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
@@ -148,6 +148,7 @@ theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Ms
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
+      incarnation.isn_chosen_at := chosenAt,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -163,7 +164,7 @@ theorem issGuard_of_seat_syn_iss {row seatedNow : conn.Conn Bf Rn} {inc : Inc Ms
 
 /-- `RowRecords` preservation across `seat_syn_iss` (`isn = .Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`). -/
 theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg}
-    {eff start : U64}
+    {eff start chosenAt : U64}
     (hr0 : RowRecords (runsLaw laws) row inc)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
@@ -176,6 +177,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
+      incarnation.isn_chosen_at := chosenAt,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -245,6 +247,26 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           · rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
           · rw [hSeatNowEq] at hd; dsimp only at hd; rw [hNoHandoff] at hd; cases hd
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
+          (Nat.le_of_eq (by rw [hSeatNowEq]))
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
+          (fun _ hne => (hne (by rw [hSeatNowEq])).elim)
+          (fun _ hs ho => by
+            have hst' : seatedNow.state = row.state := by rw [hSeatNowEq]
+            have hag' : seatedNow.agreed = row.agreed := by rw [hSeatNowEq]
+            have hrep' : seatedNow.congestion.repair = row.congestion.repair := by rw [hSeatNowEq]
+            rw [hrep']
+            exact (hrec0.fast_gate four0).2.1 (by rw [← hst']; exact hs) (by rw [← hag']; exact ho))
+          (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_kept (hrec0.fast_gate four0).2.2.1
+            (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]))
+          (by
+            have hrv : seatedNow.congestion.recovery = row.congestion.recovery := by rw [hSeatNowEq]
+            rw [hrv]
+            rcases hState with hs | hs
+            · exact fun f => (hrd0.syn_sent hs).not_fast f
+            · exact fun f => (hrd0.syn_recv_fresh hs).not_fast f)
+        go_back := TcpLayerTopRowRecovery.GoBackCover.of_full
+          (Nat.le_of_eq (by rw [hSeatNowEq]))
+        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_full
           (Nat.le_of_eq (by rw [hSeatNowEq]))
         dup_idle := fun _ _ => hrec0.dup_idle four0 huna_max0
         resent_sync := hrec0.resent_sync.seat four0 hMaxIss huna_max0 (by rw [hSeatNowEq])

@@ -290,6 +290,21 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨[e], hent'⟩
+        fast_gate := hrec0.fast_gate.snoc_same (e := e) (by rw [ha_shape]; exact id) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (by
+            unfold lossEpisode
+            rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil])
+          (fun t' y' h => by
+            change Entry.wire (.pathMtuReduced t n) = Entry.lossDetected t' y' at h
+            cases h) (fun he => by
+            change established inc'.agreed inc'.proto = true at he
+            rw [hag', hest_eq] at he; exact he) (by rw [ha_shape]; exact id)
+        go_back := TcpLayerTopRowRecovery.GoBackCover.of_same hrec0.go_back
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e])
+        go_back_pending := TcpLayerTopRowRecovery.GoBackPending.of_same hrec0.go_back_pending
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e]) hos_eq
         dup_idle := TcpLayerTopRowRecovery.DupIdle.of_same hrec0.dup_idle
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (Or.inl (by
             rw [hag', hent']; unfold dupAcks

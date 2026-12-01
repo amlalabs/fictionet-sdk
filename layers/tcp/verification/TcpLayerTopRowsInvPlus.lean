@@ -113,6 +113,12 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   /-- Karn's clause of the TIME-WAIT row (`RowRecovery.karn_unsampled`) against its log. -/
   karn_unsampled : TcpLayerTopRowRecovery.KarnUnsampledAt prev.agreed (entries prev.log.dropLast)
     sv.agreed.stamps sv.karn.active sv.karn.seq.val sv.send.una.val sv.send.max.val
+  /-- The fast-recovery budget gate's clauses outside fast recovery of the TIME-WAIT row
+  (`RowRecovery.fast_gate`): SND.NXT below SND.MAX only with `recover` one below SND.MAX, and
+  SACK agreed means repair by the scoreboard. -/
+  fast_gate : (sv.send.next ≠ sv.send.max → sv.congestion.recover.val + 1 = sv.send.max.val) ∧
+    (sv.agreed.sack = .On → sv.congestion.repair = .Sack) ∧
+    (sv.send_cold.limited_credit ≠ 0#u8 → (sv.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0)
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=
@@ -366,7 +372,9 @@ theorem rowRecovery_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     fun four => absurd four h, fun four => absurd four h,
     fun st => absurd (by rw [st]; trivial) h, fun four => absurd four h, fun four => absurd four h,
     fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h⟩
+    fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
+    fun four => absurd four h,
+    fun four => absurd four h, fun four => absurd four h⟩
 
 section
 variable

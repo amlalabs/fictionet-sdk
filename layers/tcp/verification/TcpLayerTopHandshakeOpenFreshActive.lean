@@ -101,7 +101,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
       hr'_tw, hr'_cd⟩ := rowFacts
   obtain ⟨hcms', hr'_rep, hr'_rep_cl, hr'_rc_val, hr'_rcfg_eq, hr'_rt_bnd, hr'_rto_eq, hr'_sst,
       hr'_kaf, hr'_os, hr'_lh, hr'_ti, hr'_cgwf, hr'_ss0, hr'_stamps_off, hr'_kow, hr'_ftw, hr'_twf,
-      hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set⟩ :=
+      hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set, hr'_pfar⟩ :=
     open_active_extra_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -424,7 +424,11 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         alive_sync := fun _ =>
           ⟨by rw [hr'_prb]; exact Nat.zero_le _,
            (fun h => by rw [hr'_idl] at h; cases h),
-           fun _ => by rw [hinc_proto, hr'_pa]; simp [probesAnswered, withPrefix, withPrefixAux]⟩
+           fun _ => by rw [hinc_proto, hr'_pa]; simp [probesAnswered, withPrefix, withPrefixAux],
+           fun _ t0 ht0 => by
+             rw [hinc_proto] at ht0
+             simp [lastKeepAliveTime, withPrefix, withPrefixAux, keepAliveForm] at ht0⟩
+        ack_owed_read := fun _ hns => False.elim (hns hr'_st)
         ack_allowance_sync := fun _ hns => False.elim (hns hr'_st)
         ack_timer_unacked := fun _ hns => False.elim (hns hr'_st)
         syn_probe_unanswered := fun _ _ => hr'_pa
@@ -436,6 +440,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           simp [uc, tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
             lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT,
             conn.DEFAULT_CHALLENGE_INTERVAL_MS]
+        probe_at_sync := TcpLayerTopFrame.probeAt_far hr'_pfar
         retrans_sync := fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
         rto_sync := fun _ => by
           rw [hinc_log]; dsimp only [inc]
@@ -744,7 +749,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                 simp [hr'_ti, hr'_kaa, hr'_uta],
                 fun _ => hr'_kow,
                 fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩,
-                fun h => by rw [hr'_idl] at h; cases h⟩
+                (fun h => by rw [hr'_idl] at h; cases h), KaOwedDue.of_no hr'_kow⟩
             · exact hnb0.idle_deadlines_exact j rj hsj
           rtt_min_floor := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -875,7 +880,12 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                   dsimp only [row_ts] at hold
                   rw [hr'_ecn] at hold
                   simp [conn.EcnState.OFF] at hold
-              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+            row_fresh_isn := fun j rj hsj => by
+              dsimp only [s']; rw [hi_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact FreshIsnClock.of_due hr'_isn
+              · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match

@@ -92,8 +92,10 @@ structure conn.Incarnation where
   isn : conn.Isn
   probes_unanswered : Std.U8
   probe_answered : conn.Answered
+  tw_at_far : Bool
   last_heard : Std.U64
   keep_alive_from : Std.U64
+  last_keep_alive : Std.U64
   outstanding_since : Std.U64
   keep_alive_at : Std.U64
   user_timeout_at : Std.U64
@@ -105,6 +107,6 @@ structure conn.Incarnation where
   send_cold : conn.SendCold
   recv_cold : conn.RecvCold
   cc : conn.Cc
-  tw_at_far : Bool
+  isn_chosen_at : Std.U64
 
 end fictionet_layer_tcp

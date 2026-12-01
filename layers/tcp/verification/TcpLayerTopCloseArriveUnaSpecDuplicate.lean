@@ -23,6 +23,38 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- `duplicate`'s Limited Transmit credit step: one more credit when granted; otherwise kept,
+or ended under SACK by a duplicate ACK without new SACK information (RFC 6675 section 2). -/
+theorem limited_credit_total3 (mask credit : U8) (grant newSack : Bool)
+    (room : grant = true → credit < 2#u8) (sack : conn.Sack) :
+    ∃ mask' credit' : U8,
+      (if grant then do
+        let credit' ← credit + 1#u8
+        let mask' ← lift (mask ||| conn.COLD_LIMITED)
+        ok (mask', sack, credit')
+      else do
+        let keep ← match sack with
+          | conn.Sack.Off => ok true
+          | conn.Sack.On => ok false
+        let credit' ← if keep || newSack then ok credit else ok 0#u8
+        ok (mask, sack, credit')) = ok (mask', sack, credit') ∧
+      (mask'.val &&& conn.COLD_TX.val) = (mask.val &&& conn.COLD_TX.val) ∧
+      (mask'.val &&& conn.COLD_RX.val) = (mask.val &&& conn.COLD_RX.val) ∧
+      (mask'.val &&& conn.COLD_DEFERRED.val) = (mask.val &&& conn.COLD_DEFERRED.val) := by
+  cases grant
+  · cases sack <;> cases newSack
+    · exact ⟨mask, credit, by simp, rfl, rfl, rfl⟩
+    · exact ⟨mask, credit, by simp, rfl, rfl, rfl⟩
+    · exact ⟨mask, 0#u8, by simp, rfl, rfl, rfl⟩
+    · exact ⟨mask, credit, by simp, rfl, rfl, rfl⟩
+  · obtain ⟨mask', credit', run, tx, rx, deferred⟩ := limited_credit_total mask credit true room
+    refine ⟨mask', credit', ?_, tx, rx, deferred⟩
+    simp only [↓reduceIte] at run ⊢
+    obtain ⟨next, added, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    simp only [added, bind_ok, lift] at run ⊢
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj run)
+    rfl
+
 theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (window : U16) (ece_block newSack : Bool)
     (hcms : ColdMaskSound c)
@@ -291,15 +323,21 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
             | .On => ok (conn.Sack.On, false)
           let agreed := { counted with incarnation.agreed.sack := sack }
           let bytes ← conn.Conn.unsent iR iM eR eM agreed
-          let (mask, credit) ←
+          let (mask, sack1, credit) ←
             if (((((!was_fast) && (!ece_block)) && (cg2.duplicate_acks > 0#u64)) &&
                 (sackOff || newSack)) && (counted.incarnation.send_cold.limited_credit < 2#u8)) &&
                 (bytes > 0#u64) then do
               let credit ← counted.incarnation.send_cold.limited_credit + 1#u8
               let mask ← lift (counted.incarnation.cold_mask ||| conn.COLD_LIMITED)
-              ok (mask, credit)
-            else ok (counted.incarnation.cold_mask, counted.incarnation.send_cold.limited_credit)
-          ok { agreed with incarnation.cold_mask := mask, incarnation.send_cold.limited_credit := credit })
+              ok (mask, sack, credit)
+            else do
+              let keep ← (match sack with
+                | conn.Sack.Off => ok true
+                | conn.Sack.On => ok false)
+              let credit ← (if keep || newSack then ok counted.incarnation.send_cold.limited_credit
+                else ok 0#u8)
+              ok (counted.incarnation.cold_mask, sack, credit)
+          ok { agreed with incarnation.cold_mask := mask, incarnation.agreed.sack := sack1, incarnation.send_cold.limited_credit := credit })
         = ok { counted with incarnation.cold_mask := mask, incarnation.send_cold := cold } ∧
         (mask.val &&& conn.COLD_TX.val) = (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ∧
         (mask.val &&& conn.COLD_RX.val) = (c.incarnation.cold_mask.val &&& conn.COLD_RX.val) ∧
@@ -337,15 +375,22 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           simp only [grant, Bool.and_eq_true, decide_eq_true_eq] at enabled
           exact enabled.1.2
         obtain ⟨mask, credit', creditRun, tx, rx, deferred⟩ :=
-          limited_credit_total c.incarnation.cold_mask credit grant gap
+          limited_credit_total3 c.incarnation.cold_mask credit grant newSack gap
+            counted.incarnation.agreed.sack
         refine ⟨mask, { counted.incarnation.send_cold with limited_credit := credit' }, ?_,
           tx, rx, deferred, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         simp only [clear, ↓reduceIte, sackInput, bind_ok, uncurry_apply_pair, sameSack, unsentRun]
         rw [show (if grant then do
           let updated ← credit + 1#u8
           let mask' ← lift (c.incarnation.cold_mask ||| conn.COLD_LIMITED)
-          ok (mask', updated)
-          else ok (c.incarnation.cold_mask, credit)) = ok (mask, credit') from creditRun, bind_ok]
+          ok (mask', counted.incarnation.agreed.sack, updated)
+          else do
+            let keep ← match counted.incarnation.agreed.sack with
+              | conn.Sack.Off => ok true
+              | conn.Sack.On => ok false
+            let credit' ← if keep || newSack then ok credit else ok 0#u8
+            ok (c.incarnation.cold_mask, counted.incarnation.agreed.sack, credit')) =
+            ok (mask, counted.incarnation.agreed.sack, credit') from creditRun, bind_ok]
         rfl
     obtain ⟨limitMask, limitCold, limitRun, limitTx, limitRx, limitDeferred,
       limitUrgent, limitActive, limitRxt, limitMss, limitLossEnd, limitLossStart,

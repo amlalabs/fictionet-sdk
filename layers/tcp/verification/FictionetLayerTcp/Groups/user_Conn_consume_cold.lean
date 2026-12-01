@@ -87,6 +87,10 @@ def user.Conn.consume
   assemble.Run)) (self : conn.Conn B E) (count : Std.Usize) :
   Result (conn.Conn B E)
   := do
+  let freed ←
+    if count < self.recv_buffer.len
+    then ok count
+    else ok self.recv_buffer.len
   let r ←
     if (count >= self.recv_buffer.len) && (self.early.len = 0#usize)
     then
@@ -126,27 +130,32 @@ def user.Conn.consume
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if synchronized
   then
-    let i2 ← 2#u64 * offered
-    if i2 <= cap
+    if freed > 0#usize
     then
-      let next ←
-        conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          { self1 with incarnation := { self1.incarnation with state := s } }
-      let i3 ← next >>> self1.incarnation.agreed.receive_shift
-      let i4 ← seq.min64 i3 65535#u64
-      let scaled ← i4 <<< self1.incarnation.agreed.receive_shift
-      if scaled > offered
+      let i2 ← 2#u64 * offered
+      if i2 <= cap
       then
-        ok
-          {
-            self1
-              with
-              incarnation :=
-                { self1.incarnation with state := s, ack_owed := true },
-              owes := true
-          }
+        let next ←
+          conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self1 with incarnation := { self1.incarnation with state := s } }
+        let i3 ← next >>> self1.incarnation.agreed.receive_shift
+        let i4 ← seq.min64 i3 65535#u64
+        let scaled ← i4 <<< self1.incarnation.agreed.receive_shift
+        if scaled > offered
+        then
+          ok
+            {
+              self1
+                with
+                incarnation :=
+                  { self1.incarnation with state := s, ack_owed := true },
+                owes := true
+            }
+        else
+          ok
+            { self1 with incarnation := { self1.incarnation with state := s } }
       else
         ok { self1 with incarnation := { self1.incarnation with state := s } }
     else ok { self1 with incarnation := { self1.incarnation with state := s } }

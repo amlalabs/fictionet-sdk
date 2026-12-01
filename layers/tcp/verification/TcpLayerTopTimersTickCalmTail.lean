@@ -68,6 +68,13 @@ theorem rmi_tick_tail {Bf Rn : Type}
     · left
       have := hpos hft hns
       omega
+  case ack_owed_read =>
+    intro hft hns hao h0 hno
+    rcases hack_new hao with hold | hpos
+    · exact hrm.ack_owed_read hft hns hold h0 hno
+    · have := hpos hft hns
+      have hun := (hrm.ack_allowance_sync hft hns).1
+      omega
   case ack_timer_unacked =>
     intro hft hns hne
     rcases hack_t with h | h
@@ -206,6 +213,7 @@ theorem slotInv_ecn_hold_clear
   exact
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := fun _ _ hold _ => by cases hold
+      row_fresh_isn := h.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (Nat.le_refl _)
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := hsound'
@@ -303,6 +311,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   exact
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound

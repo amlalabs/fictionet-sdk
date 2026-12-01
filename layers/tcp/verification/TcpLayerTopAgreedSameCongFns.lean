@@ -119,6 +119,27 @@ theorem isDuplicateAck_eqA (a a' : Agreed) {p : List Event} (h : Same a a' p) (x
     isDuplicateAck a p x = isDuplicateAck a' p x := by
   simp only [isDuplicateAck, sndState_agreed_same a a' p h]
 
+theorem newSackInfo_eqA (a a' : Agreed) {tr : List (Entry Message)} (h : Same a a' (proj tr)) :
+    newSackInfo a tr = newSackInfo a' tr := by
+  unfold newSackInfo
+  have hf : (prefixes tr).filter (dupAckEntry a) = (prefixes tr).filter (dupAckEntry a') :=
+    List.filter_congr fun q hq => by
+      obtain ⟨q1, e⟩ := q
+      cases e <;> simp only [dupAckEntry, isDuplicateAck_eqA a a' (np_prefixes h hq)]
+  rw [hf]
+  generalize hL : List.filter (dupAckEntry a') (prefixes tr) = L
+  have hmem : ∀ x ∈ L, x ∈ prefixes tr := by
+    intro x hx; rw [← hL] at hx; exact (List.mem_filter.mp hx).1
+  cases hl : L.getLast? with
+  | none => rfl
+  | some x =>
+    obtain ⟨q, e⟩ := x
+    cases e with
+    | received r m =>
+      have hm : (q, Entry.received r m) ∈ prefixes tr := hmem _ (List.mem_of_getLast? hl)
+      simp only [TcpLayerTopAgreedSameRttFns.sackedBlocksSinceRto_same a a' (np_prefixes h hm)]
+    | _ => rfl
+
 theorem acksNew_eqA (a a' : Agreed) {p : List Event} (h : Same a a' p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
   simp only [acksNew, sndState_agreed_same a a' p h, sndState_snoc_eqA a a' h]
@@ -217,6 +238,7 @@ theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   have hq := np_prefixes h hpe
   rcases pe with ⟨pre, event⟩
   cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
+    newSackInfo_eqA a a' hq,
     flightSize_eqA a a' hq, sndState_agreed_same a a' _ hq,
     acksNew_eqA a a' hq, newOctets_eqA a a' hq]
   split_ifs with allowed

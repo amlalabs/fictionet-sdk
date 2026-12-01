@@ -237,10 +237,10 @@ theorem syn_acked_initial_count_spec {B E : Type}
         conn.Conn.set_retransmit bR bM eR eM c1 seq.FAR
       else do
         let i ← conn.Conn.rto_ms bR bM eR eM
-          { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now } }
+          { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } }
         let at' ← lift (core.num.U64.saturating_add c1.now i)
         conn.Conn.set_retransmit bR bM eR eM
-          { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now } } at')
+          { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } } at')
       = ok c2 ∧
       c2.state = c.state ∧ c2.generation = c.generation ∧ c2.ends = c.ends ∧ c2.bound = c.bound ∧
       c2.opened = c.opened ∧ c2.reopen = c.reopen ∧ c2.send = c.send ∧ c2.recv = c.recv ∧
@@ -271,13 +271,13 @@ theorem syn_acked_initial_count_spec {B E : Type}
           exact (Nat.not_le_of_gt hlt hge).elim, hwv, iwSet, rfl, rfl⟩
     · simp only [hge, ↓reduceIte]
       obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM
-        { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now } }
+        { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } }
       rw [hrto, bind_ok]
       simp only [lift, bind_ok]
       let at' := core.num.U64.saturating_add c1.now rto
       have hatv : at'.val = min (c.now.val + rto.val) U64.max := sat_add_val c.now rto
       obtain ⟨w, hw, hwv⟩ := set_retransmit_spec bR bM eR eM
-        { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now } } at'
+        { c1 with incarnation.retrans := { c1.retrans with una_since := c1.now, retry_since := c1.now } } at'
       rw [hw]
       refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, hcd_m.trans (cold_mask_val_and_eq (or_iw_and_deferred c.cold_mask)), rfl, rfl, rfl, rfl, rfl, rfl,

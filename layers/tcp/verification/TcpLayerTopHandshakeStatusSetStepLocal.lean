@@ -288,7 +288,11 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           rw [send_cold_fields hpres, hpres.send]
           exact hm0.urgent_sync (hst_eq ▸ hft)
         alive_sync := fun hft => by
-          simpa only [hst_eq, hpr_eq, hidle_eq, hlh_eq, hkaf_eq, hpres.send, hwf.probe_ans_eq] using hm0.alive_sync (hst_eq ▸ hft)
+          simpa only [hst_eq, hpr_eq, hidle_eq, hlh_eq, hkaf_eq, hpres.send, hwf.probe_ans_eq,
+            hpres.last_keep_alive] using hm0.alive_sync (hst_eq ▸ hft)
+        ack_owed_read := fun hft hns hao => by
+          rw [hpres.ack_owed] at hao
+          exact hm0.ack_owed_read (hst_eq ▸ hft) (hst_eq ▸ hns) hao
         ack_allowance_sync := fun hft hns => by
           dsimp only [OfferOpens]
           rw [hpres.recv, hpres.ack_owed, hpres.agreed, hpres.recv_buffer]; exact hm0.ack_allowance_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
@@ -311,6 +315,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           obtain ⟨o, li, iv⟩ := hm0.settings_reads
           rw [hreads_eq.1, hreads_eq.2.1, hreads_eq.2.2]
           exact ⟨o, li, iv⟩
+        probe_at_sync := TcpLayerTopFrame.probeAt_keep hm0.probe_at_sync hst_eq hpres.retrans_probe_at
+          (by rw [hpres.send]) (le_of_eq (by rw [hpres.send])) id
         retrans_sync := fun hft hlt => by
           simpa only [hpres.send, hpres.retrans_una, hidle_eq, hos_eq, hwf.retrans_probe, hr1_eq] using
             hm0.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
@@ -378,7 +384,13 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact (hRel.clock_inv.row_ecn_hold_clock nm.row row hslot).of_frame hpres.state
                   (fun h => hpres.ecn_hold.symm.trans h) hpres.timer_retx hclk_le
-              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+            row_fresh_isn := fun j rj hsj => by
+              rw [hf_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact (hRel.clock_inv.row_fresh_isn nm.row row hslot).of_frame (fun f => (congrArg conn.ReopenState.from_tw hpres.reopen).symm.trans f)
+                  hpres.isn hpres.state hpres.send hpres.ends hpres.isn_chosen_at hclk_le
+              · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               rw [howed_eq]

@@ -559,7 +559,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
       set now' : U64 := if now1 > row.now then now1 else row.now
       set row0 : conn.Conn Bf Rn := { row with now := now' }
       have hwf0 := hrows.slot_wf nm.row row hslot
-      obtain ⟨res0, row0', hsd0, hwf_sbuf', hscap', hdef', herr_spec, hok_spec⟩ :=
+      obtain ⟨res0, row0', hsd0, hwf_sbuf', hscap', hdef', hlim', herr_spec, hok_spec⟩ :=
         user_send_data_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -911,7 +911,12 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               urgent_sync := fun hft => by
                 rw [hent_eq, hproto_eq, urgentEndOffset_snoc_refused]; exact hmatch0.urgent_sync hft
               alive_sync := fun hft => by rw [hproto_eq]; exact hmatch0.alive_sync hft
+              ack_owed_read := fun hft hne hao h0 hno => by
+                rw [hproto_eq] at h0 hno
+                rw [hent_eq]
+                exact readSinceAck_append (by simp [AckSend, ent]) (hmatch0.ack_owed_read hft hne hao h0 hno)
               ack_allowance_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.ack_allowance_sync hft hne
+              probe_at_sync := fun hft hntw => by rw [hproto_eq]; exact hmatch0.probe_at_sync hft hntw
               retrans_sync := fun hft hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := hlt
                 have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -950,7 +955,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.recv_buf_bytes hft hne
               recv_early_bytes := fun hft hne => by rw [hproto_eq]; exact hmatch0.recv_early_bytes hft hne }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
+              (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
+              hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
@@ -962,7 +969,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               (fun x => by rw [hrow'_eq]; exact x)
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq])
-              (by rw [hrow'_eq]; exact hnb.idle_deadlines_exact nm.row row hslot)
+              (by
+                rw [hrow'_eq]
+                obtain ⟨d1, d2, d3, d4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
+                exact ⟨d1, d2, d3, d4⟩)
               (by rw [hrow'_eq]; exact hnb.rtt_min_floor nm.row row hslot)
               (by rw [hrow'_eq])
               (fun x => Or.inl (by rw [hrow'_eq] at x; exact x))
@@ -1023,7 +1033,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h => by rw [hrow'_eq]; exact h) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
                   (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -1358,8 +1368,14 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     show row0'.last_heard = row.last_heard from by rw [hrow'_eq],
                     show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
                     show row0'.send.window = row.send.window from by rw [hrow'_eq],
-                    show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq]]
+                    show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],
+                    show row0'.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq]]
                 exact hmatch0.alive_sync hft
+              ack_owed_read := fun _ hne hao h0 hno => by
+                rw [hr_ack] at hao
+                rw [hproto_eq] at h0 hno
+                rw [hent_eq]
+                exact readSinceAck_append (by simp [AckSend, ent]) (hmatch0.ack_owed_read hft (hr_state ▸ hne) hao h0 hno)
               ack_allowance_sync := fun _ hne => by
                 dsimp only [OfferOpens]
                 rw [hproto_eq, hr_recv, hr_rbuf, hr_ack, hr_agreed]
@@ -1386,6 +1402,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 have same : row0'.settings = row.settings := by rw [hrow'_eq]
                 rw [hent_eq, e1, e2, e3, same]
                 exact hmatch0.settings_reads
+              probe_at_sync := TcpLayerTopFrame.probeAt_keep hmatch0.probe_at_sync hr_state (by rw [hrow'_eq]) hr_una
+                (by rw [hr_max]) (fun hl => by rw [hproto_eq]; exact hl)
               retrans_sync := fun _ hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_una, hr_max] at hlt; exact hlt
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)
@@ -1522,7 +1540,9 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               recv_early_bytes := fun _ hne => by
                 rw [hproto_eq, hr_recv, hr_rbuf, hr_early]; exact hmatch0.recv_early_bytes hft (hr_state ▸ hne) }
           obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+            live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
+              (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
+              hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
@@ -1545,7 +1565,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact hel)
               hr_iss hr_una hr_next hr_max hr_fin hr_rto
               (by
-                obtain ⟨e1, e1b, e2, e3⟩ := hnb.idle_deadlines_exact nm.row row hslot
+                obtain ⟨e1, e1b, e2, e3, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
                 refine ⟨by rw [hr_timers, show row0'.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
                     show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq]]; exact e1,
                   fun hka => by rw [show row0'.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq]]; exact e1b (by rw [← show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq]]; exact hka),
@@ -1560,7 +1580,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                       show row0'.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
                       show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq], hr_max, hr_una,
                       show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
-                      show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto]; exact ek
+                      show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto,
+                      show row0'.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq]]; exact ek
                 · unfold userTimeoutDeadline at eu ⊢
                   rw [show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
                       show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],
@@ -1684,7 +1705,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               subst hL
               exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
                 (by rw [hrow'_eq]; exact hnow_mono))
-                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h h0 => h (hlim'.symm.trans h0)) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
                    by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩

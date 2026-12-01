@@ -255,7 +255,7 @@ theorem connected_synRecv_crossing_plus_joined
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val))) :
+          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val))) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynReceived := by
   have rel := H.toRel
@@ -283,7 +283,7 @@ theorem connected_synRecv_crossing_plus_joined
             prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses
             network datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, future⟩
       · by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val
+            row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val
         · exact synRecvUnsentDue proto dg src dst net bytes decoded sy slot row addresses network
             datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, held, retryLimit⟩
         · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_deferred_waiting_plus
@@ -405,7 +405,7 @@ theorem arrive_phase_one_plus
             (row.retrans.first_handoff = .Deferred ∧
               ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
           (3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val))) :
+            row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val))) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key s l h →
@@ -488,7 +488,7 @@ theorem timer_row_unsent_plus_of_minimal
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0,
-    tos, _, hsend, htos_div⟩ :=
+    tos, _, hsend, htos_div, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   let out0 : Slice U8 := Slice.from (List.replicate hd.len.val 0#u8)
     (by rw [List.length_replicate]; scalar_tac)
@@ -608,7 +608,8 @@ theorem timer_row_unsent_plus_of_minimal
       bytes := tcpOcts out'.val
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
       dontFragment := true
-      loc := loc }
+      loc := loc
+      isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpIpRefusalOf f)
   set sfx : List (Ev Msg) := [.entry (.sent tx more)]
   set inc2 := Inc.appendOwn inc sfx
@@ -892,7 +893,24 @@ theorem timer_row_unsent_plus_of_minimal
               simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
             apply TcpLayerTopInv.rto_clock_near_max cap
             omega
-        · exact hci.row_ecn_hold_clock j r0 previous }
+        · exact hci.row_ecn_hold_clock j r0 previous
+      row_fresh_isn := fun j r0 hs0 => by
+        rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
+        · subst j; subst r0
+          obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s'.clock row after
+            s'.built hsent
+          have issMax : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := by
+            obtain ⟨_, a, b, c, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+            change row.incarnation.send.iss.val ≤ row.incarnation.send.una.val at a
+            change row.incarnation.send.una.val ≤ row.incarnation.send.next.val at b
+            change row.incarnation.send.next.val ≤ row.incarnation.send.max.val at c
+            omega
+          have maxLe : row.incarnation.send.max.val ≤ after.incarnation.send.max.val := by
+            rw [cursor.max_val]; exact Nat.le_max_right _ _
+          exact TcpLayerTopTimersRowEmit.SentCorePreserved.freshIsnClock hcore maxLe issMax
+            (hci.row_fresh_isn at_ row hslot) (Nat.le_refl _)
+        · exact hci.row_fresh_isn j r0 previous }
   have hPairs : ChangedPairs mem s'' at_ row' :=
     changedPairs_of_fourTuple hStep hRows hcore ready0.live
   have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ [ev]) :=

@@ -210,7 +210,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
-    hkarn_false, hdeadline, _, _, huna_since, _, _, hackOr, hack_mono, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, _, _, hackOr, hack_mono, _, hnext_rto, _,
     hecn, hcong, hlossWin, fields, _, hack_or_owed, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -230,7 +230,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   have hentries : entries afterInc.log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
   have hagreed : afterInc.agreed = inc.agreed := appendOwn_agreed _ _
-  let cr : Bool := !rtoZwp row && ectEver inc.proto
+  let cr : Bool := !TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto
   have hproto_cw : afterInc.proto = cwOpt cr clk.val inc.proto := by
     change proj (entries afterInc.log) = cwOpt cr clk.val (proj (entries inc.log))
     rw [hentries]
@@ -268,7 +268,8 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         ((txs inc.proto).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t)
       rw [hproto_cw, txs_cw]
     exact old.1.backoff (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
-      huna_since hcnt hagreed hlog_cons hquiet houtstanding (fun _ => htimeout)
+      huna_since.2 hcnt hagreed hlog_cons hquiet houtstanding
+      (by rw [hnext_rto, huna]; simp_all) (fun _ => htimeout)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
       (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_flight
@@ -281,13 +282,18 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
             (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val o.syn_prefix_sync)))
       (fun u => u.of_armed hft (Or.inl houtstanding)
         (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
-        huna_since)
+        huna_since.2)
       (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
         (by rw [hsmax, hiss]; exact old.2.1.synrecv_max hsr)
         (Nat.le_of_eq (by rw [hiss, huna, hunaEqIss])))
       (fun r => TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched r (fun _ => hft) hft
         (hpre.iss hft) houtstanding heo hiss huna hsmax hlossWin.1 hcong.2.2.2.1 hagreed hlog_cons
         hquiet)
+      (fun o => TcpLayerTopRowRecovery.FastGate.of_timeout o (fun _ => hft) (by rw [hstate])
+        (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
+        (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
+        (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
+        (by rw [htimeout]; exact fun h0 => nomatch h0))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

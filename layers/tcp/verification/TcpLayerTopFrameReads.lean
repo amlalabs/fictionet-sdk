@@ -45,6 +45,7 @@ inductive Part where
   | congestion | cubic | repair | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
   | rtt | karn | settingsRead | crossing
+  | probeAt
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -120,7 +121,8 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .probesUnanswered, r, r' => r'.probes_unanswered = r.probes_unanswered
   | .idle, r, r' => r'.idle = r.idle
   | .lastHeard, r, r' => r'.last_heard = r.last_heard
-  | .keepAliveFrom, r, r' => r'.keep_alive_from = r.keep_alive_from
+  | .keepAliveFrom, r, r' =>
+    r'.keep_alive_from = r.keep_alive_from ∧ r'.last_keep_alive = r.last_keep_alive
   | .keepAliveOwed, r, r' => r'.keep_alive_owed = r.keep_alive_owed
   | .probeAnswered, r, r' => r'.probe_answered = r.probe_answered
   | .outstandingSince, r, r' => r'.outstanding_since = r.outstanding_since
@@ -131,6 +133,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     r'.settings.challenge_limit = r.settings.challenge_limit ∧
     r'.settings.challenge_interval_ms = r.settings.challenge_interval_ms
   | .crossing, r, r' => r'.send_cold.crossing = r.send_cold.crossing
+  | .probeAt, r, r' => r'.retrans.probe_at = r.retrans.probe_at
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def RowAgree {Bf Rn : Type} (ps : List Part) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -201,6 +204,7 @@ def Fld.rowReads : Fld → List Part
     [.state, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom, .sendWindow, .probeAnswered]
   | .ack_allowance_sync =>
     [.state, .recvUnack, .ackOwed, .recvBuffer, .recvEdge, .recvNext, .agreed]
+  | .ack_owed_read => [.state, .ackOwed]
   | .ack_timer_unacked => [.state, .timersAck, .recvUnack]
   | .syn_probe_unanswered => [.state, .sendUna, .sendIss, .probeAnswered]
   | .tw_una_max => [.state, .sendUna, .sendMax, .keepAliveOwed]
@@ -208,6 +212,7 @@ def Fld.rowReads : Fld → List Part
   | .settings_reads => [.settingsRead]
   | .retrans_sync =>
     [.state, .sendUna, .sendMax, .retransState, .idle, .outstandingSince, .sendWindow]
+  | .probe_at_sync => [.state, .sendUna, .sendMax, .probeAt]
   | .rto_sync => [.state, .rtt]
   | .retrans_timer_ge_lastSend => [.state, .timersRetransmit, .sendUna, .sendMax]
   | .last_send_rto => [.state]
@@ -283,12 +288,66 @@ private theorem ecnSync_row_frame {lwB : PoolProofs.Lawful bR bM}
     implies_true] at hs
   simpa only [Fld.holds, ede, TcpLayerTier1.ecnReductionCeiling_congr eiss emax, hs] using h
 
+private theorem ackAllowance_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ack_allowance_sync) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ack_allowance_sync) :
+    Fld.holds lwB lwE l nm row' inc .ack_allowance_sync := by
+  have e1 : row'.state = row.state := hs .state (by decide)
+  have e2 : row'.recv.unacknowledged = row.recv.unacknowledged := hs .recvUnack (by decide)
+  have e3 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
+  have e4 : row'.recv_buffer = row.recv_buffer := hs .recvBuffer (by decide)
+  have e5 : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
+  have e6 : row'.recv.next = row.recv.next := hs .recvNext (by decide)
+  have e7 : row'.agreed = row.agreed := hs .agreed (by decide)
+  dsimp only [Fld.holds, OfferOpens] at h ⊢
+  rw [e1, e2, e3, e4, e5, e6, e7]
+  exact h
+
+private theorem ackOwedRead_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hs : RowAgree (Fld.rowReads .ack_owed_read) row row')
+    (h : Fld.holds lwB lwE l nm row inc .ack_owed_read) :
+    Fld.holds lwB lwE l nm row' inc .ack_owed_read := by
+  have e1 : row'.state = row.state := hs .state (by decide)
+  have e2 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
+  dsimp only [Fld.holds] at h ⊢
+  rw [e1, e2]
+  exact h
+
+/-- The fields `Fld.row_frame` proves case by case; the rest go through their statement. -/
+def Fld.rowFrameExplicit : Fld → Bool
+  | .snd_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
+  | .unacked_rx_le | .ts_sync | .ack_allowance_sync | .ack_owed_read
+  | .ecn_sync | .probe_at_sync | .cubic_sync => true
+  | _ => false
+
+private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hx : f.rowFrameExplicit = false)
+    (hs : RowAgree f.rowReads row row') (h : f.holds lwB lwE l nm row inc) :
+    f.holds lwB lwE l nm row' inc := by
+  cases f <;> try exact absurd hx (by decide)
+  all_goals
+    first
+    | exact h
+    | simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
+        forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
+        implies_true] at hs
+      simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
+        rowRepairHistory, keptPeerFin, hs, textStart, rowPhase, OfferOpens] using h
+
 /-- A field holds for `row'` against the same log when it holds for `row` and
 `row'` keeps every part the field reads. -/
 theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hs : RowAgree f.rowReads row row') (h : f.holds lwB lwE l nm row inc) :
     f.holds lwB lwE l nm row' inc := by
+  cases hx : f.rowFrameExplicit
+  · exact Fld.row_frame_generic f hx hs h
   cases f
   case snd_sync =>
     have e1 : row'.state = row.state := hs .state (by decide)
@@ -341,7 +400,17 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     rw [e1, e2, e3]
     exact h
   case ts_sync => exact tsSync_row_frame hs h
+  case ack_allowance_sync => exact ackAllowance_row_frame hs h
+  case ack_owed_read => exact ackOwedRead_row_frame hs h
   case ecn_sync => exact ecnSync_row_frame hs h
+  case probe_at_sync =>
+    have e1 : row'.state = row.state := hs .state (by decide)
+    have e2 : row'.send.una = row.send.una := hs .sendUna (by decide)
+    have e3 : row'.send.max = row.send.max := hs .sendMax (by decide)
+    have e4 : row'.retrans.probe_at = row.retrans.probe_at := hs .probeAt (by decide)
+    dsimp only [Fld.holds, ProbeAtSync] at h ⊢
+    rw [e1, e2, e3, e4]
+    exact h
   case cubic_sync =>
     have kept : row'.state = row.state ∧ row'.cc.cubic = row.cc.cubic ∧
         row'.settings.algorithm = row.settings.algorithm ∧ row'.congestion = row.congestion ∧
@@ -351,14 +420,7 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     obtain ⟨state, cubic, algorithm, congestion, iss, una⟩ := kept
     exact cubicSync_of_same (congrArg HasFourTuple state)
       (congrArg (fun s => s = .TimeWait) state) cubic algorithm congestion iss una h
-  all_goals
-    first
-    | exact h
-    | simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
-        forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
-        implies_true] at hs
-      simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
-        rowRepairHistory, keptPeerFin, hs, textStart, rowPhase, OfferOpens] using h
+  all_goals exact absurd hx (by decide)
 
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -496,6 +558,7 @@ inductive Obs where
   | names | awaits | live | owed | obl | bytesSent | phase | calls | syns | stateFlags
   | snd | streams | rcv | sentAcks | ts | rxProc | alive | rto | stall | pfx
   | congF | cubicCa | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
+  | ackSince | probeLatch
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -603,6 +666,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   | .cubicCa =>
     (cubicCaBounds inc.agreed (entries inc.log)).2 ≤ (cubicCaBounds a' (entries inc'.log)).2
   | .ecnF => FieldKept .ecn_sync nm l l' inc inc'
+  | .probeLatch => probeLatched inc.agreed inc.proto = true → probeLatched a' inc'.proto = true
   | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
     (∀ e ∈ inc.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
@@ -610,6 +674,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (∀ e ∈ inc'.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
   | .ackAllowance => ackAllowance a' inc'.proto = ackAllowance inc.agreed inc.proto
+  | .ackSince => ReadSinceAck (entries inc.log) → ReadSinceAck (entries inc'.log)
   | .listenLog => ∀ b port, ListenLog l nm inc b port → ListenLog l' nm inc' b port
   | .listenCarried => listenCarried a' inc'.log = listenCarried inc.agreed inc.log
   | .settingsRead =>
@@ -668,7 +733,9 @@ def Fld.logReads : Fld → List Obs
   | .urgent_sync => [.streams, .snd]
   | .alive_sync => [.alive, .rxProc]
   | .ack_allowance_sync => [.ackAllowance, .owed]
+  | .ack_owed_read => [.ackAllowance, .owed, .ackSince]
   | .retrans_sync => [.stall, .pfx, .calls]
+  | .probe_at_sync => [.probeLatch]
   | .rto_sync | .retrans_timer_ge_lastSend => [.rto]
   | .last_send_rto => [.rto, .syns, .snd]
   | .karn_sync => [.karnF]

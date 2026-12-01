@@ -171,6 +171,41 @@ theorem restore_time_wait_refresh_spec {B E : Type}
     rw [UScalar.val_or, Nat.and_or_distrib_right, UScalar.val_and, UScalar.val_and,
       Nat.and_assoc, disjoint, Nat.and_zero, Nat.zero_or, Nat.and_assoc, Nat.and_self]
 
+/-- The restored TIME-WAIT row takes its `COLD_LIMITED` bit from the saved incarnation, and the
+refresh keeps it. -/
+theorem timeWaitRestoreRow_lim {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (saved : conn.Incarnation) (mask : U8)
+    (refreshed : conn.Conn.refresh_cold_mask bR bM eR eM (timeWaitRestoreRow row saved) =
+      ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask }) :
+    (mask.val &&& conn.COLD_LIMITED.val) = (saved.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+  rw [TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ mask refreshed]
+  change (((saved.cold_mask &&& (~~~ conn.COLD_DEFERRED)) |||
+      (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)).val &&& conn.COLD_LIMITED.val) =
+    saved.cold_mask.val &&& conn.COLD_LIMITED.val
+  have h1 : (~~~ conn.COLD_DEFERRED : U8).val &&& conn.COLD_LIMITED.val = conn.COLD_LIMITED.val := by
+    unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
+  have h2 : conn.COLD_DEFERRED.val &&& conn.COLD_LIMITED.val = 0 := by
+    unfold conn.COLD_DEFERRED conn.COLD_LIMITED; decide
+  rw [UScalar.val_or, Nat.and_or_distrib_right, UScalar.val_and, UScalar.val_and,
+    Nat.and_assoc, h1, Nat.and_assoc, h2, Nat.and_zero, Nat.or_zero]
+
+/-- `restore_time_wait` takes the `COLD_LIMITED` bit from the saved incarnation. -/
+theorem restore_time_wait_lim {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (saved : conn.Incarnation) (present : row.reopen.saved = some saved)
+    (mask : U8)
+    (h : arrive.Conn.restore_time_wait bR bM eR eM row =
+      ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true }) :
+    (mask.val &&& conn.COLD_LIMITED.val) = (saved.cold_mask.val &&& conn.COLD_LIMITED.val) := by
+  obtain ⟨mask', run, -, refreshed⟩ := restore_time_wait_refresh_spec bR bM eR eM row saved present
+  have same : mask = mask' :=
+    congrArg (fun c : conn.Conn B E => c.incarnation.cold_mask) (ok_inj (h.symm.trans run))
+  subst same
+  exact timeWaitRestoreRow_lim bR bM eR eM row saved mask refreshed
+
 theorem restore_time_wait_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

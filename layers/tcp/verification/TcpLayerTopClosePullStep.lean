@@ -152,6 +152,7 @@ theorem rmi_reports {Bf Rn : Type}
   syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
+  ack_owed_read := h.ack_owed_read
   ack_allowance_sync := h.ack_allowance_sync
   ack_timer_unacked := h.ack_timer_unacked
   syn_probe_unanswered := h.syn_probe_unanswered
@@ -161,6 +162,7 @@ theorem rmi_reports {Bf Rn : Type}
   settings_reads := h.settings_reads
   crossing_offers := h.crossing_offers
   syn_recv_crossing_offer := h.syn_recv_crossing_offer
+  probe_at_sync := h.probe_at_sync
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
@@ -342,7 +344,9 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         row_now_le := fun j r hsl =>
           Nat.le_trans (hc.row_now_le j r ((hslotIff j r).mp hsl)) hnow
         row_ecn_hold_clock := fun j r hsl =>
-          (hc.row_ecn_hold_clock j r ((hslotIff j r).mp hsl)).clock_mono hnow }
+          (hc.row_ecn_hold_clock j r ((hslotIff j r).mp hsl)).clock_mono hnow
+        row_fresh_isn := fun j r hsl =>
+          (hc.row_fresh_isn j r ((hslotIff j r).mp hsl)).clock_mono hnow }
   · obtain ⟨ost, ho', hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp', hpnd, hp1, hp2⟩ := hq.pending_reports_match
     refine
@@ -634,7 +638,11 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         row_ecn_hold_clock := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
           · exact (hc.row_ecn_hold_clock _ r hslI).clock_mono hnow
-          · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hnow }
+          · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hnow
+        row_fresh_isn := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+          · exact (hc.row_fresh_isn _ r hslI).clock_mono hnow
+          · exact (hc.row_fresh_isn j r' previous).clock_mono hnow }
   · obtain ⟨ost, ho', hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     refine
       { owed_match := ⟨ost, by rw [howed]; exact ho', hlen, hk1, hnd,

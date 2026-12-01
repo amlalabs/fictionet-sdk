@@ -213,7 +213,12 @@ def output.Conn.plan_first
               }
         } start i6
     let i7 ← lift (p.flags &&& arrive.FIN)
-    if (p.text = 0#u64) && (i7 = 0#u8)
+    let i8 ← lift (core.num.U64.saturating_add start p.text)
+    let i9 ←
+      lift (core.num.U64.saturating_add self.incarnation.send.una
+        self.incarnation.congestion.cwnd)
+    if ((p.text = 0#u64) && (i7 = 0#u8)) || ((start >
+      self.incarnation.send.una) && (i8 > i9))
     then ok none
     else ok (some p)
 

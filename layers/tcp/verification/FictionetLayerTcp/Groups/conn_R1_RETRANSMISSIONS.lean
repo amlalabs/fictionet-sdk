@@ -60,8 +60,9 @@ def arrive.Conn.check_retrans_r1_r2
         if (¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
           (self.incarnation.send.window = 0#u64)
         then ok self.incarnation.retrans.probe_since
-        else ok self.incarnation.retrans.una_since
-      if since = seq.FAR
+        else ok self.incarnation.retrans.retry_since
+      if ((¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
+        (self.incarnation.send.window = 0#u64)) && (since = seq.FAR)
       then
         ok (true,
           {

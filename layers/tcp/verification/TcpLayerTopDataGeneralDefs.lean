@@ -114,7 +114,8 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
               rw [← hcnt]; exact hn) hpos
         deferred_clock := hclk.deferred_clock
         row_now_le := by xfer hclk.row_now_le
-        row_ecn_hold_clock := by xfer hclk.row_ecn_hold_clock }
+        row_ecn_hold_clock := by xfer hclk.row_ecn_hold_clock
+        row_fresh_isn := by xfer hclk.row_fresh_isn }
   have nextQueue : HostQueueInv mem laws a l :=
       { owed_match := by xfer hq.owed_match
         deferred_rows_sync := by xfer hq.deferred_rows_sync

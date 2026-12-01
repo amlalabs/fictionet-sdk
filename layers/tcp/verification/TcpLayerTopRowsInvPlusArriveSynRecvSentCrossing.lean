@@ -1,6 +1,7 @@
 import TcpLayerTopRowsInvPlusArriveSynRecvArms
 import TcpLayerTopHandshakeSynRecvCrossingStep
 import TcpLayerTopAgreedSameCongFns
+import TcpLayerTopAgreedSameCongRules
 
 /-! # The carried SYN-RECEIVED arrival on a row awaiting the crossing SYN,ACK (route 15)
 
@@ -46,6 +47,28 @@ theorem timerResentPosition_same (a a' : Agreed) {tr : List (Entry Msg)} (h : Sa
     TcpLayerTopAgreedSameRttFns.retransmits_same a a' hq,
     TcpLayerTopAgreedSameRttFns.acksNew_same a a' hq,
     TcpLayerTopAgreedSameRttFns.sndState_snoc_same a a' hq]
+
+/-- `SeenAck` read under a `Same` agreed. -/
+theorem seenAck_agreed_same {a a' : Agreed} {tr : List (Entry Msg)} (h : Same a a' (proj tr))
+    (s : TcpLayerTopRowRecovery.SeenAck a tr) : TcpLayerTopRowRecovery.SeenAck a' tr := by
+  unfold TcpLayerTopRowRecovery.SeenAck at s ⊢
+  rw [List.any_eq_true] at s ⊢
+  obtain ⟨j, hj, hv⟩ := s
+  refine ⟨j, hj, ?_⟩
+  have hj' := TcpLayerTopAgreedSameUserCommon.same_take h j
+  cases hx : tr[j]? with
+  | none => rw [hx] at hv; exact hv
+  | some e =>
+    rw [hx] at hv
+    cases e with
+    | received y m =>
+      dsimp only at hv ⊢
+      rw [← TcpLayerTopAgreedSameCongFns.acksNew_eqA _ _ hj',
+        ← TcpLayerTopAgreedSameCongFns.lossEpisode_eqA _ _ hj',
+        ← TcpLayerTopAgreedSameCongRules.lossEpisodeStart_eqA _ _ hj',
+        ← TcpLayerTopAgreedSameCongRules.lossEpisodeStart_eqA _ _ h]
+      exact hv
+    | _ => exact hv
 
 /-- **The record under a `Same` agreed.** Every reading of the log the loss-recovery
 record makes is the same under `a'`. -/
@@ -117,6 +140,28 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
       resent_sync := by
         have o := old.resent_sync; unfold ResentSync ResentRange at o ⊢
         simpa only [hl, hp, e_snd, e_trp] using o
+      fast_gate := old.fast_gate.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        (fun _ _ he => ⟨by
+          change established a' inc.proto = true at he
+          rw [e_est] at he; exact he, fun s => seenAck_agreed_same hS' s⟩)
+      go_back := by
+        have e_eo : ∀ i, earliestOutstanding a' (proj ((entries inc.log).take i)) =
+            earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) := fun i =>
+          (TcpLayerTopAgreedSameUserCommon.earliestOutstanding_same _ _
+            (TcpLayerTopAgreedSameRttFns.same_take hS' i)).symm
+        have o := old.go_back; unfold GoBackCover at o ⊢
+        simpa only [hl, hp, e_stream, e_eo] using o
+      go_back_pending := by
+        have e_eo : ∀ i, earliestOutstanding a' (proj ((entries inc.log).take i)) =
+            earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) := fun i =>
+          (TcpLayerTopAgreedSameUserCommon.earliestOutstanding_same _ _
+            (TcpLayerTopAgreedSameRttFns.same_take hS' i)).symm
+        have e_sk : ∀ i, sndState a' (proj ((entries inc.log).take i)) =
+            sndState inc.agreed (proj ((entries inc.log).take i)) := fun i =>
+          (TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _
+            (TcpLayerTopAgreedSameRttFns.same_take hS' i)).symm
+        have o := old.go_back_pending; unfold GoBackPending at o ⊢
+        simpa only [hl, hp, e_stream, e_eo, e_sk] using o
       dup_idle := by
         have o := old.dup_idle; unfold DupIdle at o ⊢
         simpa only [hl, hp, e_dup] using o }
@@ -151,10 +196,12 @@ theorem rowRecovery_crossing
     RowRecovery (finalRow row eff k) (crossingInc inc a' x m) := by
   have r2 := TcpLayerTopRowsInvPlusArriveSynRecv.rowRecovery_synRecv_nonProc (inc' := crossingInc inc a' x m)
     eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS) hne rfl
-    (crossingInc_entries inc a' x m)
-  refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    (crossingInc_entries inc a' x m) RF.limited
+  refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by simp) (by simp) id rfl ?_ id id
     (fun d => ⟨d.1, d.2, d.3, d.4, d.5, d.6⟩) id id rfl
+    (fun g => g.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun _ _ he => ⟨he, id⟩))
   intro h hf hoff i s n his hss hso hlen hne
   obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_keep
   obtain ⟨a, b⟩ := h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)

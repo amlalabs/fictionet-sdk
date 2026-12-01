@@ -372,7 +372,8 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
     (matched : RowMatchesInc lwB lwE history nm old inc)
     (oldListen : old.state = .Listen) (listening : row.state = .Listen)
     (sameBound : row.bound = old.bound) (samePort : row.ends.local_port = old.ends.local_port)
-    (sameSettings : row.settings = old.settings) (sameOpen : row.opened = old.opened) :
+    (sameSettings : row.settings = old.settings) (sameOpen : row.opened = old.opened)
+    (sameProbe : row.retrans.probe_at = old.retrans.probe_at) :
     RowMatchesInc lwB lwE history nm row inc := by
   have clean := matched.listen_sync oldListen
   have empty := clean.2.2.1
@@ -440,6 +441,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       ecn_setup_syn_ack := ?_
       urgent_sync := ?_
       alive_sync := ?_
+      ack_owed_read := ?_
       ack_allowance_sync := ?_
       ack_timer_unacked := ?_
       syn_probe_unanswered := ?_
@@ -449,6 +451,8 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       settings_reads := by
         simp only [sameSettings]
         exact matched.settings_reads
+      probe_at_sync := TcpLayerTopFrame.probeAt_far
+        (sameProbe.trans (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync oldListen))
       retrans_sync := ?_
       rto_sync := ?_
       retrans_timer_ge_lastSend := ?_
@@ -522,6 +526,7 @@ theorem listener_slot_wf_after_zero_mss
     (by rw [shape, layout]; exact (congrArg conn.Ends.local_port endpoints).trans port)
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
+    (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear sendRing
@@ -617,7 +622,8 @@ theorem listener_slot_inv_after_zero_mss
       rowMatchesInc_listener_replacement matched state listening
         (by rw [shape, layout]; exact bound.symm) newPort.symm
         (by rw [shape, layout]; exact settings.symm)
-        (by rw [shape, layout]; exact opened.symm)⟩
+        (by rw [shape, layout]; exact opened.symm)
+        (by rw [shape, layout]; exact (accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts).symm)⟩
   have noProto (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot listener inc) :
       inc.proto = [] := (this.2.2.listen_sync state).2.2.1
   have rtConfig := timers.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -625,6 +631,7 @@ theorem listener_slot_inv_after_zero_mss
   refine
     { row_now_le := by rw [shape, layout]; rw [clock]; exact (congrArg UScalar.val now).le
       row_ecn_hold_clock := fun h => (noTuple h).elim
+      row_fresh_isn := FreshIsnClock.of_no_four noTuple
       reports_owed_sound := fun h => by rw [shape, layout]; rw [reports]; exact old.reports_owed_sound h
       advice_owed_sound := fun _ => by rw [shape, layout]; exact advice
       cold_mask_sound := cold
@@ -696,7 +703,8 @@ theorem listener_slot_inv_after_zero_mss
     have ut : listener.user_timeout_at = seq.FAR := by rw [shape, layout]
     have idle : listener.timers.idle = seq.FAR := by rw [shape, layout]; simp [conn.Timers.NONE]
     have owe : listener.keep_alive_owed = conn.KeepAlive.No := by rw [shape, layout]
-    refine ⟨by rw [idle, ka, ut]; simp, fun _ => owe, fun _ => ⟨ka, ut, owe⟩, fun _ => ?_⟩
+    refine ⟨by rw [idle, ka, ut]; simp, fun _ => owe, fun _ => ⟨ka, ut, owe⟩, fun _ => ?_,
+      KaOwedDue.of_no owe⟩
     simp [ka, ut, keepAliveDeadline, userTimeoutDeadline, state]
   · intro _ _ h
     rw [shape, layout] at h
@@ -777,6 +785,7 @@ theorem replace_listener_after_zero_mss
     exact (h clear).elim
   · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
+      (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts)
   · simpa only [update.clock, reports, advice] using newFacts
 
 /-- With room in the host's reply queue, a rejected SYN writes the reset

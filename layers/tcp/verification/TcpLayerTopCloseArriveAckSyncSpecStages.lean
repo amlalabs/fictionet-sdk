@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveUnaSpecInner
 import TcpLayerTopCloseArriveUnaSpecDuplicate
 import TcpLayerTopCloseArriveAckOfSynSpec
+import TcpLayerTopAckStageGate
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: the ACK stages (duplicate, SACK, advancing, Karn, timers, probe answer, stall) and their specs -/
 
@@ -205,7 +206,7 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
       arrive.Conn.advance_una_inner iR iM eR eM prepared ack seg.stamps ece = ok acked ∧
       acked.congestion.recover = before.congestion.recover ∧
       (ack.val < before.send.max.val →
-        acked.retrans.una_since = before.now ∧ acked.retrans.retransmissions = 0#u8)) ∧
+        acked.retrans.retry_since = before.now ∧ acked.retrans.retransmissions = 0#u8)) ∧
     (¬ before.send.una.val < ack.val →
       AckDuplicateOutcome prepared acked seg ack ece ∧
       (¬ DuplicateAckEntry prepared seg ack →
@@ -233,7 +234,16 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
         ∃ ns : Bool, arrive.Conn.duplicate iR iM eR eM prepared seg.window ece ns = ok acked) ∧
       (duplicateAckTest prepared seg ack ≠ true → acked = prepared)) ∧
     acked.agreed = before.agreed ∧ row.ecn = selected.ecn ∧
-    row.recovery_exit = selected.recovery_exit
+    row.recovery_exit = selected.recovery_exit ∧
+    row.incarnation.resend = selected.incarnation.resend ∧ row.send_cold = selected.send_cold ∧
+    row.send.next = selected.send.next ∧
+    TcpLayerTopAckStageGate.limBit row = TcpLayerTopAckStageGate.limBit selected ∧
+    prepared.incarnation.resend = before.incarnation.resend ∧ prepared.send.next = before.send.next ∧
+    prepared.send_cold = { before.send_cold with ep_seg_sent := prepared.send_cold.ep_seg_sent } ∧
+    (prepared.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
+      prepared.send_cold.ep_seg_sent = 0#u64) ∧
+    (TcpLayerTopAckStageGate.LimitedMask before → TcpLayerTopAckStageGate.LimitedMask prepared) ∧
+    row.congestion.repair = before.congestion.repair
 
 /-- A new-data ACK keeps the recovery point unless the SACK stage starts
 a loss episode. That entry requires an outstanding flight and sets its
@@ -747,12 +757,12 @@ non-advancing ACK resets both only after the SYN has been acknowledged and
 the send window was or becomes zero. -/
 def AckStall (before after : conn.Conn B E) (ack : U64) : Prop :=
   (before.send.una.val < ack.val → ack.val < before.send.max.val →
-    after.retrans.una_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
+    after.retrans.retry_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
   (¬ before.send.una.val < ack.val →
     let probe := before.send.iss.val < before.send.una.val ∧
       (before.send.window = 0#u64 ∨ after.send.window = 0#u64)
-    (probe → after.retrans.una_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
-    (¬ probe → after.retrans.una_since = before.retrans.una_since ∧
+    (probe → after.retrans.retry_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
+    (¬ probe → after.retrans.retry_since = before.retrans.retry_since ∧
       after.retrans.retransmissions = before.retrans.retransmissions))
 
 end SyncAck

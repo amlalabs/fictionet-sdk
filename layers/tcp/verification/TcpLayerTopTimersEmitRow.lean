@@ -31,6 +31,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersEmitRow
 
+export TcpLayerTopInv (FirstSynPending FreshIssSelected)
+
 /-! ## 1. Totality of `fictionet_core.endpoints.isn_hash` and `ts_offset_hash` for all IPv4 and IPv6 addresses -/
 
 /-- `fictionet_core.endpoints.isn_hash` (SipHash-2-4) is total for every IPv4 or IPv6
@@ -253,6 +255,7 @@ theorem seat_syn_iss_spec {B E : Type}
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
+        incarnation.isn_chosen_at := now,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
             { row.incarnation.send_cold with
@@ -362,13 +365,13 @@ theorem seat_syn_iss_spec {B E : Type}
   obtain ⟨iss1, hiss1_eq, hiss1_f, hiss1_t⟩ := hiss1_step
   rw [hiss1_eq, bind_ok]
   obtain ⟨start, hstartv, hcy, hlim, row1, hseat, hrow1_eq⟩ := seat_iss_spec bR bM eR eM row iss1
-  rw [hseat]
+  rw [hseat, bind_ok]
   have hcy_v : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hu32_start : UInt32.ofNat start.val = UInt32.ofNat iss1.val := by
     apply UInt32.ext
     simp only [UInt32.toNat_ofNat', UInt32.size, hstartv, hcy_v]
     omega
-  refine ⟨iss1, start, row1, rfl, hstartv, hcy, hlim, ?_, ?_, hrow1_eq⟩
+  refine ⟨iss1, start, _, rfl, hstartv, hcy, hlim, ?_, ?_, ?_⟩
   · intro hftw
     rw [hu32_start, hiss1_f hftw]
     apply UInt32.ext
@@ -377,6 +380,20 @@ theorem seat_syn_iss_spec {B E : Type}
   · intro hftw
     rw [hu32_start]
     exact hiss1_t hftw
+  · rw [hrow1_eq]
+
+theorem freshIssSelected_of_seat {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row next : conn.Conn B E} {key : Array U8 32#usize} {now : U64}
+    (fresh : row.reopen.from_tw = false)
+    (seat : seat_syn_iss bR bM eR eM row key now = ok next) :
+    FreshIssSelected key next ∧ next.incarnation.isn_chosen_at = now := by
+  obtain ⟨_, _, seated, result, _, _, _, formula, _, fields⟩ :=
+    seat_syn_iss_spec bR bM eR eM row key now
+  rw [result] at seat
+  rw [← ok_inj seat, fields]
+  exact ⟨formula fresh, rfl⟩
 
 /-! ## 3. `output.Conn.arm_persist` and `output.Conn.hold` -/
 
@@ -821,13 +838,19 @@ theorem plan_row_denied_shape {B E : Type}
     rw [operational, seq_reached_eq, bind_ok]
     simp [hit]
 
-/-- Holding output changes persist scheduling, preserving the flight timer. -/
-theorem hold_retransmit_eq {B E : Type}
+/-- Holding output retains the flight timer and the initial sequence selection. -/
+private theorem hold_keeps_selection {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (now : U64)
     (run : output.Conn.hold bR bM eR eM row now = ok after) :
-    after.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
+    after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+      after.incarnation.isn = row.incarnation.isn ∧
+      after.incarnation.ends = row.incarnation.ends ∧
+      after.incarnation.send = row.incarnation.send ∧
+      after.incarnation.state = row.incarnation.state ∧
+      after.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at ∧
+      after.reopen = row.reopen := by
   unfold output.Conn.hold at run
   obtain ⟨persist, armed, _, _⟩ := arm_persist_spec bR bM eR eM row now
   rw [armed, bind_ok] at run
@@ -846,17 +869,49 @@ theorem hold_retransmit_eq {B E : Type}
   obtain ⟨wake, settled, _⟩ := timers_settle_spec timers
   rw [settled, bind_ok] at run
   obtain rfl := ok_inj run
-  exact retained
+  exact ⟨retained, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Planning retains the armed flight timer and every selected packet is built at the planner clock or later. -/
-theorem plan_row_result {B E : Type}
+/-- Planning retains or seats the fresh ISS even when the row has no packet ready. -/
+theorem plan_row_result_with_iss {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (key : Array U8 32#usize)
     (built built' : output.Built) (now : U64) (flags : U8)
     (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
     after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
-      (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) := by
+      (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) ∧
+      after.reopen = row.reopen ∧
+      (FirstSynPending after → FirstSynPending row) ∧
+      (∀ cutoff : Nat, now.val ≤ cutoff → row.reopen.from_tw = false →
+        (row.incarnation.isn = .Seated → FirstSynPending row →
+          FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ cutoff) →
+        after.incarnation.isn = .Seated → FirstSynPending after →
+        FreshIssSelected key after ∧ after.incarnation.isn_chosen_at.val ≤ cutoff) := by
+  let preserves (next : conn.Conn B E) : Prop :=
+    next.reopen = row.reopen ∧
+    (FirstSynPending next → FirstSynPending row) ∧
+    ∀ cutoff : Nat, now.val ≤ cutoff → row.reopen.from_tw = false →
+      (row.incarnation.isn = .Seated → FirstSynPending row →
+        FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ cutoff) →
+      next.incarnation.isn = .Seated → FirstSynPending next →
+      FreshIssSelected key next ∧ next.incarnation.isn_chosen_at.val ≤ cutoff
+  have preserveFrame {old next : conn.Conn B E}
+      (oldSelected : preserves old)
+      (state : next.incarnation.isn = old.incarnation.isn)
+      (ends : next.incarnation.ends = old.incarnation.ends)
+      (send : next.incarnation.send = old.incarnation.send)
+      (phase : next.incarnation.state = old.incarnation.state)
+      (clock : next.incarnation.isn_chosen_at = old.incarnation.isn_chosen_at)
+      (reopen : next.reopen = old.reopen) :
+      preserves next := by
+    have pending : FirstSynPending next → FirstSynPending old := by
+      unfold FirstSynPending
+      rw [phase, send]
+      exact id
+    refine ⟨reopen.trans oldSelected.1, oldSelected.2.1 ∘ pending,
+      fun cutoff before fresh prior seated waiting => ?_⟩
+    obtain ⟨formula, time⟩ := oldSelected.2.2 cutoff before fresh prior (state.symm.trans seated) (pending waiting)
+    exact ⟨formula.frame ends (congrArg conn.Sending.iss send) clock, by rwa [clock]⟩
   have chooseClock (current : conn.Conn B E) (clock : U64)
       (selected : (if now > current.now then ok now else ok current.now) = ok clock) :
       now.val ≤ clock.val := by
@@ -867,29 +922,38 @@ theorem plan_row_result {B E : Type}
       obtain rfl := ok_inj selected
       exact Nat.le_of_not_gt later
   unfold plan_row at run
-  obtain ⟨syn, _, run⟩ := bind_ok_inv run
+  obtain ⟨syn, first, run⟩ := bind_ok_inv run
   obtain ⟨selected, selection, run⟩ := bind_ok_inv run
-  have selectedTimer : selected.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
+  have ⟨selectedTimer, selectedIss⟩ :
+      selected.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+      preserves selected := by
     cases syn with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at selection
       obtain rfl := ok_inj selection
-      rfl
+      exact ⟨rfl, rfl, id, fun _ _ _ prior => prior⟩
     | true =>
       simp only [↓reduceIte] at selection
       obtain ⟨_, _, seated, seatedRun, _, _, _, _, _, seatedEq⟩ :=
         seat_syn_iss_spec bR bM eR eM row key now
       obtain rfl := ok_inj (seatedRun.symm.trans selection)
-      rw [seatedEq]
+      rw [syn_unsent_spec] at first
+      have pending : FirstSynPending row := by
+        classical
+        exact (of_decide_eq_true (ok_inj first)).2
+      refine ⟨by rw [seatedEq], by rw [seatedEq], fun _ => pending, fun _ before fresh _ _ _ => ?_⟩
+      obtain ⟨formula, chosenAt⟩ := freshIssSelected_of_seat bR bM eR eM fresh selection
+      exact ⟨formula, by rwa [chosenAt]⟩
   obtain ⟨plan, _, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
     obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
-    exact ⟨selectedTimer, Or.inl rfl⟩
+    exact ⟨selectedTimer, Or.inl rfl, selectedIss⟩
   | Held =>
     obtain ⟨held, heldRun, finished⟩ := bind_ok_inv run
     obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-    exact ⟨(hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans selectedTimer, Or.inl rfl⟩
+    obtain ⟨timer, state, ends, send, phase, clock, reopen⟩ := hold_keeps_selection bR bM eR eM _ _ now heldRun
+    exact ⟨timer.trans selectedTimer, Or.inl rfl, preserveFrame selectedIss state ends send phase clock reopen⟩
   | Segment plan =>
     dsimp only at run
     by_cases hasText : plan.text > 0#u64
@@ -900,6 +964,7 @@ theorem plan_row_result {B E : Type}
       rw [← unchanged] at run
       have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
         selectedTimer
+      have restartedIss := selectedIss
     case' pos =>
       rw [ite_eq_left hasText] at run
       obtain ⟨idle, _, run⟩ := bind_ok_inv run
@@ -912,28 +977,32 @@ theorem plan_row_result {B E : Type}
         rw [← unchanged] at run
         have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
           selectedTimer
+        have restartedIss := selectedIss
       case' pos =>
         rw [ite_eq_left idleDue] at run
         obtain ⟨⟨again, restarted⟩, restartRun, run⟩ := bind_ok_inv run
         simp only [uncurry_apply_pair] at run
-        have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
+        have ⟨restartedTimer, restartedIss⟩ :
+            restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+            preserves restarted := by
           unfold output.Conn.restart_after_idle at restartRun
           obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
           obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
           obtain ⟨⟨_, _⟩, _, restartRun⟩ := bind_ok_inv restartRun
           simp only [uncurry_apply_pair] at restartRun
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
-          exact selectedTimer
+          exact ⟨selectedTimer, selectedIss⟩
         by_cases retry : again = true
         case' neg =>
           rw [ite_eq_right retry] at run
         case' pos =>
           rw [ite_eq_left retry] at run
           obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
-          exact ⟨restartedTimer, Or.inr (Or.inr rfl)⟩
+          exact ⟨restartedTimer, Or.inr (Or.inr rfl), restartedIss⟩
     all_goals
       have builtFacts (current : conn.Conn B E) (clock : U64)
           (timer : current.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
+          (iss : preserves current)
           (clockOk : now.val ≤ clock.val) (chosen : output.Plan)
           (builtRun : (do
             let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
@@ -942,15 +1011,17 @@ theorem plan_row_result {B E : Type}
             | some out => ok (1#u8, { current with now := clock }, out)) =
               ok (flags, after, built')) :
           after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
-            (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) := by
+            (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) ∧
+            preserves after := by
         obtain ⟨output, _, finished⟩ := bind_ok_inv builtRun
         cases output with
         | none =>
           obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-          exact ⟨timer, Or.inl rfl⟩
+          exact ⟨timer, Or.inl rfl, iss⟩
         | some output =>
           obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-          exact ⟨timer, Or.inr (Or.inl ⟨rfl, clockOk⟩)⟩
+          exact ⟨timer, Or.inr (Or.inl ⟨rfl, clockOk⟩),
+            iss⟩
       split at run
       · simp only [lift, bind_ok] at run
         split at run
@@ -961,16 +1032,17 @@ theorem plan_row_result {B E : Type}
           obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
           subst actualAllow
           subst actual
-          have checkedTimer : checked.incarnation.timers.retransmit = restarted.incarnation.timers.retransmit := by
+          have ⟨checkedTimer, checkedIss⟩ :
+              checked.incarnation.timers.retransmit = restarted.incarnation.timers.retransmit ∧
+              preserves checked := by
             cases allow with
-            | false => rw [(denied rfl).2]
-            | true =>
-              rw [(allowed rfl).1]
+            | false => rw [(denied rfl).2]; exact ⟨rfl, restartedIss⟩
+            | true => rw [(allowed rfl).1]; exact ⟨rfl, restartedIss⟩
           cases allow with
           | true =>
             simp only [↓reduceIte] at run
             obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-            exact builtFacts checked clock (checkedTimer.trans restartedTimer)
+            exact builtFacts checked clock (checkedTimer.trans restartedTimer) checkedIss
               (chooseClock checked clock time) plan finished
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at run
@@ -991,15 +1063,97 @@ theorem plan_row_result {B E : Type}
             cases ack with
             | none =>
               obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-              exact ⟨timerEq.trans (checkedTimer.trans restartedTimer), Or.inl rfl⟩
+              exact ⟨timerEq.trans (checkedTimer.trans restartedTimer), Or.inl rfl,
+                checkedIss⟩
             | some ack =>
               obtain ⟨clock, time, finished⟩ := bind_ok_inv finished
               exact builtFacts { checked with incarnation.timers := timers } clock
-                (timerEq.trans (checkedTimer.trans restartedTimer)) (chooseClock checked clock time) ack finished
+                (timerEq.trans (checkedTimer.trans restartedTimer))
+                (checkedIss) (chooseClock checked clock time) ack finished
         · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-          exact builtFacts restarted clock restartedTimer (chooseClock restarted clock time) plan finished
+          exact builtFacts restarted clock restartedTimer restartedIss (chooseClock restarted clock time) plan finished
       · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-        exact builtFacts restarted clock restartedTimer (chooseClock restarted clock time) plan finished
+        exact builtFacts restarted clock restartedTimer restartedIss (chooseClock restarted clock time) plan finished
+
+/-- Planning keeps the host's fresh-ISS invariant: a row it seats is selected
+from `key` at the planner clock, and a row already seated keeps its selection. -/
+theorem freshIsnClock_of_plan_row {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row after : conn.Conn B E} {key : Array U8 32#usize}
+    {built built' : output.Built} {now : U64} {flags : U8} {c c' : U64}
+    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built'))
+    (prior : TcpLayerTopInv.FreshIsnClock key row c) (hc : c.val ≤ c'.val) (hn : now.val ≤ c'.val) :
+    TcpLayerTopInv.FreshIsnClock key after c' := by
+  obtain ⟨_, _, reopen, _, choice⟩ := plan_row_result_with_iss bR bM eR eM row after key built built' now flags run
+  intro f seated pending
+  have fr : row.reopen.from_tw = false := by rw [← reopen]; exact f
+  exact choice c'.val hn fr (fun s p => let ⟨a, b⟩ := prior fr s p; ⟨a, Nat.le_trans b hc⟩) seated pending
+
+/-- The native planner runs that produced a prepared row. -/
+def PreparedPlanRuns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (before after : conn.Conn Bf Rn) (key : Array U8 32#usize)
+    (built built' : output.Built) (clock : U64) (flags : U8) : Prop :=
+  let plan := plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst
+  plan before key built clock = ok (flags, after, built') ∨
+    ∃ middle middleBuilt,
+      plan before key built clock = ok (PLAN_AGAIN, middle, middleBuilt) ∧
+      plan middle key middleBuilt clock = ok (flags, after, built')
+
+theorem PreparedPlanRuns.last_run {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {before after : conn.Conn Bf Rn} {key : Array U8 32#usize}
+    {built built' : output.Built} {clock : U64} {flags : U8}
+    (runs : PreparedPlanRuns mem before after key built built' clock flags) :
+    ∃ finalRow finalBuilt,
+      plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        finalRow key finalBuilt clock = ok (flags, after, built') := by
+  rcases runs with single | ⟨middle, middleBuilt, _, last⟩
+  · exact ⟨before, built, single⟩
+  · exact ⟨middle, middleBuilt, last⟩
+
+/-- The prepared row keeps the native fresh ISS and its time bound through a planner retry. -/
+theorem PreparedPlanRuns.fresh_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {before after : conn.Conn Bf Rn} {key : Array U8 32#usize}
+    {built built' : output.Built} {clock : U64} {flags : U8}
+    (runs : PreparedPlanRuns mem before after key built built' clock flags)
+    {cutoff : Nat} (clockLe : clock.val ≤ cutoff) (fresh : after.reopen.from_tw = false)
+    (prior : before.incarnation.isn = .Seated → FirstSynPending before →
+      FreshIssSelected key before ∧ before.incarnation.isn_chosen_at.val ≤ cutoff)
+    (seated : after.incarnation.isn = .Seated) (pending : FirstSynPending after) :
+    FreshIssSelected key after ∧ after.incarnation.isn_chosen_at.val ≤ cutoff := by
+  have preserve {source target : conn.Conn Bf Rn} {input output : output.Built} {code : U8}
+      (run : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        source key input clock = ok (code, target, output)) :=
+    (plan_row_result_with_iss
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      source target key input output clock code run).2.2
+  rcases runs with single | ⟨middle, middleBuilt, first, last⟩
+  · obtain ⟨reopen, _, choice⟩ := preserve single
+    exact choice cutoff clockLe (by rwa [← reopen]) prior seated pending
+  · obtain ⟨reopenFirst, _, choiceFirst⟩ := preserve first
+    obtain ⟨reopenLast, _, choiceLast⟩ := preserve last
+    have freshMiddle : middle.reopen.from_tw = false := by rwa [← reopenLast]
+    have freshBefore : before.reopen.from_tw = false := by rwa [← reopenFirst]
+    exact choiceLast cutoff clockLe freshMiddle (choiceFirst cutoff clockLe freshBefore prior) seated pending
+
+#print axioms PreparedPlanRuns.fresh_iss
+
+/-- Planning retains the armed flight timer and every selected packet is built at the planner clock or later. -/
+theorem plan_row_result {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (built built' : output.Built) (now : U64) (flags : U8)
+    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
+    after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+      (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) := by
+  have facts := plan_row_result_with_iss bR bM eR eM row after key built built' now flags run
+  exact ⟨facts.1, facts.2.1⟩
 
 /-- Planning, holding and denial retain the previously armed flight timer. -/
 theorem plan_row_retransmit_eq {B E : Type}
@@ -1011,7 +1165,7 @@ theorem plan_row_retransmit_eq {B E : Type}
     after.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
   (plan_row_result bR bM eR eM row after key built built' now flags run).1
 
-#print axioms hold_retransmit_eq
+#print axioms hold_keeps_selection
 #print axioms plan_row_result
 #print axioms plan_row_retransmit_eq
 #print axioms plan_row_denied_shape

@@ -138,7 +138,7 @@ theorem crossingNeeds_eq :
         .snd_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
         .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok,
         .syn_ack_peer_sync, .ecn_setup_syn_ack, .alive_sync, .ack_allowance_sync,
-        .ack_timer_unacked, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend,
+        .ack_owed_read, .ack_timer_unacked, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
         .rx_urgent_floor, .crossing_offers, .syn_recv_crossing_offer, .early_fin_below_edge,
@@ -311,6 +311,75 @@ theorem crossing_resent_end {B E : Type}
     simp [*]
 
 #print axioms crossing_resent_end
+
+/-- The crossing keeps the Limited Transmit credit and its `COLD_LIMITED` bit: `heard` keeps
+both, `agree` keeps the send cold state and the bit, and the crossing row writes only the
+crossing marker of the send cold state and refreshes the mask. -/
+theorem crossing_limited_kept {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    after.send_cold.limited_credit = row.send_cold.limited_credit ∧
+    after.cold_mask.val &&& conn.COLD_LIMITED.val = row.cold_mask.val &&& conn.COLD_LIMITED.val := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, ⟨-, hlim⟩, harr'⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
+      positive hshift
+  rw [harr] at harr'
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
+  have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree
+  obtain ⟨c2', ⟨ha, -⟩, -, -, -, -, agreeLim⟩ :=
+    TcpLayerTopHandshakeConnOps.agree_full_spec bR bM eR eM
+      { c1 with
+        incarnation :=
+          { c1.incarnation with
+            last_ack_sent := nxt
+            recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
+            recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
+      mss ws seg.stamps sack_perm shift hshift
+  rw [hagree] at ha
+  obtain rfl := ok_inj ha
+  obtain ⟨d, hd, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec bR bM eR eM
+    { ({ row with now := clock } : conn.Conn B E) with owes := true } clock
+  rw [hheard] at hd
+  obtain rfl := ok_inj hd
+  obtain ⟨-, fsend_cold, -⟩ := fr
+  have bit : mask.val &&& conn.COLD_LIMITED.val = c1.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val :=
+    hlim.trans agreeLim
+  refine ⟨?_, bit.trans ?_⟩
+  · cases hid : row.incarnation.idle with
+    | Off =>
+      have e := hoff hid
+      subst e
+      simp only [conn.Conn.send_cold] at *
+      simp [*]
+    | On =>
+      obtain ⟨tm, e, -⟩ := hon hid
+      subst e
+      simp only [conn.Conn.send_cold] at *
+      simp [*]
+  · cases hid : row.incarnation.idle with
+    | Off =>
+      have e := hoff hid
+      subst e
+      rfl
+    | On =>
+      obtain ⟨tm, e, -⟩ := hon hid
+      subst e
+      rfl
+
+#print axioms crossing_limited_kept
 
 /-- The crossing keeps the persist deadline: `heard` re-arms only the idle timer and `agree`
 and the crossing row write no timer. -/

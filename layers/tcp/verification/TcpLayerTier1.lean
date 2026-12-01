@@ -41,6 +41,29 @@ set_option autoImplicit false
 
 namespace TcpLayerTier1
 
+/-- The octets at SND.UNA first sent as a persist probe: one when the
+recorded probe position is SND.UNA, else none. -/
+def probeOctets (inc : conn.Incarnation) : Nat :=
+  if inc.retrans.probe_at = inc.send.una then 1 else 0
+
+/-- `conn.Incarnation.flight_beyond_probe`: something in flight beyond the
+octet at SND.UNA first sent as a persist probe. -/
+def flightBeyondProbe (inc : conn.Incarnation) : Bool :=
+  decide (probeOctets inc < inc.send.max.val - inc.send.una.val)
+
+theorem flight_beyond_probe_ok (inc : conn.Incarnation) :
+    conn.Incarnation.flight_beyond_probe inc = ok (flightBeyondProbe inc) := by
+  have hs : (core.num.U64.saturating_sub inc.send.max inc.send.una).val =
+      inc.send.max.val - inc.send.una.val := by
+    simp only [core.num.U64.saturating_sub, UScalar.saturating_sub]
+    have ha := inc.send.max.hBounds
+    simp only [UScalar.val, BitVec.toNat_ofNat] at *
+    simp only [UScalarTy.numBits] at *
+    omega
+  unfold conn.Incarnation.flight_beyond_probe flightBeyondProbe probeOctets seq.sub0
+  by_cases hp : inc.retrans.probe_at = inc.send.una <;> simp only [hp, ↓reduceIte, bind_ok] <;>
+    congr 1 <;> apply decide_eq_decide.mpr <;> rw [gt_iff_lt, UScalar.lt_equiv, hs] <;> rfl
+
 /-- The end of transmitted data excludes a sent FIN's sequence number. -/
 def eceDataEnd (send : conn.Sending) : U64 :=
   match send.fin with
@@ -382,8 +405,8 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv.unacknowledged c.incarnation.recv.fin
       c.incarnation.congestion c.incarnation.rtt c.incarnation.min_rtt_sample
       c.incarnation.rtt_config c.incarnation.opened c.incarnation.isn
-      c.incarnation.probes_unanswered c.incarnation.probe_answered
-      c.incarnation.last_heard c.incarnation.keep_alive_from
+      c.incarnation.probes_unanswered c.incarnation.probe_answered c.incarnation.tw_at_far
+      c.incarnation.last_heard c.incarnation.keep_alive_from c.incarnation.last_keep_alive
       c.incarnation.outstanding_since c.incarnation.keep_alive_at
       c.incarnation.user_timeout_at c.incarnation.soft_error
       c.incarnation.retrans c.incarnation.karn c.incarnation.challenge
@@ -395,7 +418,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv_cold.sack_recent
       c.incarnation.recv_cold.sack_recent_len
       c.incarnation.recv_cold.early_fin c.incarnation.cc
-      c.incarnation.tw_at_far c.recovery_exit c.settings c.owes c.changed
+      c.incarnation.isn_chosen_at c.recovery_exit c.settings c.owes c.changed
       c.now c.bound c.reset c.generation c.reports c.reopen
       c.sacked c.send_buffer c.recv_buffer c.early at_ i
 
@@ -916,6 +939,25 @@ theorem restore_time_wait_at_state {B E : Type}
     rw [← ok_inj run, state, restoredTimeWaitState,
       ite_eq_right (fun deadline => elapsed (dueIff.mpr ⟨rfl, deadline⟩))]
 
+/-- `keep_alive_due` updates only the keep-alive flag and its clock. -/
+theorem keep_alive_due_update {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (now : U64)
+    (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok after) :
+    ∃ owed kaFrom,
+      after = { row with incarnation := { row.incarnation with
+        keep_alive_owed := owed, keep_alive_from := kaFrom } } := by
+  unfold alive.Conn.keep_alive_due at run
+  obtain ⟨⟨state, _⟩, test, run⟩ := bind_ok_inv run
+  have same : state = row.incarnation.state := by
+    cases hs : row.incarnation.state <;> rw [hs] at test <;>
+      exact (Prod.mk.inj (ok_inj test)).1.symm
+  simp only [uncurry_apply_pair] at run
+  split at run
+  · exact ⟨.Owed, row.incarnation.keep_alive_from, by rw [← ok_inj run, same]⟩
+  · exact ⟨row.incarnation.keep_alive_owed, now, by rw [← ok_inj run, same]⟩
+
 /-- Rearming idle updates only the timer bundle and the two idle deadlines. -/
 theorem arm_idle_update {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -945,7 +987,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
     let syn : Bool := decide (c.incarnation.send.una = c.incarnation.send.iss)
     let since : U64 :=
-      if !syn && c.incarnation.send.window == 0#u64 then c.incarnation.retrans.probe_since else c.incarnation.retrans.una_since
+      if !syn && c.incarnation.send.window == 0#u64 then c.incarnation.retrans.probe_since else c.incarnation.retrans.retry_since
     let r2 : U64 := if syn then c.incarnation.retrans.r2_syn_ms else c.settings.r2_ms
     let elapsed : Nat := now.val - since.val
     let counted := core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8
@@ -997,7 +1039,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
   obtain ⟨since, hsince_eq, h⟩ := bind_ok_inv h
   have hsince_def : since =
       (if !(decide (cleared.incarnation.send.una = cleared.incarnation.send.iss)) && (cleared.incarnation.send.window == 0#u64)
-       then cleared.incarnation.retrans.probe_since else cleared.incarnation.retrans.una_since) := by
+       then cleared.incarnation.retrans.probe_since else cleared.incarnation.retrans.retry_since) := by
     by_cases hs : cleared.incarnation.send.una = cleared.incarnation.send.iss <;> by_cases hw : cleared.incarnation.send.window = 0#u64 <;>
       simp [hs, hw] at hsince_eq ⊢ <;> exact hsince_eq.symm
   obtain ⟨el, hel_eq, h⟩ := bind_ok_inv h
@@ -1223,9 +1265,17 @@ theorem r1_r2_thresholds_rfc {B E : Type}
           c'.incarnation.retrans.r1_advised = b1 ∧
           c'.incarnation.retrans.negative_advice_owed = b2 ∧ c'.reports = rep := by
         split at h
-        · obtain ⟨_, _, _, updated⟩ := arm_idle_update iR iM eR eM _ _ h
-          rw [updated]
-          exact ⟨rfl, rfl, rfl, rfl⟩
+        · obtain ⟨_, h1, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, _, u1⟩ := arm_idle_update iR iM eR eM _ _ h1
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨_, h2, h⟩ := bind_ok_inv h
+            obtain ⟨_, _, u2⟩ := keep_alive_due_update iR iM eR eM _ _ _ h2
+            obtain ⟨_, _, _, u3⟩ := arm_idle_update iR iM eR eM _ _ h
+            rw [u3, u2, u1]
+            exact ⟨rfl, rfl, rfl, rfl⟩
+          · rw [← ok_inj h, u1]
+            exact ⟨rfl, rfl, rfl, rfl⟩
         · rw [← ok_inj h]
           exact ⟨rfl, rfl, rfl, rfl⟩
       rw [frame.1, frame.2.1, frame.2.2.1, frame.2.2.2]
@@ -1237,6 +1287,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       obtain ⟨r1, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
       obtain ⟨self1, hself1_eq, h⟩ := bind_ok_inv h
       obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
@@ -2910,10 +2961,13 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
           omega
         rw [hdiff]; decide
   have hrow1_iss : UInt32.ofNat row1.send.iss.val = UInt32.ofNat iss1.val := by
+    obtain ⟨seated, hrow1, stamp⟩ := bind_ok_inv hrow1
+    rw [← ok_inj stamp]
+    change UInt32.ofNat seated.send.iss.val = UInt32.ofNat iss1.val
     unfold user.Conn.seat_iss at hrow1
     simp only [lift, bind_ok] at hrow1
     obtain ⟨st, hst, hrow1⟩ := bind_ok_inv hrow1
-    have hrow1_s_iss : row1.send.iss = st := by
+    have hrow1_s_iss : seated.send.iss = st := by
       split at hrow1
       · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
         rw [← ok_inj hrow1]

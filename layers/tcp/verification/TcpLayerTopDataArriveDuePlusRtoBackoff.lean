@@ -165,7 +165,7 @@ theorem rowRecords_open_rto_backoff
   obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, congWf, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
-    hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, hnext_rto, _,
     hecn, hcong, hloss, fields, _, _, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -182,16 +182,18 @@ theorem rowRecords_open_rto_backoff
   have huna : row1.send.una = row.send.una := keptParts .sendUna (by decide)
   have hsmax : row1.send.max = row.send.max := keptParts .sendMax (by decide)
   have houtstanding : row.send.una.val < row.send.max.val := hbr.2.2.2.2.1
+  have hrewind : row1.send.next.val = row1.send.una.val := by
+    rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui]
   have hentries : entries afterInc.log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
   have hagreed : afterInc.agreed = inc.agreed := appendOwn_agreed _ _
   have hproto_cw : afterInc.proto =
-      cwOpt (!rtoZwp row && ectEver inc.proto) clk.val inc.proto := by
+      cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) clk.val inc.proto := by
     change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
     rw [appendOwn_entries, entries_map_entry]
     exact proj_backoff (entries inc.log) clk.val _ _ _ _
   let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row row1.congestion)
-    (!rtoZwp row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
+    (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
   have hlog_cons : entries afterInc.log = entries inc.log ++ .timerExpired clk.val :: esRest := by
     rw [hentries]; exact congrArg (entries inc.log ++ ·) (rtoBackoffEntries_eq _ _ _ _ _)
   have hlog_app : entries afterInc.log = (entries inc.log ++ [.timerExpired clk.val]) ++ esRest := by
@@ -242,7 +244,7 @@ theorem rowRecords_open_rto_backoff
               some (UInt32.ofNat row.send.una.val) := by
             rw [earliestRtoPosition_snoc_timer, hpos]
           obtain ⟨p1, p2, p3⟩ := rto_append_quiet inc.agreed _ esRest hquiet _ hpos1
-          rw [hagreed, hlog_app, huna, huna_since, p1, p2, p3,
+          rw [hagreed, hlog_app, huna, huna_since.2, p1, p2, p3,
             ordinaryRtoStallSince_snoc_timer inc.agreed _ clk.val _ hpos]
           exact ⟨rfl, hsince, hcnt⟩
         rto_sync := fun _ _ rp hrp => by
@@ -294,15 +296,25 @@ theorem rowRecords_open_rto_backoff
               (syn_prefix_sync_snoc_timer inc.agreed _ clk.val (old.1.deferred_origin hft).syn_prefix_sync))
         una_since_far := old.1.una_since_far.of_armed hft (Or.inl houtstanding)
           (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
-          huna_since
+          huna_since.2
         flight_cover := flightCover_of old.1.flight_cover (fun _ => hft) hiss
           (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by
             rw [show row1.send.fin = row.send.fin from keptParts .sendFin (by decide)]; exact hp)
           (Nat.le_of_eq (by rw [hlfs])) hagreed ⟨es, hentries⟩
+        fast_gate := TcpLayerTopRowRecovery.FastGate.of_timeout old.1.fast_gate (fun _ => hft)
+          (by rw [hstate])
+          (by rw [show row1.agreed = row.agreed from keptParts .agreed (by decide)])
+          (keptParts .repair (by decide))
+          (by rw [hsmax]; exact hrec_max)
+          (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
+          (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
         dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _ (TcpLayerTopRowRecovery.dupAcks_snoc_quiet inc.agreed) _ _ hquiet, TcpLayerTopRowRecovery.dupAcks_snoc_timer_zero])
         resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
           old.1.resent_sync (fun _ => hft) hft issUna houtstanding heo hiss huna hsmax hloss.1
-          hcong.2.2.2.1 hagreed hlog_cons hquiet }
+          hcong.2.2.2.1 hagreed hlog_cons hquiet
+        go_back := GoBackCover.of_caught (Nat.le_of_eq hrewind)
+        go_back_pending := GoBackPending.of_rewind hlog_app hquiet hagreed heo hnxt huna hsmax
+          hrewind (span_of_room flightLe) }
   have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
   have hstamps_eq : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hag
   have hfinAck : FinAckOwed row1 := by
@@ -323,7 +335,7 @@ theorem rowRecords_open_rto_backoff
         case reduction => exact absurd ho (by decide)
         all_goals
           have hp := hproto_cw
-          cases cw : (!rtoZwp row && ectEver inc.proto)
+          cases cw : (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto)
           · rw [cw] at hp
             exact TcpLayerTopRowReads.RObs.kept_of_proto hagreed hp _ (by decide)
           · rw [cw] at hp

@@ -18,6 +18,7 @@ import TcpLayerTopTimersRowEmitResidualRowFlags
 import TcpLayerTopTimersRowEmitResidualPostSlot
 import TcpLayerTopTimersRowEmitResidualRowEcn
 import TcpLayerTopTimersRowEmitResidualTouched
+import TcpLayerTopStreamR2
 import TcpLayerTopTimersRowEmitResidualSynAckTs
 import TcpLayerTopTimersRowEmitResidualReopens
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
@@ -25,6 +26,10 @@ import TcpLayerTopTimersRowEmitResidualUrgent
 import TcpLayerTopTimersRowEmitResidualAgreed
 import TcpLayerTopTimersRowEmitResidualHackAllow
 import TcpLayerTopTimersRowEmitResidualKarn
+import TcpLayerTopStreamFirstSyn
+import TcpLayerTopStreamEceHold
+import TcpLayerTopStreamGoBackEmit
+import TcpLayerTopTimersRowEmitStreamSendData
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -156,6 +161,64 @@ private theorem ourSyns_nil_of_none (xs : List Tx)
   unfold Segment.isSyn at hsyn
   cases hk : y.seg.header.flags.ack <;> simp_all
 
+/-- `keepAliveForm`'s parts: SYN acknowledged, SND.UNA = SND.NXT, SEG.SEQ = SND.NXT - 1. -/
+private theorem keepAliveForm_parts {st : SndState} {sg : Segment}
+    (h : keepAliveForm st sg = true) :
+    st.synAcked = true ∧ st.una = st.nxt ∧ sg.header.seq = st.nxt - 1 := by
+  unfold keepAliveForm at h
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨h.1.1.1.1.1.1.1.1, h.1.1.1.1.1.1.1.2, h.1.2⟩
+
+/-- A segment of keep-alive form (RFC 9293 section 3.8.4) that the row emits is the native
+keep-alive plan (`plan_new`): SEG.SEQ = SND.NXT - 1 with SND.MAX = SND.UNA, no text, a bare ACK. -/
+theorem emit_keepAlive_plan {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {pl : output.Plan} {seg : Segment}
+    (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hc3 : (row.incarnation.send.una.val ≤ pl.seq.val ∧
+      (row.incarnation.send.next.val ≤ pl.seq.val ∨ 0 < pl.text.val ∨
+        (pl.flags &&& arrive.FIN) ≠ 0#u8)) ∨
+      (pl.seq.val + 1 = row.incarnation.send.next.val ∧
+        row.incarnation.send.max = row.incarnation.send.una ∧
+        pl.text.val = 0 ∧ pl.flags = arrive.ACK))
+    (hseq : seg.header.seq = UInt32.ofNat pl.seq.val)
+    (hle : pl.seq.val ≤ row.incarnation.send.max.val)
+    (hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (_huna_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (_hnxt_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val +
+      finRoom row.incarnation.send.fin ≤ 1073741826)
+    (hka : keepAliveForm (sndState inc.agreed inc.proto) seg = true) :
+    pl.seq.val + 1 = row.incarnation.send.next.val ∧ row.incarnation.send.max = row.incarnation.send.una ∧
+      pl.text.val = 0 ∧ pl.flags = arrive.ACK := by
+  have a_iss : row.send.iss.val = row.incarnation.send.iss.val := rfl
+  have a_una : row.send.una.val = row.incarnation.send.una.val := rfl
+  have a_max : row.send.max.val = row.incarnation.send.max.val := rfl
+  obtain ⟨hsa, hun, hsq⟩ := keepAliveForm_parts hka
+  rcases hc3 with ⟨hge, _⟩ | h
+  · exfalso
+    by_cases hm : row.send.iss.val < row.send.max.val
+    · obtain ⟨_, hsu, hsn, _⟩ := hrm0.snd_sync hft hm
+      rw [hsu, hsn] at hun
+      have hu := congrArg UInt32.toNat hun
+      rw [TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32] at hu
+      have hmu : row.incarnation.send.max.val = row.incarnation.send.una.val := by omega
+      rw [hseq, hsn] at hsq
+      have hq := congrArg UInt32.toNat hsq
+      rw [TcpLayerArrive.ofNat32, UInt32.toNat_sub, TcpLayerArrive.ofNat32] at hq
+      have h1v : (1 : UInt32).toNat = 1 := rfl
+      rw [h1v] at hq
+      omega
+    · have hmi : row.send.max.val = row.send.iss.val := by omega
+      have hnil := (hrm0.unsent_syn_no_syns hft hmi).1
+      rw [TcpProtoSpec.sndState_synAcked_false_of_ourSyns_nil _ _ hnil] at hsa
+      cases hsa
+  · exact h
+
 /-- **Build `RowEmitStepResidual` from `RowEmitMinimalStep`**, composing `SentPost`, `PostSlot`,
 `rowMatchesInc_after_emit_of_minimal` (`rowMatchesInc_frame`), `syn_ack_ts_after_emit`,
 `reopens_ok_after_emit`, `valid_sent_of_minimal`, and `sent_obl_of_minimal`! -/
@@ -206,6 +269,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     (hsel : s'.prepared = .Row at_)
     (hmin : RowEmitMinimalStep mem laws config key s' s'' cs l at_ row row' init inc hd out' seg end1)
     (hreads : RowReads row inc)
+    (hrecRow : RowRecovery row inc)
+    (hsackRow : RowSackCong (runsLaw laws) row inc)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   let nm := slotRecordId at_ row
@@ -213,7 +278,9 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
   let tx : Tx :=
     { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
       ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),
-      dontFragment := true, loc := loc }
+      dontFragment := true
+      loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
+      isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   let more := rowSendMore row inc.pair
   let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
   let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
@@ -268,6 +335,14 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         rw [masked, bit]; rfl
       · rfl
   have hno_rst : seg.header.flags.rst = false := hrst_bit.trans hff.no_rst
+  have hsrcRow : seg.header.srcPort = UInt16.ofNat row.ends.local_port.val := by
+    rw [hsrcP, ← hpair_eq]
+    unfold endsToPair
+    cases row.incarnation.ends.network <;> rfl
+  have hdstRow : seg.header.dstPort = UInt16.ofNat row.ends.remote_port.val := by
+    rw [hdstP, ← hpair_eq]
+    unfold endsToPair
+    cases row.incarnation.ends.network <;> rfl
   have hnet_eq : network inc.pair = some (rowNet row.ends.network) := by
     rw [← hpair_eq]
     unfold endsToPair rowNet network
@@ -477,6 +552,16 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0)
       (fun hss hsc => (rshift_on_off hrsync hss).2 hsc)
       hvu0.2.2.2.2.2.2.2.2.2.2
+  -- RFC 5681 section 4.2: a bare ACK that updates the window with no credit left follows a
+  -- RECEIVE that returned octets since the last ACK-bearing segment sent (`ack_owed_read`).
+  have hwu_emit : bareAck inc.agreed inc.proto seg = true →
+      windowUpdate inc.agreed inc.proto seg = true →
+      (ackAllowance inc.agreed inc.proto).1 = 0 → ReadSinceAck (entries inc.log) := by
+    have hwfA := hRows.slot_wf at_ row hslot
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ftA⟩ := id hwfA
+    obtain ⟨_, _, a_una_nxt, _⟩ := w_ftA hft
+    exact hwu_of_emit hrm0 ready hspan hwr hencs hff hplanF.2 hseq hdlen hsyn hfin
+      a_una_nxt (hRows.syn_una_iss_sync at_ row hslot hft).2 hvu0.2.2.2.2.2.2.2.2.2.2
   -- RFC 9293 section 3.10.7.4 (TIME-WAIT): the prepared row is live at the prepare's clock
   -- (`prepare_row_tw_live`), and its deadline is `min (twAnchor + 2 MSL) FAR` (`time_wait_exact`).
   have hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs := by
@@ -709,7 +794,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       by_cases hF : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
       · rw [ite_eq_left hF]; rw [ite_eq_left hF] at hev; omega
       · rw [ite_eq_right hF]; rw [ite_eq_right hF] at hev; omega
-    rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
+    rcases hpo with ⟨hseqn, h0 | ⟨hw, -⟩ | ⟨h1, -, hmu, -⟩ | ⟨-, -, -, -, -, -, hw, -⟩⟩ | ⟨-, h0⟩ |
         ⟨-, hle, -, -⟩ | ⟨-, h0, -⟩
     · omega
     · have hmin_le := Nat.min_le_left row.incarnation.send.window.val
@@ -825,11 +910,110 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     obtain ⟨hns, hts⟩ := hrm0.syn_ack_ts_stamps hft first.seg (find_synAck_ourSyns _ first hf)
     obtain ⟨_, _, _, htsOk, _⟩ := hrm0.agreed_sync hft hns
     rw [htsOk]; exact hts
+  -- RFC 9293 section 3.8.4 (MUST-26, MUST-29) at a keep-alive the row emits: keep-alives are on,
+  -- an interval has passed since the last processed arrival, and an RTO since the last keep-alive.
+  have hka_ok : keepAliveForm (sndState inc.agreed inc.proto) seg = true →
+      (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true ∧
+      (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process)).getLast? = some r →
+        r.t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ≤ s'.clock.val) ∧
+      ∀ tk, lastKeepAliveTime inc.agreed inc.proto = some tk →
+        (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+          (s'.clock.val : Rat) := by
+    intro hka1
+    obtain ⟨hk1, hmu, htext0, hfl⟩ := emit_keepAlive_plan hft hrm0 hseq_ka hseq
+      ready.plan_facts.seq_le_max f_iss_una f_una_nxt f_nxt_max f_max_span.1 hka1
+    have htext : s'.built.plan.text = 0#u64 := UScalar.eq_of_val_eq (by rw [htext0]; rfl)
+    have hfin0 : (s'.built.plan.flags &&& arrive.FIN) = 0#u8 := by
+      rw [hfl]
+      apply UScalar.eq_of_val_eq
+      rw [UScalar.val_and]
+      simp [arrive.ACK, arrive.FIN]
+    obtain ⟨hown, hntw⟩ := ready.plan_facts.ka_exact (by omega) htext hfin0
+    obtain ⟨_, hms_far, hoff, _, hdue⟩ := hNB.idle_deadlines_exact at_ row hslot
+    have hms : row.keep_alive_ms ≠ seq.FAR := fun h => by
+      have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := hms_far h
+      rw [hno] at hown; cases hown
+    have hon : row.idle = conn.Idle.On := by
+      cases hi : row.incarnation.idle with
+      | On => exact hi
+      | Off =>
+        have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := (hoff hi).2.2
+        rw [hno] at hown; cases hown
+    obtain ⟨d1, d2, d3⟩ := hdue hown hmu
+    obtain ⟨_, _, _, _, s5, s6, _⟩ := hrm0.settings_sync
+    obtain ⟨_, hal2, _, hal4⟩ := hrm0.alive_sync hft
+    obtain ⟨_, hkf_rx, hkf_t⟩ := hal2 hon
+    have hnow_v : row.now.val = s'.clock.val := by rw [hnow]
+    refine ⟨?_, ?_, ?_⟩
+    · rw [s5]; exact bne_iff_ne.mpr hms
+    · intro r hr
+      have hmem := List.mem_of_getLast? hr
+      rw [s6 hms]
+      have := hkf_rx r hmem
+      omega
+    · intro tk htk
+      have hlk := hal4 hntw tk htk
+      have hrto_r : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+          (row.incarnation.rtt.rto.val : Rat) := (hrm0.rto_sync hft).1
+      by_cases hfar : row.last_keep_alive = seq.FAR
+      · exfalso
+        have := hkf_t tk htk
+        rw [hfar] at hlk
+        omega
+      · have h3 := d3 hfar
+        have h4 : ((row.last_keep_alive.val : Nat) : Rat) + (row.incarnation.rtt.rto.val : Rat) ≤
+            (s'.clock.val : Rat) := by
+          rw [← hnow_v]; exact_mod_cast h3
+        rw [← hlk]
+        linarith
+  have htext_acked : 0 < s'.built.plan.text.val →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val := by
+    intro hpos
+    obtain ⟨_, f_iss_una, _⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    dsimp only [conn.Conn.send] at f_iss_una
+    by_contra hle
+    have hu : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
+      show row.incarnation.send.una.val = row.incarnation.send.iss.val
+      omega)
+    obtain ⟨hsu, hse, _⟩ := hspan hpos
+    have hlen0 : row.send_buffer.len.val = 0 := by
+      rcases (hRows.syn_una_iss_sync at_ row hslot hft).2 hu with h | h | h | h
+      · have h0 := (hff.synSent_only h).1
+        rw [h0] at hpos
+        simp at hpos
+      · have h0 := hff.synRecv_no_text h
+        rw [h0] at hpos
+        simp at hpos
+      · rw [hrm0.syn_unacked_no_text hft hu h]; rfl
+      · rw [hreads.closing_no_text h hu]; rfl
+    omega
+  have hrecS := hR.1 nm hrm0.in_names
+  rw [hcs_nm] at hrecS
   have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx more :=
+      tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
-      hfin_cursor hmin.hka hmin.hwu hurg_active hmin.hstream_obl
+      hfin_cursor hka_ok hwu_emit hurg_active
+      (TcpLayerTopStreamFirstSyn.emit_first_syn_isn tx hRows hclkInv hslot ready.live ready.syn_seated hff
+        hcs_nm hrm0 hreads hsrcRow hdstRow hseq hsyn rfl rfl rfl)
+      (TcpLayerTopStreamGoBack.row_timResend_new (x := tx) hRows hslot hft hsackRow hrecRow ready
+        hspan hcur hrm0 hseq hdlen hsyn htext_acked)
+      (TcpLayerTopStreamEceHold.emit_eceTim_new hRows hslot ready hspan hff hrm0 hcur hend_span
+        hseq hdlen hsyn hno_rst htr0 hmin.hsend)
+      (fun hinit => TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrecS
+        (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent hinit)
+      (TcpLayerTopTimersRowEmitStreamPush.emit_push_new _ _ _ _ row s'.built hd.len out out' hff ready
+        hspan hbuf hwr tcpEndpointConfig inc.agreed (entries inc.log) tx more hencs hdlen)
+      (TcpLayerTopTimersRowEmitStreamSendData.emit_sendData_new s'.built hd.len out out' tx hrm0 hft
+        hwf0.2.1 hff ready hspan hwr hencs hseq hdlen hsyn ready.plan_facts.seq_le_max
+        (span_of_room f_max_span) f_iss_una (hRows.syn_una_iss_sync at_ row hslot hft).2
+        (fun h1 h2 => hrm0.syn_unacked_no_text hft h2 h1) hreads.closing_no_text)
+      (by
+        obtain ⟨s0, now0, hp0⟩ := hprep
+        exact TcpLayerTopStreamR2.row_r2_new (x := tx) hRows hslot hft hrecRow ready hplanF.2 hcur
+          hend_span (TcpLayerTopStreamResendGate.prepare_resend_gate laws now0 hd at_ row hp0 hsel hslot)
+          hrm0 hseq hdlen hsyn hfin rfl)
+      hmin.hstream_obl
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
@@ -1089,27 +1273,6 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         · cases hfind
       · have hsy' : seg.isSyn = false := by simpa using hsy
         simp [hsy'] at hfind
-  have htext_acked : 0 < s'.built.plan.text.val →
-      row.incarnation.send.iss.val < row.incarnation.send.una.val := by
-    intro hpos
-    obtain ⟨_, f_iss_una, _⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-    dsimp only [conn.Conn.send] at f_iss_una
-    by_contra hle
-    have hu : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
-      show row.incarnation.send.una.val = row.incarnation.send.iss.val
-      omega)
-    obtain ⟨hsu, hse, _⟩ := hspan hpos
-    have hlen0 : row.send_buffer.len.val = 0 := by
-      rcases (hRows.syn_una_iss_sync at_ row hslot hft).2 hu with h | h | h | h
-      · have h0 := (hff.synSent_only h).1
-        rw [h0] at hpos
-        simp at hpos
-      · have h0 := hff.synRecv_no_text h
-        rw [h0] at hpos
-        simp at hpos
-      · rw [hrm0.syn_unacked_no_text hft hu h]; rfl
-      · rw [hreads.closing_no_text h hu]; rfl
-    omega
   have hfw2 : row.state = .FinWait2 →
       ∃ at' : U64, row.send.fin = .Sent at' ∧ at'.val < row.send.una.val := fun h =>
     (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hrm0 h).2.2
@@ -1133,12 +1296,18 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
         hack_iff) hecn hsyn_sack hsyn_ws hsss hstk hspan htext_acked hfin_cur2 hfw2 hreads.recv_fin_state
-      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hka_urg hreads.iss_guard hreads.fin_past_iss
+      hplanF.2 (fun hss => (hreads.syn_sent hss).stamps_off) hka_urg hreads.iss_guard hreads.fin_past_iss hrecRow.fast_gate
       (fun hlt0 => hDue.unacked_retransmit_armed at_ row inc
         ⟨hslot, (fun hc => by rw [hc] at hft; exact hft), by rw [hcs_nm]; simp, hrm0⟩ hlt0)
       hmin.touched_res
       (emit_karn_sync hR hcs_nm hRows hslot ready hfinOk hspan hsent hcore hcur hff hrm0 rfl hno_rst
         hseq hdlen hsyn hfin hencs)
+      (fun ho => by
+        cases hi : row.incarnation.idle with
+        | On => exact hi
+        | Off =>
+          have hno := ((hNB.idle_deadlines_exact at_ row hslot).2.2.1 hi).2.2
+          rw [hno] at ho; cases ho)
   exact
     { no_rst_bit := hff.no_rst
       valid_sent := hvalid_sent
@@ -1215,6 +1384,8 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
     (hreads : RowReads row inc)
+    (hrecRow : RowRecovery row inc)
+    (hsackRow : RowSackCong (runsLaw laws) row inc)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   have hft : HasFourTuple row.state := ready.live
@@ -1231,7 +1402,7 @@ theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
     ready hfinOk hspan hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
   exact rowEmitStepResidual_of_minimal hR hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan
     hnow hwr hsent hcore hcur hpost hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel hmin
-    hreads htw_live
+    hreads hrecRow hsackRow htw_live
 
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
 `path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and

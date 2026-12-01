@@ -68,7 +68,7 @@ theorem timeWaitUserTimeout {M Bf Rn Rw Ow : Type}
     simp [state]
   cases idle : row.idle
   · exact (deadlines.2.2.1 idle).2.1
-  · exact UScalar.eq_of_val_eq ((deadlines.2.2.2 idle).2.trans timeout)
+  · exact UScalar.eq_of_val_eq ((deadlines.2.2.2.1 idle).2.trans timeout)
 
 /-- The unresolved receive continuations, each indexed by the actual native
 selected row. Live TIME-WAIT uses its observer facts. -/

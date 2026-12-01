@@ -234,7 +234,7 @@ theorem sent_largest (now : U64) (old sent : conn.Conn B E) (built : output.Buil
         built.plan.text.val ≤ sent.incarnation.send_cold.largest_flight_segment.val) := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder cold1
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
@@ -502,7 +502,7 @@ theorem sent_limited (now : U64) (old sent : conn.Conn B E) (built : output.Buil
           sent.incarnation.send_cold.limited_sent.val) := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder cold1
   have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by

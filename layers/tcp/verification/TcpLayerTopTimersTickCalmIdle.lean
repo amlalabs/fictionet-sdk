@@ -179,6 +179,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   refine
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -252,7 +253,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     rcases hr1 with rfl | ⟨hkr, hkr2, ⟨_, _, rfl⟩ | rfl⟩
     · exact h.idle_deadlines_exact.2.1 hms
     · exfalso
-      have hka_eq := (h.idle_deadlines_exact.2.2.2 hon).1
+      have hka_eq := (h.idle_deadlines_exact.2.2.2.1 hon).1
       rw [hka_eq] at hkr2
       unfold keepAliveDeadline at hkr2
       have hms' : row.keep_alive_ms = seq.FAR := hms
@@ -290,12 +291,31 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   have hut1 : r1.user_timeout_ms = seq.FAR ∨
       (1 ≤ r1.user_timeout_ms.val ∧ r1.user_timeout_ms.val ≤ seq.FAR.val / 4) := by
     rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact h12
+  have hdue1 : KaOwedDue r1 := by
+    have hka_eq := (h.idle_deadlines_exact.2.2.2.1 hon).1
+    rcases hr1 with rfl | ⟨hkr, hkr2, ⟨_, _, rfl⟩ | rfl⟩
+    · exact h.idle_deadlines_exact.2.2.2.2
+    · intro _ _
+      have hnv : now.val = row.now.val := congrArg UScalar.val hnow.symm
+      obtain ⟨k1, k2, k3⟩ := KaOwedDue.at_deadline (t := now.val)
+        (by rw [← hka_eq]; exact hkr) (by rw [← hka_eq]; exact hkr2)
+      show row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
+        row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+        (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
+      exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+    · intro ho _
+      exfalso
+      have hlt : keepAliveDeadline row < seq.FAR.val := by rw [← hka_eq]; exact hkr2
+      have ho' : row.keep_alive_owed = conn.KeepAlive.Owed := ho
+      unfold keepAliveDeadline at hlt
+      simp [ho'] at hlt
   have hnb := arm_idle_notBefore r1 _ ka ut it wt rfl hon1 hka hut hit hms1 hut1 hft_bounds
   rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
   all_goals
     exact
       { row_now_le := h.row_now_le
         row_ecn_hold_clock := h.row_ecn_hold_clock
+        row_fresh_isn := h.row_fresh_isn
         reports_owed_sound := h.reports_owed_sound
         advice_owed_sound := h.advice_owed_sound
         cold_mask_sound := h.cold_mask_sound
@@ -328,7 +348,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         idle_positive_and_eligible := hnb.2
         idle_deadlines_exact := ⟨hit, hown,
           fun hoff => absurd (hon.symm.trans hoff) (by intro he; cases he),
-          fun _ => ⟨hka, hut⟩⟩
+          fun _ => ⟨hka, hut⟩, KaOwedDue.frame hdue1 rfl rfl rfl rfl rfl rfl rfl (le_refl _)⟩
         rtt_min_floor := h.rtt_min_floor
         timers_wake_eq := hwt
         owed_conn_replies := fun inc ha => h.owed_conn_replies inc (activeAt_back' h ha rfl rfl)
@@ -351,5 +371,12 @@ end
 #print axioms rmi_idle_kept
 #print axioms slotInv_owes_true
 #print axioms slotInv_idle_kept
+
+/-- `idle_due` keeps the time of the last keep-alive. -/
+theorem idleKept_last_keep_alive {B E : Type} {row row' : conn.Conn B E} {now : U64}
+    (h : IdleKept row row' now) : row'.last_keep_alive = row.last_keep_alive := by
+  rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+  · rfl
+  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 end TcpLayerTopTimersTickCalmIdle

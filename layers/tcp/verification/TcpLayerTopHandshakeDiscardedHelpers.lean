@@ -551,7 +551,13 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r
               exact (hR.clock_inv.row_ecn_hold_clock at_ row hsb).of_frame rfl id rfl le_rfl
-            · exact hR.clock_inv.row_ecn_hold_clock j r hsb }
+            · exact hR.clock_inv.row_ecn_hold_clock j r hsb
+          row_fresh_isn := fun j r hs => by
+            rw [h_clk]
+            rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+            · subst j; subst r
+              exact (hR.clock_inv.row_fresh_isn at_ row hsb).of_frame id rfl rfl rfl rfl rfl le_rfl
+            · exact hR.clock_inv.row_fresh_isn j r hsb }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hR.host_queue.owed_match

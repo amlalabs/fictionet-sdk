@@ -289,7 +289,11 @@ def arrive.Conn.syn_acked
                   self2.incarnation
                     with
                     retrans :=
-                      { self2.incarnation.retrans with una_since := self2.now }
+                      {
+                        self2.incarnation.retrans
+                          with
+                          una_since := self2.now, retry_since := self2.now
+                      }
                 }
           }
       let «at» ← lift (core.num.U64.saturating_add self2.now i1)
@@ -304,7 +308,11 @@ def arrive.Conn.syn_acked
                 self2.incarnation
                   with
                   retrans :=
-                    { self2.incarnation.retrans with una_since := self2.now }
+                    {
+                      self2.incarnation.retrans
+                        with
+                        una_since := self2.now, retry_since := self2.now
+                    }
               }
         } «at»
   let b ←

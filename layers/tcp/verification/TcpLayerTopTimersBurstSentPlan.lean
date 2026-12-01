@@ -130,7 +130,7 @@ theorem plan_ack_facts {B E : Type}
       fun hlt _ _ => absurd hlt (by dsimp only; omega)⟩
   · cases (ok_inj h)
 
-private theorem plan_syn_facts {B E : Type}
+theorem plan_syn_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flags : U8) (pl : output.Plan)
@@ -591,7 +591,7 @@ private theorem plan_new_cold_facts {B E : Type}
         exact plan_new_text_facts iR iM eR eM c u text pl hiss_una huna_max hiss_next hnext_max hntw textBound h
     · exact plan_new_tx_facts iR iM eR eM c u false pl hiss_una huna_max hiss_next hnext_max hntw h
 
-private theorem plan_new_facts {B E : Type}
+theorem plan_new_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
@@ -1012,6 +1012,167 @@ theorem plan_text_at_max {B E : Type}
     pl.seq = c.incarnation.send.next ∧ PlanKind c pl :=
   (plan_walk iR iM eR eM c pl hiss hiss_next huna_next hnext_max huna_max hlost h).2
     (Or.inl positive) (Or.inr ⟨positive, atMax⟩)
+
+/-- **Where an occupying planned segment starts** (`output.Conn.plan`): at SND.NXT, or it is the
+segment `plan_first` gives with the first segment owed again, or the one `plan_lost` gives with the
+lost segments owed again. -/
+theorem plan_owed_origin {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan)
+    (hiss : HasFourTuple c.incarnation.state → c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (hiss_next : HasFourTuple c.incarnation.state → c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
+    (huna_next : HasFourTuple c.incarnation.state → c.incarnation.state ≠ .SynSent ∧ c.incarnation.state ≠ .SynReceived → c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
+    (hnext_max : HasFourTuple c.incarnation.state → c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
+    (huna_max : HasFourTuple c.incarnation.state → c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
+    (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
+    (occ : 0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
+    pl.seq = c.incarnation.send.next ∨
+      (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
+      (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
+  unfold output.Conn.plan at h
+  cases hst : c.incarnation.state <;> simp only [hst] at h
+  · -- Closed
+    obtain ⟨o, ho, h⟩ := bind_ok_inv h
+    unfold output.Conn.plan_ack at ho; simp [hst] at ho; subst ho
+    unfold output.segment_or_nothing at h; cases (ok_inj h)
+  · -- Listen
+    obtain ⟨o, ho, h⟩ := bind_ok_inv h
+    unfold output.Conn.plan_ack at ho; simp [hst] at ho; subst ho
+    unfold output.segment_or_nothing at h; cases (ok_inj h)
+  · -- SynSent
+    have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
+    obtain ⟨o, ho, h⟩ := bind_ok_inv h
+    unfold output.segment_or_nothing at h
+    cases o with
+    | none => cases (ok_inj h)
+    | some p =>
+      obtain rfl := output.Planned.Segment.inj (ok_inj h)
+      exact Or.inl ((plan_syn_facts iR iM eR eM c arrive.SYN p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by unfold arrive.SYN arrive.FIN; decide) ho).2 occ).1
+  · -- SynReceived
+    have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
+    unfold output.Conn.plan_syn_received at h
+    split at h
+    · simp only [lift, bind_ok] at h
+      obtain ⟨o, ho, h⟩ := bind_ok_inv h
+      unfold output.segment_or_nothing at h
+      cases o with
+      | none => cases (ok_inj h)
+      | some p =>
+        obtain rfl := output.Planned.Segment.inj (ok_inj h)
+        exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho).2 occ).1
+    · obtain ⟨⟨f, b⟩, hfb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      have hf_eq : f = c.incarnation.send.fin := by
+        cases hf : c.incarnation.send.fin <;> rw [hf] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
+      have hc_eq : { c with incarnation.send := { c.incarnation.send with fin := f } } = c := by rw [hf_eq]
+      split at h
+      · split at h
+        · simp only [lift, bind_ok] at h
+          obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          have : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true := by
+            unfold arrive.SYN arrive.ACK arrive.FIN; decide
+          have hsynb : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
+            unfold arrive.SYN arrive.ACK arrive.FIN; decide
+          exact Or.inl rfl
+        · obtain ⟨o, ho, h⟩ := bind_ok_inv h; rw [hc_eq] at ho
+          unfold output.segment_or_nothing at h
+          cases o with
+          | none => cases (ok_inj h)
+          | some p =>
+            obtain rfl := output.Planned.Segment.inj (ok_inj h)
+            exact Or.inl ((plan_ack_facts iR iM eR eM c p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) ho).2 occ).1
+      · obtain ⟨o, ho, h⟩ := bind_ok_inv h; rw [hc_eq] at ho
+        unfold output.segment_or_nothing at h
+        cases o with
+        | none => cases (ok_inj h)
+        | some p =>
+          obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          exact Or.inl ((plan_ack_facts iR iM eR eM c p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) ho).2 occ).1
+  -- Established, FinWait1, FinWait2, CloseWait, Closing, LastAck
+  any_goals (
+    have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
+    have hntw : c.incarnation.state ≠ .TimeWait := by rw [hst]; intro hc; cases hc
+    have hiss_nx : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val := hiss_next hft
+    unfold output.Conn.plan_open at h
+    split at h
+    · simp only [lift, bind_ok] at h
+      obtain ⟨o, ho, h⟩ := bind_ok_inv h
+      unfold output.segment_or_nothing at h
+      cases o with
+      | none => cases (ok_inj h)
+      | some p =>
+        obtain rfl := output.Planned.Segment.inj (ok_inj h)
+        exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by unfold arrive.SYN arrive.ACK arrive.FIN; decide) ho).2 occ).1
+    · obtain ⟨⟨r_res, b_res⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      have hr_eq : r_res = c.incarnation.resend := by
+        cases hr : c.incarnation.resend <;> rw [hr] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
+      have hc_id : { c with incarnation.resend := r_res } = c := by rw [hr_eq]
+      cases hres : c.incarnation.resend with
+      | No =>
+        rw [hres] at hrb; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrb)
+        simp only [↓reduceIte, hc_id] at h
+        exact Or.inl ((plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h).2 occ).1
+      | First =>
+        rw [hres] at hrb; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrb)
+        simp only [Bool.false_eq_true, ↓reduceIte, hc_id] at h
+        unfold output.Conn.plan_owed at h
+        obtain ⟨op, hop, h⟩ := bind_ok_inv h
+        cases op with
+        | none =>
+          exact Or.inl ((plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h).2 occ).1
+        | some p =>
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none => cases ok_inj h
+            | some a =>
+              obtain rfl := output.Planned.Segment.inj (ok_inj h)
+              exact Or.inl ((plan_ack_facts iR iM eR eM c _ (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1).2 occ).1
+          obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          unfold output.Conn.plan_resend at hop
+          obtain ⟨⟨r2, b2⟩, hrb2, hop⟩ := bind_ok_inv hop; simp only [uncurry_apply_pair] at hop
+          rw [hres] at hrb2; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb2)
+          simp only [Bool.false_eq_true, ↓reduceIte] at hop
+          have hc2 : { c with incarnation.resend := conn.Resend.First } = c := by cases c; simp_all
+          rw [hc2] at hop
+          exact Or.inr (Or.inl ⟨rfl, hop⟩)
+      | Lost =>
+        rw [hres] at hrb; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrb)
+        simp only [Bool.false_eq_true, ↓reduceIte, hc_id] at h
+        unfold output.Conn.plan_owed at h
+        obtain ⟨op, hop, h⟩ := bind_ok_inv h
+        cases op with
+        | none =>
+          exact Or.inl ((plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h).2 occ).1
+        | some p =>
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none => cases ok_inj h
+            | some a =>
+              obtain rfl := output.Planned.Segment.inj (ok_inj h)
+              exact Or.inl ((plan_ack_facts iR iM eR eM c _ (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1).2 occ).1
+          obtain rfl := output.Planned.Segment.inj (ok_inj h)
+          unfold output.Conn.plan_resend at hop
+          obtain ⟨⟨r2, b2⟩, hrb2, hop⟩ := bind_ok_inv hop; simp only [uncurry_apply_pair] at hop
+          rw [hres] at hrb2; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrb2)
+          simp only [↓reduceIte] at hop
+          have hc2 : { c with incarnation.resend := conn.Resend.Lost } = c := by cases c; simp_all
+          rw [hc2] at hop
+          exact Or.inr (Or.inr ⟨rfl, hop⟩))
+  · -- TimeWait
+    have hft : HasFourTuple c.incarnation.state := by rw [hst]; trivial
+    obtain ⟨o, ho, h⟩ := bind_ok_inv h
+    unfold output.segment_or_nothing at h
+    cases o with
+    | none => cases (ok_inj h)
+    | some p =>
+      obtain rfl := output.Planned.Segment.inj (ok_inj h)
+      exact Or.inl ((plan_ack_facts iR iM eR eM c p (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) ho).2 occ).1
+
+#print axioms plan_owed_origin
 
 #print axioms plan_gives_facts
 
