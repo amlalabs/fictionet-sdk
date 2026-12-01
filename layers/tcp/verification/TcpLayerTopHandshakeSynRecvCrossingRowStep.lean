@@ -87,7 +87,7 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   have hak' : ak = true := hak
   have hece' : ece = row.ecn.ece_owed := hece
   subst how' hak' hece'
-  obtain ⟨e, eoff, ekeep, won, woff, sound⟩ :=
+  obtain ⟨e, eoff, ekeep, won, woff, elim, sound⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingRowNative.crossing_syn_ack_take iR iM eR eM lw _ c' _ _ rfl hfin
   have hiff := ecnTurnsOff_iff hseg.flags hsa
   obtain ⟨ack, -, hlt, hle⟩ := crossing.covers
@@ -123,7 +123,7 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
     fun hW => ?_, fun hW => ?_, fun hn => eoff (hiff.mpr hn),
     fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp)),
-    rfl, fun hW => ?_⟩
+    rfl, fun hW => ?_, elim.trans crossing.row.limited⟩
   · obtain ⟨sh, -, h1, h2, h3, h4⟩ := won ((hwsT _ rfl).mp hW)
     refine ⟨h1, ?_, h3, h4⟩
     show c'.incarnation.agreed.send_shift.val ≤ 14

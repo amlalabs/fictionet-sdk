@@ -724,9 +724,10 @@ theorem agree_full_spec {B E : Type}
           c'.congestion.cwnd.val ≤ c'.congestion.mss.val) ∧
         (¬ (c.incarnation.state = .SynSent ∧ c.incarnation.congestion.recovery = .Timeout) →
           c'.congestion.cwnd.val = TcpProtoSpec.initialWindow c'.congestion.mss.val)) ∧
-      (c'.congestion.repair = .Sack → c'.agreed.sack = .On) ∧
+      (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
       -- `Congestion::new`: ssthresh starts at the largest window
-      c'.congestion.ssthresh.val = 65535 * 2 ^ 14 := by
+      c'.congestion.ssthresh.val = 65535 * 2 ^ 14 ∧
+      c'.cold_mask.val &&& conn.COLD_LIMITED.val = c.cold_mask.val &&& conn.COLD_LIMITED.val := by
   unfold arrive.Conn.agree
   let v6 : Bool := match c.ends.network with | .V4 _ _ => false | .V6 _ _ => true
   let d : U64 := if v6 then conn.DEFAULT_MSS_V6 else conn.DEFAULT_MSS_V4
@@ -828,7 +829,7 @@ theorem agree_full_spec {B E : Type}
     (by cases c.incarnation.congestion.recovery <;> rfl)]
   obtain ⟨cg, hcg, hcg_mss, -, hcg_ss, hcg_rec, hcg_ry, hcg_rep, -, hcg_cw⟩ :=
     congestion_opened_spec outgoingMss c.send.iss rep (by omega)
-  have hrepair : cg.repair = .Sack → sk = .On := by
+  have hrepair : cg.repair = .Sack ↔ sk = .On := by
     rw [hcg_rep]
     cases hbs : bs1 <;> simp [rep, sk, hbs]
   rw [hcg, bind_ok]
@@ -843,7 +844,8 @@ theorem agree_full_spec {B E : Type}
     rw [hm]
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
-      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun _ _ => ?_, fun hn => ?_⟩, hrepair, hcg_ss⟩
+      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun _ _ => ?_, fun hn => ?_⟩, hrepair, hcg_ss,
+      (by have l := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM _ _ hm; exact l)⟩
     · cases c.ends; rfl
     · show outgoingMss.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_mss]
@@ -860,7 +862,7 @@ theorem agree_full_spec {B E : Type}
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
       cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ⟨?_, fun hss htm => ?_, fun _ => ?_⟩, hrepair,
-      hcg_ss⟩
+      hcg_ss, (by have l := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM _ _ hm; exact l)⟩
     · cases c.ends; rfl
     · show cg.cwnd.val ≤ TcpProtoSpec.initialWindow cg.mss.val
       rw [hcg_cw, hcg_mss]
@@ -883,7 +885,21 @@ theorem agree_repair_sack_sync {B E : Type}
   obtain ⟨row, facts, _, _, sync, _⟩ :=
     agree_full_spec bR bM eR eM c mss ws stamps sackPerm offeredShift shiftBound
   obtain rfl := TcpLayerArrive.ok_inj (run.symm.trans facts.1)
-  exact sync
+  exact sync.mp
+
+/-- The native negotiation agrees SACK only with SACK repair (RFC 2018 section 2, `opened`). -/
+theorem agree_sack_repair_sync {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c c' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {stamps : Option (U32 × U32)} {sackPerm : fictionet_proto_tcp.segment.Permitted}
+    {offeredShift : U8} (shiftBound : offeredShift.val ≤ 14)
+    (run : arrive.Conn.agree bR bM eR eM c mss ws stamps sackPerm offeredShift = ok c') :
+    c'.agreed.sack = .On → c'.congestion.repair = .Sack := by
+  obtain ⟨row, facts, _, _, sync, _⟩ :=
+    agree_full_spec bR bM eR eM c mss ws stamps sackPerm offeredShift shiftBound
+  obtain rfl := TcpLayerArrive.ok_inj (run.symm.trans facts.1)
+  exact sync.mpr
 
 theorem agree_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

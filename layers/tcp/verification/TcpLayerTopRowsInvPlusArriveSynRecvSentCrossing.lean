@@ -178,11 +178,12 @@ theorem rowRecovery_crossing
     RowRecovery (finalRow row eff k) (crossingInc inc a' x m) := by
   have r2 := TcpLayerTopRowsInvPlusArriveSynRecv.rowRecovery_synRecv_nonProc (inc' := crossingInc inc a' x m)
     eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS) hne rfl
-    (crossingInc_entries inc a' x m) sorry -- FastGate: COLD_LIMITED bit of the crossing mask (RowFacts has none)
+    (crossingInc_entries inc a' x m) RF.limited
   refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by simp) (by simp) id rfl ?_ id id
     (fun d => ⟨d.1, d.2, d.3, d.4, d.5, d.6⟩) id id rfl
-    (fun _ => sorry) -- FastGate across the crossing SYN,ACK: repair vs the new SACK agreement
+    (fun g => g.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun _ _ he => ⟨he, id⟩))
   intro h hf hoff i s n his hss hso hlen hne
   obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_keep
   obtain ⟨a, b⟩ := h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
