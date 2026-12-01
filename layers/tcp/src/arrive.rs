@@ -705,8 +705,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & (left < right)
                 & (right <= self.incarnation.send.max)
             {
+                // New SACK information needs a hole at or past `dropped`:
+                // below it the scoreboard may have had no place for a block
+                // the peer already reported (RFC 5681 section 3.2 step 1).
                 let is_new = if inspect_new && !learned {
-                    let hole = self.sacked.first_hole(left, right);
+                    let hole = self
+                        .sacked
+                        .first_hole(max64(left, self.sacked.dropped), right);
                     hole.0 < hole.1
                 } else {
                     false
