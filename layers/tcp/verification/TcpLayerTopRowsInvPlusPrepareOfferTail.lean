@@ -184,6 +184,7 @@ theorem offer_tail_single_pass_plus
     have four : HasFourTuple seatedNow.state := by
       rw [hSeatNowEq]; exact four0
     obtain ⟨hRing, hEarly, hShift, hWnd, _, hCold, hTx⟩ := build_inputs_of_slotInv_local invSeated four
+    have hNxt := next_lim_of_slotInv_local invSeated four
     let synFlags : U8 := match row.incarnation.state with
       | .SynSent => arrive.SYN
       | _ => arrive.SYN ||| arrive.ACK
@@ -209,6 +210,7 @@ theorem offer_tail_single_pass_plus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) seatedNow synPlan hRing hEarly hShift hWnd
+      hNxt
       (fun hz => (hSynBit hz).elim)
     have hNotLt : ¬ (synPlan.seq < seated.incarnation.send.max) := by
       rw [hSeatEq]; exact Nat.lt_irrefl _
@@ -467,6 +469,7 @@ theorem offer_tail_single_pass_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row plan hp
       obtain ⟨hRing, hEarly, hShift, hWnd, hMss, hCold, hTx⟩ := build_inputs_of_slotInv_local inv four
+      have hNxt := next_lim_of_slotInv_local inv four
       have hCongMss : row.incarnation.congestion.mss.val ≤ 65535 := by
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hcw, _⟩ := bounds four
@@ -531,7 +534,8 @@ theorem offer_tail_single_pass_plus
           refine TcpLayerTopTimersOfferRow.build_total mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) (runsLaw laws)
-            { row2 with now := effNow s now } plan hRing hEarly hShift hWnd ?_
+            { row2 with now := effNow s now } plan hRing hEarly hShift hWnd
+            hNxt ?_
           intro hnoSyn
           by_cases hss : row.state = .SynSent
           · exact (TcpLayerTopTimersOfferRow.plan_segment_synSent_syn
@@ -800,7 +804,8 @@ theorem offer_tail_single_pass_plus
                 obtain ⟨ob, hob⟩ := TcpLayerTopTimersOfferRow.build_total
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                  (bufLaw laws) (runsLaw laws) nextRow ack hRing hEarly hShift hWnd (fun _ => hMss hNotSyn)
+                  (bufLaw laws) (runsLaw laws) nextRow ack hRing hEarly hShift hWnd
+                  hNxt (fun _ => hMss hNotSyn)
                 have hRmiAck : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row inc →
                     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) nextRow inc :=
                   fun _ matched => (rmi_denied_shape_update_local (rmi_update_cc_local matched cc epoch)
