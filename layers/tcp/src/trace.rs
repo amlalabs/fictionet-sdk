@@ -134,6 +134,7 @@ use fictionet_proto_tcp::segment::Network;
 
 use crate::{Algorithm, Bound, CallError, Conn, Ends, Memory, Settings, Tcp};
 
+pub mod falsify;
 pub mod replay;
 
 /// The places a row keeps for its own calls between two host calls.
@@ -1066,6 +1067,12 @@ impl Default for HostTrace {
 impl Drop for HostTrace {
     fn drop(&mut self) {
         if self.id == 0 || self.lines.is_empty() {
+            return;
+        }
+        if falsify::active() {
+            let mut body = self.lines.join("\n");
+            body.push('\n');
+            falsify::take(&self.label, &body);
             return;
         }
         let Some(dir) = dir() else { return };
