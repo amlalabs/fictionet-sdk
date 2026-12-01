@@ -1666,7 +1666,6 @@ theorem synTaken_find_snoc_of_noProc {tr : List (Entry Msg)} {e : Entry Msg}
     split
     · rename_i x m heq
       rw [heq] at hm
-      exfalso
       have : Event.received x ∈ proj tr := by
         unfold proj; exact List.mem_filterMap.mpr ⟨_, hm, rfl⟩
       intro hb

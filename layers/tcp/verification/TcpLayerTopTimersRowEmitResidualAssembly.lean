@@ -134,6 +134,26 @@ private theorem find_synAck_ourSyns (xs : List Tx) (first : Tx)
       · simp [hs, hy, ih h]
       · simp [hs, ih h]
 
+/-- With no SYN,ACK among the sent segments and no initial SYN among our SYNs, we sent no SYN. -/
+private theorem ourSyns_nil_of_none (xs : List Tx)
+    (h1 : xs.find? (fun u => u.seg.isSynAck) = none)
+    (h2 : ((xs.map (·.seg)).filter (·.isSyn)).any (·.isInitialSyn) = false) :
+    (xs.map (·.seg)).filter (·.isSyn) = [] := by
+  rw [List.filter_eq_nil_iff]
+  intro s hs hsyn
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hs
+  have hna : ¬ y.seg.isSynAck = true := by
+    have := List.find?_eq_none.mp h1 y hy
+    simpa using this
+  have hni : y.seg.isInitialSyn = false := by
+    rw [List.any_eq_false] at h2
+    have := h2 y.seg (List.mem_filter.mpr ⟨hs, hsyn⟩)
+    simpa using this
+  unfold Segment.isSynAck at hna
+  unfold Segment.isInitialSyn at hni
+  unfold Segment.isSyn at hsyn
+  cases hk : y.seg.header.flags.ack <;> simp_all
+
 /-- **Build `RowEmitStepResidual` from `RowEmitMinimalStep`**, composing `SentPost`, `PostSlot`,
 `rowMatchesInc_after_emit_of_minimal` (`rowMatchesInc_frame`), `syn_ack_ts_after_emit`,
 `reopens_ok_after_emit`, `valid_sent_of_minimal`, and `sent_obl_of_minimal`! -/
@@ -600,6 +620,38 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
       hfin_cursor hmin.hka hmin.hwu hurg_active hmin.hstream_obl
+  have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
+      seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
+      ∀ syn, peerInitialSyn inc.proto = some syn →
+        inc.agreed.tsOk =
+          (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty) := by
+    intro hnone hsa hnoinit syn hp
+    have hsa' := hsa
+    unfold Segment.isSynAck at hsa'
+    obtain ⟨hs1, ha1⟩ := Bool.and_eq_true _ _ |>.mp hsa'
+    have hbit1 : s'.built.plan.flags.val.testBit 1 = true := by rw [← hsyn]; exact hs1
+    have hns : row.state ≠ .SynSent := by
+      intro hss
+      have hfl := hff.syn_flags hbit1
+      have hss' : row.incarnation.state = .SynSent := hss
+      rw [hss'] at hfl
+      have hne := hack_iff.mp ha1
+      rw [hfl] at hne
+      exact hne (by unfold arrive.SYN arrive.ACK; decide)
+    have hnx : row.incarnation.send.next = row.incarnation.send.iss :=
+      (hff.syn_only_at_unacked hbit1).resolve_left hns
+    have hun : row.send.una = row.send.iss := by
+      apply UScalar.eq_of_val_eq
+      have h1 : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := f_iss_una
+      have h2 : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := f_una_nxt
+      have h3 := congrArg UScalar.val hnx
+      change row.incarnation.send.una.val = row.incarnation.send.iss.val
+      omega
+    have hnil : ourSyns inc.proto = [] := ourSyns_nil_of_none _ hnone hnoinit
+    obtain ⟨pre, e, hfd, hv⟩ := hrm0.syn_ack_ts_offer hft hun hns hnil syn hp
+    obtain ⟨_, _, _, htsOk, _⟩ := hrm0.agreed_sync hft hns
+    rw [htsOk, passiveSynOffer_of_find hfd]
+    exact hv
   have hsyn_ack_ts : seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!seg.tsValues.isEmpty) =
@@ -608,7 +660,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
            | none => passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened &&
                !syn.tsValues.isEmpty) :=
     syn_ack_ts_after_emit ready hspan hrm0 hwr hencs hsyn hack_iff hff
-      hprev_ts hmin.hfirst_syn_ack_ts
+      hprev_ts hfirst_ts
   have hrec := hR.1 nm hrm0.in_names
   rw [hcs_nm] at hrec
   have hreop_first : inc.start = .reopened → seg.isSyn = true →

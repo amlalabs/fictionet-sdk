@@ -217,6 +217,17 @@ theorem react_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
         forall_eq, Obs.Kept, keptOf] at hk
       simpa only [Fld.holds, appendOwn_agreed, hk] using h
+    case syn_ack_ts_offer =>
+      have ks := hk .syns (by decide)
+      simp only [Obs.Kept, keptOf] at ks
+      obtain ⟨e1, e2, -⟩ := ks
+      dsimp only [Fld.holds] at h ⊢
+      intro hft hu hns hsyn syn hpi
+      rw [appendOwn_start, appendOwn_agreed]
+      rw [e1] at hsyn
+      rw [TcpLayerTopInv.peerInitialSyn_of_peerSyns_eq e2] at hpi
+      obtain ⟨pre, e, hf, hv⟩ := h hft hu hns hsyn syn hpi
+      exact ⟨pre, e, by rw [appendOwn_entries]; exact TcpLayerTopInv.synTaken_find_append hf, hv⟩
     all_goals exact absurd hs (by decide)
 
 end

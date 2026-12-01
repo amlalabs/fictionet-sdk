@@ -402,7 +402,7 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
         cases hp
     refine ⟨unaddressed, ?_⟩
     cases e with
-    | entry x => cases x <;> simp_all [Ev.addressed, Ev.ends]
+    | entry x => cases x <;> simp [Ev.addressed, Ev.ends] at unaddressed ⊢
     | dropped _ _ _ => simp [Ev.addressed] at unaddressed
     | reset _ _ _ => simp [Ev.addressed] at unaddressed
   have hclean : ListenClean l (slotRecordId at_ row) row.bound inc :=

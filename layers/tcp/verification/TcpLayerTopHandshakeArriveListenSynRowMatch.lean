@@ -603,7 +603,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           split at hpi
           · cases hpi; exact harr_arr.1
           · cases hpi
-        subst hsyn_eq
+        subst syn
         have hseg : rx.seg = arr.arrival.segment := rfl
         refine ⟨entries inc.log, .received rx more, ?_, ?_⟩
         · rw [hlog']
