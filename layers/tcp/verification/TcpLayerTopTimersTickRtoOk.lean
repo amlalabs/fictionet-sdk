@@ -1996,7 +1996,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     · intro _ hect _ hz
       show (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) = true
       rw [noProbe hz]
-      simpa using hect
+      exact hect
 
 /-- The ordinary timeout updates the row's report flags and the host queue
 with the same first R1 report. -/
