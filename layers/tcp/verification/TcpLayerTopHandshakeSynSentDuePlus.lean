@@ -506,6 +506,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
         (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
         (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
         (by rw [htimeout]; exact fun h0 => nomatch h0))
+      (fun h => by
+        rcases fields.resend_none with h0 | ⟨h0, -⟩ <;> exact absurd (h0.symm.trans h) (by nofun))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

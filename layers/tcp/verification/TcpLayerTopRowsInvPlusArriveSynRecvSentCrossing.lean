@@ -140,7 +140,7 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
         change (lossEpisode a' (entries inc.log)).1.isSome = true at hep
         change episodeRetransmitted a' (entries inc.log) (UInt32.ofNat z) = true at hz
         rw [e_le] at hep
-        rw [← TcpLayerTopAgreedSameRttFns.episodeRetransmitted_same hS'] at hz
+        rw [← TcpLayerTopAgreedSameRttFns.episodeRetransmitted_same _ _ hS'] at hz
         exact old.rxt_high hf hep z lo hi hz
       lost_owed := old.lost_owed
       flight_cover := by have o := old.flight_cover; unfold FlightCover at o ⊢; simpa only [hl, hp, e_stream] using o

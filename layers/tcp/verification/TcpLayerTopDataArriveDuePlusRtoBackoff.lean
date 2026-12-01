@@ -317,8 +317,8 @@ theorem rowRecords_open_rto_backoff
           rw [hagreed, hlog_app, TcpLayerTopRowRecovery.append_quiet_of_snoc _
             (TcpLayerTopRowRecovery.lossEpisode_snoc_quiet inc.agreed) _ _ hquiet]
           exact TcpLayerTopRowRecovery.lossEpisode_fst_snoc_timer _ _ _)
-        lost_owed := TcpLayerTopRowRecovery.LostFast.of_not_lost (by
-          rcases fields.resend_none with h0 | ⟨h0, -⟩ <;> rw [h0] <;> nofun)
+        lost_owed := TcpLayerTopRowRecovery.LostFast.of_not_lost (fun h => by
+          rcases fields.resend_none with h0 | ⟨h0, -⟩ <;> exact absurd (h0.symm.trans h) (by nofun))
         go_back_pending := GoBackPending.of_rewind hlog_app hquiet hagreed heo hnxt huna hsmax
           hrewind (span_of_room flightLe) }
   have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)

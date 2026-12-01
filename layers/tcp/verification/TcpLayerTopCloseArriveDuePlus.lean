@@ -475,7 +475,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
             hsynSent (congrArg UScalar.val huna)),
       TcpLayerTopRowRecovery.GoBackCover.of_idle (Nat.le_of_eq (by rw [hsend, huna])),
       TcpLayerTopRowRecovery.GoBackPending.of_send_timer (es := []) (t := now.val) old.1.go_back_pending
-        (fun f => hstate ▸ f) hsend hagreed (by rw [hentries]; simp) (by simp)⟩
+        (fun f => hstate ▸ f) hsend hagreed (by rw [hentries]; simp) (by simp),
+      TcpLayerTopRowRecovery.RxtHigh.of_idle (Nat.le_of_eq (by rw [hsend, huna])),
+      TcpLayerTopRowRecovery.LostFast.of_idle (Nat.le_of_eq (by rw [hsend, huna]))⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
@@ -697,11 +699,12 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
       TcpLayerTopRowRecovery.FlightCover row' inc')
     (resent : TcpLayerTopRowRecovery.ResentSync row inc →
       TcpLayerTopRowRecovery.ResentSync row' inc')
-    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc') :
+    (fastGate : TcpLayerTopRowRecovery.FastGate row inc → TcpLayerTopRowRecovery.FastGate row' inc')
+    (notLost : row'.incarnation.resend ≠ .Lost) :
     RowRecovery row' inc' :=
   h.backoff four' hout hnxt iss una smax flightLe recover since count
     agreed log quiet flight rewind (fun hss => absurd hss hne_ss)
-    rtoEst lastSend origin sinceFar flightCover resent fastGate
+    rtoEst lastSend origin sinceFar flightCover resent fastGate notLost
 
 private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -886,6 +889,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         (keptParts .repair (by decide)) (by rw [hsmax]; exact hrec_max)
         (fun hl => TcpLayerTopRowRecovery.LimitedOk.of_zero (fields.limited_zero hl))
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong))
+      (fun h => by
+        rcases fields.resend_none with h0 | ⟨h0, -⟩ <;> exact absurd (h0.symm.trans h) (by nofun))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
