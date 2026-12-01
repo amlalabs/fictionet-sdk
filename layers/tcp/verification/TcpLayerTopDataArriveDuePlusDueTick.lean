@@ -328,7 +328,7 @@ theorem open_data_due_tick_plus
             intro opened
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := hrm0.cong_sync hft opened
             exact rowAvoidanceHistory_backoff row row1 inc clocked.clock.val
-              (rtoCong inc row row1.congestion) (!rtoZwp row && ectEver inc.proto)
+              (rtoCong inc row row1.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto)
               (rtoR1Hit row clocked.clock) (rtoR1Report row clocked.clock)
               prior.2.1 (keptParts .sendUna (by decide)) (keptParts .sendMax (by decide))
               congestion.2.2.2.2.1
@@ -380,7 +380,7 @@ theorem open_data_due_tick_plus
               (List.mem_map (f := TcpLayerTopTimersTickReads.tickTag inc.pair)).1 found
             obtain ⟨_, _, _, _, _, openCall, time, _⟩ := hfacts entry member
             exact ⟨openCall, time⟩
-          have hlogEq : afterInc.proto = cwOpt (!rtoZwp row && ectEver inc.proto) clocked.clock.val inc.proto := by
+          have hlogEq : afterInc.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) clocked.clock.val inc.proto := by
             change proj (entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion clocked.clock).map Ev.entry)).log) = _
             rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
             rfl

@@ -807,7 +807,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
   have hentries : entries afterInc.log = entries inc.log ++ es := by
     rw [appendOwn_entries, entries_map_entry]
   have hagreed : afterInc.agreed = inc.agreed := appendOwn_agreed _ _
-  have hlogEq : afterInc.proto = cwOpt (!rtoZwp row && ectEver inc.proto) clk.val inc.proto := by
+  have hlogEq : afterInc.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) clk.val inc.proto := by
     change proj (entries afterInc.log) = _
     rw [hentries]
     unfold es rtoEntries
@@ -828,7 +828,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           (UInt32.ofNat row.send.una.val)) U8.max := by
       rw [fields.counted_expiry]; exact retry.1
     let esRest : List (Entry Msg) := backoffRest clk.val (rtoCong inc row row1.congestion)
-      (!rtoZwp row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
+      (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) (rtoR1Hit row clk) (rtoR1Report row clk)
     have hlog_cons : entries afterInc.log = entries inc.log ++ .timerExpired clk.val :: esRest := by
       rw [hentries]
       exact congrArg (entries inc.log ++ ·) (rtoBackoffEntries_eq _ _ _ _ _)
@@ -1276,7 +1276,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             intro opened
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync hft opened
             exact rowAvoidanceHistory_backoff row row1 inc s0.clock.val
-              (rtoCong inc row row1.congestion) (!rtoZwp row && ectEver inc.proto)
+              (rtoCong inc row row1.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto)
               (rtoR1Hit row s0.clock) (rtoR1Report row s0.clock)
               prior.2.1 (keptParts .sendUna (by decide)) (keptParts .sendMax (by decide))
               congestion.2.2.2.2.1
@@ -1307,7 +1307,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             slot_step_backoff hinv hslot hmut hcs_last hbranch hrun0 hselectedTick
           have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut
           have goodSlot := slot_inv_backoff hinv hbranch hrun0 reportFlags adviceFlags step matchAfter
-          have logEq : afterInc.proto = cwOpt (!rtoZwp row && ectEver inc.proto) s0.clock.val inc.proto := by
+          have logEq : afterInc.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) s0.clock.val inc.proto := by
             change proj (entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion s0.clock).map Ev.entry)).log) = _
             rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
             rfl

@@ -419,7 +419,7 @@ theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
         have holdRec : RowRecords (runsLaw laws) row inc := holdLast.last inc hlast
         have hest_false : established inc.agreed inc.proto = false :=
           synRecv_established_false matched hsr
-        let cr : Bool := !rtoZwp row && ectEver inc.proto
+        let cr : Bool := !TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto
         have hproto_cw : afterInc.proto = cwOpt cr s0.clock.val inc.proto := by
           change proj (entries afterInc.log) = cwOpt cr s0.clock.val (proj (entries inc.log))
           rw [appendOwn_entries, entries_map_entry]

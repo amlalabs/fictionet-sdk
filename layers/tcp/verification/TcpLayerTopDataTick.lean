@@ -647,6 +647,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         · exact ⟨_, rfl, trivial⟩
       rintro ⟨pls, ple⟩ -
       dsimp only
+      refine bind_cont (P := fun _ => True) ⟨_, TcpLayerTier1.flight_beyond_probe_ok _, trivial⟩ ?_
+      intro beyond _
       refine bind_cont
         (P := fun x : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings =>
           x.1 = c.incarnation.agreed ∧
@@ -679,18 +681,16 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
                 { c.incarnation.congestion with recovery := c.incarnation.congestion.recovery }
                 fl c.incarnation.send.max (c.incarnation.send.una < sc0.timer_resent_end) hmss
             simp only [hcg, bind_ok, uncurry_apply_pair]
-            refine ⟨_, rfl, ?_⟩
-            exact ⟨rfl, hm, Or.inr ⟨hmu, hrec⟩, Or.inl hcw,
-              fun hm_pos _ hss => ⟨by rw [hcw]; exact hm_pos, hss_pos hm_pos hss⟩, rfl⟩
+            split <;> (simp only [bind_ok]; exact ⟨_, rfl, rfl, hm, Or.inr ⟨hmu, hrec⟩, Or.inl hcw,
+              fun hm_pos _ hss => ⟨by simpa [hcw] using hm_pos, hss_pos hm_pos hss⟩, rfl⟩)
           · obtain ⟨cg, cb1, hcg, hm, hcw, -, -, hrec, -, hss_pos⟩ :=
               congestion_cubic_timeout_spec
                 { c.incarnation.congestion with recovery := c.incarnation.congestion.recovery }
                 c.incarnation.cc.cubic fl c.incarnation.send.max
                 (c.incarnation.send.una < sc0.timer_resent_end) hmss
             simp only [hcg, bind_ok, uncurry_apply_pair]
-            refine ⟨_, rfl, ?_⟩
-            exact ⟨rfl, hm, Or.inr ⟨hmu, hrec⟩, Or.inl hcw,
-              fun hm_pos _ hss => ⟨by rw [hcw]; exact hm_pos, hss_pos hm_pos hss⟩, rfl⟩
+            split <;> (simp only [bind_ok]; exact ⟨_, rfl, rfl, hm, Or.inr ⟨hmu, hrec⟩, Or.inl hcw,
+              fun hm_pos _ hss => ⟨by simpa [hcw] using hm_pos, hss_pos hm_pos hss⟩, rfl⟩)
       rintro ⟨a, cg, b4, cc1, s2⟩ ⟨ha_eq, hcg_mss, hcg_rec, hcg_cw, hcg_pos, hs2⟩
       dsimp only at ha_eq hcg_mss hcg_rec hcg_cw hcg_pos hs2
       subst hs2
