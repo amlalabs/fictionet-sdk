@@ -269,10 +269,8 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       rw [hproto_cw, txs_cw]
     exact old.1.backoff (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
       huna_since hcnt hagreed hlog_cons hquiet houtstanding (fun _ => htimeout)
-      (fun _ => TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn_false)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
-      (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
       (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_flight
         (by rw [huna, hsmax]; exact houtstanding)
         (by rw [hfirst_handoff]; exact o.flight_no_handoff houtstanding)

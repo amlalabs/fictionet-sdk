@@ -1,4 +1,4 @@
-import TcpLayerTopCloseArriveClosingGoStep
+import TcpLayerTopCloseArriveClosingGoKeep
 import TcpLayerTopDataGeneralGoAdvTail
 
 /-! # The receive tail of a CLOSING or LAST-ACK arrival past the ACK check (`TcpLayerTopCloseArriveClosingGoTail`)

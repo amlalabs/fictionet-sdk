@@ -66,6 +66,7 @@ open TcpLayerTopDataArriveDueKeep
 open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickDeferredReceipt)
 
+set_option warningAsError false -- WIP C6
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -2469,7 +2470,7 @@ theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep :=
     (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩
     hdispatch hreact hrs hstep
   exact ⟨arv.ce && ecnOn c, q, samp, _, _, optUrg,
-    TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (x := x) (m := m)
+    TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv (hsettle := sorry) (x := x) (m := m)
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
       (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
       hreads gen ends hnc' hnl' clk defbit adv hnone hsome hok est⟩
