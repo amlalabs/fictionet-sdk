@@ -387,12 +387,7 @@ theorem retrans_obs_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (
          match rtoRecoveryPoint a tr with
          | none => some nxt
          | some rp => some (if lt32 rp nxt then nxt else rp)
-       else match deferredRtoOrigin a tr with
-         | some o =>
-           match rtoRecoveryPoint a tr with
-           | none => some (o.seq + 1)
-           | some rp => some (if lt32 rp (o.seq + 1) then o.seq + 1 else rp)
-         | none => rtoRecoveryPoint a tr) ∧
+       else rtoRecoveryPoint a tr) ∧
     resentByTimer a (tr ++ [.timerExpired t]) = resentByTimer a tr := by
   have hproj : proj (tr ++ [.timerExpired t]) = proj tr := proj_snoc_none tr _ rfl
   have htr_y : ∀ y, transmissions a (tr ++ [.timerExpired t]) y =
@@ -421,12 +416,7 @@ theorem retrans_obs_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (
          match rtoRecoveryPoint a tr with
          | none => some nxt
          | some rp => some (if lt32 rp nxt then nxt else rp)
-       else match deferredRtoOrigin a tr with
-         | some o =>
-           match rtoRecoveryPoint a tr with
-           | none => some (o.seq + 1)
-           | some rp => some (if lt32 rp (o.seq + 1) then o.seq + 1 else rp)
-         | none => rtoRecoveryPoint a tr) := by
+       else rtoRecoveryPoint a tr) := by
     conv_lhs => unfold rtoRecoveryPoint
     rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     dsimp only; rfl

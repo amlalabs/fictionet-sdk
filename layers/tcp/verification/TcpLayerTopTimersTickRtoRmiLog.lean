@@ -359,12 +359,7 @@ theorem rtoRecoveryPoint_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
         | none => some (sndState a (proj tr)).nxt
         | some rp => some (if lt32 rp (sndState a (proj tr)).nxt then (sndState a (proj tr)).nxt
             else rp)
-      else match deferredRtoOrigin a tr with
-        | some o =>
-          match rtoRecoveryPoint a tr with
-          | none => some (o.seq + 1)
-          | some rp => some (if lt32 rp (o.seq + 1) then o.seq + 1 else rp)
-        | none => rtoRecoveryPoint a tr) := by
+      else rtoRecoveryPoint a tr) := by
   rw [append_backoff_eq]
   unfold rtoRecoveryPoint
   rw [foldl_prefixes_append_inert]

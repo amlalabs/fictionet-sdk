@@ -2285,10 +2285,7 @@ def sackIsLost (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Bool :=
 
 /-- The post-RTO `RecoveryPoint` (`SND.NXT` at the latest retransmission
 timeout with outstanding data), cleared once an advancing ACK brings
-`SND.UNA` to or past it (RFC 6675 §5.1). A timeout while the first segment
-of the stall is still held by the layer below (`deferredRtoOrigin`) is a
-retransmission timeout too: the held segment counts as sent, so the point
-is one past its first position. -/
+`SND.UNA` to or past it (RFC 6675 §5.1). -/
 def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
     | .timerExpired _ =>
@@ -2297,12 +2294,7 @@ def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
         match acc with
         | none => some nxt
         | some rp => some (if lt32 rp nxt then nxt else rp)
-      else match deferredRtoOrigin a pe.1 with
-        | some o =>
-          match acc with
-          | none => some (o.seq + 1)
-          | some rp => some (if lt32 rp (o.seq + 1) then o.seq + 1 else rp)
-        | none => acc
+      else acc
     | .received x _ =>
       match acc with
       | none => none
