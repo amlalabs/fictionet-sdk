@@ -2735,6 +2735,9 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     { row_now_le := by rw [hframe.now]; exact hold.row_now_le
       row_ecn_hold_clock := hold.row_ecn_hold_clock.of_frame (by rw [hframe.state])
         (fun h => by rw [hframe.ecn] at h; exact h) (by rw [hframe.timers]) le_rfl
+      row_fresh_isn := by
+        rw [hframe.eq]
+        exact hold.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (Nat.le_refl _)
       reports_owed_sound := fun h0 => by rw [hframe.reports]; exact hold.reports_owed_sound h0
       advice_owed_sound := fun h0 => by rw [hframe.retrans]; exact hold.advice_owed_sound h0
       cold_mask_sound := by

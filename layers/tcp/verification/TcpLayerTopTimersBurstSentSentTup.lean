@@ -433,8 +433,8 @@ theorem sent_tup_facts_with_timer {B E : Type}
           rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl, rfl, rfl⟩
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       i39_t, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+      _, _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨i56, s7, rl2, es2, b12⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     have hs7 : s7 = s4_t := by tup_send_eq hi56

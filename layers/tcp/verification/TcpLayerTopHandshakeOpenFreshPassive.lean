@@ -688,7 +688,12 @@ theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
               dsimp only [s']; rw [hi_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact fun four => by rw [hr'_st] at four; exact False.elim four
-              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+            row_fresh_isn := fun j rj hsj => by
+              dsimp only [s']; rw [hi_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact FreshIsnClock.of_no_four fun four => by rw [hr'_st] at four; exact four
+              · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match

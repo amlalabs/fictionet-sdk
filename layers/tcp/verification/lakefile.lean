@@ -896,6 +896,7 @@ lean_lib LayerTcp where
     `TcpLayerTopSlotRowFrame,
     `TcpLayerTopSndShift,
     `TcpLayerTopStart,
+    `TcpLayerTopStreamFirstSyn,
     `TcpLayerTopTimersAuxRfc,
     `TcpLayerTopTimersBurst,
     `TcpLayerTopTimersBurstHost,

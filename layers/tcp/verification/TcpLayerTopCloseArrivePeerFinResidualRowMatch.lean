@@ -1594,7 +1594,8 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       pending_reset_tracked := fun _ => howes'
       pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h
       from_tw_clear := hftw
-      ecn_hold_clock := hecn_hold_clock }
+      ecn_hold_clock := hecn_hold_clock
+      fresh_isn := by rcases hst'3 with h0 | h0 | h0 <;> exact FreshIsnClock.of_state_eq h0 ⟨nofun, nofun⟩ }
 
 end Infrastructure
 

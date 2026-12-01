@@ -194,7 +194,12 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     pending_reset_tracked := fun _ => rfl
     pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h
     from_tw_clear := hfromtw
-    ecn_hold_clock := hHoldClock.of_frame rfl id rfl hclk }
+    ecn_hold_clock := hHoldClock.of_frame rfl id rfl hclk
+    fresh_isn := FreshIsnClock.of_sent fun h => by
+      have hv := congrArg UScalar.val h
+      change row.send.max.val = row.send.iss.val at hv
+      have := F.sent
+      omega }
 
 #print axioms finalRow_procRowOk
 

@@ -490,7 +490,9 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           row_now_le := fun i r hs => by
             rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs)
           row_ecn_hold_clock := fun i r hs => by
-            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i r ((hslot_iff i r).mp hs) }
+            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i r ((hslot_iff i r).mp hs)
+          row_fresh_isn := fun i r hs => by
+            rw [hclk]; exact hRel.clock_inv.row_fresh_isn i r ((hslot_iff i r).mp hs) }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
@@ -974,6 +976,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   rtt_config      : c'.rtt_config = c.rtt_config
   sacked          : c'.sacked = c.sacked
   isn             : c'.isn = c.isn
+  isn_chosen_at   : c'.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at
   reset           : c'.reset = c.reset
   now             : c'.now = c.now
   tx_base_sum     : c'.tx_base_sum = c.tx_base_sum
@@ -1020,7 +1023,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
 theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserves c c where
   state := rfl; generation := rfl; ends := rfl; bound := rfl; opened := rfl; reopen := rfl
   send := rfl; send_buffer := rfl; recv_buffer := rfl; early := rfl; recv := rfl; agreed := rfl; congestion := rfl; rtt := rfl; rtt_config := rfl
-  sacked := rfl; isn := rfl; reset := rfl; now := rfl; tx_base_sum := rfl; tx_max_len := rfl
+  sacked := rfl; isn := rfl; isn_chosen_at := rfl; reset := rfl; now := rfl; tx_base_sum := rfl; tx_max_len := rfl
   ack_owed := rfl; last_ack_sent := rfl; last_send := rfl; tw_at_far := rfl; ts_recent := rfl
   resend := rfl; send_cold := rfl; recv_cold := rfl
   reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
@@ -1051,6 +1054,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   rtt_config := h23.rtt_config.trans h12.rtt_config
   sacked := h23.sacked.trans h12.sacked
   isn := h23.isn.trans h12.isn
+  isn_chosen_at := h23.isn_chosen_at.trans h12.isn_chosen_at
   reset := h23.reset.trans h12.reset
   now := h23.now.trans h12.now
   tx_base_sum := h23.tx_base_sum.trans h12.tx_base_sum

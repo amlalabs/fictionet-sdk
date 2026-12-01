@@ -229,7 +229,8 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
         owed_start_lt := hci1.owed_start_lt, turn_bound := hci1.turn_bound,
         deferred_clock := fun _ => by change (TcpLayerTopTimersChosen.effNow s now).val ≤ s1.clock.val; rw [hs1_clk],
         row_now_le := hci1.row_now_le
-        row_ecn_hold_clock := hci1.row_ecn_hold_clock },
+        row_ecn_hold_clock := hci1.row_ecn_hold_clock
+        row_fresh_isn := hci1.row_fresh_isn },
       { owed_match := hq1.owed_match,
         deferred_rows_sync := fun hex => by
           have h1 := hq1.deferred_rows_sync hex

@@ -1413,7 +1413,11 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       row_ecn_hold_clock := fun i r0 hs0 => by
         rcases slot_after H i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; intro _ hntw; exact absurd R.state hntw
-        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
+        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega)
+      row_fresh_isn := fun i r0 hs0 => by
+        rcases slot_after H i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+        · subst i; subst r0; exact FreshIsnClock.of_time_wait R.state
+        · exact (hclk.row_fresh_isn i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
   -- `HostQueueInv`.
   obtain ⟨ost, host, host_len, host_get, host_nd, host_ab1, host_ab2⟩ := hq_inv.owed_match
   have howed' := owedState_snoc_connRst host t nm inc.pair x m tx more

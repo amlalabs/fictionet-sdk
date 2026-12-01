@@ -187,6 +187,13 @@ theorem offer_tail_single_pass_plus
         (by rw [nextClock]) hRed
         (fun inc hl => ((nextRows.reads nextSlot hl).seat_reads hSeats.2.1 hSeats.2.2 hSeats.1).2.2.2.1)
         hUrgBase hSeatLt hPassive hSeatNowEq
+        (fun fresh => by
+          have sel := (TcpLayerTopTimersEmitRow.freshIssSelected_of_seat
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            fresh hSeatRun).1
+          rw [rel.clock_inv.key_eq] at sel
+          exact sel.frame rfl rfl rfl)
     have four : HasFourTuple seatedNow.state := by
       rw [hSeatNowEq]; exact four0
     obtain ⟨hRing, hEarly, hShift, hWnd, _, hCold, hTx⟩ := build_inputs_of_slotInv_local invSeated four

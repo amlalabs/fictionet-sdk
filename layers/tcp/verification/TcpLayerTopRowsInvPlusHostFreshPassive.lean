@@ -679,7 +679,12 @@ theorem step_fresh_open_passive_plus
             dsimp only [s']; rw [hi_clk]
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · intro hft; rw [hr'_st] at hft; exact False.elim hft
-            · exact (H.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
+            · exact (H.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
+          row_fresh_isn := fun j rj hsj => by
+            dsimp only [s']; rw [hi_clk]
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · exact FreshIsnClock.of_no_four fun hft => by rw [hr'_st] at hft; exact hft
+            · exact (H.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := H.host_queue.owed_match

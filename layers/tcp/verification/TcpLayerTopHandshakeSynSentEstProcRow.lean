@@ -978,7 +978,8 @@ theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       have h' : after.incarnation.ecn.timer_hold = true := h
       rw [hf.ecn] at h'
       rw [hhold] at h'
-      cases h' }
+      cases h'
+    fresh_isn := FreshIsnClock.of_state_eq hA_st ⟨nofun, nofun⟩ }
 
 #print axioms synAck_procRowOk
 

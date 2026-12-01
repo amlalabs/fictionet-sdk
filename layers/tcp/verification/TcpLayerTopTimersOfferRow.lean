@@ -2025,7 +2025,8 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
               (core.num.U64.saturating_add start 1#u64)
               (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
-        else row.incarnation.send_cold }) :
+        else row.incarnation.send_cold })
+    (hFresh : row.reopen.from_tw = false → FreshIssSelected key seated) :
     SlotInv laws config key cs l eff ro ao i seated := by
   have four : HasFourTuple row.state := by
     rcases hState with hs | hs <;> rw [hs] <;> trivial
@@ -2093,6 +2094,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   refine
     { row_now_le := Nat.le_refl _
       row_ecn_hold_clock := h.row_ecn_hold_clock.clock_mono hClk
+      row_fresh_isn := fun f _ _ => ⟨hFresh f, Nat.le_refl _⟩
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := hCold
@@ -2349,6 +2351,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   refine
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -2529,6 +2532,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
   refine
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
+      row_fresh_isn := h.row_fresh_isn
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound

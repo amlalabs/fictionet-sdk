@@ -626,6 +626,7 @@ theorem listener_slot_inv_after_zero_mss
   refine
     { row_now_le := by rw [shape, layout]; rw [clock]; exact (congrArg UScalar.val now).le
       row_ecn_hold_clock := fun h => (noTuple h).elim
+      row_fresh_isn := FreshIsnClock.of_no_four noTuple
       reports_owed_sound := fun h => by rw [shape, layout]; rw [reports]; exact old.reports_owed_sound h
       advice_owed_sound := fun _ => by rw [shape, layout]; exact advice
       cold_mask_sound := cold

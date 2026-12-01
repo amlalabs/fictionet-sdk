@@ -612,7 +612,9 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         deferred_clock := fun hne => le_trans (hci.deferred_clock hne) (Nat.le_of_lt hgtv)
         row_now_le := fun i row hs => le_trans (hci.row_now_le i row hs) (Nat.le_of_lt hgtv)
         row_ecn_hold_clock := fun i row hs =>
-          (hci.row_ecn_hold_clock i row hs).clock_mono (Nat.le_of_lt hgtv) }
+          (hci.row_ecn_hold_clock i row hs).clock_mono (Nat.le_of_lt hgtv)
+        row_fresh_isn := fun i row hs =>
+          (hci.row_fresh_isn i row hs).clock_mono (Nat.le_of_lt hgtv) }
     have hQ' : HostQueueInv mem laws { s with clock := now } (l ++ [.clockTick now.val]) :=
       { owed_match := ⟨ost, host', host_rest⟩
         deferred_rows_sync := hq.deferred_rows_sync
@@ -856,7 +858,8 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
           turn_bound := hci1.turn_bound
           deferred_clock := fun _ => by change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
           row_now_le := hci1.row_now_le
-          row_ecn_hold_clock := hci1.row_ecn_hold_clock }
+          row_ecn_hold_clock := hci1.row_ecn_hold_clock
+          row_fresh_isn := hci1.row_fresh_isn }
       host_queue :=
         { owed_match := hq1.owed_match
           deferred_rows_sync := fun hex => by
@@ -1133,7 +1136,16 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             have oldFour : HasFourTuple r0.state := by simpa only [marked, shape, deferRow] using four
             have oldLive : r0.state ≠ .TimeWait := by simpa only [marked, shape, deferRow] using live
             have oldHeld : r0.ecn.timer_hold = true := by simpa only [marked, shape, deferRow] using held
-            exact (old oldFour oldLive oldHeld stopped).trans hclk_le }
+            exact (old oldFour oldLive oldHeld stopped).trans hclk_le
+      row_fresh_isn := fun j r' hs => by
+        obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs
+        have old := hci.row_fresh_isn j r0 hs0
+        change FreshIsnClock _ r' s1.clock
+        rw [hs1_clk]
+        rcases slot with rfl | ⟨_, rfl, rfl⟩
+        · exact old.clock_mono hclk_le
+        · rw [frame]
+          exact old.of_frame id rfl rfl rfl rfl rfl hclk_le }
   have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 stepped; split <;> rfl
   have hs1_os : s1.owed_start = s.owed_start := by unfold s1 stepped; split <;> rfl
   have hs1_ow : s1.owed = s.owed := by unfold s1 stepped; split <;> rfl
@@ -2148,7 +2160,14 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rw [h2_clk, hs1_clk]
         rcases slot with rfl | ⟨_, rfl, rfl⟩
         · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
-        · exact EcnHoldClock.of_closed rfl }
+        · exact EcnHoldClock.of_closed rfl
+      row_fresh_isn := fun j r' hs' => by
+        obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs'
+        change FreshIsnClock _ r' s2.clock
+        rw [h2_clk, hs1_clk]
+        rcases slot with rfl | ⟨_, rfl, rfl⟩
+        · exact (hci.row_fresh_isn j r0 hs0).clock_mono hclk_le
+        · exact FreshIsnClock.of_closed rfl }
   have hQ' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by
         refine ⟨ost', host', ?_, ?_, eraseFirstAbort_nodup nm ost.aborts host_nd, ?_, ?_⟩
@@ -2920,7 +2939,12 @@ private theorem pop_owed_rel_core
         have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; change _ at hs'; rwa [hs1_rows] at hs'
         change EcnHoldClock r' s1.clock
         rw [hs1_clk]
-        exact (hci.row_ecn_hold_clock j r' hs0).clock_mono hclk_le }
+        exact (hci.row_ecn_hold_clock j r' hs0).clock_mono hclk_le
+      row_fresh_isn := fun j r' hs' => by
+        have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; change _ at hs'; rwa [hs1_rows] at hs'
+        change FreshIsnClock _ r' s1.clock
+        rw [hs1_clk]
+        exact (hci.row_fresh_isn j r' hs0).clock_mono hclk_le }
   have hslot_eq : s''.rows = s.rows := hs1_rows
   have hQ' : HostQueueInv mem laws s'' (l ++ [ev]) :=
     { owed_match := by
