@@ -2833,7 +2833,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
           have hnone := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
             htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (unestIss hui)
           refine StreamClosed.noCong_rx hnone
-            (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hne) ?_ ?_
+            (TcpLayerTopStreamClosedRx.twLive_false_of_row hmatch0 hft hne) (unestIss hui) ?_ ?_
           · intro e he
             cases u <;> simp [optEntry] at he
             subst he
