@@ -895,6 +895,7 @@ lean_lib LayerTcp where
     `TcpLayerTopRowsInvPlusTwRecords,
     `TcpLayerTopSlotRowFrame,
     `TcpLayerTopSndShift,
+    `TcpLayerTopStreamProbeRto,
     `TcpLayerTopStart,
     `TcpLayerTopTimersAuxRfc,
     `TcpLayerTopTimersBurst,

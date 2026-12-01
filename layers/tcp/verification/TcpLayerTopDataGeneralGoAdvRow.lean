@@ -1441,7 +1441,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       hfinNQ env.iss_le_una env.una_le_max env.flight_le (hRows.send_max_le_buf at_ c hslot hft)
       hsa hadv hrange.2 hnew hes k_iss (by rw [t_cold]; exact a_urg) (by rw [t_cold]; exact a_uact)
   have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
-    sorry
+    rw [t_retrans]
+    exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
     have hrow' : ∀ p, p ∉ advRowChanged → p ≠ .state → p.Same c c' := by

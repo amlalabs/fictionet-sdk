@@ -1302,8 +1302,8 @@ theorem sent_cold_probe_at {B E : Type}
     have hat := hrest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     rw [hat, hw, hp, hpa]
     by_cases hc : row.incarnation.send.window = 0#u64 ∧ (plan.flags &&& arrive.SYN) = 0#u8
-    · rw [if_pos hc]; exact Or.inr ⟨hc.1, hc.2, rfl⟩
-    · rw [if_neg hc]; exact Or.inl rfl
+    · rw [ite_eq_left hc]; exact Or.inr ⟨hc.1, hc.2, rfl⟩
+    · rw [ite_eq_right hc]; exact Or.inl rfl
   rw [sent_cold_eq] at run
   split at run
   · split at run

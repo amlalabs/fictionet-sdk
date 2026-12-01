@@ -1269,7 +1269,7 @@ private theorem sent_post_finish {B E : Type}
             with h | ⟨-, -, h⟩
           · exact h
           · rw [h]; unfold TcpLayerTopTimersEmitSent.probeAtAfter
-            rw [if_neg (fun hc => by rw [noText] at hc; exact absurd hc.2.2.1 (by decide))]
+            rw [ite_eq_right (fun hc => by rw [noText] at hc; exact absurd hc.2.2.1 (by decide))]
         · obtain rfl := ok_inj run; rfl
       · obtain rfl := ok_inj run; rfl
     · obtain rfl := ok_inj run; rfl
