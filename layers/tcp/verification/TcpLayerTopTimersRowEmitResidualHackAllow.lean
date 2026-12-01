@@ -301,4 +301,104 @@ theorem hack_allow_of_emit {Bf Rn : Type}
       simp [hmg, hum]
     rw [hka] at hK; cases hK
 
+/-- **`RowEmitMinimalStep.hwu`**: a bare ACK the row emits that updates the window with no ACK
+credit left follows a RECEIVE that returned octets since the last ACK-bearing segment sent
+(RFC 5681 section 4.2: "other than to update the offered window as the receiving application
+consumes new data"). A quiet plan is the owed acknowledgment at SND.MAX or the keep-alive
+(`HeldBelow`); the keep-alive is `keepAliveForm`, so no bare ACK. With the credit spent no owed
+reply is an acknowledgment (`owed_noAck_of_allowance_zero`), and the owed ACK is the window
+update `ack_owed_read` ties to such a RECEIVE. -/
+theorem hwu_of_emit {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {b : output.Built} {len : Usize} {out out' : Slice U8} {seg : Segment}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (ready : PreparedRowReady bR bM eR eM row b len)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
+    (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
+    (hencs : Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
+    (hff : PlanFlagFacts row b.plan)
+    (hheld : HeldBelow eR eM row b.plan)
+    (hseq : seg.header.seq = UInt32.ofNat b.plan.seq.val)
+    (hdlen : seg.data.length = b.plan.text.val)
+    (hsyn : seg.header.flags.syn = b.plan.flags.val.testBit 1)
+    (hfin : seg.header.flags.fin = b.plan.flags.val.testBit 0)
+    (huna_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
+    (hunaIss : row.send.una = row.send.iss →
+      row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .Closing)
+    {net : Network} {cfg : LocalConfig}
+    (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe) :
+    bareAck inc.agreed inc.proto seg = true →
+    windowUpdate inc.agreed inc.proto seg = true →
+    (ackAllowance inc.agreed inc.proto).1 = 0 →
+    ReadSinceAck (entries inc.log) := by
+  intro hba _ h0
+  have hft : HasFourTuple row.state := ready.live
+  unfold bareAck at hba
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hba
+  obtain ⟨⟨⟨⟨⟨hA, hS⟩, hF⟩, hR⟩, hD⟩, hK⟩ := hba
+  have hb1 : b.plan.flags.val.testBit 1 = false := by rw [← hsyn]; exact hS
+  have hb0 : b.plan.flags.val.testBit 0 = false := by rw [← hfin]; exact hF
+  have hnil : seg.data = [] := List.isEmpty_iff.mp hD
+  have htext : b.plan.text.val = 0 := by rw [← hdlen, hnil]; rfl
+  have hsf : (b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 :=
+    syn_fin_zero_of_bits' b.plan.flags hb0 hb1
+  have hnss : row.state ≠ .SynSent := fun hss => by
+    have := (hff.synSent_only hss).2.2; rw [hb1] at this; cases this
+  have hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := ready.iss_una
+  have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
+  rcases hheld.2.2.2.2.2.2.2 lwE hiu huna_nxt hnm htext hsf with ⟨_, howd⟩ | ⟨hka1, hka2⟩
+  · -- The owed acknowledgment at SND.MAX: with no credit and no owed acknowledgment, the
+    -- window update a RECEIVE that returned octets owes.
+    refine hrm.ack_owed_read hft hnss howd h0 ?_
+    rw [List.any_eq_false]
+    intro q hq
+    rw [owed_noAck_of_allowance_zero inc.proto hEvs h0 q hq]
+    simp
+  · -- The keep-alive: `keepAliveForm`, so no bare ACK.
+    exfalso
+    have hmax_gt : row.incarnation.send.iss.val < row.incarnation.send.max.val := by
+      apply Nat.lt_of_not_le
+      intro hle
+      have hmax : row.incarnation.send.max = row.incarnation.send.iss := UScalar.eq_of_val_eq (by omega)
+      have hnext : row.incarnation.send.next = row.incarnation.send.iss := UScalar.eq_of_val_eq (by omega)
+      have hntw : row.incarnation.state ≠ .TimeWait := by
+        intro htw
+        have huna : row.incarnation.send.una = row.incarnation.send.iss := UScalar.eq_of_val_eq (by omega)
+        rcases hunaIss huna with h | h | h | h <;>
+          (change row.incarnation.state = _ at h; rw [htw] at h; cases h)
+      have := ready.unsent_syn hnext hmax hntw
+      rw [hb1] at this; cases this
+    have hsnd := hrm.snd_sync hft hmax_gt
+    have hmu : row.incarnation.send.max.val = row.incarnation.send.una.val := congrArg UScalar.val hka2
+    have hnmx : row.incarnation.send.next.val = row.incarnation.send.max.val := by omega
+    have hfl : b.plan.flags = arrive.ACK := by
+      rcases hheld.2.2.1 lwE hiu huna_nxt hnm with h | ⟨_, _, _, h⟩
+      · exfalso; have := h.1; omega
+      · exact h
+    have hb5 : b.plan.flags.val.testBit 5 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb6 : b.plan.flags.val.testBit 6 = false := by rw [hfl]; unfold arrive.ACK; decide
+    have hb7 : b.plan.flags.val.testBit 7 = false := by rw [hfl]; unfold arrive.ACK; decide
+    obtain ⟨_, _, _, _, _, _, _, hurgw⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
+      b len out out' seg ready hspan hb5 hb6 hb7 hwr hencs
+    have hurg : seg.header.flags.urg = false := by
+      rw [hurgw]
+      have hnot : ¬ row.incarnation.send.una.val ≤ b.plan.seq.val := by omega
+      simp [hnot]
+    obtain ⟨_, hsu, hsn, hsack, _⟩ := hsnd
+    have hseq' : seg.header.seq = UInt32.ofNat row.send.max.val - 1 := by
+      rw [hseq]
+      change UInt32.ofNat b.plan.seq.val = UInt32.ofNat row.incarnation.send.max.val - 1
+      rw [← hnmx, ← hka1]
+      grind
+    have hka : keepAliveForm (sndState inc.agreed inc.proto) seg = true := by
+      unfold keepAliveForm
+      rw [hsack, hsu, hsn, hA, hS, hF, hR, hurg, hseq', hnil]
+      have hum : row.send.una.val = row.send.max.val := hmu.symm
+      have hmg : row.send.iss.val < row.send.max.val := hmax_gt
+      simp [hmg, hum]
+    rw [hka] at hK; cases hK
+
 end TcpLayerTopTimersRowEmitResidual

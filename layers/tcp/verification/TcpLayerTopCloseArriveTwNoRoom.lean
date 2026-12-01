@@ -579,6 +579,12 @@ theorem rowMatchesInc_noRoom
     · have hz := (hm.ack_allowance_sync hft hne_ss).2.1 hb'
       rw [hz]; exact ⟨by decide, (fun h => by cases h), fun h => by cases h⟩
     · exact ⟨by omega, (fun h => by cases h), fun h => by cases h⟩
+  case ack_owed_read =>
+    dsimp only [Fld.holds, appendOwn_agreed]
+    intro _ _ _ h0
+    rw [hp2, TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet (hq := hqr)] at h0
+    have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
+    omega
   case ts_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _ hs

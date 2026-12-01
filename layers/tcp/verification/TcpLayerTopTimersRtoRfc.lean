@@ -1460,6 +1460,13 @@ def rtoBackoffEntries {M : Type} (t : Nat)
   (if emitNegAdv then [.negativeAdvice t] else []) ++
   (if emitR1Rep then [.report t .excessiveRetransmission] else [])
 
+theorem rtoBackoffEntries_noAckSend (t : Nat)
+    (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool) :
+    ∀ e ∈ (rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep : List (Entry Msg)),
+      TcpLayerTopInv.AckSend e = false := by
+  cases emitCong <;> cases emitCwndRed <;> cases emitNegAdv <;> cases emitR1Rep <;>
+    simp [rtoBackoffEntries, optCongEntry, TcpLayerTopInv.AckSend]
+
 theorem proj_rtoBackoffEntries {M : Type} (tr : List (Entry M)) (t : Nat)
     (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool) :
     proj (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) =

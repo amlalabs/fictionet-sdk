@@ -477,6 +477,16 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0)
       (fun hss hsc => (rshift_on_off hrsync hss).2 hsc)
       hvu0.2.2.2.2.2.2.2.2.2.2
+  -- RFC 5681 section 4.2: a bare ACK that updates the window with no credit left follows a
+  -- RECEIVE that returned octets since the last ACK-bearing segment sent (`ack_owed_read`).
+  have hwu_emit : bareAck inc.agreed inc.proto seg = true →
+      windowUpdate inc.agreed inc.proto seg = true →
+      (ackAllowance inc.agreed inc.proto).1 = 0 → ReadSinceAck (entries inc.log) := by
+    have hwfA := hRows.slot_wf at_ row hslot
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ftA⟩ := id hwfA
+    obtain ⟨_, _, a_una_nxt, _⟩ := w_ftA hft
+    exact hwu_of_emit hrm0 ready hspan hwr hencs hff hplanF.2 hseq hdlen hsyn hfin
+      a_una_nxt (hRows.syn_una_iss_sync at_ row hslot hft).2 hvu0.2.2.2.2.2.2.2.2.2.2
   -- RFC 9293 section 3.10.7.4 (TIME-WAIT): the prepared row is live at the prepare's clock
   -- (`prepare_row_tw_live`), and its deadline is `min (twAnchor + 2 MSL) FAR` (`time_wait_exact`).
   have hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs := by
@@ -829,7 +839,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       tcpEndpointConfig inc.agreed (entries inc.log) tx more :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
-      hfin_cursor hmin.hka hmin.hwu hurg_active hmin.hstream_obl
+      hfin_cursor hmin.hka hwu_emit hurg_active hmin.hstream_obl
   have hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
       seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →

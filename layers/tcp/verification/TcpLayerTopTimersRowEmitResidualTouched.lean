@@ -1283,6 +1283,15 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       (fun hst => hack_iff.mpr (and_ack_ne_zero_of_bit4 (hff.ack_unless_synSent hst)))
       (fun hack => ⟨(hpost.ack_set (hack_iff.mp hack)).1,
         (hpost.ack_set (hack_iff.mp hack)).2.2.2.1⟩)
+  case ack_owed_read =>
+    dsimp only [Fld.holds]
+    intro _ hnss' hao
+    have hnss0 : row.state ≠ .SynSent := fun h => hnss' (hss_iff.mpr h)
+    have ha := hack_iff.mpr (and_ack_ne_zero_of_bit4 (hff.ack_unless_synSent hnss0))
+    have hf := (hpost.ack_set (hack_iff.mp ha)).1
+    change row'.incarnation.ack_owed = true at hao
+    rw [hf] at hao
+    cases hao
   case cong_sync => exact htr_res.cong_sync
   case cubic_sync =>
     intro _ notTimeWait active
