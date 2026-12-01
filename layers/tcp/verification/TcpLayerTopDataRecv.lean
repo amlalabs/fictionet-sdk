@@ -328,6 +328,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
               syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hproto_eq]; exact hmatch0.syn_unacked_syn_acks hft0 hu0 hns0
               syn_ack_ts_offer := syn_ack_ts_offer_of_append hmatch0 rfl rfl rfl rfl (by rw [hproto_eq]) (by rw [hproto_eq]) ⟨_, hent_eq⟩
+              unacked_rx_le := unackedRxLe_congr hmatch0.unacked_rx_le rfl rfl rfl rfl hproto_eq
               agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
               repair_sack_sync := hmatch0.repair_sack_sync
               live_sync := fun hft => by
@@ -694,6 +695,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
             refine {
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
+              unacked_rx_le := unackedRxLe_congr hmatch0.unacked_rx_le hr_state
+                (by rw [hrow'_eq]) (by rw [hrow'_eq]) rfl hproto_eq
               crossing_offers := by
                 rw [hproto_eq]
                 exact crossingOffers_of_same hmatch0.crossing_offers hr_state (by rw [hr_agreed])
@@ -1188,7 +1191,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   by rw [hr_send]; exact unaNext,
                   by rw [hr_send]; exact nextMax,
                   by rw [hr_send]; exact maxLimit,
-                  by rw [hr_send]; exact flight,
+                  by rw [hr_send, sendEnd_congr hr_send hr_sbuf, isnRoom_congr (by rw [hrow'_eq])]; exact flight,
                   by rw [hr_send]; exact window,
                   by rw [hr_send]; exact maxWindow,
                   by rw [hr_agreed]; exact sendShift,

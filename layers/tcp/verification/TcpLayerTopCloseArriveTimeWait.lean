@@ -615,6 +615,33 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       syn_ack_ts_offer := fun _ h _ _ _ _ => by
         exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
         have := congrArg UScalar.val h; omega
+      unacked_rx_le := by
+        rw [hproto']
+        exact TcpLayerTopInv.unackedRxLe_append hrmi.unacked_rx_le (fun _ => h4t)
+          (fun h => by rw [hstay.state] at h; cases h)
+          (fun _ => ⟨hag', Nat.le_of_eq (by rw [hstay.recv]), Nat.le_of_eq (by rw [hstay.recv])⟩)
+          (fun h => by rw [hstay.state] at h; cases h)
+          (fun _ j rx q _ hx hn _ _ => by
+            cases j with
+            | zero =>
+              simp only [List.getElem?_cons_zero, Option.some.injEq,
+                TcpProtoSpec.Event.received.injEq] at hx
+              subst hx
+              have htake : (inc.proto ++ [TcpProtoSpec.Event.received x]).take
+                  (inc.proto.length + 0) = inc.proto := by simp
+              have hnf : TcpProtoSpec.needsAck inc.agreed inc.proto x = false := by
+                unfold TcpProtoSpec.needsAck TcpProtoSpec.receiveArrival
+                rw [hrs]
+                cases ht : x.taken
+                · rfl
+                · have hself : TcpProtoSpec.lt32 rs.next rs.next = false := by
+                    rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+                    unfold TcpProtoSpec.Before.lt32
+                    simp
+                  simp [ht, hdone, hself]
+              rw [htake, hag', hnf] at hn
+              cases hn
+            | succ j => simp at hx)
       syn_unacked_no_text := fun _ _ h => by rw [hstay.state] at h; cases h
       syn_ack_peer_sync := fun _ h => by rw [hstay.state] at h; cases h
       ecn_setup_syn_ack := fun _ _ h => by
@@ -897,7 +924,9 @@ theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
     (fun h => by rw [hstay.state] at h; cases h),
     fun _ => ⟨by rw [hstay.send_iss]; exact f1, by rw [hstay.send_iss, hstay.send_una]; exact f2,
       by rw [hstay.send_una, hstay.send_next]; exact f3, by rw [hstay.send_next, hstay.send_max]; exact f4,
-      by rw [hstay.send_max]; exact f5, by rw [hstay.send_max, hstay.send_una, hstay.send_fin]; exact f6,
+      by rw [hstay.send_max]; exact f5, ⟨by rw [hstay.send_max, hstay.send_una, hstay.send_fin]; exact f6.1,
+        by unfold sendEnd textStart; rw [hstay.send_iss, hstay.send_una, hstay.send_fin, hstay.send_buf_len,
+          isnRoom_congr hstay.isn]; exact f6.2⟩,
       by rw [hstay.send_window]; exact f7, hstay.send_max_window_le,
       by rw [hstay.agreed]; exact f9, by rw [hstay.agreed]; exact f10,
       by rw [hstay.recv]; exact f11, by rw [hstay.recv]; exact f12,

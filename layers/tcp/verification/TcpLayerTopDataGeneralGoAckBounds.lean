@@ -63,13 +63,55 @@ private theorem finpos_arith (U A iss len at' T T' : Nat)
     · have := hp2 (by omega)
       exact ⟨fun h => by omega, fun h => by omega⟩
 
+/-- An ACK does not move the end of the send sequence space (`sendEnd`) up: SND.UNA rises to the
+lifted ACK `A` and the acknowledged octets leave the queue. -/
+theorem sendEnd_ack_le {c c' : conn.Conn Bf Rn} {A : Nat}
+    (hiss_una : c.send.iss.val ≤ c.send.una.val) (hmax_lim : c.send.max.val < seq.LIMIT.val)
+    (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
+    (hA : A ≤ c.send.max.val)
+    (hiss' : c'.send.iss = c.send.iss) (hfin' : c'.send.fin = c.send.fin)
+    (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
+    (hlen' : c'.send_buffer.len.val =
+      if c.send.una.val < A then
+        c.send_buffer.len.val - min (min A (finAt c) - textStart c) c.send_buffer.len.val
+      else c.send_buffer.len.val) :
+    sendEnd c' ≤ sendEnd c := by
+  have hlimfar : seq.LIMIT.val < seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  have hAF : A ≤ seq.FAR.val := by omega
+  have e1 : textStart c' =
+      max (if c.send.una.val < A then A else c.send.una.val) (c.send.iss.val + 1) := by
+    unfold textStart; rw [huna', hiss']
+  unfold sendEnd
+  rw [hfin', e1, huna', hlen']
+  simp only [textStart, finAt] at hsmb hfinpos ⊢
+  cases hf : c.send.fin with
+  | None =>
+    rw [hf] at hsmb
+    by_cases h1 : c.send.una.val < A <;>
+      simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+  | Queued =>
+    rw [hf] at hsmb
+    by_cases h1 : c.send.una.val < A <;>
+      simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+  | Sent at' =>
+    rw [hf] at hsmb
+    obtain ⟨hp1, hp2⟩ := hfinpos at' hf
+    by_cases h1 : c.send.una.val < A <;> by_cases h2 : c.send.una.val ≤ at'.val <;>
+      by_cases h3 : A ≤ at'.val <;>
+      simp only [h1, h2, h3, ↓reduceIte] at hsmb ⊢ <;> omega
+
 /-- The send half of `slot_wf`'s four-tuple clause and `send_max_le_buf` for
 the row `c'` an ACK left from `c`. -/
 theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_una : c.send.iss.val ≤ c.send.una.val)
     (huna_nxt : c.send.una.val ≤ c.send.next.val) (hnxt_max : c.send.next.val ≤ c.send.max.val)
     (hmax_lim : c.send.max.val < seq.LIMIT.val)
-    (hspan : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826)
+    (hspan : c.send.max.val - c.send.una.val + finRoom c.send.fin ≤ 1073741826 ∧
+      sendEnd c + 3 + isnRoom c ≤ seq.LIMIT.val)
     (hwnd : c.send.window.val ≤ 1073741824) (hmw : c.send.max_window.val ≤ 1073725440)
     (hsh : c.agreed.send_shift.val ≤ 14)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
@@ -80,6 +122,7 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
     (hA : A ≤ c.send.max.val) (hwv : wv < 65536)
     (hiss' : c'.send.iss = c.send.iss) (hmax' : c'.send.max = c.send.max)
     (hfin' : c'.send.fin = c.send.fin) (hag' : c'.agreed = c.agreed)
+    (hisn' : c'.incarnation.isn = c.incarnation.isn)
     (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
     (hnxt' : c'.send.next.val =
       if c.send.una.val < A then max c.send.next.val A else c.send.next.val)
@@ -95,7 +138,7 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
       c'.send.una.val ≤ c'.send.next.val ∧
       c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧
-      c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧
+      (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val) ∧
       c'.send.window.val ≤ 1073741824 ∧
       c'.send.max_window.val ≤ 1073725440 ∧
       c'.agreed.send_shift.val ≤ 14 ∧
@@ -120,7 +163,28 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
   · rw [hiss', huna']; split <;> omega
   · rw [huna', hnxt']; split <;> omega
   · rw [hnxt', hmax']; split <;> omega
-  · rw [hmax', huna', hfin']; split <;> omega
+  · refine ⟨by rw [hmax', huna', hfin']; have := hspan.1; split <;> omega, ?_⟩
+    -- An ACK only moves SND.UNA up: the end of the send space stays where it was.
+    have hse := hspan.2
+    rw [isnRoom_congr hisn']
+    unfold sendEnd at hse ⊢
+    rw [hfin', e1, huna', hlen']
+    simp only [textStart, finAt] at hse hsmb hfinpos ⊢
+    cases hf : c.send.fin with
+    | None =>
+      rw [hf] at hse hsmb
+      by_cases h1 : c.send.una.val < A <;>
+        simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hse hsmb ⊢ <;> omega
+    | Queued =>
+      rw [hf] at hse hsmb
+      by_cases h1 : c.send.una.val < A <;>
+        simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hse hsmb ⊢ <;> omega
+    | Sent at' =>
+      rw [hf] at hse hsmb
+      obtain ⟨hp1, hp2⟩ := hfinpos at' hf
+      by_cases h1 : c.send.una.val < A <;> by_cases h2 : c.send.una.val ≤ at'.val <;>
+        by_cases h3 : A ≤ at'.val <;>
+        simp only [h1, h2, h3, ↓reduceIte] at hse hsmb ⊢ <;> omega
   · rcases hwnd' with h | h
     · rw [h]; exact hwnd
     · rw [h]; omega

@@ -107,6 +107,18 @@ theorem rcvdData_synAck_bare {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoPr
       TcpLayerTopHandshakeSynSentAgreedBase.receiveState_none_of_noProc a' p hnp]
     simp
 
+/-- `UnackedRxLe` right after the first processed arrival of a log with none processed before
+(`TcpLayerTopInv.unackedRxLe_first_syn`). -/
+theorem unackedRxLe_noProc_syn {st : fictionet_layer_tcp.conn.State} {nx ed : Nat} {a' : Agreed}
+    {p : List Event} {x : Rx} {qd : List UInt32} {fn : Option UInt32} {fd : Bool}
+    (hnp : TcpLayerTopHandshakeSynSentAgreedBase.NoProc p)
+    (hrs : receiveState a' (p ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := qd, fin := fn, finDone := fd })
+    (hst : st ≠ .SynSent) :
+    TcpLayerTopInv.UnackedRxLe st nx ed a' (p ++ [.received x]) :=
+  TcpLayerTopInv.unackedRxLe_first_syn hnp
+    (TcpLayerTopHandshakeSynSentAgreedBase.receiveState_none_of_noProc a' _ hnp) hrs hst
+
 end TcpLayerTopHandshakeSynSentEstLog
 
 #print axioms TcpLayerTopHandshakeSynSentEstLog.sndState_synAck

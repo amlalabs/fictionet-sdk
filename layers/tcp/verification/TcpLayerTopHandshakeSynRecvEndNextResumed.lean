@@ -160,7 +160,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     s33, s34, s35, s36, s37, s38, _, _, s41, s42, s43, s44, s45, s46, s47, s48,
     s49, _, s51, s52, s53, s54, s55, s56, s57, s58, s59, s60, s61, s62, s63, s64,
     s65, s66, s67, _, _, _, s70, s71, nagle, cubic, r2, user, keep, keepMs, reports, tos,
-    ttl, passive, _, _, hphase, hsynAcked, _, hsent, hmss, _, _, _, _, hsyns2, _, _,
+    ttl, passive, _, _, hphase, hsynAcked, hackedAll, hsent, hmss, _, _, _, _, hsyns2, _, _,
     savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, savedNative, savedSynAckTs⟩ := hsv
   have howed : owedReplies prev.agreed prev.proto.dropLast = [] := s7
   have hsyns := fun h => (hsyns2 h).1
@@ -298,6 +298,16 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       syn_unacked_syn_acks := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       syn_ack_ts_offer := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
+      unacked_rx_le := by
+        intro _
+        refine ⟨fun hss => ?_, fun idx rx q hlt hidx hneeds _ hno => ?_⟩
+        · rw [hRst] at hss; cases hss
+        · rw [hP] at hlt hidx hneeds hno
+          rw [hA] at hneeds hno
+          obtain ⟨k, tx, hik, hk, hacks⟩ := hackedAll idx rx hidx hneeds
+          have hklt : k < prev.proto.dropLast.length := (List.getElem?_eq_some_iff.mp hk).1
+          rw [hno k tx hik hklt hk] at hacks
+          cases hacks
       urgent_sync := fun _ => by rw [hUrgent, hP]; exact s67
       alive_sync := fun _ => by
         rw [hP]

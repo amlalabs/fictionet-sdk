@@ -14,6 +14,7 @@ import TcpLayerTopDataArriveRfcCoreNonProcess
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopDataGeneralGoHostSlot
 import TcpLayerTopDataGeneralGoHostSameAckFields
+import TcpLayerTopDataGeneralGoSameAckFieldsTail
 
 /-! # TcpLayerTopDataGeneralGoHost: the RowMatchesInc fields of the slice -/
 
@@ -133,7 +134,7 @@ private theorem goSlice_fld_exhaust (f : Fld)
     (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) (hcubic : f ≠ .cubic_sync)
     (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
     (h65 : f ≠ .syn_unacked_syn_acks) (h66 : f ≠ .syn_ack_ts_stamps) (h67 : f ≠ .syn_sent_edge)
-    (h68 : f ≠ .syn_ack_ts_offer) :
+    (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)
@@ -219,6 +220,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
+  have hbytes0 := hbytes
   obtain ⟨-, t_st, t_agr, -, -, -, -, t_ends, -, t_gen, -,
     -, -, t_un, t_nm, t_now, t_fin_eq, t_has, t_window, t_iss, t_una, t_max, t_send_buf,
     t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est'⟩ :=
@@ -647,6 +649,20 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     intro _ hsr _
     rw [t_st] at hsr
     rcases hest with e | e | e <;> rw [e] at hsr <;> cases hsr
+  by_cases hurx : f = .unacked_rx_le
+  · subst f
+    change UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc'.agreed inc'.proto
+    have hwf := hRows.slot_wf at_ c hslot
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
+      -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    have hrcv : RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) := by
+      rw [hx]; exact t_rcv
+    obtain ⟨rs', h1, h2, -⟩ := hrcv
+    rw [hproto, hagreed, ← List.append_nil (inc.proto ++ [TcpProtoSpec.Event.received x])]
+    exact TcpLayerTopDataGeneralGoSameAckFields.go_slice_unacked_rx_le (bufLaw laws) (runsLaw laws)
+      env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack
+      hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes0 (fun _ h => by cases h)
+      ⟨rs', by rw [List.append_nil]; exact h1, h2⟩ (fun h => absurd (t_st ▸ h) hnss)
   by_cases hsato : f = .syn_ack_ts_offer
   · subst f
     exact TcpLayerTopInv.syn_ack_ts_offer_of_append' hmatch0 (fun _ => hft)
@@ -794,7 +810,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx).elim
 
 #print axioms go_slice_match_fields
 

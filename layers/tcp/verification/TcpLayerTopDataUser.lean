@@ -677,6 +677,33 @@ theorem user_send_refusal_spec {B E : Type} (c : conn.Conn B E) :
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
     exact ⟨some .ConnectionClosing, rfl, by simp, by simp, by simp, by simp⟩
 
+/-- `Conn::send_past_limit` (user.rs): refuse SEND once SND.UNA + the send queue's capacity + 4 + one ISN
+cycle reaches `LIMIT`. -/
+theorem user_send_past_limit_spec {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) :
+    ∃ b, user.Conn.send_past_limit bR bM eR eM c = ok b ∧
+      (b = false ↔ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
+        seq.CYCLE.val < seq.LIMIT.val) := by
+  unfold user.Conn.send_past_limit ring.Ring.capacity
+  rw [lw.as_ref, bind_ok]
+  simp only [lift, bind_ok]
+  refine ⟨_, rfl, ?_⟩
+  have hc := cast_usize_u64 (Slice.len (lw.view c.send_buffer.storage))
+  rw [Slice.len_val] at hc
+  have hmax : UScalar.max .U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hl : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcy : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  rw [decide_eq_false_iff_not]
+  show ¬ (seq.LIMIT.val ≤ _) ↔ _
+  rw [core.num.U64.saturating_add_val_eq, core.num.U64.saturating_add_val_eq,
+    core.num.U64.saturating_add_val_eq, hc, hmax]
+  have h4 : (4#u64 : U64).val = 4 := rfl
+  rw [h4]
+  omega
+
 theorem user_send_data_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -692,10 +719,14 @@ theorem user_send_data_spec {B E : Type}
         ((user.Conn.send_refusal c = ok (some e)) ∨
          (user.Conn.send_refusal c = ok none ∧
           e = .InsufficientResources ∧
-          (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < data.length))) ∧
+          (seq.LIMIT.val ≤ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
+              seq.CYCLE.val ∨
+            (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < data.length)))) ∧
       (res = .Ok () →
         user.Conn.send_refusal c = ok none ∧
         data.length ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val ∧
+        c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 + seq.CYCLE.val <
+          seq.LIMIT.val ∧
         c' = { c with
           owes := true
           send_buffer := c'.send_buffer
@@ -723,6 +754,19 @@ theorem user_send_data_spec {B E : Type}
       fun e' he' => ⟨rfl, Or.inl (by cases he'; rfl)⟩,
       fun hok => by cases hok⟩
   | none =>
+    obtain ⟨pl, hpl, hplv⟩ := user_send_past_limit_spec eR eM lw c
+    rw [hpl, bind_ok]
+    rcases Bool.eq_false_or_eq_true pl with rfl | rfl
+    · have hpast : seq.LIMIT.val ≤ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
+          seq.CYCLE.val := by
+        have := hplv; simp only [Bool.true_eq_false, false_iff, not_lt] at this; exact this
+      simp only [↓reduceIte]
+      exact ⟨.Err .InsufficientResources, c, rfl, hwf, rfl, rfl,
+        fun e' he' => ⟨rfl, Or.inr ⟨trivial, by cases he'; rfl, Or.inl hpast⟩⟩,
+        fun hok => by cases hok⟩
+    have hlim : c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 + seq.CYCLE.val <
+        seq.LIMIT.val := hplv.mp rfl
+    simp only [Bool.false_eq_true, ↓reduceIte]
     obtain ⟨rm, hrm, hrmv⟩ := ring_room_spec lw c.send_buffer hwf
     rw [hrm, bind_ok]
     by_cases hgt : Slice.len data > rm
@@ -731,7 +775,7 @@ theorem user_send_data_spec {B E : Type}
         rw [Slice.len_val, hrmv] at this; exact this
       simp only [hgt, ↓reduceIte]
       refine ⟨.Err .InsufficientResources, c, rfl, hwf, rfl, rfl,
-        fun e' he' => ⟨rfl, Or.inr ⟨trivial, by cases he'; rfl, hgtv⟩⟩,
+        fun e' he' => ⟨rfl, Or.inr ⟨trivial, by cases he'; rfl, Or.inr hgtv⟩⟩,
         fun hok => by cases hok⟩
     · have hle : data.length ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val := by
         have : ¬ rm.val < (Slice.len data).val := hgt
@@ -748,7 +792,7 @@ theorem user_send_data_spec {B E : Type}
         simp only [Bool.false_eq_true, ↓reduceIte]
         refine ⟨.Ok (), { c with owes := true, send_buffer := r' }, rfl,
           hwf', hcap', rfl, (fun _ h => by cases h), fun _ => ?_⟩
-        refine ⟨trivial, hle, rfl, hst', by show r'.len.val = c.send_buffer.len.val + data.length; omega,
+        refine ⟨trivial, hle, hlim, rfl, hst', by show r'.len.val = c.send_buffer.len.val + data.length; omega,
           by rw [hrb', htake_all], fun _ => ⟨rfl, rfl⟩, (fun h => by cases h)⟩
       | true =>
         simp only [↓reduceIte, lift, bind_ok]
@@ -768,7 +812,7 @@ theorem user_send_data_spec {B E : Type}
         rw [hts, bind_ok, hc1, bind_ok]
         refine ⟨.Ok (), c1, rfl, by rw [hc1eq]; exact hwf', by rw [hc1eq]; exact hcap', hdef1,
           (fun _ h => by cases h), fun _ => ?_⟩
-        refine ⟨trivial, hle, ?_, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_⟩
+        refine ⟨trivial, hle, hlim, ?_, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_⟩
         · rw [hc1eq]
         · rw [hc1eq]; exact hst'
         · rw [hc1eq]; show r'.len.val = c.send_buffer.len.val + data.length; omega
@@ -1257,6 +1301,10 @@ theorem user_send_data_cold_sound {B E : Type}
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact hcm
   | none =>
+    obtain ⟨pl, -, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+      exact hcm
     obtain ⟨rm, hrm, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)

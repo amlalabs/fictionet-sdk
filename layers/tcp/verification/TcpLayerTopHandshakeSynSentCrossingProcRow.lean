@@ -265,7 +265,7 @@ theorem crossing_native {B E : Type}
     after.send_cold.ts_offset = row.send_cold.ts_offset ∧
     after.tx_base_sum = row.tx_base_sum ∧ after.tx_max_len = row.tx_max_len ∧
     after.reopen = row.reopen ∧ after.tw_at_far = row.tw_at_far ∧
-    after.idle = row.idle ∧
+    after.idle = row.idle ∧ after.incarnation.isn = row.incarnation.isn ∧
     after.agreed.receive_shift = (agreeWs ws shift).2.1 ∧
     after.agreed.scaling = (agreeWs ws shift).2.2 ∧
     after.congestion.mss.val ≤ 1460 ∧ after.congestion.recover = row.send.iss ∧
@@ -335,7 +335,7 @@ theorem crossing_native {B E : Type}
     refine ⟨n_sound, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
-      by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
+      by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
       fun _ => ⟨by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
         by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩, fun h => ?_⟩
     have h' : row.incarnation.idle = .On := h
@@ -381,7 +381,7 @@ theorem crossing_native {B E : Type}
     refine ⟨n_sound, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
-      by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
+      by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
       fun h => ?_, fun _ => ⟨by subst hafter; exact hka, hutD, hidle, hwake,
         by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl⟩⟩
     have h' : row.incarnation.idle = .Off := h
@@ -458,7 +458,7 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have he := (Prod.mk.inj (TcpLayerArrive.ok_inj harr')).2
   subst after'
   obtain ⟨n_sound, n_sacked, n_sbuf, n_settings, n_ch, n_rtt, n_cfg, n_retrans, n_os, n_tso,
-    n_txb, n_txm, n_reopen, n_twf, n_idle, n_rsh, n_scal, n_mss, n_rec, n_off, n_on⟩ :=
+    n_txb, n_txm, n_reopen, n_twf, n_idle, n_isn, n_rsh, n_scal, n_mss, n_rec, n_off, n_on⟩ :=
     crossing_native _ _ _ _ row clock mss ws sack seg bytes row.agreed.receive_shift v noAck noRst
       synSet room positive o_rs14 hst huna0 after harr
   have hA_st : after.state = .SynReceived := f_st
@@ -669,7 +669,13 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
-      exact ⟨by omega, by omega, by omega, by omega, by omega, by omega,
+      have hceil : sendEnd after + 3 + isnRoom after ≤ seq.LIMIT.val := by
+        have h6 := o_mu.2
+        rw [isnRoom_congr n_isn]
+        unfold sendEnd textStart at h6 ⊢
+        rw [hA_una, hA_iss, hA_fin, n_sbuf]
+        exact h6
+      exact ⟨by omega, by omega, by omega, by omega, by omega, ⟨by have := o_mu.1; omega, hceil⟩,
         by omega, by omega, hA_ss, hA_rs, by omega, by omega, by omega, by omega,
         by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,
         by omega, by rw [n_cfg]; exact o_valid, by rw [n_rtt]; exact o_bnd,

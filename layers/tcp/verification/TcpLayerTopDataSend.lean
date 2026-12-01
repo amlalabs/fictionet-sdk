@@ -865,6 +865,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
               syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hproto_eq]; exact hmatch0.syn_unacked_syn_acks hft0 hu0 hns0
               syn_ack_ts_offer := syn_ack_ts_offer_of_append hmatch0 rfl rfl rfl rfl (by rw [hproto_eq]) (by rw [hproto_eq]) ⟨_, hent_eq⟩
+              unacked_rx_le := unackedRxLe_congr hmatch0.unacked_rx_le rfl rfl rfl rfl hproto_eq
               agreed_sack_sync := fun hft hne htw => by rw [hproto_eq]; exact hmatch0.agreed_sack_sync hft hne htw
               repair_sack_sync := hmatch0.repair_sack_sync
               live_sync := fun hft => by
@@ -1050,7 +1051,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
           cases u
           have hans_eq : ans = .Taken := hres_ok rfl
           subst hans_eq
-          obtain ⟨href_ok, hroom_ok, hrow'_eq, hstart', hlen', hrb', hurg_f, hurg_t⟩ := hok_spec rfl
+          obtain ⟨href_ok, hroom_ok, hlim_ok, hrow'_eq, hstart', hlen', hrb', hurg_f, hurg_t⟩ := hok_spec rfl
           rw [href] at href_ok
           obtain ⟨hfin_none, hst_ok⟩ := href_none.mp (TcpLayerArrive.ok_inj href_ok)
           have hft : HasFourTuple row.state := by
@@ -1285,6 +1286,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 exact hmatch0.syn_unacked_syn_acks hft hu hns hnc s hs
               syn_ack_ts_offer := syn_ack_ts_offer_of_append hmatch0 hr_state (by rw [hr_agreed]) hr_una hr_iss
                 (by rw [hproto_eq]) (by rw [hproto_eq]) ⟨_, hent_eq⟩
+              unacked_rx_le := unackedRxLe_congr hmatch0.unacked_rx_le hr_state (by rw [hr_recv]) (by rw [hr_recv]) rfl hproto_eq
               syn_unacked_no_text := fun _ _ hfw => by
                 have hfw0 : row0.incarnation.state = .FinWait1 := by
                   change row.state = .FinWait1
@@ -1609,7 +1611,22 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                     by rw [hr_una, hr_next]; exact hfw.2.2.1,
                     by rw [hr_next, hr_max]; exact hfw.2.2.2.1,
                     by rw [hr_max]; exact hfw.2.2.2.2.1,
-                    by rw [hr_max, hr_una, hr_fin]; exact hfw.2.2.2.2.2.1,
+                    ⟨by rw [hr_max, hr_una, hr_fin]; exact hfw.2.2.2.2.2.1.1, by
+                      -- SEND succeeded only below `Conn::send_past_limit`: the queue ends within its
+                      -- capacity of SND.UNA + 1, and `isnRoom` is at most CYCLE.
+                      have hlim' : row.send.una.val + ((bufLaw laws).view row.send_buffer.storage).length + 4 +
+                          seq.CYCLE.val < seq.LIMIT.val := hlim_ok
+                      have hroom' : data.length ≤
+                          ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := hroom_ok
+                      have hiu : row.send.iss.val ≤ row.send.una.val := hfw.2.1
+                      have hlc : row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length :=
+                        hwf0.2.1.2.1
+                      have hcy := isnRoom_le row0'
+                      unfold sendEnd textStart
+                      rw [hr_iss, hr_una, hr_fin, hfin_none, hlen',
+                        show row0.send_buffer.len = row.send_buffer.len from rfl]
+                      dsimp only
+                      omega⟩,
                     by rw [show row0'.send.window = row.send.window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.1,
                     by rw [show row0'.send.max_window = row.send.max_window from by rw [hrow'_eq]]; exact hfw.2.2.2.2.2.2.2.1,
                     by rw [hr_agreed]; exact hfw.2.2.2.2.2.2.2.2.1,

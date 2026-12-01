@@ -2000,6 +2000,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
+    (hDue : row.incarnation.isn = conn.Isn.Due) (hStartCy : start.val < seq.CYCLE.val + seq.CYCLE.val)
     (hClk : clk.val ≤ eff.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
     (hNoRed : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
@@ -2150,7 +2151,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim,
       fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim, ?_⟩
     intro ft
-    obtain ⟨_, _, _, _, _, _, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+    obtain ⟨b1, _, _, _, _, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
       a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, _, a28, a29,
       inc, last, matched, generation⟩ := bounds ft
     have hact : ActiveAt laws cs l i row inc :=
@@ -2159,7 +2160,9 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
     have hfinNotSent := fin_not_sent_of_pre_sync matched trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hState hMaxIss
     refine ⟨hStartLo, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
-      by dsimp only [conn.Conn.send]; omega, room_span_le _ (by dsimp only [conn.Conn.send]; omega),
+      by dsimp only [conn.Conn.send]; omega,
+      ⟨room_span_le _ (by dsimp only [conn.Conn.send]; omega),
+        sendCeil_seat a6.2 hDue b1 hUnaIss hStartCy rfl rfl rfl rfl rfl hfinNotSent⟩,
       a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
       a21.trans hNow, a22.trans hNow, a23.trans hNow, a24.trans hNow, a25,
       (by

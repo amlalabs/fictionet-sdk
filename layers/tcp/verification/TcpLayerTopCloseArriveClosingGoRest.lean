@@ -8,6 +8,7 @@ import TcpLayerTopRowReads
 import TcpLayerTopRowPeerFinSynAcked
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopSndShift
+import TcpLayerTopDataGeneralGoAckBounds
 
 /-! # The rest of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRest`)
 
@@ -249,11 +250,12 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
       (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val) :
-    c'.send.max.val ≤ textStart c' + c'.send_buffer.len.val +
+    (c'.send.max.val ≤ textStart c' + c'.send_buffer.len.val +
       (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0) ∧
     (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
       (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
-      (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) := by
+      (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0))) ∧
+    sendEnd c' ≤ sendEnd c ∧ c'.incarnation.isn = c.incarnation.isn := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
@@ -296,6 +298,10 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
         simp only [TcpLayerTopDataGeneralGoAckBuf.finAt, textStart, hf] at h ⊢ <;> omega
     · simp only [hadv, ↓reduceIte]
       rw [hnoadv hadv]
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2isn, -⟩ :=
+    hin2 hrange
+  refine ⟨?_, TcpLayerTopDataGeneralGoAckBounds.sendEnd_ack_le env.iss_le_una env.max_lim hsmb hfinpos
+    hrange.2 k.iss k.fin huna' hlen', by rw [show c'.incarnation.isn = c2.incarnation.isn by rw [hshape]]; exact h2isn⟩
   have hiss' : c'.send.iss.val = c.send.iss.val := congrArg UScalar.val k.iss
   have hmax' : c'.send.max.val = c.send.max.val := congrArg UScalar.val k.max
   have hmax_far : c.send.max.val < seq.FAR.val :=
@@ -1177,6 +1183,27 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case syn_ack_ts_stamps => exact lf.syn_ack_ts_stamps
   case syn_sent_edge => exact lf.syn_sent_edge
   case syn_ack_ts_offer => exact lf.syn_ack_ts_offer
+  case unacked_rx_le =>
+    -- after the peer's FIN the receive tail keeps RCV.NXT and the right edge; the reaction
+    -- events are no arrivals
+    have hnss' : c'.state ≠ .SynSent := by
+      rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    have hwnd := env.wnd_le
+    have hnx : c'.recv.next = c.recv.next := by rw [k.recv]
+    have hed : c'.recv.edge = c.recv.edge := by rw [k.recv]
+    show UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc.agreed
+      (procInc inc (Entry.received x m :: es)).proto
+    refine unackedRxLe_arrival hm.unacked_rx_le (fun _ => hft) (fun h => absurd h hnss')
+      (fun _ => ⟨rfl, Nat.le_of_eq (by rw [hnx]), Nat.le_of_eq (by rw [hed])⟩) x (proj es) hproto
+      (fun r h => by obtain ⟨t, ht⟩ := hws _ h; cases ht) (fun h => absurd h hnss') ?_
+      (fun _ => by
+        rw [hnx, hed]
+        have h31 : (2 : Nat) ^ 31 = 2147483648 := rfl
+        omega)
+    intro hft' _
+    obtain ⟨rs', h1, h2, -⟩ := rf1 hft' hnss'
+    rw [hproto] at h1
+    exact ⟨rs', h1, h2⟩
   case syn_ack_peer_sync => exact lf.syn_ack_peer_sync
   case ecn_setup_syn_ack => exact lf.ecn_setup_syn_ack
   case urgent_sync => exact named.urgent_sync
@@ -1631,7 +1658,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_not_sent hmatch0 h hrfin at')
     · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0 (Or.inl h)
     · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0 (Or.inr (Or.inl h))
-  obtain ⟨f_smb, f_fp⟩ := close_go_fin_rows (bufLaw laws) (runsLaw laws) env hst hrfin
+  obtain ⟨⟨f_smb, f_fp⟩, f_end, f_isn⟩ := close_go_fin_rows (bufLaw laws) (runsLaw laws) env hst hrfin
     (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst
     hsyn hack hverd hgo hrun hsmb hfinpos hfin_flight
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
@@ -1719,10 +1746,14 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         fun h => absurd h hnl', fun _ => ⟨by rw [k.iss]; exact o_ci,
           by have := k.una_ge; have hi := congrArg UScalar.val k.iss; omega,
           g_un, g_nm, by rw [k.max]; exact o_ml,
-          by
+          ⟨by
             have := k.una_ge; have hx := congrArg UScalar.val k.max
             have hfr : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
-            omega,
+            have := o_fl.1
+            omega, by
+            have := o_fl.2
+            rw [isnRoom_congr f_isn]
+            omega⟩,
           close_go_window hRows hslot env hst hrfin hseg hrst hsyn hack hverd hgo hrun,
           g_mw, by rw [k.agreed]; exact o_ss,
           by rw [k.agreed]; exact o_rs, by rw [k.recv]; exact o_cirs, by rw [k.recv]; exact o_in,

@@ -595,6 +595,17 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
          fun hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest⟩
       our_syns_ws := fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
       syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+      unacked_rx_le := by
+        rw [hproto']
+        intro _
+        refine ⟨fun hs => (by rw [h1_st] at hs; cases hs), fun idx rx' q hlt hidx hn _ _ => ?_⟩
+        have h0 : idx = 0 := by simp at hlt; omega
+        subst h0
+        simp only [List.getElem?_cons_zero, Option.some.injEq, TcpProtoSpec.Event.received.injEq] at hidx
+        subst hidx
+        simp only [List.take_zero] at hn
+        rw [TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn _ _ rfl rfl] at hn
+        cases hn
       syn_ack_ts_offer := fun _ _ _ _ syn hpi => by
         rw [hproto'] at hpi
         have hsyn_eq : syn = seg := by

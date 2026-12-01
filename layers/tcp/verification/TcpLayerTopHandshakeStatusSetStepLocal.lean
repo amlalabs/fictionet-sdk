@@ -276,6 +276,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           rw [hpres.agreed]; exact hm0.syn_unacked_syn_acks (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hns) hnc
         syn_ack_ts_offer := syn_ack_ts_offer_of_append hm0 hst_eq (by rw [hpres.agreed]) (by rw [hpres.send])
           (by rw [hpres.send]) rfl rfl ⟨[], by simp⟩
+        unacked_rx_le := unackedRxLe_congr hm0.unacked_rx_le hst_eq (by rw [hpres.recv]) (by rw [hpres.recv]) rfl rfl
         syn_unacked_no_text := fun hft huna hfw => by
           rw [hpres.send_buffer]
           exact hm0.syn_unacked_no_text (hst_eq ▸ hft) (hpres.send ▸ huna) (hst_eq ▸ hfw)
@@ -554,7 +555,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                   have htm := hwf.idle_times_le hft
                   exact ⟨by rw [hpres.send]; exact a1, by rw [hpres.send]; exact a2,
                     by rw [hpres.send]; exact a3, by rw [hpres.send]; exact a4,
-                    by rw [hpres.send]; exact a5, by rw [hpres.send]; exact a6,
+                    by rw [hpres.send]; exact a5, by rw [hpres.send, sendEnd_congr hpres.send hpres.send_buffer, isnRoom_congr hpres.isn]; exact a6,
                     by rw [hpres.send]; exact a7, by rw [hpres.send]; exact a8,
                     by rw [hpres.agreed]; exact a9, by rw [hpres.agreed]; exact a10,
                     by rw [hpres.recv]; exact a11, by rw [hpres.recv]; exact a12,

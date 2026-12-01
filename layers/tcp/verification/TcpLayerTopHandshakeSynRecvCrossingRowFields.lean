@@ -149,7 +149,8 @@ theorem crossingNeeds_eq :
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
-        .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer] := by
+        .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
+        .unacked_rx_le] := by
   decide
 
 end
@@ -696,6 +697,54 @@ theorem f_karn_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
         exact hy'
       | _ => exact hmatch_e
 
+/-- `unacked_rx_le` after the crossing SYN,ACK: the state, RCV.NXT and the right edge stay; the
+arrival is a reply (not taken), and every prefix of the log before it reads the same under the
+new `Agreed` (`Same`). -/
+theorem f_unacked_rx_le (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc) :
+    Fld.unacked_rx_le.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) := by
+  show UnackedRxLe row.state row.recv.next.val row.recv.edge.val (crossingInc inc a' x m).agreed
+    (crossingInc inc a' x m).proto
+  rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
+  change UnackedRxLe row.state row.recv.next.val row.recv.edge.val a' (inc.proto ++ [.received x])
+  have htk : x.taken = false := by simp [TcpProtoSpec.Rx.taken, L.act]
+  intro hft
+  obtain ⟨hS0, hU⟩ := hm.unacked_rx_le hft
+  refine ⟨fun hs r hr => ?_, fun idx rx q hlt hidx hn hra hno => ?_⟩
+  · rcases List.mem_append.mp hr with hr | hr
+    · exact hS0 hs r hr
+    · simp only [List.mem_singleton, TcpProtoSpec.Event.received.injEq] at hr
+      subst hr
+      exact htk
+  · by_cases hi : idx < inc.proto.length
+    · have htake : (inc.proto ++ [TcpProtoSpec.Event.received x]).take idx = inc.proto.take idx :=
+        List.take_append_of_le_length (Nat.le_of_lt hi)
+      rw [htake] at hn hra hno
+      rw [List.getElem?_append_left hi] at hidx
+      have hSi := TcpLayerTopAgreedSameBase.same_take_base L.same idx
+      have eSt := TcpLayerTopAgreedSameBase.receiveState_agreed_same _ _ _ hSi
+      have eAr := TcpLayerTopAgreedSameBase.receiveArrival_agreed_same _ _ hSi
+      have hn' : TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true := by
+        unfold TcpProtoSpec.needsAck at hn ⊢
+        rw [eAr, eSt]; exact hn
+      have hra' : TcpProtoSpec.receiveArrival inc.agreed (inc.proto.take idx)
+          (TcpProtoSpec.receiveState inc.agreed (inc.proto.take idx)) rx = some q := by
+        rw [eAr, eSt]; exact hra
+      refine hU idx rx q hi hidx hn' hra' (fun k t hik hk hkt => ?_)
+      have h0 := hno k t hik (by rw [List.length_append]; omega)
+        (by rw [List.getElem?_append_left hk]; exact hkt)
+      unfold TcpProtoSpec.acksRx at h0 ⊢
+      rw [eAr, eSt]; exact h0
+    · exfalso
+      have hidx' : idx = inc.proto.length := by simp at hlt; omega
+      subst hidx'
+      simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+        List.getElem?_cons_zero, Option.some.injEq, TcpProtoSpec.Event.received.injEq] at hidx
+      subst hidx
+      have := needsAck_taken hn
+      rw [htk] at this
+      cases this
+
 /-- The match of the row the crossing SYN,ACK leaves, against the record's
 last log read under `a'`. -/
 theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
@@ -733,7 +782,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -780,6 +829,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
           cases hy
           simp [isNonProcessReply_ne_process L.nonProc]))
       ⟨_, crossingInc_entries inc a' x m⟩
+  · exact f_unacked_rx_le L hm
 
 end
 

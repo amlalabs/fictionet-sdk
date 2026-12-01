@@ -144,7 +144,7 @@ theorem go_slice_persist_wake {B E : Type}
     PersistWake clock c' ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
-  obtain ⟨view, _, rowNow, _, -, _, stamps⟩ :=
+  obtain ⟨view, _, rowNow, _, -, _, stamps, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   have state : c'.state = c2.state := congrArg (fun fields =>

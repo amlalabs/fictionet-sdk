@@ -192,6 +192,7 @@ def Fld.rowReads : Fld → List Part
   | .syn_ack_ts_stamps => [.state, .agreed]
   | .syn_sent_edge => [.state, .recvNext, .recvEdge]
   | .syn_ack_ts_offer => [.state, .agreed, .sendUna, .sendIss]
+  | .unacked_rx_le => [.state, .recvNext, .recvEdge]
   | .syn_ack_peer_sync => [.state, .sendUna, .sendIss, .recvNext]
   | .ecn_setup_syn_ack => [.state, .agreed, .sendUna, .sendIss]
   | .urgent_sync => [.state, .sendColdUrgent, .sendIss]
@@ -330,6 +331,13 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     have e4 : row'.send.iss = row.send.iss := hs .sendIss (by decide)
     dsimp only [Fld.holds] at h ⊢
     rw [e1, e2, e3, e4]
+    exact h
+  case unacked_rx_le =>
+    have e1 : row'.state = row.state := hs .state (by decide)
+    have e2 : row'.recv.next = row.recv.next := hs .recvNext (by decide)
+    have e3 : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
+    dsimp only [Fld.holds] at h ⊢
+    rw [e1, e2, e3]
     exact h
   case ts_sync => exact tsSync_row_frame hs h
   case ecn_sync => exact ecnSync_row_frame hs h
@@ -649,7 +657,7 @@ def Fld.logReads : Fld → List Obs
   | .fin_sent_iff | .sent_before => [.snd]
   | .snd_sync => [.snd, .syns]
   | .rcv_sync => [.rcv, .sentAcks]
-  | .rx_ack_window_sync => [.rxProc]
+  | .rx_ack_window_sync | .unacked_rx_le => [.rxProc]
   | .rx_urgent_sync | .recv_buf_bytes | .rx_urgent_floor => [.rcv, .streams]
   | .ts_sync => [.ts, .bytesSent]
   | .cong_sync => [.congF]
