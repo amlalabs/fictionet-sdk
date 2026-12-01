@@ -17,7 +17,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto)
 open TcpLayerTopRowsInvPlus (RowsInvPlus)
-open TcpLayerTopRowRecovery (RowRecovery KarnBefore KarnAfter RtoEst LastSendLe
+open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe
   DeferredOriginRowInv UnaSinceFar FlightCover ResentSync)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)

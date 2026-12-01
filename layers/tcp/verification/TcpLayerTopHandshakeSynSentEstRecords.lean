@@ -218,6 +218,32 @@ theorem synAck_ecnMayMark {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
   simpa [h1, hxe, Segment.isNonEcnSetup] using h2
 
+/-- Karn's clause does not read the agreement before any processed arrival (`NoProc`):
+the SYN-SENT log's once-sent stream sends and settling entries are the same under the
+agreement the `<SYN,ACK>` brings. -/
+theorem karnUnsampled_agreed_noProc {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
+    (a : Agreed) (old : TcpLayerTopRowRecovery.KarnUnsampled row inc) (noProc : NoProc inc.proto) :
+    TcpLayerTopRowRecovery.KarnUnsampled row { inc with agreed := a } := by
+  intro four off i s n hi stream onceI len unsettled
+  change sentOnce a (entries inc.log) i s at onceI
+  change streamSend a (proj ((entries inc.log).take i)) s.seg = true at stream
+  change ¬ TcpLayerTopRowRecovery.KarnEv a (entries inc.log) i at unsettled
+  rw [← TcpLayerTopHandshakeSynSentAgreedUserTimers.sentOnce_noProc inc.agreed a noProc] at onceI
+  rw [← TcpLayerTopHandshakeSynSentAgreedUserCommon.streamSend_noProc inc.agreed a
+    (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take noProc i)] at stream
+  refine old four off i s n hi stream onceI len fun settled => unsettled ?_
+  rcases settled with sampled | ⟨k, e, later, length, entry, reason⟩
+  · exact Or.inl sampled
+  · refine Or.inr ⟨k, e, later, length, entry, ?_⟩
+    cases e with
+    | sent z more' =>
+      obtain ⟨y', retransmitsAt⟩ := reason
+      refine ⟨y', ?_⟩
+      rw [TcpLayerTopHandshakeSynSentAgreedUserCommon.retransmits_noProc inc.agreed a
+        (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take noProc k)] at retransmitsAt
+      exact retransmitsAt
+    | _ => exact reason
+
 /-! ## The row records -/
 
 /-- The row after a SYN,ACK leaves no loss recovery (`congestion_opened`). -/
@@ -263,6 +289,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (hflags : x.seg.isEcnSetupSynAck =
       (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8)))
     (oursNe : ourSyns inc.proto ≠ [])
+    (karnIdle : rtt = none → stampedBy c seg = false → c.incarnation.karn.active = false)
     (hfinR : after.recv.fin = false)
     (rtoEst : RttSpec.Precision.ContainsEstimate (RttProofs.tcp after.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto a' (entries (synAckInc inc a' x m rtt cg urg).log)).estimate) :
@@ -386,8 +413,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         (by rw [hrecA]; exact fun h0 => nomatch h0)
     refine
       { newreno_sync := ?_, limited_sync := ?_, retrans_origin_sync := ?_, rto_sync := ?_,
-        handoff_sync := ?_, syn_resent_timeout := ?_, karn_before := ?_, rto_est_sync := ?_,
-        last_send_sync := ?_, karn_after := ?_, deferred_origin := fun _ => origin,
+        handoff_sync := ?_, syn_resent_timeout := ?_, karn_unsampled := ?_, rto_est_sync := ?_,
+        last_send_sync := ?_, deferred_origin := fun _ => origin,
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit,
         flight_cover := ?_, dup_idle := TcpLayerTopRowRecovery.dupIdle_of_zero (by
           rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE',
@@ -454,9 +481,41 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     · intro st
       rw [hstA] at st
       cases st
-    · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
-      exfalso
-      omega
+    · -- Karn (RFC 6298 section 3): a sample settles every send; without one the SYN-SENT
+      -- marker was idle, so every send was already settled; Timestamps on leaves no clause.
+      have hstampsA : after.incarnation.agreed.stamps =
+          (if stampedBy c seg then .On else .Off) := by
+        rw [h.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps]
+      have hesNS : ∀ e ∈ [Entry.received x m] ++
+          TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg, ∀ z n, e ≠ .sent z n := by
+        intro e he z n
+        rcases List.mem_append.mp he with he | he
+        · rw [List.mem_singleton] at he
+          rw [he]
+          intro hh
+          cases hh
+        · exact TcpLayerTopRowRecovery.Quiet.not_sent (tailQ e he) z n
+      have hlog : entries (synAckInc inc a' x m rtt cg urg).log = entries inc.log ++
+          ([Entry.received x m] ++ TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg) := by
+        rw [hE', List.append_assoc]
+      cases hsb : stampedBy c seg
+      · rcases Option.eq_none_or_eq_some rtt with hr | ⟨r, hr⟩
+        · exact TcpLayerTopRowRecovery.karnUnsampled_of_old_idle (inc := { inc with agreed := a' })
+            (karnUnsampled_agreed_noProc a' oldRec.karn_unsampled hnp) (fun _ => fourC)
+            (by
+              show after.incarnation.agreed.stamps = c.incarnation.agreed.stamps
+              rw [hstampsA, hsb]
+              simp only [Bool.false_eq_true, ↓reduceIte]
+              exact fresh.stamps_off.symm)
+            (fun _ _ => karnIdle hr hsb) rfl hlog hesNS
+        · refine TcpLayerTopRowRecovery.karnUnsampled_of_settle hlog hesNS
+            ⟨.rtt x.t r, ?_, Or.inl ⟨x.t, r, rfl⟩⟩
+          rw [hr]
+          simp [TcpLayerTopHandshakeEstRxTrace.estTail]
+      · exact TcpLayerTopRowRecovery.karnUnsampled_of_stamps (by
+          show after.incarnation.agreed.stamps ≠ .Off
+          rw [hstampsA, hsb]
+          simp)
     · intro _
       exact rtoEst
     · refine TcpLayerTopRowRecovery.lastSendLe_of oldRec.last_send_sync (fun _ => fourC)
@@ -467,9 +526,6 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       rw [TcpLayerTopRowRecovery.proj_snoc_received, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
         at ht
       exact ht
-    · intro _ _ _ j sk nk _ _ _ _ _ i s n _ _ _ _ y hy1 hy2
-      exfalso
-      omega
     · intro _ k hlo hhi
       exfalso
       omega

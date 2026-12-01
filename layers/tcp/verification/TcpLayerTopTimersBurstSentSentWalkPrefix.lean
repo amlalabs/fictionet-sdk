@@ -14,7 +14,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstSent
 
-theorem sent_walk_prefix {B E : Type}
+open Classical in
+theorem sent_walk_prefix_karn {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
@@ -85,7 +86,15 @@ theorem sent_walk_prefix {B E : Type}
         c.incarnation.send_cold.largest_flight_segment ∧
       self1.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
       self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
-      self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd), P) : P := by
+      self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd)
+    (_hs4_karn : self4.incarnation.karn =
+      if end1 ≠ built.plan.seq ∧ c.incarnation.agreed.stamps = .Off then
+        if built.plan.seq.val < c.incarnation.send.max.val then
+          { c.incarnation.karn with active := false }
+        else if c.incarnation.karn.active = false then
+          { seq := end1, sent_at := now, active := true }
+        else c.incarnation.karn
+      else c.incarnation.karn), P) : P := by
   unfold output.Conn.sent at h
   -- Step 1: `resent`
   obtain ⟨⟨r0, b0⟩, hrb0, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -122,6 +131,45 @@ theorem sent_walk_prefix {B E : Type}
     split at hs4
     · rw [ha_id] at hs4; exact sent_karn_fields iR iM eR eM self3 self4 _ _ _ _ hs4
     · rw [ha_id] at hs4; obtain rfl := ok_inj hs4; rfl
+  have hs4_karn : self4.incarnation.karn =
+      if end1 ≠ built.plan.seq ∧ c.incarnation.agreed.stamps = .Off then
+        if built.plan.seq.val < c.incarnation.send.max.val then
+          { c.incarnation.karn with active := false }
+        else if c.incarnation.karn.active = false then
+          { seq := end1, sent_at := now, active := true }
+        else c.incarnation.karn
+      else c.incarnation.karn := by
+    have hk3 : self3.incarnation.karn = c.incarnation.karn := by rw [hs3_eq, hs2_eq, hs1_eq]
+    have hst3 : self3.incarnation.agreed.stamps = c.incarnation.agreed.stamps := by
+      rw [hs3_eq, hs2_eq, hs1_eq]
+    have ha_id : { self3 with incarnation.agreed := { self3.incarnation.agreed with stamps := st_s } } = self3 := by rw [hst_eq]
+    have hb1 : st_b = true ↔ c.incarnation.agreed.stamps = .Off := by
+      rw [← hst3]
+      cases hs : self3.incarnation.agreed.stamps <;> rw [hs] at hst_s <;>
+        have := (Prod.mk.inj (ok_inj hst_s)).2 <;> simp [← this]
+    split at hs4
+    · rename_i hcond
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hcond
+      have hcond' : end1 ≠ built.plan.seq ∧ c.incarnation.agreed.stamps = .Off :=
+        ⟨hcond.1, hb1.mp hcond.2⟩
+      rw [ha_id, TcpLayerTopTimersEmitSent.sent_karn_spec] at hs4
+      obtain rfl := ok_inj hs4
+      simp only [hcond', ne_eq, not_false_eq_true, and_self, ↓reduceIte]
+      by_cases hlt : built.plan.seq.val < c.incarnation.send.max.val
+      · simp only [hlt, ↓reduceIte, hk3]
+      · simp only [hlt, ↓reduceIte]
+        by_cases ha : c.incarnation.karn.active = false
+        · simp only [hk3, hst3, ha, hcond'.2, and_self, ↓reduceIte]
+        · simp only [hk3, hst3, ha, Bool.not_eq_false, Bool.true_eq_false, false_and, ↓reduceIte]
+    · rename_i hcond
+      rw [ha_id] at hs4
+      obtain rfl := ok_inj hs4
+      have hn : ¬ (end1 ≠ built.plan.seq ∧ c.incarnation.agreed.stamps = .Off) := by
+        rintro ⟨h1, h2⟩
+        apply hcond
+        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq]
+        exact ⟨h1, hb1.mpr h2⟩
+      simp only [hn, ↓reduceIte, hk3]
   -- Step 5: `next` / `max` + `ACK` / `offer_window` / `offered`
   obtain ⟨next1, hnext1, h⟩ := bind_ok_inv h
   obtain ⟨max1, hmax1, h⟩ := bind_ok_inv h
@@ -216,7 +264,85 @@ theorem sent_walk_prefix {B E : Type}
   exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle
     hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
-    hs1_cold
+    hs1_cold hs4_karn
+
+theorem sent_walk_prefix {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (h : output.Conn.sent iR iM eR eM c built now = ok c1) {P : Prop}
+    (finish : ∀ (self1 self2 self3 self4 self5 : conn.Conn B E)
+      (idle tc1 : Bool) (end1 next1 max1 : U64) (tup : SentTup B E)
+    (_hs1_eq : self1 =
+      { c with incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion, incarnation.send_cold := self1.incarnation.send_cold })
+    (_hs2_eq : self2 = { self1 with
+        incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
+        incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since })
+    (_hs3_eq : self3 = { self2 with
+        incarnation.state := self3.incarnation.state, reopen := self3.reopen, incarnation.send := { self2.incarnation.send with fin := self3.incarnation.send.fin } })
+    (_hs4_eq : self4 = { self3 with incarnation.karn := self4.incarnation.karn })
+    (_hs5_eq : self5 = { self4 with
+        incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
+        incarnation.timers := { self4.incarnation.timers with ack := self5.incarnation.timers.ack },
+        incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv })
+    (_hs1_no : c.incarnation.resend = .No → self1.incarnation.resend = .No)
+    (_hs1_resend : SendResendFrame c self1 built.plan)
+    (_hs1_cur : self1.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
+      self1.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+      self1.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
+      self1.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
+      self1.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
+      self1.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end)
+    (_hidle_iff : idle = true ↔ c.incarnation.idle = .On)
+    (_hs2_ka : self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
+      (c.incarnation.keep_alive_owed = .Owed ∧ self2.incarnation.keep_alive_owed = .No))
+    (_hs2_idle : c.incarnation.idle = .On →
+      (((built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
+        self2.incarnation.keep_alive_owed = .No ∧ self2.incarnation.keep_alive_from = now ∧ 0 < self2.incarnation.probes_unanswered.val) ∧
+       (¬ (built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
+        self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
+        self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered)) ∧
+      (((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
+        self2.incarnation.outstanding_since = now) ∧
+      (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
+        self2.incarnation.outstanding_since = c.incarnation.outstanding_since))
+    (_hs3_st : self3.incarnation.state = c.incarnation.state ∨
+      (c.incarnation.state = .SynReceived ∧ self3.incarnation.state = .FinWait1) ∨
+      (c.incarnation.state = .Established ∧ self3.incarnation.state = .FinWait1) ∨
+      (c.incarnation.state = .CloseWait ∧ self3.incarnation.state = .LastAck))
+    (_hs3_reopen : self3.reopen = c.reopen ∨
+      (c.reopen.from_tw = true ∧ self3.reopen.from_tw = false))
+    (_hs3_established : self3.incarnation.state = .Established →
+      c.incarnation.state = .Established ∧ self3.incarnation.send.fin = c.incarnation.send.fin)
+    (_hs3_fin : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+      c.incarnation.state = .SynReceived → self3.incarnation.state = .FinWait1)
+    (_hend1_v : end1.val = built.plan.seq.val + built.plan.text.val +
+      (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0) +
+      (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0))
+    (_hend1_ne : end1 ≠ built.plan.seq ↔
+      0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (_hnext1_v : next1.val = if end1 = built.plan.seq then c.incarnation.send.next.val
+      else max end1.val c.incarnation.send.next.val)
+    (_hmax1_v : max1.val = max end1.val c.incarnation.send.max.val)
+    (_hs5_ack_t : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
+      self5.incarnation.ack_owed = false ∧ self5.incarnation.timers.ack = seq.FAR)
+    (_hs5_ack_f : (built.plan.flags &&& arrive.ACK) = 0#u8 →
+      self5.incarnation.ack_owed = c.incarnation.ack_owed ∧ self5.incarnation.timers.ack = c.incarnation.timers.ack ∧
+        self5.incarnation.recv = c.incarnation.recv)
+    (_tupleRun : sentTupStep iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 = ok tup)
+    (_remainder : sentAfterTuple iR iM eR eM (tupToConn tup) built.plan
+      (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) c.incarnation.send.max end1 now idle
+      (sentTupChanged tup) = ok c1)
+    (_hs1_cold : self1.incarnation.send_cold.largest_flight_segment =
+        c.incarnation.send_cold.largest_flight_segment ∧
+      self1.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
+      self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
+      self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd), P) : P := by
+  apply sent_walk_prefix_karn iR iM eR eM now c c1 built h
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
+    a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 _
+  exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
+    a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24
 
 private theorem sent_tuple_last_send {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

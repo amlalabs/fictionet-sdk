@@ -1039,5 +1039,10 @@ lean_lib LayerTcp where
     `TcpLayerTopRowEmitRecordsRecoveryC,
     `TcpLayerTopRowEmitRecordsRecoveryOrigin,
     `TcpLayerTopRowEmitRecordsRecoveryA,
-    `TcpLayerTopRowEmitRecordsReads
+    `TcpLayerTopRowEmitRecordsReads,
+    `TcpLayerTopCloseArriveClosingGoKeep,
+    `TcpLayerTopDataGeneralGoSendAgreed,
+    `TcpLayerTopOpenGoSettle,
+    `TcpLayerTopRowEmitRecordsRecovery,
+    `TcpLayerTopRowRecoveryKarnOnce
   ]
