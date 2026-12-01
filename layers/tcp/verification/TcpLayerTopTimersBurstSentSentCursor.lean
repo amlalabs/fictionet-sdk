@@ -323,7 +323,7 @@ theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64) :
   · simp only [hw, Bool.false_eq_true, ite_false, ite_self]
 
 def sentTupChanged {B E : Type} : SentTup B E → Bool
-  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, changedTimer) => changedTimer
 

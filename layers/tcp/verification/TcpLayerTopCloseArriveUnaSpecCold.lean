@@ -103,11 +103,12 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
     ∃ (cm : U8) (rs : conn.Resend) (cg : congestion.Congestion) (rtt' : fictionet_core.rtt.Tcp)
-      (ka : Bool) (reop : conn.ReopenState) (sc : conn.SendCold) (sk : assemble.Runs E)
+      (minRtt : Option U64) (ka : Bool) (reop : conn.ReopenState) (sc : conn.SendCold) (sk : assemble.Runs E)
       (cb : congestion.Cubic),
       arrive.Conn.advance_una_cold iR iM eR eM c una ack acked stamps ece_block =
         ok { c with
           incarnation.cold_mask := cm, incarnation.resend := rs, incarnation.congestion := cg, incarnation.rtt := rtt',
+          incarnation.min_rtt_sample := minRtt,
           incarnation.retrans := { c.incarnation.retrans with r1_advised := false, retransmissions := 0#u8 },
           incarnation.karn := { c.incarnation.karn with active := ka },
           reopen := reop, incarnation.send_cold := sc, sacked := sk,
@@ -127,6 +128,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       sc.ts_offset = c.incarnation.send_cold.ts_offset ∧
       ColdMaskSound { c with
           incarnation.cold_mask := cm, incarnation.resend := rs, incarnation.congestion := cg, incarnation.rtt := rtt',
+          incarnation.min_rtt_sample := minRtt,
           incarnation.retrans := { c.incarnation.retrans with r1_advised := false, retransmissions := 0#u8 },
           incarnation.karn := { c.incarnation.karn with active := ka },
           reopen := reop, incarnation.send_cold := sc, sacked := sk,
@@ -189,12 +191,15 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     reopen := { c.reopen with saved := tws, from_tw := ftw },
     incarnation.send_cold := { cold with urgent_active := uact },
     sacked := sk }
-  obtain ⟨rtt', ka1, hsamp, hbound', on, off, observed⟩ :=
+  obtain ⟨rtt', minRtt, ka1, hsamp, hbound', on, off, observed⟩ :=
     sample_from_ack_observation_spec iR iM eR eM c0 stamps ack hvalid hbound
   have sampleKeeps : ka1 = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off :=
     active_karn_after_sample_iff (c := c0) (ack := ack) (fun h => (on h).1)
       (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
-  let self1 : conn.Conn B E := { c0 with incarnation.rtt := rtt', incarnation.karn := { c.incarnation.karn with active := ka1 } }
+  let self1 : conn.Conn B E := { c0 with
+    incarnation.rtt := rtt'
+    incarnation.min_rtt_sample := minRtt
+    incarnation.karn := { c.incarnation.karn with active := ka1 } }
   have hs1_sk : TcpLayerSackInv.RunsInv lwE self1.sacked self1.incarnation.send.una.val self1.incarnation.send.max.val := by
     simpa [self1, c0, cleared, huna_eq] using hsk_inv
   have hs1_um : self1.incarnation.send.una.val ≤ self1.incarnation.send.max.val := by simpa [self1, c0, cleared, huna_eq] using hack_le_max
@@ -393,7 +398,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       rw [coldFrame.2.2.2.2.2.2.1]
       exact run
     simpa only [ackRttSample, c0, cleared] using observed tv replay
-  refine ⟨cm, rs2, cg3, rtt', ka2, { c.reopen with saved := tws, from_tw := ftw }, sc3, sk, cb2,
+  refine ⟨cm, rs2, cg3, rtt', minRtt, ka2, { c.reopen with saved := tws, from_tw := ftw }, sc3, sk, cb2,
     ?_, hwf3, hbound', hsk_inv, hsk_cap, hdef.trans clearedDeferred, hftw_f, rfl, htws_act,
     hu3.trans (hu2.trans coldFrame.1), hua3.trans hua2,
     hrxt3.trans (hrxt2.trans coldFrame.2.2.1), hpm3.trans (hpm2.trans coldFrame.2.2.2.1),
@@ -428,11 +433,12 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
     ∃ (cm : U8) (rs : conn.Resend) (cg : congestion.Congestion) (rtt' : fictionet_core.rtt.Tcp)
-      (ka : Bool) (reop : conn.ReopenState) (sc : conn.SendCold) (sk : assemble.Runs E)
+      (minRtt : Option U64) (ka : Bool) (reop : conn.ReopenState) (sc : conn.SendCold) (sk : assemble.Runs E)
       (cb : congestion.Cubic),
       arrive.Conn.advance_una_cold iR iM eR eM c una ack acked stamps ece_block =
         ok { c with
           incarnation.cold_mask := cm, incarnation.resend := rs, incarnation.congestion := cg, incarnation.rtt := rtt',
+          incarnation.min_rtt_sample := minRtt,
           incarnation.retrans := { c.incarnation.retrans with r1_advised := false, retransmissions := 0#u8 },
           incarnation.karn := { c.incarnation.karn with active := ka },
           reopen := reop, incarnation.send_cold := sc, sacked := sk,
@@ -452,6 +458,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       sc.ts_offset = c.incarnation.send_cold.ts_offset ∧
       ColdMaskSound { c with
           incarnation.cold_mask := cm, incarnation.resend := rs, incarnation.congestion := cg, incarnation.rtt := rtt',
+          incarnation.min_rtt_sample := minRtt,
           incarnation.retrans := { c.incarnation.retrans with r1_advised := false, retransmissions := 0#u8 },
           incarnation.karn := { c.incarnation.karn with active := ka },
           reopen := reop, incarnation.send_cold := sc, sacked := sk,
@@ -459,11 +466,11 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       (ka = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
       AckRttObservation iR iM eR eM c stamps ack rtt' hvalid ∧
       assemble.Runs.prune_below eR eM c.sacked ack = ok sk := by
-  obtain ⟨cm, rs, cg, rtt', ka, reop, sc, sk, cb, run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
+  obtain ⟨cm, rs, cg, rtt', minRtt, ka, reop, sc, sk, cb, run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
       h12, h13, h14, h15, h16, kept, observed, -, -, -, pruned⟩ :=
     advance_una_cold_total_keep iR iM eR eM lwE c una ack acked stamps ece_block huna_eq hsacked
       huna_le_ack hack_le_max hmax_lim hwf hvalid hbound
-  exact ⟨cm, rs, cg, rtt', ka, reop, sc, sk, cb, run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
+  exact ⟨cm, rs, cg, rtt', minRtt, ka, reop, sc, sk, cb, run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
     h12, h13, h14, h15, h16, kept.mp, observed, pruned⟩
 
 end ConnUna

@@ -20,7 +20,7 @@ abbrev SentTup (B E : Type) : Type :=
     conn.State × Bool × conn.Idle × conn.Resend × conn.KeepAlive × U32 ×
     U8 × Bool × U16 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
     U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending ×
-    conn.Receiving × congestion.Congestion × fictionet_core.rtt.Tcp × fictionet_core.rtt.TcpConfig ×
+    conn.Receiving × congestion.Congestion × fictionet_core.rtt.Tcp × Option U64 × fictionet_core.rtt.TcpConfig ×
     conn.Opened × conn.Isn × U8 × conn.Answered ×
     U64 × U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
@@ -32,7 +32,7 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
   | (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
-    recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
+    recv, congestion, rtt, minRtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
     lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, recoveryExit, settings,
     owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
@@ -43,7 +43,7 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
         last_rx_ack_window := lastRxAckWindow, last_ack_sent := lastAckSent, last_send := lastSend,
         ends, tx_base_sum := txBaseSum, tx_max_len := txMaxLen, agreed,
         timers := { retransmit, persist, time_wait := timeWait, ack, idle := idleTimer, wake },
-        send, recv, congestion, rtt, rtt_config := rttConfig, opened, isn,
+        send, recv, congestion, rtt, min_rtt_sample := minRtt, rtt_config := rttConfig, opened, isn,
         probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
         last_heard := lastHeard, keep_alive_from := keepAliveFrom, last_keep_alive := lastKeepAlive,
         outstanding_since := outstandingSince,
@@ -90,7 +90,7 @@ def sentTupStep {B E : Type}
           eM
           self5
       let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
-        a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, tc1, o2, i40,
+        a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, minRtt, tc1, o2, i40,
         i41, a3, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
         b11, rexB, s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17,
         tc_in2) ←
@@ -157,7 +157,7 @@ def sentTupStep {B E : Type}
             self6.incarnation.timers.idle, self6.incarnation.timers.wake,
             self6.incarnation.send, self6.incarnation.recv,
             self6.incarnation.congestion, self6.incarnation.rtt,
-            self6.incarnation.rtt_config, self6.incarnation.opened,
+            self6.incarnation.min_rtt_sample, self6.incarnation.rtt_config, self6.incarnation.opened,
             self6.incarnation.isn, self6.incarnation.probes_unanswered,
             self6.incarnation.probe_answered, self6.incarnation.last_heard,
             self6.incarnation.keep_alive_from,
@@ -187,7 +187,7 @@ def sentTupStep {B E : Type}
             self5.incarnation.timers.idle, self5.incarnation.timers.wake,
             self5.incarnation.send, self5.incarnation.recv,
             self5.incarnation.congestion,
-            self5.incarnation.rtt, self5.incarnation.rtt_config,
+            self5.incarnation.rtt, self5.incarnation.min_rtt_sample, self5.incarnation.rtt_config,
             self5.incarnation.opened, self5.incarnation.isn,
             self5.incarnation.probes_unanswered,
             self5.incarnation.probe_answered, self5.incarnation.last_heard,
@@ -275,7 +275,7 @@ def sentTupStep {B E : Type}
             else ok («at», tc_in2)
           ok (i50, s5, rl1, es1, b16)
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
-        a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, t1, tc1, o2, i40, i41,
+        a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, t1, minRtt, tc1, o2, i40, i41,
         a3, i42, i43, iLka, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, b11, rexB,
         s6, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
     else
@@ -292,7 +292,7 @@ def sentTupStep {B E : Type}
         self5.incarnation.timers.wake, self5.incarnation.send,
         self5.incarnation.recv,
         self5.incarnation.congestion,
-        self5.incarnation.rtt, self5.incarnation.rtt_config,
+        self5.incarnation.rtt, self5.incarnation.min_rtt_sample, self5.incarnation.rtt_config,
         self5.incarnation.opened, self5.incarnation.isn,
         self5.incarnation.probes_unanswered, self5.incarnation.probe_answered,
         self5.incarnation.last_heard, self5.incarnation.keep_alive_from,
@@ -443,9 +443,9 @@ theorem sent_tup_facts_with_timer {B E : Type}
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl, rfl, rfl, rfl⟩
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      i39_t, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _,
+      i39_t, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨i56, s7, rl2, es2, b12⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     have hs7 : s7 = s4_t := by tup_send_eq hi56
@@ -839,7 +839,7 @@ theorem sent_tup_cursor {B E : Type}
         obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, fun _ => rfl, (ite_eq_right (fun hc => hnpos' hc.1)).symm⟩
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup

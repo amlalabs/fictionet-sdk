@@ -943,6 +943,8 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersRowEmitResidualChangedRows,
     `TcpLayerTopTimersRowEmitResidualCongCount,
     `TcpLayerTopTimersRowEmitResidualCongGate,
+    `TcpLayerTopTimersRowEmitStreamPush,
+    `TcpLayerTopTimersRowEmitStreamSendData,
     `TcpLayerTopTimersRowEmitResidualCongGatePlan,
     `TcpLayerTopTimersRowEmitResidualCongGateSpec,
     `TcpLayerTopTimersRowEmitResidualCongRound,
