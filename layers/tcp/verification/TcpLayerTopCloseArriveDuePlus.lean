@@ -2426,7 +2426,7 @@ theorem peerFinKeptPlus_of_goPlus
       rw [eread']; simp
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
       goPlus (m := m) rel1 reads1 rows1 nb1 due1 curSlot
-        hopen1 hcs_eq hmatch hrec1 env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
+        hopen1 hcs_eq hmatch hrec1 env hco hnow0 hrecv hdec hseg rfl rfl hrep hdisc hnc hnet_pair hloc_a.symm
         hloc_port hrem_port (by simp [arv, dgArrival])
         hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact
         hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
@@ -2462,9 +2462,10 @@ theorem peerFinKeptPlus_of_goPlus
 /-- **Discharge `PeerFinKeptPlusArm` directly from `PeerFinGoInputsResidual`:**
 zero `challengeCountOk`, zero `unaIssCrossingOffers`, zero full `PeerFinGoInputs`. -/
 theorem peerFinKeptPlus_of_inputsResidual
-    (res : PeerFinGoInputsResidual) :
+    (res : PeerFinGoInputsResidual)
+    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep) :
     PeerFinKeptPlusArm mem laws config key :=
-  peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res)
+  peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken)
 
 /-- **Full due peer-`<FIN>` arrival over `TcpTopInvPlus`:**
 ticks the selected open-data row via `peerFin_due_tick_plus` (preserving `TcpTopInvPlus` and
@@ -2526,6 +2527,7 @@ theorem peerFin_arrival_plus_of_residuals
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (finRes : PeerFinGoInputsResidual)
+    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
     (deferredControl : PeerFinDeferredControl mem laws config key)
     (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key s l h)
@@ -2536,9 +2538,9 @@ theorem peerFin_arrival_plus_of_residuals
       TickDeferredPlusReceipt laws config key) :
     ArriveObl mem laws config key s l h now b :=
   peerFin_arrival_plus now b relPlus selected openRow
-    (peerFinGoPlusStep_of_inputsResidual finRes)
+    (peerFinGoPlusStep_of_inputsResidual finRes untaken)
     (fun hdue =>
-      peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes)
+      peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken)
         b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred)
 
 end PeerFinDuePlus

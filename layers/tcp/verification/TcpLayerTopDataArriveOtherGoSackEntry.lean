@@ -410,7 +410,7 @@ theorem otherGoEstSackEntryStep_holds : OtherGoEstSackEntryStep := by
   subst hbts
   obtain ⟨u, _, hout, _⟩ := est_same_ack_sack_entry_procOut (hkiss := hkiss) (s' := s')
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
-    hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) (Or.inl hest)
+    hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (hfin.untaken) (Or.inl hest)
     (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
     hrfin geom (fun _ => het0.2.2.2.2.1) (Or.inl hverd) hak hgo hrun hsack hnt hentered hs_le hc_le
   exact ⟨ce && ecnOn c, _, none, _, _, u, hout⟩
