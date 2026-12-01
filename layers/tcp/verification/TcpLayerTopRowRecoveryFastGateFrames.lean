@@ -20,6 +20,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowRecovery
 
+/-- Lowering a deferred first handoff keeps the loss episode. -/
+theorem lossEpisode_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Msg)) (t : Nat) (y : UInt32)
+    (syn : Bool) : lossEpisode a (tr ++ [.lowerDeferred t y syn]) = lossEpisode a tr := by
+  unfold lossEpisode
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+    List.foldl_nil]
+
 /-- **The timeout frame.** -/
 theorem FastGate.of_timeout {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : FastGate row inc)
@@ -115,6 +122,7 @@ theorem FastGate.of_same_or_no {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc 
       obtain ⟨he0, hs⟩ := seen hfa hp he
       exact hs (f6 hp he0)
 
+#print axioms lossEpisode_snoc_lowerDeferred
 #print axioms FastGate.of_same_or_no
 #print axioms FastGate.of_timeout
 #print axioms not_fast_of_clean

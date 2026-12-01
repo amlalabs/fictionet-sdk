@@ -864,7 +864,8 @@ private theorem resent_frame {B E : Type}
               row.incarnation.send_cold.ep_seg_budget.val := by
             simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at keepCond
             have := keepCond.2
-            scalar_tac
+            simp only [ge_iff_le, UScalar.le_equiv, not_le] at this
+            exact this
           have hmax : UScalar.max .U64 = 18446744073709551615 := by
             rw [UScalar.max_def]; simp [UScalarTy.numBits]
           rw [core.num.U64.saturating_add_val_eq, hmax] at hlt
