@@ -4,6 +4,8 @@ import TcpLayerTopDataArriveOtherGoEntry
 import TcpLayerTopDataArriveOtherGoEceCut
 import TcpLayerTopDataArriveOtherGoFinWait
 import TcpLayerTopDataArriveOtherGoFw1FinAcked
+import TcpLayerTopDataArriveOtherGoFw1IssAdv
+import TcpLayerTopDataArriveOtherGoFw1IssQuiet
 
 /-! # TcpLayerTopCloseArrivePeerFinUntaken: a peer FIN the run leaves untaken
 
@@ -26,8 +28,10 @@ without its FIN would be, but for the FIN's own trace in the receive queue
   zero-window allowance `EstZeroWindowSlice`, or, accepted, `estAdvNoCutStep` (the advancing
   producer `est_adv_procOut_no_cut`).
 
-The duplicate-ACK geometry (`FinThirdGeom`) and the FIN-WAIT-1 row at SND.UNA = ISS are outside
-`PeerFinUntakenCase` and stay with `other_fin`.
+A FIN|ACK is never a duplicate ACK (RFC 5681 section 2; native `accept_ack` reads `!FIN`), so in
+the duplicate-ACK geometry (no text, SEG.ACK = SND.UNA, data outstanding, the window unchanged)
+`TakesTextQuietSlice` takes it as a quiet ACK. On the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left
+(SND.UNA = ISS): `Fw1IssQuietSlice` or `Fw1IssAdvSlice`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -163,19 +167,9 @@ theorem peerFinUntakenStep_holds : PeerFinUntakenStep := by
     | CloseWait => exact (hcw ⟨hs, hrec.2.1.recv_fin_state.1 hs⟩).elim
     | _ => exact absurd hst (by rw [hs]; simp [IsOpenDataState])
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hst
-  -- past our SYN: SND.UNA = ISS only on FIN-WAIT-1 (`syn_una_iss_sync`), which the case excludes
-  have hiu : c.send.iss.val < c.send.una.val := by
-    by_contra hn
-    have same : c.send.una = c.send.iss :=
-      UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
-    rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 same with e | e | e | e
-    · rcases hst3 with e' | e' | e' <;> rw [e'] at e <;> cases e
-    · rcases hst3 with e' | e' | e' <;> rw [e'] at e <;> cases e
-    · exact hunt.2.2.2 ⟨e, same⟩
-    · rcases hst3 with e' | e' | e' <;> rw [e'] at e <;> cases e
   -- no FIN kept: any text has `TailGeometry`
   have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
-    Or.inl hunt.2.1
+    Or.inl hunt.2
   -- the verdict: accepted or the zero-window allowance
   have hverdCase : (rxVerd c arv.segment = .accept ∧
         TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
@@ -185,6 +179,24 @@ theorem peerFinUntakenStep_holds : PeerFinUntakenStep := by
     | outsideWindow => exact Or.inr rfl
     | rejectSendAck => exact absurd hv hv1
     | dropMissingTs => exact absurd hv hv2
+  -- SND.UNA = ISS only on FIN-WAIT-1 (`syn_una_iss_sync`): the row a CLOSE in SYN-RECEIVED left
+  by_cases hui : c.send.una = c.send.iss
+  · have hfw1 : c.state = .FinWait1 := by
+      rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 hui with e | e | e | e
+      · rcases hst3 with e' | e' | e' <;> rw [e'] at e <;> cases e
+      · rcases hst3 with e' | e' | e' <;> rw [e'] at e <;> cases e
+      · exact e
+      · rcases hst3 with e' | e' | e' <;> rw [e'] at e <;> cases e
+    by_cases hadv : c.send.una.val < ack.val
+    · exact call _ TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
+        ⟨hfw1, hui, hadv, hverdCase⟩
+    · exact call _ TcpLayerTopDataArriveOtherGoFw1IssQuiet.otherGoFw1IssQuietStep_holds
+        ⟨hfw1, hui, hadv, hverdCase⟩
+  have hiu : c.send.iss.val < c.send.una.val := by
+    have hle := env.iss_le_una
+    rcases Nat.lt_or_eq_of_le hle with h0 | h0
+    · exact h0
+    · exact absurd (UScalar.eq_of_val_eq h0.symm) hui
   by_cases hadv : c.send.una.val < ack.val
   · -- An advancing ACK: not FIN-WAIT-2 (SND.UNA = SND.MAX there).
     have hnfw2 : c.state ≠ .FinWait2 := by

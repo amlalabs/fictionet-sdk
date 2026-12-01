@@ -182,6 +182,30 @@ theorem peerFin_una_ne_iss_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
   · exact hnfw1 h0
   · rw [h0] at hst; exact hst
 
+/-- **A row past our SYN has an established log after a receive** (SND.UNA ≠ ISS, so
+ISS < SND.UNA): the old log is established (its `snd_sync` reads the latch from SND.UNA,
+`established`), and a receive without SYN keeps the peer's SYN and the latch. -/
+theorem peerFin_est_after_of_una_ne {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hft : HasFourTuple c.state) (hsyn : x.seg.header.flags.syn = false)
+    (hne : c.send.una ≠ c.send.iss) :
+    established inc.agreed (inc.proto ++ [.received x]) = true := by
+  have hiu : c.send.iss.val < c.send.una.val := by
+    have hle := env.iss_le_una
+    have hne' : c.send.una.val ≠ c.send.iss.val := fun e => hne (UScalar.eq_of_val_eq e)
+    omega
+  have hss := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
+  have hest : established inc.agreed inc.proto = true := by
+    unfold established
+    rw [env.peer_syn, hss.2.2.2.1, decide_eq_true hiu]; rfl
+  have hps := (TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsyn).1
+  unfold established at hest ⊢
+  rw [hps]
+  simp only [Bool.and_eq_true] at hest ⊢
+  exact ⟨hest.1, TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ hest.2⟩
+
 /-- SND.UNA past ISS on an open-data row other than FIN-WAIT-1
 (`peerFin_una_ne_iss_of_not_finWait1`, `OpenEnv.iss_le_una`). -/
 theorem peerFin_iss_lt_una_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -1128,21 +1152,11 @@ end ConcreteFin
 
 /-! ## Section 3: Minimal factored `PeerFinGoInputsResidual` & the `PeerFinGoPlusStep` producer -/
 
-/-- The ACK geometry of a duplicate ACK at SND.UNA (RFC 5681 section 2): SEG.ACK = SND.UNA, no
-text, data outstanding and the window as last advertised. A segment carrying a FIN is never a
-duplicate ACK (native `accept_ack` reads `!FIN`), so on a FIN this geometry is a quiet ACK. -/
-def FinThirdGeom {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) (arv : Arrival) : Prop :=
-  arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧ sg.text = 0#usize ∧
-    c.send.una.val < c.send.max.val ∧
-    TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
-
-/-- A peer `<FIN>` the run leaves untaken (cases (B), (C) and the zero-window FIN: the row keeps
-no FIN before the arrival and has not taken one after it), outside the duplicate-ACK geometry
-(`FinThirdGeom`) and the FIN-WAIT-1 row at SND.UNA = ISS. -/
-def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (sg : arrive.Seg) (arv : Arrival) :
+/-- A peer `<FIN>` the run leaves untaken (cases (B), (C) and the zero-window FIN): the row keeps
+no FIN before the arrival and has not taken one after it. -/
+def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (_arv : Arrival) :
     Prop :=
-  c'.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧ ¬ FinThirdGeom c sg arv ∧
-    ¬ (c.state = .FinWait1 ∧ c.send.una = c.send.iss)
+  c'.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c
 
 /-- **Factored residual for `PeerFinGoInputs` over `TcpTopRel`**:
 universally discharges across all four open-data states:
@@ -1541,9 +1555,10 @@ structure PeerFinGoInputsResidual : Prop where
       conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      established inc.agreed
+      (established inc.agreed
         (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
-          (sampOf c sg.stamps ack tv))]) = true →
+          (sampOf c sg.stamps ack tv))]) ||
+        ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
       s'.key = s.key → s'.turn = s.turn →
@@ -1594,10 +1609,10 @@ structure PeerFinGoInputsResidual : Prop where
           ((TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = none → c'.reports.pending = c.reports.pending ∧
             rowPendingReports c' = rowPendingReports c) ∧
           (∀ n, (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) = some n → UrgentSet c c' n)) ∧ HasFourTuple c'.state
-  /-- Remaining peer-`<FIN>` `.Go` sub-cases (an in-order FIN with `URG = true`, a FIN not
-  taken: at the receive edge or out of order, zero-window FIN, `KeptFin c`, simultaneous-open
-  `FinWait1` where
-  `established` stays false, or `CloseWait` with `c.recv.fin = false`), with `ack`, `tv`,
+  /-- Remaining peer-`<FIN>` `.Go` sub-cases (a FIN on a row keeping one (`KeptFin c`),
+  simultaneous-open `FinWait1` where `established` stays false, or `CloseWait` with
+  `c.recv.fin = false`; a FIN the run leaves untaken, `PeerFinUntakenCase`, goes through
+  `PeerFinUntakenStep`), with `ack`, `tv`,
   `sampOf`, `rttOf`, `CrossingAckCompatible`, and all 7 host fields already discharged. -/
   other_fin :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -1660,9 +1675,10 @@ structure PeerFinGoInputsResidual : Prop where
       ¬ ((c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) ∧
           c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
           rxVerd c arv.segment = .accept ∧ c'.recv.fin = true ∧
-          established inc.agreed
+          (established inc.agreed
             (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
-              (sampOf c sg.stamps ack tv))]) = true) →
+              (sampOf c sg.stamps ack tv))]) ||
+            ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true) →
       ¬ PeerFinUntakenCase c c' sg arv →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
@@ -2015,10 +2031,17 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
   · by_cases hbare : (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) ∧
         c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
         rxVerd c arv.segment = .accept ∧ c'.recv.fin = true ∧
-        established inc.agreed
+        (established inc.agreed
           (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
-            (sampOf c sg.stamps ack tv))]) = true
+            (sampOf c sg.stamps ack tv))]) ||
+          ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true
     · obtain ⟨hst3, hfresh, hnoKept, hverd, htaken, hready⟩ := hbare
+      -- ESTABLISHED is past our SYN (`syn_una_iss_sync`), so its log is established after the receive
+      have hreadyE : c.state = .Established → established inc.agreed
+          (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
+            (sampOf c sg.stamps ack tv))]) = true := fun hest_st =>
+        peerFin_est_after_of_una_ne hmatch0 env (by rw [hest_st]; trivial) hsyn
+          (peerFin_una_ne_iss_of_not_finWait1 hRows hslot hst (by rw [hest_st]; intro h0; cases h0))
       have hcompat := peerFin_crossingAckCompatible
         (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv))
         hRows hslot hst hmatch0 env offers
@@ -2031,7 +2054,7 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
           res.est_bare_adv hrel hR hRows hNB hDue hslot hest_st hfresh hnoKept hcs_nm hmatch0 hrec
             env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd
             hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun hlift hadv_ack hhi
-            htv hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+            htv (hreadyE hest_st) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
         obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
           peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
             hok hfour'
@@ -2042,16 +2065,17 @@ theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
           hrep_none hurg_set hok hest
       · by_cases hest_same : c.state = .Established ∧ ack = c.send.una
         · obtain ⟨hest_st, hsame_ack⟩ := hest_same
+          have hreadyE0 := hreadyE hest_st
           subst hsame_ack
           have hsamp_none : sampOf c sg.stamps c.send.una tv = none := by simp [sampOf]
           have hrtt_none : rttOf c sg.stamps c.send.una tv = none := by simp [rttOf]
-          rw [hsamp_none] at hready hcompat
+          rw [hsamp_none] at hreadyE0 hcompat
           obtain ⟨optCong, emitCwndRed, rs, hreact, hrs, hstep, hok, hest, hrq,
             ⟨hurg_ok, hurg_new, hrep_none, hurg_set⟩, hfour'⟩ :=
             res.est_bare_same_ack hrel hR hRows hNB hDue hslot hest_st hfresh hnoKept hcs_nm
               hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc
               hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun hlift
-              hready hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+              hreadyE0 hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
           obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
             peerFin_go_host_fields_of_procRowOk env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun
               hok hfour'

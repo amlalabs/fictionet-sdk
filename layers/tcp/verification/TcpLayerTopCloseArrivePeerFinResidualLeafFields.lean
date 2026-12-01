@@ -90,7 +90,7 @@ and `bare_in_order_fw` with only the narrow unproved leaf fields (`hpr_off` come
 - `other_fin`: remaining peer-`<FIN>` `.Go` sub-cases: not a FIN taken in order (`c'.recv.fin = true`, text or none, any URG), not a `CloseWait` duplicate. -/
 structure PeerFinGoLeafResidual : Prop where
   /-- Remaining peer-`<FIN>` `.Go` sub-cases (not a FIN taken in order, not a `CloseWait`
-  duplicate). The urgent
+  duplicate, not a FIN the run leaves untaken: `PeerFinUntakenCase`). The urgent
   report is the run's (`urgentReport c c' sg`); the reports it leaves (kept, or `UrgentSet`),
   both urgent clauses (`go_urgent_report_log`: the log after the receive is synchronized),
   the reactions at `now` of the pinned reaction list (`pin_facts`), their `ReactionStep`, the
@@ -160,9 +160,10 @@ structure PeerFinGoLeafResidual : Prop where
       ¬ ((c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) ∧
           c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
           rxVerd c arv.segment = .accept ∧ c'.recv.fin = true ∧
-          established inc.agreed
+          (established inc.agreed
             (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
-              (sampOf c sg.stamps ack tv))]) = true) →
+              (sampOf c sg.stamps ack tv))]) ||
+            ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true) →
       ¬ TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenCase c c' sg arv →
       s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →

@@ -418,7 +418,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
       (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
-      oldSynAcked rfl hnoadv hquietc hrecKept (Or.inl hsentKept) (decide (eceCut c sg)) hlatch
+      oldSynAcked rfl hnoadv (fun h ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩) hrecKept (Or.inl hsentKept) (decide (eceCut c sg)) hlatch
   have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     rw [hinc']
@@ -435,7 +435,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     subst hx
     exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
-      (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ => hquietc h)
+      (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩)
       ⟨sameUna, sameMax⟩ (by rw [t_agr])
       (fun e he => quietReact_reaction (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := by
@@ -480,7 +480,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
         (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega)
         hseg hrst hsyn hack hgo hrun (Or.inl hest)
         (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
-        (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ => hquietc h)
+        (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ h' => hquietc h ⟨h'.1, h'.2.1, h'.2.2.1⟩)
       rw [hka, act] at cleared
       cases cleared)
 

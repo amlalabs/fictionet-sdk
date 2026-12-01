@@ -113,8 +113,9 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true)
     (samp : Option UInt32)
-    (hready : established inc.agreed
-      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp)]) = true) :
+    (hready : (established inc.agreed
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp)]) ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true) :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     ∃ y c6 : conn.Conn Bf Rn,
       y.state = c2.state ∧ y.send = c2.send ∧ y.now = c.now ∧ y.recv.fin = false ∧
@@ -266,7 +267,7 @@ theorem peerFin_est_in_order_state_sync {M Bf Rn Rw Ow : Type}
   have hest2 : c2.state = .Established := by rw [hest] at hst2; exact hst2
   obtain ⟨y, c6, hyst, -, -, hyfresh, -, -, hylim, hfinRun, hc'shape, hkeep2', hack', howes', hfin_io,
     hyn, -, hrcv_at, hneed⟩ :=
-    peerFin_in_order_log hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken samp hready
+    peerFin_in_order_log hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken samp (Bool.or_eq_true_iff.mpr (Or.inl hready))
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
   have hof : ourFinSeq inc.proto = none := (hmatch0.fin_sent_iff hft).2 (Or.inl hfin_none)
   have hact_row : ActiveRowInc mem laws s cs l at_ c inc :=
@@ -341,7 +342,7 @@ theorem peerFin_finWait2_in_order_state_sync {M Bf Rn Rw Ow : Type}
   have hfw2_2 : c2.state = .FinWait2 := by rw [hfw2] at hst2; exact hst2
   obtain ⟨y, c6, hyst, -, hnow5, hyfresh, -, -, hylim, hfinRun, hc'shape, hkeep2', hack', howes',
       hfin_io, hyn, -, hrcv_at, hneed⟩ :=
-    peerFin_in_order_log hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken samp hready
+    peerFin_in_order_log hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken samp (Bool.or_eq_true_iff.mpr (Or.inl hready))
   have hst' : c'.state = c6.state := by rw [hc'shape]
   have hofa0 : ourFinAcked inc.agreed inc.proto = true := by
     have hss := (hmatch0.state_sync hft).2.2.2
@@ -496,8 +497,9 @@ theorem peerFin_finWait1_in_order_state_sync {M Bf Rn Rw Ow : Type}
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true)
     (samp : Option UInt32)
-    (hready : established inc.agreed
-      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp)]) = true) :
+    (hready : (established inc.agreed
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp)]) ||
+      ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true) :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     (c'.state = .Closing ∨ c'.state = .TimeWait) ∧
     StateSyncAt inc.agreed (inc.proto ++ [.received x]) c'.state ∧
