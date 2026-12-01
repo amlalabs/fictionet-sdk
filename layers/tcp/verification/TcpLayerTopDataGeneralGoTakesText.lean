@@ -714,7 +714,9 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     have hr : c' = r :=
       (fa.1 (((hkf1 (by rw [h1]; intro h; cases h)) ack hlift).1 h1 hna)).2
     subst hc' hr
-    exact ⟨same hna, dup hna⟩
+    obtain ⟨rtt, reopen, urgent, timer, times, probe, outstanding, idleOff, idleOn⟩ := same hna
+    exact ⟨⟨rtt, reopen, urgent, timer,
+      times.imp (congrArg Prod.fst) (congrArg Prod.fst), probe, outstanding, idleOff, idleOn⟩, dup hna⟩
   · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, same, dup, -⟩ :=
       arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
         c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
@@ -727,7 +729,10 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     subst hc'
     rw [hlift] at hlift'
     obtain rfl := TcpLayerArrive.ok_inj hlift'
-    exact ⟨same h1 hest.ne_closing hest.ne_lastAck hir hna,
+    obtain ⟨rtt, reopen, urgent, timer, times, probe, outstanding, idleOff, idleOn⟩ :=
+      same h1 hest.ne_closing hest.ne_lastAck hir hna
+    exact ⟨⟨rtt, reopen, urgent, timer,
+      times.imp (congrArg Prod.fst) (congrArg Prod.fst), probe, outstanding, idleOff, idleOn⟩,
       dup h1 hest.ne_closing hest.ne_lastAck hir hna⟩
 
 #print axioms takesText_ack_same

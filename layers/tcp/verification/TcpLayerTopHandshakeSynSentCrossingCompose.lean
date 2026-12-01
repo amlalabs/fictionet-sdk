@@ -2019,7 +2019,7 @@ theorem selected_crossing_recovery {B E : Type}
     TcpLayerTopRowRecovery.LastSendLe after result ∧
     (earliestRtoPosition result.agreed (entries result.log) = some (UInt32.ofNat after.send.una.val) ∧
       ordinaryRtoStallSince result.agreed (entries result.log) (UInt32.ofNat after.send.una.val) =
-        some after.retrans.una_since.val ∧
+        some after.retrans.retry_since.val ∧
       after.retrans.retransmissions.val =
         min (retransmissionTimeouts result.agreed (entries result.log) (UInt32.ofNat after.send.una.val))
           U8.max) ∧

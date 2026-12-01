@@ -58,7 +58,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
         some (UInt32.ofNat row'.send.una.val) ∧
     ordinaryRtoStallSince (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
         (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)
-        (UInt32.ofNat row'.send.una.val) = some row'.retrans.una_since.val ∧
+        (UInt32.ofNat row'.send.una.val) = some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val =
       min (retransmissionTimeouts (Inc.appendOwn inc [.entry (.sent tx more)]).agreed
         (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log)
@@ -133,8 +133,18 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
         rw [hfh] at d
         cases d
       have r := reset ⟨hfh, farHold, hidle.symm, occ⟩
+      have grows : row.incarnation.send.max.val < row'.incarnation.send.max.val := by
+        have same : row.incarnation.send.una.val = row.incarnation.send.max.val :=
+          congrArg UScalar.val hidle
+        rwa [hu, same] at hfl'
+      rw [C.hcur.max_val] at grows
+      have endGrows : row.incarnation.send.max.val < end1.val := by
+        by_contra notLarger
+        rw [Nat.max_eq_right (Nat.le_of_not_gt notLarger)] at grows
+        exact Nat.lt_irrefl _ grows
+      rw [C.hcur.end_val] at endGrows
       have hst := (C.hrm'.retrans_sync hf' hfl').1
-      rw [hent] at hst
+      rw [hent, r.2.2 endGrows, ← r.1] at hst
       have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
       have eo0 := TcpLayerTopTimersTickRow.earliestOutstanding_of_row C.hrm0 C.hfour issUna unaMax
         hwf.2.2.2.2.2.1
@@ -149,7 +159,7 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
         simpa using hst
       · rw [retransmissionTimeouts_of_no_position _ _ _ noPos]
         change row'.incarnation.retrans.retransmissions.val = _
-        rw [r.2]
+        rw [r.2.1]
         rfl
     | Deferred =>
       obtain ⟨o, ho, hseq, htime, _, hcount⟩ := (h.handoff_sync C.hfour hidle).1 hfh
@@ -162,8 +172,8 @@ theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key s' s'' cs l
             UInt32.ofNat row'.incarnation.send.una.val) = true
           rw [hu]
           simp
-        have htime' : o.time = row.incarnation.retrans.una_since.val := htime
-        change _ = some row'.incarnation.retrans.una_since.val
+        have htime' : o.time = row.incarnation.retrans.retry_since.val := htime
+        change _ = some row'.incarnation.retrans.retry_since.val
         rw [k.1, ← htime']
         simp [Option.filter, hsq]
       · change row'.incarnation.retrans.retransmissions.val = _

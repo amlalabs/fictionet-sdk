@@ -454,14 +454,14 @@ private theorem sent_after_tuple_retry_fields {B E : Type}
     (prevMax endSeq now : U64) (idle timerChanged : Bool)
     (noText : plan.text = 0#u64)
     (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle timerChanged = ok sent) :
-    sent.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+    sent.incarnation.retrans.retry_since = before.incarnation.retrans.retry_since ∧
       sent.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions := by
   unfold sentAfterTuple at remainder
   obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : coldRow.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+  have coldKept : coldRow.incarnation.retrans.retry_since = before.incarnation.retrans.retry_since ∧
       coldRow.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions := by
     have noChange (kept : ok before = ok coldRow) :
-        coldRow.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+        coldRow.incarnation.retrans.retry_since = before.incarnation.retrans.retry_since ∧
           coldRow.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions := by
       obtain rfl := ok_inj kept
       exact ⟨rfl, rfl⟩
@@ -510,7 +510,7 @@ theorem sent_keeps_armed_retry {B E : Type}
     (armed : old.incarnation.timers.retransmit ≠ seq.FAR)
     (unheld : old.incarnation.ecn.timer_hold = false)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
-    sent.incarnation.retrans.una_since = old.incarnation.retrans.una_since ∧
+    sent.incarnation.retrans.retry_since = old.incarnation.retrans.retry_since ∧
       sent.incarnation.retrans.retransmissions = old.incarnation.retrans.retransmissions := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
@@ -528,7 +528,7 @@ theorem sent_keeps_armed_retry {B E : Type}
     rw [shape5, shape4, shape3, shape2, shape1]
   obtain ⟨clock, count⟩ := sent_after_tuple_retry_fields iR iM eR eM (tupToConn tuple)
     sent built.plan _ _ _ _ _ _ noText remainder
-  exact ⟨clock.trans (tupleKept.1.trans (congrArg conn.RetransLimits.una_since nativeRetry)),
+  exact ⟨clock.trans (tupleKept.1.trans (congrArg conn.RetransLimits.retry_since nativeRetry)),
     count.trans (tupleKept.2.trans (congrArg conn.RetransLimits.retransmissions nativeRetry))⟩
 
 /-- The first wire control send records its own clock and starts with no retries. -/
@@ -542,7 +542,7 @@ theorem sent_starts_wire_retry {B E : Type}
     (stopped : old.incarnation.send.max = old.incarnation.send.una)
     (fresh : old.retrans.first_handoff = .None)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
-    sent.incarnation.retrans.una_since = now ∧
+    sent.incarnation.retrans.retry_since = now ∧
       sent.incarnation.retrans.retransmissions = 0#u8 := by
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple

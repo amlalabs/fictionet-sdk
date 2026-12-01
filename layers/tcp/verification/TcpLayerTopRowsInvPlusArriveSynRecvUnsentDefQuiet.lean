@@ -997,7 +997,7 @@ theorem synRecv_unsent_deferred_waiting_carried_of {M Bf Rn Rw Ow : Type}
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)) →
+          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)) →
       ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have clock : (effNow s now).val = max now.val s.clock.val :=
     TcpLayerTopTimersChosen.effNow_val s now

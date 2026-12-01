@@ -143,6 +143,7 @@ private theorem tup_handoff_cleared (self5 : conn.Conn B E) (plan : output.Plan)
     split at hquad
     · obtain ⟨⟨fh, fd⟩, hh, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
+      obtain ⟨_, _, hquad⟩ := bind_ok_inv hquad
       obtain ⟨⟨i50, i51, fh1, b16, es3⟩, h50, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
       obtain ⟨⟨es4, at1⟩, _, hquad⟩ := bind_ok_inv hquad
@@ -569,6 +570,7 @@ private theorem tup_probe_text (self5 : conn.Conn B E) (plan : output.Plan)
     split at hquad
     · obtain ⟨⟨fh, fd⟩, _, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
+      obtain ⟨_, _, hquad⟩ := bind_ok_inv hquad
       obtain ⟨⟨i50, i51, fh1, b16, es3⟩, _, hquad⟩ := bind_ok_inv hquad
       simp only [uncurry_apply_pair] at hquad
       obtain ⟨⟨es4, at1⟩, _, hquad⟩ := bind_ok_inv hquad
@@ -789,7 +791,7 @@ theorem emit_handoff_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
     HasFourTuple row'.state → row'.send.una = row'.send.max →
       (row'.retrans.first_handoff = .Deferred →
         ∃ o, deferredRtoOrigin (Inc.appendOwn inc [.entry (.sent tx more)]).agreed (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = some o ∧
-          o.seq = UInt32.ofNat row'.send.una.val ∧ o.time = row'.retrans.una_since.val ∧
+          o.seq = UInt32.ofNat row'.send.una.val ∧ o.time = row'.retrans.retry_since.val ∧
           earliestRtoPosition (Inc.appendOwn inc [.entry (.sent tx more)]).agreed (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) = some (UInt32.ofNat row'.send.una.val) ∧
           row'.retrans.retransmissions.val =
             min (retransmissionTimeouts (Inc.appendOwn inc [.entry (.sent tx more)]).agreed (entries (Inc.appendOwn inc [.entry (.sent tx more)]).log) (UInt32.ofNat row'.send.una.val))
@@ -801,8 +803,8 @@ theorem emit_handoff_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
     sent_quiet_retrans _ _ _ _ s'.clock row row' s'.built C.hsent t0 f0
   have hfh : row'.retrans.first_handoff = row.retrans.first_handoff :=
     congrArg conn.RetransLimits.first_handoff hret
-  have hsince : row'.retrans.una_since = row.retrans.una_since :=
-    congrArg conn.RetransLimits.una_since hret
+  have hsince : row'.retrans.retry_since = row.retrans.retry_since :=
+    congrArg conn.RetransLimits.retry_since hret
   have hcount : row'.retrans.retransmissions = row.retrans.retransmissions :=
     congrArg conn.RetransLimits.retransmissions hret
   have hu : row'.send.una = row.send.una := C.hcur.una

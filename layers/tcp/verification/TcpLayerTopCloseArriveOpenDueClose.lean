@@ -826,7 +826,7 @@ theorem open_tick_closes {M Bf Rn Rw Ow : Type}
           change R2Hit rowI eff at hr2Ready
           rw [hIeq] at hr2Ready
           exact hr2Ready
-        have hdeadRow : deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val := by
+        have hdeadRow : deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val := by
           rw [hIeq] at hdead
           exact hdead
         have defDead : DeferredDeadlineDue row eff := by

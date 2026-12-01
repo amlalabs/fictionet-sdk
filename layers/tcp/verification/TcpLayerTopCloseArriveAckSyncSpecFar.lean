@@ -39,8 +39,8 @@ private theorem saturating_add_far (d : U64) :
   rw [core.num.U64.saturating_add_val_eq, hmax, hfar]
   omega
 
-/-- SND.UNA's time and, at the clock's last value, the retransmission deadline from the ACK
-stage's row through `after_ack`: the stage keeps `una_since` or sets it to the clock, and arms
+/-- The user timeout and retry origins and, at the clock's last value, the retransmission deadline from the ACK
+stage's row through `after_ack`: the stage keeps both origins or sets them to the clock, and arms
 only `now.saturating_add(rto)` (`seq.FAR` at `now = seq.FAR`) or keeps the old deadline, the
 latter on a partial ACK never; `after_ack` keeps both or stops the timer. -/
 private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step}
@@ -48,14 +48,14 @@ private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step
     (nonadv : ¬ c.send.una.val < ack.val →
       (r.timers.retransmit = c.timers.retransmit ∨
         r.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
-      (r.retrans.una_since = c.retrans.una_since ∨ r.retrans.una_since = c.now))
+      (ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now)))
     (adv : c.send.una.val < ack.val → AdvanceUnaTimers c r ack ece)
     (after : arrive.Conn.after_ack iR iM eR eM r = ok (step, c')) :
-    (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
+    (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
     (c.now = seq.FAR → c'.timers.retransmit = seq.FAR ∨
       (c'.timers.retransmit = c.timers.retransmit ∧
         (c.send.una.val < ack.val → ack = c.send.max))) := by
-  have since : r.retrans.una_since = c.retrans.una_since ∨ r.retrans.una_since = c.now := by
+  have since : ackClocks r.retrans = ackClocks c.retrans ∨ ackClocks r.retrans = (c.now, c.now) := by
     by_cases a : c.send.una.val < ack.val
     · exact (adv a).1
     · exact (nonadv a).2
@@ -95,9 +95,9 @@ private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step
   · rw [(normal fin).2]
     exact ⟨since, stage⟩
 
-/-- **SND.UNA's time and the retransmission deadline after an in-range ACK at the clock's
+/-- **The user timeout and retry origins and the retransmission deadline after an in-range ACK at the clock's
 last value** (RFC 6298 section 5.3; arrive.rs `advance_una_inner`, `zwp_acked`,
-`handle_ece`, `after_ack`). `arrive_ack_with` keeps `una_since` or sets it to the clock. At
+`handle_ece`, `after_ack`). `arrive_ack_with` keeps both origins or sets them to the clock. At
 `now = seq.FAR` every deadline the ACK stage arms, `now.saturating_add(rto)`, is `seq.FAR`, so
 the deadline after it is `seq.FAR` or the old one, and the old one only when the ACK is not
 partial: it acknowledges nothing new, or everything (`SEG.ACK = SND.MAX`, the ECN timer hold
@@ -124,7 +124,7 @@ theorem arrive_ack_with_retransmit_at_far
     (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
     {step : arrive.Step} {c' : conn.Conn B E}
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c')) :
-    (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
+    (ackClocks c'.retrans = ackClocks c.retrans ∨ ackClocks c'.retrans = (c.now, c.now)) ∧
     (c.now = seq.FAR → c'.timers.retransmit = seq.FAR ∨
       (c'.timers.retransmit = c.timers.retransmit ∧
         (c.send.una.val < ack.val → ack = c.send.max))) := by

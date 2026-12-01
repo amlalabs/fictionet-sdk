@@ -945,7 +945,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
     let syn : Bool := decide (c.incarnation.send.una = c.incarnation.send.iss)
     let since : U64 :=
-      if !syn && c.incarnation.send.window == 0#u64 then c.incarnation.retrans.probe_since else c.incarnation.retrans.una_since
+      if !syn && c.incarnation.send.window == 0#u64 then c.incarnation.retrans.probe_since else c.incarnation.retrans.retry_since
     let r2 : U64 := if syn then c.incarnation.retrans.r2_syn_ms else c.settings.r2_ms
     let elapsed : Nat := now.val - since.val
     let counted := core.num.U8.saturating_add c.incarnation.retrans.retransmissions 1#u8
@@ -997,7 +997,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
   obtain ⟨since, hsince_eq, h⟩ := bind_ok_inv h
   have hsince_def : since =
       (if !(decide (cleared.incarnation.send.una = cleared.incarnation.send.iss)) && (cleared.incarnation.send.window == 0#u64)
-       then cleared.incarnation.retrans.probe_since else cleared.incarnation.retrans.una_since) := by
+       then cleared.incarnation.retrans.probe_since else cleared.incarnation.retrans.retry_since) := by
     by_cases hs : cleared.incarnation.send.una = cleared.incarnation.send.iss <;> by_cases hw : cleared.incarnation.send.window = 0#u64 <;>
       simp [hs, hw] at hsince_eq ⊢ <;> exact hsince_eq.symm
   obtain ⟨el, hel_eq, h⟩ := bind_ok_inv h

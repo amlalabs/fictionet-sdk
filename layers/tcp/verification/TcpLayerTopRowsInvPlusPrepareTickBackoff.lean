@@ -190,7 +190,7 @@ private theorem tick_rto_extra_preserved
     ((hboBranch noR2AfterIdle).resolve_left (fun w => hmax_ne_una w.1)).2
   let r1Cond : Prop :=
     (if (!decide (rowI.send.una = rowI.send.iss) && (rowI.send.window == 0#u64)) then
-        rowI.retrans.probe_since else rowI.retrans.una_since).val < seq.FAR.val ∧
+        rowI.retrans.probe_since else rowI.retrans.retry_since).val < seq.FAR.val ∧
       conn.R1_RETRANSMISSIONS.val ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount rowI).val ∧
       ¬ (rowI.send.una ≠ rowI.send.iss ∧ rowI.send.window = 0#u64 ∧
           rowI.incarnation.probe_answered = conn.Answered.Yes)
@@ -536,7 +536,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
               rw [hp, hout_eo, Option.some_or]
             obtain ⟨p1, p2, p3⟩ := TcpLayerTopRowRecovery.rto_append_quiet
               inc.agreed _ tail htail_quiet _ hpos1
-            rw [hafter_ag, hafter_ent_assoc, hisUna, unaSince, p1, p2, p3,
+            rw [hafter_ag, hafter_ent_assoc, hisUna, unaSince.2, p1, p2, p3,
               TcpLayerTopRowRecovery.ordinaryRtoStallSince_snoc_timer inc.agreed _ s.clock.val _ hpos,
               fields.counted_expiry]
             exact ⟨rfl, hsince, retry.1⟩
@@ -604,7 +604,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
               idle_probe_sync := fun _ _ held => by rw [hfh] at held; cases held }
           una_since_far := hrec0.una_since_far.of_armed four (Or.inl branch.2.2.2.2.1)
             (fun h0 => by have hlt := branch.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
-            unaSince
+            unaSince.2
           flight_cover := TcpLayerTopRowRecovery.flightCover_of hrec0.flight_cover (fun _ => four)
             hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
             (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
