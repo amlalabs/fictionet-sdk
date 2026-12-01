@@ -15,6 +15,7 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.assemble_lost_edge_loop
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_plan_again
@@ -227,21 +228,25 @@ def output.Conn.plan_resend
   assemble.Run)) (self : conn.Conn B E) :
   Result (Option output.Plan)
   := do
-  let (r, b) ←
-    match self.incarnation.resend with
-    | conn.Resend.No => ok (conn.Resend.No, false)
-    | conn.Resend.First => ok (conn.Resend.First, false)
-    | conn.Resend.Lost => ok (conn.Resend.Lost, true)
-  if b
-  then
-    output.Conn.plan_lost coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      { self with incarnation := { self.incarnation with resend := r } }
+  if (self.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS) &&
+    (self.incarnation.send.next != self.incarnation.send.una)
+  then ok none
   else
-    output.Conn.plan_first coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      { self with incarnation := { self.incarnation with resend := r } }
+    let (r, b) ←
+      match self.incarnation.resend with
+      | conn.Resend.No => ok (conn.Resend.No, false)
+      | conn.Resend.First => ok (conn.Resend.First, false)
+      | conn.Resend.Lost => ok (conn.Resend.Lost, true)
+    if b
+    then
+      output.Conn.plan_lost coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with resend := r } }
+    else
+      output.Conn.plan_first coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with resend := r } }
 
 end fictionet_layer_tcp
