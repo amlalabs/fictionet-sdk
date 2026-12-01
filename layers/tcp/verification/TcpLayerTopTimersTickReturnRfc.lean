@@ -134,7 +134,6 @@ theorem r2ToListen_cond (now : U64)
     (huna_iss : row.send.una = row.send.iss)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (huna_since_le : row.retrans.una_since.val ≤ now.val)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
@@ -146,7 +145,7 @@ theorem r2ToListen_cond (now : U64)
         (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
     (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
-      (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val)
+      (UInt32.ofNat row.send.una.val) = some row.retrans.retry_since.val)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit : R2Hit row now) :
@@ -165,7 +164,7 @@ theorem r2ToListen_cond (now : U64)
     rw [TcpLayerTopTimersTickRfc.proj_snoc_timerExpired]
     exact unacked
   have clock' : ordinaryRtoStallSince inc.agreed (tr ++ [.timerExpired now.val]) y =
-      some row.retrans.una_since.val := by
+      some row.retrans.retry_since.val := by
     rw [TcpLayerTopTimersCloseRfc.snoc_timerExpired_ordinaryRtoStallSince _ _ _ _
       (TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding owns)]
     exact logicalClock
@@ -182,7 +181,7 @@ theorem r2ToListen_cond (now : U64)
     change (thresholds tcpEndpointConfig inc.agreed tr y).2 = _
     rw [read]
     simp only [huna_iss, decide_true, ↓reduceIte, hr2s, finite, hlimit]
-  have elapsed : row.retrans.una_since.val + 180000 ≤ now.val := by
+  have elapsed : row.retrans.retry_since.val + 180000 ≤ now.val := by
     have read := hr2_hit.2.2.2.1
     simp only [huna_iss, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, hr2s, hlimit] at read
@@ -191,7 +190,7 @@ theorem r2ToListen_cond (now : U64)
     oldest, threshold, ?_, ?_⟩, ?_⟩, phase_syn_recv hrm hst, hpass⟩
   · rw [reached_timeoutsAndElapsed, reached_elapsed_of_syn_unacked _ _ _ _ _ unacked', clock']
     change (decide (4 ≤ retransmissionTimeouts inc.agreed (tr ++ [.timerExpired now.val]) y) &&
-      decide (row.retrans.una_since.val + 180000 ≤ now.val)) = true
+      decide (row.retrans.retry_since.val + 180000 ≤ now.val)) = true
     rw [decide_eq_true hcount, decide_eq_true elapsed]
     rfl
   · intro _ first since
@@ -213,7 +212,6 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     (huna_iss : row.send.una = row.send.iss)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (huna_since_le : row.retrans.una_since.val ≤ now.val)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
@@ -225,7 +223,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
         (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
     (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
-      (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val)
+      (UInt32.ofNat row.send.una.val) = some row.retrans.retry_since.val)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit : R2Hit row now)
@@ -241,7 +239,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hiss : row.send.iss.val ≤ row.send.una.val := Nat.le_of_eq (congrArg UScalar.val huna_iss.symm)
   have hsa := synAcked_iff hrm hst huna_iss hmax
-  have hcond := r2ToListen_cond now hrm hst hpass huna_iss hmax hdiff huna_since_le
+  have hcond := r2ToListen_cond now hrm hst hpass huna_iss hmax hdiff
     hr2s hsyn_no_pa hut_false hece_ok logicalClock hcount hr2_hit
   have hph := phase_syn_recv hrm hst
   have htw : timeWait inc.agreed inc.proto = false := by

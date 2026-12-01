@@ -45,7 +45,7 @@ not answered. The `r2Hit` of `retransmit_timeout_spec`. -/
 def RtoR2Hit {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   let syn : Bool := decide (row.send.una = row.send.iss)
   let zwp : Bool := !syn && (row.send.window == 0#u64)
-  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
@@ -56,7 +56,7 @@ def RtoR2Hit {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
 def RtoR1Due {B E : Type} (row : conn.Conn B E) (_now : U64) : Prop :=
   let syn : Bool := decide (row.send.una = row.send.iss)
   let zwp : Bool := !syn && (row.send.window == 0#u64)
-  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.retry_since
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
       row.probe_answered = conn.Answered.Yes)
@@ -375,7 +375,8 @@ theorem tick_rto_shape_with_estimate
       row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
       row1.rtt.short_syn_timeout =
         (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
-      row1.retrans.una_since = row.retrans.una_since ∧
+      (row1.retrans.una_since = row.retrans.una_since ∧
+        row1.retrans.retry_since = row.retrans.retry_since) ∧
       row1.retrans.probe_since = row.retrans.probe_since ∧
       (row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) ∧
       (row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack) ∧
@@ -635,7 +636,8 @@ theorem tick_rto_shape_with_estimate
       row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
       row1.rtt.short_syn_timeout =
         (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
-      row1.retrans.una_since = row.retrans.una_since ∧
+      (row1.retrans.una_since = row.retrans.una_since ∧
+        row1.retrans.retry_since = row.retrans.retry_since) ∧
       row1.retrans.probe_since = row.retrans.probe_since ∧
       (row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) ∧
       (row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack) ∧
@@ -659,7 +661,7 @@ theorem tick_rto_shape_with_estimate
       refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_, idleOwes, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
-      · exact congrArg (·.una_since) f7
+      · exact ⟨congrArg (·.una_since) f7, congrArg (·.retry_since) f7⟩
       · exact congrArg (·.probe_since) f7
       · exact ⟨fun _ => Or.inr oldAdvice, fun _ => rfl⟩
       · exact ackSettled.1.imp id (fun timer => timer.trans f16)
@@ -697,7 +699,7 @@ theorem tick_rto_shape_with_estimate
       refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_, idleOwes, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
-      · exact congrArg (·.una_since) f7
+      · exact ⟨congrArg (·.una_since) f7, congrArg (·.retry_since) f7⟩
       · exact congrArg (·.probe_since) f7
       · simp [f7, oldAdvice]
       · exact ackSettled.1.imp id (fun timer => timer.trans f16)
@@ -768,7 +770,8 @@ theorem tick_rto_shape
       row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
       row1.rtt.short_syn_timeout =
         (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
-      row1.retrans.una_since = row.retrans.una_since ∧
+      (row1.retrans.una_since = row.retrans.una_since ∧
+        row1.retrans.retry_since = row.retrans.retry_since) ∧
       row1.retrans.probe_since = row.retrans.probe_since ∧
       (row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) ∧
       (row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack) ∧

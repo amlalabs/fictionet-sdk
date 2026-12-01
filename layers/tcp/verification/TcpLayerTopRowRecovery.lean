@@ -132,21 +132,21 @@ theorem DeferredOriginRowInv.probe {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc :
   · exact typed
   · exact absurd far armed
 
-/-- A stall clock at the clock's last value (`una_since = seq.FAR`, written by
-`una_since := now` at `now = u64::MAX`) has no retransmission timer armed: an
+/-- A stall clock at the clock's last value (`retry_since = seq.FAR`, written by
+`retry_since := now` at `now = u64::MAX`) has no retransmission timer armed: an
 arrival at that clock first fires every armed timer (`tick_row_for_take`), and
 every arm at that clock saturates to `seq.FAR` (`now.saturating_add`,
-`una_since.saturating_add`). -/
+`retry_since.saturating_add`). -/
 def UnaSinceFar {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state →
     (row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred) →
-    row.retrans.una_since = seq.FAR → row.timers.retransmit = seq.FAR
+    row.retrans.retry_since = seq.FAR → row.timers.retransmit = seq.FAR
 
 theorem UnaSinceFar.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : UnaSinceFar row)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (retransmit : row'.timers.retransmit = row.timers.retransmit) : UnaSinceFar row' := by
   intro hf hcase hs
   rw [retransmit]; rw [una, smax, handoff] at hcase; rw [since] at hs
@@ -158,7 +158,7 @@ theorem UnaSinceFar.of_disarmed {Bf Rn : Type} {row : conn.Conn Bf Rn}
 
 /-- A row whose stall clock is a time before the clock's last value. -/
 theorem UnaSinceFar.of_since_ne {Bf Rn : Type} {row : conn.Conn Bf Rn}
-    (h : row.retrans.una_since ≠ seq.FAR) : UnaSinceFar row := fun _ _ hs => absurd hs h
+    (h : row.retrans.retry_since ≠ seq.FAR) : UnaSinceFar row := fun _ _ hs => absurd hs h
 
 /-- A row that keeps its stall clock, with an armed timer before (the tick that
 fired it): the stall clock was not at the clock's last value. -/
@@ -166,7 +166,7 @@ theorem UnaSinceFar.of_armed {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : Un
     (four : HasFourTuple row.state)
     (stall : row.send.una.val < row.send.max.val ∨ row.retrans.first_handoff = .Deferred)
     (armed : row.timers.retransmit ≠ seq.FAR)
-    (since : row'.retrans.una_since = row.retrans.una_since) : UnaSinceFar row' :=
+    (since : row'.retrans.retry_since = row.retrans.retry_since) : UnaSinceFar row' :=
   UnaSinceFar.of_since_ne (by rw [since]; exact fun hs => armed (h four stall hs))
 
 /-- The flight coverage behind the RFC 5681 section 4.3 budget ("half the number of
@@ -334,14 +334,14 @@ theorem DupIdle.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : 
   the Limited Transmit octets the spec excludes from the loss threshold
   (RFC 5681 section 3.2 step 2) are at most the native `limited_sent`.
 * `retrans_origin_sync`: with data outstanding, SND.UNA is the oldest RTO
-  position, the native `una_since` is its ordinary RTO origin, and the native
+  position, the native `retry_since` is its ordinary RTO origin, and the native
   retransmission count is the counted expiries of that stall, saturated.
 * `rto_sync`: a post-RTO RecoveryPoint (RFC 6675 section 5.1) is the native
   `recover + 1`, and SND.UNA is still at or below `recover` (the point clears
   once SND.UNA reaches it).
 * `handoff_sync`: with nothing outstanding, a first segment still held by
   the layer below (`FirstHandoff.Deferred`) is the spec's deferred RTO origin
-  at SND.UNA, started at `una_since` with the counted expiries as the native
+  at SND.UNA, started at `retry_since` with the counted expiries as the native
   count; with no hand-off pending there is no deferred origin.
 * `syn_resent_timeout`: a SYN-SENT row whose initial SYN was sent more than
   once is in timeout recovery, so the native window after the handshake is
@@ -369,7 +369,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   retrans_origin_sync : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
     ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val ∧
+      some row.retrans.retry_since.val ∧
     row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max
@@ -381,7 +381,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   handoff_sync : HasFourTuple row.state → row.send.una = row.send.max →
     (row.retrans.first_handoff = .Deferred →
       ∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
-        o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.una_since.val ∧
+        o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.retry_since.val ∧
         earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
         row.retrans.retransmissions.val =
           min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
@@ -530,7 +530,7 @@ theorem RowRecovery.retryDeferred {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : 
     (idle : row.send.una = row.send.max) (held : row.retrans.first_handoff = .Deferred) :
     earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
     ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val ∧
+      some row.retrans.retry_since.val ∧
     row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max := by
@@ -545,7 +545,7 @@ theorem RowRecovery.retry {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecovery row inc) (four : HasFourTuple row.state)
     (flight : row.send.una.val < row.send.max.val) :
     ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
-      some row.retrans.una_since.val ∧
+      some row.retrans.retry_since.val ∧
     row.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
         U8.max :=
@@ -1419,7 +1419,7 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (recover : row'.congestion.recover = row.congestion.recover)
     (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions = row.retrans.retransmissions)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
     (agreed : inc'.agreed = inc.agreed)
@@ -1499,7 +1499,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (flightLe : row.send.max.val - row.send.una.val ≤ 1073741826)
     (recover : row'.congestion.recover.val + 1 = row.send.max.val)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t])
         (UInt32.ofNat row.send.una.val)) U8.max)
@@ -2038,7 +2038,7 @@ theorem rto_append_reaction (a : Agreed) (tr es : List (Entry Msg)) (q : ∀ e �
 
 /-- **The retransmission origin after an advancing ACK.** An ACK that moves
 the oldest outstanding octet starts a new stall at its arrival time with no
-expiries counted; the native ACK processing sets `una_since` to the arrival
+expiries counted; the native ACK processing sets `retry_since` to the arrival
 clock and the count to zero (`arrive.rs`, the advance with data still
 outstanding). -/
 theorem retrans_origin_sync_advance {Bf Rn : Type} {row' : conn.Conn Bf Rn}
@@ -2047,13 +2047,13 @@ theorem retrans_origin_sync_advance {Bf Rn : Type} {row' : conn.Conn Bf Rn}
     (after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.received x]) =
       some (UInt32.ofNat row'.send.una.val))
     (moved : UInt32.ofNat row'.send.una.val ≠ y)
-    (since : row'.retrans.una_since.val = x.t) (count : row'.retrans.retransmissions.val = 0)
+    (since : row'.retrans.retry_since.val = x.t) (count : row'.retrans.retransmissions.val = 0)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
     (react : ∀ e ∈ es, Reaction e) :
     earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
     ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
         U8.max := by
@@ -2182,7 +2182,7 @@ theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
 /-- **The retransmission origin across a send with data outstanding.** A
 send (new data or a retransmission) while SND.UNA is outstanding keeps the
 oldest position, its ordinary origin and its count; the native send keeps
-`una_since` and the count when the retransmission timer is running. -/
+`retry_since` and the count when the retransmission timer is running. -/
 theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {x : Tx} {m : SendMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
     (four' : HasFourTuple row'.state → HasFourTuple row.state)
@@ -2190,7 +2190,7 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
     (after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.sent x]) =
       some (UInt32.ofNat row.send.una.val))
     (una : row'.send.una = row.send.una)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions = row.retrans.retransmissions)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .sent x m :: es)
@@ -2198,7 +2198,7 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
     HasFourTuple row'.state →
     earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
     ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
         U8.max := by
@@ -2211,7 +2211,7 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
       some (UInt32.ofNat row.send.una.val) := by
     simp only [earliestRtoPosition, hp, after, Option.some_or]
   have hord : ordinaryRtoStallSince inc.agreed (entries inc.log ++ [.sent x m])
-      (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val := by
+      (UInt32.ofNat row.send.una.val) = some row.retrans.retry_since.val := by
     rcases rto_position_cases inc.agreed (entries inc.log) _ hpos with _ | ⟨o, ho, hseq⟩
     · rw [ordinary_eq] at hsince ⊢
       rw [deferredRtoOrigin_snoc_sent]
@@ -2232,7 +2232,7 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
 data outstanding and the oldest octet unchanged, a processed ACK in the
 zero-window regime restarts the stall at the arrival with no expiries
 counted (`zw`); any other arrival keeps the origin and the count, as the
-native row keeps `una_since` and the count (`same`). -/
+native row keeps `retry_since` and the count (`same`). -/
 theorem retrans_origin_sync_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
     (four' : HasFourTuple row'.state → HasFourTuple row.state)
@@ -2245,11 +2245,11 @@ theorem retrans_origin_sync_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (zw : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
-      row'.retrans.una_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
+      row'.retrans.retry_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
     (same : (x.seg.header.flags.ack && x.d.action == .process &&
         (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
           zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false →
-      row'.retrans.una_since = row.retrans.una_since ∧
+      row'.retrans.retry_since = row.retrans.retry_since ∧
         row'.retrans.retransmissions = row.retrans.retransmissions)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
@@ -2257,7 +2257,7 @@ theorem retrans_origin_sync_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     HasFourTuple row'.state →
     earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
     ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
-      some row'.retrans.una_since.val ∧
+      some row'.retrans.retry_since.val ∧
     row'.retrans.retransmissions.val =
       min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
         U8.max := by
@@ -2470,7 +2470,7 @@ private theorem fold_snoc_deferred {β : Type} (step : β → List (Entry Msg) �
 /-- **Arming the retry timer for a first segment held below TCP**
 (`arm_deferred_first`). Nothing is outstanding, no hand-off was pending and
 there is no deferred origin; the log gains `.lowerDeferred t SND.UNA syn`
-and the native row marks the hand-off `Deferred`, starts `una_since` at `t`
+and the native row marks the hand-off `Deferred`, starts `retry_since` at `t`
 and zeroes the count, keeping the other read fields. -/
 theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {t : Nat} {syn : Bool} (h : RowRecovery row inc)
@@ -2481,7 +2481,7 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (idle : row.send.una = row.send.max)
     (recover : row'.congestion.recover = row.congestion.recover)
     (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
-    (since : row'.retrans.una_since.val = t)
+    (since : row'.retrans.retry_since.val = t)
     (count : row'.retrans.retransmissions.val = 0)
     (handoff : row'.retrans.first_handoff = .Deferred)
     (fresh : row.retrans.first_handoff = .None)
@@ -3082,7 +3082,7 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (recover : row'.congestion.recover = row.congestion.recover)
     (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
-    (since : row'.retrans.una_since = row.retrans.una_since)
+    (since : row'.retrans.retry_since = row.retrans.retry_since)
     (count : row'.retrans.retransmissions = row.retrans.retransmissions)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
     (agreed : inc'.agreed = inc.agreed)

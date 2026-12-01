@@ -187,7 +187,8 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr hfull)
-  · intro hlt; obtain ⟨h1, h2, h3⟩ := r_lt hlt; rw [hk_retrans, hk_os]; exact ⟨h1, h2, h3⟩
+  · intro hlt; obtain ⟨h1, h2, h3⟩ := r_lt hlt; rw [hk_retrans, hk_os]
+    exact ⟨congrArg Prod.fst h1, h2, h3⟩
   · unfold TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn
     rw [hk_karn, hk_rtt]
     exact r_obs hsa hadv

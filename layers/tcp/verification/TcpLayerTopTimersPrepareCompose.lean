@@ -167,14 +167,14 @@ theorem check_retrans_r1_r2_denies_over_r2
       row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes))
     (sinceFin : (if (!decide (row.incarnation.send.una = row.incarnation.send.iss) &&
         (row.incarnation.send.window == 0#u64)) = true
-      then row.incarnation.retrans.probe_since else row.incarnation.retrans.una_since) ≠ seq.FAR)
+      then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since) ≠ seq.FAR)
     (r2Fin : (if decide (row.incarnation.send.una = row.incarnation.send.iss) = true
       then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms).val < seq.FAR.val)
     (r2Due : (if decide (row.incarnation.send.una = row.incarnation.send.iss) = true
       then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms).val ≤
       now.val - (if (!decide (row.incarnation.send.una = row.incarnation.send.iss) &&
           (row.incarnation.send.window == 0#u64)) = true
-        then row.incarnation.retrans.probe_since else row.incarnation.retrans.una_since).val)
+        then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since).val)
     (overR1 : conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val) :
     arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now =
       ok (false, { row with incarnation.resend := conn.Resend.No }) := by

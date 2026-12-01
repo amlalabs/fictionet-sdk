@@ -1278,7 +1278,7 @@ theorem r3_m5_neg :
   refine ⟨by decide +kernel, fun h => ?_⟩
   have h1 := h (r3m5NegTr.take 8, .sent r3m5RetxEarly (sMore)) (mem_prefixes_last _ _)
   rcases h1 (by decide +kernel) 1003 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed (r3m5NegTr.take 8) 1003 = some (0, 6000) := by decide +kernel
     rw [hls'] at hls
@@ -1286,6 +1286,7 @@ theorem r3_m5_neg :
     revert hle
     decide +kernel
   · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
+  · exact absurd hsa (by decide +kernel)
 
 /-! ## R3-M6: `OpenOk` Local Address Binding & `returnRoutes` Filtering -/
 
@@ -2772,7 +2773,7 @@ theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7
     have heq : f7NegUnbackedHoleTr = f7NegUnbackedHoleTr.take 6 ++ [.sent f7BogusHoleRetx sMore] := rfl
     rw [heq]; exact mem_prefixes_last _ _
   have hcl := h _ hmem (by decide +kernel) 1005 (by decide +kernel)
-  rcases hcl with ⟨_, _, hev⟩ | ⟨t0, r0, hls, htime, _⟩ | ⟨j, tj, nj, hj, _⟩
+  rcases hcl with ⟨_, _, hev⟩ | ⟨t0, r0, hls, htime, _⟩ | ⟨j, tj, nj, hj, _⟩ | ⟨hsa, _⟩
   · rcases hev with hsack | ⟨huna, _⟩
     · revert hsack; decide +kernel
     · revert huna; decide +kernel
@@ -2783,6 +2784,7 @@ theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7
     rcases Prod.mk.inj this with ⟨rfl, rfl⟩
     revert htime; decide +kernel
   · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
+  · exact absurd hsa (by decide +kernel)
 
 /-! ### 2H C4: Active close starts at `CLOSE` call (even while FIN is queued) -/
 

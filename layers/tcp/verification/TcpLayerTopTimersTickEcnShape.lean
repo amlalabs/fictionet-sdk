@@ -268,8 +268,8 @@ theorem synRecv_ecn_release_quiet_fields
     (state : row.state = .SynReceived)
     (noRetry : row.retrans.first_handoff = .None ∨
       (row.retrans.first_handoff = .Deferred ∧
-        ¬ (row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
-          row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val)))
+        ¬ (row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧
+          row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val)))
     (run : output.Conn.tick bR bM eR eM row now = ok row1) :
     row1.state = .SynReceived ∧ row1.now = now ∧ row1.send = row.send ∧ row1.ends = row.ends ∧
     ¬ (row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val) ∧
@@ -301,7 +301,7 @@ theorem synRecv_ecn_release_quiet_fields
       rw [idleRet, idleRtt] at exactAt
       have deadlineFuture : ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by
         rw [exactAt]
-        by_cases finite : row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val
+        by_cases finite : row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val
         · rwa [Nat.min_eq_left (Nat.le_of_lt finite)]
         · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
           exact fun reached => (Nat.lt_irrefl _) reached.2
@@ -378,8 +378,8 @@ theorem tick_ecn_deferred_due
     (h : SlotInv laws config key cs l clk ro ao i row)
     (hnow : now = clk) (release : TickEcnRelease row now)
     (pending : row.retrans.first_handoff = .Deferred)
-    (due : row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
-      row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val)
+    (due : row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧
+      row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val)
     (run : output.Conn.tick bR bM eR eM row now = ok after) :
     ∃ (rowI rowRto : conn.Conn Bf Rn) (mask : U8) (deadline : U64)
       (ack : Bool) (ackAt persist wake : U64),
@@ -388,7 +388,7 @@ theorem tick_ecn_deferred_due
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
       IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now ∧
-      deadline.val = row.retrans.una_since.val + row.rtt.rto.val ∧
+      deadline.val = row.retrans.retry_since.val + row.rtt.rto.val ∧
       ready.send = row.send ∧
       ready.retrans = row.retrans ∧
       output.Conn.retransmit_timeout bR bM eR eM ready now = ok rowRto ∧
@@ -433,8 +433,8 @@ theorem tick_ecn_deferred_not_due
     (inv : SlotInv laws config key cs l clk ro ao i row)
     (clock : now = clk) (release : TickEcnRelease row now)
     (pending : row.retrans.first_handoff = .Deferred)
-    (notDue : ¬ (row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
-      row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val))
+    (notDue : ¬ (row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧
+      row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val))
     (run : output.Conn.tick bR bM eR eM row now = ok after) :
     ∃ (idleRow : conn.Conn Bf Rn) (mask : U8) (deadline : U64)
       (ack : Bool) (ackAt persist wake : U64),
@@ -443,7 +443,7 @@ theorem tick_ecn_deferred_not_due
         incarnation.timers.retransmit := deadline,
         incarnation.cold_mask := mask }
       IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now ∧
-      deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val ∧
+      deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val ∧
       ready.send = row.send ∧ ready.retrans = row.retrans ∧
       (if ready.timers.ack.val ≤ now.val ∧ ready.timers.ack.val < seq.FAR.val
        then ack = true ∧ ackAt = seq.FAR
@@ -468,7 +468,7 @@ theorem tick_ecn_deferred_not_due
   rw [retrans, rtt] at exactAt
   have notReached : ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by
     rw [exactAt]
-    by_cases finite : row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val
+    by_cases finite : row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val
     · rwa [Nat.min_eq_left (Nat.le_of_lt finite)]
     · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
       exact fun h => (Nat.lt_irrefl _) h.2
@@ -488,14 +488,14 @@ theorem tick_ecn_pacing_only_fields
     (inv : SlotInv laws config key cs l clk ro ao i row)
     (clock : now = clk) (release : TickEcnRelease row now)
     (pending : row.retrans.first_handoff = .Deferred)
-    (notDue : ¬ (row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
-      row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val))
+    (notDue : ¬ (row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧
+      row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val))
     (run : output.Conn.tick bR bM eR eM row now = ok after) :
     after.state = row.state ∧ after.send = row.send ∧ after.retrans = row.retrans ∧
     after.rtt = row.rtt ∧ after.karn = row.karn ∧ after.resend = row.resend ∧
     after.send_cold = row.send_cold ∧ after.reports = row.reports ∧
     after.ecn = { row.ecn with timer_hold := false } ∧
-    after.timers.retransmit.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val := by
+    after.timers.retransmit.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val := by
   obtain ⟨idleRow, mask, deadline, ack, ackAt, persist, wake, kept, exactAt, send,
     retrans, _, _, _, tail⟩ :=
     tick_ecn_deferred_not_due bR bM eR eM inv clock release pending notDue run

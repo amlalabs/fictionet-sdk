@@ -2612,7 +2612,16 @@ response to a path-MTU reduction of this connection (`.pathMtuReduced`, IP's
 validated Packet Too Big) that is below the size of the position's last
 transmission. That transmission then fits the new limit (`SendOk`: "no
 larger than the new PMTU"), so a later notice of the same or a larger size
-allows no second immediate retransmission of it. -/
+allows no second immediate retransmission of it.
+
+RFC 9293 §3.5, simultaneous initiation (Figure 8): "2. SYN-SENT --> <SEQ=100>
+<CTL=SYN> ... 3. SYN-RECEIVED <-- <SEQ=300><CTL=SYN> <-- SYN-SENT ... 5.
+SYN-RECEIVED --> <SEQ=100><ACK=301><CTL=SYN,ACK> ...", and §3.10.7.3 (SYN-SENT
+STATE, fourth, the SYN bit): "Otherwise, enter SYN-RECEIVED, form a SYN,ACK
+segment <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> and send it." That <SYN,ACK> goes at
+ISS while our SYN at ISS is still outstanding, so it retransmits ISS at once, with
+no loss evidence and no timer. So the first <SYN,ACK> this side sends may also
+retransmit its ISS at once; any later <SYN,ACK> resending ISS needs the timer. -/
 def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
@@ -2634,7 +2643,8 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
               ∀ j, k < j → j < pe.1.length → ∀ s m, pe.1[j]? = some (.sent s m) →
                 occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false)) ∨
         (∃ j t n, pe.1[j]? = some (.wire (.pathMtuReduced t n)) ∧ inResponse pe.1 j pe.1.length = true ∧
-          ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)
+          ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
+        (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false)
     | _ => True
 
 /-- A log with no path-MTU reduction has no entry at any index that is one;

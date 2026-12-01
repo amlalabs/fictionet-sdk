@@ -189,7 +189,7 @@ theorem after_ack_sender_frame (c : conn.Conn B E)
     (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final)) :
     final.incarnation.karn = c.incarnation.karn ∧
       final.send.window = c.send.window ∧
-      final.retrans.una_since = c.retrans.una_since ∧
+      final.retrans.retry_since = c.retrans.retry_since ∧
       final.retrans.retransmissions = c.retrans.retransmissions ∧
       final.send.iss = c.send.iss ∧ final.send.una = c.send.una ∧
       final.send.max = c.send.max ∧ final.congestion = c.congestion ∧ final.ecn = c.ecn := by

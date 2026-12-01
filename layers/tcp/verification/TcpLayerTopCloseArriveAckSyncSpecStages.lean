@@ -205,7 +205,7 @@ def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
       arrive.Conn.advance_una_inner iR iM eR eM prepared ack seg.stamps ece = ok acked ∧
       acked.congestion.recover = before.congestion.recover ∧
       (ack.val < before.send.max.val →
-        acked.retrans.una_since = before.now ∧ acked.retrans.retransmissions = 0#u8)) ∧
+        acked.retrans.retry_since = before.now ∧ acked.retrans.retransmissions = 0#u8)) ∧
     (¬ before.send.una.val < ack.val →
       AckDuplicateOutcome prepared acked seg ack ece ∧
       (¬ DuplicateAckEntry prepared seg ack →
@@ -747,12 +747,12 @@ non-advancing ACK resets both only after the SYN has been acknowledged and
 the send window was or becomes zero. -/
 def AckStall (before after : conn.Conn B E) (ack : U64) : Prop :=
   (before.send.una.val < ack.val → ack.val < before.send.max.val →
-    after.retrans.una_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
+    after.retrans.retry_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
   (¬ before.send.una.val < ack.val →
     let probe := before.send.iss.val < before.send.una.val ∧
       (before.send.window = 0#u64 ∨ after.send.window = 0#u64)
-    (probe → after.retrans.una_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
-    (¬ probe → after.retrans.una_since = before.retrans.una_since ∧
+    (probe → after.retrans.retry_since = before.now ∧ after.retrans.retransmissions = 0#u8) ∧
+    (¬ probe → after.retrans.retry_since = before.retrans.retry_since ∧
       after.retrans.retransmissions = before.retrans.retransmissions))
 
 end SyncAck
