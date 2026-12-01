@@ -236,7 +236,16 @@ fn r1_reached_while_held_then_sack_loss() {
     while let Some((n, net)) = a.pull(&mut out, t) {
         sent.push((out[..n].to_vec(), net));
     }
-    assert!(sent.len() >= 4, "several segments in flight");
+    let c = a.rows[0].incarnation.congestion;
+    assert!(
+        sent.len() >= 4,
+        "several segments in flight: {} sent, cwnd {} mss {} wnd {} max-una {}",
+        sent.len(),
+        c.cwnd,
+        c.mss,
+        a.rows[0].incarnation.send.window,
+        a.rows[0].incarnation.send.max - una
+    );
     assert_eq!(seq_of(&sent[0].0), wire(una));
     let expiry = a.rows[0].incarnation.timers.retransmit;
     for (seg, net) in &sent {
