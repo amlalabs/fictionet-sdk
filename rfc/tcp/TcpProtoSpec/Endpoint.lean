@@ -2285,7 +2285,10 @@ def sackIsLost (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Bool :=
 
 /-- The post-RTO `RecoveryPoint` (`SND.NXT` at the latest retransmission
 timeout with outstanding data), cleared once an advancing ACK brings
-`SND.UNA` to or past it (RFC 6675 §5.1). -/
+`SND.UNA` to or past it (RFC 6675 §5.1). A timeout while the first segment
+of the stall is still held by the layer below (`deferredRtoOrigin`) is a
+retransmission timeout too: the held segment counts as sent, so the point
+is one past its first position. -/
 def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
     | .timerExpired _ =>
@@ -2294,7 +2297,12 @@ def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
         match acc with
         | none => some nxt
         | some rp => some (if lt32 rp nxt then nxt else rp)
-      else acc
+      else match deferredRtoOrigin a pe.1 with
+        | some o =>
+          match acc with
+          | none => some (o.seq + 1)
+          | some rp => some (if lt32 rp (o.seq + 1) then o.seq + 1 else rp)
+        | none => acc
     | .received x _ =>
       match acc with
       | none => none
@@ -2306,7 +2314,8 @@ def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
 /-- The exclusive end of the sequence range protected by NewReno's
 `recover` check. RFC 6582 section 3.2 initializes `recover` to ISS and
 sets it to the highest sequence number transmitted on fast retransmit or
-RTO. Eligibility requires the highest cumulatively acknowledged sequence
+RTO (an RTO while the stall's first segment is held by the layer below
+counts that segment as transmitted: the end is one past its first position). Eligibility requires the highest cumulatively acknowledged sequence
 number to exceed `recover`, so an ACK exactly at this end leaves it blocked.
 A loss detection that opens a recovery episode (a SACK loss entry, RFC 6675
 section 5, or the fast retransmit that follows its own duplicate ACK) also
@@ -2322,7 +2331,10 @@ def newRenoRecoveryEnd (a : Agreed) (tr : List (Entry Message)) : Option UInt32 
     | .sent x _ =>
       if st.iss.isNone && x.seg.isSyn then some (x.seg.header.seq + 1) else bound
     | .timerExpired _ =>
-      if (earliestOutstanding a q).isSome then some st.nxt else bound
+      if (earliestOutstanding a q).isSome then some st.nxt
+      else match deferredRtoOrigin a pe.1 with
+        | some o => some (o.seq + 1)
+        | none => bound
     | .received x _ =>
       if acksNew a q x then
         match bound with

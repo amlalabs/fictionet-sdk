@@ -557,6 +557,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss))
           incarnation.timers.retransmit := core.num.U64.saturating_add now rto
           incarnation.rtt := t_rtt
+          incarnation.congestion.recover := c.incarnation.send.una
           incarnation.keep_alive_owed := conn.KeepAlive.No }
       have rearm : ∃ (ko : conn.KeepAlive) (ka ut idle wake : U64),
           (do

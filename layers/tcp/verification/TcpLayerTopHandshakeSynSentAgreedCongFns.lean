@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynSentAgreedEventCommon
 import TcpLayerTopHandshakeSynSentAgreedUserCommon
+import TcpLayerTopHandshakeSynSentAgreedUserTimers
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: the congestion functions do not read the agreed values
 
@@ -234,7 +235,8 @@ theorem rtoRecoveryPoint_eqA : rtoRecoveryPoint a tr = rtoRecoveryPoint a' tr :=
   have hq := np_prefixes h hpe
   have hqe := np_prefixes_snoc h hpe
   simp only [earliestOutstanding_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
-    sndState_agreed_noProc a a' _ hqe, acksNew_eqA a a' hq]
+    sndState_agreed_noProc a a' _ hqe, acksNew_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc a a' hq]
 
 theorem sentNew_eqA : sentNew a tr = sentNew a' tr := by
   unfold sentNew

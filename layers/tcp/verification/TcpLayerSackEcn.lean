@@ -1258,7 +1258,8 @@ theorem retransmit_timeout_clears_sack_rfc
       c'.incarnation.ecn = { c.incarnation.ecn with reduced_until :=
         (TcpLayerTier1.waitingFirstReducedUntil c.send (decide (c.send.una = c.send.iss))) } ∧
       c'.incarnation.resend = c.incarnation.resend ∧
-      c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.congestion = c.incarnation.congestion) := by
+      c'.incarnation.send = c.incarnation.send ∧
+      c'.incarnation.congestion = { c.incarnation.congestion with recover := c.incarnation.send.una }) := by
   unfold output.Conn.retransmit_timeout at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
   have fields : cleared = { c with incarnation := { c.incarnation with

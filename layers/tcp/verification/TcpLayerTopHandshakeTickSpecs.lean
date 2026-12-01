@@ -978,9 +978,11 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       obtain ⟨rto, hrto, hrto_v⟩ := TcpLayerTopHandshakeSynSentSpecs.rto_ms_spec bR bM eR eM
         ({ R1x with
           incarnation.rtt := rtt1,
+          incarnation.congestion.recover := R1x.incarnation.send.una,
           incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true } : conn.Conn B E)
       let armed : conn.Conn B E := { R1x with
         incarnation.rtt := rtt1,
+        incarnation.congestion.recover := R1x.incarnation.send.una,
         incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true,
         incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto },
         incarnation.keep_alive_owed := conn.KeepAlive.No }
