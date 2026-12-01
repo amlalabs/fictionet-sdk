@@ -2739,6 +2739,7 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         }
     }
     row.seat_iss(iss);
+    row.incarnation.send_cold.ts_bytes_at = now;
 }
 
 /// What [`plan_row`] answers when the restart after idle lowered cwnd

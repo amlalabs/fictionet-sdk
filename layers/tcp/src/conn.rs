@@ -505,7 +505,8 @@ pub struct SendCold {
     /// This bounds the size of every outstanding segment after PMTU changes.
     pub largest_flight_segment: u64,
     /// Millisecond timestamp of `ts_bytes` accounting for RFC 7323 §5.4
-    /// `< 2^31` bytes/ms Timestamp wrap bound (`TsClockOk`).
+    /// `< 2^31` bytes/ms Timestamp wrap bound (`TsClockOk`). Before any
+    /// payload can be sent, this is the time the initial sequence was chosen.
     pub ts_bytes_at: u64,
     /// Payload octets transmitted at `ts_bytes_at` while `Stamps::On`
     /// (capped strictly below `2^31` per millisecond).
