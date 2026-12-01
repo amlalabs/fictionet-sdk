@@ -262,7 +262,7 @@ rows outside fast recovery. The reaction is the cut's congestion record and `cwn
 `eceCut_facts`); `cong_sync` is `nonadv_cong_rq` with that record; `ecn_sync` the cut arm of
 `same_ack_ecn_sync_open`. -/
 theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤ c.send.una.val) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   obtain ⟨hiu, hnf, hnf2, hcut⟩ := hD
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
   have hr : rttOf c sg.stamps ack tv = none := by
@@ -353,7 +353,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
   have hproj1 : proj (entries inc.log ++ [Entry.received X m]) = inc.proto ++ [.received X] :=
     TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received _ X m
   obtain ⟨f1, f2, f3, f4, f5⟩ := open_flags H (nonadv_ofa H hiu hle)
-  refine ⟨_, _, _, _, out_of_parts H hiu (close_go_retransmit_armed H) none false
+  refine ⟨_, _, _, out_of_parts H hiu (close_go_retransmit_armed H) none false
     (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val true) ?_ ?_ ?_ ?_
     (fun _ hl0 _ h3 => absurd (close_go_third_fast H hiu hl0 h3) hnf2)
     (nonadv_reaction H hiu hle) ?_ ?_⟩
@@ -473,13 +473,13 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
 /-! ### An advancing ACK with a cut -/
 
 theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr :=
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassDAdv.classD_adv_out H hD hadv
 
 /-- **Class D**: the ECN-Echo cut outside fast recovery, on an advancing ACK or one of nothing
 new. -/
 theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
-    ∃ optRtt optCong emit rr, OUT optRtt optCong emit rr := by
+    ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · exact classD_adv_out H hD hadv
   · exact classD_nonadv_out H hD (Nat.le_of_not_lt hadv)

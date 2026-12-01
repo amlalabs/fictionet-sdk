@@ -208,6 +208,40 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   /-- The native RTT estimator contains the spec's estimate after the log (RFC 6298
   section 2): the arrival's own sample, if any, is the run's (`advancing_ack_rto_sync`). -/
   rto_est : TcpLayerTopRowRecovery.RtoEst row' inc'
+  /-- Karn's algorithm (RFC 6298 section 3): an active marker the step clears with Timestamps
+  off, on an ACK that advances SND.UNA past the timed segment's end, leaves an RTT sample or a
+  loss detection among the step's reaction entries (`arrive.rs` `sample_karn`). -/
+  karn_settle : row'.agreed.stamps = .Off → row'.karn.active = false → row.karn.active = true →
+    row.send.una.val < row'.send.una.val → row.karn.seq.val ≤ row'.send.una.val →
+    ∀ es, entries inc'.log = entries inc.log ++ .received x m :: es →
+      ∃ e ∈ es, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)
+
+/-- `ProcOut.karn_settle` for a log built as `procInc`: a settling entry among the step's
+entries. -/
+theorem karn_settle_of_procInc {inc : Inc Msg} {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)}
+    (h : ∃ e ∈ es0, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
+    ∀ es, entries (TcpLayerTopDataGeneralGoLog.procInc inc (.received x m :: es0)).log =
+        entries inc.log ++ .received x m :: es →
+      ∃ e ∈ es, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y) := by
+  intro es hes
+  rw [TcpLayerTopDataGeneralGoLog.procInc_entries] at hes
+  have h2 := List.append_cancel_left hes
+  injection h2 with _ h3
+  rw [← h3]
+  exact h
+
+/-- `ProcOut.karn_settle` of a step that keeps an active marker. -/
+theorem karn_settle_of_keep {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore}
+    (h : row'.agreed.stamps = .Off → row.karn.active = true → row'.karn.active = true) :
+    row'.agreed.stamps = .Off → row'.karn.active = false → row.karn.active = true →
+      row.send.una.val < row'.send.una.val → row.karn.seq.val ≤ row'.send.una.val →
+      ∀ es, entries inc'.log = entries inc.log ++ .received x m :: es →
+        ∃ e ∈ es, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y) := by
+  intro off cleared act _ _
+  have := h off act
+  rw [cleared] at this
+  cases this
 
 /-- `ProcOut.burst` for a log built as `procInc`. -/
 theorem burst_of_procInc (inc : Inc Msg) (x : Rx) (m : RecvMore) {es : List (Entry Msg)}

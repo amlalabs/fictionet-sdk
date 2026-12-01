@@ -826,7 +826,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
-    rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
     id rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
@@ -3519,10 +3519,16 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     hhandoff
     hdef
     (by rw [hproto']; exact Nat.zero_le 1)
-    (TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn)
+    (TcpLayerTopRowRecovery.karnUnsampled_of_no_sends (by
+      rw [hlog']
+      intro e he z m' h'
+      rcases List.mem_append.mp he with h | h
+      · exact (hquiet0 e h).not_sent z m' h'
+      · simp only [List.mem_singleton] at h
+        subst h
+        cases h'))
     hrtoEst
     hlastSend
-    (TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn)
     (TcpLayerTopRowRecovery.DeferredOriginRowInv.of_clear hhandoff
       (Or.inl (by change row'.timers.retransmit = seq.FAR; exact hret))
       (by
@@ -4066,9 +4072,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         exact ⟨o, ho, hseq, htime, hpos, hcnt⟩
       syn_resent_timeout := TcpLayerTopRowRecovery.synResentTimeout_of_same old id rfl
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
-      karn_before := TcpLayerTopRowRecovery.karnBefore_snoc old.karn_before id rfl rfl rfl rfl hag hlog
-        (fun _ _ h => by cases h)
-      karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
+      karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_snoc old.karn_unsampled id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h)
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
         (by rw [hag, hlog]; exact rtoAfter_estimate_snoc _ _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h))

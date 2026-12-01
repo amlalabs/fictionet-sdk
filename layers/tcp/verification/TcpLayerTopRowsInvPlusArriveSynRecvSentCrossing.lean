@@ -106,14 +106,11 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
       rto_sync := by simpa only [hl, hp, e_rp] using old.rto_sync
       handoff_sync := by simpa only [hl, hp, e_def, e_pos, e_to] using old.handoff_sync
       syn_resent_timeout := old.syn_resent_timeout
-      karn_before := by
-        have o := old.karn_before; unfold KarnBefore at o ⊢
+      karn_unsampled := by
+        have o := old.karn_unsampled; unfold KarnUnsampled KarnEv at o ⊢
         simpa only [hl, hp, e_once, e_stream, e_retr] using o
       rto_est_sync := by have o := old.rto_est_sync; unfold RtoEst at o ⊢; simpa only [hl, hp, e_rto] using o
       last_send_sync := old.last_send_sync
-      karn_after := by
-        have o := old.karn_after; unfold KarnAfter at o ⊢
-        simpa only [hl, hp, e_once, e_stream] using o
       deferred_origin := fun four => ?_
       una_since_far := old.una_since_far
       flight_cover := by have o := old.flight_cover; unfold FlightCover at o ⊢; simpa only [hl, hp, e_stream] using o
@@ -156,16 +153,13 @@ theorem rowRecovery_crossing
     eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS) hne rfl
     (crossingInc_entries inc a' x m)
   refine RowRecovery.append_quiet (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    (by simp) (by simp) id rfl ?_ id id ?_
+    (by simp) (by simp) id rfl ?_ id id
     (fun d => ⟨d.1, d.2, d.3, d.4, d.5, d.6⟩) id id rfl
-  · intro h hf hoff hact
-    obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_keep
-    exact h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
-      (by change k.kact = true at hact; rw [hk] at hact; exact hact)
-  · intro h hf hoff hact
-    obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_keep
-    exact h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
-      (by change k.kact = true at hact; rw [hk] at hact; exact hact)
+  intro h hf hoff i s n his hss hso hlen hne
+  obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_keep
+  obtain ⟨a, b⟩ := h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
+    i s n his hss hso hlen hne
+  exact ⟨by change k.kact = true; rw [hk]; exact a, b⟩
 
 /-- **The path and SACK records across the crossing SYN,ACK.** The row keeps its learned
 path, its network, its scoreboard, its SMSS and its Timestamps (`RowFacts.ts_keep`); the log gains a

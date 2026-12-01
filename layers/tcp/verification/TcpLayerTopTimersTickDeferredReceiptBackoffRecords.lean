@@ -203,12 +203,7 @@ theorem deferred_backoff_rowRecords
           rw [hproto] at hsyns
           rw [hwf.congestion]
           exact hrec0.syn_resent_timeout (hwf.state ▸ hss) hsyns
-        karn_before := by
-          intro _ _ act
-          rw [hwf.karn] at act
-          obtain ⟨h1, h2, _⟩ := (hm.karn_sync hft).1 act
-          have := congrArg UScalar.val huna
-          omega
+        karn_unsampled := TcpLayerTopRowRecovery.karnUnsampled_of_timeout hent hq
         rto_est_sync := fun _ => by
           have hepos : (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true := by
             rw [hpos0]; rfl
@@ -221,12 +216,6 @@ theorem deferred_backoff_rowRecords
           rw [hproto] at ht0
           rw [lastSend]
           exact hrec0.last_send_sync hft t0 ht0
-        karn_after := by
-          intro _ _ active
-          rw [hwf.karn] at active
-          obtain ⟨lo, hi, _⟩ := (hm.karn_sync hft).1 active
-          have := congrArg UScalar.val huna
-          omega
         deferred_origin := fun _ =>
           { unheld_deferred := fun _ _ _ _ _ _ => by rw [handoff, hdef]
             flight_no_handoff := fun hfl => by
