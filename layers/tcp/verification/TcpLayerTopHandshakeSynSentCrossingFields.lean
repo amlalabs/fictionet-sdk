@@ -1019,6 +1019,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · show StreamClosed _ _ _
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
     exact StreamClosed.noCong_snoc hnoCong
+      (fun h => by unfold twLive at h; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and] at h; cases h)
 
 end
 

@@ -217,6 +217,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   · show StreamClosed _ _ _
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
     exact StreamClosed.estBurst hnoCong
+      (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
 
 
 end

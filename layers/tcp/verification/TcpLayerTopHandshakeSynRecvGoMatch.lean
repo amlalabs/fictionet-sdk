@@ -4034,6 +4034,8 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     (hinw : x.d.inWindow = rxInWin c x.seg) (hxt : x.t = c.now.val)
     (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hes : ∀ e ∈ es, ReactEntry e)
+    (hone : ∀ i t c, es[i]? = some (.congestion t c) →
+      ∀ e ∈ es.take i, ∀ t' c', e ≠ .congestion t' c')
     (hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
     -- no endpoint obligation pending after the arrival and its reactions
     (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -4204,7 +4206,30 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl)
-  | stream_closed => sorry
+  | stream_closed =>
+    -- before the arrival the log was never established, so it holds no congestion state
+    -- (`CongestionRecordsOk`); the reaction logs at most its first congestion record
+    have hnest : established inc.agreed inc.proto = false := by
+      cases h : established inc.agreed inc.proto
+      · rfl
+      · rw [phase_synchronized_of_established h] at hph; cases hph
+    have hnoCong := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+      htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnest
+    have hft0 : HasFourTuple c.state := by rw [hst]; trivial
+    have htw0 : twLive inc.agreed (proj (entries inc.log)) = false := by
+      have h := (hm.state_sync hft0).1
+      rw [hst] at h
+      show (timeWait inc.agreed inc.proto && _) = false
+      rw [h]; rfl
+    show StreamClosed _ _ (entries (procInc inc (.received x m :: es)).log)
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    exact StreamClosed.noCong_rx hnoCong htw0 (fun e he => by
+      rcases hes e he with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, y, rfl⟩
+      · exact Or.inr ⟨trivial, fun _ _ h => by cases h⟩
+      · exact Or.inr ⟨trivial, fun _ _ h => by cases h⟩
+      · exact Or.inl ⟨t, c, rfl⟩
+      · exact Or.inr ⟨trivial, fun _ _ h => by cases h⟩
+      · exact Or.inr ⟨trivial, fun _ _ h => by cases h⟩) hone
 
 #print axioms synRecv_go_rowMatchesInc
 
@@ -4381,6 +4406,20 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 open TcpLayerTopDataRunsMem (boardSeqs)
 
+/-- A burst logs at most one congestion record (`burstEs`). -/
+theorem burstEs_one_cong (t : Nat) (r u : Option Nat) (oc : Option CongestionVars) (red : Bool) :
+    ∀ i t1 c1, (TcpLayerTopDataGeneralGoAdvReact.burstEs t r u oc red ++ [])[i]? =
+        some (.congestion t1 c1) →
+      ∀ e ∈ (TcpLayerTopDataGeneralGoAdvReact.burstEs t r u oc red ++ []).take i,
+        ∀ t' c', e ≠ .congestion t' c' := by
+  intro i t1 c1 hi e he t' c' heq
+  subst heq
+  cases r <;> cases u <;> cases oc <;> cases red <;>
+    simp only [TcpLayerTopDataGeneralGoAdvReact.burstEs, TcpLayerTopDataProcBurst.optEntry,
+      TcpLayerTopDataProcBurst.optCwnd, List.append_nil, List.nil_append, List.cons_append,
+      if_true, if_false, Bool.false_eq_true, ↓reduceIte] at hi he <;>
+    (rcases i with _ | _ | _ | _ | i) <;> simp at hi he
+
 /-- **`ProcRowOk` of the processed SYN-RECEIVED row** against the call log
 `l ++ procEv .. :: rest` and the record's new last log: the row's match
 (`synRecv_go_rowMatchesInc`, on the old log's endpoint trace `htr` and the
@@ -4505,6 +4544,8 @@ theorem synRecv_go_procRowOk
     (hinw : x.d.inWindow = rxInWin c x.seg) (hxt : x.t = c.now.val)
     (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hes : ∀ e ∈ es, ReactEntry e)
+    (hone : ∀ i t c, es[i]? = some (.congestion t c) →
+      ∀ e ∈ es.take i, ∀ t' c', e ≠ .congestion t' c')
     (hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
     (hrest : toHostLog rest =
       es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e))
@@ -4531,7 +4572,7 @@ theorem synRecv_go_procRowOk
     exact synRecv_go_rowMatchesInc htr state wf hm env hph hui hfin0 hshift old_smb old_reads
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
-      hrwnd hq htsv hinv hinw hxt hurgp hes hwire hnpo fields
+      hrwnd hq htsv hinv hinw hxt hurgp hes hone hwire hnpo fields
   obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, -, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
     r_syn_due, r_reset_owes⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset

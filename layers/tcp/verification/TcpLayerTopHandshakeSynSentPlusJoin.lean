@@ -2449,6 +2449,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   · show StreamClosed _ _ _
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
     exact StreamClosed.noCong_snoc hnoCong
+      (fun h => by unfold twLive at h; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and] at h; cases h)
 
 private theorem crossing_procRowOk_unsent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

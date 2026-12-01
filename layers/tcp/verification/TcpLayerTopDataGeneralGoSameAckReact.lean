@@ -1289,7 +1289,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       apply hfields <;> intro impossible <;> cases impossible
     by_cases hsc : f = .stream_closed
     · subst f
-      sorry
+      apply hfields <;> intro impossible <;> cases impossible
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc o hor))
       (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc)
