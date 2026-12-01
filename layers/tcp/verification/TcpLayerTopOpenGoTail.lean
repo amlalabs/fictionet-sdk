@@ -207,7 +207,7 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
     rw [hst']
     rcases h2st with e | e | e | e <;> rw [e] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
-  refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer (fun _ => sorry) /- TEMP-ROW-EMIT-6 -/, st'.1,
+  refine ⟨keep, by rw [hshape], four2, fun inc h => h.of_tail_state four2 hst' keep timer, st'.1,
     st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩⟩
   rcases timer with e | ⟨tw, -⟩
   · exact e
@@ -325,7 +325,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     · exact absurd (last.2.2.1.trans tw) ntw
   intro inc h2
   have four5 : HasFourTuple c5.state := by rw [g.state]; exact four2
-  have r5 : RowRecovery c5 inc := h2.of_tail_state four2 g.state g.keep g.timer (fun _ => sorry) -- TEMP-ROW-EMIT-6
+  have r5 : RowRecovery c5 inc := h2.of_tail_state four2 g.state g.keep g.timer
   have r6 : RowRecovery c6 inc :=
     TcpLayerTopHandshakeSynRecvGoTail.rowRecovery_of_open_tail lwB lwE env hgo g.state
       g.keep.send r5 four5 a13 k6 timer6
@@ -333,7 +333,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
     · exact four5
     all_goals trivial
-  exact r6.of_tail_state four6 last.2.2.1 last.1 (Or.inl last.2.2.2) (fun _ => sorry) -- TEMP-ROW-EMIT-6
+  exact r6.of_tail_state four6 last.2.2.1 last.1 (Or.inl last.2.2.2)
 
 #print axioms open_tail_facts
 

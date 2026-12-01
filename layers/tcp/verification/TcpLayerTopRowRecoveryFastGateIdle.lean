@@ -45,10 +45,12 @@ theorem FastGate.of_idle_row {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc in
     (budget : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
     (sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
     (epPartial : row'.send_cold.ep_partial = row.send_cold.ep_partial)
-    (notFast : row.congestion.recovery ≠ .Fast) :
+    (notFast : row.congestion.recovery ≠ .Fast)
+    (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
     FastGate row' inc' :=
   h.of_same four state next smax recovery recover repair sackA resend credit budget sent epPartial
-    (fun hfa _ _ => absurd hfa notFast)
+    (fun hfa _ _ => absurd hfa notFast) limited
 
 /-- Outside fast recovery after the step: SND.NXT, SND.MAX, `recover`, the repair, the SACK
 agreement and whether the row is in SYN-SENT kept. -/
@@ -60,6 +62,7 @@ theorem FastGate.of_kept_not_fast {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (recover : row'.congestion.recover = row.congestion.recover)
     (repair : row'.congestion.repair = row.congestion.repair)
     (sackA : row'.agreed.sack = row.agreed.sack)
+    (limited : LimitedOk row → LimitedOk row')
     (notFast : row'.congestion.recovery ≠ .Fast) : FastGate row' inc' :=
   FastGate.of_not_fast
     (fun f hn => by
@@ -68,6 +71,7 @@ theorem FastGate.of_kept_not_fast {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (fun f hs ho => by
       rw [repair]
       exact (h (four f)).2.1 (fun e => hs (state.mpr e)) (by rw [← sackA]; exact ho))
+    (fun f => limited (h.limitedOk (four f)))
     notFast
 
 #print axioms FastGate.of_kept_not_fast

@@ -2,6 +2,7 @@ import TcpLayerTopRowEmitRecordsRecoveryC
 import TcpLayerTopRowEmitRecordsRecoveryOrigin
 import TcpLayerTopRowRecoveryFastGate
 import TcpLayerTopTimersRowEmitResidualCongSent
+import TcpLayerTopAckStageGate
 
 /-! # TcpLayerTopRowEmitRecordsFastGate: `RowRecovery.fast_gate` across a row emit
 
@@ -132,7 +133,7 @@ private theorem tup_credit (self5 : conn.Conn B E) (plan : output.Plan)
   · obtain ⟨_, _, run⟩ := bind_ok_inv run
     obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
     have htup2_c : CreditKeep self5.incarnation.send_cold
-        (tupToConn tup2).incarnation.send_cold := by
+        (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
       split at htup2
       · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
         simp only [lift, bind_ok] at htup2
@@ -145,7 +146,7 @@ private theorem tup_credit (self5 : conn.Conn B E) (plan : output.Plan)
         · obtain rfl := ok_inj hs6_t; exact CreditKeep.refl _
       · obtain rfl := ok_inj htup2; exact CreditKeep.refl _
     have hcold : (tupToConn tup).incarnation.send_cold =
-        (tupToConn tup2).incarnation.send_cold := by
+        (tupToConn tup2).incarnation.send_cold := by as_aux_lemma =>
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -225,6 +226,163 @@ theorem sent_credit (now : U64) (old sent : conn.Conn B E) (built : output.Built
   rw [cold5] at T
   exact (k1.trans T).trans A
 
+/-! ## `Conn::sent` and the `COLD_LIMITED` bit -/
+
+open TcpLayerTopAckStageGate (limBit refresh_gate)
+
+/-- The cold tail of `Conn::sent_cold` keeps the `COLD_LIMITED` bit (`refresh_cold_mask` keeps
+it). -/
+private theorem coldTail_mask (row row' : conn.Conn B E) (plan : output.Plan)
+    (pm endSeq now : U64)
+    (h : TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM row plan pm endSeq now = ok row') :
+    limBit row' = limBit row := by
+  unfold TcpLayerTopTimersEmitSent.sentColdTail at h
+  obtain ⟨self1, h1, h⟩ := bind_ok_inv h
+  have k1 : limBit self1 = limBit row := by
+    split at h1
+    · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at h1
+      obtain rfl := ok_inj h1
+      split
+      · rfl
+      · dsimp only
+        split <;> rfl
+    · obtain rfl := ok_inj h1; rfl
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
+  have k2 : limBit self2 = limBit self1 := by
+    split at h2
+    · exact (refresh_gate iR iM eR eM _ _ h2).2
+    · obtain rfl := ok_inj h2; rfl
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have k5 : limBit row' = limBit self2 := by
+    split at h
+    · split at h
+      · obtain rfl := ok_inj h; rfl
+      · obtain rfl := ok_inj h; rfl
+    · obtain rfl := ok_inj h; rfl
+  rw [k5, k2, k1]
+
+/-- `Conn::sent_cold` keeps the `COLD_LIMITED` bit. -/
+private theorem sentCold_mask (row row' : conn.Conn B E) (plan : output.Plan)
+    (pm endSeq now : U64)
+    (h : output.Conn.sent_cold iR iM eR eM row plan pm endSeq now = ok row') :
+    limBit row' = limBit row := by
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  split at h
+  · split at h
+    · obtain rfl := ok_inj h; rfl
+    · exact coldTail_mask iR iM eR eM _ _ _ _ _ _ h
+  · exact coldTail_mask iR iM eR eM _ _ _ _ _ _ h
+
+/-- The retry block of `Conn::sent` keeps the `COLD_LIMITED` bit. -/
+private theorem tup_mask (self5 : conn.Conn B E) (plan : output.Plan)
+    (end1 prev_max now : U64) (tc : Bool) (tup : TcpLayerTopTimersBurstSent.SentTup B E)
+    (run : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc = ok tup) :
+    limBit (tupToConn tup) = limBit self5 := by
+  unfold sentTupStep at run
+  split at run
+  · obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨tup2, htup2, run⟩ := bind_ok_inv run
+    have htup2_c : limBit (tupToConn tup2) = limBit self5 := by as_aux_lemma =>
+      split at htup2
+      · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
+        simp only [lift, bind_ok] at htup2
+        obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
+        obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
+        obtain rfl := ok_inj htup2
+        dsimp only [tupToConn]
+        split at hs6_t
+        · exact sentCold_mask iR iM eR eM _ _ _ _ _ _ hs6_t
+        · obtain rfl := ok_inj hs6_t; rfl
+      · obtain rfl := ok_inj htup2; rfl
+    have hcold : (tupToConn tup).incarnation.cold_mask =
+        (tupToConn tup2).incarnation.cold_mask := by as_aux_lemma =>
+      rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
+      obtain rfl := ok_inj run
+      dsimp only [tupToConn]
+    unfold limBit at htup2_c ⊢
+    rw [hcold]
+    exact htup2_c
+  · obtain rfl := ok_inj run
+    rfl
+
+/-- The steps of `Conn::sent` after the retry block keep the `COLD_LIMITED` bit. -/
+private theorem after_tuple_mask (before sent : conn.Conn B E) (plan : output.Plan)
+    (synFin : U8) (prevMax endSeq now : U64) (idle timerChanged : Bool)
+    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle
+      timerChanged = ok sent) :
+    limBit sent = limBit before := by
+  unfold sentAfterTuple at remainder
+  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
+  have coldKept : limBit coldRow = limBit before := by
+    split at coldRun
+    · split at coldRun
+      · split at coldRun
+        · exact sentCold_mask iR iM eR eM _ _ _ _ _ _ coldRun
+        · obtain rfl := ok_inj coldRun; rfl
+      · obtain rfl := ok_inj coldRun; rfl
+    · obtain rfl := ok_inj coldRun; rfl
+  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
+  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
+  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) =
+      ok self6 := idleRun
+  have idleKept : self6.incarnation.cold_mask = coldRow.incarnation.cold_mask := by
+    cases idle with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
+      obtain rfl := ok_inj idleRun'
+      rfl
+    | true =>
+      simp only [↓reduceIte] at idleRun'
+      obtain ⟨_, _, _, _, executed, _⟩ :=
+        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
+      rw [idleRun'] at executed
+      obtain rfl := ok_inj executed
+      rfl
+  have sentMask : sent.incarnation.cold_mask = coldRow.incarnation.cold_mask := by
+    rw [tailShape.1, tailShape.2.1]
+    exact idleKept
+  unfold limBit at coldKept ⊢
+  rw [sentMask]
+  exact coldKept
+
+/-- **`Conn::sent` keeps the `COLD_LIMITED` bit.** -/
+theorem sent_limBit (now : U64) (old sent : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
+    limBit sent = limBit old := by
+  apply sent_walk_prefix_karn iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
+    remainder _cold1 _karn _keep
+  have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  have T := tup_mask iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple
+    tupleRun
+  have A := after_tuple_mask iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
+  rw [A, T]
+  unfold limBit
+  rw [mask5]
+
 end CreditNative
 
 /-! ## The log side -/
@@ -273,7 +431,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
     (h : RowRecovery row inc) :
     FastGate row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _
-  obtain ⟨n0, s0, fa0⟩ := h.fast_gate C.hfour
+  obtain ⟨n0, s0, lm0, fa0⟩ := h.fast_gate C.hfour
   have sound := C.hRowsP.1.cold_mask_sound at_ row C.hslot
   obtain ⟨e1, he1, -, -, hbud, -, -, hcnt, hkp⟩ :=
     TcpLayerTopTimersRowEmitResidual.sent_cong _ _ _ _ s'.clock row row' s'.built C.hsent sound
@@ -307,7 +465,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
     split
     · cases row.incarnation.state <;> simp
     · exact Iff.rfl
-  refine ⟨fun hne => ?_, fun hs ho => ?_, fun hfa => ?_⟩
+  refine ⟨fun hne => ?_, fun hs ho => ?_, fun hc => ?_, fun hfa => ?_⟩
   · -- SND.NXT below SND.MAX after: it was below before, and the send stayed at or below SND.MAX.
     have hne0 : row.send.next ≠ row.send.max := fun heq => hne (eqKeep heq)
     have hrec := n0 hne0
@@ -331,6 +489,20 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
     exact s0 (fun e => hs (hstate.mpr e)) (by
       change row'.incarnation.agreed.sack = .On at ho
       rw [hag] at ho; exact ho)
+  · -- credit left after the send was left before; the send keeps the bit
+    have hbit := sent_limBit _ _ _ _ s'.clock row row' s'.built C.hsent
+    change TcpLayerTopAckStageGate.limBit row' ≠ 0
+    rw [hbit]
+    apply lm0
+    intro h0
+    apply hc
+    apply UScalar.eq_of_val_eq
+    have h0' : row.incarnation.send_cold.limited_credit = 0#u8 := h0
+    have := hcred.1
+    rw [h0'] at this
+    have hz : (0#u8 : U8).val = 0 := rfl
+    change row'.incarnation.send_cold.limited_credit.val = (0#u8 : U8).val
+    omega
   · change row'.incarnation.congestion.recovery = .Fast at hfa
     rw [hcong] at hfa
     obtain ⟨f1, f2, f3, f4, f5, f6⟩ := fa0 hfa
@@ -346,7 +518,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
         row'.incarnation.send_cold.ep_seg_sent = row.incarnation.send_cold.ep_seg_sent := by
       intro hf ht
       have hz : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
-        rw [hf]; decide
+        rw [hf]; unfold arrive.ACK arrive.SYN arrive.FIN; rfl
       have hocc : ¬ s'.built.plan.seq.val < e1.val := by
         have hne : ¬ e1 ≠ s'.built.plan.seq := fun hne => by
           rcases hcur.end_ne.mp hne with h1 | h1
