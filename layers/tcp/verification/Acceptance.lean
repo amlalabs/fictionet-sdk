@@ -576,9 +576,12 @@ theorem sat_sub_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val 
 
 theorem window_offered_near_limit_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (kept room : U64)
-    (hsh : c.incarnation.agreed.receive_shift.val < 64) :
-    conn.Conn.window_offered_near_limit iR iM eR eM c kept room ⦃ _ => True ⦄ := by
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (room : U64)
+    (hsh : c.incarnation.agreed.receive_shift.val < 64)
+    (hn : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
+    conn.Conn.window_offered_near_limit iR iM eR eM c room ⦃ _ => True ⦄ := by
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  rw [hlim] at hn
   unfold conn.Conn.window_offered_near_limit seq.min64 seq.LIMIT
   step*
   split <;> (simp only [lift, bind_ok]; step*)
@@ -587,7 +590,8 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (st : Slice U8)
     (hst : iR.as_ref c.recv_buffer.storage = ok st) (hl : c.recv_buffer.len.val ≤ st.length)
     (hsh : c.incarnation.agreed.receive_shift.val < 64)
-    (hk : c.incarnation.recv.edge.val - c.incarnation.recv.next.val + c.incarnation.agreed.send_mss.val ≤ U64.max) :
+    (hk : c.incarnation.recv.edge.val - c.incarnation.recv.next.val + c.incarnation.agreed.send_mss.val ≤ U64.max)
+    (hn : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
   unfold output.Conn.window_field conn.Conn.window_offered
     conn.Conn.receive_window
@@ -599,8 +603,8 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     | (split <;> simp <;> done)
     | (have e1 := sat_sub_val c.incarnation.recv.edge c.incarnation.recv.next
        have e2 := TcpLayerArrive.cast_usize_u64 x
-       have hnl := fun k r => TcpLayerAcceptable.ok_of_spec
-         (window_offered_near_limit_ok iR iM eR eM c k r hsh)
+       have hnl := fun r => TcpLayerAcceptable.ok_of_spec
+         (window_offered_near_limit_ok iR iM eR eM c r hsh hn)
        split
        all_goals
          try step*
@@ -615,7 +619,7 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                  all_goals
                    try split
                    all_goals
-                     try (obtain ⟨w, hw, -⟩ := hnl _ _; rw [hw, bind_ok])
+                     try (obtain ⟨w, hw, -⟩ := hnl _; rw [hw, bind_ok])
                      all_goals
                        try step*
                        all_goals (try (split <;> simp)))
@@ -638,7 +642,7 @@ theorem build_T : ∃ w, output.Conn.build asRef asMut asRefRuns asMutRuns rowT 
     ok (some { plan := ackPlan, header := 20#usize, window := w }) := by
   obtain ⟨w, hw, -⟩ := TcpLayerAcceptable.ok_of_spec
     (window_field_ok asRef asMut asRefRuns asMutRuns rowT ackPlan.flags (sl []) rfl (by simp [rowT, rowA])
-      (by simp [rowT, rowA]) (by simp only [rowT, rowA]; scalar_tac))
+      (by simp [rowT, rowA]) (by simp only [rowT, rowA]; scalar_tac) (by simp [rowT, rowA, seq.LIMIT]))
   refine ⟨w, ?_⟩
   unfold output.Conn.build
   rw [hw, bind_ok]
@@ -3533,7 +3537,7 @@ theorem plan_row_reopen_wit :
     unfold output.Conn.build
     obtain ⟨w, hw, -⟩ := TcpLayerAcceptable.ok_of_spec
       (window_field_ok asRef asMut asRefRuns asMutRuns c pl.flags (sl []) (by rw [hrb]; rfl) (by rw [hrb]; simp [row])
-        (by rw [hag]; simp [row]) (by rw [hrc, hag]; simp only [row]; scalar_tac))
+        (by rw [hag]; simp [row]) (by rw [hrc, hag]; simp only [row]; scalar_tac) (by rw [hrc]; simp [row, seq.LIMIT]))
     rw [hw, bind_ok]
     simp only [lift, bind_ok]
     unfold output.Conn.needs_full_header
