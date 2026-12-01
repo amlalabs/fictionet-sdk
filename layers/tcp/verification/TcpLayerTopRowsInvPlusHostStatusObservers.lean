@@ -569,7 +569,7 @@ theorem rmi_snoc_status_or_setting
           by rw [hop, hpres.opened]; exact hrm.settings_sync.2.2.2.2.2.2.2.2.2⟩
       settings_reads := by rw [hent]; exact hreads_new
       alive_sync := fun hft => by
-        obtain ⟨a1, a2, a3⟩ := hrm.alive_sync (hst ▸ hft)
+        obtain ⟨a1, a2, a3, -⟩ := hrm.alive_sync (hst ▸ hft)
         rw [hproto]
         refine ⟨Nat.le_trans hstep.probes_le a1, fun hon => ⟨?_, ?_, ?_⟩,
           fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst ▸ live)⟩

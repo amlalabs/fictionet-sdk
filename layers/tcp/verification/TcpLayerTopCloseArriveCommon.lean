@@ -2056,7 +2056,7 @@ theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
     cases hid : row.idle with
     | Off => exact (hidle_ex.2.2.1 hid).1
     | On =>
-      have h1 := (hidle_ex.2.2.2 hid).1
+      have h1 := (hidle_ex.2.2.2.1 hid).1
       have hkd : keepAliveDeadline row = seq.FAR.val := by
         unfold keepAliveDeadline; simp [htw]
       exact UScalar.eq_of_val_eq (h1.trans hkd)

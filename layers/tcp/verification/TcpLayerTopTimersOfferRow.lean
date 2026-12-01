@@ -2186,7 +2186,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         · have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
           omega
         · exact Or.inr hka
-  · obtain ⟨i1, i2, i3, i4⟩ := h.idle_deadlines_exact
+  · obtain ⟨i1, i2, i3, i4, -⟩ := h.idle_deadlines_exact
     refine ⟨i1, i2, i3, fun hon => ?_⟩
     obtain ⟨ika, iut⟩ := i4 hon
     refine ⟨?_, ?_⟩

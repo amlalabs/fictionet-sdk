@@ -411,7 +411,7 @@ theorem tick_rto_shape_with_estimate
       (row.idle = conn.Idle.On →
         row.keep_alive_at.val = keepAliveDeadline row ∧
         row.user_timeout_at.val = userTimeoutDeadline row) := by
-    obtain ⟨e1, _, e3, e4⟩ := h.idle_deadlines_exact
+    obtain ⟨e1, _, e3, e4, -⟩ := h.idle_deadlines_exact
     exact ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
   have hspec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => a2)
     (by omega) (span_of_room a6) a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
@@ -833,7 +833,7 @@ theorem tick_unheld_retransmit_shape
       (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
       (row.idle = conn.Idle.On →
         row.keep_alive_at.val = keepAliveDeadline row ∧ row.user_timeout_at.val = userTimeoutDeadline row) := by
-    obtain ⟨exactAt, _, off, on⟩ := inv.idle_deadlines_exact
+    obtain ⟨exactAt, _, off, on, -⟩ := inv.idle_deadlines_exact
     exact ⟨exactAt, fun w => ⟨(off w).1, (off w).2.1⟩, on⟩
   have spec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => iss)
     (by omega) (span_of_room flight) cwnd.1 inv.rtt_min_floor.2 cfg bounded floor cap idleWf

@@ -1107,7 +1107,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         calc
           row.keep_alive_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).1
           _ = keepAliveDeadline row := by simp [keepAliveDeadline, (hidle_iff.1 hi).1]
-      | On => exact (hde.2.2.2 hi).1
+      | On => exact (hde.2.2.2.1 hi).1
     · apply Nat.le_of_eq
       apply Eq.trans _ (utDeadline_eq_userTimeoutDeadline row hiss_una).symm
       cases hi : row.idle with
@@ -1115,7 +1115,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         calc
           row.user_timeout_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).2.1
           _ = userTimeoutDeadline row := by simp [userTimeoutDeadline, (hidle_iff.1 hi).2]
-      | On => exact (hde.2.2.2 hi).2
+      | On => exact (hde.2.2.2.1 hi).2
     · intro _ ho
       cases hi : row.idle with
       | On => exact hi
@@ -1147,7 +1147,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl).2.1,
     fun hli => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli).1,
-    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2⟩, fun hft => ?_, hnow_le, ?_⟩
+    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2.1⟩, fun hft => ?_, hnow_le, ?_⟩
   · rcases hwf.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1
