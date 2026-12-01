@@ -77,7 +77,6 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
-    (hurg : arv.segment.header.flags.urg = false)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
@@ -175,7 +174,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
     hrun0, hpost0, -, hylt, -, hyfresh, -, hyT, hyK, -, hyU, hyfin, -, -, -, -, -, hc'eq, -⟩ :=
     TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_step hRows hslot hmatch0 env hst hfresh
-      hnoKept hseg hrst hsyn hack hfin hurg hverd hbytes hm hpass hgo hrun htaken
+      hnoKept hseg hrst hsyn hack hfin hverd hbytes hm hpass hgo hrun htaken
   obtain ⟨hc5shape, _, _, h5rt, h5ack, h5tw, h5pers, h5wake, _, _, h5off, h5on, -⟩ :=
     pre_text_shape_any (isAcc := true) (by rw [hrecv2]; exact env.next_lim) hc3 (fun _ => a2)
       (fun h => a3 (h rfl)) (fun _ => a4) (fun h => a5 (fun hc => h rfl hc))
@@ -653,7 +652,6 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = true)
-    (hurg : arv.segment.header.flags.urg = false)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
@@ -679,7 +677,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
     -, -, -, hylt, -, hyfresh, hyst2, hyT, -, -, -, hyfin, -, -, -, -, -, hc'eq, -⟩ :=
     peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
-      hurg hverd hbytes hm hpass hgo hrun htaken
+      hverd hbytes hm hpass hgo hrun htaken
   obtain ⟨hc5shape, -⟩ :=
     pre_text_shape_any (isAcc := true) (by rw [hrecv2]; exact env.next_lim) hc3 (fun _ => a2)
       (fun h => a3 (h rfl)) (fun _ => a4) (fun h => a5 (fun hc => h rfl hc))
@@ -810,7 +808,6 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : arv.segment.header.flags.fin = true)
-    (hurg : arv.segment.header.flags.urg = false)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
@@ -840,7 +837,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
     -, -, hyn, hylt, -, hyfresh, hyst2, hyT, -, hyB, -, hyfin, -, -, -, -, -, hc'eq, -⟩ :=
     peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
-      hurg hverd hbytes hm hpass hgo hrun htaken
+      hverd hbytes hm hpass hgo hrun htaken
   obtain ⟨hc5shape, -⟩ :=
     pre_text_shape_any (isAcc := true) (by rw [hrecv2]; exact env.next_lim) hc3 (fun _ => a2)
       (fun h => a3 (h rfl)) (fun _ => a4) (fun h => a5 (fun hc => h rfl hc))
@@ -894,15 +891,15 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   · have htk : FinTailKeep c2 c' := by
       obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, k, -⟩ :=
         peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
-          hurg hverd hbytes hm hpass hgo hrun htaken
+          hverd hbytes hm hpass hgo hrun htaken
       exact k
     obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge', -, -, -, -, -, -, hnow', -⟩ :=
       peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
-        hurg hverd hbytes hm hpass hgo hrun htaken
+        hverd hbytes hm hpass hgo hrun htaken
     have hnext_ge : c.recv.next.val ≤ c'.recv.next.val := by
       obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hn', -⟩ :=
         peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
-          hurg hverd hbytes hm hpass hgo hrun htaken
+          hverd hbytes hm hpass hgo hrun htaken
       have h1 := hyB.1
       have h5r : c5.recv = c.recv := by rw [hc5shape]; exact hrecv2
       rw [h5r] at h1

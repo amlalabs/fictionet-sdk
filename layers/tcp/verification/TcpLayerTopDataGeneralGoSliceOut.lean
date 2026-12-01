@@ -559,7 +559,7 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin0 : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
@@ -616,12 +616,14 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
+  have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment.header.flags.fin :=
+    TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
     goStep_slice_recv hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest
-      hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
+      hrfin hnoKept hfin0 hverd hce_back hbytes hdata samp hsamp
   have hearly : c'.early = c6.early := by
     by_cases h6c : c6.state = .Closed
     · rw [hcl h6c]
@@ -703,7 +705,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin0 : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurg : arv.segment.header.flags.urg = false)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
@@ -754,7 +756,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
     goStep_slice_recv hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest
-      hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
+      hrfin hnoKept hfin0 hverd hce_back hbytes hdata samp hsamp
   have hearly : c'.early = c6.early := by
     by_cases h6c : c6.state = .Closed
     · rw [hcl h6c]
@@ -873,7 +875,7 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin0 : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
@@ -930,7 +932,7 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_urgent_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
-    hest hrfin hnoKept hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp
+    hest hrfin hnoKept hfin0 hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
@@ -1068,7 +1070,7 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hfin0 : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurg : arv.segment.header.flags.urg = false)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
@@ -1115,7 +1117,7 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       (ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
-  obtain ⟨c5, c6, h6, hk, he, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hurg hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hkeep
+  obtain ⟨c5, c6, h6, hk, he, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin0 hverd hurg hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hkeep
   refine ⟨c5, c6, h6, hk, he, ?_⟩
   intro x inc' t l'
   exact ⟨hx.1, hx.2.1,

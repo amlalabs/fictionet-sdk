@@ -252,53 +252,6 @@ theorem lastAck_recv_fin {Bf Rn : Type}
 
 #print axioms lastAck_recv_fin
 
-/-- Read negotiation from the matched row (any synchronized state with a
-four-tuple) when the incoming ACK first settles a crossed handshake. The disabled send shift is the native
-agreement readback for a peer that did not offer scaling. -/
-theorem crossing_settlement_options {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
-    (four : HasFourTuple row.state) (notSynSent : row.state ≠ .SynSent)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (sendShiftOff : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
-    (crossed : crossingSyns inc.proto = true)
-    (unsettled : crossingOptionsSettled inc.proto = false) :
-    (windowScaleSeen inc.proto = false → inc.agreed.rcvShift = 0 ∧ inc.agreed.sndShift = 0) ∧
-      ((!((peerSyns inc.proto).any (fun o => !o.tsValues.isEmpty) &&
-          (ourSyns inc.proto).any (fun o => !o.tsValues.isEmpty))) = true →
-        inc.agreed.tsOk = false) := by
-  obtain ⟨_, recvShift, sendShift, stamps, _, settled⟩ := matched.agreed_sync four notSynSent
-  have notEstablished : established inc.agreed inc.proto = false := by
-    cases state : established inc.agreed inc.proto
-    · rfl
-    · have contradiction := settled state crossed
-      rw [unsettled] at contradiction
-      cases contradiction
-  obtain ⟨ourScale, bothStamps⟩ := offers notEstablished crossed unsettled
-  constructor
-  · intro noScale
-    have scalingOff : row.agreed.scaling = .Off := by
-      cases scale : row.agreed.scaling with
-      | Off => rfl
-      | On =>
-        have peerScale := (matched.agreed_scaling_sync four notSynSent).1.mp scale
-        simp [windowScaleSeen, ourScale, peerScale] at noScale
-    have recvZero := rows.receive_shift_sync i row slot four
-    rw [scalingOff] at recvZero
-    cases state : row.state <;> simp [HasFourTuple, state] at four notSynSent
-    all_goals exact ⟨recvShift.trans (by simpa [state] using recvZero), sendShift.trans (sendShiftOff scalingOff)⟩
-  · intro noStamps
-    cases enabled : row.agreed.stamps with
-    | Off => simpa [enabled] using stamps
-    | On =>
-      obtain ⟨peer, ours⟩ := bothStamps enabled
-      simp [peer, ours] at noStamps
-
-#print axioms crossing_settlement_options
 
 /-- **The processed row of a CLOSE-WAIT, CLOSING or LAST-ACK arrival past the ACK check**
 (RFC 9293 §3.10.7.4, fifth to eighth checks). The selected row `c` is

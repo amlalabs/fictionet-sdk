@@ -2863,6 +2863,53 @@ theorem accept_syn_zero_of_header {B E : Type}
   change finalAgreement.send_mss = 0#u64
   split at finalAgreementRun <;> obtain rfl := ok_inj finalAgreementRun <;> exact noMss
 
+/-- An accepted SYN agrees Timestamps exactly when the listener's setting offers them and the
+SYN carried the option (RFC 7323 section 3.2; `agree` reads `syn_timestamp_offer`, the
+setting, since `start_sending` leaves the offer `Current`). -/
+theorem accept_syn_stamps {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (listen : c.state = .Listen)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    (match c'.agreed.stamps with | .On => true | .Off => false) =
+      (c.settings.offer_timestamps && seg.stamps.isSome) := by
+  unfold user.Conn.accept_syn at run
+  iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
+  obtain ⟨_, settings, _, current, _, _, _⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
+  have offer : TcpLayerUser.connSynTimestampOffer initial = c.settings.offer_timestamps := by
+    unfold TcpLayerUser.connSynTimestampOffer
+    rw [current]
+    exact congrArg conn.Settings.offer_timestamps settings
+  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨agreed, agreeRun, run⟩ := bind_ok_inv run
+  obtain ⟨-, hoff, hon⟩ := TcpLayerTier1.agree_parts bR bM eR eM _ _ _ _ _ _ agreed agreeRun
+  have hst : (match agreed.agreed.stamps with | .On => true | .Off => false) =
+      (c.settings.offer_timestamps && seg.stamps.isSome) := by
+    cases ho : c.settings.offer_timestamps
+    · have h := (hoff (by rw [← ho, ← offer]; rfl)).1
+      change agreed.incarnation.agreed.stamps = .Off at h
+      change (match agreed.incarnation.agreed.stamps with | .On => true | .Off => false) = _
+      rw [h]; rfl
+    · obtain ⟨hn, hs⟩ := hon (by rw [← ho, ← offer]; rfl)
+      change (match agreed.incarnation.agreed.stamps with | .On => true | .Off => false) = _
+      cases hss : seg.stamps with
+      | none => rw [hn hss]; rfl
+      | some p => rw [(hs p.1 p.2 hss).1]; rfl
+  iterate 4 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  rename_i finalAgreement finalAgreementRun
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨armed, armRun, run⟩ := bind_ok_inv run
+  obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
+  obtain rfl := ok_inj run
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ armed armRun
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
+  change (match finalAgreement.stamps with | .On => true | .Off => false) = _
+  split at finalAgreementRun <;> obtain rfl := ok_inj finalAgreementRun <;> exact hst
+
 /-- A rejected MSS on an ordinary passive SYN returns the provisional
 connection to the listener and uses the segment's native reset reply. -/
 theorem listen_zero_mss_readback {B E : Type}

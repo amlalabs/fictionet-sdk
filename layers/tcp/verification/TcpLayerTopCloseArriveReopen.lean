@@ -1707,6 +1707,39 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto_eq, hos_new])
       syn_unacked_fin_sent := fun _ _ h => by rw [hrf.state] at h; rcases h with h | h <;> cases h
       syn_unacked_syn_acks := fun _ _ _ _ s hs => by rw [hproto_eq, hos_new] at hs; cases hs
+      syn_ack_ts_offer := fun _ _ _ _ syn hpi => by
+        rw [hproto_eq] at hpi
+        have hsyn : syn = segSpec := by
+          simp only [peerInitialSyn, rxs, List.filterMap_cons, List.filterMap_nil, Event.rx?,
+            List.find?_cons, List.find?_nil] at hpi
+          split at hpi
+          · cases hpi; exact hy_seg
+          · cases hpi
+        subst syn
+        refine ⟨(entries inc.log).filter Entry.setting, .received y_syn m, ?_, ?_⟩
+        · rw [hent_eq, reopenCarried_entries]
+          refine synTaken_find_snoc_of_proj_nil ?_ ?_
+          · have h := hproto_eq
+            change proj (entries cNew.log) = _ at h
+            rw [hent_eq, reopenCarried_entries] at h
+            simpa [proj, List.filterMap_append, Entry.event?] using h
+          · simp [synTakenPe, hy_initial, hy_proc]
+        · rw [hrf.agreed_stamps, stampAgreement]
+          have hoff : row.settings.offer_timestamps =
+              tsOfferSetting cNew.agreed ((entries inc.log).filter Entry.setting)
+                cNew.start.isReopened := by
+            rw [hrmi.settings_reads.1]
+            have hread : Settings.read {} ((entries inc.log).filter Entry.setting) =
+                Settings.read {} (entries inc.log) := by
+              have h := reopenCarried_read {} inc.log y_syn m
+              rw [reopenCarried_entries, Settings.read_append,
+                Settings.read_of_noSettings _ _ (by simp [Entry.setting])] at h
+              exact h
+            unfold tsOfferSetting
+            rw [hread]
+          rw [hoff]
+          cases (tsOfferSetting cNew.agreed ((entries inc.log).filter Entry.setting)
+              cNew.start.isReopened && !segSpec.tsValues.isEmpty) <;> rfl
       syn_unacked_no_text := fun _ _ _ => by rw [hrf.send_buffer]
       syn_ack_peer_sync := fun _ _ _ => by
         rw [hproto_eq, hrf.recv_next, hcycle_mod]
