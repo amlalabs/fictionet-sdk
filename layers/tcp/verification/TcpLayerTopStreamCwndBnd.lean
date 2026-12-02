@@ -19,7 +19,7 @@ sent in window. So each octet needs only its offset from SND.UNA below cwnd
   `cong_sync`) and its octets are outstanding (`held`).
 
 The offset below cwnd comes from where the segment was planned (`plan_cwnd_walk` on the row the
-plan was made on, `PreparedRowReady.plan_source`, whose cwnd is no larger): new text within the
+plan was made on, `PreparedRowReady.plan_source`, with the same cwnd): new text within the
 send window and cwnd, a persist probe of one octet with nothing outstanding (`pos`: cwnd is not
 zero then), the segment owed again (`plan_first_room`: within cwnd past SND.UNA; at SND.UNA
 outside fast recovery `floor` gives cwnd >= SMSS >= the text), or a lost segment within cwnd
@@ -209,7 +209,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
   -- one spelling for the row's fields
   simp only [conn.Conn.send, conn.Conn.congestion, conn.Conn.agreed, conn.Conn.send_cold] at floor pos held issUna issNext nextMax unaMax unaNext maxSpan hissMax huna hnxt hcw hsm hsmss hfast hsu hsb hend_span
   -- the row the plan was made on: this row with its cwnd before the restart after idle
-  obtain ⟨src, srcEq, srcLe, srcPlan⟩ := ready.plan_source (Or.inl htext)
+  obtain ⟨src, srcEq, srcCwnd, srcPlan⟩ := ready.plan_source (Or.inl htext)
   have esend : src.incarnation.send = row.incarnation.send := by
     have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send) srcEq; exact e
   have eresend : src.incarnation.resend = row.incarnation.resend := by
