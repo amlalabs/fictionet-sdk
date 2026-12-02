@@ -6,7 +6,6 @@ import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopFrameHostDue
 import TcpLayerTopDataReclaim
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 
 /-! # Phase 1 (`Handshake`): Selected PMTU no-reduction return for matched ICMP `TooBig` arrivals
 
@@ -1637,7 +1636,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     (hlog : entries inc'.log = entries inc.log ++ [.icmp t ie])
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hwin : PathMtuWindow row cmss cwnd) (hcmle : cmss.val ≤ row.congestion.mss.val)
-    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
+    (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
+    (unchanged : established inc.agreed inc.proto = true →
+      cmss = row.congestion.mss ∧ cwnd = row.congestion.cwnd) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, _, sack⟩ := h
   have hproto : inc'.proto = inc.proto := by
@@ -1651,8 +1652,19 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
   have htx : txs inc'.proto = txs inc.proto := by rw [hproto]
   have hrx : rxs inc'.proto = rxs inc.proto := by rw [hproto]
   have passive : passiveOpen inc'.proto = passiveOpen inc.proto := by rw [hproto]
+  have keepIw : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by
+    intro prior four live establishedNow dataAcked entered queued
+    have establishedBefore : established inc.agreed inc.proto = true := by
+      rwa [hag, hproto] at establishedNow
+    obtain ⟨mssEq, cwndEq⟩ := unchanged establishedBefore
+    rw [hshape] at four live queued ⊢
+    obtain ⟨bit, una, count, lost⟩ := prior four live establishedNow dataAcked entered queued
+    exact ⟨bit, una, count, fun hs => by
+      change cwnd.val ≤ cmss.val ∧ row.congestion.recovery ≠ .Timeout
+      rw [cwndEq, mssEq]
+      exact lost hs⟩
   refine ⟨?_, ?_, hpath', ?_⟩
-  · exact recovery.append_quiet (iwRow := sorry) (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
+  · exact recovery.append_quiet (iwRow := keepIw) (by rw [hshape]; exact id) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) hag hlog quiet (by rw [hshape]; exact id) (by rw [hshape])
@@ -3428,7 +3440,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         exact hpath_next inc' hinc'_proto
       have hrec_new : RowRecords (runsLaw laws) row' inc' :=
         rowRecords_of_pmtu_no_reduce t ie old.snoc_last hpath'_inc' rfl rfl hinc'_ent hsm_eq
-          hwindow hcm hcm_pos
+          hwindow hcm hcm_pos hcm_est
       exact LastRecords.snoc hrec_new (old.saved.of_snoc (ReopenKept.of_same rfl rfl))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
