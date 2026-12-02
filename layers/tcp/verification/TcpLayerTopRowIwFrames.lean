@@ -190,6 +190,17 @@ macro_rules
       | (intro f; simp only [conn.Conn.state, $hs,*] at f ⊢; exact f)
       | (intro _; simp only [$hs,*]; trivial))
 
+/-- `row'.state ≠ .TimeWait → row.state ≠ .TimeWait`, by the equations given. -/
+syntax "iw_ntw_by" " [" Lean.Parser.Tactic.simpLemma,* "]" : tactic
+macro_rules
+  | `(tactic| iw_ntw_by [$hs,*]) =>
+    `(tactic| first
+      | exact id
+      | assumption
+      | (intro t e; apply t; simp only [$hs,*]; exact e)
+      | (intro t e; apply t; simp only [conn.Conn.state, $hs,*] at e ⊢; exact e)
+      | (intro t e; simp only [conn.Conn.state, $hs,*] at t; exact t e))
+
 /-- `IwCount` of the new row from the old row's, every part it reads kept by the equations
 given, and the log side. -/
 syntax "iw_same " term:max " [" Lean.Parser.Tactic.simpLemma,* "] " term:max : tactic
@@ -198,6 +209,14 @@ macro_rules
     `(tactic| exact TcpLayerTopRowIwCount.IwCount.of_same $old (by iw_four_by [$hs,*])
       (by iw_eq [$hs,*]) (by iw_eq [$hs,*]) (by iw_eq [$hs,*]) (by iw_eq [$hs,*])
       (by iw_eq [$hs,*]) (by iw_eq [$hs,*]) (by iw_eq [$hs,*]) (by iw_eq [$hs,*])
-      (by iw_eq [$hs,*]) (by iw_eq [$hs,*]) $log)
+      (by iw_eq [$hs,*]) (by iw_eq [$hs,*]) $log (by iw_ntw_by [$hs,*]))
+
+/-- `LtCredit` of the new row from the old row's: the credit kept by the equations given, and
+the log side. -/
+syntax "lt_same " term:max " [" Lean.Parser.Tactic.simpLemma,* "] " term:max : tactic
+macro_rules
+  | `(tactic| lt_same $old [$hs,*] $log) =>
+    `(tactic| exact TcpLayerTopRowIwCount.LtCredit.of_same $old (by iw_four_by [$hs,*])
+      (by iw_eq [$hs,*]) $log (by iw_ntw_by [$hs,*]))
 
 end TcpLayerTopRowIwFrames
