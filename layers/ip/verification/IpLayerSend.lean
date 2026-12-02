@@ -2,6 +2,7 @@ import IpLayerQueue
 import IpLayerReassemble
 import IpLayerRuns
 import LayerRfc
+import Ip.Facts.HostPaths
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -2351,7 +2352,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.2.2.2.2.1
                 rw [← u32_from_be_bytes_wire da, addr4_natBytes] at h1
                 exact congrArg BitVec.toNat h1
-              have hnlb := (hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl).2
+              have hnlb := hb.destination_not_loopback
               unfold v4IsLoopback at hnlb
               rw [hdg_dst] at hnlb; exact hnlb (by omega))
           have hdst_nlb : dst32.val / 2 ^ 24 ≠ 127 := hdst_lb

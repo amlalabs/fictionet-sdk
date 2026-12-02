@@ -1019,6 +1019,12 @@ theorem AckInRange.iss_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawf
   iterate 9 (replace facts := facts.2)
   exact facts.1
 
+theorem AckInRange.agreed_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
+    (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step) : c'.agreed = c.agreed := by
+  iterate 17 (replace facts := facts.2)
+  exact facts.1
+
 theorem AckInRange.idle_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
     (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step) : c'.idle = c.idle := by

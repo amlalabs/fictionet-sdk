@@ -89,6 +89,12 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
   c'.congestion.repair = c.congestion.repair
 
+theorem StageKeep.recv_buffer {c c' : conn.Conn B E} (keep : StageKeep c c') :
+    c'.recv_buffer = c.recv_buffer := by
+  unfold StageKeep at keep
+  iterate 17 (replace keep := keep.2)
+  exact keep.1
+
 theorem StageKeep.repair {c c' : conn.Conn B E} (keep : StageKeep c c') :
     c'.congestion.repair = c.congestion.repair := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, repair⟩ := keep
