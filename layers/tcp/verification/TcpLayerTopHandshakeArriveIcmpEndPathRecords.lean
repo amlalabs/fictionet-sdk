@@ -27,7 +27,6 @@ import TcpLayerTopHandshakeArriveIcmpEndLists
 import TcpLayerTopHandshakeArriveIcmpEndPathChecks
 
 import TcpLayerTopRowSackFirst
-set_option warningAsError false -- HOLES: remove when this file has no sorry
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: the row records of the path cut and the branch without a reduction -/
 
 open Aeneas Aeneas.Std Result
@@ -103,6 +102,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hcwle : cwnd.val ≤ row.congestion.cwnd.val)
     (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
     (hfloor : row.congestion.mss.val ≤ row.congestion.cwnd.val → cmss.val ≤ cwnd.val)
+    (honeSegment : row.send.una.val = row.send.iss.val + 1 →
+      row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ cmss.val)
     (hsent : row.send.max ≠ row.send.iss) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
@@ -341,7 +342,31 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     case go_back_pending =>
       exact TcpLayerTopRowRecovery.GoBackPending.of_same hrec0.go_back_pending
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e]) hos_eq
-    case iw_count => sorry
+    case iw_count =>
+      intro four live est dataAcked entered queued
+      have beforeEst : established inc.agreed inc.proto = true := by
+        rwa [hag', hest_eq] at est
+      have beforeData : firstDataAcked inc.agreed inc.proto = false := by
+        change firstDataAcked inc'.agreed (proj (entries inc'.log)) = false at dataAcked
+        rw [hag', hent'] at dataAcked
+        exact TcpLayerTopRowRecovery.firstDataAcked_snoc_false _ _ _ dataAcked
+      have beforeEntered : recoveryEntered inc.agreed (entries inc.log) = false := by
+        rw [hag', hent'] at entered
+        exact TcpLayerTopRowRecovery.recoveryEntered_false_of_append _ _ _ entered
+      have sameLost : synLost inc'.proto = synLost inc.proto :=
+        TcpLayerTopRowReads.synLost_congr hos_eq
+          (by rw [hproto']; exact TcpProtoSpec.Progress.rxs_quiet hq_ev inc.proto)
+      have sentCount : TcpLayerTopRowIwCount.iwSends inc'.agreed (entries inc'.log) =
+          TcpLayerTopRowIwCount.iwSends inc.agreed (entries inc.log) := by
+        rw [hag', hent', TcpLayerTopRowIwCount.iwSends_snoc_not_sent]
+        intro _ _ impossible
+        change Entry.wire (.pathMtuReduced t n) = _ at impossible
+        cases impossible
+      rw [ha_shape] at four live queued ⊢
+      obtain ⟨bit, una, count, lost⟩ := hrec0.iw_count four live beforeEst beforeData beforeEntered queued
+      refine ⟨bit, una, by rw [sentCount]; exact count, fun hs => ?_⟩
+      obtain ⟨small, recovery⟩ := lost (by rwa [sameLost] at hs)
+      exact ⟨honeSegment una small, recovery⟩
     case lt_credit =>
       refine TcpLayerTopRowIwCount.LtCredit.of_same hrec0.lt_credit (by rw [ha_shape]; exact id)
         (by rw [ha_shape]) ?_ (by rw [ha_shape]; exact id)
