@@ -4161,7 +4161,7 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
     intro oldRec
     refine ⟨?_, ?_, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
-      noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc⟩
+      noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2 noProc unaSeat⟩
     · exact crossing_recovery_unsent sb.state_eq sb.max_iss unaSeat oldRec.1 stampsOffSeat noProc
         noSyns specAckOff hestFalse oldClockSeat noAck noRst synSet roomSeat positive shiftBound
         arrival
