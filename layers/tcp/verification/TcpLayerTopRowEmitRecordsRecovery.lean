@@ -691,32 +691,6 @@ theorem emit_lt_credit (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
 
 /-! ## The initial window's count across the emit (`IwCount`) -/
 
-private theorem length_filter_le_sum {α : Type} (L : List α) (p : α → Bool) (f : α → Nat)
-    (h : ∀ q, p q = true → 1 ≤ f q) : (L.filter p).length ≤ (L.map f).sum := by
-  induction L with
-  | nil => simp
-  | cons x xs ih =>
-    rw [List.map_cons, List.sum_cons]
-    by_cases hp : p x = true
-    · rw [List.filter_cons_of_pos hp, List.length_cons]
-      have := h x hp
-      omega
-    · rw [List.filter_cons_of_neg hp]
-      omega
-
-/-- Each counted send carries a new octet, so the count is at most the new octets sent. -/
-theorem iwSends_le_sentNew (a : Agreed) (tr : List (Entry Msg)) :
-    TcpLayerTopRowIwCount.iwSends a tr ≤ sentNew a tr := by
-  unfold TcpLayerTopRowIwCount.iwSends sentNew
-  apply length_filter_le_sum
-  intro q hq
-  rcases q with ⟨pre, e⟩
-  cases e with
-  | sent t m =>
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hq
-    exact hq.2
-  | _ => exact absurd hq (by simp)
-
 private theorem u64_max_val_iw : UScalar.max .U64 = 18446744073709551615 := by
   rw [UScalar.max_def]
   simp [UScalarTy.numBits]
@@ -725,6 +699,68 @@ private theorem sat_add_one_val_iw (a : U64) :
     (core.num.U64.saturating_add a 1#u64).val = min 18446744073709551615 (a.val + 1) := by
   rw [core.num.U64.saturating_add_val_eq, u64_max_val_iw]
   rfl
+
+/-- Count fresh stream octets from the part of the plan past SND.MAX. -/
+theorem emit_new_octets_of_established
+    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (live : HasFourTuple row'.state) (est : established inc.agreed inc.proto = true) :
+    newOctets inc.agreed inc.proto tx.seg =
+      s'.built.plan.seq.val + s'.built.plan.text.val -
+        max row.incarnation.send.max.val s'.built.plan.seq.val := by
+  have acked := emit_iss_lt_una C est
+  have start : textStart row = row.incarnation.send.una.val := by
+    unfold textStart conn.Conn.send at *
+    omega
+  have flight := (emit_send_wf C).2.2.2.2
+  have after := emit_flight_after C live
+  rw [C.hcur.max_val] at after
+  have una : row'.incarnation.send.una = row.incarnation.send.una := C.hcore.send_una_eq
+  rw [una] at after
+  have extent : s'.built.plan.seq.val + s'.built.plan.text.val ≤ end1.val := by
+    rw [C.hcur.end_val]; split <;> split <;> omega
+  obtain ⟨_, _, rstBit, _⟩ :=
+    TcpLayerTopTimersRowEmitInputs.emit_ports_from_pair
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row s'.built hd.len out out' seg inc.pair C.ready C.hspan
+      ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩ (C.hrm0.pair_eq C.hfour) C.hwr C.hencs
+  have txSeg : tx.seg = seg := congrArg Tx.seg C.htx
+  have noRst : tx.seg.header.flags.rst = false := by
+    rw [txSeg, rstBit]
+    exact C.hplan.1.no_rst
+  apply TcpLayerTopTimersRowEmitActive.newOctets_of_sentBefore C.hfour C.hrm0 noRst
+    (by rw [txSeg]; exact C.hseq) (by rw [txSeg]; exact C.hdlen)
+  · intro syn
+    rw [txSeg] at syn
+    exact (C.hplan.1.syn_at_iss (C.hsyn.symm.trans syn)).2.1
+  · intro positive
+    rw [start]
+    exact (C.hspan positive).1
+  · intro _
+    exact C.ready.plan_facts.seq_le_max
+  · intro positive
+    rw [start]
+    exact (C.hspan positive).2.1
+  · intro _
+    change s'.built.plan.seq.val + s'.built.plan.text.val ≤
+      row.incarnation.send.una.val + 2147483648
+    omega
+  · change row.incarnation.send.max.val - row.incarnation.send.una.val < 2147483648
+    change row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 at flight
+    omega
+
+/-- An emit of new text has queued text past SND.MAX. -/
+theorem emit_iw_queued
+    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (live : HasFourTuple row'.state) (est : established inc.agreed inc.proto = true)
+    (newText : 0 < newOctets inc.agreed inc.proto tx.seg) :
+    row.send.max.val < textStart row + row.send_buffer.len.val := by
+  rw [emit_new_octets_of_established C live est] at newText
+  have positive : 0 < s'.built.plan.text.val := by omega
+  have span := (C.hspan positive).2.1
+  have start : row.incarnation.send.una.val ≤ textStart row := Nat.le_max_left _ _
+  unfold conn.Conn.send
+  omega
 
 /-- **`RowRecovery.iw_count` across the emit.** A send keeps SND.UNA, the ISS, the bit
 (`sent_iwBit`), the congestion state and our SYNs (no SYN once established); a send of new text
@@ -755,12 +791,10 @@ theorem emit_iw_count (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
     · exact e1.trans htw0
     all_goals (have e2 : row.incarnation.state = .TimeWait := htw0; rw [e2] at e1; cases e1))
   have hnosyn := emit_not_syn C e
-  have hiu := emit_iss_lt_una C e
   have hcur := C.hcur
   have huna : row'.send.una = row.send.una := C.hcore.send_una_eq
   have hiss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
   have hlen : row'.send_buffer.len = row.send_buffer.len := by
-    change row'.send_buffer.len = row.send_buffer.len
     rw [C.hcore.send_buffer_eq]
   have hmaxv : row'.incarnation.send.max.val = max end1.val row.incarnation.send.max.val :=
     hcur.max_val
@@ -834,44 +868,13 @@ theorem emit_iw_count (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
     dsimp only at hbound ⊢
     split
     · rename_i hc
-      rw [if_pos hc] at hbound
+      rw [ite_eq_left hc] at hbound
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       have hnew := hc.2
-      -- new octets: text past SND.MAX
-      have hflags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s'.built.plan := C.hplan.1
-      have hwf := (C.hRowsP.1.slot_wf at_ row C.hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 C.hfour
-      have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-        (span_of_room hwf.2.2.2.2.2.1)
-      have hflight' := emit_flight_after C f
-      have hend := hcur.end_val
-      have hendGe : s'.built.plan.seq.val + s'.built.plan.text.val ≤ end1.val := by
-        rw [hend]; split <;> split <;> omega
-      have htsU : textStart row = row.incarnation.send.una.val := by
-        unfold textStart
-        change max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1) = _
-        change row.incarnation.send.iss.val < row.incarnation.send.una.val at hiu
-        omega
-      obtain ⟨_, _, hrst_bit, _⟩ :=
-        TcpLayerTopTimersRowEmitInputs.emit_ports_from_pair
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row s'.built hd.len out out' seg inc.pair C.ready C.hspan
-          ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩ (C.hrm0.pair_eq C.hfour) C.hwr C.hencs
-      have htx := C.htx
-      subst htx
-      have hcount := TcpLayerTopTimersRowEmitActive.newOctets_of_sentBefore (pl := s'.built.plan)
-        C.hfour C.hrm0 (by show seg.header.flags.rst = false; rw [hrst_bit]; exact hflags.no_rst) C.hseq C.hdlen
-        (fun hs => (hflags.syn_at_iss (C.hsyn.symm.trans hs)).2.1)
-        (fun hp => by rw [htsU]; exact (C.hspan hp).1)
-        (fun _ => C.ready.plan_facts.seq_le_max)
-        (fun hp => by rw [htsU]; exact (C.hspan hp).2.1)
-        (fun _ => by
-          have hu' : row'.incarnation.send.una.val = row.incarnation.send.una.val :=
-            congrArg UScalar.val C.hcore.send_una_eq
-          omega)
-        (by change row.incarnation.send.max.val - row.incarnation.send.una.val < 2147483648; omega)
-      change 0 < newOctets inc.agreed inc.proto _ at hnew
-      rw [hcount] at hnew
+      change 0 < newOctets inc.agreed inc.proto tx.seg at hnew
+      rw [emit_new_octets_of_established C f e] at hnew
+      have extent : s'.built.plan.seq.val + s'.built.plan.text.val ≤ end1.val := by
+        rw [hcur.end_val]; split <;> split <;> omega
       have htext : s'.built.plan.text > 0#u64 := by
         change (0#u64 : U64).val < s'.built.plan.text.val
         have : (0#u64 : U64).val = 0 := rfl
