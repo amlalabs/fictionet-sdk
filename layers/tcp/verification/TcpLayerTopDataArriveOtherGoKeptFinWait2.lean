@@ -407,7 +407,7 @@ theorem fw2_kept_join_procRowOk
     by_cases hold : ack.val < c.send.una.val
     · exact oldRound hold
     · have hackEq : ack = c.send.una := UScalar.eq_of_val_eq (by omega)
-      exact sameRound hackEq hrecKept (hmatch0.repair_sack_sync hft)
+      exact sameRound.1 hackEq hrecKept (hmatch0.repair_sack_sync hft)
   have hes_u : es = TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (Report.urgent n)) ++
       rs := by
     show ([] ++ TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (Report.urgent n)) ++

@@ -238,7 +238,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
     obtain ⟨f1, -, f3, f4, -, f6, f7, -⟩ := full hgt
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hex, -⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.entry_core (by rw [f3]; exact hmss0) f1 f4 xuna xmax
-        hadv tail hent.1 branch xfin
+        hadv tail hent.1 branch xfin.1
     rw [exitCong_of (hex rfl)]
     exact TcpLayerTopDataGeneralGoAdvCongCc.adv_reaction_ok_fast
       (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hnss hntw hestL hf hnew

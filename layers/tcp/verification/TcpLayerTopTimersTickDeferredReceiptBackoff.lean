@@ -291,7 +291,17 @@ theorem deferred_backoff_branch
         have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_iw ready
         have hr : (ready.cold_mask.val &&& conn.COLD_IW.val) =
             (row.cold_mask.val &&& conn.COLD_IW.val) := by rw [hready.iw_bit, hrI]
-        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hz.trans hr
+        have hrxiw : ∀ m : U8, ((m ||| conn.COLD_RX).val &&& conn.COLD_IW.val) =
+            (m.val &&& conn.COLD_IW.val) := by
+          intro m
+          have h0 : conn.COLD_RX.val &&& conn.COLD_IW.val = 0 := by
+            unfold conn.COLD_RX conn.COLD_IW; decide
+          rw [UScalar.val_or, Nat.and_or_distrib_right, h0, Nat.or_zero]
+        by_cases h1 : r1Hit
+        · by_cases ha : ready.retrans.r1_advised = true
+          · simp only [marked, h1, ha, ↓reduceIte]; exact hz.trans hr
+          · simp only [marked, h1, ha, ↓reduceIte, Bool.false_eq_true]; rw [hrxiw]; exact hz.trans hr
+        · simp only [marked, h1, ↓reduceIte]; exact hz.trans hr
       rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, hko, _, rfl⟩ <;> rw [hafter] <;>
         exact {
           marked_credit_zero := hmz,
@@ -834,7 +844,7 @@ theorem deferred_backoff_branch
             (by simpa [TcpLayerTopRowReads.syncedStates] using
               TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
           hdef horig htr0 hS.slot_wf.2.2.2.2.2.2.1 hwf hle hretr.1 hretr.2.1
-          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls hisn1 harmed hadv1 hna1 hrep1)
+          hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls hisn1 harmed hadv1 hna1 hrep1)
         (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
